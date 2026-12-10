@@ -522,54 +522,60 @@ function Add-CamelCheckEntries {
         }
     }
     $doc | Add-Member -NotePropertyName checks -NotePropertyValue $rows -Force
-    # The reds go to the same list the plan's reds are in: a reader that compares a run with a red
-    # table must not have to know that one kind of red lives in another field.
-    #
-    # A checker's row is a name per case: the check itself is the red, so its name is the case and no
-    # case list is involved. The gpu observation is one reading of a whole layer and carries its cases
-    # in `reds`; each of them is written as its own row, with the case as `test`, because a red table
-    # is keyed by case and a row named after the layer would say "the gpu layer is red" and never
-    # which case -- which is the shape that made a promotion unable to compare these at all. A red
-    # gpu row that arrives without that list is refused by name instead of falling back to the
-    # layer's name: a row no red table can match would hide that the observation said nothing about
-    # cases, and the reading would look written when it was not.
-    $reds = @()
-    if ($doc.reading_record.PSObject.Properties.Name -contains 'reds') {
-        $reds = @($doc.reading_record.reds)
-    }
-    $redCases = @{}
-    $noField = @()
-    $emptyList = @()
-    foreach ($entry in @($Entries)) {
-        $cases = @()
-        $hasField = $entry.PSObject.Properties.Name -contains 'reds'
-        if ($hasField) { $cases = @($entry.reds | Where-Object { $_ }) }
-        $name = [string]$entry.name
-        $isGpuRed = ([string]$entry.plan -eq 'gpu') -and ([string]$entry.severity -eq 'red')
-        if ($isGpuRed -and -not $hasField) { $noField += $name }
-        elseif ($isGpuRed -and $cases.Count -eq 0) { $emptyList += $name }
-        elseif ($cases.Count -eq 0) { $cases = @($name) }
-        $redCases[$name] = $cases
-    }
-    if ($noField.Count -gt 0) {
-        return ('the gpu observation row(s) {0} are red and carry no `reds` field, so the reading was not written: ' +
-            'the observation names the cases it is red for, one entry per case in `reds` -- a red table is keyed by case, ' +
-            'and a row named after the layer would say the layer is red and never which case') -f ($noField -join ', ')
-    }
-    if ($emptyList.Count -gt 0) {
-        return ('the gpu observation row(s) {0} are red with an empty `reds` list, so the reading was not written: ' +
-            'a red row of that layer names the cases it is red for, one entry per case, and an observation that read no ' +
-            'case red is not red') -f ($emptyList -join ', ')
-    }
-    foreach ($row in $rows) {
-        if ($row.severity -ne 'red') { continue }
-        foreach ($case in @($redCases[[string]$row.name])) {
-            $reds += [pscustomobject]@{ plan = $row.plan; test = $case; plan_path = $null }
+    # A run that judged no cases (`--update-golden`, `--compile-only`) has `reading_record: null`: there is no
+    # list to put reds into, so the rows in `checks` carry them and the sentence says so.
+    $hasRecord = $null -ne $doc.reading_record
+    if ($hasRecord) {
+        # The reds go to the same list the plan's reds are in: a reader that compares a run with a red
+        # table must not have to know that one kind of red lives in another field.
+        #
+        # A checker's row is a name per case: the check itself is the red, so its name is the case and no
+        # case list is involved. The gpu observation is one reading of a whole layer and carries its cases
+        # in `reds`; each of them is written as its own row, with the case as `test`, because a red table
+        # is keyed by case and a row named after the layer would say "the gpu layer is red" and never
+        # which case -- which is the shape that made a promotion unable to compare these at all. A red
+        # gpu row that arrives without that list is refused by name instead of falling back to the
+        # layer's name: a row no red table can match would hide that the observation said nothing about
+        # cases, and the reading would look written when it was not.
+        $reds = @()
+        if ($doc.reading_record.PSObject.Properties.Name -contains 'reds') {
+            $reds = @($doc.reading_record.reds)
         }
+        $redCases = @{}
+        $noField = @()
+        $emptyList = @()
+        foreach ($entry in @($Entries)) {
+            $cases = @()
+            $hasField = $entry.PSObject.Properties.Name -contains 'reds'
+            if ($hasField) { $cases = @($entry.reds | Where-Object { $_ }) }
+            $name = [string]$entry.name
+            $isGpuRed = ([string]$entry.plan -eq 'gpu') -and ([string]$entry.severity -eq 'red')
+            if ($isGpuRed -and -not $hasField) { $noField += $name }
+            elseif ($isGpuRed -and $cases.Count -eq 0) { $emptyList += $name }
+            elseif ($cases.Count -eq 0) { $cases = @($name) }
+            $redCases[$name] = $cases
+        }
+        if ($noField.Count -gt 0) {
+            return ('the gpu observation row(s) {0} are red and carry no `reds` field, so the reading was not written: ' +
+                'the observation names the cases it is red for, one entry per case in `reds` -- a red table is keyed by case, ' +
+                'and a row named after the layer would say the layer is red and never which case') -f ($noField -join ', ')
+        }
+        if ($emptyList.Count -gt 0) {
+            return ('the gpu observation row(s) {0} are red with an empty `reds` list, so the reading was not written: ' +
+                'a red row of that layer names the cases it is red for, one entry per case, and an observation that read no ' +
+                'case red is not red') -f ($emptyList -join ', ')
+        }
+        foreach ($row in $rows) {
+            if ($row.severity -ne 'red') { continue }
+            foreach ($case in @($redCases[[string]$row.name])) {
+                $reds += [pscustomobject]@{ plan = $row.plan; test = $case; plan_path = $null }
+            }
+        }
+        $doc.reading_record | Add-Member -NotePropertyName reds -NotePropertyValue $reds -Force
     }
-    $doc.reading_record | Add-Member -NotePropertyName reds -NotePropertyValue $reds -Force
     $text = $doc | ConvertTo-Json -Depth 40
     [System.IO.File]::WriteAllText($SummaryPath, $text, (New-Object System.Text.UTF8Encoding($false)))
     $red = @($rows | Where-Object { $_.severity -eq 'red' }).Count
-    return ("wrote {0} check reading(s) ({1} red) into {2}" -f $rows.Count, $red, $SummaryPath)
+    $where = if ($hasRecord) { '' } else { ("; this run judged no cases (reading_record is null), so its {0} red(s) are in the checks list only" -f $red) }
+    return ("wrote {0} check reading(s) ({1} red) into {2}{3}" -f $rows.Count, $red, $SummaryPath, $where)
 }
