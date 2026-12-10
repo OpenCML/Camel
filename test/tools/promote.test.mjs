@@ -1844,6 +1844,11 @@ if (want('publish')) {
             measureRead + ' / ' + publishRead,
         )
         check('the record names the sha the card table was read at', record?.cards_read_at === cardSha, `${record?.cards_read_at} / ${cardSha}`)
+        check(
+            'the record carries what the publish judged by the cards it read: the owned reds with their card, and none unowned',
+            record?.cards_at_publish?.read_at === cardSha && (record.cards_at_publish.known_by_card || []).length > 0 && (record.cards_at_publish.unowned || []).length === 0,
+            JSON.stringify(record?.cards_at_publish),
+        )
     }
     {
         integrationWith('p\tother_red\tC-1207-245\n', 'a card for another red')

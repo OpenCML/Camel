@@ -2690,6 +2690,7 @@ async function publishLater(flags) {
         // read, are both checkable afterwards.
         let unaccepted = measuredNew
         let cardsReadAt = null
+        let publishCardJudgement = null
         let cardsError = null
         if (measuredNew.length > 0) {
             const read = cardsAtPublish(config, repo, dir)
@@ -2711,6 +2712,13 @@ async function publishLater(flags) {
                     `[card] publish: ${measured.length - judged.newReds.length} of ${measured.length} new red(s) owned by a card read at ${read.sha.slice(0, 12)}; ${judged.newReds.length} unowned`,
                 )
                 unaccepted = judged.newReds.map(sayKey)
+                // The record carries this judgement beside the measurement's own `known_by_card`: that one was
+                // read before a card written since the reading existed, this one is what the publish went by.
+                publishCardJudgement = {
+                    read_at: read.sha,
+                    known_by_card: judged.knownByCard.map((row) => ({ ...row, case: sayKey(row.case) })),
+                    unowned: unaccepted,
+                }
             }
         }
         let previous = null
@@ -2763,7 +2771,7 @@ async function publishLater(flags) {
             // What `start --publish` writes into the record at the same point.
             fs.writeFileSync(
                 recordPath,
-                JSON.stringify({ ...record, cards_read_at: cardsReadAt, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
+                JSON.stringify({ ...record, cards_read_at: cardsReadAt, cards_at_publish: publishCardJudgement, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
             )
             const children = new Children(dir)
             const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
