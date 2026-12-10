@@ -4,7 +4,7 @@
 /*
  * The one operator of the debug module (see operators.h).
  *
- * The kernel is not here: it is `__op_debug_print__` in `src/stdlib/std/builtin/operators/io.cpp`,
+ * The kernel is not here: it is `__op_debug_print__` in `src/kernel/builtin/operators/io.cpp`,
  * beside `__op_print__`, because the text of the value it writes is the same text `print` writes --
  * the arguments' own form, or the form their format makes of them. Two spellings of that text
  * would be two answers to what `{}` writes for a value, and the two would drift.
@@ -12,7 +12,7 @@
 
 #include "operators.h"
 
-#include "../std/builtin/operators/io.h"
+#include "../../kernel/builtin/operators/io.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"

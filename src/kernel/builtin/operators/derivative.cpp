@@ -15,11 +15,11 @@
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
 #include "camel/core/mm.h"
-#include "camel/core/type/base.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/utils/type.h"
@@ -86,21 +86,23 @@ template <typename F> vjp_node_t negate(VjpBuilder &b, vjp_node_t x) {
 
 void requireInputs(const VjpCall &call, size_t count) {
     if (call.inputs.size() != count) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects {} inputs, got {}.",
-            call.uri,
-            count,
-            call.inputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects {} inputs, got {}.",
+                call.uri,
+                count,
+                call.inputs.size()));
     }
 }
 
 void requireWithInputs(const VjpCall &call, size_t count) {
     if (call.withInputs.size() != count) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects {} with inputs, got {}.",
-            call.uri,
-            count,
-            call.withInputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects {} with inputs, got {}.",
+                call.uri,
+                count,
+                call.withInputs.size()));
     }
 }
 
@@ -211,10 +213,11 @@ void identityVjp(VjpBuilder &b, const VjpCall &call) {
 // the position was read on, so the scatter puts the gradient back along the same one.
 void idxArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 2 || call.inputs.size() > 3) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects 2 or 3 inputs (value, index, axis), got {}.",
-            call.uri,
-            call.inputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects 2 or 3 inputs (value, index, axis), got {}.",
+                call.uri,
+                call.inputs.size()));
     }
     if (!b.gradientOf(call.output)) {
         return;
@@ -245,10 +248,11 @@ void idxArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // scatter puts the gradient back along the dimension the take read.
 void idxTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 2 || call.inputs.size() > 3) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects 2 or 3 inputs (value, indices, axis), got {}.",
-            call.uri,
-            call.inputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects 2 or 3 inputs (value, indices, axis), got {}.",
+                call.uri,
+                call.inputs.size()));
     }
     if (!b.gradientOf(call.output)) {
         return;
@@ -395,10 +399,11 @@ void addTangentArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // (design principles 9.9); what the accumulator materializes for it is the zero of its own type.
 void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects 3 or 4 inputs (base, index, delta, axis), got {}.",
-            call.uri,
-            call.inputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects 3 or 4 inputs (base, index, delta, axis), got {}.",
+                call.uri,
+                call.inputs.size()));
     }
     if (auto dy = b.gradientOf(call.output)) {
         b.accumulateGradient(call.inputs[0], *dy);
@@ -422,10 +427,11 @@ void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // discrete.
 void scatterTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects 3 or 4 inputs (base, indices, delta, axis), got {}.",
-            call.uri,
-            call.inputs.size()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects 3 or 4 inputs (base, indices, delta, axis), got {}.",
+                call.uri,
+                call.inputs.size()));
     }
     if (auto dy = b.gradientOf(call.output)) {
         b.accumulateGradient(call.inputs[0], *dy);
@@ -513,12 +519,14 @@ std::optional<size_t> primalElementOf(Type *aggregate, size_t position) {
 /// order: the construction a program writes as an aggregate literal (`fill::<T, ...F>`), which is
 /// the operator a member read's reverse needs. Its template is one constant of the type it makes
 /// and every member is written from the fields, so the constant holds only the shape.
-vjp_node_t tangentAggregateOf(
-    VjpBuilder &b, Type *aggregate, const std::vector<vjp_node_t> &fields) {
+vjp_node_t
+tangentAggregateOf(VjpBuilder &b, Type *aggregate, const std::vector<vjp_node_t> &fields) {
     Type *const tangent = machineryTangentTypeOf(aggregate);
     if (tangent == nullptr) {
-        throw std::runtime_error(std::format(
-            "Derivative of a member read has no tangent type for '{}'.", aggregate->toString()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of a member read has no tangent type for '{}'.",
+                aggregate->toString()));
     }
     const size_t size = aggregateSize(tangent);
     Object *empty     = tangent->code() == TypeCode::Struct
@@ -538,8 +546,10 @@ vjp_node_t zeroTangentOf(VjpBuilder &b, Type *primal, vjp_node_t primalNode);
 vjp_node_t zeroTangentAggregateOf(VjpBuilder &b, Type *primal, vjp_node_t primalNode) {
     Type *const tangent = machineryTangentTypeOf(primal);
     if (tangent == nullptr) {
-        throw std::runtime_error(std::format(
-            "Derivative of a member read has no tangent type for '{}'.", primal->toString()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of a member read has no tangent type for '{}'.",
+                primal->toString()));
     }
     std::vector<vjp_node_t> fields;
     const size_t size = aggregateSize(tangent);
@@ -547,15 +557,14 @@ vjp_node_t zeroTangentAggregateOf(VjpBuilder &b, Type *primal, vjp_node_t primal
     for (size_t position = 0; position < size; ++position) {
         const std::optional<size_t> member = primalElementOf(primal, position);
         if (!member) {
-            throw std::runtime_error(std::format(
-                "Derivative of a member read found a tangent member of '{}' with no primal "
-                "member.",
-                primal->toString()));
+            throw std::runtime_error(
+                std::format(
+                    "Derivative of a member read found a tangent member of '{}' with no primal "
+                    "member.",
+                    primal->toString()));
         }
-        fields.push_back(zeroTangentOf(
-            b,
-            aggregateElement(primal, *member),
-            b.addAccess(primalNode, *member)));
+        fields.push_back(
+            zeroTangentOf(b, aggregateElement(primal, *member), b.addAccess(primalNode, *member)));
     }
     return tangentAggregateOf(b, primal, fields);
 }
@@ -575,9 +584,10 @@ vjp_node_t zeroTangentOf(VjpBuilder &b, Type *primal, vjp_node_t primalNode) {
         const std::array<vjp_node_t, 1> like{primalNode};
         return b.addOper(tangent != nullptr ? tangent : primal, space->zerosLikeUri, like);
     }
-    throw std::runtime_error(std::format(
-        "Derivative of a member read cannot build the zero tangent of the member's type '{}'.",
-        primal->toString()));
+    throw std::runtime_error(
+        std::format(
+            "Derivative of a member read cannot build the zero tangent of the member's type '{}'.",
+            primal->toString()));
 }
 
 // A member read: the gradient of the member goes back to that member's position in the aggregate's
@@ -598,12 +608,14 @@ void memberReadVjp(VjpBuilder &b, const VjpCall &call) {
     Type *const aggregate              = b.nodeType(call.inputs[0]);
     const std::optional<size_t> member = memberIndexOf(b, aggregate, call.withInputs[0]);
     if (!member) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' cannot read the member it names: the place or the name is not a "
-            "constant of the program, or it names no member of '{}'. A read whose member is "
-            "decided while the program runs has no derivative.",
-            call.uri,
-            aggregate->toString()));
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' cannot read the member it names: the place or the name is not "
+                "a "
+                "constant of the program, or it names no member of '{}'. A read whose member is "
+                "decided while the program runs has no derivative.",
+                call.uri,
+                aggregate->toString()));
     }
     const std::optional<size_t> position = machineryTangentElementIndex(aggregate, *member);
     if (!position) {
@@ -627,10 +639,11 @@ void memberReadVjp(VjpBuilder &b, const VjpCall &call) {
         }
         const std::optional<size_t> other = primalElementOf(aggregate, at);
         if (!other) {
-            throw std::runtime_error(std::format(
-                "Derivative of '{}' found a tangent member of '{}' with no primal member.",
-                call.uri,
-                aggregate->toString()));
+            throw std::runtime_error(
+                std::format(
+                    "Derivative of '{}' found a tangent member of '{}' with no primal member.",
+                    call.uri,
+                    aggregate->toString()));
         }
         fields.push_back(zeroTangentOf(
             b,
@@ -657,7 +670,7 @@ void arrayConvertVjp(VjpBuilder &b, const VjpCall &call) {
     if (!dy) {
         return;
     }
-    Type *input            = b.nodeType(call.inputs[0]);
+    Type *input                  = b.nodeType(call.inputs[0]);
     const type::ArrayType *array = type::asArrayType(input);
     if (array == nullptr || !type::isFloatingScalar(array->elemTypeCode())) {
         return;
@@ -689,9 +702,8 @@ void castVjp(VjpBuilder &b, const VjpCall &call) {
     }
     const type::ArrayType *array =
         back->code() == TypeCode::Array ? tt::as_ptr<const type::ArrayType>(back) : nullptr;
-    const bool floating =
-        type::isFloatingScalar(back->code()) ||
-        (array != nullptr && type::isFloatingScalar(array->elemTypeCode()));
+    const bool floating = type::isFloatingScalar(back->code()) ||
+                          (array != nullptr && type::isFloatingScalar(array->elemTypeCode()));
     if (!floating) {
         return;
     }

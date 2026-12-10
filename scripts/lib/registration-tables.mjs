@@ -111,8 +111,8 @@ function componentTables(table) {
         {
             id: 'std_module',
             root: 'src/stdlib/std',
-            header: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h',
-            source: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp',
+            header: 'src/stdlib/std/pass_kernels.std_module.generated.h',
+            source: 'src/stdlib/std/pass_kernels.std_module.generated.cpp',
             called: 'camel_install_std()',
         },
     ].filter((t) => fs.existsSync(path.join(ROOT, t.root)))

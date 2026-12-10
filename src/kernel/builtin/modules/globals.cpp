@@ -29,7 +29,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
-#include "src/stdlib/std/registrations.gen.h"
+#include "camel/registrations.kernel.generated.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -234,10 +234,9 @@ std::optional<std::string> staticIndexRejection(const type_vec_t &norm, static_a
         norm[1]->code() != TypeCode::Int64) {
         return std::nullopt;
     }
-    const std::optional<int64_t> axis = indexCallAxis(norm, statics);
-    const std::optional<int64_t> extent =
-        axis ? staticAxisExtent(norm[0], *axis) : std::nullopt;
-    const std::optional<int64_t> index = constantArg(statics, 1);
+    const std::optional<int64_t> axis   = indexCallAxis(norm, statics);
+    const std::optional<int64_t> extent = axis ? staticAxisExtent(norm[0], *axis) : std::nullopt;
+    const std::optional<int64_t> index  = constantArg(statics, 1);
     if (!extent || !index || (*index >= 0 && *index < *extent)) {
         return std::nullopt;
     }
@@ -281,17 +280,19 @@ std::optional<Type *> indexPositionResultType(const type_vec_t &norm, static_arg
         }
         return *axis == 0 ? elem : ArrayType::openRank(elem);
     }
-    const auto rank = static_cast<int64_t>(array->rank());
+    const auto rank                   = static_cast<int64_t>(array->rank());
     const std::optional<int64_t> axis = indexCallAxis(norm, statics);
     const auto asItIs                 = [&]() {
         return ArrayType::create(
-            elem, std::vector<ExtentForm>(array->extents().begin(), array->extents().end()));
+            elem,
+            std::vector<ExtentForm>(array->extents().begin(), array->extents().end()));
     };
     if (!axis) {
         return ArrayType::create(
             elem,
             std::vector<ExtentForm>(
-                static_cast<size_t>(rank > 0 ? rank - 1 : 0), ExtentForm::unknown()));
+                static_cast<size_t>(rank > 0 ? rank - 1 : 0),
+                ExtentForm::unknown()));
     }
     const std::optional<size_t> at = axisIndex(*axis, static_cast<size_t>(rank));
     if (!at) {
@@ -393,8 +394,8 @@ staticSliceBound(const type_vec_t &norm, static_args_t statics, size_t index) {
         std::optional<int64_t>(static_cast<int64_t>(*statics[index].value)));
 }
 
-std::optional<StaticSliceRange> staticSliceRange(
-    const type_vec_t &norm, static_args_t statics, int64_t axis) {
+std::optional<StaticSliceRange>
+staticSliceRange(const type_vec_t &norm, static_args_t statics, int64_t axis) {
     const std::optional<int64_t> extent = staticAxisExtent(norm[0], axis);
     if (!extent) {
         return std::nullopt;
@@ -418,13 +419,17 @@ std::optional<StaticSliceRange> staticSliceRange(
         return std::nullopt;
     }
     return StaticSliceRange{
-        positions->start, positions->stop, positions->count, positions->step, positions->outside};
+        positions->start,
+        positions->stop,
+        positions->count,
+        positions->step,
+        positions->outside};
 }
 
 /// The length the result's type states for the axis a slice cuts: the number of positions the call
 /// takes, when the call's constants and the value's type give it (sliceResultType).
-std::optional<int64_t> staticSliceLength(
-    const type_vec_t &norm, static_args_t statics, int64_t axis) {
+std::optional<int64_t>
+staticSliceLength(const type_vec_t &norm, static_args_t statics, int64_t axis) {
     const std::optional<StaticSliceRange> range = staticSliceRange(norm, statics, axis);
     if (!range) {
         return std::nullopt;
@@ -468,7 +473,10 @@ std::optional<std::string> staticSliceRejection(const type_vec_t &norm, static_a
     const auto refusal = [&]() {
         return std::format(
             "slice bounds {}..{} are outside axis {} of extent {}",
-            range->start, range->end, *axis, *extent);
+            range->start,
+            range->end,
+            *axis,
+            *extent);
     };
     if (range->outside) {
         return refusal();
@@ -487,8 +495,8 @@ class StaticCheckedResolver final : public FuncTypeResolver {
     StaticCheckedResolver(resolver_ptr_t inner, Check check)
         : inner_(std::move(inner)), check_(check) {}
 
-    std::optional<FunctionType *> resolve(
-        const type_vec_t &with, const type_vec_t &norm) const override {
+    std::optional<FunctionType *>
+    resolve(const type_vec_t &with, const type_vec_t &norm) const override {
         return inner_->resolve(with, norm);
     }
 
@@ -517,8 +525,8 @@ class StaticCheckedResolver final : public FuncTypeResolver {
     void graftDeclaredSignature(FunctionType *signature) override {
         inner_->graftDeclaredSignature(signature);
     }
-    bool parameterNames(std::vector<std::string> &with, std::vector<std::string> &norm)
-        const override {
+    bool
+    parameterNames(std::vector<std::string> &with, std::vector<std::string> &norm) const override {
         return inner_->parameterNames(with, norm);
     }
     bool varParameters(std::vector<bool> &with, std::vector<bool> &norm) const override {
@@ -567,10 +575,11 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
         // spelling keeps: the result is the open-rank array of the same element type.
         return ArrayType::openRank(elem);
     }
-    const auto rank = static_cast<int64_t>(array->rank());
+    const auto rank    = static_cast<int64_t>(array->rank());
     const auto unknown = [&]() {
         return ArrayType::create(
-            elem, std::vector<ExtentForm>(static_cast<size_t>(rank), ExtentForm::unknown()));
+            elem,
+            std::vector<ExtentForm>(static_cast<size_t>(rank), ExtentForm::unknown()));
     };
     const std::optional<int64_t> axis = constantArg(statics, 1);
     if (!axis) {
@@ -580,8 +589,9 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     if (!at) {
         // The axis is not one the value has: the call faults at the axis it wrote (the kernel's
         // own wording names the range), and the type it would have had is the value's own.
-        return ArrayType::create(elem, std::vector<ExtentForm>(array->extents().begin(),
-                                                              array->extents().end()));
+        return ArrayType::create(
+            elem,
+            std::vector<ExtentForm>(array->extents().begin(), array->extents().end()));
     }
     std::vector<ExtentForm> extents(array->extents().begin(), array->extents().end());
     const std::optional<int64_t> length = staticSliceLength(norm, statics, *axis);
@@ -2168,7 +2178,8 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                             // declares for it, which takes the value's resources when its own
                             // clause is unwritten.
                             if (!sameTypeWithUnwrittenResources(
-                                    rhsFuncType->normTypeAt(0), lhsReturnType))
+                                    rhsFuncType->normTypeAt(0),
+                                    lhsReturnType))
                                 return nullopt;
                             return rhsFuncType->exitType();
                         }),
@@ -2179,7 +2190,9 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
 }
 
 GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule("", ctx) {
-    registerBuiltinOperatorTraits();
+    // The built-in operators' traits are the built-in entry's (`camel_install_builtin`): a trait is
+    // a record in the operator table, not something this module exports, and it has to be there
+    // before any context asks for an operator.
     // The derivative registry is the process's: the rules and the tangent spaces are registered
     // once, as the tensor module registers its own. Registered again by the next context they
     // would replace the rules a later module put there and clear the tangent spaces it added.
@@ -2240,7 +2253,8 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
             }
         }
         exportEntity(
-            std::string(strict), OperatorGroup::create(std::string(strict), std::move(resolvers)));
+            std::string(strict),
+            OperatorGroup::create(std::string(strict), std::move(resolvers)));
     }
     // The operators over T? and T! (design principles 3.8).
     for (const auto &group : getTaggedOperatorGroups()) {
@@ -2264,10 +2278,10 @@ bool GlobalsBuiltinModule::load() {
     // The standard block's table of pass kernels -- the passes whose C++ side is the standard
     // library's -- is walked by `camel_install_std()`, not here: a kernel belongs to the block that
     // defines it, and a module's load files the kernels the module itself defines.
-    // The two protocols this module answers, `std` and `array`: the table generated from the macros
-    // below (`registrations.gen.cpp`) registers them here, so they appear when this module loads
-    // and not when `std` installs.
-    ::camel::registrations::std::installExecutorFactories(context_);
+    // The two protocols this module answers, `std` and `array`: the kernel block's table, generated
+    // from the macros under this directory (`registrations.kernel.generated.h`), registers them
+    // here, so they appear when this module loads and not when the kernel installs.
+    ::camel::registrations::kernel::installExecutorFactories(context_);
     // The native operators of `array`, the library written in Camel (`stdlib/array.cml`). A
     // module that has bodies cannot also be a `.cmo` module of the same name: the compiler
     // would read `array.cml` as a declaration module and reject the bodies. So the kernels are

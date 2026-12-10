@@ -125,8 +125,7 @@ slot_t __coll_merge__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __coll_set_intersect__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(
-        table::intersect(norm.get<Table *>(0), norm.get<Table *>(1), setTypeOf(norm, 0)));
+    return toSlot(table::intersect(norm.get<Table *>(0), norm.get<Table *>(1), setTypeOf(norm, 0)));
 }
 
 slot_t __coll_set_difference__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -154,9 +153,8 @@ std::vector<oper_group_ptr_t> getCollectionOperatorGroups() {
             {{withCount, std::vector<bool>(withCount, false)},
              {normCount, std::vector<bool>(normCount, false)}},
             signature,
-            [fn = std::move(fn)](
-                const type_vec_t &with,
-                const type_vec_t &norm) -> optional<Type *> { return fn(with, norm); });
+            [fn = std::move(fn)](const type_vec_t &with, const type_vec_t &norm)
+                -> optional<Type *> { return fn(with, norm); });
     };
     // A key argument must have exactly the key type: nothing is converted.
     const auto mapWithKey = [](Type *m, Type *key) -> const MapType * {

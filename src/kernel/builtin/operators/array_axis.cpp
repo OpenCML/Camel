@@ -61,7 +61,6 @@ namespace {
     throwRuntimeFault(RuntimeDiag::InvalidArgument, where, message);
 }
 
-
 /// An array viewed as [outer, extent, inner] around one axis.
 struct AxisSplit {
     int64_t outer  = 1;
@@ -173,15 +172,15 @@ template <typename T> bool betterPosition(T x, T best, bool largest) {
 }
 
 template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims, size_t axis) {
-    const bool position = op == Reduce::ArgMax || op == Reduce::ArgMin;
+    const bool position   = op == Reduce::ArgMax || op == Reduce::ArgMin;
     const Array *input    = norm.arrayValue(0);
     const AxisSplit split = splitAt(input, axis);
-    if (split.extent == 0 && (op == Reduce::Min || op == Reduce::Max || op == Reduce::ArgMax ||
-                              op == Reduce::ArgMin)) {
+    if (split.extent == 0 &&
+        (op == Reduce::Min || op == Reduce::Max || op == Reduce::ArgMax || op == Reduce::ArgMin)) {
         refuse(nameOf(op), std::format("the axis {} has no element", axis));
     }
     const std::vector<int64_t> shape = reducedShape(input, axis, keepdims);
-    Array *out = newArray(position ? TypeCode::Int64 : input->dtype(), shape);
+    Array *out                       = newArray(position ? TypeCode::Int64 : input->dtype(), shape);
     // The input is read again after the allocation, which may have moved it.
     input            = norm.hostArray(0);
     const T *src     = input->dataAs<T>();
@@ -209,10 +208,10 @@ template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims
                 }
             } break;
             case Reduce::Mean: {
-                // The normative form (design principles; camel/core/math/mean.h): the lane's sum is the
-                // same accumulation `sum` uses -- f64 from +0 for a float element type, the exact
-                // integer accumulator for an integer one -- divided by the extent in f64, and the
-                // quotient converted into the element type once. An integer lane answers
+                // The normative form (design principles; camel/core/math/mean.h): the lane's sum is
+                // the same accumulation `sum` uses -- f64 from +0 for a float element type, the
+                // exact integer accumulator for an integer one -- divided by the extent in f64, and
+                // the quotient converted into the element type once. An integer lane answers
                 // `int(sum / numel)`: `[1, 2, 4]` gives `2`. A lane with no element divides 0.0 by
                 // 0.0, which is the canonical NaN.
                 if constexpr (isFloatElement<T>) {
@@ -228,7 +227,8 @@ template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims
                         acc = static_cast<U>(acc + static_cast<U>(at(k)));
                     }
                     out->dataAs<T>()[lane] = camel::core::math::meanValue<T>(
-                        static_cast<double>(static_cast<int64_t>(acc)), split.extent);
+                        static_cast<double>(static_cast<int64_t>(acc)),
+                        split.extent);
                 }
             } break;
             case Reduce::Min:
@@ -266,7 +266,7 @@ template <Reduce op> slot_t axisKernel(ArgsView &, ArgsView &norm, Context &) {
         input->rank(),
         [&](const std::string &why) { refuse(nameOf(op), why); },
         camel::core::rtdata::axisInputShape(input->shapeSpan()));
-    const bool keep    = norm.get<Bool>(2);
+    const bool keep = norm.get<Bool>(2);
     return dispatchNumeric(input, nameOf(op), [&](auto tag) {
         return reduceAxis<decltype(tag)>(op, norm, keep, axis);
     });
@@ -312,7 +312,8 @@ slot_t __array_to_bytes__(ArgsView &, ArgsView &norm, Context &) {
         refuse("array.to_bytes", "the elements are not plain data");
     }
     const std::string_view bytes(
-        reinterpret_cast<const char *>(input->rawData()), input->byteSize());
+        reinterpret_cast<const char *>(input->rawData()),
+        input->byteSize());
     return toSlot(BytesObject::from(bytes, mm::autoSpace()));
 }
 

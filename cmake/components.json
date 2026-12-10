@@ -27,6 +27,7 @@
         { "name": "ops", "dirs": ["src/kernel/ops"] },
         { "name": "graph", "dirs": ["src/kernel/graph"] },
         { "name": "facts", "dirs": ["src/kernel/facts"] },
+        { "name": "builtin", "dirs": ["src/kernel/builtin"] },
         { "name": "rest", "dirs": ["src/kernel"] }
       ]
     },

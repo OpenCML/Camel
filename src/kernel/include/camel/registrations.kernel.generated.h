@@ -13,7 +13,28 @@
 
 #include <cstddef>
 
+#include "camel/core/context/context.h"
+
 #include "camel/facts/facts.h"
+
+namespace camel::executor_factories {
+
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
+// context it is handed.
+void camelExecutorFactory_array(::camel::core::context::context_ptr_t ctx); // src/kernel/builtin/modules/globals.cpp
+
+} // namespace camel::executor_factories
+
+namespace camel::builtin_modules {
+
+// The function each CAMEL_BUILTIN_MODULE of this table defines: it fills the kernel's table of
+// built-in modules with its protocol.
+void camelBuiltinModule_globals(); // src/kernel/builtin/modules/factories.cpp
+#ifndef NDEBUG
+void camelBuiltinModule_profiler(); // src/kernel/builtin/modules/factories.cpp
+#endif
+
+} // namespace camel::builtin_modules
 
 // The accessor each CAMEL_FACT_KIND of this table defines, declared in the namespace its code
 // lives in: the registration runs when the install entry calls it, not while the library loads.
@@ -43,12 +64,41 @@ namespace camel::facts {
 
 namespace camel::registrations::kernel {
 
+/// The number of executor factories this table carries.
+constexpr ::std::size_t executorFactoryCount() { return 1; }
+
+/// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
+/// Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+
+/// The number of built-in module factories this table carries.
+/// A factory the source writes under `#ifndef NDEBUG` is carried in a debug build only, so a
+/// release build registers one fewer than this counts.
+constexpr ::std::size_t builtinModuleFactoryCount() { return 2; }
+
+/// Fills the kernel's table of built-in modules with every factory this table carries, and returns
+/// how many that was. Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
+::std::size_t installBuiltinModuleFactories();
+
 /// The number of fact kinds this table carries.
 constexpr ::std::size_t factKindCount() { return 6; }
 
 /// Registers every fact kind this table carries, in the order the macros are written, and returns how
 /// many that was. Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
 ::std::size_t installFactKinds();
+
+inline ::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
+    ::camel::executor_factories::camelExecutorFactory_array(ctx);
+    return executorFactoryCount();
+}
+
+inline ::std::size_t installBuiltinModuleFactories() {
+    ::camel::builtin_modules::camelBuiltinModule_globals();
+#ifndef NDEBUG
+    ::camel::builtin_modules::camelBuiltinModule_profiler();
+#endif
+    return builtinModuleFactoryCount();
+}
 
 inline ::std::size_t installFactKinds() {
     ::camel::facts::controlRegionKind();

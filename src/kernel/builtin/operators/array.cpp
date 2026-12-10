@@ -81,8 +81,7 @@ template <typename Key> bool keyLess(Array *keys, Int64 a, Int64 b) {
         return keys->get<String *>(a)->compare(keys->get<String *>(b)) < 0;
     } else if constexpr (is_reduced_float_v<Key>) {
         // A bf16 or an f16 is ordered as the f32 it widens to, exactly.
-        return numberLess(
-            keys->dataAs<Key>()[a].toFloat(), keys->dataAs<Key>()[b].toFloat());
+        return numberLess(keys->dataAs<Key>()[a].toFloat(), keys->dataAs<Key>()[b].toFloat());
     } else {
         return numberLess(keys->get<Key>(a), keys->get<Key>(b));
     }
@@ -140,9 +139,9 @@ template <typename Key> slot_t argsortOf(ArgsView &norm) {
     return toSlot(result);
 }
 
-#define ARRAY_ARGSORT_IMPL(suffix, Key)                                             \
-    slot_t __array_argsort_##suffix##__(ArgsView &, ArgsView &norm, Context &) {     \
-        return argsortOf<Key>(norm);                                                \
+#define ARRAY_ARGSORT_IMPL(suffix, Key)                                                            \
+    slot_t __array_argsort_##suffix##__(ArgsView &, ArgsView &norm, Context &) {                   \
+        return argsortOf<Key>(norm);                                                               \
     }
 
 ARRAY_ARGSORT_IMPL(i, Int32)
@@ -189,8 +188,7 @@ constexpr size_t kOutsideRegionMinElements = 4096;
 // declaration a call compiled through names its own element type (`#op('array:sort_i')`, ...).
 // Nothing here reads the element type code, so there is no run-time switch on it and no default
 // arm that could guess: an element type no declaration names never reaches an executor at all.
-template <typename T>
-Array *sortedSlots(Array *arr, const ArrayType *arrType, bool inPlace) {
+template <typename T> Array *sortedSlots(Array *arr, const ArrayType *arrType, bool inPlace) {
     const size_t n = arr->size();
     // The in-place form is only taken when the storage is this value's alone; a view or an
     // imported (external) buffer means someone else sees the old order. Where the memory plan
@@ -225,12 +223,12 @@ template <typename T> slot_t sortSlotsOf(ArgsView &norm, bool inPlace) {
 
 // One executor per element type: the returning form, and the in-place form the compiler calls for
 // `xs = xs->sort` (OperatorTable::setInPlaceForm; no program names either).
-#define ARRAY_SORT_EXECUTOR(suffix, T)                                                 \
-    slot_t __array_sort_##suffix##__(ArgsView &, ArgsView &norm, Context &) {          \
-        return sortSlotsOf<T>(norm, false);                                            \
-    }                                                                                  \
-    slot_t __array_sort_##suffix##_in_place__(ArgsView &, ArgsView &norm, Context &) { \
-        return sortSlotsOf<T>(norm, true);                                             \
+#define ARRAY_SORT_EXECUTOR(suffix, T)                                                             \
+    slot_t __array_sort_##suffix##__(ArgsView &, ArgsView &norm, Context &) {                      \
+        return sortSlotsOf<T>(norm, false);                                                        \
+    }                                                                                              \
+    slot_t __array_sort_##suffix##_in_place__(ArgsView &, ArgsView &norm, Context &) {             \
+        return sortSlotsOf<T>(norm, true);                                                         \
     }
 
 ARRAY_SORT_EXECUTOR(i, Int32)
@@ -311,9 +309,9 @@ template <typename T> slot_t mergeSortedOf(ArgsView &norm) {
     return toSlot(result);
 }
 
-#define ARRAY_MERGE_EXECUTOR(suffix, T)                                         \
-    slot_t __array_merge_##suffix##__(ArgsView &, ArgsView &norm, Context &) {    \
-        return mergeSortedOf<T>(norm);                                          \
+#define ARRAY_MERGE_EXECUTOR(suffix, T)                                                            \
+    slot_t __array_merge_##suffix##__(ArgsView &, ArgsView &norm, Context &) {                     \
+        return mergeSortedOf<T>(norm);                                                             \
     }
 
 ARRAY_MERGE_EXECUTOR(i, Int32)
@@ -407,8 +405,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap() {
     // `when` (`Builder::declaredRuleApplies`), so the element type is known where the executor is
     // chosen and no executor asks an array what it holds. An element type no declaration admits
     // has no executor and runs the Camel body (: one operator, per-type executors).
-    for (const auto &[name, exec] :
-         std::initializer_list<std::pair<const char *, operator_t>>{
+    for (const auto &[name, exec] : std::initializer_list<std::pair<const char *, operator_t>>{
              {"sum_i", __array_sum_i__},
              {"sum_l", __array_sum_l__},
              {"sum_f", __array_sum_f__},

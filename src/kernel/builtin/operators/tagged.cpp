@@ -12,13 +12,13 @@
  * pass that evaluates one early changes nothing as long as its result is used in that arm.
  */
 
-#include "camel/utils/number_text.h"
 #include "tagged.h"
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/utils/number_text.h"
 
 #include "camel/core/error/runtime.h"
 #include "camel/execute/fault_isolation.h"
@@ -47,8 +47,8 @@ slot_t __unwrap__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // it is placed where the tag has already been read and the value selected, so the null slot
     // here is a state the compiler promised not to produce. It is reported rather than handed on as
     // the zero slot, because a zero slot is a value of the right shape: the reader could not tell
-    // "the slot was never written" from "the slot holds zero", and a defect that reads as a value is
-    // refused here.
+    // "the slot was never written" from "the slot holds zero", and a defect that reads as a value
+    // is refused here.
     if (value == NullSlot) {
         Type *type = norm.type(0);
         throw camel::core::error::RuntimeFault(
@@ -70,9 +70,7 @@ slot_t __error_info__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return fallibleError(norm.slot(0));
 }
 
-slot_t __throw__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return makeFailed(norm.slot(0));
-}
+slot_t __throw__(ArgsView &with, ArgsView &norm, Context &ctx) { return makeFailed(norm.slot(0)); }
 
 slot_t __error_new__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto text = [&](size_t index) {
@@ -167,8 +165,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
         return DynamicFuncTypeResolver::create(
             {{0, {}}, {1, {false}}},
             signature,
-            [tag, result](const type_vec_t &, const type_vec_t &norm)
-                -> optional<Type *> {
+            [tag, result](const type_vec_t &, const type_vec_t &norm) -> optional<Type *> {
                 TupleType *tagged = asTagged(norm[0]);
                 if (tagged == nullptr || tagged->tag() != tag) {
                     return nullopt;

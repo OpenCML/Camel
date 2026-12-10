@@ -81,12 +81,10 @@ struct fmt::formatter<camel::builtin::LanguageComplex<T>> : fmt::formatter<T> {
         if (!plain_) {
             spec_ = camel::utils::splitNumberFormatSpec(text);
             if (spec_.zeroPadded) {
-                throw fmt::format_error(
-                    "Zero padding is not allowed in complex format specifier");
+                throw fmt::format_error("Zero padding is not allowed in complex format specifier");
             }
             if (spec_.equalAlign) {
-                throw fmt::format_error(
-                    "'=' alignment is not allowed in complex format specifier");
+                throw fmt::format_error("'=' alignment is not allowed in complex format specifier");
             }
         }
         return fmt::formatter<T>::parse(ctx);
