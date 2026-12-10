@@ -1539,7 +1539,10 @@ Rules buildRules() {
     // The slice of one dimension of a value, whichever spelling wrote it (design principles 5.4):
     // the five words are the value, the axis, the two bounds and the step, and a call that leaves
     // the step out stands for 1. A bound the source left out is null, and null stands for the
-    // axis' own end on that side by the step's direction. The
+    // axis' own end on that side by the step's direction: the port is `int?`, so a bound the
+    // program wrote arrives as an integer and the one it left out is the null of the type, which
+    // the emitted source spells `std::nullopt` -- the slot a `void` word holds is the zero slot
+    // (`camel/core/slot.h`), so the word's type, not its slot, is what makes it null. The
     // dimension the axis names is the one sliced and every other one is kept whole -- `m[0..2]` of
     // a rank-2 value is its first two rows, `m[.., 1]` its second column -- which is what the
     // runtime's slice does now that the shape travels with the value. An open rank is still not
@@ -1551,12 +1554,17 @@ Rules buildRules() {
             if (value == nullptr || value->anyRank() || c.normCount() < 4 || c.normCount() > 5) {
                 return std::nullopt;
             }
+            const auto bound = [&c](size_t index) -> std::string {
+                return c.normType(index) != nullptr && c.normType(index)->code() == TypeCode::Void
+                           ? std::string("std::nullopt")
+                           : c.operand(index);
+            };
             return std::format(
                 "rt::sliceSub({}, {}, {}, {}, {}, {}, {})",
                 c.operand(0),
                 c.operand(1),
-                c.operand(2),
-                c.operand(3),
+                bound(2),
+                bound(3),
                 c.normCount() > 4 ? c.operand(4) : std::string("int64_t{1}"),
                 c.site(RuntimeDiag::SliceOutOfRange, marks(4)),
                 c.site(RuntimeDiag::InvalidArgument, marks(2)));
