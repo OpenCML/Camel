@@ -62,8 +62,11 @@ struct ParamSpec {
     bool optional = false;
 };
 
-/// Value of a constant argument, when known (export time, graph rewrites).
-using ConstArg = std::variant<int64_t, double, bool, std::string, std::vector<int64_t>>;
+/// Value of a constant argument, when known (export time, graph rewrites). `monostate` is the null
+/// of a nullable type: a constant the program wrote whose value is null, which an operator with an
+/// optional operand reads as "the program left this one out" (`slice`'s bound is `int?`).
+using ConstArg =
+    std::variant<std::monostate, int64_t, double, bool, std::string, std::vector<int64_t>>;
 
 /// An int array of known length whose elements are known only in part: `[n, 3]` is
 /// {nullopt, 3}. What inference sees of an array written in place with computed elements.
@@ -109,6 +112,9 @@ class InferContext {
     std::optional<bool> constBool(size_t index) const;
     std::optional<std::string> constString(size_t index) const;
     std::optional<std::vector<int64_t>> constInts(size_t index) const;
+    /// Whether argument `index` is the null of its nullable type: a value the program wrote that
+    /// is null, not one the run knows.
+    bool isNull(size_t index) const;
     /// An int-array argument whose length is known: a constant array (every element known) or
     /// an array written in place (`[n, 3]`), whose computed elements are nullopt.
     std::optional<PartialInts> partialInts(size_t index) const;

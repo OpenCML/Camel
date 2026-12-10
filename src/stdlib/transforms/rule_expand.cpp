@@ -347,7 +347,8 @@ RuleChoice chooseRuleAmong(
                 continue;
             }
             takes = ports[i] != nullptr && operandTypes[i] != nullptr &&
-                    ports[i]->assignableFrom(operandTypes[i]);
+                    (ports[i]->assignableFrom(operandTypes[i]) ||
+                     camel::core::type::entersImplicitly(ports[i], operandTypes[i]));
         }
         if (!takes) {
             shapeWhy = std::string("the ") + words.subject + " takes " + typeTextOf(ports) +

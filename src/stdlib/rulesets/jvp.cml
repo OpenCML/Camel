@@ -1292,19 +1292,19 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, 
 // `camel/core/forward.h#ruleKeyExceptions()`).
 //
 // A slice is linear: it takes a range of positions of the value along one axis and nothing else, so
-// its tangent is the same slice of the tangent, with the same axis, bounds, step and mask. The axis
+// its tangent is the same slice of the tangent, with the same axis, bounds and step. The axis
 // and the bounds have no tangent space (their gradient is a zero of their own type), so they do not enter the
 // right side.
 
-/// `slice(t, axis, start, end, step, written)`: what `:op/slice_sub` means, and the left side this
-/// rule is filed under. The six words are the node's own, in the node's order -- the first is the
-/// value, and the last is the two-bit mask (bit 0 the end, bit 1 the start; both written is 3).
+/// `slice(t, axis, start, end, step)`: what `:op/slice_sub` means, and the left side this
+/// rule is filed under. The five words are the node's own, in the node's order -- the first is the
+/// value; a bound the program left out is null, and it stays null in the tangent.
 /// The core declares this call form (`std::kernels`) and both rulesets import it.
-/// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3, 1, 3)    // [2.0, 3.0]
+/// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3, 1)    // [2.0, 3.0]
 
-/// `slice(t, axis, start, end, step, written, extents)`: the same node with the extents of the value it
-/// was taken from stated as a seventh word. The kernel reads the first six (a slice's words are
-/// positional) and ignores the rest, so the value is the slice's own; what the seventh word is for is
+/// `slice(t, axis, start, end, step, extents)`: the same node with the extents of the value it
+/// was taken from stated as a sixth word. The kernel reads the first five (a slice's words are
+/// positional) and ignores the rest, so the value is the slice's own; what the sixth word is for is
 /// the law that transposes the linear half, which scatters into an array of that length -- the
 /// cotangent of a slice says how many positions the range took and not how many the axis had. The
 /// core declares both names, one operator the way `index_into` and `index_into_axis` are, and the key is
@@ -1316,44 +1316,31 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, 
 /// names, and the transform asks a law at the operand's element type, so `T[]` would say one
 /// dimension of one element and refuse `f32[2, 4]` as a value of `f32[]` (the same reason
 /// `jvp_idx_arr_axis` above is open rank).
-/// @example slice([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], 1, 1, 3, 1, 3)    // the columns 1..3 of the tangent
-export rule jvp_slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) {
-    slice(t, axis, start, end, step, written) => func (dt: T[...]) {
-        slice_stated(dt, axis, start, end, step, written, shape(t))
+/// @example slice([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], 1, 1, 3, 1)    // the columns 1..3 of the tangent
+export rule jvp_slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) {
+    slice(t, axis, start, end, step) => func (dt: T[...]) {
+        slice_stated(dt, axis, start, end, step, shape(t))
     }
 }
 
 /// `d(slice_stated(t, ..., extents)) = slice_stated(dt, ..., extents)`: the stated slice is linear in its
 /// first word, and the words it states are the call's, so the tangent is the same call on the tangent.
-export rule jvp_slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) {
-    slice_stated(t, axis, start, end, step, written, extents) => func (dt: T[...]) {
-        slice_stated(dt, axis, start, end, step, written, extents)
+export rule jvp_slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) {
+    slice_stated(t, axis, start, end, step, extents) => func (dt: T[...]) {
+        slice_stated(dt, axis, start, end, step, extents)
     }
 }
 
-/// `slice(t, axis, start, end, step)`: the node with the mask left out, which is what the call form
-/// `slice(xs, 0, 0, 6, 2)` builds -- five words, and the kernel reads that as both bounds written
-/// (mask 3). Filed at five operands under the same name, the five words in the node's order.
-/// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 0, 5, 2)    // [1.0, 3.0, 5.0]
-
-/// `d(slice(t, axis, start, end, step)) = slice(dt, ...)`: the same range of the tangent, with the
-/// mask the kernel reads for a missing one and the extents of `t` stated beside it.
-export rule jvp_slice_five::<T>(t: T[...], axis: int, start: int, end: int, step: int) {
-    slice(t, axis, start, end, step) => func (dt: T[...]) {
-        slice_stated(dt, axis, start, end, step, 3, shape(t))
-    }
-}
-
-/// `slice(t, axis, start, end)`: the node with the step and the mask left out, which is what the call form
-/// `slice(x, 1, t, t + 1)` builds -- four words, and the kernel reads that as step 1 with both bounds
-/// written (mask 3). Filed at four operands under the same name, the four words in the node's order.
+/// `slice(t, axis, start, end)`: the node with the step left out, which is what the call form
+/// `slice(x, 1, t, t + 1)` builds -- four words, and the kernel reads that as step 1. Filed at four
+/// operands under the same name, the four words in the node's order.
 /// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3)    // [2.0, 3.0]
 
-/// `d(slice(t, axis, start, end)) = slice(dt, ...)`: the same range of the tangent, with the step and the
-/// mask the kernel reads for missing words and the extents of `t` stated beside it.
-export rule jvp_slice_four::<T>(t: T[...], axis: int, start: int, end: int) {
+/// `d(slice(t, axis, start, end)) = slice(dt, ...)`: the same range of the tangent, with the step the
+/// kernel reads for a missing word and the extents of `t` stated beside it.
+export rule jvp_slice_four::<T>(t: T[...], axis: int, start: int?, end: int?) {
     slice(t, axis, start, end) => func (dt: T[...]) {
-        slice_stated(dt, axis, start, end, 1, 3, shape(t))
+        slice_stated(dt, axis, start, end, 1, shape(t))
     }
 }
 

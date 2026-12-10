@@ -518,35 +518,31 @@ namespace kernels {
 
     /// `dx` added back into the slice of `like` that the forward read cut out.
     #op('std:tangent/scatter_slice_arr')
-    export func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
+    export func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic
 
     /// `dy` added back at the rows `indices` names, along the first axis of `xs`.
     #op('std:tangent/scatter_take_arr')
     export func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic
 
     // The slice, as a rule's left side has to spell it: the node reads its words positionally (the
-    // value, the axis, the two bounds, the step and the mask saying which bound was written), and a
-    // subscript or the function form `slice<axis, start, end, step>(t)` cannot be written on a left
-    // side. One overload per word count: six (both bounds and the mask), five (the mask left out),
-    // four (the step and the mask left out), and seven with the value's extents stated as the last
-    // word, which the transposed half needs. What each count reads is in the kernel.
+    // value, the axis, the two bounds and the step), and a subscript or the function form
+    // `slice<axis, start, end, step>(t)` cannot be written on a left
+    // side. One overload per word count: five (both bounds and the step), and four (the step left
+    // out), and six with the value's extents stated as the last word, which the transposed half
+    // needs. What each count reads is in the kernel.
 
-    /// `slice(t, axis, start, end, step, written)`: the six words of a slice node.
+    /// `slice(t, axis, start, end, step)`: the five words of a slice node.
     #op('std:op/slice_sub')
-    export func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
+    export func slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic
 
-    /// `slice(t, axis, start, end, step)`: the same node with the mask left out.
+    /// `slice(t, axis, start, end)`: the function form that states no step.
     #op('std:op/slice_sub')
-    export func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int) => T[...] panic
+    export func slice::<T>(t: T[...], axis: int, start: int?, end: int?) => T[...] panic
 
-    /// `slice(t, axis, start, end)`: the function form that states no step and no mask.
+    /// `slice(t, axis, start, end, step, extents)`: the same slice with the extents of the
+    /// value it was taken from stated as a sixth word, which the transposed half reads.
     #op('std:op/slice_sub')
-    export func slice::<T>(t: T[...], axis: int, start: int, end: int) => T[...] panic
-
-    /// `slice(t, axis, start, end, step, written, extents)`: the same slice with the extents of the
-    /// value it was taken from stated as a seventh word, which the transposed half reads.
-    #op('std:op/slice_sub')
-    export func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
+    export func slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) => T[...] panic
 
     /// `scatter_into(xs, i, delta)`: `delta` added into `xs` at position `i` of the first dimension --
     /// the write a transposed read of one element scatters, at three words.

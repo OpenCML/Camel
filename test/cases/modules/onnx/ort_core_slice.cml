@@ -2,15 +2,17 @@
  * The core's own slice exported to ONNX: `t[range(a, b, s)]` is `:op/slice_sub`, the node the `[]` forms
  * build for any rank and any axis (design principles 5.4).
  *
- * The mask word of the node says which bounds the source wrote; the exporter reads it and never
- * writes it to the graph, and the step and the axis are words of the node too.
+ * A bound the source left out is null, and the exporter writes ONNX's own INT64_MAX for it --
+ * the value a Slice's `ends` clamps to the axis -- and INT64_MIN for the position before the
+ * first element. Neither is a word of the node: the node is the value, the axis, the two bounds
+ * and the step, and a null bound is the one that is exported as a sentinel.
  *
  *   MODE=both    m[1..3]     both bounds constant on an axis whose extent is only known at run
  *                           time (a reshape to a data-dependent shape): the write site cannot
  *                           prove them, so the bounds are guarded and a run whose axis is
  *                           shorter than 3 fails where Camel faults.
- *   MODE=open    m[2..]      the end is not written: the mask says so and the end is the axis' own
- *                           extent, which ONNX reads from the value's shape.
+ *   MODE=open    m[2..]      the end is not written: it is null, and the exporter writes INT64_MAX,
+ *                           which ONNX always reads as the axis' own extent.
  *   MODE=start   x[int(sum(x))..]   the start depends on the model input: a position the axis has
  *                           or the axis' own extent, and the negative side is where ONNX would
  *                           read a position from the end where Camel faults.

@@ -31,6 +31,11 @@ std::optional<int64_t> InferContext::constInt(size_t index) const {
     return std::nullopt;
 }
 
+bool InferContext::isNull(size_t index) const {
+    const ConstArg *value = constant(index);
+    return value != nullptr && std::holds_alternative<std::monostate>(*value);
+}
+
 std::optional<double> InferContext::constNumber(size_t index) const {
     if (const ConstArg *value = constant(index)) {
         if (auto *v = std::get_if<double>(value)) {
