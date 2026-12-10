@@ -61,7 +61,7 @@
 
 - **推送钩子**（`scripts/hooks/pre-push`）在 integration 上查：不强推；无冲突标记；每次到达都是合并（第一父链上每一笔都是合并）；改了构建读的路径（`scripts/common.js` 的 `BUILD_INFO_ROOTS`、`BUILD_INFO_ROOT_FILES`）就要有 `camel-remote` 留下的构建记录（`<git common dir>/camel-built/<sha>`）；过程痕迹；`item.toml` 格式；`owner-rules.md` 的改动带 `Owner-Rule-Change`；`develop` 只收晋级的发布。本地 `npm run build` 不写构建记录；纯文档合并不要求记录。被拒时读它点名的原因补那一样（多半是对座位跑一次不带计划的 `camel-remote.ps1 -Path <座位树> -Kind merge`），不重推、不绕过；误拒停下报决策者。
 - **守卫棘轮**（`merge-batch` 自己做，`scripts/lib/guards-ratchet.mjs`）：推之前在要推的树上跑 `node scripts/guards.mjs`，与本批开跑时尖上的数比；哪条比尖上多、或读不出来，这批就红（退出 2），一笔不推，点名守卫与带上它的车。尖上原有的超额是旧债，归造成它的车道还。整批把某条守卫降下来时，同批把基线改低；基线只降不升，要升就单独立项、决策者批。`internal/` 的文件数与行数是 `_caps` 固定上限：超限要降的是树，不是数。
-- **存储种类 switch 的守卫** `scripts/check-node-kind-switch.mjs` 不进每批的门，每天跑一次，棘轮只减不增。
+- **存储种类 switch 的守卫** `scripts/check-node-kind-switch.mjs` 不进每批的门；**每日代码审查时取全树读数**（`guard-count` + 逐行 + 与 `home-ownership.json#knownOutside` 的差），写进当天的审查页。棘轮只减不增。
 
 ## 5. 推送与核对
 
