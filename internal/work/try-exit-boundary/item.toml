@@ -1,0 +1,7 @@
+title = "try 与出口边界"
+owner = "coordinator"
+stage = "讨论"
+since = "2026-12-10T14:19+08:00"
+branches = ["lane/try-exit-batch"]
+criteria = []
+links = []

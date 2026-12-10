@@ -1237,3 +1237,7 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
   - `lane/negative-axis-refused` → `archive/negative-axis-refused-e4856923a9`
 - `lane/C-1210-548-fvm-boundary` 存档前那 **5 笔 fvm/jit 边界开启的改动未落地**（存档名见上）。
 - 仍取不到、也没有存档引用的 18 条名字**原样留着**（删了就抹账）：`lane/389-pending-call-answer`、`dm/review-sup1-fs-read`、`lane/release-0-3-0-loop-slot-builder-2`、`lane/task-167`、`lane/prl-item-disposition`、`lane/308-fold-vs-runtime`、`lane/497-pre-registered-graph-on-tip`、`lane/506-core-operator-uri-cases`、`lane/release-0-3-0-child-cpu-three-platforms`、`lane/434-two-diffs`、`lane/release-0-3-0-prl-each-two-rounds`、`lane/498-runtime-shape-input-init`、`lane/release-0-3-0-tiles-shared-closure`、`lane/host-shape-metadata-reading`、`lane/misc-summary-tally-refile`、`lane/release-0-3-0-finite-range-interval`、`lane/C-1210-565-block-parallel-shape`、`lane/C-1210-569-heavy-scope-dispatch`
+
+## 2026-12-10T14:18+08:00 lane-misc：安排
+
+无归属枝登记：branches 加上今天无归属清单里归本事项的 4 条 —— "lane/C-1210-602-value-repr-v0"、"lane/release-0-3-0-clock-stream-planned-instants"、"lane/release-0-3-0-known-outside-six"、"lane/release-0-3-0-value-repr-count-reclaim"。
