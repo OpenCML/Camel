@@ -142,5 +142,39 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
+[[tests]]
+name = "startup.empty_program"
+desc = "An empty program runs, prints nothing, and reports the phases a run of it went through: the compiler was installed on first use, the modules it loads were loaded, and the pass it runs by default found its kernel and ran."
+kind = "behavior"
+case = "../../cases/smoke/core/empty_program.cml"
+args = ["--time-phases", "${case}"]
+expect_exit = 0
+expect_stdout_exact = ""
+verify_script = """
+({ input, assert }) => {
+    assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stderr}`)
+    assert(input.normalized.stdout === '', `an empty program prints nothing, got ${JSON.stringify(input.normalized.stdout)}`)
+    const report = JSON.parse(input.normalized.stderr)
+    const names = report.phases.map((phase) => phase.name)
+    const named = (name) => report.phases.filter((phase) => phase.name === name)
+    assert(names.includes('startup'), `no startup phase: ${names.join(', ')}`)
+    assert(names.includes('teardown'), `no teardown phase: ${names.join(', ')}`)
+    // The compiler is installed the first time something asks for it, and once per process: the
+    // row is what `--time-phases` prints for that install.
+    const loads = named('compiler_load')
+    assert(loads.length === 1, `expected one compiler_load phase, got ${loads.length}: ${names.join(', ')}`)
+    // The built-in module (the prelude) is loaded by the context the run builds, and the phase
+    // records it: a run whose kernels were never filed cannot get this far.
+    assert(named('builtin_module').length === 1, `expected one builtin_module phase: ${names.join(', ')}`)
+    // The pass a run falls back to (`std::run`) was found and ran: its kernel is the block's, and a
+    // run that never filed the block's table reports an unknown pass instead of this row.
+    const passes = named('pass')
+    assert(passes.length >= 1, `the default pass did not run: ${names.join(', ')}`)
+    assert(passes.some((phase) => phase.detail.startsWith('std::')), `the pass row names no std:: pass: ${passes.map((phase) => phase.detail).join(', ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 
 
