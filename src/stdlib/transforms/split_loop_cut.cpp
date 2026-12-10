@@ -1296,8 +1296,10 @@ SplitGraph cutLoopGraph(
     };
     const std::string base = "split_of_" + std::string(function->name());
     rt::GraphDraftGroup group(context, program);
-    const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
-    const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
+    const GraphId forwardId =
+        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
+    const GraphId backwardId =
+        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
     {
         // The forward half: the value parameters in, (the loop's value, the tape) out.
         auto &draft = group.transaction(forwardId).edit();

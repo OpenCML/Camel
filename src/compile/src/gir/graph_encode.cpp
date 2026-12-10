@@ -691,7 +691,8 @@ class EncodeSession {
                 }
             }
         }
-        auto *debugRecord = createGraphDebugRecord(source->name(), source->name());
+        auto *debugRecord =
+            createGraphDebugRecord(source->name(), source->name(), source->nameComesFromSource());
         recordDraftDebugData(debugRecord, source->view(), liveNodesOf(prepared));
 
         const auto &deps = source->dependencyGraphs();

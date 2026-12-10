@@ -991,7 +991,8 @@ VmapGraph buildVmapGraph(
     camel::runtime::GraphDraftGroup group(context, program);
     const GraphId member = group.reserve(
         "vmap_of_" + std::string(function->name()),
-        "vmap_of_" + std::string(function->name()));
+        "vmap_of_" + std::string(function->name()),
+        function->nameComesFromSource());
     WalkState state{context, program, group, os, {}, {}, {}};
     VmapHost host(state);
     ReinterpWalk walk(state, host, *function, member, signature, captured);

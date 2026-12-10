@@ -174,6 +174,13 @@ std::string_view DraftGraphAdapter::name() const {
     return {};
 }
 
+bool DraftGraphAdapter::nameComesFromSource() const {
+    // The name this face answers is empty (`name` above), and an absent name is no name the
+    // compiler made up: what the draft will be encoded under is `encode`'s argument, and the bit
+    // that says where it came from travels with the draft (`GraphDraft::nameComesFromSource`).
+    return true;
+}
+
 std::uint32_t DraftGraphAdapter::nodeSlotCount() const {
     return kept_.empty() ? static_cast<std::uint32_t>(graph_->nodeSlotCount())
                          : static_cast<std::uint32_t>(kept_.size());

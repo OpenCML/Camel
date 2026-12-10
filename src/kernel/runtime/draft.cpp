@@ -872,6 +872,7 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->typeSpecializationRoot_ = graph->typeSpecializationRoot();
     draft->flags_                  = graph->flags();
     draft->implKernelUri_          = graph->implKernelUri();
+    draft->nameComesFromSource_    = graph->nameComesFromSource();
     draft->declarationFacts_       = graph->declarationFacts();
     draft->funcType_               = graph->funcType();
     draft->captureNames_.assign(graph->captureNames().begin(), graph->captureNames().end());
@@ -3032,7 +3033,7 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
 }
 
 GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &name) const {
-    auto *debugRecord = createGraphDebugRecord(mangledName, name);
+    auto *debugRecord = createGraphDebugRecord(mangledName, name, nameComesFromSource_);
     recordDraftDebugData(debugRecord, *this);
     camel::core::type::TupleType *staticDataType = nullptr;
     if (!staticSlotTypes_.empty()) {

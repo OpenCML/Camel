@@ -1601,7 +1601,8 @@ void buildSumGraph(GraphDraftGroup &group, const char *name, bool hole) {
     normTypes.emplace_back(camel::core::type::Type::Int32(), false);
     FunctionType *signature =
         FunctionType::create(withTypes, normTypes, camel::core::type::Type::Int32());
-    const GraphId id  = group.reserve(name, name);
+    // The graph is this test's own: `name` is a literal none of the source wrote.
+    const GraphId id  = group.reserve(name, name, false);
     auto &transaction = group.transaction(id);
     auto &draft       = transaction.edit();
     draft.setFuncType(signature);

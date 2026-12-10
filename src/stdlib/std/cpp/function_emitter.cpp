@@ -33,8 +33,8 @@ namespace {
 
 using camel::graph::PortGroup;
 
-bool isAnonymousGraphName(const std::string &name) {
-    return camel::runtime::isGeneratedGraphName(name);
+bool isAnonymousGraphName(const camel::runtime::GCGraph *graph) {
+    return graph == nullptr || !graph->nameComesFromSource();
 }
 
 std::string typeName(const Type *type) { return type ? type->toString() : "an unknown type"; }
@@ -151,7 +151,7 @@ std::string operatorHint(std::string_view uri) {
 } // namespace
 
 std::string describeFunction(const GCGraph *graph) {
-    if (graph == nullptr || graph->name().empty() || isAnonymousGraphName(graph->name())) {
+    if (graph == nullptr || graph->name().empty() || isAnonymousGraphName(graph)) {
         return "an anonymous function";
     }
     return std::format("function '{}'", graph->name().substr(0, graph->name().find('$')));

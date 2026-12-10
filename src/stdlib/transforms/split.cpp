@@ -2601,8 +2601,13 @@ SplitGraph cutBranchGraph(
     }
     const std::string base = "split_of_" + std::string(function->name());
     rt::GraphDraftGroup group(context, program);
-    const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
-    const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
+    // The two halves are named after the function they cut, so they answer about their names the
+    // way it does: a derived name inherits the source graph's answer, and is a made-up name only
+    // when the name it is derived from is one.
+    const GraphId forwardId =
+        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
+    const GraphId backwardId =
+        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
     // The function being cut is a callee of its own body: a call of it inside an arm is a call of
     // the forward half under construction, whose answer is this half's own exit type.
     std::unordered_map<GraphId, CutMember> armCalleeCuts;
@@ -3278,7 +3283,7 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
     }
     rt::GraphDraftGroup group(scope.context, scope.program);
     const std::string name = std::format("{}__closure_params", source.name());
-    const rt::GraphId made = group.reserve(name, name);
+    const rt::GraphId made = group.reserve(name, name, source.nameComesFromSource());
     {
         auto &transaction = group.transaction(made);
         auto &draft       = transaction.edit();
@@ -3707,8 +3712,10 @@ SplitGraph buildSplitGraph(
     rt::GraphDraftGroup group(context, program);
     // Both members are reserved before either is built: they are the two graphs of one call, and
     // the first reserved one is the group's root (the forward half, which a caller runs first).
-    const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
-    const GraphId backwardId = group.reserve(base + "_backward", base + "_backward");
+    const GraphId forwardId =
+        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
+    const GraphId backwardId =
+        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
     // Both halves run the source's code, so both carry the source's body tags: a placement is a
     // fact of the body region (`#gpu` written on the function, which the back end reads from region
     // 0), and a cut of a device function is device code in both halves -- the rule the pullback

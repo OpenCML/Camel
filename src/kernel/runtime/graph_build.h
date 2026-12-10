@@ -30,6 +30,11 @@ class Program;
 struct GCGraphDebugRecord {
     std::string mangledName;
     std::string name;
+    // Whether `name` can be traced to one place in the source (GCGraph::nameComesFromSource): a
+    // declaration's name, and an instance name derived from one, can be; a name the compiler made
+    // up for code no source named (`__g_7__`), and a name a transform derives from such a name,
+    // cannot. It is set where the name is set -- there is nothing in the text to read it off.
+    bool nameComesFromSource = true;
     // The kernel an `#impl` function's semantic body implements (GCGraph::implKernelUri), empty
     // for every other graph. A direct call of the function is one OPER of that kernel, and the
     // link back from that OPER to this body is what design principles 10.4 needs: a consumer
@@ -120,7 +125,8 @@ struct GCGraphPayloadArena {
     GCReturnKind returnKind  = GCReturnKind::None;
 };
 
-GCGraphDebugRecord *createGraphDebugRecord(std::string mangledName, std::string name);
+GCGraphDebugRecord *
+createGraphDebugRecord(std::string mangledName, std::string name, bool nameComesFromSource = true);
 
 /// Records the cold data of `draft` in `record`: the names it captures and how it was derived.
 /// (The source origins of its nodes are a column of the frozen graph, written with the records.)

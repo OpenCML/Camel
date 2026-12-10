@@ -864,6 +864,11 @@ struct LoopBodyPlan {
     /// reverse pass are named after the same name; a reserved graph is not a graph yet, and its
     /// own name must not be read before the group encodes it.
     std::string name;
+    /// Whether that name traces to a source spelling (`GraphView::nameComesFromSource`). A tape
+    /// body is `loop<N>.tape`, which no source wrote, so the name travels with the plan: the
+    /// reverse pass's graph is reserved under `name + ".reverse"` and there is no graph to inherit
+    /// the answer from -- a reserved graph is not a graph yet.
+    bool nameComesFromSource = false;
     std::vector<Type *> captureTypes;  // the body's capture ports (With), in order
     /// The values read from around the body that those ports stand for, in the same order, read
     /// before the body is rewritten: the site passes these, so they have to be the list the ports
@@ -1489,8 +1494,9 @@ class Engine {
     std::vector<Refusal> &refusals() { return refusals_; }
     /// Reserves a pullback graph for a region differentiated in place (its forward is the
     /// region itself).
-    PullbackPlan reserveRegionPullback(const std::string &name, const PullbackPlan &types) {
-        return reservePullback(name, types);
+    PullbackPlan reserveRegionPullback(
+        const std::string &name, const PullbackPlan &types, bool nameComesFromSource) {
+        return reservePullback(name, types, nameComesFromSource);
     }
 
   private:
@@ -1502,9 +1508,11 @@ class Engine {
     };
     [[noreturn]] void refuse();
 
-    PullbackPlan reserve(const std::string &name, const PullbackPlan &types);
+    PullbackPlan
+    reserve(const std::string &name, const PullbackPlan &types, bool nameComesFromSource);
     /// A plan whose only graph is the pullback (a region's forward is the region itself).
-    PullbackPlan reservePullback(const std::string &name, const PullbackPlan &types);
+    PullbackPlan
+    reservePullback(const std::string &name, const PullbackPlan &types, bool nameComesFromSource);
     void build(Pending &pending);
     LoopBodyPlan buildLoopBody(
         rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
@@ -2706,7 +2714,8 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     // It is reserved (not encoded) now; the group re-points the graph references its payload holds
     // when it encodes it, as it does for every member the transformation adds.
     const std::string key        = bodyPlan.name + ".reverse";
-    const rt::GraphId closureKey = engine_.group().reserve("autodiff.loop/" + key, key);
+    const rt::GraphId closureKey =
+        engine_.group().reserve("autodiff.loop/" + key, key, bodyPlan.nameComesFromSource);
     // What the reverse pass captures, in order: the tape, then the captures whose gradient it
     // starts from zero.
     std::vector<Type *> closureTypes = bodyPlan.tapeCollectionTypes;
@@ -3209,7 +3218,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         pullback.setClosureType(closureType);
         const PullbackPlan armPlan = engine_.reserveRegionPullback(
             std::format("arm{}.{}", static_cast<size_t>(region), i),
-            types);
+            types,
+            false);
         const uint32_t savedRegion = draft().insertRegion();
         draft().setInsertRegion(region);
         const gc_node_ref_t closure = addClosure(
@@ -4585,19 +4595,24 @@ std::vector<gc_node_ref_t> Backward::finishCaptures() {
 
 // ---------------------------------------------------------------- engine impl
 
-PullbackPlan Engine::reserve(const std::string &name, const PullbackPlan &types) {
+PullbackPlan
+Engine::reserve(const std::string &name, const PullbackPlan &types, bool nameComesFromSource) {
     PullbackPlan plan = types;
     const auto suffix = uniqueSuffix();
-    plan.forward      = group_.reserve("autodiff.fwd/" + name + suffix, name + ".fwd");
-    plan.pullback     = group_.reserve("autodiff.pb/" + name + suffix, name + ".pb");
+    plan.forward =
+        group_.reserve("autodiff.fwd/" + name + suffix, name + ".fwd", nameComesFromSource);
+    plan.pullback =
+        group_.reserve("autodiff.pb/" + name + suffix, name + ".pb", nameComesFromSource);
     pullbackOrigins_.emplace_back(plan.pullback, reportOrigin());
     return plan;
 }
 
-PullbackPlan Engine::reservePullback(const std::string &name, const PullbackPlan &types) {
+PullbackPlan Engine::reservePullback(
+    const std::string &name, const PullbackPlan &types, bool nameComesFromSource) {
     PullbackPlan plan = types;
     const auto suffix = uniqueSuffix();
-    plan.pullback     = group_.reserve("autodiff.pb/" + name + suffix, name + ".pb");
+    plan.pullback =
+        group_.reserve("autodiff.pb/" + name + suffix, name + ".pb", nameComesFromSource);
     pullbackOrigins_.emplace_back(plan.pullback, reportOrigin());
     return plan;
 }
@@ -4612,7 +4627,8 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
             portTypesOf(callee->view()),
             callee->funcType()->loweredExitType(),
             hasTangentType,
-            &callee->funcType()->resources()));
+            &callee->funcType()->resources()),
+        callee->nameComesFromSource());
     pending_.push_back(
         Pending{
             .plan   = plan,
@@ -4653,7 +4669,8 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
     liftedDraft.setClosureType(nullptr);
     PullbackPlan plan = reserve(
         graph->name(),
-        makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause));
+        makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause),
+        graph->nameComesFromSource());
     pending_.push_back(
         Pending{
             .plan   = plan,
@@ -4667,7 +4684,10 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
 PullbackPlan Engine::planForDraft(
     std::unique_ptr<rt::GraphTransaction> source, const std::string &name,
     const PullbackPlan &types, GraphScope scope) {
-    PullbackPlan plan = reserve(name, types);
+    PullbackPlan plan = reserve(name, types, true);
+    // True: a draft is built under a name its builder supplies, and that name is the source's when
+    // the builder read it there. A transformation that names a draft itself passes false at the
+    // `reserve*` call that takes a made-up name (see `reserveRegionPullback`, `loop<N>.tape`).
     pending_.push_back(
         Pending{.plan = plan, .source = std::move(source), .scope = std::move(scope)});
     return plan;
@@ -4957,9 +4977,14 @@ LoopBodyPlan Engine::buildLoopBody(
         pullbackPorts.push_back(plan.elementType);
     }
     plan.name   = std::format("loop{}.tape", static_cast<size_t>(loop));
-    plan.graphs = reservePullback(
+    // `loop<N>.tape` is a name the transform made up: no source wrote it, so the plan says so and
+    // the graphs reserved under it -- and the reverse pass's, named after the same plan -- inherit
+    // that answer.
+    plan.nameComesFromSource = false;
+    plan.graphs              = reservePullback(
         plan.name,
-        makePlanTypes(pullbackPorts, plan.stateValueType, carriesGradient));
+        makePlanTypes(pullbackPorts, plan.stateValueType, carriesGradient),
+        plan.nameComesFromSource);
 
     // A loop that appends to its array state in place (Builder::markLoopStateInPlace) has one
     // array that every round writes into, so the tape this body is about to collect would hold
@@ -5391,7 +5416,8 @@ Engine::publishGradient(GCGraph *function, std::unique_ptr<rt::GraphTransaction>
     const std::string suffix = uniqueSuffix();
     const rt::GraphId key    = group_.reserve(
         "autodiff.grad/" + function->mangledName() + suffix,
-        "grad(" + function->name() + ")");
+        "grad(" + function->name() + ")",
+        function->nameComesFromSource());
     group_.define(key, std::move(transaction));
     while (!pending_.empty()) {
         Pending pending = std::move(pending_.front());
