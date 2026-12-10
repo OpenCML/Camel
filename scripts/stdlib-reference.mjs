@@ -3278,12 +3278,8 @@ const EXCEPTIONS = {
                 'the registered signature is `tree_leaves (type-directed)`, not a list of `name: type` positions',
         },
         'declared arity differs from rule arity': {
-            'slice (std:op/slice_bytes)#parameter':
-                'the declaration writes one parameter and the rule registers six positions, so there is no position-by-position pair',
-            'slice (std:op/slice_str)#parameter':
-                'the declaration writes one parameter and the rule registers six positions, so there is no position-by-position pair',
-            'slice (std:op/slice_sub)#parameter':
-                'the declaration writes one parameter and the rule registers six positions, so there is no position-by-position pair',
+            'upload (tiles:upload)#parameter':
+                'the declaration writes one parameter and the rule registers three, so there is no position-by-position pair',
         },
         'untyped pack ..rest': {
             'eprintln (std:io/eprintln)#parameter':

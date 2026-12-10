@@ -583,6 +583,19 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     return ArrayType::create(elem, extents);
 }
 
+/// Whether `type` is the port a slice bound takes: `int?`, or the plain `int` a value keeps when
+/// it enters the optional by being put into its form.
+bool isSliceBoundType(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == TypeCode::Int64) {
+        return true;
+    }
+    const TupleType *nullable = asNullable(type);
+    return nullable != nullptr && nullable->payloadType()->code() == TypeCode::Int64;
+}
+
 /// The result of the slice node a subscript lowers to: the kinds its five words must have, then the
 /// same type rule as the function form, with the one difference the subscript has. One rule for
 /// both `[]` forms, for every rank and every element type (design principles 5.4: the two
@@ -635,19 +648,6 @@ FunctionType *sliceParameterTable() {
     table.addNormArg("step", Type::Int64(), false);
     table.setExitType(ArrayType::create(typeParameter("T", false)));
     return table.buildOpen();
-}
-
-/// Whether `type` is the port a slice bound takes: `int?`, or the plain `int` a value keeps when
-/// it enters the optional by being put into its form.
-bool isSliceBoundType(Type *type) {
-    if (type == nullptr) {
-        return false;
-    }
-    if (type->code() == TypeCode::Int64) {
-        return true;
-    }
-    const TupleType *nullable = asNullable(type);
-    return nullable != nullptr && nullable->payloadType()->code() == TypeCode::Int64;
 }
 
 /// `slice(t, axis, start?, end?, step)` -- the function form of the same slice node the

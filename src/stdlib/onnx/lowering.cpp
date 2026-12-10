@@ -445,6 +445,16 @@ Value lowerConcat(const LowerContext &ctx) {
 }
 
 /**
+ * Whether argument `index` of a slice node is a bound the source left out: the bounds are `int?`,
+ * and the one the program did not write is the null of that type -- the value an ONNX graph has no
+ * index for, so the lowerings below spell what it stands for.
+ */
+bool boundLeftOut(const LowerContext &ctx, size_t index) {
+    const Value &bound = ctx.arg(index);
+    return bound.isConstant() && rtdata::isNullValue(bound.slot);
+}
+
+/**
  * `:op/slice_sub`: the core's one slice -- the node both `t[a:b:s]` and `slice(t, axis, a, b, s)`
  * build, for any rank and any axis (design principles 5.4).
  * Its words are the value, the axis, the two bounds and the step. A bound the source left out is
@@ -506,12 +516,8 @@ Value lowerSliceSub(const LowerContext &ctx) {
     }
     // A bound is written unless the source left it out, and a bound left out is null: the kernel
     // reads null as that side's own end, which is what the sentinels below name in ONNX.
-    const auto boundLeftOut = [&](size_t index) {
-        const Value &bound = ctx.arg(index);
-        return bound.isConstant() && rtdata::isNullValue(bound.slot);
-    };
-    const bool wroteStart               = !boundLeftOut(2);
-    const bool wroteEnd                 = !boundLeftOut(3);
+    const bool wroteStart               = !boundLeftOut(ctx, 2);
+    const bool wroteEnd                 = !boundLeftOut(ctx, 3);
     const std::optional<int64_t> extent = (*facts.shape)[static_cast<size_t>(at)];
     const int64_t zero[] = {0}, one[] = {1}, two[] = {2};
     // The position before the first element of an axis of any extent, as ONNX names it: below
@@ -615,8 +621,8 @@ std::string int64Scalar(Emitter &e, int64_t value) {
 }
 
 /**
- * The reverse of the core's slice: `tangent/scatter_slice_arr(dx, like, axis, start, end, step,
- * written)` is an array of `like`'s shape whose sliced positions hold `dx` and whose other
+ * The reverse of the core's slice: `tangent/scatter_slice_arr(dx, like, axis, start, end, step)`
+ * is an array of `like`'s shape whose sliced positions hold `dx` and whose other
  * positions are zero. A slice takes the positions its step names along one axis -- `start`,
  * `start + step`, ... -- so its adjoint writes each element of `dx` at the position the step
  * names for it, and ONNX says exactly that with `ScatterND`: the indices are coordinate tuples,
@@ -630,17 +636,17 @@ std::string int64Scalar(Emitter &e, int64_t value) {
  * is an array of the slice's shape, so its extents are the range's count and the parent's other
  * extents. That is why no bound and no parent extent has to be an export-time constant here, and
  * why a slice whose end is not written exports like any other. The start of a slice whose source
- * did not write one is the axis' first position, or its last one for a backward slice, which is
- * the position that walk begins at (5.4).
+ * did not write one -- the bound is null -- is the axis' first position, or its last one for a
+ * backward slice, which is the position that walk begins at (5.4).
  */
 Value lowerScatterSliceArr(const LowerContext &ctx) {
     Emitter &e = ctx.emitter();
-    if (ctx.size() < 7) {
+    if (ctx.size() < 6) {
         throw ExportError(
             std::format(
-                "'std:tangent/scatter_slice_arr': a scatter node has seven words (the gradient, "
+                "'std:tangent/scatter_slice_arr': a scatter node has six words (the gradient, "
                 "the "
-                "value the slice came from, the axis, the two bounds, the step and the mask), this "
+                "value the slice came from, the axis, the two bounds and the step), this "
                 "one has {}",
                 ctx.size()));
     }
@@ -663,7 +669,7 @@ Value lowerScatterSliceArr(const LowerContext &ctx) {
     if (step == 0) {
         throw ExportError("'std:tangent/scatter_slice_arr': a slice step must not be 0");
     }
-    const bool wroteStart = (ctx.constInt(6) & 2) != 0;
+    const bool wroteStart = !boundLeftOut(ctx, 3);
     // The element type of the gradient is the element type of the value the slice came from: the
     // tangent of an array is the array of its elements' tangents (design principles 9.9).
     const std::optional<TypeCode> dtype = facts.dtype ? facts.dtype : ctx.elementDtype();

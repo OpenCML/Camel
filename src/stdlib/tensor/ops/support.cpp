@@ -14,6 +14,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/string.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/utils/assert.h"
 
@@ -210,6 +211,12 @@ void reportKernelError(std::string_view op, const char *detail) {
 std::optional<ConstArg> constArgOf(slot_t slot, type::Type *type) {
     if (!type) {
         return std::nullopt;
+    }
+    // A null of a nullable type is a value the program wrote, and saying so is what an operator
+    // with an optional operand reads: `slice`'s bound is `int?` and a bound the source left out is
+    // null, which tells the kernel's own reading from a value only the run knows.
+    if (rtdata::isNullValue(slot)) {
+        return ConstArg{std::monostate{}};
     }
     const TypeCode code = type->code();
     switch (code) {
