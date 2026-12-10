@@ -15,12 +15,11 @@
 |---|---|---|
 | 决策者通道（`tools/camel-oversight/`） | 双方 | 派工与回执、协调者的主动消息、插件的提醒、车道与会话的实时状态；日志在协调者机器上 |
 | `backlog.md` | 协调者 | 手上的全部工作，一条一行 |
-| `questions/` | 施工方提问，决策者答 | 一题一页；`questions/README.md` 是待答表（脚本生成） |
+| `questions/` | 施工方提问，决策者答 | 一题一页（目录里现在只有 `collection-slot-presence.md` 一页；生成待答表的 README 已不在树上） |
 | `plans/` | 决策者 | 施工计划 |
 | `work/` | 双方 | 事项：每件一个目录（`item.toml` 现状、`history.md` 只追加）；规格见 `work/README.md`，用 `node scripts/work.mjs` 查看（分支状态现算）、`new` 立项 |
 | `reports/` | 施工方 | 读数与报告 |
-| `reviews/` | — | 历次裁定与审查（只读；`questions-2026-10-29.md` 是封存的旧长页） |
-| `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等 |
+| `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等（`reviews/` 这层已不在树上，历次裁定与审查的旧长页并在这里） |
 | `tools/` | — | 内部脚本与 DSH 插件（`camel-oversight/` 是协作引擎：通道、提醒、界面） |
 | `collab/` | 双方 | 协作技能：`SKILL.md` 是共同的协议，`decision-maker.md`、`coordinator.md` 各是一方的操作说明，`rules.md` 是插件每小时复读的铁律；`reading-discipline.md` 是读数的七条纪律（2026-11-29 七次读数出错的原文、判据与命令，派活/回执可直接引用编号）；`dead-tree-criteria.md` is the four independent readings and three process criteria that decide whether a working tree's run records are dead and can be cleared (check it before clearing, list the skipped items); `pre-merge-trace-scan.md` 是合并前的痕迹表（`lane/*` 逐条跑 `check-process-traces` 的读数与复现命令，以及两点 diff 为何会假阳性，排批前先跑一遍）；两边的运行环境都链接到这个目录 |
 
