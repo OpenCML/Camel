@@ -100,7 +100,12 @@ export func stats::<F>(f: F) => F! when is_function::<F>()
 /// in the words a transform asks them (`family|head|arity`, several separated by `;`), printing
 /// `LOOKUP <family> <head>/<arity> -> <rule>` or the reason there is none: `no rule` when the
 /// family has no rule for that operator and operand count, `no such family` when no ruleset module
-/// of that name was built.
+/// of that name was built. A lone word in `query` is an operator whose key is wanted and is printed
+/// `KEY <uri> -> <head>/<arity>`, or `KEY <uri>@<arity> -> <head>/<arity>` when the count is written
+/// after it: the count is the operand count of the node a transform asks about, and an operator
+/// spelled differently at two counts (`std:op/idx_arr` is `[i]` at one operand and a read along a
+/// stated dimension at two more) answers at each of them. Without a count the operator answers with
+/// the key its first entry holds.
 with <
     /// The lookups to answer, empty to only list the index.
     query: string = '',

@@ -1288,8 +1288,8 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, 
 // check in `src/compile/src/gir/builder_call.cpp` reads the node this way, and the reverse rule of
 // the slice writes all six). A subscript is none of `a <op> b`, `<op> a` or `f(a, b)`, so the node
 // has no token a law's left side could be written with; the call form below is what the operator is
-// spelled as here, and the core binds the key (`:op/slice_sub` -> `slice` at six operands, in
-// `camel/core/forward.h#ruleKeyExceptions()`).
+// spelled as here: the declaration that names the operator (`std::kernels` declares this call form
+// and both rulesets import it) is what files the key, and the count is this law's own.
 //
 // A slice is linear: it takes a range of positions of the value along one axis and nothing else, so
 // its tangent is the same slice of the tangent, with the same axis, bounds and step. The axis
