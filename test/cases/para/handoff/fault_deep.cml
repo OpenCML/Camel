@@ -38,7 +38,7 @@ func late(i: int) => int {
 
 func main() sync {
     (0 .. 30)->foreach<func (round: int) sync {
-        let r = attempt(row)(round)
+        let r = try { row(round) }
         let line = match r {
             case error e => e.message
             case v => 'no fault'

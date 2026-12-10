@@ -2,7 +2,7 @@
  * What happened inside the boundary before the fault stays. Lines printed before the fault are
  * printed, in order; a box written before the fault keeps the value written (the content of a
  * reference is written where the write stands: nothing is rolled back); what would have run after
- * the fault did not run. Outside the boundary nothing is disturbed: the nodes after the `attempt`
+ * the fault did not run. Outside the boundary nothing is disturbed: the nodes after the `try` block
  * run as after any call.
  *
  * The state that has to survive a boundary is a `Ref`, not a `var`: a closure may keep the handle
@@ -24,20 +24,20 @@ func main() sync {
         return q
     }
     println('before')
-    let a = attempt(work)(4) !! -1
+    let a = (try { work(4) }) !! -1
     println(a)
     println(total->state::get)
-    let b = attempt(work)(0) !! -1
+    let b = (try { work(0) }) !! -1
     println(b)
     println(total->state::get)
     let seen = state::ref(0)
-    let c = attempt(func () sync {
+    let c = (try { func () sync {
         (0 .. 6)->foreach<func (x: int) sync {
             seen->state::set(seen->state::get + 12 / (3 - x))
             println(seen->state::get)
         }>
         return seen->state::get
-    })() !! -1
+    }() }) !! -1
     println(c)
     println(seen->state::get)
     println('after')

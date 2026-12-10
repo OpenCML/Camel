@@ -1,24 +1,15 @@
 /**
- * A macro function whose body uses `attempt`. Without std::macro in the pipeline it is an
+ * A macro function whose body uses `try`. Without std::macro in the pipeline it is an
  * ordinary function (design principles 8). With std::macro, a call whose arguments are all
- * constants is evaluated ahead of time, and the body's call of `attempt` is an ordinary function
- * called from a macro body: the evaluator runs it like any other step (design principles 8), so a
- * failed division answers the `!! -1` arm as it does when the function runs.
- *
- * What happens one step further in: `attempt` marks its call with the operator `:mark/isolate`,
- * which is a call of a value. It carries no function of its own -- the operator table declares how
- * it calls the function value it receives (`ElementShape::Isolate`), and that declaration is what a
- * scheduler runs it by. The evaluator runs the same declaration (design principles 8: a macro body
- * is a body, and what it calls is what executes), so the mark executes here as it executes in the
- * run: the failing division becomes the error value the `!! -1` arm reads, and the two answers are
- * the ones the program prints when it runs.
+ * constants is evaluated ahead of time, and the body's `try` block is a graph of its own that the
+ * evaluator calls like any other step (design principles 8: a macro body is a body, and what it
+ * calls is what executes). The block's exit is what turns the failing division into the error
+ * value the `!! -1` arm reads, so the two answers are the ones the program prints when it runs.
  */
 
 #macro
 func table(n: int) => int {
-    return attempt(func (d: int) => int {
-        100 / d
-    })(n) !! -1
+    return (try { 100 / n }) !! -1
 }
 
 func main() sync {

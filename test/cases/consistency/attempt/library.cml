@@ -1,9 +1,9 @@
 /**
- * `attempt` around calls of library functions written in Camel (the `array` module: generic
+ * `try` around calls of library functions written in Camel (the `array` module: generic
  * functions built on `map`, so the fault is raised in an element function inside an instance of
  * a library function inside the boundary) and around library operators written in C++ that
  * fault (`zip` of arrays of different lengths, `int` of a text that is no number).
- * With no fault the library call gives its value; with one, the `attempt` gives the error
+ * With no fault the library call gives its value; with one, the `try` block gives the error
  * value and the next call of the same library function works.
  */
 
@@ -34,69 +34,69 @@ func main() sync {
     let good = [4, 5, 6, 8]
     let bad = [1, 2, 3, 4]
     
-    println(kind(attempt(func () {
+    println(kind(try { func () {
         good->find<big> ?? -1
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         bad->find<big> ?? -1
-    })()))
-    println(kind_b(attempt(func () {
+    }() }))
+    println(kind_b(try { func () {
         good->any<big>
-    })()))
-    println(kind_b(attempt(func () {
+    }() }))
+    println(kind_b(try { func () {
         bad->any<big>
-    })()))
-    println(kind_b(attempt(func () {
+    }() }))
+    println(kind_b(try { func () {
         bad->all<big>
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         good->count<big>
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         bad->count<big>
-    })()))
+    }() }))
     
-    println(attempt(func () {
+    println((try { func () {
         good->flat_map<func (x: int) {
             [x, inv(x)]
         }>
-    })() !! [-1])
-    println(attempt(func () {
+    }() }) !! [-1])
+    println((try { func () {
         bad->flat_map<func (x: int) {
             [x, inv(x)]
         }>
-    })() !! [-1])
-    println(attempt(func () {
+    }() }) !! [-1])
+    println((try { func () {
         good->sort_by<inv>
-    })() !! [-2])
-    println(attempt(func () {
+    }() }) !! [-2])
+    println((try { func () {
         bad->sort_by<inv>
-    })() !! [-2])
-    println(kind(attempt(func () {
+    }() }) !! [-2])
+    println(kind(try { func () {
         sum(zip_with<func (a: int, b: int) {
             a / b
         }>(good, [1, 2, 3, 4]))
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         sum(zip_with<func (a: int, b: int) {
             a / b
         }>(good, [1, 0, 3, 4]))
-    })()))
+    }() }))
     
     // Operators written in C++ that fault.
-    println(kind(attempt(func () {
+    println(kind(try { func () {
         sum(zip_with<func (a: int, b: int) {
             a + b
         }>(good, [1, 2]))
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         sum(['1', '2', 'x']->map<func (s: string) {
             int(s)
         }>)
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         sum(take<2>(good))
-    })()))
+    }() }))
     
     // The library functions are as they were.
     println(good->find<big> ?? -1, good->count<big>, sum(good->sort_by<inv>))

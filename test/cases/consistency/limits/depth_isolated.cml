@@ -1,5 +1,5 @@
 /**
- * A recursion to the depth N of the environment inside `attempt`, twice, between two shallow
+ * A recursion to the depth N of the environment inside `try`, twice, between two shallow
  * runs of the same function. Whether the deep recursion finishes or is refused (by the count or
  * because the native stack of the thread is nearly full) depends on the back end and the limit;
  * either way it ends at the boundary, and the function runs again afterwards.
@@ -22,8 +22,8 @@ func main() sync {
     let n = int(get_env('N') ?? '')
     println('start')
     println(depth(200))
-    println(kind(attempt(depth)(n)))
-    println(kind(attempt(depth)(n)))
+    println(kind(try { depth(n) }))
+    println(kind(try { depth(n) }))
     println(depth(200))
     println('done')
 }

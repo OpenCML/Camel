@@ -2,7 +2,7 @@
  * One element of a map inside a boundary faults while the scheduler may be running the others.
  *
  * Design principles 3.6: elements that have started run to their end,
- * elements that have not started do not start, and `attempt` gives its error value only after
+ * elements that have not started do not start, and the `try` block gives its error value only after
  * every element that started has ended. So every 'start' line has its 'end' line (but the one
  * of the faulting element), and no line of an element comes after 'isolated'. How many of the
  * other elements run is not laid down: none on a linear back end (element 0 faults first),
@@ -29,14 +29,14 @@ func bad(x: int) => int {
 
 func main() sync {
     println('before')
-    let ys = attempt(func () {
+    let ys = (try { func () {
         (0 .. 48)->map<work>
-    })() !! [-1]
+    }() }) !! [-1]
     println('isolated')
     println(ys)
-    let r = attempt(func () {
+    let r = try { func () {
         (0 .. 64)->map<bad>
-    })()
+    }() }
     let text = match r {
         case error e => e.kind
         case v => 'no fault'

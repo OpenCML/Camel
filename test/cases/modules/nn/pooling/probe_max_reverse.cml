@@ -33,7 +33,7 @@ func measure(x: f32[1, 2, 4, 4]) => string! {
 
 func main() sync {
     let x = image() as f32[1, 2, 4, 4]
-    let line = match attempt(measure)(x) {
+    let line = match try { measure(x) } {
         case error e => `probe max_reverse wall kind={}`->format<e.kind>
         case measured => measured
     }

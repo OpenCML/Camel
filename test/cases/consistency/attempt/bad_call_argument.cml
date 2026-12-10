@@ -1,5 +1,5 @@
 /**
- * The value `attempt(f)` keeps the parameters of `f`: it is called like any function value, and
+ * A call written inside a `try` block is a call like any other: it is checked where it stands, so
  * an argument of the wrong type is refused at that call.
  */
 
@@ -8,5 +8,5 @@ func risky(d: int) => int {
 }
 
 func main() sync {
-    println(attempt(risky)('one') !! -1)
+    println((try { risky('one') }) !! -1)
 }

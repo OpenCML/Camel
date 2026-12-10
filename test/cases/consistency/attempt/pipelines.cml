@@ -2,7 +2,7 @@
  * One program for the optimisation pipelines (std::cxx::inline, std::opt, std::opt, ...):
  * small functions that an inliner would copy into their callers, constant arguments a
  * specialiser would propagate, a constant division by zero inside the callee, two identical
- * `attempt` calls, and one whose result is not used. The boundary must stay where it is: the
+ * `try` blocks, and one whose result is not used. The boundary must stay where it is: the
  * output is the same with and without the passes.
  */
 
@@ -21,8 +21,8 @@ func add(a: int, b: int) => int {
 
 func through(d: int) => int {
     // The callee is small and called once: inlining it here would move the fault out of the
-    // boundary of the attempt below, were the boundary not kept.
-    return attempt(twice)(d) !! -1
+    // boundary of the `try` block below, were the boundary not kept.
+    return (try { twice(d) }) !! -1
 }
 
 func kind(r: int!) => string {
@@ -33,20 +33,20 @@ func kind(r: int!) => string {
 }
 
 func main() sync {
-    println(kind(attempt(risky)(0)))
-    println(kind(attempt(risky)(5)))
-    println(kind(attempt(always)()))
+    println(kind(try { risky(0) }))
+    println(kind(try { risky(5) }))
+    println(kind(try { always() }))
     println(through(0), through(10))
-    println(kind(attempt(add)(2, 3)))
-    let a = attempt(risky)(0) !! 1
-    let b = attempt(risky)(0) !! 2
+    println(kind(try { add(2, 3) }))
+    let a = (try { risky(0) }) !! 1
+    let b = (try { risky(0) }) !! 2
     println(a + b)
-    let unused = attempt(risky)(0)
-    println(kind(attempt(func () {
+    let unused = try { risky(0) }
+    println(kind(try { func () {
         add(risky(0), 1)
-    })()))
-    println(kind(attempt(func () {
+    }() }))
+    println(kind(try { func () {
         add(risky(4), 1)
-    })()))
+    }() }))
     println('end')
 }

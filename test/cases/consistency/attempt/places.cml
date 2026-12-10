@@ -1,8 +1,8 @@
 /**
  * Where the fault is raised relative to the boundary: in a function called several levels below
- * the one `attempt` calls, in a branch arm, in a closure that captured the divisor, in the
+ * the one the `try` block calls, in a branch arm, in a closure that captured the divisor, in the
  * element function of map / filter / reduce, and in round 501 of a tail-recursive loop. Every
- * one becomes the error value of the `attempt` that encloses it, and the program goes on.
+ * one becomes the error value of the `try` block that encloses it, and the program goes on.
  */
 
 func leaf(d: int) => int {
@@ -47,38 +47,38 @@ func kind(r: int!) => string {
 }
 
 func main() sync {
-    println(kind(attempt(top)(4)))
-    println(kind(attempt(top)(0)))
-    println(kind(attempt(arm)(9)))
-    println(kind(attempt(arm)(0)))
+    println(kind(try { top(4) }))
+    println(kind(try { top(0) }))
+    println(kind(try { arm(9) }))
+    println(kind(try { arm(0) }))
     let by2 = divider(2)
     let by0 = divider(0)
-    println(kind(attempt(by2)(10)))
-    println(kind(attempt(by0)(10)))
-    println(kind(attempt(func (x: int) => int {
+    println(kind(try { by2(10) }))
+    println(kind(try { by0(10) }))
+    println(kind(try { func (x: int) => int {
         x / (x - x)
-    })(5)))
+    }(5) }))
     
-    println(attempt(func () {
+    println((try { func () {
         (4 .. 8)->map<inv>
-    })() !! [-1])
-    println(attempt(func () {
+    }() }) !! [-1])
+    println((try { func () {
         (0 .. 8)->map<inv>
-    })() !! [-1])
-    println(attempt(func () {
+    }() }) !! [-1])
+    println((try { func () {
         (3 .. 8)->filter<keep>
-    })() !! [-2])
-    println(attempt(func () {
+    }() }) !! [-2])
+    println((try { func () {
         (0 .. 8)->filter<keep>
-    })() !! [-2])
-    println(attempt(func () {
+    }() }) !! [-2])
+    println((try { func () {
         (4 .. 8)->fold<step, 0>
-    })() !! -3)
-    println(attempt(func () {
+    }() }) !! -3)
+    println((try { func () {
         (0 .. 8)->fold<step, 0>
-    })() !! -3)
+    }() }) !! -3)
     
-    println(kind(attempt(spin)(0, 400, 0)))
-    println(kind(attempt(spin)(0, 1000, 0)))
+    println(kind(try { spin(0, 400, 0) }))
+    println(kind(try { spin(0, 1000, 0) }))
     println('end')
 }

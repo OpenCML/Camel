@@ -29,11 +29,11 @@ func main() sync {
     let i1 = 5
     println(two(xs, 1, 0))
     // The row read: `xs[2, 0]` first takes row 2 of a value with two of them.
-    println(attempt(two)(xs, i0, 0))
+    println(try { two(xs, i0, 0) })
     // The axis word says which dimension this one counted.
-    println(attempt(two)(xs, 0, i1))
+    println(try { two(xs, 0, i1) })
     // A value of one dimension: its length is the array's.
-    println(attempt(one)([10, 20, 30], 3))
+    println(try { one([10, 20, 30], 3) })
     println(nested(xs, 1, 1))
-    println(attempt(nested)(xs, i0, 0))
+    println(try { nested(xs, i0, 0) })
 }

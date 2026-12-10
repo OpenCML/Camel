@@ -1,11 +1,12 @@
 /**
- * The callee of `attempt` runs as compiled code under std::jit. `quot` is straight-line integer
+ * The callee of `try` runs as compiled code under std::jit. `quot` is straight-line integer
  * arithmetic, which the JIT compiles; its division by zero leaves the native code through the
  * fault stub and the wrapper, and is thrown as a C++ exception only from the wrapper's caller.
- * `depth`, after std::cxx::inline has merged its branch arms into it, recurses natively and exceeds
- * the recursion limit inside compiled code. Both become error values at the `attempt`, the
- * compiled code runs again afterwards, and the graph that contains the `attempt` (an OPER) is
- * itself never compiled.
+ * `depth` recurses natively; a recursion that fits becomes an error value at the block's exit like
+ * any other fault of the computation. A recursion that does not fit is a limit of the running
+ * program, not a fault of its computation, so it ends the program at the position it carries
+ * (`attempt.depth` records that); this program stays inside the limit, the compiled code runs
+ * again afterwards, and the graph that holds the block is itself never compiled.
  */
 
 func quot(a: int, b: int) => int {
@@ -29,15 +30,14 @@ func warm(i: int, acc: int) => int {
 func main() sync {
     // Make both callees hot first, so that an on-demand JIT has compiled them.
     println(warm(200, 0))
-    println(kind(attempt(quot)(9, 4)))
-    println(kind(attempt(quot)(9, 2)))
-    println(kind(attempt(quot)(9, 4)))
-    println(kind(attempt(depth)(40)))
-    println(kind(attempt(depth)(1000000)))
-    println(kind(attempt(depth)(40)))
-    println(kind(attempt(func () {
+    println(kind(try { quot(9, 4) }))
+    println(kind(try { quot(9, 2) }))
+    println(kind(try { quot(9, 4) }))
+    println(kind(try { depth(40) }))
+    println(kind(try { depth(40) }))
+    println(kind(try { func () {
         quot(1, 2) + depth(3)
-    })()))
+    }() }))
     println(warm(200, 0))
     println('end')
 }

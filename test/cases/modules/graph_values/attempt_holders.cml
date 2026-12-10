@@ -1,5 +1,5 @@
 /**
- * `attempt(f)(x)` isolates a fault of `f` at the call; `f` itself still faults when called
+ * `try { f(x) }` isolates a fault of `f` at the call; `f` itself still faults when called
  * directly afterwards, and its graph is the same (design principles 3.9, 9.1).
  */
 import { Graph, Node, constant, inputs, nodes, op, op_name } from graph
@@ -44,7 +44,7 @@ func ratio(x: int) => int {
 
 func main() sync {
     let before = sizeOf(ratio)
-    println(`isolated: ${attempt(ratio)(4) !! -1} ${attempt(ratio)(0) !! -1}`)
+    println(`isolated: ${(try { ratio(4) }) !! -1} ${(try { ratio(0) }) !! -1}`)
     println(`same: ${ratio(4)} ${sizeOf(ratio) == before}`)
     println(ratio(0))
 }

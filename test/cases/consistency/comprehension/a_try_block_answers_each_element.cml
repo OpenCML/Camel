@@ -1,0 +1,30 @@
+/**
+ * A `try` block's fault domain is the call of the block's own graph, not a node of the caller
+ * (design principles 3.9): the block's body is a graph whose exit turns a fault into the error of
+ * the value it hands on. Here the block runs in an element of a comprehension, so the element that
+ * divides by zero answers with the error value and the elements beside it still answer -- the
+ * domain ends with the call, not with the run.
+ */
+
+func show(r: int!) => string {
+    return match r {
+        case error => 'fault'
+        case v => format<v>('{}')
+    }
+}
+
+func quotient(x: int) => int {
+    return 100 / x
+}
+
+func answer(x: int) => int! {
+    return try {
+        quotient(x)
+    }
+}
+
+func main() sync {
+    let xs = [2, 0, 5, 0, 10]
+    let answers = each for x in xs do answer(x)
+    println([show(a) for a in answers])
+}

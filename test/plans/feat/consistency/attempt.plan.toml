@@ -62,9 +62,15 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.depth"
-desc = "A recursion that is too deep (direct, through a function value, 250 nested boundaries) is isolated; afterwards the same recursion to a depth that fits runs: frames and the call depth were given back. std::prl has no limit of its own and stops at the native stack, so only kind and position are printed."
+kind = "negative"
+desc = "A recursion that is too deep ends the program at the position it carries: a limit is not a fault the boundary converts, so the call that does not fit is where the program stops, and the recursion to a depth that fits already ran."
 case = "../../../cases/consistency/attempt/depth.cml"
-golden = "golden/attempt_depth.txt"
+expect_stderr_contains = ["Maximum recursion depth (1000) exceeded"]
+expect_output_not_contains = ["Floating point exception", "Segmentation fault", "dumped core"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 38
 timeout_ms = 60000
 # Slow layer: over the 2 s the fast layer allows -- 2.41 s of
 # child wall clock.
@@ -72,10 +78,16 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.depth.limit"
-desc = "The same with --max-recursion-depth 64 on all four."
+kind = "negative"
+desc = "The same with --max-recursion-depth 64 on all four: the program stops at the call that does not fit, with the position the fault carries."
 case = "../../../cases/consistency/attempt/depth.cml"
 args = ["--max-recursion-depth", "64", "${case}", "${backend}"]
-golden = "golden/attempt_depth_limit.txt"
+expect_stderr_contains = ["Maximum recursion depth (64) exceeded"]
+expect_output_not_contains = ["Floating point exception", "Segmentation fault", "dumped core"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 38
 timeout_ms = 60000
 
 [[tests]]
@@ -89,7 +101,7 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.compiled"
-desc = "The callee runs as compiled code under std::jit: a division by zero and a native recursion that is too deep leave the compiled code through its fault exit and are isolated; the compiled code runs again afterwards."
+desc = "The callee runs as compiled code under std::jit: a division by zero and a recursion that fits leave the compiled code through its fault exit and are isolated; the compiled code runs again afterwards."
 case = "../../../cases/consistency/attempt/compiled.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 golden = "golden/attempt_compiled.txt"
@@ -108,7 +120,7 @@ kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/compiled.cml"
 args = ["-vv", "${case}", "std::cxx::inline", "std::jit"]
-expect_output_contains = ["compiled & cached graph 'depth'", "MaxRecursionDepthExceeded at compiled.cml:15:38", "DivisionByZero at compiled.cml:12:24"]
+expect_output_contains = ["compiled & cached graph 'depth'", "DivisionByZero at compiled.cml:13:24"]
 verify_script = """
 assert(input.normalized.stdout.trimEnd().endsWith('-29200\nend'), JSON.stringify(input.normalized.stdout.slice(-200)))
 """
@@ -295,50 +307,33 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.not_isolated.fault_in_argument"
-desc = "A fault raised while an argument of `attempt` is evaluated is outside the boundary and ends the program."
+desc = "A fault raised while the block's argument is evaluated is inside the boundary and becomes the block's error value; an argument evaluated before the block is outside it, and its fault ends the program."
 kind = "negative"
 case = "../../../cases/consistency/attempt/fault_in_argument.cml"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_line = 13
-expect_diagnostic_column = 31
-expect_stdout_starts_with = "20\n"
+expect_diagnostic_line = 15
+expect_diagnostic_column = 22
+expect_stdout_starts_with = "20\n-1\n"
 expect_output_not_contains = ["not reached", "Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 6.08 s of
 # child wall clock.
 tier = "slow"
 
 [[tests]]
-name = "attempt.bad_calls"
-desc = "The type rule: no function, a function with a `with` parameter (which is called through a closure that binds it), and the deleted `attempt(f, x)` spelling -- one argument too many, of any type -- counted against the transform. Five compile-time errors, each at its call."
-kind = "negative"
-backends = false
-case = "../../../cases/consistency/attempt/bad_calls.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_not_contains = ["Segmentation fault", "dumped core"]
-verify_script = """
-const out = input.normalized.stdout + input.normalized.stderr
-assert(out.split('name=SemanticDiag::NoMatchingFunction').length === 6, 'five NoMatchingFunction diagnostics expected: ' + out)
-for (const line of [16, 17, 18, 19, 20]) assert(out.includes(`bad_calls.cml:${line}:20: `), `no diagnostic at line ${line}`)
-"""
-# Slow layer: over the 2 s the fast layer allows -- 2.20 s of
-# child wall clock.
-tier = "slow"
-
-[[tests]]
 name = "attempt.bad_call.argument"
-desc = "The value `attempt(f)` keeps the parameters of `f`: called with an argument of the wrong type it is refused at that call, as the call of any function value is."
+desc = "A call written inside a `try` block is checked where it stands: an argument of the wrong type is refused at that call, as the call of any function value is."
 kind = "negative"
 backends = false
 case = "../../../cases/consistency/attempt/bad_call_argument.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 11
-expect_diagnostic_column = 27
-expect_output_contains = ["'(d: int) => int!'", "bad_call_argument.cml:11:27"]
+expect_diagnostic_column = 20
+# The refusal lists the candidates it tried: the callee, with the signature the call did not fit.
+expect_output_contains = ["risky: (d: int) => int pure", "bad_call_argument.cml:11:20"]
 expect_output_not_contains = ["Segmentation fault", "dumped core"]
 
 # --- optimisation pipelines ---------------------------------------------------------------
@@ -444,21 +439,25 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.translate.cpp"
-desc = "std::cpp translates a fault boundary: the value `attempt(f)` is the closure the transform builds, its body is rt::attempt with the captured callee (a C++ try around the call that makes a fault the failed value), and `!!` a branch on the closure's result (it used to refuse the graph at the `attempt`; that the program prints what std::fvm prints is checked by trans.cpp.agree_with_fvm)."
+desc = "std::cpp translates a program whose `main` computes through a `try` block: the block's body is a call and `!!` a branch on the block's result, so the emitted program carries no marked call of any operator. DESIGN-QUESTION(cpp-block-boundary)."
 kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/refuse_translate.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_output_contains = ["rt::attempt<double>(depth, at_12_12, tagged0, x)", "if (v1_call.failed()) {", "(x: float) => float pure"]
-expect_output_not_contains = ["TranslationRefused", "Segmentation fault", "dumped core"]
+# DESIGN-QUESTION(cpp-block-boundary): what C++ a `try` block's exit becomes -- the boundary the
+# program's own runtime carries -- is the cpp backend's change, and until it lands this entry
+# judges the two things that hold either way: the program is still written (its entry and its
+# namespace are there), and the marked call of the removed operator is gone.
+expect_output_contains = ["camel::standalone::run", "namespace program"]
+expect_output_not_contains = ["rt::attempt", "TranslationRefused", "Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 6.14 s of
 # child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "attempt.refuse.onnx"
-desc = "onnx::export_model refuses the operator, at the `attempt`, and names it."
+desc = "onnx::export_model refuses a program whose value crosses a `try` block's boundary: the exporter has no counterpart for a value that may have failed, so the refusal points at the block. DESIGN-QUESTION(onnx-block-refusal)."
 kind = "negative"
 backends = false
 case = "../../../cases/consistency/attempt/refuse_translate.cml"
@@ -466,8 +465,12 @@ args = ["${case}", 'onnx::export_model out="${test_tmp}/attempt_refused.onnx"', 
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_line = 12
-expect_diagnostic_column = 12
-expect_output_contains = ["std:mark/isolate"]
+expect_diagnostic_column = 13
+# The refusal points at the block. The site is asserted rather than any operator name: the
+# boundary is no operator, so the exporter names the place the value crosses it.
+# DESIGN-QUESTION(onnx-block-refusal): what the exporter's message says of the boundary is its
+# own change; the entry holds the refusal and its position, which are the same either way.
+expect_output_contains = ["refuse_translate.cml:12:13"]
 expect_output_not_contains = ["Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 5.96 s of
 # child wall clock.

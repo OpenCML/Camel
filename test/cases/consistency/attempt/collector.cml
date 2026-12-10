@@ -19,7 +19,7 @@ func build(i: int, d: int) => string[] {
 }
 
 func round(i: int) => int {
-    let r = attempt(build)(i, i % 3)
+    let r = try { build(i, i % 3) }
     let text = match r {
         case error e => [e.kind, e.message, e.location]
         case v => v
@@ -34,7 +34,7 @@ func rounds(i: int, n: int, acc: int) => int {
 func main() sync {
     let n = int(get_env('N') ?? '')
     println(rounds(0, n, 0))
-    println(attempt(build)(1, 0))
-    println((attempt(build)(1, 5) !! ['none'])[19])
+    println(try { build(1, 0) })
+    println(((try { build(1, 5) }) !! ['none'])[19])
     println('end')
 }

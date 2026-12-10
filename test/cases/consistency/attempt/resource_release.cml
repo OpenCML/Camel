@@ -67,9 +67,9 @@ func main() sync {
     let a = open_resource('a')
     say('use a')
     if end == 'isolated' then sync {
-        println(attempt(hold_and_fault)(0) !! -1)
+        println((try { hold_and_fault(0) }) !! -1)
     } else sync {
-        println(attempt(hold_and_fault)(4) !! -1)
+        println((try { hold_and_fault(4) }) !! -1)
     }
     touch(a)
     let z = if end == 'fault' then 0 else 1

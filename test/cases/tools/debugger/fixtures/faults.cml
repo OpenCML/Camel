@@ -4,7 +4,7 @@ func risky(d: int) => int {
 }
 
 func main() sync {
-    let safe = attempt(risky)(0) !! -1 // mark:isolated
+    let safe = (try { risky(0) }) !! -1 // mark:isolated
     println(safe) // mark:after
     let boom = risky(0) // mark:uncaught
     println(boom)

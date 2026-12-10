@@ -30,9 +30,9 @@ func probe(x: int) => int sync {
 }
 
 func main() sync {
-    let r = attempt(func () {
+    let r = try { func () {
         (0 .. 64)->map<probe>
-    })()
+    }() }
     println(match r {
         case error e => e.message
         case v => 'no fault'
