@@ -517,6 +517,17 @@ std::vector<std::string> OperatorTable::groups() const {
 
 void OperatorTable::declareCallForm(std::string_view uri, const CallForm &form) {
     std::unique_lock lock(mutex_);
+    // The name this declaration gave the operator, kept beside the merged shape: a second
+    // declaration of the same operator under another name does not replace the first one's name in
+    // `callForms_` (a printer writes one), but both names do name that operator, and a reader
+    // holding a name asks this list (`uriOfCallForm`). Appended once per name, count and operator.
+    const bool named =
+        std::any_of(nameForms_.begin(), nameForms_.end(), [&](const NameForm &known) {
+            return known.name == form.name && known.minArgs == form.minArgs && known.uri == uri;
+        });
+    if (!named) {
+        nameForms_.push_back(NameForm{std::string(form.name), form.minArgs, std::string(uri)});
+    }
     for (auto &[declared, existing] : callForms_) {
         if (declared != uri) {
             continue;
@@ -535,6 +546,36 @@ void OperatorTable::declareCallForm(std::string_view uri, const CallForm &form) 
     callForms_.emplace_back(std::string(uri), form);
 }
 
+void OperatorTable::declareNameForm(
+    std::string_view uri, std::string_view name, size_t operandCount) {
+    std::unique_lock lock(mutex_);
+    const bool named =
+        std::any_of(nameForms_.begin(), nameForms_.end(), [&](const NameForm &known) {
+            return known.name == name && known.minArgs == operandCount && known.uri == uri;
+        });
+    if (!named) {
+        nameForms_.push_back(NameForm{std::string(name), operandCount, std::string(uri)});
+    }
+}
+std::optional<std::string>
+OperatorTable::uriOfCallForm(std::string_view name, size_t operandCount) const {
+    std::shared_lock lock(mutex_);
+    std::optional<std::string> found;
+    for (const NameForm &form : nameForms_) {
+        // Equal as the declaration wrote them: the same name text and the same count of ordinary
+        // parameters. Not a suffix, not a prefix, not a pattern: a name is the whole text.
+        if (form.name != name || form.minArgs != operandCount) {
+            continue;
+        }
+        if (found.has_value() && *found != form.uri) {
+            // Two operators answer to one call: the name is not one key, and a reader that had only
+            // the name would be choosing. Answer nothing; the caller keeps its own reading.
+            return std::nullopt;
+        }
+        found = form.uri;
+    }
+    return found;
+}
 void OperatorTable::markExported(std::string_view uri) {
     std::unique_lock lock(mutex_);
     for (auto &[declared, form] : callForms_) {

@@ -832,7 +832,28 @@ class OperatorTable {
     /// name has one; a rule the core computes alone has none).
     std::optional<CallForm> callFormOf(std::string_view uri) const;
 
-    /// The types one group registered: every type the fixed signature of one of its overloads
+    /// The operator a declaration's call shape names, asked from the name: which operator is a
+    /// program writing when a declaration calls it `name` with `operandCount` operands. The name
+    /// comes from the declaration that gave the operator that name (`#op('std:op/idx_arr')` on
+    /// `index_into_axis`), so this reads the declarations' own statement of what an operator is
+    /// called, not a spelling a reader guesses from a URI.
+    ///
+    /// Empty when no declaration names it, and empty when two operators are named so: a name a
+    /// program writes for two operators names no one key, and a reader holding only the name must
+    /// not choose.
+    std::optional<std::string> uriOfCallForm(std::string_view name, size_t operandCount) const;
+
+    /// Records that a declaration names the operator `uri` as a function `name` taking
+    /// `operandCount` ordinary arguments, for a declaration whose shape the table cannot otherwise
+    /// print: a body-less generic declaration (`#op('std:op/idx_arr') export func
+    /// index_into_axis::<T>(x, i, at)`) is instantiated by its resolver rather than from a
+    /// template, so `declareCallForm` is not reached for it, and this keeps the name it states. The
+    /// name is the declaration's own (`#op` names the operator, the function names the call); a
+    /// reader holding the name asks `uriOfCallForm`.
+    void declareNameForm(
+        std::string_view uri, std::string_view name,
+        size_t operandCount); /// The types one group registered: every type the fixed signature of
+                              /// one of its overloads
     /// mentions (its `with` parameters, its ordinary parameters and its result), each once, in
     /// the order they were registered. An overload whose resolver declares no fixed signature
     /// (a dynamic one: `__rule`, the tensor shape rules) contributes nothing, and neither does a
@@ -1084,6 +1105,18 @@ class OperatorTable {
     /// The call shape of each URI a declaration named as a function (see `CallForm`), guarded by
     /// mutex_. Merged while modules load: one URI may be declared by several overloads.
     std::vector<std::pair<std::string, CallForm>> callForms_;
+    /// One name a declaration gave an operator, as the declaration stated it: the name a call
+    /// writes, the count of its ordinary parameters, and the operator it names. `callForms_` above
+    /// keeps one name per operator -- the first declaration's, which is the one a printer writes --
+    /// and an operator declared twice under two names (`std:op/idx_arr` is both `operator []` and
+    /// `index_into_axis`) is therefore named by both here and by one there: this list is what a
+    /// reader holding a name asks (`uriOfCallForm`). Guarded by mutex_.
+    struct NameForm {
+        std::string name;
+        size_t minArgs = 0;
+        std::string uri;
+    };
+    std::vector<NameForm> nameForms_;
     std::atomic<uint64_t> epoch_{0};
 };
 
