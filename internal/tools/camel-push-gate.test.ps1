@@ -136,6 +136,25 @@ Exit-CamelPushGate $gate
     }
     Info "workers that announced a wait: $waited of $contenders"
     Check 'a contender that waits announces it once' ($waited -ge 1) "announced $waited of $contenders"
+
+    # --- a holder that dies while others wait -------------------------------------------
+    # One permit under a private name. A child takes it and exits five seconds later without giving it
+    # back, while this process is already waiting for it. The wait then ends with the permit abandoned:
+    # the waiter owns it, and the gate hands it over instead of failing the run.
+    $prefix = "camel-push-gate-test-$PID"
+    $exe = (Get-Process -Id $PID).Path
+    $holdScript = "`$m = New-Object System.Threading.Mutex(`$false, '$prefix-0'); [void]`$m.WaitOne(); Start-Sleep -Seconds 5; exit 0"
+    $holder = Start-Process -FilePath $exe -NoNewWindow -PassThru -ArgumentList @('-NoProfile', '-Command', $holdScript)
+    Start-Sleep -Seconds 3
+    $abandonedGate = $null
+    $abandonedError = ''
+    try { $abandonedGate = Enter-CamelPushGate -Permits 1 -Prefix $prefix } catch { $abandonedError = "$_" }
+    $null = $holder.WaitForExit(10000)
+    Check 'a permit whose holder died while others waited is handed to a waiter' (($null -ne $abandonedGate) -and ($abandonedGate.Index -eq 0)) "error: $abandonedError"
+    Exit-CamelPushGate $abandonedGate
+    $askScript = "`$m = New-Object System.Threading.Mutex(`$false, '$prefix-0'); try { if (`$m.WaitOne(0)) { `$m.ReleaseMutex(); exit 0 } else { exit 3 } } catch [System.Threading.AbandonedMutexException] { exit 4 }"
+    $asker = Start-Process -FilePath $exe -NoNewWindow -PassThru -Wait -ArgumentList @('-NoProfile', '-Command', $askScript)
+    Check 'the permit is free again after the waiter released it' ($asker.ExitCode -eq 0) "the next process asking got exit $($asker.ExitCode) (3: still held, 4: abandoned)"
 }
 finally {
     if ($Keep) {

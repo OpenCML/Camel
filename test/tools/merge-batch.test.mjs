@@ -770,8 +770,8 @@ const recordsBranch = addedScenario('records-branch', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/records', 'integration']);
     write(work, 'src/real.cpp', 'int real() {}\n');
     commit(work, 'the real change');
-    write(work, 'internal/work/x/design.md', 'a design page\n');
-    commit(work, 'write the design page');
+    write(work, 'internal/work/x/history.md', 'a record\n');
+    commit(work, 'write the item record');
     git(work, ['checkout', '--quiet', 'integration']);
     return ['lane/records'];
 }, { 'base.txt': 'base\n' }, ['--records-branch', 'lane/records']);
@@ -779,6 +779,22 @@ check(
     'a branch named by --records-branch merges with its record-only commits',
     recordsBranch.status === 0 && recordsBranch.out.includes('merged    1') && !recordsBranch.out.includes('change only generated files or records'),
     recordsBranch.out,
+);
+// A page written under internal/work/ (a design, a plan) is not a record: a commit of only that page
+// merges without --records-branch.
+const designPage = addedScenario('design-page', (work) => {
+    git(work, ['checkout', '--quiet', '-b', 'lane/design', 'integration']);
+    write(work, 'src/real.cpp', 'int real() {}\n');
+    commit(work, 'the real change');
+    write(work, 'internal/work/x/design.cn.md', 'a design page\n');
+    commit(work, 'write the design page');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/design'];
+});
+check(
+    'a lane whose own commit only writes a design page under internal/work/ merges: a page is not a record',
+    designPage.status === 0 && designPage.out.includes('merged    1') && !designPage.out.includes('change only generated files or records'),
+    designPage.out,
 );
 // A commit that mixes such files with code is not noise: the lane merges. Another lane's commit that
 // came in by a merge, and is only a record, is not the lane's own commit.
