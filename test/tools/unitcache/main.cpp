@@ -6,9 +6,10 @@
  *
  * The container is what a compiled unit is cached in (`docs/design/module-cache/README.cn.md`):
  * a text header of the keys a unit is valid under, then the unit's record, then the unit's own
- * bytes. This tree writes the header and the record and no unit bytes yet, so the reading a
- * second compile gets is `RecordOnly` -- every key agrees and the record is there -- and the load
- * that would follow is the half this check does not reach.
+ * bytes. A compile in this tree writes the header and the record and, for now, no unit bytes -- so
+ * the reading a second compile gets is `RecordOnly`, every key agreeing and the record there and
+ * the load that would follow the half no compile reaches. The unit's own bytes have a format of
+ * their own (`unit_body.h`), and `--body` below is the check that writes and reads one.
  *
  * `--self-check` puts one source in a temporary directory, writes the record a compile of it
  * would write, reads the container back, and answers three things: the record that came back is
@@ -22,11 +23,19 @@
  * fingerprint and the front-end options are not computed in this tree -- and the record itself,
  * parsed by `parseUnitRecord` on its own, without asking the keys.
  *
+ * `--body` is the unit's own bytes (`unit_body.h`): one body encoded, decoded and encoded again;
+ * its callee table resolved under two numberings of the same program, where the units are named in
+ * another order and so get other program numbers; and a container written with the body and read
+ * back. The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
+ * container's answer stays `RecordOnly` -- the record and the unit's bytes are there, and the
+ * loading half that would take them is not in this tree.
+ *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/utils/path.h"
+#include "camel/utils/sha256.h"
 
 #include <chrono>
 #include <cstdint>
@@ -104,6 +113,176 @@ UnitRecord recordOfTheUnit() {
 
 } // namespace
 
+/// One unit body, twice through the format, then twice through a program's numbering, then once
+/// through a container.
+///
+/// The body is the unit's own bytes (`unit_body.h`): two graphs, one of them calling a graph of its
+/// own unit and the graphs of two other units. Three things are asked of it. First, that the bytes
+/// are canonical -- decoding them and encoding the result gives the same bytes, which is what lets a
+/// container count a payload and check it. Second, that a callee of another unit is stored as that
+/// unit's key and an id, so that naming the same two units in another order lands every callee on
+/// the same graph: the program numbers move with the unit's base, the identity does not. Third, that
+/// a container carrying the body reads it back unchanged and still answers `RecordOnly`, because no
+/// loading half is in this tree.
+int checkBody() {
+    std::cout << "== the body's bytes\n";
+    camel::compile::cache::UnitBody body;
+    body.unit           = "unit_check";
+    body.interfaceBytes = "interface:sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+    body.segmentCount   = 2;
+
+    camel::compile::cache::UnitBodyGraph first;
+    first.localId = 0;
+    first.segment = 0;
+    first.block   = "block-of-graph-0";
+    first.callees.push_back({false, 1, ""});
+
+    camel::compile::cache::UnitBodyGraph second;
+    second.localId = 1;
+    second.segment = 1;
+    second.block   = "block-of-graph-1";
+    second.callees.push_back({true, 2, "math"});
+    second.callees.push_back({true, 0, "app"});
+
+    body.graphs = {first, second};
+
+    const camel::compile::cache::UnitBodyEncoding once = camel::compile::cache::encodeUnitBody(body);
+    check(once.encoded, "the body encodes");
+    if (!once.encoded) {
+        std::cout << "     encode said: " << once.detail << '\n';
+        return 1;
+    }
+    std::cout << "the body as bytes, " << once.bytes.size() << " bytes\n";
+
+    camel::compile::cache::UnitBody decoded;
+    std::string why;
+    const bool decodes = camel::compile::cache::decodeUnitBody(once.bytes, decoded, why);
+    check(decodes, "the bytes decode as a body");
+    if (!decodes) {
+        std::cout << "     decode said: " << why << '\n';
+        return 1;
+    }
+    check(
+        decoded.unit == body.unit && decoded.interfaceBytes == body.interfaceBytes &&
+            decoded.segmentCount == body.segmentCount && decoded.graphs.size() == 2,
+        "the unit's name, its interface, its segments and its two graphs came back");
+    check(
+        decoded.graphs[1].callees.size() == 2 && decoded.graphs[1].callees[0].external &&
+            decoded.graphs[1].callees[0].moduleKey == "math" &&
+            decoded.graphs[1].callees[0].localId == 2,
+        "a callee of another unit came back as its unit's key and the graph's id in it");
+
+    const camel::compile::cache::UnitBodyEncoding twice =
+        camel::compile::cache::encodeUnitBody(decoded);
+    check(
+        twice.encoded && twice.bytes == once.bytes,
+        "the body read back is the body written, byte for byte");
+    std::cout << "sha256 of the bytes written:    " << camel::utils::sha256Hex(once.bytes) << '\n';
+    std::cout << "sha256 of the bytes re-encoded: " << camel::utils::sha256Hex(twice.bytes) << '\n';
+
+    // The same two units in another order: unit_check first, then math and app; and app first, then
+    // math and unit_check. Every unit's graphs get a base of their own, so the numbers move.
+    const camel::compile::cache::UnitNumbering orderA[] = {
+        {"unit_check", 2, 1}, {"math", 3, 3}, {"app", 1, 6}};
+    const camel::compile::cache::UnitNumbering orderB[] = {
+        {"app", 1, 1}, {"math", 3, 2}, {"unit_check", 2, 5}};
+    std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> resolvedA;
+    std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> resolvedB;
+    std::string detailA;
+    std::string detailB;
+    check(
+        camel::compile::cache::resolveUnitBody(decoded, orderA, resolvedA, detailA),
+        "the callees resolve in the first order");
+    check(
+        camel::compile::cache::resolveUnitBody(decoded, orderB, resolvedB, detailB),
+        "the callees resolve in the second order");
+    bool sameIdentity = resolvedA.size() == resolvedB.size() && resolvedA.size() == 2;
+    for (std::size_t graph = 0; sameIdentity && graph < resolvedA.size(); ++graph) {
+        if (resolvedA[graph].size() != resolvedB[graph].size()) {
+            sameIdentity = false;
+            break;
+        }
+        for (std::size_t callee = 0; callee < resolvedA[graph].size(); ++callee) {
+            const camel::compile::cache::UnitBodyCalleeTarget &a = resolvedA[graph][callee];
+            const camel::compile::cache::UnitBodyCalleeTarget &b = resolvedB[graph][callee];
+            std::cout << "order 1: graph " << graph << " calls " << a.moduleKey << ':'
+                      << a.localId << " at program graph " << a.programGraphNumber << '\n';
+            std::cout << "order 2: graph " << graph << " calls " << b.moduleKey << ':'
+                      << b.localId << " at program graph " << b.programGraphNumber << '\n';
+            if (a.moduleKey != b.moduleKey || a.localId != b.localId ||
+                a.programGraphNumber == b.programGraphNumber) {
+                sameIdentity = false;
+            }
+        }
+    }
+    check(
+        sameIdentity,
+        "the two orders name the same graph for every callee, and a different program number for "
+        "each");
+
+    // A container that carries the body: what a compiler with a unit to write would leave beside the
+    // source. The read answers `RecordOnly`, because the loading half is not here.
+    const std::filesystem::path root = scratchRoot();
+    std::filesystem::create_directories(root);
+    const std::string source = writeSource(root);
+    UnitCacheKeys keys       = camel::compile::cache::keysForUnit(source);
+    keys.importsFingerprint  = "imports:no-unit-imported-yet";
+    keys.compilerFingerprint = "compiler:the-build-that-wrote-it";
+    keys.graphFormatVersion  = 3;
+    keys.optionsHash         = 0x0000abcu;
+
+    const camel::compile::cache::UnitCacheWrite written =
+        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit(), once.bytes);
+    check(written.written, "the container with the unit's body was written");
+    if (!written.written) {
+        std::cout << "     write said: " << written.detail << '\n';
+    }
+    std::cout << "container: " << camel::compile::cache::unitCachePath(source) << '\n';
+
+    const camel::compile::cache::UnitCacheReading carried =
+        camel::compile::cache::readUnitCache(keys);
+    std::cout << "read back: " << camel::compile::cache::outcomeName(carried.outcome) << " ("
+              << carried.detail << ")\n";
+    check(carried.bodyPresent, "the file carried the unit's body");
+    check(
+        carried.bodyBytes == once.bytes,
+        "the body read out of the container is the body written, byte for byte");
+    check(
+        carried.outcome == UnitCacheOutcome::RecordOnly,
+        "a container with a body is a record and not a hit: no loading half is in this tree");
+    check(!camel::compile::cache::unitBodyLoadable(), "no loading half is in this tree");
+    check(
+        carried.recordPresent &&
+            camel::compile::cache::renderUnitRecord(carried.record) ==
+                camel::compile::cache::renderUnitRecord(recordOfTheUnit()),
+        "the record came back beside the body");
+
+    // And the container written with no body still reads as a record, with no body to hand back.
+    const camel::compile::cache::UnitCacheWrite bare =
+        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit());
+    check(bare.written, "a container with no body was written over it");
+    const camel::compile::cache::UnitCacheReading bareRead = camel::compile::cache::readUnitCache(keys);
+    check(!bareRead.bodyPresent, "a container written with no body carries none");
+    check(bareRead.outcome == UnitCacheOutcome::RecordOnly, "and still reads as its record");
+
+    // A body that is not this format is refused rather than written: a reader that could not parse
+    // it would answer a miss, and the bytes would be worse than no body at all.
+    const camel::compile::cache::UnitCacheWrite refused =
+        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit(), "not a unit body");
+    check(!refused.written, "a body that is not this format is not written");
+    std::cout << "     write said: " << refused.detail << '\n';
+
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+
+    if (failures != 0) {
+        std::cout << "unitcache --body: " << failures << " FAIL\n";
+        return 1;
+    }
+    std::cout << "unitcache --body: passed\n";
+    return 0;
+}
+
 /// What the container beside `source` holds: the answer a load would get under this build's keys,
 /// and then the record, parsed on its own. The second is read without the keys on purpose -- the
 /// writer of this build leaves three key groups unset, so a load's answer is `keyunavailable`
@@ -175,6 +354,14 @@ int readBeside(const std::string &source) {
 
 int main(int argc, char **argv) {
     const std::string mode = argc > 1 ? argv[1] : "--self-check";
+    if (mode == "--body") {
+        try {
+            return checkBody();
+        } catch (const std::exception &exception) {
+            std::cout << "FAIL the body check threw: " << exception.what() << '\n';
+            return 1;
+        }
+    }
     if (mode == "--read") {
         if (argc < 3) {
             std::cout << "usage: camel-unitcache --read <source>\n";
@@ -188,7 +375,7 @@ int main(int argc, char **argv) {
         }
     }
     if (mode != "--self-check") {
-        std::cout << "usage: camel-unitcache --self-check | --read <source>\n";
+        std::cout << "usage: camel-unitcache --self-check | --body | --read <source>\n";
         return 2;
     }
     try {

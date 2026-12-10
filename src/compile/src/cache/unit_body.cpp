@@ -1,0 +1,285 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The unit body's format, as bytes: `unit_body.h` says what a body is and why a callee is written
+ * as a unit's key and an id rather than as a program number.
+ *
+ * The format is written and read one field at a time, with every count checked against the bytes
+ * that remain before it is used. A body arrives from a file another build may have written, so a
+ * count is a claim about the file and never a size to allocate on trust: a truncated body is
+ * refused with the field that ran out, which the container answers as a miss.
+ */
+
+#include "camel/compile/cache/unit_body.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <map>
+#include <string>
+
+namespace camel::compile::cache {
+namespace {
+
+void putU32(std::string &bytes, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
+    }
+}
+
+void putString(std::string &bytes, std::string_view text) {
+    putU32(bytes, static_cast<std::uint32_t>(text.size()));
+    bytes.append(text);
+}
+
+/// Reads fields out of the bytes, and answers false at the first one that is not there. Every
+/// reader here checks the remaining bytes before it looks at them, so a body whose counts are
+/// larger than the file cannot walk past its end.
+class Cursor {
+  public:
+    explicit Cursor(std::string_view bytes) : bytes_(bytes) {}
+
+    bool u32(std::uint32_t &value) {
+        if (bytes_.size() - at_ < 4) {
+            return false;
+        }
+        value = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes_[at_++])) << shift;
+        }
+        return true;
+    }
+
+    bool text(std::string &value) {
+        std::uint32_t length = 0;
+        if (!u32(length)) {
+            return false;
+        }
+        if (bytes_.size() - at_ < length) {
+            return false;
+        }
+        value.assign(bytes_, at_, length);
+        at_ += length;
+        return true;
+    }
+
+    bool atEnd() const { return at_ == bytes_.size(); }
+
+  private:
+    std::string_view bytes_;
+    std::size_t at_ = 0;
+};
+
+/// A count of graphs or callees a body of this format can hold. It is a limit on what a corrupt
+/// count may ask a reader to allocate, not on what a unit may have: a unit with this many graphs is
+/// refused where the graph format itself would refuse it long before.
+constexpr std::uint32_t kCountCeiling = 1u << 20;
+
+bool checkUnit(const UnitBody &body, std::string &detail) {
+    if (body.unit.empty()) {
+        detail = "the body names no unit";
+        return false;
+    }
+    if (body.graphs.size() > kCountCeiling) {
+        detail = "the body holds more graphs than this format counts";
+        return false;
+    }
+    if (!body.graphs.empty() && body.segmentCount == 0) {
+        detail = "the body holds graphs and no segment to put them in";
+        return false;
+    }
+    for (std::size_t index = 0; index < body.graphs.size(); ++index) {
+        const UnitBodyGraph &graph = body.graphs[index];
+        if (graph.localId != index) {
+            detail = "graph " + std::to_string(index) + " is numbered " +
+                     std::to_string(graph.localId) +
+                     ": a body's graphs are numbered from 0 without gaps, so that a callee of this "
+                     "unit can name one by its id";
+            return false;
+        }
+        if (graph.segment >= body.segmentCount) {
+            detail = "graph " + std::to_string(graph.localId) + " belongs to segment " +
+                     std::to_string(graph.segment) + " of " + std::to_string(body.segmentCount);
+            return false;
+        }
+        for (const UnitBodyCallee &callee : graph.callees) {
+            if (callee.external) {
+                if (callee.moduleKey.empty()) {
+                    detail = "graph " + std::to_string(graph.localId) +
+                             " calls another unit's graph and names no unit";
+                    return false;
+                }
+            } else {
+                if (!callee.moduleKey.empty()) {
+                    detail = "graph " + std::to_string(graph.localId) +
+                             " calls its own unit's graph and names a unit key as well";
+                    return false;
+                }
+                if (callee.localId >= body.graphs.size()) {
+                    detail = "graph " + std::to_string(graph.localId) + " calls graph " +
+                             std::to_string(callee.localId) + ", and the unit holds " +
+                             std::to_string(body.graphs.size());
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
+    UnitBodyEncoding answer;
+    if (!checkUnit(body, answer.detail)) {
+        return answer;
+    }
+    std::string &bytes = answer.bytes;
+    bytes.reserve(64 + body.interfaceBytes.size());
+    putString(bytes, kBodyMagic);
+    putU32(bytes, kBodyVersion);
+    putU32(bytes, body.segmentCount);
+    putU32(bytes, static_cast<std::uint32_t>(body.graphs.size()));
+    putString(bytes, body.unit);
+    putString(bytes, body.interfaceBytes);
+    for (const UnitBodyGraph &graph : body.graphs) {
+        putU32(bytes, graph.localId);
+        putU32(bytes, graph.segment);
+        putString(bytes, graph.block);
+        putU32(bytes, static_cast<std::uint32_t>(graph.callees.size()));
+        for (const UnitBodyCallee &callee : graph.callees) {
+            putU32(bytes, callee.external ? 1u : 0u);
+            putU32(bytes, callee.localId);
+            putString(bytes, callee.moduleKey);
+        }
+    }
+    answer.encoded = true;
+    return answer;
+}
+
+bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail) {
+    body = UnitBody{};
+    Cursor cursor(bytes);
+    std::string magic;
+    if (!cursor.text(magic)) {
+        detail = "the body ends before its magic";
+        return false;
+    }
+    if (magic != kBodyMagic) {
+        detail = "the body does not start with its magic";
+        return false;
+    }
+    std::uint32_t version = 0;
+    if (!cursor.u32(version)) {
+        detail = "the body ends before its version";
+        return false;
+    }
+    if (version != kBodyVersion) {
+        detail = "body version " + std::to_string(version) + ", and this build reads " +
+                 std::to_string(kBodyVersion);
+        return false;
+    }
+    std::uint32_t graphCount = 0;
+    if (!cursor.u32(body.segmentCount) || !cursor.u32(graphCount)) {
+        detail = "the body ends before its counts";
+        return false;
+    }
+    if (graphCount > kCountCeiling) {
+        detail = "the body counts " + std::to_string(graphCount) + " graphs";
+        return false;
+    }
+    if (!cursor.text(body.unit) || !cursor.text(body.interfaceBytes)) {
+        detail = "the body ends inside its unit's name or interface";
+        return false;
+    }
+    body.graphs.resize(graphCount);
+    for (std::uint32_t index = 0; index < graphCount; ++index) {
+        UnitBodyGraph &graph = body.graphs[index];
+        if (!cursor.u32(graph.localId) || !cursor.u32(graph.segment)) {
+            detail = "the body ends inside graph " + std::to_string(index);
+            return false;
+        }
+        if (!cursor.text(graph.block)) {
+            detail = "the body ends inside graph " + std::to_string(index) + "'s block";
+            return false;
+        }
+        std::uint32_t calleeCount = 0;
+        if (!cursor.u32(calleeCount)) {
+            detail = "the body ends before graph " + std::to_string(index) + "'s callees";
+            return false;
+        }
+        if (calleeCount > kCountCeiling) {
+            detail = "graph " + std::to_string(index) + " counts " + std::to_string(calleeCount) +
+                     " callees";
+            return false;
+        }
+        graph.callees.resize(calleeCount);
+        for (UnitBodyCallee &callee : graph.callees) {
+            std::uint32_t external = 0;
+            if (!cursor.u32(external) || !cursor.u32(callee.localId) ||
+                !cursor.text(callee.moduleKey)) {
+                detail = "the body ends inside a callee of graph " + std::to_string(index);
+                return false;
+            }
+            if (external > 1) {
+                detail = "a callee of graph " + std::to_string(index) + " says " +
+                         std::to_string(external) + ", and a callee is this unit's or another's";
+                return false;
+            }
+            callee.external = external == 1;
+        }
+    }
+    if (!cursor.atEnd()) {
+        detail = "the body ends before its bytes do";
+        return false;
+    }
+    std::string reason;
+    if (!checkUnit(body, reason)) {
+        detail = reason;
+        return false;
+    }
+    return true;
+}
+
+bool resolveUnitBody(
+    const UnitBody &body, std::span<const UnitNumbering> units,
+    std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail) {
+    std::map<std::string, const UnitNumbering *> byKey;
+    for (const UnitNumbering &numbering : units) {
+        if (!byKey.emplace(numbering.moduleKey, &numbering).second) {
+            detail = "the program numbers unit '" + numbering.moduleKey + "' twice";
+            return false;
+        }
+    }
+    resolved.assign(body.graphs.size(), {});
+    for (const UnitBodyGraph &graph : body.graphs) {
+        std::vector<UnitBodyCalleeTarget> &targets = resolved[graph.localId];
+        targets.reserve(graph.callees.size());
+        for (const UnitBodyCallee &callee : graph.callees) {
+            const std::string key = callee.external ? callee.moduleKey : body.unit;
+            const auto found      = byKey.find(key);
+            if (found == byKey.end()) {
+                detail = "graph " + std::to_string(graph.localId) + " calls unit '" + key +
+                         "', and the program does not hold it";
+                return false;
+            }
+            const UnitNumbering &numbering = *found->second;
+            if (callee.localId >= numbering.graphCount) {
+                detail = "graph " + std::to_string(graph.localId) + " calls graph " +
+                         std::to_string(callee.localId) + " of '" + key + "', which holds " +
+                         std::to_string(numbering.graphCount);
+                return false;
+            }
+            UnitBodyCalleeTarget target;
+            target.moduleKey          = key;
+            target.localId            = callee.localId;
+            target.programGraphNumber = numbering.firstGraphNumber + callee.localId;
+            targets.push_back(std::move(target));
+        }
+    }
+    return true;
+}
+
+bool unitBodyLoadable() { return false; }
+
+} // namespace camel::compile::cache

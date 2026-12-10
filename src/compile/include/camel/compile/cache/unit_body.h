@@ -1,0 +1,146 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The bytes a compiled unit's body is cached as: its graphs, the graphs they call, and the
+ * interface its importers read.
+ *
+ * `unit_cache.h` owns the container, which is a text header of the keys a unit is valid under and
+ * a record of what the unit is. What it does not own is the unit's own bytes, and this is their
+ * format: `docs/design/graph-model/README.cn.md` says the container is a file header, the module's
+ * interface, the graph blocks and the unit's own number table, and
+ * `docs/design/module-cache/README.cn.md` says what the body holds -- the unit's top-level segment
+ * and function graphs, the generic instances it asked for, and one interface.
+ *
+ * A graph block is carried verbatim: the storage format of a frozen graph is the graph's own
+ * business, and this format neither reads nor rewrites the block. What it does decide is how a
+ * graph names the graphs it calls, because that is the one part of a body that ties it to a
+ * program: a callee written as a program number would mean a different graph after a load that
+ * numbered the units in another order, so a callee is written as the other unit's module key and
+ * the graph's id inside that unit, and the load turns those into program numbers
+ * (`resolveUnitBody`, and `docs/design/module-cache/README.cn.md` on references to other units).
+ *
+ * The format is canonical: every integer is four bytes little-endian, every string is a count and
+ * then its bytes, and the graphs are written in ascending id order. Nothing is derived from
+ * another field and nothing is padded, so encoding a body that was decoded from these bytes
+ * produces the same bytes -- which is what a container's payload is checked against.
+ */
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace camel::compile::cache {
+
+/// The magic a unit body starts with, eight bytes of ASCII, then the format's version.
+inline constexpr std::string_view kBodyMagic = "CAMELCMB";
+
+/// The body format's version. Raised when a field changes meaning, never when one is added; a body
+/// of another version is one this build does not read, which a reader answers as a miss.
+inline constexpr std::uint32_t kBodyVersion = 1;
+
+/// One graph a graph of this unit calls, as the reference table stores it.
+///
+/// A callee of this unit is written as the graph's id inside this unit, because both ids are this
+/// unit's own and the load only renumbers them. A callee of another unit is written as that unit's
+/// module key and the graph's id inside it: the key is the unit's stable identity, and the id is
+/// meaningful only once the key names the unit whose number table the id is read in.
+struct UnitBodyCallee {
+    /// Whether the callee is another unit's graph.
+    bool external = false;
+    /// The graph's id inside this unit when `external` is false, and inside the unit `moduleKey`
+    /// names when it is true.
+    std::uint32_t localId = 0;
+    /// The unit the callee belongs to. Empty when `external` is false: a key here would be a
+    /// second way to say "this unit", and the load would have to decide which one wins.
+    std::string moduleKey;
+};
+
+/// One graph of the unit's body.
+struct UnitBodyGraph {
+    /// The graph's id inside this unit. The body's graphs are numbered from 0 without gaps, which
+    /// is what lets a callee name one by count alone.
+    std::uint32_t localId = 0;
+    /// The top-level segment the graph belongs to.
+    std::uint32_t segment = 0;
+    /// The graph block's own bytes, carried unchanged.
+    std::string block;
+    /// The graphs this one calls, in the order its reference table holds them.
+    std::vector<UnitBodyCallee> callees;
+};
+
+/// The body of one compiled unit.
+struct UnitBody {
+    /// The unit's name, which is its module key.
+    std::string unit;
+    /// The module's interface, as bytes: its exported signatures, its effect summary, the
+    /// module-level values its bodies reach and the bodies of its generic functions. What those
+    /// bytes are is the interface's format; this one carries them.
+    std::string interfaceBytes;
+    /// How many top-level segments the body holds.
+    std::uint32_t segmentCount = 0;
+    /// The body's graphs, in ascending `localId` order.
+    std::vector<UnitBodyGraph> graphs;
+};
+
+/// A body as bytes, or the reason it has none.
+struct UnitBodyEncoding {
+    bool encoded = false;
+    std::string bytes;
+    /// One line saying why the body cannot be encoded: an id that repeats or is out of order, a
+    /// callee that names no unit, a key that an external callee must have. A caller that is about
+    /// to write a container treats it as a reason to write no body at all.
+    std::string detail;
+};
+
+/// The body as bytes, in the canonical form: graphs in ascending id order, every integer four
+/// bytes little-endian, every string a count and its bytes.
+UnitBodyEncoding encodeUnitBody(const UnitBody &body);
+
+/// The inverse of `encodeUnitBody`. False when `bytes` is not a body this format writes, with
+/// `detail` naming the field that decided it; a caller treats that as a miss, never as a partial
+/// body. Every count is checked against the bytes that remain before it is used, so a corrupt or
+/// truncated body is refused rather than sized.
+bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail);
+
+/// Where a unit's graphs sit in the program being assembled: the unit's key, how many graphs it
+/// contributed, and the program number its first graph took. A program numbers each unit's graphs
+/// from its own base, so the base is the only thing a load order decides here.
+struct UnitNumbering {
+    std::string moduleKey;
+    std::uint32_t graphCount       = 0;
+    std::uint32_t firstGraphNumber = 0;
+};
+
+/// A callee as the program knows it: the unit whose graph it is, the id inside that unit, and the
+/// program number that pair resolves to.
+struct UnitBodyCalleeTarget {
+    std::string moduleKey;
+    std::uint32_t localId            = 0;
+    std::uint32_t programGraphNumber = 0;
+};
+
+/// Resolves every graph's callee table against `units`, in the body's order.
+///
+/// The identity a callee resolves to -- the unit's key and the graph's id inside it -- is the same
+/// under every numbering; only the program number it lands on moves with the unit's base. That is
+/// what lets a cached body be loaded into a program that imports the same libraries in another
+/// order, and it is why the body stores the key rather than a number.
+///
+/// False when a callee names a unit `units` does not hold, with `detail` naming the graph and the
+/// key.
+bool resolveUnitBody(
+    const UnitBody &body, std::span<const UnitNumbering> units,
+    std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail);
+
+/// Whether this tree can turn a body into the graphs a program runs: it cannot. The body's bytes
+/// are written and read here, and the loading half -- decoding a frozen block into a graph and
+/// renumbering the unit's ids into the program's -- is not in this tree, so a container that
+/// carries a body is read as its record and the unit is compiled from its source. A claim of a
+/// load would be a claim that the graphs are ready, and they are not.
+bool unitBodyLoadable();
+
+} // namespace camel::compile::cache
