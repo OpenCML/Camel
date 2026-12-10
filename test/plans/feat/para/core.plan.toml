@@ -584,24 +584,45 @@ timeout_ms = 30000
 
 [[tests]]
 name = "scalar_recursion_inline.prl_fanout_all"
-desc = "The same program under the comparison reading (std::prl fanout_all=true), which hands every independent scope to the pool and ignores the free-worker answer: it builds many more task graphs than the rule does, which is what makes the reading above a reading of the pool and not of the program."
+desc = "The same program under the comparison reading (std::prl fanout_all=true), which hands every independent scope to the pool and ignores the free-worker answer: it builds many more task graphs than the rule does, which is what makes the reading above a reading of the pool and not of the program. Every build reads the two values and the plan's shape -- which graphs hand a scope out (`diag=true`) -- and the counter is the profile build's: a Release build says in the same run that it keeps `task_graphs` nowhere."
 kind = "behavior"
 case = "../../../cases/para/core/scalar_recursion_inline.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1_fanout_all}"]
+args = ["-t", "4", "${case}", "std::prl gc_stats=1 fanout_all=true diag=true"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
-if (!counted) return
+// Three kinds of line, each read by its own words -- the reading `concurrent_alloc.prl_rounds`
+// was given, for the same reason: a Release build prints some of them and refuses others in the
+// same run, so "the counters, or the sentence naming them missing" is not a question about the
+// whole stderr.
+//
+// 1. The values: the two lines are the sequential result of the program under the comparison
+//    reading, and they are this entry's reading in every build.
 const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
 assert(out === '6765 | 987', `unexpected output: ${out}`)
-const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
+// 2. The plan's shape (`diag=true`): `graph 'fib': 2 scope(s), 1 run as task graphs (3 tasks)`.
+//    Under `fanout_all=true` a scope is handed out without asking the pool, so the fan-out itself
+//    is readable in every build -- as which scopes the plan runs as task graphs. The counter
+//    below is the same claim counted at run time, and only the profile build keeps it.
+const shapes = [...input.normalized.stderr.matchAll(/\[taskflow\] graph '[^']+': ([0-9]+) scope\(s\), ([0-9]+) run as task graphs \([0-9]+ tasks\)/g)]
+assert(shapes.length > 0, `no line says what a graph was cut into (diag=true): ${input.normalized.stderr}`)
+const handsOut = shapes.filter((s) => Number(s[2]) > 0)
+assert(handsOut.length > 0, `no graph hands a scope out under fanout_all=true, whose whole point is that it always does: ${input.normalized.stderr}`)
+for (const s of shapes) {
+    assert(Number(s[2]) <= Number(s[1]), `a shape line says ${s[2]} task-graph scope(s) of ${s[1]} -- more handed out than the graph has`)
+}
+// 3. The scheduler's own count, or the sentence that names it missing -- asked of `task_graphs`,
+//    which is the counter a profile build keeps. The refusal's claim that the allocator's
+//    statistics were printed above is read too: the line it points at is in the same stderr.
+const counted = /\[taskflow\] run: task_graphs=[0-9]+ workers=[0-9]+/.test(input.normalized.stderr)
+const refused = /counts not recorded: task_graphs is kept only by a profile build/.test(input.normalized.stderr)
+assert(counted !== refused, `the scheduler's own count of task graphs is neither counted nor refused as task_graphs: counted=${counted} refused=${refused}: ${input.normalized.stderr}`)
+if (refused) {
+    assert(/\[taskflow\] gc: pending_polls=/.test(input.normalized.stderr), `the sentence says the allocator's statistics were printed above and none is there: ${input.normalized.stderr}`)
+    return
+}
+const m = /\[taskflow\] run: task_graphs=([0-9]+)/.exec(input.normalized.stderr)
 assert(m !== null && Number(m[1]) > 1000, `expected many task graphs under the comparison reading: ${input.normalized.stderr}`)
 }
 """
@@ -691,13 +712,21 @@ assert(lines[0] === '[294880, 249840, 201416, 162396, 127812, 97923, 70556, 5039
 assert(lines[1] === '[294880, 249840, 201416, 162396, 127812]', `unexpected kept sums: ${lines[1]}`)
 const sorted = '[' + Array.from({ length: 96 }, (_, i) => i).join(', ') + ']'
 assert(lines[2] === sorted, `not sorted: ${lines[2]}`)
-// Release and the profile build each give this entry one reading, and exactly one.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
-if (!counted) return
-const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
-assert(Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the twelve top-level calls, expected at least 12`)
+// The reading of the fan-out is the profile build's count, and a Release build keeps no part of
+// it: `task_graphs` is the counter it refuses, in a sentence that names it (`counts not recorded:
+// task_graphs is kept only by a profile build ...`). That sentence is read here, and so is its
+// own claim that the allocator's statistics were printed above -- the gate's line is in the same
+// stderr because the run asked for `gc_stats=1`. Neither reading is asked of the whole stderr:
+// a Release build prints the allocator's statistics and refuses the scheduler's in one run.
+const counted = /\[taskflow\] run: task_graphs=[0-9]+ workers=[0-9]+/.test(input.normalized.stderr)
+const refused = /counts not recorded: task_graphs is kept only by a profile build/.test(input.normalized.stderr)
+assert(counted !== refused, `the scheduler's own count of task graphs is neither counted nor refused as task_graphs: counted=${counted} refused=${refused}: ${input.normalized.stderr}`)
+if (refused) {
+    assert(/\[taskflow\] gc: pending_polls=/.test(input.normalized.stderr), `the sentence says the allocator's statistics were printed above and none is there: ${input.normalized.stderr}`)
+    return
+}
+const m = /\[taskflow\] run: task_graphs=([0-9]+)/.exec(input.normalized.stderr)
+assert(m !== null && Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the twelve top-level calls, expected at least 12`)
 const r = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(r !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
 assert(Number(r[1]) === 4, `four workers were given, the run says ${r[1]}`)
