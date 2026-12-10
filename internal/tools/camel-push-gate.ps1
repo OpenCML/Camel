@@ -57,7 +57,15 @@ function Enter-CamelPushGate {
         $announced = $false
         $nextBeat = $BeatSeconds
         while ($index -lt 0) {
-            $signaled = [System.Threading.WaitHandle]::WaitAny($handles, $Wait)
+            # WaitAny acquires the mutex it reports: the index it returns is held from here on, and
+            # asking that mutex again would take it a second time, which one release does not undo --
+            # the permit would stay held until the process exits and then be found abandoned. A
+            # mutex whose holder died is reported by an exception that names it; it is acquired too.
+            try {
+                $signaled = [System.Threading.WaitHandle]::WaitAny($handles, $Wait)
+            } catch [System.Threading.AbandonedMutexException] {
+                $signaled = $_.Exception.MutexIndex
+            }
             $waitedSeconds = ([DateTime]::UtcNow - $started).TotalSeconds
             if (-not $announced -and $waitedSeconds -ge 1) {
                 Write-Host "[camel-remote] waiting for a push gate permit (push gate: waiting, all $Permits busy; named mutexes $Prefix-0..$($Permits - 1))"
@@ -67,14 +75,7 @@ function Enter-CamelPushGate {
                 Write-Host ("[camel-remote] still waiting for a push gate permit: {0} s" -f [int]$waitedSeconds)
                 $nextBeat += $BeatSeconds
             }
-            if ($signaled -lt 0) { continue }
-            for ($i = 0; $i -lt $Permits; $i++) {
-                try {
-                    if ($mutexes[$i].WaitOne(0)) { $index = $i; break }
-                } catch [System.Threading.AbandonedMutexException] {
-                    $index = $i; break
-                }
-            }
+            if ($signaled -ge 0 -and $signaled -lt $Permits) { $index = $signaled }
         }
     }
     if ($announced) {
