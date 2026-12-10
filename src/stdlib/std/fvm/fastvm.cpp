@@ -1064,15 +1064,14 @@ void FastVMSchedPass::runFaultBoundaryNested(
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
     bool faulted                   = false;
-    // The frame is acquired inside the boundary (camel/execute/fault_isolation.h,
-    // `callAcrossFaultBoundary`): one acquired outside it would sit below the floor, and
-    // unwinding would never give it back.
-    const slot_t value = camel::execute::callAcrossFaultBoundary(
-        framePool_,
-        camel::execute::exitValueType(*calleeGraph),
-        true,
-        [&] { return framePool_.acquire(calleeGraph->frameLayout()); },
-        [&](Frame *calleeFrame) {
+    // The callee's frame is acquired above the pool's floor and outside the boundary's scope
+    // (camel/execute/fault_isolation.h, `runAcrossBoundary`): below the floor unwinding would never
+    // give it back, and inside the scope a guard it raises would leave as the boundary's error
+    // value.
+    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+    Frame *calleeFrame = framePool_.acquire(calleeGraph->frameLayout());
+    const slot_t value =
+        camel::execute::runAcrossBoundary(camel::execute::exitValueType(*calleeGraph), true, [&] {
             fillFrame(calleeFrame);
             try {
                 return callElement(

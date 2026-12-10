@@ -29,6 +29,7 @@
 
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace camel::runtime {
 class GCGraph;
@@ -99,21 +100,24 @@ slot_t wrapExitResult(slot_t value, const core::type::Type *valueType);
 /// `error(kind, message)` records).
 slot_t faultToExitError(const core::error::Diagnostic &fault);
 
-/// One call across a fault boundary: the floor the callee's frames sit above is taken first, the
-/// callee's frame is acquired before the scope opens, and the call runs inside the scope.
+/// One call across a fault boundary: the call runs inside the scope, a fault the boundary turns
+/// becomes the error value of the exit, and a value the caller stores is boxed at the exit's type.
 ///
-/// The order is the contract. `acquire` runs above the floor and outside the scope, so a guard it
-/// raises is the caller's and leaves through this function untouched; putting `acquire` inside the
-/// scope would turn a caller's mistake into the boundary's error value. `call` receives the frame
-/// `acquire` returned.
+/// What the boundary owns is the scope down to the value: opening it, running the call inside it,
+/// turning an isolatable fault into the exit's error value, and boxing the value the exit handed
+/// on. What it does not own is everything around the call -- the frame, the pool floor the callee's
+/// frames sit above, the thread the call runs on, and the order the frame is given back. Those stay
+/// with the back end, because they are facts of the activation rather than of the boundary: a frame
+/// acquired inside the scope would turn a caller's guard into the boundary's error value, and a
+/// `prl` piece runs the call on the worker that took it, not on the thread that handed it out.
 ///
-/// What the call answers is the exit's value: `exitType` is the type of the node the callee's exit
-/// makes (`exitValueType`), and the value is boxed at it when the caller stores the result.
-/// `resultIsStored` is a fact of the call site, which the execution plan states -- one back end
-/// spells "no destination" as slot zero and another has a slot zero that is a real one, so this
-/// function never reads a destination. `exitType` must be non-null when `resultIsStored` is true:
-/// the caller guarantees it, and a box at no type is refused here rather than reaching
-/// `wrapExitResult`.
+/// `exitType` is the type of the node the callee's exit makes (`exitValueType`). Which place the
+/// caller read it from is the caller's business: the plan carries it for a call whose callee it
+/// knows, and a call through a function value reads it off the graph it reached. `resultIsStored`
+/// is a fact of the call site, which the execution plan states -- one back end spells "no
+/// destination" as slot zero and another has a slot zero that is a real one, so this function never
+/// reads a destination. `exitType` must be non-null when `resultIsStored` is true: the caller
+/// guarantees it, and a box at no type is refused here rather than reaching `wrapExitResult`.
 ///
 /// A fault the boundary turns (`core::error::isIsolatedFault`, the one list every executor asks)
 /// becomes the error value of the exit type; any other fault is thrown on. A limit of the running
@@ -121,30 +125,36 @@ slot_t faultToExitError(const core::error::Diagnostic &fault);
 /// resources exhausted), so a caller that checks its limits before opening the boundary and one
 /// that checks after both keep their reading of who owns the limit.
 ///
+/// `beforeError` runs on the turning path, after the fault is known to be the boundary's, before
+/// the error value is built; a caller with nothing to hold while that value is made passes the
+/// overload below. One caller has something to hold: a `prl` piece must re-enter its GC region,
+/// because building the error value allocates.
+///
 /// Writing the slot and running the plan's rows at the call stay with the caller: they are the back
-/// end's, not the boundary's. `exitType` is computed once per call -- the plan carries it for a
-/// direct call, and a call through a function value reads it off the graph it reached -- never per
-/// node.
-template <typename Acquire, typename Call>
-slot_t callAcrossFaultBoundary(
-    core::context::FramePool &pool, const core::type::Type *exitType, bool resultIsStored,
-    Acquire &&acquire, Call &&call) {
+/// end's, not the boundary's.
+template <typename Run, typename BeforeError>
+slot_t runAcrossBoundary(
+    const core::type::Type *exitType, bool resultIsStored, Run &&run, BeforeError &&beforeError) {
     GUARD(
         !resultIsStored || exitType != nullptr,
         "A result stored across a fault boundary needs the type of the exit's value.");
-    const core::context::FramePool::IsolationFloor floor(pool);
-    core::context::Frame *calleeFrame = acquire();
-    slot_t value                      = NullSlot;
+    slot_t value = NullSlot;
     try {
         core::error::FaultIsolationScope boundary;
-        value = call(calleeFrame);
+        value = run();
     } catch (const core::error::Diagnostic &fault) {
         if (!core::error::isIsolatedFault(fault)) {
             throw;
         }
+        beforeError();
         return faultToExitError(fault);
     }
     return resultIsStored ? wrapExitResult(value, exitType) : value;
+}
+
+template <typename Run>
+slot_t runAcrossBoundary(const core::type::Type *exitType, bool resultIsStored, Run &&run) {
+    return runAcrossBoundary(exitType, resultIsStored, std::forward<Run>(run), []() noexcept {});
 }
 
 } // namespace camel::execute
