@@ -1,4 +1,4 @@
-# 68 failed in this layer; 5 taken in as known; 63 left in this table
+# 60 failed in this layer; 5 taken in as known; 55 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
@@ -15,17 +15,10 @@ consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
 defun	defun.family_shape.by_structure	assertion	verification exited 1
 defun	defun.stream.pull_lowered	assertion	verification exited 1
-feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	exit	expected exit 0, got exit 1
-feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body	assertion	stderr does not contain ''t' is the '#impl' body of 'std:op/div_d''
-feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body_without_passes	assertion	expected diagnostic RuntimeDiag::ImplBodyBeyondDeclaration, 0x040001CC
 modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does not contain 'Two declarations of 'sum_kernel' both apply to the type 'int''
 modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
-modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph	regions_after_inlining	assertion	expect_stdout_exact differs: first difference at offset 8 (expected 18 chars, got 26 chars): expected "2\n2\n0\n2\n9\n4\n4\n9\n3\n", got "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
@@ -55,7 +48,6 @@ opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verific
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
-tools.selfchecks	selfchecks.known_reds	exit	expected exit 0, got exit 1
 trans.cml	comprehension_prints_as_the_each_it_is	exit	expected exit 0, got exit 1
 trans.cpp	named_struct_types	assertion	stdout does not contain 'Point{lit::record_3.x, lit::record_3.y}'
 trans.cpp	tensor_half	assertion	stdout does not contain 'rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), "ones", at_'
