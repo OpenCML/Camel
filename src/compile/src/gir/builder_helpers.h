@@ -581,7 +581,7 @@ inline compile_graph_ptr_t createCompileGraph(
     auto graph = std::make_shared<DraftGraphBuilder>(
         runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()));
     if (name.empty()) {
-        name = std::format("__g_{}__", runtime::toValue(id));
+        name = runtime::generatedGraphName(id);
     }
     graph->setName(std::move(name));
     if (outer) {
