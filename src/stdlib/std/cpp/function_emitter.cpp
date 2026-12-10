@@ -1540,8 +1540,15 @@ void FunctionEmitter::lowerLoop(
         const gc_node_ref_t iterable = norm.front();
         std::vector<gc_node_ref_t> bounds;
         if (g->view().loopFormOf(loop).iterableForm == camel::core::LoopIterableForm::Interval) {
-            for (gc_node_ref_t bound : g->view().inputs(iterable, PortGroup::Context)) {
-                bounds.push_back(bound);
+            // The space of a loop that walks an interval is the pair of the two bounds itself,
+            // and the front end builds that pair as the fill `GCGraph::intervalBoundsOf` reads --
+            // the pair is the value, so a reader takes it from there and not from a second place
+            // that happens to hold the same two integers. The pair is read behind the gates that
+            // order the sequence after the statements before it, which is where the interpreter
+            // reads it too (exec_plan.cpp): one reading, one answer.
+            if (const auto pair =
+                    g->intervalBoundsOf(camel::runtime::valueBehindGates(*g, iterable))) {
+                bounds = {pair->first, pair->second};
             }
         }
         const Iteration iteration = openIteration(
