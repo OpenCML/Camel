@@ -3485,7 +3485,7 @@ dfef8f2eb81dcdf2 ok test/cases/mm/gc/contexts.cml
 59d6cb33c13576ab ok test/cases/mm/gc/gc_block_adopted.cml
 7750702c13f6b776 ok test/cases/mm/gc/gc_block_churn.cml
 fddb33d42ce093ca ok test/cases/mm/gc/gc_block_pacing.cml
-a0daad1ad103a77f ok test/cases/mm/gc/gc_block_views.cml
+17ef1fa5ec8d3b55 ok test/cases/mm/gc/gc_block_views.cml
 2d35901d1c3ad5cb ok test/cases/mm/gc/gc_born_old.cml
 7290ffaff33c12b8 ok test/cases/mm/gc/gc_collection_trees.cml
 1e4a9fb9f45ce2c1 ok test/cases/mm/gc/gc_collections.cml
