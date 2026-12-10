@@ -1074,3 +1074,59 @@ expect_stdout_exact = "[0, 2, 4, 6, 8, 10, 12, 14]\n[0, 2, 4, 6]\n[11, 21, 31, 4
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "uninitialized slot"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+# A repetition written as a statement of a body is one of the writes of the region it stands in when
+# the region it owns writes (design principles 3.1), so the rounds of the repetition are part of what
+# that region owes: a nested `each` in the answering round of a `find` adds to the box its rounds are
+# given, and the box holds every round's write. The two entries below read that from the values the
+# program prints, and the third from the graph: the nested repetition and the write are nodes of the
+# dump, which is what says the rounds run rather than only the values agreeing by accident.
+[[tests]]
+name = "each.nested_repetition_in_a_find_round"
+desc = "The answering round of a `find` runs the `each` written in it: the condition holds for one round of four, so the nested repetition runs its three rounds once and the box holds 1 + 2 + 3. A round whose element expression is the round's own value and whose statements are a repetition and that value is the shape: the repetition has no value anybody reads, and what it owes the region is the write its rounds make."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
+args = ["--threads", "${cores}", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.nested_repetition_in_a_find_round.one_thread"
+desc = "The same program at `-t 1`: the rounds of the nested `each` run one after another on the same pool, and the box holds the same total. The count is a sum of the rounds' writes, so the number a width changes must not be this one."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
+args = ["--threads", "1", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "3\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.nested_repetition_in_a_find_round.graph"
+desc = "The dump of the same program names both repetitions and the write: `EACH[first]` is the `find`, `EACH[collect]` is the `each` written in its answering round, and `state:fetch_add` is a node of that repetition's body. A graph that kept the outer repetition and dropped the nested one prints neither of the last two."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["EACH[first]", "EACH[collect]", "state:fetch_add"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.nested_repetition_in_a_loop_round"
+desc = "The body of a `loop for` is a region like any other: the `each` written in it as a statement runs once per round of the loop and adds the sum of its source to the box, eight rounds of 1 + 2 + 3. The loop's state carries a value the body gives, and the repetition beside it is a write of the same region, so both are the body's."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/loop_round_runs_its_nested_each.cml"
+args = ["--threads", "${cores}", "${case}", "${backend}"]
+backends = ["fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "48\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000

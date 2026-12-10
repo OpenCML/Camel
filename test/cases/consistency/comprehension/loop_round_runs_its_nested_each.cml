@@ -1,0 +1,22 @@
+/**
+ * The round of a `loop for` runs the repetition written in it.
+ *
+ * The body of a `loop for` is a region like any other, and a repetition written as a statement in it
+ * is one of that region's writes when the region it owns writes (design principles 3.1). The nested
+ * `each` runs once per round of the loop and adds the sum of `ys` to the box: eight rounds of
+ * 1 + 2 + 3.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    let xs = [1, 2, 3, 4, 5, 6, 7, 8]
+    let ys = [1, 2, 3]
+    loop for x in xs do {
+        each for y in ys do {
+            state::fetch_add(n, y)
+        }
+    }
+    println(state::get(n))
+}
