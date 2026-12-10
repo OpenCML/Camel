@@ -2616,7 +2616,36 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     // of a repetition in such a graph run the linear way, in the frame the walk is in: that is the
     // decision the structured plan already made for the graph, and the count of the rounds stays
     // exact (a read-modify-write round no other round can come between).
+    // The walk comes through here once per round it runs, so a refusal is said once for the
+    // repetition -- its graph and its origin -- and not once per round: a sentence per round would
+    // be read by a count as a count of decisions. A thread's walk is the only caller of a
+    // repetition.
+    const auto alreadySaid = [&] {
+        static thread_local std::vector<std::pair<const void *, uint64_t>> said;
+        const std::pair<const void *, uint64_t> key{graph, static_cast<uint64_t>(loop.origin)};
+        if (std::find(said.begin(), said.end(), key) != said.end()) {
+            return true;
+        }
+        if (said.size() >= 256) {
+            // A run long enough to name 256 repetitions is not one this diag is read on, and a
+            // table that grows with every call is the smaller fault than a repetition named twice.
+            said.clear();
+        }
+        said.push_back(key);
+        return false;
+    };
     if (graphHasAtomicRegion(graph)) {
+        // The refusal is a sentence, not a silence: the graph goes on to run its rounds in the
+        // walk, where the atomic block's locks are taken, and a caller reading the run's stderr has
+        // to be able to tell that from a run whose rounds ran in blocks. Every other reason a graph
+        // is walked node by node is named this way (`buildStructuredPlan`'s "it has an atomic
+        // block"), and a diagonal that stopped here without one left the count of the rounds
+        // unexplained.
+        if (options_.diag && !alreadySaid()) {
+            std::cerr << std::format(
+                "[taskflow] each '{}' runs the linear way: its graph has an atomic block\n",
+                graph->name());
+        }
         return false;
     }
 
@@ -2628,6 +2657,17 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     // the repetition starts, because the linear way runs it all again.
     const size_t slots = freeWorkerSlots();
     if (slots <= 1) {
+        // Named, like the atomic refusal above: the repetition's line in the stderr is absent
+        // because the pool had nothing to split into, and a reading that only knows "the line is
+        // missing" cannot tell that from a scheduler that never reached the repetition.
+        if (options_.diag && !alreadySaid()) {
+            const size_t workers = std::max<size_t>(1, executor_.num_workers());
+            std::cerr << std::format(
+                "[taskflow] each '{}' runs the linear way: only {} free worker(s) of {}\n",
+                graph->name(),
+                slots,
+                workers);
+        }
         return false;
     }
 
