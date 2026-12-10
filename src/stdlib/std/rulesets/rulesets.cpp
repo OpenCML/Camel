@@ -7,7 +7,11 @@
 #include "camel/core/forward.h"
 #include "camel/core/rule_index.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <optional>
+#include <string>
 
 namespace {
 
@@ -15,18 +19,30 @@ namespace {
 // asks for the key its rule is looked up under rather than for a rule under a key. The words are
 // the program's, so a half-written one is reported rather than guessed at: guessing would answer a
 // question nobody asked.
-void answerKey(const std::string &uri, std::ostream &os) {
+void answerKey(const std::string &word, std::ostream &os) {
     // The key a transform asks the family for, read off the operator itself (`ruleKeyOf`): a
     // conversion's is its destination's spelling, an operator written with a token has the token, a
     // module operator has its own name. `none` means the operator has no key at all, and a
     // transform refuses it by name -- a read of a variable converts nothing.
     //
-    // The operand count is not stated, and that is this question's shape: it asks whether *this
-    // URI* has a key, not what a node of some arity lowers to. An operator whose spelling depends
-    // on its count answers with the key its first entry holds (`:op/idx_arr` -> `index_into/2`); a
-    // reader who wants the other count asks the transform's question, which states it.
-    const auto key = camel::core::ruleKeyOf("rulesets.jvp", uri, std::nullopt);
-    os << "KEY " << uri << " -> ";
+    // Two spellings ask two questions. `KEY <uri>` asks whether *this URI* has a key, and an
+    // operator spelled differently at two counts answers with the key its first entry holds
+    // (`:op/idx_arr` -> `index_into/2`). `KEY <uri>@<arity>` asks the transform's question about a
+    // node of that count, which is what the family is asked for: the count is written after the URI
+    // with `@`, the way a family line writes a key's `<head>/<arity>`.
+    std::string uri = word;
+    std::optional<size_t> operandCount;
+    if (const size_t at = word.rfind('@'); at != std::string::npos) {
+        const std::string digits = word.substr(at + 1);
+        if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [](unsigned char c) {
+                return std::isdigit(c) != 0;
+            })) {
+            uri          = word.substr(0, at);
+            operandCount = static_cast<size_t>(std::strtoull(digits.c_str(), nullptr, 10));
+        }
+    }
+    const auto key = camel::core::ruleKeyOf("rulesets.jvp", uri, operandCount);
+    os << "KEY " << word << " -> ";
     if (!key.has_value()) {
         os << "none";
     } else {

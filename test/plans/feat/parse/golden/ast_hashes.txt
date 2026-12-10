@@ -743,7 +743,7 @@ f3490561b9f52da8 ok src/stdlib/rewrite.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-e674ec42e3f72780 ok src/stdlib/std.cml
+73854fae91c5b154 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 a7bdf16d0ed76c0a ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
@@ -760,7 +760,7 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-4d945e735ec2d315 ok src/stdlib/rulesets/jvp.cml
+4b267e1a319583d9 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 49409125540ca52e ok src/stdlib/rulesets/transpose.cml
