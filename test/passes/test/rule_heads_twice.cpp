@@ -53,8 +53,8 @@ const camel::runtime::Program *
 RuleHeadsTwiceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     camel::core::collectRuleHead(
         kModule, kHead, kRule, std::string(), std::string(), std::string(), std::string(), 1, 0, 0);
-    const std::vector<camel::core::RuleObject> first  = camel::core::takeRuleHeads(kModule);
-    const std::vector<camel::core::RuleObject> second = camel::core::takeRuleHeads(kModule);
+    const std::vector<camel::core::RuleObject> first  = camel::core::ruleHeads(kModule);
+    const std::vector<camel::core::RuleObject> second = camel::core::ruleHeads(kModule);
     const bool same                                   = namesOf(first) == namesOf(second);
     // Filing both batches: the second filing of one name is ignored rather than filed again
     // (`indexRule` answers the empty string for it), so the family holds the rule once.
