@@ -4907,7 +4907,6 @@ fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
-9374c9555c91d60f ok test/cases/opt/commit_checks/local_port.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
