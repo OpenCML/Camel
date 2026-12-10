@@ -1,4 +1,12 @@
-# 第 1 周（12-07 至 12-13）进度表
+> 本页并入旧页 `week1.cn.md`、`handoff-coordinator.cn.md`、`week2.cn.md`（旧名保留，供检索）。
+
+**原文页与行数**：`work/release-0-3-0/week1.cn.md`（179 行，其中正文 178 行） + `work/release-0-3-0/handoff-coordinator.cn.md`（90 行，其中正文 89 行） + `work/release-0-3-0/week2.cn.md`（53 行，其中正文 52 行） = 322 行；本页 337 行 = 各旧页正文照搬 319 行 + 结构 18 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
+# 0.3.0 的周进度与清空前的交接
+
+## 第 1 周（12-07 至 12-13）进度表 —— 旧页 `work/release-0-3-0/week1.cn.md`（179 行，下文原文照搬）
+第 1 周的一行一项进度表：每个合批之后更新状态、交回 sha 与验收读数三列。
+
 
 一行一项。每个合批之后更新“状态”“交回 sha”“验收读数”三列；到 12-13 按排期页的“周末判据”对表验收。
 
@@ -177,3 +185,154 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 | **12-13** | 周末验收（本页顶部"周末判据"）+ `S2` 四条前提点名 | `try`（两枝）、故障是值、资源纳入类型、图视图迁移前半 |
 
 **排法依据三条**：① 决策者 12-08 的次序（改名 → `#leaf` → 只留 `#kernel` → `std:op/` → 封闭集合 → `fastvm_stats` → 两个部分项），其中"只留 `#kernel`"**当天核出是读错条目、源码侧已完成**（`@kernel` 在 `src/` 0 处，两处测试是负例）⇒ **该项不再占车道**；② 一条车道一次只做一件，`#leaf` 与 `has_aux`② 同车道串行；③ 大件（`#leaf`、`std:op/`、地基）**不排进同一个上午**，避免 12-07 那种"三条大车同时到合并位"的堵点。
+
+## 协调者交接（清空前写） —— 旧页 `work/release-0-3-0/handoff-coordinator.cn.md`（90 行，下文原文照搬）
+清空前写下的协调者交接：写这一页的时刻、四个 sha、porcelain 0，是那一段的时间线。
+
+
+写这一页的时刻：`origin/integration = 3a7c8cd67d`、`origin/develop = bd932b849f`、主检出 `D:\Projects\Camel` 停在 `develop` 上、`porcelain` 0。`develop` 今天从落后 40+ 笔追到只差 2 笔。
+
+**落笔后的补充（同一页不回改，只追加）**
+
+- 尖已从 `3a7c8cd67d` 走到 **`5d060f2038`**：`b83775af2a` 是本页第一次推送（交接页 + `fsh-dev` 的 `standing-rulings.cn.md`）；`5d060f2038` 是其后一次文档合并（槽位与固定宽度写进 `agents/dispatch.md:82-83`，池子的 `internal/tools/token-pool/SPEC.cn.md` 删除）。
+- **`task-783`（拆令牌池）已 `complete`**：`lane/release-0-3-0-build-slots @ da9313643d`，1 笔、`31 files, +879/−4650`（净 **−3771**）、`porcelain` 空、A/B/C 三段 `git grep` 全空；**排下一批最前位**，**合后立刻在构建机上 `camel-run.sh install`** 并贴输出原文。
+- `task-772`（图视图读数）已 `complete`，`graph-view-readers @ 4162c0c28a` 在批里第 2 位。
+- 本页所引的枝尖是落笔时的读数；**排批前一律重新 `rev-list` 一遍**，别按本页的 sha 直接合。
+
+## 一、下一步的第一件事（决策者点名）
+
+**`scripts/merge-batch.mjs` 有 16 处起子进程没带 `windowsHide`，`test/tools` 下十几个也是** —— 负责人会看到终端窗口不停闪出来。新会话第一件工具活：
+
+1. 收成一个共用的起进程函数（`spawnSync`/`spawn` 都走它，默认 `windowsHide: true`），不要十六处各写一遍；
+2. 已确认的一处具体来源：`scripts/merge-batch.mjs:162` 的 `DEFAULT_BUILD` 起 `pwsh -NoProfile -File internal/tools/camel-remote.ps1` **没有 `-WindowStyle Hidden`** ⇒ 每批闪一个窗；这条已批 1 号位加参数、单独一笔（元层“一行级”例外，已当轮报决策者）；
+3. 判据：`grep -c "windowsHide" scripts/merge-batch.mjs` 等于该文件起进程的处数，`test/tools` 同样；并且真跑一次批与一次 `-Plan`，**桌面上不出现新窗口**（做不到就用录制/观察证明，别只改代码就报绿）。
+
+**纪律（今天下午定的，已成文）**：读用文件工具；构建/测试/网络只经 `internal/tools/camel-remote.ps1`（它对子进程用 `-WindowStyle Hidden`）；一个车道同时只留**一条**长驻运行；git 的活（删文件、提交、换底）攒成**一条**命令、跑前发协调者过目；进度用 read/grep 读 `job.json`/`worker.log`，**不用 `Start-Sleep` 轮询**。负责人就在这台工作站上工作，这不是礼貌问题。
+
+## 二、两个合并位
+
+**1 号位（成批合并）**：已推 ast 整表重录合并笔（`ast_hashes.txt` 19 增 19 删，`merged 1 / skipped 0 / pushed yes`），接着合 `guard-home-table`（丢掉 `guards.mjs` 里 `check-node-kind-switch` 那行、`grep=0`）。下一批候选顺序：
+
+1. `lane/graph-view-readers @ 4162c0c28a`（4 笔，8 文件 `+488/−302`；kernel switch 18/94 → **15/63**、`comparable 54/278/31`、`new-outside 31`、`home=true 0`、`baseline.regressions 0`；家表登记后 `src/kernel/include/camel/runtime/**` 全树成为 enum 家 —— 已认）
+2. `lane/release-0-3-0-ruleset-pass-param @ e57fcb8c71`（1 笔，2 文件 51+）
+3. `lane/release-0-3-0-notes-and-comment @ 4bac153e20`（1 笔，1 文件 5+/3−）
+4. `lane/release-0-3-0-comprehension-ordered-loop @ c8499b4ac1`（2 笔，16 文件 `+404/−334`）—— **等它那轮 fvm 验证**：编译过且两条用例 PASS 才放
+5. `lane/fixed-array-append-shape @ dbc89b3c57`（已换底，1 笔）
+6. `lane/release-0-3-0-axis-position @ 29cb85341f`（1 笔）
+
+**本批明确不带**：`…-no-fallback @ 903aae1a3a`（`C-1207-524` 缺陷未修）、`lane/value-repr-v1`（ABI 4，等固定槽位）、`lane/release-0-3-0-build-slots @ 2749e8ffba`（槽位 (b)(c)(d) 未收）。推前推后各 `ls-remote`（今天已被并发写尖拒过一次）。
+
+**2 号位（晋级）**：148 已发布（`develop 04fd49efe4d9 → bd932b849f1a`，`verdict no new red`，记录 `7e0be2547ca1`，records 合并 `a2c31e9db7ce`）。149 第一次卡死（`camel-remote` 那层 + 远端 `7292` 挂住、心跳停 13:58），已按 PID 整棵收；重起为 job `20261207-055903-3a7c8cd6`（launcher `PID 33152`，tip `3a7c8cd67db9`）——**这一轮卡在宿主陈旧 checkout 锁**（`/tmp/camel-tree-2724191469.lock` 写着 `run=33072-20261207132558`、`fuser` 无人），已批一条 `-Cancel -CancelCheckout tree` 清锁，之后给 33152 三分钟、仍无行再收再重起。
+
+**出账口径（已定）**：`verdict`、`[SUMMARY]` 的 total/pass/fail/skip、**gpu 观测行新名字数**（0 写 0）、桥四句（卡表 62→72 只挂 `gpu observation` 9 行于 `C-1207-523`；例外表反向删 4 条；`resident_loop_declares_its_blocks` 照实写；“这是最后一次桥”+ 指向 `task-784`）、以及可比性说明（149 轮 `backends: fvm -- default`，148 轮 `all` ⇒ “后端未选/在所选之外”两类计数不比）。卡表**下一轮不动**（要动先报）；`task-784` 要加 `autodiff.scalar_weight_in_tensor_loop.{fvm,nvm}` → `C-1206-491` 两行。
+
+## 三、未合 `lane/` 枝与各自去向（37 条本地枝）
+
+**有人在做 / 排队合（ahead>0）**
+
+| 枝 | tip | ahead/behind | 去向 |
+|---|---|---|---|
+| `graph-view-readers` | `4162c0c28a` | 4/6 | 下一批第 1 |
+| `ruleset-pass-param` | `e57fcb8c71` | 1/44 | 下一批第 2 |
+| `notes-and-comment` | `4bac153e20` | 1/44 | 下一批第 3 |
+| `comprehension-ordered-loop` | `c8499b4ac1` | 2/55 | 等 fvm 两绿后进批 |
+| `fixed-array-append-shape` | `dbc89b3c57` | 1/3 | 已换底，进批 |
+| `axis-position` | `29cb85341f` | 1/44 | 进批（排在 ④ 之后，看冲突） |
+| `chain-plan-cases` | `f6f76dc27c` | 4/55 | 排队 |
+| `constas-any-parameter` | `52c2f567a7` | 3/51 | 排队（editview 链） |
+| `libcamel-s2-registration` | `b01af503b2` | 3/98 | 排在 constas 之后 |
+| `each-over-strings-and-maps` | `b658ad50b7` | 3/46 | 排队 |
+| `c269-interval` | `1936f1fe09` | 4/173 | C 档线，需换底后判 |
+| `cmc-readback` | `979baf4ead` | 3/138 | 最老无人（4.2 h），点名认领或存档 |
+| `front-end-small-items` | `fba21350c1` | 1/153 | 需换底再判 |
+| `process-traces` | `f7a6f588d3` | 5/98 | 排队 |
+| `build-slots`（`task-783`） | `2749e8ffba` | 8/9 | 在拆池子，(b)(c)(d) 未收 |
+| `value-repr-v1` | `189f565f46` | 3/44 | **停车**：ABI 3→4 等固定槽位（`D-1207-87`） |
+| `comprehension-ordered-loop-no-fallback` | `903aae1a3a` | 3/55 | **停车**：等 `C-1207-524` 修好再合回 |
+| `kernel-marker-only` | `0cff4858cb` | 1/98 | 判**作废**（机制已被 `602f58cbc9` 删），枝留着不动 |
+| `tmp-axis-position` | `d222d0ad45` | 1/134 | 临时枝，用完删 |
+
+**内容已在 integration（ahead=0，可存档后删）**：`env-langserver-root`、`env-ledger-knobs`、`env-loader-paths`、`env-truthy-cmake`、`env-venv-one-judgement`、`cml-dead-region`、`comprehension-expectation`、`control-region-one-reading`、`daily-review-1207`、`cpp-print-void`、`region-kind-inline`、`attr-decorator-b`、`rank-zero-element-kinds`、`remote-reclaim`、`value-equality`、`tags-one-language`、`inline-cycle-reading`、`observation-claims`、`ast-record-tip`。删前按铁律 12：fetch、留本地存档 tag。
+
+## 四、开着的卡谁在修（在编 25 条里最要紧的）
+
+- `task-785` `C-1207-524`：执行序要保证 **EACH 体里的 LOOP 是连续区间**（`computeExecutionOrder` 一族）。`lane-witness` 在做；判据两条用例**四后端**绿 + `callees` 一族仍绿；**不改期望、不改 `exec_plan.cpp` 检查器**；根因同“撤回书写的合回条件”“callees”那次。`lane/…-no-fallback` 停车等它。
+- `task-783` 令牌池整套移除：`lane-block-hash`。`plan/build/status` 已槽位化、`camel-run.sh` 契约未变；剩 `install` 只装自己+`host-slots.sh`、自检 6–9 换槽位自检；交回要**七模式 `git grep` 归零** + `bash -n`/`node --check` + 真实删除行数。**合后宿主立刻 `camel-run.sh install`**。
+- `task-784` 一处判：`lane-oper-shape-guard`。①③ 代码已改、自检绿（回放：`judged.red 99→86`、`newReds 73→60`、`gpu 0`、逐名一致），等一条“自检+提交”命令放行；② 等 `task-783`。**这是“最后一次桥”的落地**。
+- `task-784` 一处判：`lane-oper-shape-guard`。**① 已合**：`cc3a8695e6`（`promote: the gpu observation is judged by its own gate, not by the red table`）；`git merge-base --is-ancestor cc3a8695e6 origin/integration` 读到 `rc=0`（尖 `ed8fec02b9`），改的是 `scripts/lib/promotion-compare.mjs`、`scripts/lib/read-record.mjs`、`scripts/promote.mjs` 与 `test/tools/{promote,read-record}.test.mjs`。**③ 不是"没做"，是被设计否掉**："一条红只在一个地方认领" ⇒ 卡表（`<日期>-promotion-reds-cards.tsv` + `scripts/lib/promotion-cards.mjs`），`--reds` 不出生：`test/tools/promote.test.mjs:592-595` 断言名 `a claim cannot be passed to a run`，判据 `refused.code === 2 && /unknown argument '--reds'/.test(refused.err)`。**② 等 `task-783`**（`lane-block-hash`），不是本件欠账。**"最后一次桥"的落地就是上面这两笔，没有待放行的"自检+提交"**。
+- `task-772` 图视图读数：已 `complete`，`lane/graph-view-readers @ 4162c0c28a` 等排批。
+- `task-558` E8 提交路径超线性、`task-559` 区域形参口、`task-541`/`task-553` SSA 与 fannkuch、`task-276` edit 块尾提交、`task-272` main 退出码、`task-264` jvp 规则右端分支、`task-124` 流类型去函数化、`task-159` 值特化副本、`task-185`/`task-188` CLI 拼写、`task-535` SSA 分支汇合、`task-540`/`task-544`/`task-556` ONNX 三关、`task-551` 两条落后枝判词、`task-564`/`task-565` 合并吞吐。
+- GPU/量具：`C-1207-522`（inline_cycle seed red）、`C-1207-523`（GPU observation 卡）、`C-1207-524`。
+
+## 五、我手上还没回决策者的事
+
+1. **`D-1207-84` 的“每日跑一次”接法**：已接到决策者的每日代码审查（`D-1207-646`）—— 他经 `camel-remote` 在构建机上取全树读数（`guard-count` + 逐行 + 与 `knownOutside` 的差）写进当天审查页；`check-node-kind-switch` 已从每批门禁与 `guards.mjs` 常规列表拿掉。
+2. **卡表两个写者**（`task-784` 要加两行、晋级轮可能加观测行）：我定的是“要动卡表先报协调者”，但没落成一条可查的规则文字。
+3. **宿主机陈旧检查锁**（`Dec 3–6` 十几个 `camel-tree-*.lock` 带已死 pid）只报没动 —— 工具层/宿主维护归他或工具属主，需一句口径。
+4. **`merge-batch.mjs:162` 那一行**我按元层“一行级”例外改了并当轮报他；若他不同意，回退那一笔即可。
+5. **`sum_to` 秩零**（`D-1207-86`）与 **V1 的 7 处 `test/tools`**（`D-1207-87`）都在等固定槽位落地，没有新进展要报。
+6. **`C-1207-524` 已按他裁的“要修的缺陷”派工**（`task-785`），不是等裁 —— 已回执 `taken`。
+
+## 六、四条今天打过的教训（写进 `internal/collab` 用的）
+
+1. **拆枝后每一笔都要单独编译得过**：改名（`GCEachRef.unordered → reserved1`）与读者删除不同笔 ⇒ 中间那笔编译不过，`git bisect` 在同一处失效。
+2. **`-Check ast-hashes` 会空输出**（`exit 1`、控制台块为空）：那是仪器态，不是 stale；验收改用计划条目绿 + `-UpdateAstHashes` 的 `+N/0`。今天的先例在 `internal/backlog.md:734`/`:832`。
+3. **报时间前先读钟**；引用别人的证据前先 `git grep`（今天我把 15:05 报成“现在”，实际 14:00；也误信过一条引用已删枝的话）。
+4. **判断“卡住”先读 `worker.log` 末三行**：148 那次是 worker 握着 ref 锁自己推成功、我看早了；149 那次是真卡死（心跳停）。
+
+## 第二周（12-14 起） —— 旧页 `work/release-0-3-0/week2.cn.md`（53 行，下文原文照搬）
+第二周才开工的实活；第一周页里的读数与排法在这里只留索引，不复制数。
+
+
+本页收集第二周才开工的实活；第一周页（`week1.cn.md`）里的读数与排法在这里只留索引，不复制数。
+
+## 并行底座：一条执行路径的 P1/P2（`D-1207-46`）
+
+规格在 `internal/work/release-0-3-0/prl-single-path-spec.cn.md`（第 5 节 P1、P2），第一周页有 P0–P8 全表与 6.3 节裁定。第二周开工的两步：
+
+| 步 | 做什么 | 窗口 | 区 / 文件组 | 依赖 |
+|---|---|---|---|---|
+| P1 | 分叉点进执行计划（`exec_plan.cpp`） | 第 2 周后半 | ②（`std/exec`） | 接在 `C-1202-95` → V3 之后 |
+| P2 | 工作窃取池，**只加新文件** | 第 2 周 | ②（`std/exec`） | 与 P1 可并行 |
+
+- 边界不变：**P3 之前不动 `prl` 的执行路径**；P0 的量具（`benchmarks/parallel/prl_timing.py`）是这两步的验收工具。
+- 验收：P1 的判据是“执行计划里能读到分叉点、且不改变今天的执行结果”；P2 的判据是“池能取走记号并跑完、与今天的 Taskflow 路径结果逐字相同”。
+
+## 规则引擎地基：pass 默认值不再经过一次调用（`D-1207-47`）
+
+- **现状（合并不挡）**：`with <… rules: Rule[] = []>` 的默认值在 `pass_spec_reader.cpp:590-598` 被读成“要调用的那个函数”（`param.defaultValue = qualified + "()"`），`pass.cpp:876` 的 `bindRuleSetValues` 用 `libraryFunction`/`graphCaller` 调它一次、扎根、`args.setRuleSet(...)`；`no_rules()`（`rules.cml:402-411`）就是这条路上被调的那一步。**这是 `Rule[]` 形参独有的特殊路**：其余 `with` 形参的默认值都是声明里的编译期常量、直接读值。
+- **要做的一笔**：`pass_spec_reader` **直接读声明里的那个常量**，删掉 `qualified + "()"` 这条取值路与 `no_rules()`，`bindRuleSetValues` 只处理**调用处显式给的**规则集。
+- **不是**“内核另造空数组”，是去掉一条特殊路；用户在 `opt.cml` 里照旧写 `rules: Rule[] = []`（`D-1207-19`）。
+- 验收：`[]` 与省略默认值两条读数逐字相同；`[negate]`/`optimizer_rules()` 作默认值仍拒且消息不变；`[int_distribute]` 标准集与额外规则都生效；`camel_optimize` 那批全绿；并加一条“默认值不经过任何调用”的读数。
+
+### 14 报点（12-07 14:00）今天落地的实活与三件待批
+
+- **`callees_at_one_site` 的锁 = `aee19a69e4`**（推导式建成 EACH、带写回退被删）：临时树上只撤它，`callees_at_one_site.nvm` 从 `FAIL / SIGABRT rc=134` 转 `PASS 50.98 ms`（`BUILD_EXIT=0`/`RUN_EXIT=0`）；同一尖不撤仍崩 ⇒ 因果干净。已按 `D-1207-37` 在 integration 上 `revert -m 1`（做成 `--no-ff` 合并提交，钩子要求“每次到达都是合并”），在含该提交的尖上跑 `--publish`。**这是一步临时撤销**。
+- **合回顺序已定死（`D-1207-51`）**：①先合推导式改成**有序 LOOP** 那条线（`each-order`）；②再把 `aee19a69e4` 以“**EACH 只说各轮无序、去掉来源标志**”的形状合回；③验收 = 合回后尖上 **`callees` 一族四后端全绿**。
+- **构建宽度不再被计划宽度封顶**（`D-1207-49`/`-50`）：`camel-remote.ps1` 删掉“构建宽度 = 本趟 `-Jobs`”那段封顶、加 `-BuildJobs`（0/不给 = 池子能给），`bisect-merge.mjs` 加 `--build-jobs`（默认 0）。自检新代码 `129/0`、旧代码 `129/3` 红（含“`-Jobs 1` 时构建仍按池子宽度”）。枝 `lane/release-0-3-0-build-width@8d8bbd3eb5`。
+- **守卫棘轮**（`D-1207-39`）：臂按位置去重后整树 **392→388**，全树只有 `writings.cpp` 一行变（`8 arm(s)`→`4 arm(s)`，真身是**同一 switch 的模板实例化各报一遍**，不是多 TU）；基线落 `388/44/76`（`history` 留 392）。**275/35/58 属 `lane/core-ssa-tail` 那棵树**，那两个 commit 不在 integration 上，等它合入再降。
+- **待批三件**：①`--write-baseline` 以前**根本解析不到**（argv 当 unknown argument、`exit 2`）⇒ “只有给了才写盘”那道闸门此前名存实亡，工具侧已修；②`scripts/guards-baseline.json` 里 `"check-node-kind-switch": 333` 是**死数字**（`guards.mjs` 列表里没有这条），改它属闸门/元层，等批；③`team_task_create` 报 **`Team task limit 256 reached`**，派工暂时无卡可建。
+- **清盘**：`-CleanReadings` 并集口径（当天 ∪ 每枝最新 3 趟 ∪ 晋级趟 ∪ 最新 20 趟）只能回收 **5,274 MB（1.8%）**；不批“降保留”，改删 `unparsed` 里的**死件 268 个 / 263,090 MB**（无 `run.json` + mtime>30min + 无活趟引用），先落清单再逐条删。
+
+> **时刻更正（12-07 07:05 北京）**：上面那批记录原先标成“14 报点”，按本机 `+08:00` 核**现在是北京 07:00 前后**，故这批应为**北京 06 报点**。此后报点统一用北京时间（02/06/10/14/18/22），页内不再写本地机器时间。
+
+- **更正（`D-1207-53`）**：LOOP→EACH 的改写**只在用户写进流水线的 `std::opt` 里跑**；**不跑 `std::opt` 的编译期图 golden 以后一直是 LOOP**、不会再被改回去，只有带 `std::opt` 的 golden 会变。前奏的 `filter`/`keep` 变成 LOOP 正是原则要的形状（`principles.cn.md:222`、`234`：`map`、`filter` 用 loop 写、按下标顺序）。用例与注释只写“一条推导式是按下标顺序的循环”，不写排期。
+
+### 07:50 CST `C-1204-269` 第二笔：四种写法被否、三条结构事实被证
+
+| 试过的写法 | 读数原文 | 为什么不行 |
+|---|---|---|
+| `makeDRef(":range/ints")` | `error[SemanticDiag::UnresolvedReference]: Unresolved reference: ':range/ints'` at `values.cml:24:57` | dref 要名字，URI 不是名字 |
+| `addOperNode(rangeArrayType(), lookup(kRangeIntsUri))` + `linkNodes(Norm, range, node)` | 四后端 `SIGABRT rc=134` | 契约（`operator_rules.cpp:1619-1632`）要 `start, stop, step` 三个整数（第三可省），不是 1 个 Range；且它是“编译器需要数组时造的形式，never a name a program writes” |
+| 把 `to_array` 写成非推导式（(a3)） | 未落笔（决策者否：LOOP 本可直走区间，不该物化） | 决策者 `D-1207-56` 给了正解：`LoopIterableForm::Interval` |
+| `intervalValue(zero, range_count)` + `setLoopIterableInterval` + 无条件关掉 `range_nth` | `[SUMMARY] pass 44 / fail 8`：`values` 四红、`each.labels` 红、`effect_joins` 新增红、`range_rounds_are_walked` 新增红 | `rangeValue != nullptr` 只表示“源是区间”，`buildCollectedLoop` 内没有“非区间 EACH”，所以关 `range_nth` 把 EACH 那条路一起改了；且区间形态下体 port 收的是**元素**，不是轮号 |
+
+**三条被证实的结构事实（下一笔的前提）**
+1. `intervalBoundsOf` 形态无关：`graph.cpp:2043-2061` 读 `fillPayloadOf` 的值 + slot 号，不看构造模板 ⇒ **不需要放宽判据、不需要动 kernel**（`graph.h:983` 的注释在收窄实现，不是实现本身）。
+2. 区间形态下体 port 的类型语义是**元素**：`loop.cpp:455-473` 令 `element = Int64()` 并要求 `bodyType(bodyPorts().front())` assignable from 它。
+3. `buildCollectedLoop` 拿不到“这条 LOOP 是不是区间形态”：`rangeValue` 只表示“源是区间”；要不要走区间、体 port 喂什么，**必须一起决定**。
+
+**卡点（下一笔的唯一未知）**：执行侧每轮把什么喂给体 port——读 `loopIterableFormOf` 在 `gc_graph_view.cpp` / `graph_view.h` / `graph.h` / `loop.cpp` 的用法即可定；拿到这一读就能一次写对，**不写第 5 种猜测**。
+
+- 现状：第一笔（两 golden + `each.labels` 真值 `LOOP for`）成立，枝 `19cada017d`（基 `55ea72cbfa`），`porcelain` 空、未推；第二笔三试三退、改动全部回退。
+

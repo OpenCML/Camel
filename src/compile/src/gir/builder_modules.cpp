@@ -718,11 +718,12 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     //
     // The protocol the core names its operators with is the core's own statement, and the core is
     // one module: the file read with every program declares the operators the core implements
-    // (`:op/...`, `std:op/...` once the core takes that name -- `isCoreOperatorUri` is the one
-    // place that shape is decided), and no other module may write it. A module of its own that
-    // wrote it would be publishing the core's signature from its own file, which is the refusal
-    // below, and the declaration that gives a module's own name to a path the compiler names
-    // (`:op/...`) stays writable, because it names no module's operator at all.
+    // (`std:op/...` -- `isCoreOperatorUri` is the one place that shape is decided), and no other
+    // module may write it. A module of its own that wrote it would be publishing the core's
+    // signature from its own file, which is the refusal below. A declaration that gives a module
+    // its own name to an operator is not thereby given an operator to name: the name resolves to
+    // what a loaded module implements, and a file has no core beside it, so the name it picks for
+    // itself is refused before its '#impl' has a kernel to hang on (`NativeDeclarationNotLoaded`).
     //
     // Naming another module's operator is refused here: that operator's own module is where its
     // signature belongs, and replacing its resolver from here would be one module writing

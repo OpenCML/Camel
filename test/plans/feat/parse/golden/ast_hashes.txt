@@ -5176,7 +5176,7 @@ da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5e3be18062125f96 ok test/cases/para/core/merge_sort_small.cml
 f967225a9f5faab6 ok test/cases/para/core/monte_carlo_pi.cml
 6a8d5d412e6f2022 ok test/cases/para/core/monte_carlo_pi_small.cml
-69d6ca9fdd65a9e1 ok test/cases/para/core/ordered_operators_inline.cml
+7e9a201dab6ec572 ok test/cases/para/core/ordered_operators_inline.cml
 c15e55273ab08eca ok test/cases/para/core/plan_counts.cml
 1fa296a3cdd131b7 ok test/cases/para/core/println_whole_lines.cml
 d1f1aec8c3cba0c2 ok test/cases/para/core/recursion_too_deep.cml

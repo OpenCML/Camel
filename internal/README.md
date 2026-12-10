@@ -1,4 +1,9 @@
+> 本页并入旧页 `2026-12-06-retention-cleanup.md`（旧名保留，供检索）。
+
+**原文页与行数**：`README.md`（57 行，其中正文 56 行） + `reports/2026-12-06-retention-cleanup.md`（45 行，其中正文 44 行） = 102 行；本页 111 行 = 各旧页正文照搬 100 行 + 结构 11 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
 # 内部协作
+
 
 本目录是决策者与施工方之间的全部协作记录，公开发布时整体删除。`docs/` 只放公开文档。设计结论写在设计原则（`docs/design-principles.cn.md`）与设计稿（`docs/design/`）里，不只留在本目录。
 
@@ -10,12 +15,11 @@
 |---|---|---|
 | 决策者通道（`tools/camel-oversight/`） | 双方 | 派工与回执、协调者的主动消息、插件的提醒、车道与会话的实时状态；日志在协调者机器上 |
 | `backlog.md` | 协调者 | 手上的全部工作，一条一行 |
-| `questions/` | 施工方提问，决策者答 | 一题一页；`questions/README.md` 是待答表（脚本生成） |
+| `questions/` | 施工方提问，决策者答 | 一题一页（目录里现在只有 `collection-slot-presence.md` 一页；生成待答表的 README 已不在树上） |
 | `plans/` | 决策者 | 施工计划 |
 | `work/` | 双方 | 事项：每件一个目录（`item.toml` 现状、`history.md` 只追加）；规格见 `work/README.md`，用 `node scripts/work.mjs` 查看（分支状态现算）、`new` 立项 |
 | `reports/` | 施工方 | 读数与报告 |
-| `reviews/` | — | 历次裁定与审查（只读；`questions-2026-10-29.md` 是封存的旧长页） |
-| `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等 |
+| `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等（`reviews/` 这层已不在树上，历次裁定与审查的旧长页并在这里） |
 | `tools/` | — | 内部脚本与 DSH 插件（`camel-oversight/` 是协作引擎：通道、提醒、界面） |
 | `collab/` | 双方 | 协作技能：`SKILL.md` 是共同的协议，`decision-maker.md`、`coordinator.md` 各是一方的操作说明，`rules.md` 是插件每小时复读的铁律；`reading-discipline.md` 是读数的七条纪律（2026-11-29 七次读数出错的原文、判据与命令，派活/回执可直接引用编号）；`dead-tree-criteria.md` is the four independent readings and three process criteria that decide whether a working tree's run records are dead and can be cleared (check it before clearing, list the skipped items); `pre-merge-trace-scan.md` 是合并前的痕迹表（`lane/*` 逐条跑 `check-process-traces` 的读数与复现命令，以及两点 diff 为何会假阳性，排批前先跑一遍）；两边的运行环境都链接到这个目录 |
 
@@ -55,3 +59,52 @@
 `internal/` 的规模只有两个数——文件数与行数，由 `scripts/guards.mjs` 的 `check-internal-files` 与 `check-internal-lines` 读，数字写在 `scripts/guards-baseline.json` 里（该文件的 `_caps` 标明这两个数是**上限**，其余是基线）。它们是**固定上限**，不是随读数走的基线：读数在限内就过，过了限要降的是树——按 `collab/dead-tree-criteria.md` 的留存规则清理——不是把数字改上去；`--update-baseline` 不写这两个数，合并批也不动它。**先撞到的是文件数**：243 / 300 对 79 698 / 85 000，文件余量 19%，行余量 7%。
 
 **清理前的完整内容在提交 `62f5bf4b22`（本地标签 `archive/pre-0.3.0-cleanup`）**
+
+## 2026-12-06 internal 留存清理：晋级记录只留最近三次 —— 旧页 `reports/2026-12-06-retention-cleanup.md`（45 行，下文原文照搬）
+留存规则的一次执行记录：退役了哪些、引用改指到哪一笔提交。
+
+
+依据是 `internal/README.md`「留存」表的第二行——**晋级记录 ｜ 最近 3 次 ｜ 上一份是下一批的比对对象，再往前的比对对象已经过时**——与同一页那句"过了限要降的是树……不是把数字改上去"。删之前按 `internal/collab/dead-tree-criteria.md` ①–④ 逐条读了一遍（读数见下节）；判断过的与跳过的都记在这里。
+
+## 一、判据读数（读于 2026-12-06T01:07+08:00）
+
+**① 最后一次写**：看每个文件最后一次提交的时间（`git log -1 --format='%ci' -- <文件>`），逐行写在下表"最后写"列。132/133 停在 12-04，134 停在 12-05 17:36；135 起的三次都在 12-05 晚上以后。
+
+**② 运行面板**：`oversight_readings()` 当场取（时点 01:07），`panel.running` 五条——`effects-kept-enum`（livev-holders，starting）、`transforms-skeleton`（resource-param-identity，fail）、`cw2`（moved-entries-case，starting）、`tree`（camel-sha-a029641972da，starting）、`arrangeable`（prl-element-grain，building）——**没有一条是晋级**；`panel.testQueue.holder` 为空。
+
+**③ 宿主/本机进程**：此刻本机有一个 `promote.mjs` 在跑：`pid 48176`，`promote.mjs run --job 20261205-165948-a0296419 --state-dir D:\Temp\camel-gate-state`（00:59:49 起，`phase: measure`）。它的 `job.json` 写着 `config.repo = D:\Projects\Camel-wt\merge-seat-2`、`paths.tree = D:\Temp\camel-gate-state\promotion\tree`——**它读的不是这几个报告文件**：晋级只取 reports 引用上编号最大的那一次（`scripts/promote.mjs:926` `const n = highest(tables)`），当前最大是 137，132/133/134 不在它的读入集合里。这一条如实记下，不当"没人用"糊过去。
+
+**④ 不动名单**：135/136/137 三次**全部**（含三份 `-durations.tsv`）——`D-1205-093` 写明 `D-045` 的超时界脚本要读最近三次的逐例时间，删 durations 等于删它的输入；`2026-12-05-daily-all-6189227241*`（按日期写的报告，14 天未到）；`README.md`；以及代码、计划、用例一律未动。
+
+## 二、逐文件判定（`internal/reports/`，18 个文件全过一遍）
+
+| 文件 | 行数 | 最后写 | 判定 | 理由 |
+|---|---|---|---|---|
+| `2026-12-04-promotion-132-reds.tsv` | 25 | 2026-12-04 20:40 | 删 | 不是最近三次，也不是下一次晋级的比对对象（下一次比 137）；内容在提交 `f3ba26e3e9` |
+| `2026-12-04-promotion-132.record.json` | 509 | 2026-12-04 20:40 | 删 | 同上（同一提交） |
+| `2026-12-04-promotion-133-reds.tsv` | 25 | 2026-12-04 22:40 | 删 | 同上；内容在提交 `a5982c6c5f` |
+| `2026-12-04-promotion-133.record.json` | 509 | 2026-12-04 22:40 | 删 | 同上（同一提交） |
+| `2026-12-05-promotion-134-durations.tsv` | 7928 | 2026-12-05 17:36 | 删 | 134 比最近三次旧；durations 只留最近三次（`D-045` 读 135/136/137 三份），内容在提交 `231af7cdeb` |
+| `2026-12-05-promotion-134-reds.tsv` | 52 | 2026-12-05 17:36 | 删 | 同上（同一提交） |
+| `2026-12-05-promotion-134.record.json` | 1003 | 2026-12-05 17:36 | 删 | 同上（同一提交） |
+| `2026-12-05-promotion-135-durations.tsv` | 7928 | 2026-12-05 19:43 | 留 | 最近三次之一；`D-045` 的逐例时间输入，一个不能少 |
+| `2026-12-05-promotion-135-reds.tsv` | 53 | 2026-12-05 19:43 | 留 | 同上 |
+| `2026-12-05-promotion-135.record.json` | 623 | 2026-12-05 19:43 | 留 | 同上 |
+| `2026-12-05-promotion-136-durations.tsv` | 7928 | 2026-12-05 21:43 | 留 | 最近三次之一；`D-045` 的逐例时间输入，一个不能少 |
+| `2026-12-05-promotion-136-reds.tsv` | 54 | 2026-12-05 21:43 | 留 | 同上 |
+| `2026-12-05-promotion-136.record.json` | 795 | 2026-12-05 21:43 | 留 | 同上 |
+| `2026-12-06-promotion-137-durations.tsv` | 5358 | 2026-12-06 00:45 | 留 | 最新一次，下一次晋级的比对对象；`D-045` 的逐例时间输入 |
+| `2026-12-06-promotion-137-reds.tsv` | 33 | 2026-12-06 00:45 | 留 | 同上 |
+| `2026-12-06-promotion-137.record.json` | 684 | 2026-12-06 00:45 | 留 | 同上 |
+| `2026-12-05-daily-all-6189227241-reds.tsv` | 158 | 2026-12-05 18:04 | 留 | 按日期写的报告，14 天留存未到（今天 12-06） |
+| `2026-12-05-daily-all-6189227241.record.json` | 287 | 2026-12-05 18:04 | 留 | 同上 |
+| `README.md` | 18 | 2026-12-05 18:54 | 留 | 目录自己的说明，不是按日期写的东西 |
+
+## 三、数
+
+删 **7 个文件、10051 行**；`internal/` 从 **88144 行 / 251 文件** 降到 **78093 行 / 244 文件**；**本报告页自身 45 行计入后为 78138 行 / 245 文件**（cap 85000，余量 6862 行；文件 cap 300，余量 55）。
+
+## 四、此后不再靠人记
+
+决策者已授权把"**发布时删掉第四旧的那次晋级记录**"写进 `promote.mjs`（`D-1205-093`、`D-1205-094`）⇒ 此后由晋级工具在发布时执行同样规则，**这次是最后一次手工清**。`-durations.tsv` 也一并只留三次：它是留给超时界脚本的逐例时间，不是给人看的报告。
+

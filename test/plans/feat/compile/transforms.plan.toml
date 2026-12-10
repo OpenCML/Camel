@@ -2050,7 +2050,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=:op/mul_d,math:log_d,math:pow_d", "float value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=:op/mul_f,math:log_f,math:pow_f", "f32 value=9.0 tangent=-6.0"]
+expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=std:op/mul_d,math:log_d,math:pow_d", "float value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=std:op/mul_f,math:log_f,math:pow_f", "f32 value=9.0 tangent=-6.0"]
 expect_output_not_contains = ["skip=", "nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2064,7 +2064,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:op/set_field", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_f6,:op/set_field", "f16 value=9.0 tangent=-6.0"]
+expect_output_contains = ["REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=std:op/mul_bf,std:op/set_field", "bf16 value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=std:op/mul_f6,std:op/set_field", "f16 value=9.0 tangent=-6.0"]
 expect_output_not_contains = ["skip=", "nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2291,8 +2291,8 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_output_contains = ["caret jvp(-3.0) value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=:op/mul_d,math:log_d,math:pow_d", "rhs=add_t,mul_t", "caret vjp( 3.0) value=9.0 dL/dx=6.0", "named vjp( 3.0) value=9.0 dL/dx=6.0", "caret vjp(-3.0) value=9.0 dL/dx=-6.0", "named vjp(-3.0) value=9.0 dL/dx=-6.0"]
-expect_output_not_contains = ["skip=condition", "skip=call-no-transpose", "callee=rulesets.jvp::pow_tangent"]
+expect_output_contains = ["caret jvp(-3.0) value=9.0 tangent=-6.0", "REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=std:op/mul_d,math:log_d,math:pow_d", "rhs=add_t,mul_t", "caret vjp( 3.0) value=9.0 dL/dx=6.0", "named vjp( 3.0) value=9.0 dL/dx=6.0", "caret vjp(-3.0) value=9.0 dL/dx=-6.0", "named vjp(-3.0) value=9.0 dL/dx=-6.0"]
+expect_output_not_contains = ["skip=condition", "skip=call-no-transpose", "callee=rulesets.jvp::pow_tangent", "skip=", "nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
