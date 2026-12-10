@@ -957,6 +957,7 @@ ef83dd7b2611f00b ok test/cases/compile/collections/refuse_onnx.cml
 4ab2335fec5d00a7 ok test/cases/compile/collections/tree_paths.cml
 990036e12f8663cd ok test/cases/compile/collections/user_names.cml
 268d7f35fa7cd6b0 ok test/cases/compile/comprehension_context/annotated.cml
+a38ce44044e42ad5 ok test/cases/compile/comprehension_context/each_regions.cml
 f2538f47e52810a4 ok test/cases/compile/constas/constas_argument_shape.cml
 4af39aaaed52fddb ok test/cases/compile/constas/constas_as_value.cml
 ee98b3a9bd3c927c ok test/cases/compile/constas/constas_bool.cml

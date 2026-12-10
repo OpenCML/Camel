@@ -1996,7 +1996,7 @@ void TaskflowExecSchedPass::runScope(
     const bool callerWaits = callerWaitsOnThisItem;
     const bool oneChain = scope.chains.size() <= 1;
     if (oneChain || nativeStackIsTight(region.thread())) {
-        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     const bool forced = fanOutAll_;
@@ -2008,7 +2008,7 @@ void TaskflowExecSchedPass::runScope(
             ++counts.grainAsked;
             ++counts.grainInPlace;
         }
-        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     const bool reserved = !forced && reserveFreeWorker();
@@ -2028,7 +2028,7 @@ void TaskflowExecSchedPass::runScope(
         }
     }
     if (!forced && !reserved) {
-        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
+        runItems(plan, scope.items, frame, tailNode, region, true);
         return;
     }
     // The reservation is given back however this runs out -- the flow finishing, a failure in the
@@ -2107,7 +2107,7 @@ void TaskflowExecSchedPass::runScope(
 
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
-    TaskflowGcRegion &region, bool walkIsScopeItems, bool listCallerWaits) {
+    TaskflowGcRegion &region, bool walkIsScopeItems) {
     // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
     // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
     // here.
@@ -2236,16 +2236,20 @@ void TaskflowExecSchedPass::runItems(
                 throw std::runtime_error("Taskflow BRCH arm index is out of range.");
             }
             if (const int32_t armScope = branch.armScopes[arm]; armScope >= 0) {
-                // What the thread runs after this arm: the join the walk runs below, which waits
-                // for the arm's value; nothing at all when the arm ends in a tail call, since the
-                // graph hands its answer on and leaves; or, when this item is the end of the list,
-                // whatever the list itself has after it (`listCallerWaits`). In the first two cases
-                // the arm is not work this thread has something else to run beside, so it runs
-                // where it is; only a list with its own next step lets the arm go out.
-                // `PlanItem::nextWaits` cannot answer for a Branch item: the join is a node of the
-                // item, not the item after it.
-                const bool armCallerWaits = item.nextWaits || item.afterTail ||
-                                            (index + 1 == items.size() && listCallerWaits);
+                // An arm is never answered with "the caller has nothing else to run", and that is
+                // not a granularity judgement: it is what the question is about. An arm's caller
+                // waits for the arm's value in every case -- the join below reads it, or the graph
+                // hands its answer on and leaves -- so that answer is true of every arm and
+                // distinguishes none of them; `PlanItem::nextWaits` cannot state it either, since
+                // the join is a node of this item and not the item after it. What an arm's own work
+                // says about it is said by its shape, in `runItems` (one chain runs in place,
+                // several ask the pool), and the entry scope's `callerWaits` is about the entry
+                // scope: the thread that took an activation has nothing else of its own, which says
+                // nothing about the chains of an arm inside it. Passing that answer down answered
+                // every arm of every activation in place, so a call whose arm holds two unordered
+                // calls ran whole on the one thread that took the activation and no recursion could
+                // nest a dispatch, however wide the pool was.
+                const bool armCallerWaits = false;
                 runScope(
                     plan,
                     *plan.scopes[static_cast<size_t>(armScope)],
@@ -3341,8 +3345,11 @@ bool TaskflowExecSchedPass::startPendingCall(
                 const PendingCallFlow flow;
                 TaskflowGcRegion taskRegion;
                 const InheritedDepth inherited(taskRegion.thread(), depth, domain);
-                // The worker has nothing else to run: the activation's own entry scope is not
-                // independent work of the thread that runs it.
+                // The worker that took the call has nothing else to run, so the activation's own
+                // entry scope is not independent work of the thread that runs it. That is what the
+                // answer is about and all it is about: the scopes inside the activation are work
+                // that thread does run, and each of them asks the pool for itself (`runItems`, the
+                // branch arm's answer).
                 return evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
             });
     } catch (...) {
