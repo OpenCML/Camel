@@ -31,7 +31,7 @@ import { Node, Graph, nodes_before_edits, graphs, op, op_name, replace } from gr
 func isMul(n: Node) => bool {
     return match op(n) {
         case null => false
-        case o => op_name(o)->starts_with<':op/mul'>
+        case o => op_name(o)->starts_with<'std:op/mul'>
     }
 }
 
