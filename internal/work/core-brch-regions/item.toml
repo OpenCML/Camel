@@ -2,6 +2,6 @@ title = "核心层按设计换实现：JOIN 并入 BRCH，臂一律是区域"
 owner = "decision-maker"
 stage = "等第二阶段"
 since = "2026-12-02T11:32+08:00"
-branches = ["lane/region-kind-inline"]
+branches = []
 criteria = ["负责方是决策者，开发由他那边的子代理做，推 `dm/core-*` 枝；协调者一侧只构建、跑测试、查根因、回报读数与根因，不在其枝上改代码", "按设计把 `JOIN` 并入 `BRCH`，臂一律是区域（不是特例）；臂交出的元组约定不变（k 个状态即 k 元组，与 LOOP 同一条规则）", "判据：全层 `-Tier all`、全后端 0 新红；全语料 cell 0；性能矩阵输出逐字不变；构建机计数不回退；工作站初步计时不回退超 5%", "`ssa` 的臂家族修复先落，本事项接在它后面，不并行改同一处"]
 links = ["docs/design/graph-model/"]

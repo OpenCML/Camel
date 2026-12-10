@@ -2,6 +2,6 @@ title = "求导与程序变换按设计做成 reinterp 之上的库"
 owner = "decision-maker"
 stage = "等第三阶段"
 since = "2026-12-02T12:24+08:00"
-branches = ["verify/core-transforms-vjp", "dm/core-macro-transforms-2", "dm/core-one-repetition", "dm/core-program-tables", "dm/core-repetition-fixes", "lane/C-1210-687-lookup-counts-all-ports"]
+branches = ["verify/core-transforms-vjp", "dm/core-macro-transforms-2", "dm/core-one-repetition", "dm/core-program-tables", "dm/core-repetition-fixes"]
 criteria = ["迁移与对拍（协调者）：验证枝上把 test/cases、benchmarks、showcase 的 from autodiff 改成 from vjp（403 文件 / 405 行），跑 autodiff-parity、vjp-parity、autodiff-migration-ledger 与 feat/modules/autodiff*、feat/trans 全部计划，交一页失败清单——已完成：147 红 = 缺规则 13 / 缺形状 74 / 数值 7 / 断言 45 / 环境 6，页 internal/reports/2026-12-02-vjp-migration-failures.cn.md", "重钉断言（决策者子代理在其枝上）：47 条断言不符逐条给旧值、新值与理由；其中编译器内部错误 5 条按缺陷修不按重钉；GRAPH_STATS 的 graphs 1→149 单独查是否每次调用多建图（性能与内存）", "实现：jvp = reinterp<jvp 规则集>、vmap = reinterp<vmap 规则集>，求导只留 vjp.cml；C++ 引擎 src/stdlib/autodiff/ 在新路全过后删除"]
 links = []
