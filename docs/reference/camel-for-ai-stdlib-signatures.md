@@ -659,7 +659,7 @@ replace: <pattern: string, new: string> (text: string) => string
 split: <pattern: string> (text: string) => string[]
 ```
 
-**`test_support`** — import { ... } from test_support — 35 name(s)
+**`test_support`** — import { ... } from test_support — 36 name(s)
 
 ```text
 rendezvous: (parties: int, timeout: float) => int panic
@@ -697,6 +697,8 @@ impl_grad_body_library: (a: float, b: float) => float
 impl_body_within: (a: f64, b: f64) => f64
 opt_keeps_body: (a: f64, b: f64) => f64
 held_graphs_add: (a: T, b: T) => T
+overload_set: (a: int, b: int) => int
+overload_set: (s: string) => string
 ```
 
 **`this`** — import { ... } from this — 1 name(s)

@@ -6614,6 +6614,19 @@ opt_keeps_body: (a: f64, b: f64) => f64
 held_graphs_add: (a: T, b: T) => T
 ```
 
+#### `overload_set`
+
+```camel
+overload_set: (a: int, b: int) => int
+overload_set: (s: string) => string
+```
+
+The overload-set fixture: one name written twice -- a body-less `#op` declaration whose call is
+the C++ add, and a declaration of the same name with a Camel body on other parameter types. The
+two are one overload set (design principles 6.4), so what this module exports under the name is
+the whole set: a call that takes either declaration resolves, and the two answers are told apart
+(42 from the kernel, `body text` from the body).
+
 <a id="this"></a>
 
 ## `this`
