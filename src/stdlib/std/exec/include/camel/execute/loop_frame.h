@@ -15,7 +15,9 @@
 #pragma once
 
 #include "camel/core/context/frame.h"
+#include "camel/core/context/frame_activities.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/exec/stream_activity.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/profile/profile.h"
@@ -338,6 +340,16 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     }
     detail::LoopFrameHost host{frame, loop};
     frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
+    if (loop.cursorSlot != UINT32_MAX) {
+        // The space is a stream: its elements do not exist until they are asked for, so this loop
+        // opens the consumption it will read through. The position is this frame's, in this
+        // frame's table of open activities, and the table index is what the plan's slot holds.
+        auto *stream            = frame.get<::Stream *>(loop.iterableSlot);
+        const std::size_t index = camel::core::context::FrameActivities::open(
+            &frame,
+            std::make_unique<camel::core::exec::SequenceActivity>(stream));
+        frame.set(loop.cursorSlot, camel::core::rtdata::toSlot(static_cast<int64_t>(index)));
+    }
     startLoopState(detail::loopShapeOf(loop), host);
     if (loop.stateComponents) {
         // The loop's value tuple was made from the first state, as a loop of one value makes its
@@ -383,7 +395,26 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
         stop = !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
     }
     if (!stop && loop.iterates) {
-        if (loop.intervalIterates) {
+        if (loop.cursorSlot != UINT32_MAX) {
+            // The space is a stream: one pull through the activity this loop opened. The element
+            // of a sequence recipe is read where the index says, by the same reader an array's
+            // round uses, so a round of a stream and a round of an array hand over the same value.
+            const auto index =
+                static_cast<std::size_t>(fromSlot<int64_t>(frame.get<slot_t>(loop.cursorSlot)));
+            auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(
+                camel::core::context::FrameActivities::at(&frame, index));
+            std::size_t at = 0;
+            if (sequence == nullptr || !sequence->nextIndex(at)) {
+                stop = true;
+            } else {
+                ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
+                requireFirstDimension(array, loop.origin);
+                element = loopRoundValue(
+                    array,
+                    at,
+                    frame.typeAt<camel::core::type::Type>(loop.slots[first]));
+            }
+        } else if (loop.intervalIterates) {
             // The sequence is the interval [from, to) and no array of it exists: the round takes
             // `from + round` while the round number is below the number of elements
             // (`for i in a..b`: the compiler fuses the interval, design principles 4.2). The
@@ -485,6 +516,14 @@ inline bool loopEnd(
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
     if (round < 0) {
+        if (loop.cursorSlot != UINT32_MAX) {
+            // The consumption this loop opened ends with the loop: what it kept is the frame's no
+            // more. A loop a fault abandons never reaches here; its frame gives the whole table
+            // back when it goes to the pool.
+            const auto index =
+                static_cast<std::size_t>(fromSlot<int64_t>(frame.get<slot_t>(loop.cursorSlot)));
+            camel::core::context::FrameActivities::close(&frame, index);
+        }
         if (loop.join == camel::runtime::ExecLoop::Join::Keep) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
