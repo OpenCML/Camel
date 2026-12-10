@@ -430,3 +430,20 @@ process traces in commit messages: 1 in the commits of …
 **要点**：痕迹判据不只扫注释，**也扫提交说明里新增的行**；说明里写"这一条是某次裁定"会被判，写"这两次晋级settle了什么"不会。改法是**改写说明**（未推的提交），不是豁免。
 
 **顺带一条**：钩子拒的时候要把**全文**留下再筛——我先前只 `Select-String` 了几个关键词，看到的只有 `husky - pre-push script failed`，真正的原因在它上面十几行。
+
+### 主检出不是尖：取守卫读数只看 `worktree --detach <sha>`
+
+12-10 晚我为一条"棘轮上升"的警报量了三棵树，第一读错了树：
+
+```
+主检出 D:\Projects\Camel 停在 HEAD 07b965b7e1（本地 develop），
+而 origin/develop = 5f6d8ff58a、origin/integration = 1bb4ffde6c
+⇒ 在那个树上 node scripts/check-layer-includes.mjs 读到 50 upward includes，基线 49，
+   于是我判"批把棘轮抬了一"，并让合并位去查它的来源提交。
+真尖上重取：1bb4ffde6c 与 a5c2ab019a 都是 49（差别只有 S2a 删掉的一个文件：7366→7365、1568→1567）
+⇒ 49 → 49，没有上升。
+```
+
+**两条**：
+1. **主检出归负责人、停在 `develop`，它不是任何一个可推的尖**。自己取守卫/统计读数时，只用 `git worktree add --detach <sha>` 出来的树，并在读数头写明 sha——`--root` 那棵树是读数的一部分。
+2. `check-layer-includes --enforce` 的 `exit 1` 意思是"**存在**向上边"，不是"比基线多"；门禁比的是 `guard-count` 与 `scripts/guards-baseline.json`。**把退出码当成"上升了"来读，会产出一条不存在的警报**——与"`exit 1` 只说进程非零退出，不说谁拒的"是同一条。
