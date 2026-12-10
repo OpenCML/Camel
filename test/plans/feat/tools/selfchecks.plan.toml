@@ -1351,6 +1351,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "selfchecks.slow_reds"
+tier = "fast"
+desc = "`test/tools/slow-reds.test.mjs`: `scripts/slow-reds.mjs` writes only the slow fail rows, gives each the class and the evidence `redClass` gives the same row of a promotion, names the card that owns a case (a copy with a back end suffix is owned by the card of its case, a case with no card stays `-`), and lists a row the previous table lacked as new."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/slow-reds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["slow-reds: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selfchecks.promotion_number_develop_history"
 tier = "slow"
 desc = "`test/tools/promotion-number.test.mjs positive`: the number a promotion takes is read from develop's history -- the `promotion/<n>` tag every publish writes -- so promotion 120 named on the tip develop is at gives the next promotion 121; a tag develop does not carry (a `promotion/130` on another line) is not counted, the two readings are reported, and `tagNumber` reads a tag ref and refuses anything else."

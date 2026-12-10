@@ -21,6 +21,31 @@
 
 import { caseOf } from './case-name-parts.mjs'
 
+/**
+ * Why a red case is red, copied out of the two cells the run wrote for it and decided nowhere else.
+ *
+ * The runner decides this where the verdict is made: its margin rule knows when its own sentence is
+ * the failure, and it knows when it ended the child itself rather than the signal the platform
+ * reports for that kill. The row carries the answer (`red_reason`, one word out of a closed set) and
+ * the first failure line verbatim (`first_failure`). This function adds no judgement to either: it
+ * copies the run's word into the class cell and the run's sentence into the evidence cell.
+ *
+ * The rule is the runner's, and a reader of its record takes the answer: working the class out again
+ * from the fields of the row would be a second copy of the runner's rules, and would name one red
+ * differently in two readers.
+ *
+ * A record written before those cells existed has neither, and is said to have neither rather than
+ * guessed at: `not-recorded`, with the reason in words. Recomputing would be that second copy again,
+ * on a row whose run may have used a rule this file no longer knows.
+ */
+export function redClass(row) {
+    if (row && typeof row.red_reason === 'string' && row.red_reason !== '') {
+        const sentence = typeof row.first_failure === 'string' && row.first_failure !== '' ? row.first_failure : null
+        return { cls: row.red_reason, evidence: sentence === null ? `status=${row.status}` : sentence }
+    }
+    return { cls: 'not-recorded', evidence: 'the record predates the reason column' }
+}
+
 /** The name of the table that maps a case to the card that owns it. */
 export const CARD_TABLE_NAME = /^\d{4}-\d{2}-\d{2}-promotion-reds-cards\.tsv$/
 
@@ -85,4 +110,26 @@ export function knownByCardOf(keys, cardOfCase, isBackEnd) {
         else knownByCard.push({ case: key.replace('\t', ' '), card })
     }
     return { newReds, knownByCard }
+}
+/**
+ * The newest card table among the files of `reports` at `rev`, read and parsed. `runGit(args)` runs
+ * git in the repository and returns its stdout, or null when the command failed. The answer says how
+ * far the read got, so each caller can word its own refusal: `no-reports` (the directory is not in
+ * that tree), `no-table` (it holds no card table), `no-text` (the newest one did not come back) or
+ * `ok`, with `file`, `rows` and the `refused` lines of the parse.
+ */
+export function cardTableOn(runGit, rev, reports) {
+    const listing = runGit(['ls-tree', '--name-only', `${rev}:${reports}`])
+    if (!listing) return { status: 'no-reports' }
+    const files = listing
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => CARD_TABLE_NAME.test(line))
+        .sort()
+    if (files.length === 0) return { status: 'no-table' }
+    const file = files[files.length - 1]
+    const text = runGit(['show', `${rev}:${reports}/${file}`])
+    if (!text) return { status: 'no-text', file }
+    const { rows, refused } = parseCardTable(text)
+    return { status: 'ok', file, rows, refused }
 }
