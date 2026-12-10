@@ -1,7 +1,7 @@
 id = "compile.index_axis"
 tier = "fast"
 tags = ["feat","compile","index"]
-desc = "Reads on an axis that is not the first: what the index operator carries and what the compiler refuses."
+desc = "Reads and writes on an axis that is not the first: what the index operator carries and what the compiler refuses."
 
 [[tests]]
 name = "index_axis.axis_one_too_far"
@@ -13,6 +13,20 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::IndexAxisOutOfRange"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 15
+expect_output_contains = ["The axis 1 is out of range for a value of rank 1."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "index_axis.write_axis_one_too_far"
+desc = "`xs[[1], 0] = 2.0` writes axis 1 on a value of rank 1: the same diagnostic a read of that subscript gets, naming the axis and the rank, at the subscript, and the compiler reports it instead of running the program."
+kind = "behavior"
+case = "../../../cases/compile/index_axis/write_axis_one_too_far.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::IndexAxisOutOfRange"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 7
 expect_output_contains = ["The axis 1 is out of range for a value of rank 1."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
