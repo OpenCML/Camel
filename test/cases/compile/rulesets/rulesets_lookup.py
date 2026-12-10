@@ -2,14 +2,18 @@
 
 The index is built while a ruleset module is read; built is not the same as askable, and a table
 that can only be printed answers nothing while looking as if it did. The `std::rulesets` pass is the
-reading: it prints the index, and with `query=` it asks `lookupRule(family, head, arity)` -- the
+reading: it prints the index, and with `query=` it asks `lookupRule(family, name, arity)` -- the
 function a transform asks -- and prints the answer. The case pins all three answers:
 
-  found          `rulesets.jvp` has a rule for `-` with one operand: `jvp_neg`, and for `-` with two
-                 operands: `jvp_sub`. The two are different primitives (`__neg__` and `__sub__`),
-                 which is why the operand count is part of the key.
-  no rule        `-` with three operands: the family is there, nothing there takes three.
+  found          `rulesets.jvp` has a rule for `std:op/neg_d` with one operand: `jvp_neg`, and for
+                 `std:op/sub_d` with two operands: `jvp_sub`. The two are different primitives
+                 (`__neg__` and `__sub__`), which is why the operand count is part of the key.
+  no rule        `std:op/neg_d` with three operands: the family is there, nothing there takes three.
   no family      a name no ruleset module has.
+
+The name a question is asked by is the operator's URI, which is what a transform stands on: it has a
+node whose operator is `std:op/add_d`, not a token. A key is the operator a rule's left side names,
+so asking by the URI is asking the index the way the reader that built it asks it.
 
 The two ways of not finding a rule are named apart because the repairs differ (write the rule, or
 import the ruleset). The case also checks that a program without the pass prints nothing about
@@ -22,13 +26,13 @@ differentiating transform reads `rulesets.jvp`, a pullback `rulesets.transpose`,
 **No operator is bound to a key by hand any more.** The key a rule is filed under is read off the
 operator itself (`camel/core/forward.h#ruleKeyOf`): `:op/add_d` is written `+` with two operands
 because that is what `add` means, and `tensor:pick_at` is written `pick_at(...)` because that is
-the operator's own name, at whatever count the family filed it under. Eight operators cannot be written
-that way, and those eight are the whole of `ruleKeyExceptions()`: `:op/idx_arr` (`xs[i]` is a bracket
-form with no token), `tensor:multiply` (`*/2` is already `std:op/mul_d`'s key), and the six axis
-reductions, whose URI keeps an identity of the implementation while the one spelling a program writes
-is the whole reduction's name with the axis and the flag in `<>` (`sum<axis, keepdims>(xs)`, author's
-rule). With
-`forward=true` the pass prints those eight lines and the sentence saying how the rest is derived, so an
+the operator's own name, at whatever count the family filed it under. Four operators cannot be written
+that way, and those four are the whole of `ruleKeyExceptions()`: `:op/idx_arr` and `:op/idx_take`
+(`xs[i]` and `xs[positions]` are bracket forms with no token), `std:struct/concat_arr` (`concat(a, b)`
+is the tensor join's spelling at the same two operands), and `tensor:multiply` (`*/2` is already
+`std:op/mul_d`'s key). The six axis reductions are not among them: their key is the operator's own
+name at its operand count, read off the operator, so no line has to state it. With
+`forward=true` the pass prints those four lines and the sentence saying how the rest is derived, so an
 exception is never silent -- and this case pins both the lines and the rules their keys resolve to.
 
 Nothing in this file counts rules. The two halves of the same fact are checked against each other: the
@@ -59,20 +63,23 @@ PROGRAM = HERE / "rulesets_lookup.cml"
 CAMEL, ARGV = camel_from_argv(REPO_ROOT)
 
 QUERIES = [
-    ("rulesets.jvp|-|1", "LOOKUP rulesets.jvp -/1 -> jvp_neg"),
-    ("rulesets.jvp|-|2", "LOOKUP rulesets.jvp -/2 -> jvp_sub"),
-    ("rulesets.jvp|+|2", "LOOKUP rulesets.jvp +/2 -> jvp_add"),
-    ("rulesets.jvp|*|2", "LOOKUP rulesets.jvp */2 -> jvp_mul"),
-    ("rulesets.jvp|/|2", "LOOKUP rulesets.jvp //2 -> jvp_div"),
-    ("rulesets.jvp|-|3", "LOOKUP rulesets.jvp -/3 -> no rule"),
-    ("rulesets.nope|-|1", "LOOKUP rulesets.nope -/1 -> no such family"),
+    # The five scalar primitives, asked by the operator's URI: the word a transform holds.
+    ("rulesets.jvp|std:op/neg_d|1", "LOOKUP rulesets.jvp std:op/neg_d/1 -> jvp_neg"),
+    ("rulesets.jvp|std:op/sub_d|2", "LOOKUP rulesets.jvp std:op/sub_d/2 -> jvp_sub"),
+    ("rulesets.jvp|std:op/add_d|2", "LOOKUP rulesets.jvp std:op/add_d/2 -> jvp_add"),
+    ("rulesets.jvp|std:op/mul_d|2", "LOOKUP rulesets.jvp std:op/mul_d/2 -> jvp_mul"),
+    ("rulesets.jvp|std:op/div_d|2", "LOOKUP rulesets.jvp std:op/div_d/2 -> jvp_div"),
+    # A count nothing is filed under: the family is there, the answer is "no rule".
+    ("rulesets.jvp|std:op/neg_d|3", "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule"),
+    ("rulesets.nope|std:op/neg_d|1", "LOOKUP rulesets.nope std:op/neg_d/1 -> no such family"),
     # The transposes of the same five primitives, filed under the same five keys.
-    ("rulesets.transpose|-|1", "LOOKUP rulesets.transpose -/1 -> neg_t"),
-    ("rulesets.transpose|-|2", "LOOKUP rulesets.transpose -/2 -> sub_t"),
-    ("rulesets.transpose|+|2", "LOOKUP rulesets.transpose +/2 -> add_t"),
-    ("rulesets.transpose|*|2", "LOOKUP rulesets.transpose */2 -> mul_t"),
-    ("rulesets.transpose|/|2", "LOOKUP rulesets.transpose //2 -> div_t"),
-    # The array product, filed under a call because the operator has no token of its own.
+    ("rulesets.transpose|std:op/neg_d|1", "LOOKUP rulesets.transpose std:op/neg_d/1 -> neg_t"),
+    ("rulesets.transpose|std:op/sub_d|2", "LOOKUP rulesets.transpose std:op/sub_d/2 -> sub_t"),
+    ("rulesets.transpose|std:op/add_d|2", "LOOKUP rulesets.transpose std:op/add_d/2 -> add_t"),
+    ("rulesets.transpose|std:op/mul_d|2", "LOOKUP rulesets.transpose std:op/mul_d/2 -> mul_t"),
+    ("rulesets.transpose|std:op/div_d|2", "LOOKUP rulesets.transpose std:op/div_d/2 -> div_t"),
+    # The array product, filed under the call it is written as because the operator has no token of
+    # its own; the count it is filed at is the only one that answers.
     ("rulesets.vmap|mul_tensor|2", "LOOKUP rulesets.vmap mul_tensor/2 -> vmap_rule_mul_tensor"),
     ("rulesets.vmap|mul_tensor|3", "LOOKUP rulesets.vmap mul_tensor/3 -> no rule"),
     # And the array index, likewise: `xs[i]` is a bracket form, which is none of the three shapes.
@@ -127,19 +134,23 @@ check(lines == expected, f"the answers are {expected}, got {lines}")
 listed = [line for line in asked.splitlines() if line.startswith("RULESET ")]
 check(listed, f"the pass lists the index it built: {asked}")
 check(
-    "RULESET rulesets.jvp -/1 -> jvp_neg (rhs neg_tangent)" in listed
-    and "RULESET rulesets.transpose -/2 -> sub_t (rhs sub_cotangent)" in listed,
+    "RULESET rulesets.jvp std:coll/set_add/2 -> jvp_add_tensor (rhs add_stated)" in listed
+    and "RULESET rulesets.transpose std:coll/set_add/2 -> add_tensor_t (rhs sum_to)" in listed,
     f"the listing names the rule each key is filed under, and the function it calls: {listed}",
 )
 check("1.0" in asked, f"the pass hands the program on unchanged:\n{asked}")
 
 # The reason is part of the answer: "no rule" and "no such family" are different repairs, so they
 # are never collapsed into one "none". Two answers say the family has no such rule, and each is asked
-# on purpose: `-` at three operands (a count nothing is filed under) and `mul_tensor` at three (a
-# head that is filed, at another count).
+# on purpose: `std:op/neg_d` at three operands (a count nothing is filed under) and `mul_tensor` at
+# three (a head that is filed, at another count).
 no_rule = [line for line in lines if line.endswith("-> no rule")]
 check(
-    no_rule == ["LOOKUP rulesets.jvp -/3 -> no rule", "LOOKUP rulesets.vmap mul_tensor/3 -> no rule"],
+    no_rule
+    == [
+        "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule",
+        "LOOKUP rulesets.vmap mul_tensor/3 -> no rule",
+    ],
     f"two answers say the family has no such rule: {lines}",
 )
 check(
@@ -194,21 +205,19 @@ check(
     keys
     == [
         ("std:op/idx_arr", "index_into/2"),
-        ("std:op/idx_arr", "index_into_axis/3"),
         ("std:op/idx_take", "index_take/2"),
-        ("std:op/slice_sub", "slice/5"),
-        ("std:op/slice_sub", "slice/4"),
-        ("std:op/slice_sub", "slice_stated/6"),
         ("std:struct/concat_arr", "concat_arr/2"),
-        ("tensor:argmax_axis", "argmax/1"),
-        ("tensor:argmin_axis", "argmin/1"),
-        ("tensor:max_axis", "max/1"),
-        ("tensor:mean_axis", "mean/1"),
-        ("tensor:min_axis", "min/1"),
         ("tensor:multiply", "mul_tensor/2"),
-        ("tensor:sum_axis", "sum/1"),
     ],
-    f"the spellings with no token of their own and the six axis reductions, at the keys their rules are filed under: {keys}",
+    f"the spellings with no token of their own, at the keys their rules are filed under: {keys}",
+)
+# The six axis reductions are not in this table any more, and that is the fact to check: a reduction
+# over an axis has one name -- the whole reduction's -- with the axis and the flag in `<>`, so its
+# key is the name the operator is written with, read off the operator, and no line here can say
+# otherwise. An exception would be a key nobody could derive; theirs are derived.
+check(
+    not any(line.split()[1].endswith("_axis") for line in exceptions),
+    f"the axis reductions derive their keys, so no exception names one: {exceptions}",
 )
 check(
     all(" because " in line and len(line.split(" because ", 1)[1]) > 20 for line in exceptions),
@@ -222,13 +231,24 @@ check(
     any("std:op/mul_d" in line and "already" in line for line in exceptions),
     f"the product's reason is that `*/2` is already the scalar product's key: {exceptions}",
 )
-check(
-    all(
-        any(f"{name}<axis, keepdims>(xs)" in line for line in exceptions)
-        for name in ("sum", "mean", "max", "min", "argmax", "argmin")
-    ),
-    f"each axis reduction's reason is the one name it is written with, in `<>`: {exceptions}",
-)
+# Which key each of them derives is the other half of the same fact, asked of the operator itself:
+# a lone word in `query=` is an operator whose key is wanted, not a rule under a key.
+code, derived = run(["std::rulesets", "query=tensor:sum_axis;tensor:mean_axis;tensor:min_axis"])
+check(code == 0, f"the program exits 0 asking the axis operators' keys (got {code}):\n{derived}")
+answered_axis = {
+    line.split(" -> ")[0]: line.partition(" -> ")[2]
+    for line in derived.splitlines()
+    if line.startswith("KEY ")
+}
+for want, key in (
+    ("KEY tensor:sum_axis", "tensor:sum_axis/1"),
+    ("KEY tensor:mean_axis", "tensor:mean_axis/1"),
+    ("KEY tensor:min_axis", "tensor:min_axis/1"),
+):
+    check(
+        answered_axis.get(want) == key,
+        f"`{want}` derives `{key}`, and the pass answers {answered_axis.get(want)!r}: {derived}",
+    )
 check(
     any(line.startswith("RULEKEY derivable:") for line in bound.splitlines()),
     f"with \"forward=true\" the pass says how every other key is derived: {bound}",
