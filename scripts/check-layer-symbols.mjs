@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LAYER_NAMES } from './check-layer-includes.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
@@ -178,5 +179,5 @@ if (findings.length > limit) {
 // The one number a caller reads: the resolves that point at a layer above the use. The sentence
 // above is the population; this line is the shape both `scripts/guards.mjs` and the gate parse,
 // and it is the last line the run prints.
-process.stdout.write(`guard-count: check-layer-symbols ${findings.length}\n`)
+printGuardCount('check-layer-symbols', findings.length)
 process.exit(0)

@@ -102,7 +102,7 @@ verify_script = """
 #
 # What is still guardable is the half that is live: the pair inlines at all. The two entries below
 # read that number -- `direct_calls` 36 with no pass and 1 under the pair. The one `Func` node the
-# pair leaves is `__g_92__$lift1`, a lifted specialization of a prelude function (`indirect_calls` is
+# pair leaves is a lifted specialization of a prelude function (`indirect_calls` is
 # 1: the program calls it through a function value), and a call through a value is not a call any
 # inliner can take, so 1 is the floor this shape has.
 # Slow layer: over the 2 s the fast layer allows -- 2.50 s of
@@ -129,7 +129,7 @@ verify_script = """
 
 [[tests]]
 name = "inline_cycle.within_call_fold_then_inline"
-desc = "The same program under the pair that found the defect: 1 direct call remains (from 36 with no pass) -- the lifted prelude specialization `__g_92__$lift1`, which the program calls through a function value and no inliner can take -- and the sixteen lines are the ones the run without the passes prints. A pipeline that stops inlining leaves 36 here and turns the entry red."
+desc = "The same program under the pair that found the defect: 1 direct call remains (from 36 with no pass) -- the lifted prelude specialization, which the program calls through a function value and no inliner can take -- and the sixteen lines are the ones the run without the passes prints. A pipeline that stops inlining leaves 36 here and turns the entry red."
 kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline_within_call.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::stats", "std::nvm"]
@@ -140,7 +140,7 @@ verify_script = """
     const m = out.match(/GRAPH_STATS (\{[^}]*\})/)
     assert(m, 'the stats line is printed: ' + out)
     const stats = JSON.parse(m[1])
-    // The one `Func` node left is not a call the inliner skipped: it is `__g_92__$lift1`, a lifted
+    // The one `Func` node left is not a call the inliner skipped: it is a lifted
     // specialization of a prelude function, and `indirect_calls` reads 1 -- the program calls it
     // through a function value, which no inliner can take, so 1 is this shape's floor. What the
     // entry guards is the drop: 36 with no pass, 1 here, so a pipeline that stops inlining turns it red.

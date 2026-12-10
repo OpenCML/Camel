@@ -93,6 +93,7 @@ import path from 'node:path';
 import { execFileSync } from './lib/child-process.mjs';
 import { parseOptions } from './lib/args.mjs';
 import { readPublished } from './process-traces-published.mjs';
+import { printGuardCount } from './lib/guard-count.mjs'
 
 // The command line, read by the one parser every check shares: a token this script did not declare is
 // refused by name with this script's usage line, and the run ends before anything is scanned. A walk
@@ -818,9 +819,9 @@ if (hits.length || messageHits.length) {
   console.log(
     `process traces: ${total} trace(s) in the tree's own text (${hits.length} in comments, ${messageHits.length} in commit messages${scope})`,
   );
-  console.log(`guard-count: ${NAME} ${total}`);
+  printGuardCount(NAME, total);
   process.exit(1);
 }
 const reading = `${counts}, ${messageCounts}, no trace${scope}`;
 console.log(listOnly ? `${reading} (--list, nothing judged)` : reading);
-if (!listOnly) console.log(`guard-count: ${NAME} 0`);
+if (!listOnly) printGuardCount(NAME, 0);

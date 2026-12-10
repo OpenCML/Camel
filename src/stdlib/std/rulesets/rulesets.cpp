@@ -67,6 +67,11 @@ void answerOne(const std::string &question, std::ostream &os) {
     const long arity         = std::strtol(question.c_str() + bar2 + 1, nullptr, 10);
     const auto answer =
         camel::core::lookupRule(family, head, static_cast<uint32_t>(arity < 0 ? 0 : arity));
+    // A key holds one or more rules and the engine decides which of them answers, so the count of
+    // rules the index holds under this key is the number of rules it chooses among. It is a fact
+    // about the key, not about the class a transform will extract.
+    const auto candidates =
+        camel::core::lookupRules(family, head, static_cast<uint32_t>(arity < 0 ? 0 : arity));
     os << "LOOKUP " << family << ' ' << head << '/' << arity << " -> ";
     switch (answer.status) {
     case camel::core::RuleLookup::Found:
@@ -79,7 +84,7 @@ void answerOne(const std::string &question, std::ostream &os) {
         os << "no such family";
         break;
     }
-    os << '\n';
+    os << " (" << candidates.size() << " candidates)" << '\n';
 }
 
 } // namespace

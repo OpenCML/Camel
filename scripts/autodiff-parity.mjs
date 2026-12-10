@@ -56,6 +56,7 @@ import {
     loadExpectations,
     rewriteImports,
 } from './lib/autodiff-cases.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CASE_ROOT = path.join(ROOT, 'test', 'cases')
@@ -316,7 +317,7 @@ console.log(`[PARITY] cases=${rows.length} ` + ORDER.map((c) => `${c}=${counts.g
 // The one number this reading is watched for: the cases the engine and the library answer
 // differently, in the shape `scripts/guards.mjs` and the gate parse. `[PARITY]` above carries the
 // whole population and every class it was split into; this line is the debt alone.
-console.log(`guard-count: autodiff-parity ${counts.get('different') || 0}`)
+printGuardCount('autodiff-parity', counts.get('different') || 0)
 for (const r of rows.filter((x) => x.cls === 'different' || x.cls === 'different-text')) {
     const known = KNOWN_DIFFERENCES.get(r.case)
     console.log(`${r.cls}\t${r.case}\t${r.detail}${known ? `\tknown: ${known}` : ''}`)

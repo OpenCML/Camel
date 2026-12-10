@@ -55,6 +55,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-operator-uri-literals'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -220,7 +221,7 @@ function main(argv) {
         `${NAME}: home is ${HOME_TREE}**, ${[...HOME_FILES].join(', ')}, and any *traits* / *registry* ` +
             'file (see the file comment)',
     )
-    console.log(`guard-count: ${NAME} ${findings.length}`)
+    printGuardCount(NAME, findings.length)
     if (enforce && findings.length > 0) {
         console.error(
             `${NAME}: a business file spells an operator's URI: the URI is the operator's identity and ` +

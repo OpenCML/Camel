@@ -114,7 +114,13 @@ function batchTree(change) {
         'scripts/home-ownership.json',
         JSON.stringify({ schema: 1, scannedRoots: ['src'], extensions: ['.cpp', '.h'], splits: {}, enumHomes: { GCNodeKind: { declaredIn: ['src/a/h.h'], reason: 'the fixture' } }, knownOutside: {}, directoryHomes: {} }),
     )
-    for (const one of ['child-process.mjs', 'home-ownership.mjs', 'kind-prefilter.mjs', 'changed-base.mjs'])
+    for (const one of [
+        'child-process.mjs',
+        'guard-count.mjs',
+        'home-ownership.mjs',
+        'kind-prefilter.mjs',
+        'changed-base.mjs',
+    ])
         put(`scripts/lib/${one}`, fs.readFileSync(path.join(ROOT, 'scripts', 'lib', one)))
     put('src/a/h.h', 'enum class GCNodeKind { A };\n')
     put('src/a/a.cpp', '#include "h.h"\nint a() { return 0; }\n')

@@ -152,7 +152,7 @@ timeout_ms = 20000
 # rewrites the rule graph's signature result through a type substitution that names a type the table
 # does not hold by `kNoTypeId` -- the sentinel *every* such type answers -- so the closure graph is
 # re-encoded with an unrelated family's enum and the run stops at `RuntimeDiag::ExitTypeMismatch` on
-# `rulesets.jvp::jvp_pow_d__rhs` (its `FnValue___g_286___0` against the declared `FnValue___g_350___6`)
+# `rulesets.jvp::jvp_pow_d__rhs` (its own function-value type against the declared one)
 # before any transform runs. That is a defect of the substitution, not of an order, and 
 # fixes it (an entry matched by object rather than by the sentinel).
 #
