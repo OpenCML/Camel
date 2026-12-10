@@ -1063,7 +1063,12 @@ def main():
         # Keyed as the records are: the program and the arguments of its main.
         wanted = {os.path.relpath(p, ROOT).replace("\\", "/") + "".join(" " + x for x in a)
                   for p, a in expand(expected)}
-        bad = [r for r in records if r["program"] in wanted and r["outcome"] != "same"]
+        # The same ruler as the printing above (`not the same:`): a case that is not a program --
+        # a diagnostic negative, which does not compile or which std::fvm does not run -- is not a
+        # disagreement between the two, so it is not a failure of the entry either. Every other
+        # outcome, `refused` included, still is: the list names programs.
+        bad = [r for r in records
+               if r["program"] in wanted and r["outcome"] not in ("same", "not a program")]
         for r in bad:
             print("FAIL %s: %s: %s" % (r["program"], r["outcome"], r.get("detail", "")))
         if bad:

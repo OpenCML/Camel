@@ -151,6 +151,22 @@ void registerEntryResultSaver(core::type::TypeCode code, EntryResultSaver saver)
 void writeEntryResultTo(
     const core::context::context_ptr_t &context, std::string path, bool jsonDiagnostics = false);
 
+/// The type of the value an entry writes out, or nullptr when there is nothing to write:
+/// nullptr when the entry's result is not declared (a body whose return type is not written
+/// ends with a value, and that value is neither printed nor written), and nullptr when the
+/// declaration names no type the graph carries (no graph, no function type, or no exit type).
+/// The one place that answers this, asked by the driver and by the C++ writer.
+inline const core::type::Type *
+entryResultType(const core::context::Context &context, runtime::GCGraph *graph) {
+    if (!context.entryResultDeclared()) {
+        return nullptr;
+    }
+    if (graph == nullptr || graph->funcType() == nullptr || !graph->funcType()->hasExitType()) {
+        return nullptr;
+    }
+    return graph->funcType()->exitType();
+}
+
 /// The names of the parameters of the entry graph that have no value, `with` ones first.
 std::vector<std::string> unboundEntryParameters(const runtime::GCGraph *root);
 
