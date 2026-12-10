@@ -155,6 +155,67 @@ Exit-CamelPushGate $gate
     $askScript = "`$m = New-Object System.Threading.Mutex(`$false, '$prefix-0'); try { if (`$m.WaitOne(0)) { `$m.ReleaseMutex(); exit 0 } else { exit 3 } } catch [System.Threading.AbandonedMutexException] { exit 4 }"
     $asker = Start-Process -FilePath $exe -NoNewWindow -PassThru -Wait -ArgumentList @('-NoProfile', '-Command', $askScript)
     Check 'the permit is free again after the waiter released it' ($asker.ExitCode -eq 0) "the next process asking got exit $($asker.ExitCode) (3: still held, 4: abandoned)"
+
+    # --- the one-permit gate on the staging's shared integration ref ------------------------
+    # Two seats on one workstation update the same ref on the staging repository. The three-permit
+    # gate lets both in, so the update has its own gate of one permit: two real processes enter it at
+    # the same moment and the records must show that never both were inside.
+    $refPrefix = "camel-staging-integration-ref-test-$PID"
+    $refWorker = Join-Path $scratch 'ref-worker.ps1'
+    $refBody = @'
+param($GatePath, $OutFile, $Index, $HoldMs, $GoFile, $Prefix)
+$ErrorActionPreference = 'Stop'
+. $GatePath
+while (-not (Test-Path -LiteralPath $GoFile)) { Start-Sleep -Milliseconds 10 }
+$gate = Enter-CamelPushGate -Permits 1 -Prefix $Prefix
+$in = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+[IO.File]::AppendAllText($OutFile, "in $Index $in`n")
+Start-Sleep -Milliseconds $HoldMs
+$out = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+[IO.File]::AppendAllText($OutFile, "out $Index $out`n")
+Exit-CamelPushGate $gate
+'@
+    Set-Content -LiteralPath $refWorker -Value $refBody -Encoding UTF8
+    $refGo = Join-Path $scratch 'ref-go'
+    $refProcesses = @()
+    $refLogs = @()
+    for ($i = 0; $i -lt 2; $i++) {
+        $refLog = Join-Path $scratch ("ref-worker-{0}.log" -f $i)
+        $refLogs += $refLog
+        $refProcesses += Start-Process -FilePath $exe -NoNewWindow -PassThru `
+            -RedirectStandardOutput (Join-Path $scratch ("ref-worker-{0}.stdout" -f $i)) -RedirectStandardError (Join-Path $scratch ("ref-worker-{0}.stderr" -f $i)) `
+            -ArgumentList @('-NoProfile', '-File', "`"$refWorker`"", '-GatePath', "`"$(Join-Path $PSScriptRoot 'camel-push-gate.ps1')`"",
+                '-OutFile', "`"$refLog`"", '-Index', "$i", '-HoldMs', '1500', '-GoFile', "`"$refGo`"", '-Prefix', $refPrefix)
+    }
+    Start-Sleep -Seconds 3
+    Set-Content -LiteralPath $refGo -Value 'go' -Encoding UTF8
+    foreach ($process in $refProcesses) { $null = $process.WaitForExit(60000) }
+    $refEvents = @()
+    $refIn = 0
+    foreach ($log in $refLogs) {
+        foreach ($line in @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)) {
+            $words = "$line".Trim() -split '\s+'
+            if ($words[0] -eq 'in' -and $words.Count -ge 3) { $refIn++; $refEvents += [pscustomobject]@{ At = [long]$words[2]; Delta = 1 } }
+            elseif ($words[0] -eq 'out' -and $words.Count -ge 3) { $refEvents += [pscustomobject]@{ At = [long]$words[2]; Delta = -1 } }
+        }
+    }
+    $refInside = 0
+    $refMax = 0
+    foreach ($event in ($refEvents | Sort-Object -Property @{ Expression = 'At'; Ascending = $true }, @{ Expression = 'Delta'; Ascending = $true })) {
+        $refInside += $event.Delta
+        if ($refInside -gt $refMax) { $refMax = $refInside }
+    }
+    Check 'both processes got through the one-permit gate' ($refIn -eq 2) "entered $refIn"
+    Check 'never more than one was inside the one-permit gate' ($refMax -eq 1) "max inside $refMax"
+
+    # --- the sync uses that gate and retries a refused update once --------------------------
+    $remoteText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'camel-remote.ps1') -Raw
+    $syncStart = $remoteText.IndexOf('function Sync-StagingIntegration')
+    $syncEnd = $remoteText.IndexOf('function Get-PushHooksProblem')
+    $syncText = if ($syncStart -ge 0 -and $syncEnd -gt $syncStart) { $remoteText.Substring($syncStart, $syncEnd - $syncStart) } else { '' }
+    Check 'the staging sync updates the shared ref under the one-permit gate' (($syncText -match 'Enter-CamelPushGate -Permits 1 -Prefix \$script:CamelStagingRefGatePrefix') -and ($syncText -match 'Exit-CamelPushGate \$refGate')) 'Sync-StagingIntegration does not enter and leave the one-permit gate'
+    Check 'the staging sync tries a refused update exactly twice' (($syncText -match '\$moveTry -le 2') -and ($syncText -match 'failed to update ref')) 'no single retry on a refused update'
+    Check 'the one-permit gate has its own name' ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'camel-push-gate.ps1') -Raw) -match "CamelStagingRefGatePrefix = 'camel-staging-integration-ref'") ''
 }
 finally {
     if ($Keep) {

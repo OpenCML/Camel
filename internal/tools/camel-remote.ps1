@@ -2895,12 +2895,41 @@ function Sync-StagingIntegration {
         Write-Host ("[camel-remote] {0} exit 2 (the staging is not the integration tip)" -f $Name)
         exit 2
     }
-    $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "${truthSha}:refs/heads/integration" 2>&1)
-    $moveExit = $LASTEXITCODE
-    $afterSha = ''
-    if ($moveExit -eq 0) {
-        $after = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
-        if ($LASTEXITCODE -eq 0) { $afterSha = Get-IntegrationSha $after }
+    # `refs/heads/integration` on the staging is one ref shared by every merge seat on this workstation,
+    # and two seats updating it at once leave the later one with `! [remote rejected] ... (failed to
+    # update ref)`. The update is therefore made under a gate of one permit (the push gate's three
+    # permits do not order two updates of the same ref), and a refusal is answered once: the tip is
+    # read again from the repository and the staging, and the update is made again. A second refusal
+    # is reported with git's own words.
+    $refGate = Enter-CamelPushGate -Permits 1 -Prefix $script:CamelStagingRefGatePrefix
+    try {
+        $moved = @()
+        $moveExit = 0
+        $afterSha = ''
+        for ($moveTry = 1; $moveTry -le 2; $moveTry++) {
+            if ($moveTry -eq 2) {
+                Write-Host "[camel-remote] the staging refused the update of refs/heads/integration; reading both tips again and trying once more."
+                $again = @(git -C $Path ls-remote origin refs/heads/integration 2>&1)
+                if ($LASTEXITCODE -eq 0 -and (Get-IntegrationSha $again)) { $truthSha = Get-IntegrationSha $again }
+                $fetchedAgain = @(git -C $Path fetch --quiet origin integration 2>&1)
+                if ($LASTEXITCODE -ne 0) { $moved += $fetchedAgain; $moveExit = 1; break }
+            }
+            $now = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
+            if ($LASTEXITCODE -eq 0) {
+                $stagingNow = Get-IntegrationSha $now
+                if ($stagingNow -eq $truthSha) { $moved = @(); $moveExit = 0; $afterSha = $truthSha; break }
+            }
+            $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "${truthSha}:refs/heads/integration" 2>&1)
+            $moveExit = $LASTEXITCODE
+            if ($moveExit -eq 0) { break }
+            if (-not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected')) { break }
+        }
+        if ($moveExit -eq 0 -and -not $afterSha) {
+            $after = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
+            if ($LASTEXITCODE -eq 0) { $afterSha = Get-IntegrationSha $after }
+        }
+    } finally {
+        Exit-CamelPushGate $refGate
     }
     if ($moveExit -ne 0 -or $afterSha -ne $truthSha) {
         Write-Host '[camel-remote] the staging is not the repository tip and could not be made so:'
