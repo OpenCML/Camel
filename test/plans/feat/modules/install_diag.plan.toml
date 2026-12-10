@@ -84,3 +84,20 @@ expect_exit = 0
 expect_stdout_contains = ["provider calls: 1", "first caller: installed", "second caller: installed", "service: whole"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
+# A tool that reads a profile and compiles nothing. `camel-pr` records the phases of its own run when
+# the host asks for them (`CAMEL_TIME_PHASES`, the same variable `--time-phases=<file>` sets for
+# `camel`), and no phase it records is the install of the compiler: the row is opened by the entry
+# that hands the compiler over, and this tool never asks for it. The first half of the case is the
+# run of `camel` on the same program, whose report does hold exactly one row -- without it, a report
+# that could not carry the row at all would pass the second half anyway.
+
+[[tests]]
+name = "install_diag.camel_pr_loads_no_compiler"
+desc = "`camel-pr` leaves a phase report of its own run and holds no `compiler_load` row in it, while the same report from `camel` on the same program holds exactly one: the tool reads a profile and installs no compiler."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/install_diag/camel_pr_loads_no_compiler.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS one 'compiler_load' row from camel", "none from camel-pr"]
+timeout_ms = 60000
