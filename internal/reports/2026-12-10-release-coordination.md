@@ -606,3 +606,23 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 177 晋级
 
 `develop` `b047645a4c` → `ed8fec02b9`：177 之后又有 48 笔进尖（自 176 起）。晋级记录以合并笔进 integration（`3bc12c3338` → `8710c7fa4d`），所以下一次批的基就是这个记录笔，而不是 177 判定的那个尖。
+## 177：“消失 18 条”不是一个数，三个数
+
+晋级 177（job `20261210-070504-ed8fec02`，起跑尖 `ed8fec02b9`，整树 fast、`-Reserved`、Release）：`pass 8033 / fail 114 / skip 76 / xfail 5 / crashed 0 / timedOut 0`，**新红 0**，消失 18。三行对照：
+
+| 晋级 | pass / fail |
+|---|---|
+| 172 | 7986 / 141 |
+| 175 | 7994 / 142 |
+| 176 | 8015 / 132 |
+| **177** | **8033 / 114** |
+
+消失的 18 条按性质分三档，**只有 10 条是行为被修好**：
+
+| 档 | 条数 | 出处 | 读法 |
+|---|---|---|---|
+| 真修好 | 10 | `5a6e60a8c8`“transpose: a step whose operator registers no gradient needs no law” | 176 的证言是 `expected exit 0, got exit 1`（求导缺 law 直接报错），这笔治的是根 |
+| 用例退役 | 4 | `f52015a49f`“the impl body cases under feat/opt retire” | 覆盖由 `impl.body_after_opt` 接手，删掉的是旧条目，**不是修好** |
+| 证言修正 | 4 | `e33fac13dc`“the held-graphs witness reads its body from the library” | witness 改了读法（从库里读 body），期望跟着变 |
+
+写法上的规矩：报点页里这三行必须并排出现。把 18 写成“修好 18 条”就是把“用例退役”和“证言修正”也算成修好了 —— 这正是今天一直在防的那类读数滑坡。
