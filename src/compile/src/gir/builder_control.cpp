@@ -1294,7 +1294,11 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
     const GCT::node_ptr_t taggedCase = openingCase(taggedSide);
     const GCT::node_ptr_t restCase   = openingCase(restSide);
     if (taggedCase == nullptr) {
-        malformed(type->isNullable() ? "'case null' is missing" : "'case error' is missing");
+        // The side that did not open is named with a binding, the way the value's side above names
+        // both of its spellings: the word `error` is the keyword that takes that side (design
+        // principles 3.8), and the name after it is what the arm reads the failure under. A
+        // `T?`'s side binds nothing, so it is named as written.
+        malformed(type->isNullable() ? "'case null' is missing" : "'case error e' is missing");
     }
     if (restCase == nullptr) {
         malformed("the case for the value is missing ('case v' or 'case _')");
