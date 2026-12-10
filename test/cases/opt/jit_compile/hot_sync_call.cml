@@ -1,0 +1,14 @@
+// The same tag and the same body as `hot_call.cml`, with the `sync` declaration and nothing beside
+// it: a run that refuses the machine code of the function it calls has one function to name, so this
+// is the program whose refusal names `hot_sync` rather than whichever call came first.
+#jit
+func hot_sync(n: int) => int sync {
+    let a = n * 3 + 1
+    let b = a * a - n
+    let c = b * b + a
+    c + b
+}
+
+func main() sync {
+    println(hot_sync(7))
+}

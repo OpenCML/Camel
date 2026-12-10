@@ -1908,6 +1908,14 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
     if (oldHeader == nullptr || newHeader == nullptr) {
         return;
     }
+    // The node a rewrite writes stands where the node it replaced stood, so it reports from the
+    // same place in the source: the position is the replaced node's, because a node the rewrite
+    // made has none of its own to give. A node that already names one -- a copy a splice carried in
+    // from the graph it came from -- keeps it, or a fault inside an inlined body would be reported
+    // where the call that pulled the body in stands instead of where the body's own statement is.
+    if (newHeader->origin == 0 && oldHeader->origin != 0) {
+        setNodeOrigin(newId, oldHeader->origin);
+    }
     const bool sameRegion        = nodeRegion(oldId) == nodeRegion(newId);
     const gc_node_ref_t oldEntry = oldId;
     const gc_node_ref_t oldExit  = oldId;
