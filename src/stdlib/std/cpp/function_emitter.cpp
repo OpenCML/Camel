@@ -34,7 +34,7 @@ namespace {
 using camel::graph::PortGroup;
 
 bool isAnonymousGraphName(const std::string &name) {
-    return name.size() >= 4 && name.starts_with("__") && name.ends_with("__");
+    return camel::runtime::isGeneratedGraphName(name);
 }
 
 std::string typeName(const Type *type) { return type ? type->toString() : "an unknown type"; }

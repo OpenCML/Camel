@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace camel::runtime {
 
@@ -28,6 +29,34 @@ constexpr bool isValid(GraphId id) { return id != GraphId::Invalid; }
 
 /// The id as tools show and take it: the decimal digits of its value.
 inline std::string toText(GraphId id) { return std::to_string(toValue(id)); }
+
+/// The name a graph is given when nothing named it: `__g_<id>__`. This is the one place the
+/// spelling is made, so a reader of a graph's name asks `isGeneratedGraphName` instead of copying
+/// the format (`camel::runtime::DraftGraphBuilder` uses this for every graph a source named none
+/// of).
+inline std::string generatedGraphName(GraphId id) { return "__g_" + toText(id) + "__"; }
+
+/// Whether `name` carries that mark: a graph the compiler named, not a name a source wrote. A
+/// transform that copies such a graph keeps the mark inside its own name
+/// (`FnValue___g_7___0` from defunctionalization), so the test is a search for `__g_<digits>__`
+/// rather than a match of the whole name, and a source name that happens to hold one would be the
+/// only false answer this cannot tell apart from a generated one.
+inline bool isGeneratedGraphName(std::string_view name) {
+    constexpr std::string_view prefix = "__g_";
+    constexpr std::string_view suffix = "__";
+    for (size_t at = name.find(prefix); at != std::string_view::npos;
+         at        = name.find(prefix, at + 1)) {
+        const size_t digitsAt = at + prefix.size();
+        size_t end            = digitsAt;
+        while (end < name.size() && name[end] >= '0' && name[end] <= '9') {
+            ++end;
+        }
+        if (end != digitsAt && name.compare(end, suffix.size(), suffix) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// Hands out the GraphIds of one program: 1, 2, 3, ... in the order of the requests. May be
 /// called from any thread.

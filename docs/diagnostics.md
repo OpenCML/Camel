@@ -1744,15 +1744,16 @@ Function of type '{0}' cannot be called with argument types: {1}.
 Check that the function type '{0}' matches the number and types of arguments provided ({1}).
 ```
 
-**Example** (`test/cases/consistency/attempt/bad_call_argument.cml`, run as `camel test/cases/consistency/attempt/bad_call_argument.cml`)
+**Example** (`test/cases/compile/param_defaults/function_value.cml`, run as `camel test/cases/compile/param_defaults/function_value.cml`)
 
 ```camel
-func risky(d: int) => int {
-    return 100 / d
+func f(a: int, b: int = 2) => int {
+    return a + b
 }
 
 func main() sync {
-    println(attempt(risky)('one') !! -1)
+    let g = f
+    g(1)
 }
 ```
 

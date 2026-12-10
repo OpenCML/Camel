@@ -64,7 +64,7 @@ RuntimeDiag::ValueWithNoDerivativeRule	test/cases/modules/autodiff/value_with_re
 SemanticDiag::AmbiguousCall	test/cases/compile/overloads/ambiguous_literal.cml
 SemanticDiag::AmbiguousName	test/cases/compile/namespace_rules/p14_using_conflict.cml
 SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/computed_extent_stays_open.cml
-SemanticDiag::ArgumentsMismatch	test/cases/consistency/attempt/bad_call_argument.cml
+SemanticDiag::ArgumentsMismatch	test/cases/compile/param_defaults/function_value.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
 SemanticDiag::AtomicEntryNotAResource	test/cases/effects/atomic_entry_not_resource.cml

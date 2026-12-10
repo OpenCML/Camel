@@ -36,9 +36,7 @@ namespace {
 
 using camel::graph::PortGroup;
 
-bool isAnonymous(const std::string &name) {
-    return name.size() >= 4 && name.starts_with("__") && name.ends_with("__");
-}
+bool isAnonymous(const std::string &name) { return camel::runtime::isGeneratedGraphName(name); }
 
 /// The EntryNumberText of a parameter of `main` (camel/standalone/entry.h) as a C++
 /// initializer: the sentences InvalidNumberText and ConversionOutOfRange give a number text
