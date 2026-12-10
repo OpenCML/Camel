@@ -747,21 +747,36 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The scheduler's own line for the repetition: the rounds it started of the rounds the space names.
-// `diag=true` writes it to stderr; the program itself prints only its answer.
-const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
-assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
-const parts = pattern.exec(lines[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-assert(started > 0, 'the line says no round started')
-assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
+// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
+// only N free worker(s) of M"). Both are read, and each has teeth of its own -- the block line is the
+// count of the stop, the linear line is the pool reading that took the blocks away.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
 const answer = input.normalized.stdout.trim()
 assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
+if (ranInBlocks.length === 0) {
+  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
+  // numbers: a repetition is walked only when there was nothing to split into.
+  const parts = linear.exec(ranLinear[0])
+  const free = Number(parts[1])
+  const workers = Number(parts[2])
+  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
+  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
+} else {
+  const parts = blocks.exec(ranInBlocks[0])
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const join = parts[3]
+  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+  assert(started > 0, 'the line says no round started')
+  assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+}
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -793,23 +808,36 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The scheduler's own line for the repetition: the rounds it started of the rounds the space names.
-// `diag=true` writes it to stderr; the program itself prints only its answer.
-const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
-assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
-const parts = pattern.exec(lines[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
-assert(started > 0, 'the line says no round started')
-assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+// Which way the repetition ran is the scheduler's answer and it names it: the rounds in blocks ("N of
+// M round(s) started") or in the linear walk ("runs the linear way: only N free worker(s) of M").
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
 // The answer is the value of a round the space has: which round that is is the scheduler's.
 const answer = Number(input.normalized.stdout.trim())
 assert(Number.isInteger(answer), `the answer is not a number: ${input.normalized.stdout}`)
-assert(answer >= 100 && answer < 100 + rounds, `the answer is ${answer}, not the value of a round of the space`)
+assert(answer >= 100 && answer < 100 + 32, `the answer is ${answer}, not the value of a round of the space`)
+if (ranInBlocks.length === 0) {
+  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
+  // numbers: a repetition is walked only when there was nothing to split into.
+  const parts = linear.exec(ranLinear[0])
+  const free = Number(parts[1])
+  const workers = Number(parts[2])
+  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
+  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
+} else {
+  const parts = blocks.exec(ranInBlocks[0])
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const join = parts[3]
+  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+  assert(started > 0, 'the line says no round started')
+  assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+}
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -827,19 +855,33 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The same line as the early-stopping entry reads, on a space that is walked whole.
-const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
-assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
-const parts = pattern.exec(lines[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
+// The same two lines the early-stopping entries read, on a space that is walked whole: the rounds in
+// blocks name the space and the join, and the linear way names the pool reading that took the blocks.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
 const answer = input.normalized.stdout.trim()
 assert(answer === '31', `the answer is '${answer}', expected the last round's value`)
+if (ranInBlocks.length === 0) {
+  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
+  // numbers: a repetition is walked only when there was nothing to split into.
+  const parts = linear.exec(ranLinear[0])
+  const free = Number(parts[1])
+  const workers = Number(parts[2])
+  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
+  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
+} else {
+  const parts = blocks.exec(ranInBlocks[0])
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const join = parts[3]
+  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+  assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
+}
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
