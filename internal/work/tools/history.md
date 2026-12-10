@@ -935,3 +935,13 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 `origin/fsh-dev` 现尖 `0edb7440fe`，`git log -1 --format=%cr` = **3 minutes ago** ⇒ 本事项名下**有一条活枝且在动**（插件点名时它还是 `deaab4a0c5`，那个尖已经落成 `1d5fd4e24a`，所以旧读数看不到它）。另核 `git diff --stat 1d5fd4e24a..origin/fsh-dev` = **14 文件 `+252/−85`**，其中 `src/` 4 个（`rewrite/module.cpp`、`std/exec/graph_runtime_support.cpp`、其头文件、`std/nvm/nodevm.cpp`）**都是 `790` 那批已落尖的内容**，不是本事项今天的新活 ⇒ 决策者说的四样（golden 带回、promote 发布字段、items 容错、ast-hashes 丢行）**还在他手上、尚未出现在 `fsh-dev` 的增量里**。
 
 ⇒ 处置：**不改 `stage`、不派人**（`owner` 是他，他明说"今天在做"）；插件那条告警按"前提已不成立"记在这里，下一批合 `fsh-dev` 时应自然清掉。
+
+## 2026-12-11T02:35+08:00 lead：插件"开发两小时无新提交（6h03m）"的前提不成立——`814` 那批已经落尖，读数也拿到了
+
+**读数（原文）**：`fsh-dev` 批已在 `02739c58b3` 落 integration（`Merge the batch built at a07eb9e7c3f0: origin/fsh-dev`），随后尖到 `3b39d96743`；批的读数 `base c9efbb8dd0 → tip a07eb9e7c3`、`merged 1`、`skipped 0`、`builds 0`、`pushed yes`、`total 167.1 s`；推前**重合过一次、未重编**（`the tip moved from c9efbb8dd0… to 91d2fec815…, the 2 new commit(s) touch no build input`）。
+
+**那 7 条自检在含这批的尖上是绿的**（`-Tier slow -Jobs 8`、经 `camel-remote`、宿主 `88zjwei`、被测 `3b39d96743`）：`pass 65 / fail 0 / skip 22 / reds 0`，无 `--- problems ---` 段；`architecture_guards 54.92 ms`、`child_cpu 3.70 s`、`merge_batch 34.25 s`、`merge_batch_build_touch 1.38 s`、`merge_batch_docs_only 1.77 s`、`merge_batch_split 3.57 s`、`pre_push_tag_fast 188.10 ms`。⇒ **决策者"7 条是夹具/断言过期、工具没坏"的判断被读数证实**：同类用例在尖上绿，红只出现在慢层整层读数那趟的条件里。
+
+**还欠的两条不是本事项的新活**：`portability.std_includes` 与 `debugger.dap_session` 归 `isolated_rest`，`D-1207-765` 说由决策者查；点名读数排在 `183`、`694` 之后跑。
+
+⇒ 处置：**不改 `stage`、不派人**。插件那条告警按"读数已经是绿的、只是新读数不在分支增量里"记在这里。
