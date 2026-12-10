@@ -19,9 +19,8 @@ class BasicBuiltinExecutor : public Executor {
 };
 
 /// The operators the built-in executor answers, by the name that follows the protocol's colon
-/// (`op/itol`, `enum/make`): the core's own, filed under the empty protocol name the core's URIs
-/// carried. The executor on the core's protocol answers this table beside its own, so a core URI
-/// reaches the operators the core implements.
+/// (`op/itol`, `enum/make`): the core's own, and the executor on the core's protocol is this table:
+/// a core URI reaches the operators the core implements, and no other protocol answers them.
 const std::unordered_map<std::string, operator_t> &getOpsImplMap();
 
 /// Registers the builtin operators' traits (purity) with the core OperatorTable, then their

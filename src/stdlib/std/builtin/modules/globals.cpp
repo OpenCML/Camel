@@ -2243,8 +2243,8 @@ bool GlobalsBuiltinModule::load() {
     // pass kernel already filed, and this module's load is what files them. The executor they are
     // answered from is the runtime's own registration, handed over at install time.
     declareStdPassCallTraits();
-    // The two protocols this module answers, `""` and `array`, registered from the table generated
-    // macros (`registrations.gen.cpp`) registers them here, so they appear when this module loads
+    // The two protocols this module answers, `std` and `array`: the table generated from the macros
+    // below (`registrations.gen.cpp`) registers them here, so they appear when this module loads
     // and not when `std` installs.
     ::camel::registrations::std::installExecutorFactories(context_);
     // The native operators of `array`, the library written in Camel (`stdlib/array.cml`). A
@@ -2260,11 +2260,11 @@ bool GlobalsBuiltinModule::load() {
     return true;
 }
 
-// The two executor factories of this block: the table generated from these macros registers the
-// protocols when this module loads, and nothing here runs while the library loads.
-CAMEL_EXECUTOR_FACTORY(prelude, "", [](::camel::core::context::context_ptr_t ctx) {
-    return BasicBuiltinExecutor::create(ctx);
-});
+// The executor factory of this block: the table generated from this macro registers its protocol
+// when this module loads, and nothing here runs while the library loads. The core's own protocol is
+// not registered here: `std` is the standard library's, the runtime installs its executor
+// (`installPassCallOperator`), and that table already carries these operators' implementations, so
+// a registration here would be the same protocol filed twice.
 CAMEL_EXECUTOR_FACTORY(array, "array", [](::camel::core::context::context_ptr_t ctx) {
     return std::make_shared<Executor>(ctx, getArrayOpsMap());
 });

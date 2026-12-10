@@ -1331,10 +1331,16 @@ Rules buildRules() {
     // of an integer lane is `int(sum / numel)` -- `[1, 2, 4]` giving `2`.
     // `bool` stays out because `mean` is declared `when is_numeric::<T>()`.
     //
-    // An empty lane is not refused: the interpreter divides 0.0 by 0.0 and answers the canonical
-    // NaN
-    // (`[nan, nan]` for a `f32[2, 0]` reduced on axis 1), and the runtime does the same. The
-    // refusal these four extremes have for an empty lane is not the mean's.
+    // A lane with no element has no mean: `mean` has no unit element, so it is the same
+    // `InvalidArgument` ("a reduction over no elements") the whole form raises, reported at this
+    // call -- the interpreter's own answer (`reduceAxis`, `ReduceOp::Mean` with `split.extent ==
+    // 0`), and one program answers one way on every back end (design principles 3.9). The four
+    // extremes refuse an empty lane too, at their own sentence; this is the mean's.
+    //
+    // The site is written where the fault is raised, not where the values are: which extent a
+    // lane has is a fact of the run, so the report is put together by the runtime from the two
+    // parts the diagnostic's own message is made of. That is why the call takes `empty` beside
+    // `invalid`, and why `meanAxis` reads it before it walks a lane.
     r["tensor:mean_axis"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
@@ -1373,19 +1379,21 @@ Rules buildRules() {
                     return std::nullopt;
                 }
                 return std::format(
-                    "rt::meanAxis({}, {}, false, {}, {})[0]",
+                    "rt::meanAxis({}, {}, false, {}, {}, {})[0]",
                     c.operand(0),
                     axis,
                     negativeAxis(c, "tensor:mean_axis"),
-                    c.site(RuntimeDiag::InvalidArgument, marks(2)));
+                    c.site(RuntimeDiag::InvalidArgument, marks(2)),
+                    c.site(RuntimeDiag::InvalidArgument, {"mean", "a reduction over no elements"}));
             }
             return std::format(
-                "rt::meanAxis({}, {}, {}, {}, {})",
+                "rt::meanAxis({}, {}, {}, {}, {}, {})",
                 c.operand(0),
                 axis,
                 keepDims,
                 negativeAxis(c, "tensor:mean_axis"),
-                c.site(RuntimeDiag::InvalidArgument, marks(2)));
+                c.site(RuntimeDiag::InvalidArgument, marks(2)),
+                c.site(RuntimeDiag::InvalidArgument, {"mean", "a reduction over no elements"}));
         },
         false,
     };
