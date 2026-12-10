@@ -1887,6 +1887,19 @@ if (want('publish')) {
             record?.cards_at_publish?.read_at === cardSha && (record.cards_at_publish.known_by_card || []).length > 0 && (record.cards_at_publish.unowned || []).length === 0,
             JSON.stringify(record?.cards_at_publish),
         )
+        // The same fields from the other path: a `start --publish` writes the record at the moment it
+        // publishes, and the set it writes is the set `publish` writes.
+        const fields = ['cards_read_at', 'cards_at_publish', 'pushed_as', 'develop_before', 'pushed_develop_sha', 'published_by']
+        const inline = scenario({ repo: cardsRepo })
+        promote('start', [...inline.args, '--publish'])
+        const { job: inlineJob } = await until(inline, ended)
+        const inlineFile = reportsOf(inlineJob)['promotion-5.record.json']
+        const inlineRecord = inlineFile && fs.existsSync(inlineFile) ? JSON.parse(fs.readFileSync(inlineFile, 'utf8')) : {}
+        check(
+            'start --publish and publish write the same publish fields into the record',
+            record && fields.every((key) => key in record && key in inlineRecord) && inlineRecord.pushed_develop_sha === record.pushed_develop_sha,
+            JSON.stringify({ later: fields.filter((key) => !(key in (record || {}))), inline: fields.filter((key) => !(key in inlineRecord)), phase: inlineJob.phase, err: inlineJob.error }),
+        )
     }
     {
         integrationWith('p\tother_red\tC-1207-245\n', 'a card for another red')
