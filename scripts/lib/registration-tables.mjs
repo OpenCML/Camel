@@ -97,8 +97,8 @@ export function macrosUnder(dir) {
 }
 
 /// The two block tables. Their file names are not derivable: the kernel's table sits where the
-/// kernel's install entry can include it, and the std block's beside the module load entry that
-/// walks it.
+/// kernel's install entry can include it, and the std block's where `camel_install_std` can. An
+/// install entry walks its own table, so the std kernels are not filed by a module's load entry.
 function componentTables(table) {
     return [
         {
@@ -113,7 +113,7 @@ function componentTables(table) {
             root: 'src/stdlib/std',
             header: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h',
             source: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp',
-            called: "the std module's load entry (GlobalsBuiltinModule::load)",
+            called: 'camel_install_std()',
         },
     ].filter((t) => fs.existsSync(path.join(ROOT, t.root)))
 }
