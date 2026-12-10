@@ -442,22 +442,14 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
             camel::source::OriginKind::GctNode,
             "gct.block.root");
     }
+    // The value at the place the block stands: one call of the block's own graph. An edit block's
+    // body is a fault boundary -- its changes are all in or not at all -- and what that boundary
+    // does is written on the graph, so the call adds no transform of its own.
     node_ptr_t valueNode = nullptr;
     if (isEdit) {
-        // `attempt(closure)()`: the closure's result is the commit's, `F!`, and a function that
-        // already returns `U!` gives `U!` under `attempt` (src/kernel/execute/fault_isolation.cpp:
-        // there is no `U!!`) -- the fault boundary adds no second `!`. A fault anywhere in the body
-        // reaches the boundary and the block's value is the error it became.
-        node_ptr_t transform = tree_->makeLink(1);
-        *transform << tree_->makeDRef(camel::execute::kFaultIsolationName) << funcNode;
-        setOriginFromAst(
-            context_,
-            transform,
-            ast,
-            camel::source::OriginKind::GctNode,
-            "gct.block.isolate");
+        tree_->setTryBlock(funcNode);
         valueNode = tree_->makeLink(1);
-        *valueNode << transform;
+        *valueNode << funcNode;
     } else {
         valueNode = rootHandle != nullptr ? tree_->makeLink(2) : tree_->makeLink(1);
         *valueNode << funcNode;
@@ -489,11 +481,9 @@ decided by the block -- the faults that arise in it become error values, so the 
 expression is the block's with `!` appended (`T` becomes `T!`, and a block whose value already is
 `U!` keeps `U!`: there is no `U!!`).
 The tree therefore keeps two things: the closure's graph is marked as a `try` block's (the mark is
-what the graph builder sets the exit behaviour from), and the value is the closure called where the
-block stands. The call is written as `attempt`'s transform of the closure -- the one shape the
-front end already has for "a block whose faults become values" -- because the boundary is a
-temporary bridge: the exit behaviour above is what the block says, and the transform names the
-mechanism the runtime has today.
+what the graph builder sets the exit behaviour and the subgraph's type from), and the value is the
+closure called where the block stands. Nothing else is written at the call: the boundary is the
+graph's, and the type the block gives is the graph's own.
 */
 node_ptr_t Builder::visitTryExpr(const AST::node_ptr_t &ast) {
     ENTER("TryExpr");
@@ -508,19 +498,9 @@ node_ptr_t Builder::visitTryExpr(const AST::node_ptr_t &ast) {
     *funcNode << typeNode << execNode;
     setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.try.type");
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.try.func");
-    // The value at the place the block stands: the closure's call, under the fault boundary. The
-    // transform's result is `T!` of the closure's result, and a closure that already gives `U!`
-    // gives `U!` (src/kernel/execute/fault_isolation.cpp: there is no `U!!`).
-    node_ptr_t transform = tree_->makeLink(1);
-    *transform << tree_->makeDRef(camel::execute::kFaultIsolationName) << funcNode;
-    setOriginFromAst(
-        context_,
-        transform,
-        ast,
-        camel::source::OriginKind::GctNode,
-        "gct.try.boundary");
+    // The value at the place the block stands: one call of the block's own graph.
     node_ptr_t valueNode = tree_->makeLink(1);
-    *valueNode << transform;
+    *valueNode << funcNode;
     setOriginFromAst(context_, valueNode, ast, camel::source::OriginKind::GctNode, "gct.try.call");
     LEAVE("TryExpr");
     return valueNode;

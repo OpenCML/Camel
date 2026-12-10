@@ -998,10 +998,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         const std::shared_ptr<const RuntimeBuildInfo> &buildInfo, std::vector<tf::Task> &taskMap,
         std::vector<uint8_t> &taskBuilt, camel::runtime::gc_node_ref_t brchRuntimeIndex);
 
-    // The fault-isolation node: calls the function value given first on the calling thread, in
-    // a fault domain of its own, and turns a fault raised in it into the node's error value.
-    slot_t executeIsolateNode(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
+    // A fault boundary is a property of a graph, not of a node: a call that enters a graph whose
+    // exit turns a fault into the error of the value it hands on (`GraphExitBehavior::
+    // FaultsBecomeErrors`, a `try` block's body) is one activation of a fault domain, and a fault
+    // that arises in it -- its own work and everything it starts -- becomes that error value
+    // (design principles 3.9).
+    static bool opensFaultBoundary(const camel::runtime::GCGraph *callee);
 };
 
 class TfDumpPass : public GraphIRPass {

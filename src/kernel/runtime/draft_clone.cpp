@@ -482,6 +482,9 @@ DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, cons
         draft.setReturnNode(cloned.returnNode, cloned.returnKind);
     }
     draft.setFlags(sourceGraph->flags());
+    // The copy is still the same function, so it keeps what the copied function's exit does with a
+    // fault: the flags `setFlags` copied above carry it. Only a transform that makes a different
+    // function (a derivative, a split's forward and reverse, `first_with_as_param`) states its own.
     return cloned;
 }
 

@@ -133,6 +133,15 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
     if (!graph->hasFrameLayout()) {
         return "it has no frame layout";
     }
+    // A graph whose exit turns a fault into the error of the value it hands on is one activation
+    // of a fault domain, and the domain is opened by the walk that runs the call to it
+    // (`TaskflowExecSchedPass::callGraph`, design principles 3.9). An interpreter is a run of its
+    // own and has no domain to give: handed one of these, it would answer the caller with the raw
+    // value and let the fault travel as a diagnostic. So such a graph is never handed off, and the
+    // walk that knows where the boundary stands is the one that runs it.
+    if (opensFaultBoundary(graph)) {
+        return "its own exit is a fault boundary";
+    }
     // Everything else here is the graph's content, so it is asked of the face: the nodes it has,
     // what each one is, and the operator it names. `nodes()` skips exactly the places that carry no
     // answer -- a merge and a tombstone take no place in the view -- and both answered
@@ -141,14 +150,26 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
     for (const camel::graph::NodeRef ref : view.nodes()) {
         switch (view.kindOf(ref)) {
         case camel::graph::NodeKind::Call:
+            // The callee is a value here, so whether its exit is a fault boundary cannot be judged
+            // before the run. A call whose callee turned out to be one would lose its domain in
+            // the interpreter (see the direct call below), so it is refused on the safe side.
             return "it calls a function value";
-        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Func: {
             // A callee by id: the program's table is keyed by `GraphId`, which the face does not
             // answer (CalleeRef names the value, not the id).
-            if (programs_.of(graph).calleeOf(*graph, ref) == nullptr) {
+            const auto *callee = programs_.of(graph).calleeOf(*graph, ref);
+            if (callee == nullptr) {
                 return "a direct call has no callee graph";
             }
+            // A call of a graph whose exit turns a fault into the error of the value it hands on
+            // (a `try` block's body) is one activation of a fault domain, and the boundary is
+            // opened by the walk that runs the call. An interpreter has no domain of its own, so
+            // handing such a graph off would lose the boundary: the graph keeps the walk.
+            if (opensFaultBoundary(callee)) {
+                return "it calls a graph whose exit is a fault boundary";
+            }
             break;
+        }
         case camel::graph::NodeKind::Oper: {
             // A CAST, a COPY, a FILL and an ACCS carry the kind `Oper` and name no operator record
             // (graph_view.h); the record is what "an operator has no body" was asked of. The
@@ -165,8 +186,8 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
             }
             const auto &table = camel::core::OperatorTable::instance();
             const camel::core::OperId oper = view.operatorOf(ref);
-            // The higher-order operators and `attempt` declare that they call function values
-            // (OperatorTraits::callsGraphs), and a marked operator is always one of them.
+            // The higher-order operators declare that they call function values
+            // (OperatorTraits::callsGraphs).
             const auto traits = table.find(oper);
             if (traits && traits->callsGraphs) {
                 return "it has a higher-order operator";

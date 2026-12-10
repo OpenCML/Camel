@@ -2177,7 +2177,23 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
         for (gc_node_ref_t argRef : graph.withInputsOf(ref)) {
             plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
         }
-        plan->directCallTailEligible[idx] = anchorOk && (ref == plan->tailValueRef);
+        // A graph whose exit behavior turns faults into errors answers at its own exit, so the
+        // activation of that graph is the boundary that decides them. A tail call rewrites the
+        // frame it runs in: handing this frame to a call would erase the boundary of a body that
+        // keeps one, so a graph that is such a boundary makes no tail call from its own body.
+        const bool keepsItsOwnBoundary =
+            graph.exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+        // A call into a graph whose exit behavior turns faults into errors lands in that graph's
+        // own activation, which is where the boundary is read: running the call as a tail call
+        // would make the callee continue in this frame instead, and the boundary of the callee
+        // would have no activation of its own to answer at. Such a call is an ordinary call, and
+        // the result it hands back keeps it in tail position only as a value.
+        const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+        const bool callsIntoBoundary =
+            callee != nullptr &&
+            callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+        plan->directCallTailEligible[idx] =
+            anchorOk && !keepsItsOwnBoundary && !callsIntoBoundary && (ref == plan->tailValueRef);
         plan->directCallFeedsTailBranch[idx] =
             std::find(tailBranchArmValues.begin(), tailBranchArmValues.end(), ref) !=
             tailBranchArmValues.end();

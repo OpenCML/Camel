@@ -2353,6 +2353,20 @@ DraftInlineResult inlineCallableInDraft(
         return result;
     }
 
+    // A body whose exit behavior turns faults into errors answers at its own exit, and that answer
+    // belongs to the activation of that graph. Splicing the body here would leave no activation of
+    // the callee: a failure raised inside it would reach this call's caller and be handled at the
+    // caller's exit instead. Keeping a boundary of its own would mean building a graph for it
+    // again, which is what a derived graph does; the splice is refused, and a caller that wants
+    // the fault as a value writes `try` around the call.
+    if (calleeGraph->exitBehavior() == GraphExitBehavior::FaultsBecomeErrors) {
+        CAMEL_LOG_INFO_S(
+            "DraftInline",
+            "Inline splice node {} rejected: the callee's exit turns faults into errors.",
+            funcNodeId);
+        return DraftInlineResult{};
+    }
+
     const auto *calleeTransaction = std::as_const(session).tryDraft(calleeGraph);
     const std::vector<gc_node_ref_t> actualInputs =
         orderedFuncActualInputs(transaction, funcNodeId);

@@ -1248,17 +1248,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
     }
-    // A value of the fault transform (`attempt(f)`, which an `edit` block's fault boundary is) is a
-    // closure over `f`: its own body is the marked call of `f`, and `f` reaches that call through a
-    // capture port the walk cannot follow back to a function. What such a graph reaches is the
-    // closure's reach, measured here from `f`'s body -- the signature is still a measurement of a
-    // body, which is why this is read and not written onto the type (writing it first made the
-    // graph's promise disagree with the same body's measurement).
-    if (const auto wrapped = faultIsolationBodies_.find(graph);
-        wrapped != faultIsolationBodies_.end() && wrapped->second != nullptr &&
-        wrapped->second.get() != graph) {
-        return footprintOf(wrapped->second.get());
-    }
     const runtime::GraphTransaction &transaction = graph->transaction();
     const auto &draft                            = transaction.graph();
     BodyReach walk;
@@ -1891,13 +1880,6 @@ void Builder::checkInferredResources() {
         if (body != nullptr) {
             writtenInPlace.insert(body);
         }
-    }
-    // The value an `attempt(f)` makes around a closure written in place is a closure written in
-    // place too: it has no clause of its own, and what it reaches is the closure it wraps
-    // (footprintOf), so it is asked through the body that holds it like any other in-place closure.
-    for (const auto &[wrapper, wrapped] : faultIsolationBodies_) {
-        (void)wrapped;
-        writtenInPlace.insert(wrapper);
     }
     for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
         const auto measured = inferredResources_.find(graph.get());
