@@ -143,7 +143,7 @@ const NO_POSITIVE_CASE = new Map([
     [
         'SemanticDiag::OperatorShapeConflict',
         'a shape is stated only from C++ (`Registry::stateShape`, called from the kernel\'s own'
-            + ' registrations in src/stdlib/std/builtin/executors/builtin.cpp and from a module\'s'
+            + ' registrations in src/kernel/builtin/executors/builtin.cpp and from a module\'s'
             + ' load), so no program can state one and no case can raise the refusal; the load that'
             + ' does raises it, and the test that reads the registry\'s side of it is'
             + ' `test::oper_shape`, which catches the exception rather than a diagnostic',

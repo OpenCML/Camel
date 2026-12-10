@@ -16,7 +16,7 @@
  *   2. the C++ entrance, `CppRegistration`'s second argument, which is required and has no default
  *      (`src/kernel/ops/include/camel/ops/operator_record.h`), written as a call with literals;
  *   3. the same entrance written as a table of `CppPanicStatement` entries, `{"std:op/add_i", false}`,
- *      which a loop hands to `CppRegistration` (`src/stdlib/std/builtin/executors/builtin_semantics.cpp`).
+ *      which a loop hands to `CppRegistration` (`src/kernel/builtin/executors/builtin_semantics.cpp`).
  *      A table is read by its entry type, because the type is what says that a boolean beside a
  *      URI is the `panic` answer and not some other flag. The URIs and the answers are literals in
  *      both shapes: a registration built from a name the scan would have to evaluate is a
@@ -121,7 +121,7 @@
  * (`unkept`). What it cannot read is a `panic` that a *type rule* makes unnecessary.
  *
  * `:str/join` is the example. Its kernel raises `InvalidArgument` when the separator is null
- * (`src/stdlib/std/builtin/operators/str.cpp#__join__`), the raise is in the text, and the check counts it;
+ * (`src/kernel/builtin/operators/str.cpp#__join__`), the raise is in the text, and the check counts it;
  * writing `panic` on `:str/join` was measured to change the reading by exactly one `agree` and to say
  * nothing else. That arm is not a fault a call can make: `with <sep: string>`
  * (`src/stdlib/std/cpp/operator_rules.cpp#withArgument`) makes the separator a type the compiler writes, so
@@ -1315,7 +1315,7 @@ function readStatements(file, blanked, text, record) {
  *          factory, which is how every module wrote it before the registrations became tables;
  *        - `CAMEL_EXECUTOR_FACTORY(name, "<module>", ...)`: the macro the units' generated
  *          registries collect and the `camel_install_*` entries call, which is how the tree writes
- *          it now (`src/stdlib/<module>/module.cpp`, `src/stdlib/std/builtin/modules/globals.cpp`). The
+ *          it now (`src/stdlib/<module>/module.cpp`, `src/kernel/builtin/modules/globals.cpp`). The
  *          registry lists the factories (`camelExecutorFactory_<name>`); the protocol and the map
  *          are written at the call the generator reads, so that call is the text stating both;
  *        - `setInstalledExecutorFactory("<module>", ...)`: the runtime installing one factory for a

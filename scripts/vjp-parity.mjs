@@ -10,7 +10,7 @@
 //
 //   the engine's table   a C++ rule per operator URI, registered with
 //                        `camel::core::DerivativeRegistry::instance().setRule(uri, fn)` --
-//                        `src/stdlib/std/builtin/operators/derivative.cpp` (the core's arithmetic,
+//                        `src/kernel/builtin/operators/derivative.cpp` (the core's arithmetic,
 //                        conversions, array writes and the tangent operators),
 //                        `src/stdlib/tensor/ops/*.cpp` (`setVjp(defs, "<name>", &fn)`, which
 //                        `src/stdlib/tensor/ops/registry.cpp` turns into `tensor:<name>`) and
