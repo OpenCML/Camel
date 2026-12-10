@@ -651,6 +651,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
 #if ENABLE_FASTVM_JIT
         }
 #endif
+        // The native path is the one the interpreter path jumped past: with the JIT compiled out
+        // there is no second path, and `JUMP()` above has already left this opcode, so the whole
+        // of it is inside the guard rather than beside the interpreter's own `funcFrame`.
+#if ENABLE_FASTVM_JIT
         auto *runtimeTarget = programs_.graphOf(function);
         GUARD(
             runtimeTarget != nullptr,
@@ -684,6 +688,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             [&] { return result; });
 
         NEXT();
+#endif
     }
 
     label_FUNC: {
