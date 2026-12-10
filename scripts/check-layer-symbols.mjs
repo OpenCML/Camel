@@ -175,4 +175,8 @@ for (const finding of findings.slice(0, limit)) {
 if (findings.length > limit) {
     process.stdout.write(`layer-symbols:   and ${findings.length - limit} more\n`)
 }
+// The one number a caller reads: the resolves that point at a layer above the use. The sentence
+// above is the population; this line is the shape both `scripts/guards.mjs` and the gate parse,
+// and it is the last line the run prints.
+process.stdout.write(`guard-count: check-layer-symbols ${findings.length}\n`)
 process.exit(0)

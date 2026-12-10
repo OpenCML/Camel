@@ -111,6 +111,8 @@ const cli = parseOptions(process.argv.slice(2), {
 // A listing is not a verdict, so the flag is read before anything is scanned and never changes what
 // is scanned.
 const listOnly = cli.has('--list');
+// The name its count line carries, in the one shape the gate and `scripts/guards.mjs` parse.
+const NAME = 'check-process-traces';
 // A message that is already published is read by the person who looks up why a line changed, and an
 // edit to it is a forced push, which this repository does not do. So a caller may name commits whose
 // MESSAGE is exempt -- and only their message: the lines such a commit added are read exactly like any
@@ -809,7 +811,16 @@ if (hits.length || messageHits.length) {
     console.log('number and the dispatch number do not belong in it. The page a reading is recorded on and');
     console.log('the tree it was measured at do: naming them is what a message is for.');
   }
+  // The two lists are one debt -- a comment and a message that record how the project got there --
+  // and this is the number a caller reads: the sentence states it, and the line below carries it in
+  // the shape the gate and `scripts/guards.mjs` parse.
+  const total = hits.length + messageHits.length;
+  console.log(
+    `process traces: ${total} trace(s) in the tree's own text (${hits.length} in comments, ${messageHits.length} in commit messages${scope})`,
+  );
+  console.log(`guard-count: ${NAME} ${total}`);
   process.exit(1);
 }
 const reading = `${counts}, ${messageCounts}, no trace${scope}`;
 console.log(listOnly ? `${reading} (--list, nothing judged)` : reading);
+if (!listOnly) console.log(`guard-count: ${NAME} 0`);
