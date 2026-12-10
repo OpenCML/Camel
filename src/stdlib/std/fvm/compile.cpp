@@ -42,15 +42,13 @@ runtimeDataIndexOf(const camel::runtime::GCGraph *graph, camel::runtime::gc_node
     return node->dataIndex;
 }
 
-/// A graph whose exit turns faults into errors is a boundary, and a boundary is not tail called.
-/// A tail call reuses its caller's activation, while a boundary is one call of its own: the frames
-/// a fault inside it unwinds are its own, and the value it hands on is boxed by its exit. Emitting
-/// the call as FUNC instead of TAIL gives the boundary the activation it needs -- the same rule
-/// that keeps an inline from dissolving a boundary's body into its caller.
-static bool isFaultBoundaryGraph(const camel::runtime::GCGraph *graph) {
-    return graph != nullptr &&
-           graph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
-}
+/// A graph whose exit turns faults into errors is a boundary, and a boundary is not tail called:
+/// a tail call reuses its caller's activation, while a boundary is one call of its own -- the
+/// frames a fault inside it unwinds are its own, and the value it hands on is boxed by its exit.
+/// The execution plan answers that once, for a call of such a graph and for the body of one (it is
+/// `directCallTailEligible`, camel/runtime/exec_plan.h, set where the plan is built in
+/// std/exec/exec_plan.cpp), so the call emitted below takes the plan's answer as it stands and does
+/// not read the callee's exit behaviour a second time.
 
 /// Where a direct call's arguments go, and what the callee declares them to be. The two arrays are
 /// written side by side into the call's bytecode (BytecodeHeader::directCallDstSlots and
@@ -513,10 +511,7 @@ static bytecode_vec_t compileRuntimeGraph(
                         directCall.slots.size()));
                 Bytecode *callBc = appendBytecode(
                     bytecodes,
-                    (opt.enableTailCallDetection && isTail &&
-                     !isFaultBoundaryGraph(targetRuntimeGraph))
-                        ? OpCode::TAIL
-                        : OpCode::FUNC,
+                    (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
                     record->dataIndex,
                     {},
                     normOps,
