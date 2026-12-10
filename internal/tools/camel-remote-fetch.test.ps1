@@ -19,6 +19,7 @@ $ErrorActionPreference = 'Stop'
 
 # The helper is the thing under test: when it lacks a function below, every check that needs it is red.
 $helper = Join-Path $PSScriptRoot 'camel-remote-fetch.ps1'
+. (Join-Path $PSScriptRoot 'git-bash.ps1')
 if (Test-Path $helper) {
     . $helper
 }
@@ -271,6 +272,75 @@ try {
 Check 'the tool keeps the referenced runs when it sweeps' `
     ($tool -match '\$referencedRuns = @\(Get-CamelReferencedRuns -StateDir \$cfg\.stateDir\)' + '\s*' +
         '(?s).*Get-CamelFetchedKeepList -Names') 'the sweep does not ask the job records'
+
+# --- the red cases of a run: names, reasons, and their text ---------------------
+# 30 reds out of 2068 cases: every name is listed with its first failure line, and the host command
+# that gathers their text takes the red cases' files and no green case's.
+$redRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-reds-" + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $redRoot -Force | Out-Null
+try {
+    $timings = @()
+    for ($i = 1; $i -le 2038; $i++) { $timings += @{ plan = 'feat/modules'; test = "ok.$i"; status = 'pass'; red = $false; red_reason = $null; first_failure = $null } }
+    for ($i = 1; $i -le 30; $i++) {
+        $timings += @{ plan = 'feat/modules'; test = "bad.$i"; status = 'fail'; red = $true; red_reason = 'exit'; first_failure = "expected exit 0, got exit 1`n  on case $i" }
+    }
+    $timings += @{ plan = 'feat/modules'; test = 'slow.1'; status = 'fail'; red = $true; red_reason = 'timeout'; first_failure = $null }
+    $redSummary = Join-Path $redRoot 'summary.json'
+    [System.IO.File]::WriteAllText($redSummary, (@{ test_timings = $timings } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    $redRows = Get-CamelRedRows -SummaryPath $redSummary
+    Check 'every red row is listed by name, however many there are' ($redRows.Count -eq 31) "$($redRows.Count)"
+    $redLines = Format-CamelRedLines -Rows $redRows
+    Check 'a line carries the plan, the case, the status and the first failure line on one line' `
+        ($redLines[0] -eq 'feat/modules :: bad.1 [fail] -- expected exit 0, got exit 1 on case 1') $redLines[0]
+    Check 'a red row without a failure line gives its reason word' ($redLines[30] -eq 'feat/modules :: slow.1 [fail] -- timeout') $redLines[30]
+    Check 'a green row is not listed' (@($redLines | Where-Object { $_ -like '*ok.*' }).Count -eq 0)
+
+    $greenSummary = Join-Path $redRoot 'green.json'
+    [System.IO.File]::WriteAllText($greenSummary, '{"test_timings":[{"plan":"p","test":"t","status":"pass","red":false}]}', (New-Object System.Text.UTF8Encoding($false)))
+    $none = Get-CamelRedRows -SummaryPath $greenSummary
+    Check 'no red is an empty list, not null: the count line still prints 0' ($null -ne $none -and @($none).Count -eq 0 -and (Format-CamelRedLines -Rows $none).Count -eq 0)
+    Check 'a summary with no test_timings is null, so the tool says it could not list' ($null -eq (Get-CamelRedRows -SummaryPath (Join-Path $redRoot 'absent.json')))
+
+    # The host command, run by bash against a fake kept reading.
+    $bashExe = Get-GitBash
+    if ($bashExe) {
+        $runId = '20261210_010101_1_abcd'
+        $readings = Join-Path $redRoot '.readings'
+        foreach ($rel in @('fail/feat_modules/bad.1', 'pass/feat_modules/ok.1', 'rerun/first/fail/feat_modules/bad.1', 'rerun/second/pass/feat_modules/ok.1', 'timeout/feat_modules/slow.1')) {
+            $dir = Join-Path $readings "$runId/plan/$rel"
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            foreach ($f in @('stdout.txt', 'stderr.txt', 'output.txt', 'meta.json')) { Set-Content -LiteralPath (Join-Path $dir $f) -Value "x $rel" }
+        }
+        Set-Content -LiteralPath (Join-Path $readings "$runId/plan/summary.json") -Value '{}'
+        $rootPosix = ($readings -replace '\\', '/')
+        $cmd = New-CamelRedBodiesCommand -ReadingsRootOnHost $rootPosix -Run $runId
+        $cmdFile = Join-Path $redRoot 'bodies.sh'
+        [System.IO.File]::WriteAllText($cmdFile, $cmd, (New-Object System.Text.UTF8Encoding($false)))
+        $out = (& $bashExe $cmdFile.Replace([string][char]92, '/') | Out-String).Trim()
+        Check 'the host command prints the directory it gathered the red text into' ($out -like "*/$runId/failures") $out
+        $got = @(Get-ChildItem -LiteralPath (Join-Path $readings "$runId/failures") -Recurse -File | ForEach-Object { $_.FullName.Substring((Join-Path $readings "$runId/failures").Length + 1) -replace '\\', '/' })
+        Check 'the red cases of the first attempt, the rerun and a timeout are gathered with their directories' `
+            (($got -contains 'fail/feat_modules/bad.1/stdout.txt') -and ($got -contains 'fail/feat_modules/bad.1/stderr.txt') -and
+                ($got -contains 'rerun/first/fail/feat_modules/bad.1/meta.json') -and ($got -contains 'timeout/feat_modules/slow.1/output.txt')) ($got -join ',')
+        Check 'no green case is gathered, and the summary is not' (@($got | Where-Object { $_ -like '*pass/*' -or $_ -like '*summary.json' }).Count -eq 0) ($got -join ',')
+        $greenOnly = '20261210_010102_1_abcd'
+        $gdir = Join-Path $readings "$greenOnly/plan/pass/p/t"
+        New-Item -ItemType Directory -Path $gdir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $gdir 'meta.json') -Value '{}'
+        [System.IO.File]::WriteAllText($cmdFile, (New-CamelRedBodiesCommand -ReadingsRootOnHost $rootPosix -Run $greenOnly), (New-Object System.Text.UTF8Encoding($false)))
+        $outNone = (& $bashExe $cmdFile.Replace([string][char]92, '/') | Out-String).Trim()
+        Check 'a run with no red text prints nothing, so no copy is attempted' ($outNone -eq '') $outNone
+    } else {
+        Write-Host '  SKIP  the host command is not run: no bash on this machine'
+    }
+} finally {
+    Remove-Item -LiteralPath $redRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+Check 'a run id that is not a plain name is refused by the red-text command' ($null -ne (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -and (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -ne '')
+Check 'the tool lists the reds and brings their text back after the summary arrives' `
+    ($tool.Contains('Get-CamelRedRows -SummaryPath $summaryTarget') -and $tool.Contains('New-CamelRedBodiesCommand -ReadingsRootOnHost') -and $tool.Contains('& $scpExe -q -r'))
+Check 'the tool ends with one line on the output stream, which a Write-Host-blind redirect still holds' `
+    ($tool -match '(?m)^\s*Write-Output \("\[camel-remote\] result: run \{0\} exit \{1\}')
 
 Write-Host ''
 if ($script:failed -eq 0) {
