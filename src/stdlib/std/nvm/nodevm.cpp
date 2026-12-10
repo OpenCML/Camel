@@ -1162,7 +1162,9 @@ slot_t NodeVMSchedPass::callGraph(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     std::span<const slot_t> arguments, std::span<const slot_t> withArguments,
     std::span<const slot_t> closure) {
-    camel::execute::RunScope runScope(programs_, *context_, program);
+    // The run starts where this call starts (`graph`), not at the program`s root: a function
+    // value the caller holds is run for its own graph, and the graphs it calls are the code.
+    camel::execute::RunScope runScope(programs_, *context_, program, graph);
     Frame *frame     = framePool_.acquire(graph->frameLayout());
     const auto ports = graph->normPorts();
     GUARD(ports.size() == arguments.size(), "callGraph needs one argument per parameter.");
