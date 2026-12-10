@@ -972,7 +972,7 @@ written.
 #### `slice`
 
 ```camel
-slice: <axis: int, start: int, end: int, step: int = 1> (x: T[]) => T[] panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 ```
 
 The part of x from start up to, not including, end along one axis, taking every step-th
@@ -980,7 +980,9 @@ position (a step of 1 by default, any non-zero value allowed). x is an array of 
 string (by code point) or a `Bytes`; this is the same node the subscript `x[range(a, b, s)]` builds, so
 a pipeline can write it: `xs->slice<0, 1, 3>`. A bound outside the value (a negative one
 included) is a fault, as an index out of range is; a start after the end gives the empty
-value. The last element is `last(x)` and the length of an axis `dim(x, axis)`.
+value. A bound left null -- both are null unless written -- stands for the axis' own end on
+that side, by the step's direction, so `x[a..]` is `x->slice<0, a, null>`. The last element is
+`last(x)` and the length of an axis `dim(x, axis)`.
 
 - Failure: fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0.
 - Example: `[1, 2, 3, 4]->slice<0, 1, 3>` gives `[2, 3]`
@@ -988,7 +990,7 @@ value. The last element is `last(x)` and the length of an axis `dim(x, axis)`.
 #### `slice`
 
 ```camel
-slice: <axis: int, start: int, end: int, step: int = 1> (x: string) => string panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
 ```
 
 The same slice of a string, by code point: a string has the one axis 0, and the result is a
@@ -999,7 +1001,7 @@ string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'
 #### `slice`
 
 ```camel
-slice: <axis: int, start: int, end: int, step: int = 1> (x: Bytes) => Bytes panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
 ```
 
 The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a `Bytes`.

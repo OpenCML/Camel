@@ -1287,18 +1287,20 @@ export func last::<T>(xs: T[]) => T panic
 /// string (by code point) or a `Bytes`; this is the same node the subscript `x[range(a, b, s)]` builds, so
 /// a pipeline can write it: `xs->slice<0, 1, 3>`. A bound outside the value (a negative one
 /// included) is a fault, as an index out of range is; a start after the end gives the empty
-/// value. The last element is `last(x)` and the length of an axis `dim(x, axis)`.
+/// value. A bound left null -- both are null unless written -- stands for the axis' own end on
+/// that side, by the step's direction, so `x[a..]` is `x->slice<0, a, null>`. The last element is
+/// `last(x)` and the length of an axis `dim(x, axis)`.
 /// @fails fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0
 /// @example [1, 2, 3, 4]->slice<0, 1, 3>    // [2, 3]
 #op('std:op/slice_sub')
-with <axis: int, start: int, end: int, step: int = 1>
+with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export func slice::<T>(x: T[]) => T[] panic
 
 /// The same slice of a string, by code point: a string has the one axis 0, and the result is a
 /// string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'`.
 /// @example 'hello'->slice<0, 1, 4>    // 'ell'
 #op('std:op/slice_str')
-with <axis: int, start: int, end: int, step: int = 1>
+with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export func slice(x: string) => string panic
 
 /// The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a `Bytes`.
@@ -1306,7 +1308,7 @@ export func slice(x: string) => string panic
 /// @example encode('hello')->slice<0, 1, 4>    // the bytes of 'ell'
 /// @example-fragment the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
 #op('std:op/slice_bytes')
-with <axis: int, start: int, end: int, step: int = 1>
+with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export func slice(x: Bytes) => Bytes panic
 
 /// The elements of xs followed by those of ys, as a new array.

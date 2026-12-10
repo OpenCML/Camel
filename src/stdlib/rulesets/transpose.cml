@@ -1298,16 +1298,22 @@ export rule append_t::<T, X, V>(xs: X, value: V) { append<value>(xs) => func (ct
 // is refused by the slice's own reading of its axis (`lib/builtin/operators/struct.cpp#sliceAxis`),
 // so the rules carry it as written and never count back from the end.
 
-/// The core's slice node, six words: the slice of the cotangent
+/// The core's slice node, five words: the slice of the cotangent
 /// each part of a join receives.
 
 /// The cotangents of `concat_stated(a, b, axis, ea, eb)`: the slice of `ct` that is `a`'s and the slice that is
 /// `b`'s. The three words that carry no tangent (the axis and the two lists) take their own slots in the
-/// answer and are never asked for.
+/// answer and are never asked for. The two bounds of each slice are the `int?` ports the node's call form
+/// declares, so each is named once as the optional it is: a join writes both bounds, and a bound written as
+/// a number is a bound of that number.
 export rule concat_stated_t::<T, A, B, X, EA, EB>(a: A, b: B, axis: X, ea: EA, eb: EB) when is_float::<T>() { concat_stated(a, b, axis, ea, eb) => func (ct: T[...]) {
+    let firstStart: int? = 0
+    let firstStop: int? = ea[axis]
+    let secondStart: int? = ea[axis]
+    let secondStop: int? = ea[axis] + eb[axis]
     (
-        slice(ct, axis, 0, ea[axis], 1, 3),
-        slice(ct, axis, ea[axis], ea[axis] + eb[axis], 1, 3),
+        slice(ct, axis, firstStart, firstStop, 1),
+        slice(ct, axis, secondStart, secondStop, 1),
         axis,
         ea,
         eb
@@ -1329,24 +1335,32 @@ export rule reshape_stated_t::<T, X, D, E>(t: X, shape: D, extents: E) when is_f
 //
 // A slice takes a range of positions along one axis, so its adjoint is an array of the parent's
 // shape with the cotangent at the positions the range took and zero everywhere else. The write is
-// `:tangent/scatter_slice_arr(dx, like, axis, start, end, step, written)`, the core's reverse of a
+// `:tangent/scatter_slice_arr(dx, like, axis, start, end, step)`, the core's reverse of a
 // slice: `like` is an array of the parent's shape (only its shape and its element type are read),
-// and the axis, bounds, step and mask are the forward's own words, a negative step included.
+// and the axis, bounds and step are the forward's own words, a negative step included. A bound the
+// forward left null is passed through as null, so the scatter reads the same side's own end.
 //
 // The parent's extents are not in the cotangent, and the transposed map is handed nothing of the
-// operand, so the forward half states them as a seventh word (`rulesets.jvp`'s `slice_stated`) and
+// operand, so the forward half states them as a sixth word (`rulesets.jvp`'s `slice_stated`) and
 // the law reads that word and builds `like` from it: the same arrangement as `take_stated`.
 
 /// The reverse of a slice, declared privately for this ruleset: `like` is the parent's shape.
 
-/// `slice(t, axis, start, end, step, written, extents)`: the call form of `:op/slice_sub` with the
-/// parent's extents stated as a seventh word, and the left side this rule is filed under.
+/// `slice(t, axis, start, end, step, extents)`: the call form of `:op/slice_sub` with the
+/// parent's extents stated as a sixth word, and the left side this rule is filed under.
 
-/// The cotangent of `slice_stated(t, axis, start, end, step, written, extents)`: `ct` placed back at the
+/// The cotangent of `slice_stated(t, axis, start, end, step, extents)`: `ct` placed back at the
 /// positions the range took, in an array of `extents` whose other positions are zero. The law reads the
-/// words the forward wrote and nothing of `t`.
-export rule slice_stated_t::<T, X, A, B, E, S, W, L>(t: X, axis: A, start: B, end: E, step: S, written: W, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, written, extents) => func (ct: T[...]) {
-    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step, written)
+/// words the forward wrote and nothing of `t`. The two bounds are the word's own type -- `int?`, the
+/// port the node's declaration gives them -- and a bound the source left out is null and stays null.
+///
+/// The head names every position of the node, the two bound words included: the transpose matcher
+/// hands one type per position, so a name at the start and one at the end are what keeps the step
+/// and the extents in their own places. The ports give those two names the optional type, and the
+/// `when` states the domain that goes with it: the optional the declaration has, the number a
+/// forward half wrote in its place, or the void word an open bound is.
+export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, end: int?, step: S, extents: L) when is_float::<T>() && (is_same::<B, int?>() || is_same::<B, int>() || is_same::<B, void>()) && (is_same::<E, int?>() || is_same::<E, int>() || is_same::<E, void>()) { slice_stated(t, axis, start, end, step, extents) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
 } }
 
 // ---- the transpose rule of `tensor:take` ----

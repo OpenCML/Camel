@@ -165,17 +165,18 @@ check(code == 0, f"the program exits 0 asking for the keys (got {code}):\n{bound
 # The bracket form is the one URI with three entries: `xs[i]` reads an element, `xs[.., 0]` reads
 # along the dimension its third word names, and `xs[positions]` reads many positions at once, so the
 # operator's *count* is what tells its keys apart, and every entry is listed here, one per count.
-# The slice is the second such URI and it has two: `t[range(a, b, s)]` and the function form build one node
-# of six positional words (the value, the axis, the two bounds, the step and the mask saying which
-# bounds the program wrote), and the maskless five-word shape a graph can hand a transform is listed
-# beside it (nine URIs, twelve lines).
+# The slice is the second such URI and it has three: `t[range(a, b, s)]` and the function form
+# build one node of five positional words (the value, the axis, the two bounds and the step, a
+# bound the source left out being null) and it is the key `slice/5`; the four-word shape a graph
+# can hand a transform -- the same node with the step left out -- is listed beside it, and so is
+# the forward half's `slice_stated` (nine URIs, eleven lines).
 exceptions = [line for line in bound.splitlines() if line.startswith("RULEKEY-EXCEPTION ")]
 # No count here: this file's own rule is that nothing in it counts rules (`Nothing in this file counts
 # rules`, above). What the two halves let a run judge, line by line, is that every entry says which
 # operator's key it is about, under a head the table files rules for, and why the key cannot be
 # derived -- an exception about an operator the index does not know would be a line nobody could act
 # on. The arity is not required to be in the table: a shape a graph can hand a transform is a key
-# without a rule filed at it (the slice's five words are the six-word rule's node with the mask left
+# without a rule filed at it (the slice's four words are the five-word rule's node with the step left
 # out). Which keys they are is the list below.
 heads = {
     line.split()[2].rsplit("/", 1)[0]
@@ -195,10 +196,9 @@ check(
         ("std:op/idx_arr", "index_into/2"),
         ("std:op/idx_arr", "index_into_axis/3"),
         ("std:op/idx_take", "index_take/2"),
-        ("std:op/slice_sub", "slice/6"),
         ("std:op/slice_sub", "slice/5"),
         ("std:op/slice_sub", "slice/4"),
-        ("std:op/slice_sub", "slice_stated/7"),
+        ("std:op/slice_sub", "slice_stated/6"),
         ("std:struct/concat_arr", "concat_arr/2"),
         ("tensor:argmax_axis", "argmax/1"),
         ("tensor:argmin_axis", "argmin/1"),

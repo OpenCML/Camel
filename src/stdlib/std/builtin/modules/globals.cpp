@@ -15,6 +15,7 @@
 #include "builtin/operators/tagged.h"
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/axis.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
@@ -371,15 +372,33 @@ struct StaticSliceRange {
     bool outside  = false; // a position the walk takes is not one the axis has
 };
 
+/// The value a slice bound's word states, when the compiler knows it: `std::nullopt` for a bound
+/// whose value only the run knows, and a null `std::optional` for the null the lowering writes
+/// where the program left the bound out. Whether a word is null is a question about its type
+/// first: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word holding 0 is
+/// the position 0, and a bound the subscript left out is a `null` whose own type is `void`.
+std::optional<std::optional<int64_t>>
+staticSliceBound(const type_vec_t &norm, static_args_t statics, size_t index) {
+    if (statics.size() <= index || !statics[index].value.has_value() || norm.size() <= index) {
+        return std::nullopt;
+    }
+    Type *type = norm[index];
+    if (type != nullptr && (type->code() == TypeCode::Void || asNullable(type) != nullptr)) {
+        const bool nullable = asNullable(type) != nullptr;
+        if (!nullable || isNullValue(*statics[index].value)) {
+            return std::optional<std::optional<int64_t>>(std::nullopt);
+        }
+        return std::optional<std::optional<int64_t>>(
+            std::optional<int64_t>(static_cast<int64_t>(nullablePayload(*statics[index].value))));
+    }
+    return std::optional<std::optional<int64_t>>(
+        std::optional<int64_t>(static_cast<int64_t>(*statics[index].value)));
+}
+
 std::optional<StaticSliceRange> staticSliceRange(
     const type_vec_t &norm, static_args_t statics, int64_t axis) {
     const std::optional<int64_t> extent = staticAxisExtent(norm[0], axis);
     if (!extent) {
-        return std::nullopt;
-    }
-    const std::optional<int64_t> mask =
-        norm.size() >= 6 ? constantArg(statics, 5) : std::optional<int64_t>(3);
-    if (!mask) {
         return std::nullopt;
     }
     const std::optional<int64_t> step =
@@ -387,25 +406,16 @@ std::optional<StaticSliceRange> staticSliceRange(
     if (!step || *step == 0) {
         return std::nullopt;
     }
-    // A bound the program did not write is not read from its word (the lowering writes a zero
-    // there): the mask says it was not written, and the rule names what an end left out stands for
-    // -- the axis' own end on that side, by the step's direction.
-    std::optional<int64_t> from;
-    std::optional<int64_t> to;
-    if ((*mask & 2) != 0) {
-        from = constantArg(statics, 2);
-        if (!from) {
-            return std::nullopt;
-        }
-    }
-    if ((*mask & 1) != 0) {
-        to = constantArg(statics, 3);
-        if (!to) {
-            return std::nullopt;
-        }
+    // A bound the program did not write arrives as null, and the rule names what an end left out
+    // stands for -- the axis' own end on that side, by the step's direction. A bound whose value
+    // only the run knows is not one this check can read.
+    const std::optional<std::optional<int64_t>> from = staticSliceBound(norm, statics, 2);
+    const std::optional<std::optional<int64_t>> to   = staticSliceBound(norm, statics, 3);
+    if (!from || !to) {
+        return std::nullopt;
     }
     const std::optional<camel::core::SlicePositions> positions =
-        camel::core::slicePositions(extent, from, to, *step);
+        camel::core::slicePositions(extent, *from, *to, *step);
     if (!positions) {
         return std::nullopt;
     }
@@ -426,9 +436,10 @@ std::optional<int64_t> staticSliceLength(
 
 /// Why a slice call cannot be this call: the constant 0 as the step, or a constant range that reads
 /// a position its axis does not have. One set of checks answers both spellings, because both are
-/// the same six-word node: the subscript's lowering writes the mask and the axis itself, and the
-/// function form's declaration defaults fill the two words a short call leaves out, so a call of
-/// either spelling meets this check with its six words and its constants where it wrote them.
+/// the same five-word node: the subscript's lowering writes the axis and a value or a null at each
+/// bound, and the function form's declaration defaults fill the step a short call leaves out, so a
+/// call of either spelling meets this check with its five words and its constants where it wrote
+/// them.
 ///
 /// What must lie inside the axis is what the range takes, and which positions those are is the one
 /// slice rule's answer (`camel::core::slicePositions`): a bound is not a position, so a backward
@@ -437,7 +448,7 @@ std::optional<int64_t> staticSliceLength(
 /// only when the type states the axis' extent; a length only the run knows is the kernel's to read,
 /// and it applies this same rule.
 std::optional<std::string> staticSliceRejection(const type_vec_t &norm, static_args_t statics) {
-    if (norm.size() < 4 || norm.size() > 6) {
+    if (norm.size() < 4 || norm.size() > 5) {
         return std::nullopt;
     }
     // The constant 0 step is not refused here. The builder's own check refuses it with the named
@@ -527,8 +538,9 @@ class StaticCheckedResolver final : public FuncTypeResolver {
 /// The type a slice of `norm[0]` has: the value's element type and rank, every axis the slice does
 /// not cut at the length the value's type states, and the one axis it cuts at the length the
 /// call's constants give it when they give it (staticSliceLength). The subscript's lowering writes
-/// the axis and the mask itself and carries the bounds' constants where the program wrote
-/// constants; the function form names its axis and writes both of its bounds. A length only the
+/// the axis and a value or a null at each bound, and carries the bounds' constants where the
+/// program wrote constants; the function form names its axis and writes both of its bounds. A
+/// length only the
 /// run knows leaves that axis `?` -- the rank and every other axis are still stated -- and a call
 /// whose axis the compiler does not know may cut any axis, so no axis keeps a length of the
 /// value's own. An `f32[6, 3]` sliced along axis 1 from 0 to 2 is therefore an `f32[6, 2]`, and
@@ -541,7 +553,7 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     // call that stops before the end is a call of the angle-bracket form written in the
     // parentheses, and it is answered as the mismatch it is (`feat.compile.collections`,
     // `callform_err_slice`), not as a slice whose end word is read past the call.
-    if (norm.size() < 4 || norm.size() > 6) {
+    if (norm.size() < 4 || norm.size() > 5) {
         return std::nullopt;
     }
     if (norm.empty() || norm[0] == nullptr || norm[0]->code() != TypeCode::Array) {
@@ -579,7 +591,22 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     return ArrayType::create(elem, extents);
 }
 
-/// The result of the slice node a subscript lowers to: the kinds its six words must have, then the
+/// Whether `type` is the port a slice bound takes: `int?`, the plain `int` a value keeps when it
+/// enters the optional by being put into its form, or `void` -- the type of the `null` a bound the
+/// subscript did not write is lowered to, which is the null of no type in particular and enters the
+/// port the same way the literal does (`entersImplicitly`).
+bool isSliceBoundType(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == TypeCode::Int64 || type->code() == TypeCode::Void) {
+        return true;
+    }
+    const TupleType *nullable = asNullable(type);
+    return nullable != nullptr && nullable->payloadType()->code() == TypeCode::Int64;
+}
+
+/// The result of the slice node a subscript lowers to: the kinds its five words must have, then the
 /// same type rule as the function form, with the one difference the subscript has. One rule for
 /// both `[]` forms, for every rank and every element type (design principles 5.4: the two
 /// subscripts are answered by the core alone, and the module copy and the dispatch by "whose
@@ -592,8 +619,13 @@ std::optional<Type *> coreSliceSubscriptResultType(const type_vec_t &norm, stati
     if (norm.empty() || norm[0] == nullptr || norm[0]->code() != TypeCode::Array) {
         return std::nullopt;
     }
-    for (size_t i = 1; i < norm.size() && i < 6; ++i) {
-        if (norm[i] == nullptr || norm[i]->code() != TypeCode::Int64) {
+    for (size_t i = 1; i < norm.size() && i < 5; ++i) {
+        // The axis and the step are `int`; the two bounds are `int?`, so a written one may arrive
+        // as the plain `int` that enters the optional.
+        const bool fits = (i == 2 || i == 3)
+                              ? isSliceBoundType(norm[i])
+                              : norm[i] != nullptr && norm[i]->code() == TypeCode::Int64;
+        if (!fits) {
             return std::nullopt;
         }
     }
@@ -604,17 +636,15 @@ std::optional<Type *> coreSliceSubscriptResultType(const type_vec_t &norm, stati
     return sliceResultType(norm, statics);
 }
 
-/// The slice node's parameter table: the value, the axis, the two bounds, the step and the mask
-/// that says which of the bounds the program wrote (bit 0 the end, bit 1 the start --
-/// `src/builtin/operators/struct.cpp`). The subscript's lowering writes all six, and the function
-/// form writes them too: it names the axis itself and writes both of its bounds, so the mask it
-/// fills is 3, "both bounds written", which is what the lowering gives a subscript that writes
-/// both bounds (`src/compile/gct/builder.cpp`:
-/// `intConstant((written[1] ? 1 : 0) | (written[0] ? 2 : 0))` over the start and the end).
+/// The slice node's parameter table: the value, the axis, the two bounds and the step. A bound
+/// the program did not write is null (`t[a..]` leaves the end null, `t[..b]` the start) and the
+/// kernel reads the null as the axis' own end on that side (`builtin/operators/struct.cpp`,
+/// `sliceRange`), so the subscript's lowering writes a value or a null at each bound and the two
+/// spellings are one node. The step a range left out stands for 1.
 ///
-/// The declaration of the function form (`stdlib/prelude.cml`) carries the two words a
-/// short call leaves out as its parameters' defaults -- the step 1, the mask 3 -- and a rule that
-/// fixes its signature is what the compiler looks for when it fills a native operator's defaults
+/// The declaration of the function form (`stdlib/prelude.cml`) writes both bounds as `int?` with
+/// null as the default, and the step's default 1, and a rule that fixes its signature is what the
+/// compiler looks for when it fills a native operator's defaults
 /// (`src/compile/gir/builder_calls.cpp`, `defaultsOfCallee`; the function form is generic
 /// (`t: T[]`), so its declaration's own signature is not one the compiler can close, and the
 /// fixed table here is the only fixed entry of the group). The table is declared either way; see
@@ -623,20 +653,18 @@ FunctionType *sliceParameterTable() {
     FunctionTypeFactory table;
     table.addNormArg("t", ArrayType::create(typeParameter("T", true)), false);
     table.addNormArg("axis", Type::Int64(), false);
-    table.addNormArg("start", Type::Int64(), false);
-    table.addNormArg("end", Type::Int64(), false);
+    table.addNormArg("start", TupleType::nullable(Type::Int64()), false);
+    table.addNormArg("end", TupleType::nullable(Type::Int64()), false);
     table.addNormArg("step", Type::Int64(), false);
-    table.addNormArg("written", Type::Int64(), false);
     table.setExitType(ArrayType::create(typeParameter("T", false)));
     return table.buildOpen();
 }
 
-/// `slice(t, axis, start, end, step, written)` -- the function form of the same slice node the
+/// `slice(t, axis, start?, end?, step)` -- the function form of the same slice node the
 /// subscript lowers to, for every call (design principles 5.4). The two spellings are one
 /// node with one parameter table, one adjoint rule and one wording for what is out of range; the
-/// function form writes the axis it names and both of its bounds, so it fills the mask "both
-/// written" (3), and a call that leaves the step or the mask out is read as step 1 and mask 3 --
-/// the values the declaration defaults them to (sliceParameterTable).
+/// function form writes the axis it names and both of its bounds, and a call that leaves the step
+/// out is read as step 1 -- the value the declaration defaults it to (sliceParameterTable).
 ///
 /// The axis and the rank are the call's own: the kernel reads the axis, and the value's rank at
 /// run time. The constants the call writes are checked here, where the call is written
@@ -647,36 +675,43 @@ FunctionType *sliceParameterTable() {
 /// value's type states (sliceResultType, reached through the rule's statics path).
 /// `s[a..b]` and `slice(s, 0, a, b, s)` on a sequence of rank 1 that is not an array -- a string
 /// (by code point) or a `Bytes` (by byte) -- giving the same kind of value. The words after the
-/// value are the axis, the two bounds, the step and the mask, as for an array
-/// (coreSliceFunctionResolver); a short function-form call is read as step 1, both written.
+/// value are the axis, the two bounds and the step, as for an array
+/// (coreSliceFunctionResolver); a short function-form call is read as step 1, both bounds written.
 resolver_ptr_t sequenceSliceResolver(Type *sequence, std::string signature) {
-    return std::make_shared<StaticCheckedResolver>(DynamicFuncTypeResolver::create(
-        {{0, {}}, {-1, {}}},
-        std::move(signature),
-        [sequence](const type_vec_t &, const type_vec_t &norm)
-            -> optional<Type *> {
-            if (norm.size() < 4 || norm.size() > 6 || !norm[0]->equals(sequence)) {
-                return nullopt;
-            }
-            for (size_t i = 1; i < norm.size(); ++i) {
-                if (norm[i]->code() != TypeCode::Int64) {
+    return std::make_shared<StaticCheckedResolver>(
+        DynamicFuncTypeResolver::create(
+            {{0, {}}, {-1, {}}},
+            std::move(signature),
+            [sequence](const type_vec_t &, const type_vec_t &norm) -> optional<Type *> {
+                if (norm.size() < 4 || norm.size() > 5 || !norm[0]->equals(sequence)) {
                     return nullopt;
                 }
-            }
-            return sequence;
-        }), staticSliceRejection);
+                if (norm[1]->code() != TypeCode::Int64) {
+                    return nullopt;
+                }
+                for (size_t i = 2; i < 4; ++i) {
+                    if (!isSliceBoundType(norm[i])) {
+                        return nullopt;
+                    }
+                }
+                if (norm.size() == 5 && norm[4]->code() != TypeCode::Int64) {
+                    return nullopt;
+                }
+                return sequence;
+            }),
+        staticSliceRejection);
 }
 
 resolver_ptr_t stringSliceResolver() {
     return sequenceSliceResolver(
         Type::String(),
-        "(s: string, axis: int, start: int, end: int, step: int, written: int) => string");
+        "(s: string, axis: int, start: int?, end: int?, step: int) => string");
 }
 
 resolver_ptr_t bytesSliceResolver() {
     return sequenceSliceResolver(
         BytesType::get(),
-        "(b: Bytes, axis: int, start: int, end: int, step: int, written: int) => Bytes");
+        "(b: Bytes, axis: int, start: int?, end: int?, step: int) => Bytes");
 }
 
 resolver_ptr_t coreSliceFunctionResolver() {
@@ -684,14 +719,14 @@ resolver_ptr_t coreSliceFunctionResolver() {
         withStaticResult(
             withFixedSignature(
                 DynamicFuncTypeResolver::create(
-                    // The parameter count stays unconstrained here, and the two words a short call
-                    // leaves out are filled by the declaration's defaults and read by the kernel as
-                    // they are when they are absent: the declaration's defaults do not reach a call
+                    // The parameter count stays unconstrained here, and the word a short call
+                    // leaves out is filled by the declaration's default and read by the kernel as
+                    // it is when it is absent: the declaration's defaults do not reach a call
                     // to a native operator today (defaultsOfCallee finds nothing for the group), so
-                    // a call of four or five words is still a call of four or five words. See the
-                    // report: the six-word table waits for that path, not for this rule.
+                    // a call of four words is still a call of four words. See the report: the
+                    // five-word table waits for that path, not for this rule.
                     {{0, {}}, {-1, {}}},
-                    "(t: T[], axis: int, start: int, end: int, step: int, written: int) => T[]",
+                    "(t: T[], axis: int, start: int?, end: int?, step: int) => T[]",
                     [](const type_vec_t &with, const type_vec_t &norm) -> optional<Type *> {
                         (void)with;
                         // A caller that holds no constants: the axis and the bounds are then the
@@ -699,7 +734,8 @@ resolver_ptr_t coreSliceFunctionResolver() {
                         return sliceResultType(norm, {});
                     }),
                 sliceParameterTable()),
-            [](const type_vec_t &with, const type_vec_t &norm, static_args_t statics) -> optional<Type *> {
+            [](const type_vec_t &with, const type_vec_t &norm, static_args_t statics)
+                -> optional<Type *> {
                 (void)with;
                 return sliceResultType(norm, statics);
             }),
@@ -2024,16 +2060,16 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                     // first
                     // dimension a subscript writes (design principles 5.4). The call is the
                     // slice node itself -- the value, the axis (0: a subscript slices the first
-                    // dimension), the two bounds, the step, and a two-bit mask: bit 0 says
-                    // whether the end was written (`t[a..]` runs to the end), bit 1 whether the
-                    // start was (`xs[::-1]` starts at the last element). A fixed-shape array's
-                    // subscript is checked here, where its constants are (staticSliceRejection).
+                    // dimension), the two bounds and the step. A bound the subscript left out is
+                    // null (`t[a..]` leaves the end null, so the walk runs to the end; `xs[::-1]`
+                    // writes both), and the kernel reads the null as that side's own end. A
+                    // fixed-shape array's subscript is checked here, where its constants are
+                    // (staticSliceRejection).
                     std::make_shared<StaticCheckedResolver>(
                         withStaticResult(
                             DynamicFuncTypeResolver::create(
-                                {{0, {}}, {6, {false, false, false, false, false, false}}},
-                                "(arr: T[], axis: int, start: int, end: int, step: int, written: "
-                                "int) => T[]",
+                                {{0, {}}, {5, {false, false, false, false, false}}},
+                                "(arr: T[], axis: int, start: int?, end: int?, step: int) => T[]",
                                 [](const type_vec_t &, const type_vec_t &norm) -> optional<Type *> {
                                     // A caller that holds no constants: the axis and the bounds are
                                     // the run's, and only the rank and the element type are known.
