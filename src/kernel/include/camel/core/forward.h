@@ -79,7 +79,7 @@ std::vector<std::string> ruleKeyExceptionLines();
 /// written with a call or a token at all, and is not one of the exceptions).
 ///
 /// `family` is needed for the arity of a module operator: `tensor:sum_axis` is `sum_axis` at three
-/// operands, and three is a fact the family's index holds (`arityOfHead`), not one the name spells.
+/// operands, and three is a fact the family's index holds (`arityOfUri`), not one the name spells.
 ///
 /// `operandCount` is how many operands the node the question is about actually has, and it is only
 /// the exception table's business: an operator can spell one count one way and another count

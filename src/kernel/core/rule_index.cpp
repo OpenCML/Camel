@@ -26,9 +26,10 @@ std::map<std::string, std::vector<RuleObject>> collected;
 // printable in a fixed order.
 std::map<std::string, std::map<std::string, std::vector<RuleObject>>> indexed;
 
-/// The key a rule is filed under: the head of its left side and that head's operand count.
-std::string keyOf(const std::string &head, uint32_t arity) {
-    return head + "@" + std::to_string(arity);
+/// The key a rule is filed under: one of the operators its head resolved to, and that operator's
+/// operand count.
+std::string keyOf(const std::string &uri, uint32_t arity) {
+    return uri + "@" + std::to_string(arity);
 }
 
 /// Whether two rules answer for the same operands: their parameter types are one list, compared as
@@ -97,50 +98,56 @@ std::vector<RuleObject> takeRuleHeads(const std::string &module) {
 std::string indexRule(const std::string &family, const RuleObject &rule) {
     std::lock_guard<std::mutex> lock(registryMutex);
     std::map<std::string, std::vector<RuleObject>> &rules = indexed[family];
-    std::vector<RuleObject> &slots                        = rules[keyOf(rule.head, rule.arity)];
-    for (const RuleObject &slot : slots) {
-        if (slot.name == rule.name) {
-            return {}; // one module built twice files its rules twice
+    // Every operator the head resolved to is a key of its own: a spelling that names one operator
+    // (`+` at two operands is `std:op/add_d`) files the rule once, and a spelling that names a
+    // group (`*` is `__mul__`, holding `mul_d`, `mul_f`, `mul_i32`) files it under each of the
+    // group's URIs, because the transform asks by the URI of the node it stands on and knows no
+    // group. A head that resolved to nothing is filed under the head as written: the rule states
+    // its left side with a function of the ruleset, and no URI lookup asks for it.
+    const std::vector<std::string> keys =
+        rule.lhsOperatorUris.empty() ? std::vector<std::string>{rule.head} : rule.lhsOperatorUris;
+    std::string duplicate;
+    for (const std::string &key : keys) {
+        std::vector<RuleObject> &slot = rules[keyOf(key, rule.arity)];
+        bool filed                    = false;
+        for (const RuleObject &there : slot) {
+            if (there.name == rule.name) {
+                filed = true; // one module built twice files its rules twice
+                break;
+            }
+            // Two rules of one operator that cannot be told apart -- one operand count, one
+            // compiled parameter-type list -- are a duplicate: neither can be preferred, and a
+            // family that holds both would answer by filing order. The condition is *not* part of
+            // that test: a `when` clause is a question about the same operands, not a different
+            // shape, so two laws of one parameter-type list are one law written twice whatever
+            // their guards say. Two rules whose parameter types differ answer for different
+            // operands (`(T[...], T[...])` and `(T[...], T)`, `(x: S)` and `(x: int)`), and the
+            // choice between them is the engine's, made where the operand types are known
+            // (`lookupRules`).
+            if (sameParameterTypes(there, rule)) {
+                duplicate = there.name;
+                break;
+            }
         }
-        // Two rules of one operator that cannot be told apart -- one spelling, one operand count,
-        // one compiled parameter-type list -- are a duplicate: neither can be preferred, and a
-        // family that holds both would answer by filing order. The condition is *not* part of that
-        // test: a `when` clause is a question about the same operands, not a different shape, so
-        // two laws of one parameter-type list are one law written twice whatever their guards say.
-        // A rule that wants to answer two questions of one operand writes two laws of two parameter
-        // types
-        // (`jvp_float_from_float::<S>` beside `jvp_float_from_int(x: int)`,
-        // `stdlib/rulesets/jvp.cml`) or one law that branches on the type.
-        //
-        // Anything else is two laws of one key, which is what a family is for. Two rules whose
-        // parameter types differ (`(T[...], T[...])` and `(T[...], T)`, `(x: S)` and `(x: int)`)
-        // answer for different operands -- `T[...]`'s `t[0]` is the open-rank array and `T[]`'s is
-        // the element (design principles 5.4), and an `int` source is not a float one.
-        //
-        // The comparison is of types, not of the text the two declarations were written with: a
-        // type has one identity however it is spelled, and two different types can be spelled
-        // alike (`rule a::<T>(x: T)` beside `rule b(x: T)` under a module that declares `type T`).
-        // The type system is the only truth about which of the two a rule matched.
-        //
-        // The choice between rules that share a key is not made here: the operand types are not
-        // known at this point, and the engine makes it where they are (`lookupRules`).
-        if (sameParameterTypes(slot, rule)) {
-            return slot.name;
+        if (!duplicate.empty()) {
+            return duplicate;
+        }
+        if (!filed) {
+            slot.push_back(rule);
         }
     }
-    slots.push_back(rule);
     return {};
 }
 
 std::vector<RuleObject>
-lookupRules(const std::string &family, const std::string &head, uint32_t arity) {
+lookupRules(const std::string &family, const std::string &uri, uint32_t arity) {
     std::lock_guard<std::mutex> lock(registryMutex);
     std::vector<RuleObject> rules;
     const auto familyAt = indexed.find(family);
     if (familyAt == indexed.end()) {
         return rules;
     }
-    const auto at = familyAt->second.find(keyOf(head, arity));
+    const auto at = familyAt->second.find(keyOf(uri, arity));
     if (at == familyAt->second.end()) {
         return rules;
     }
@@ -148,13 +155,13 @@ lookupRules(const std::string &family, const std::string &head, uint32_t arity) 
     return rules;
 }
 
-RuleMatch lookupRule(const std::string &family, const std::string &head, uint32_t arity) {
+RuleMatch lookupRule(const std::string &family, const std::string &uri, uint32_t arity) {
     std::lock_guard<std::mutex> lock(registryMutex);
     const auto familyAt = indexed.find(family);
     if (familyAt == indexed.end()) {
         return RuleMatch{RuleLookup::NoSuchFamily, {}};
     }
-    const auto at = familyAt->second.find(keyOf(head, arity));
+    const auto at = familyAt->second.find(keyOf(uri, arity));
     if (at == familyAt->second.end() || at->second.empty()) {
         return RuleMatch{RuleLookup::NoRuleForPrimitive, {}};
     }
@@ -167,16 +174,16 @@ RuleMatch lookupRule(const std::string &family, const std::string &head, uint32_
     return RuleMatch{RuleLookup::Found, at->second.front()};
 }
 
-std::optional<uint32_t> arityOfHead(const std::string &family, const std::string &head) {
+std::optional<uint32_t> arityOfUri(const std::string &family, const std::string &uri) {
     std::lock_guard<std::mutex> lock(registryMutex);
     const auto familyAt = indexed.find(family);
     if (familyAt == indexed.end()) {
         return std::nullopt;
     }
-    // The keys are `head@arity`, so the family's map is scanned for this head and the answer is
-    // given only when there is exactly one: two arities of one spelling are two rules, and a caller
-    // that has only the spelling would be guessing.
-    const std::string prefix = head + "@";
+    // The keys are `uri@arity`, so the family's map is scanned for this operator and the answer is
+    // given only when there is exactly one: two arities of one operator are two rules, and a caller
+    // that has only the URI would be guessing.
+    const std::string prefix = uri + "@";
     std::optional<uint32_t> found;
     for (const auto &[key, rules] : familyAt->second) {
         (void)rules;
@@ -231,6 +238,24 @@ std::vector<RuleObject> rulesOf(const std::string &family) {
     for (const auto &[key, slots] : at->second) {
         (void)key;
         rules.insert(rules.end(), slots.begin(), slots.end());
+    }
+    return rules;
+}
+
+std::vector<std::pair<std::string, RuleObject>> keyedRulesOf(const std::string &family) {
+    std::lock_guard<std::mutex> lock(registryMutex);
+    std::vector<std::pair<std::string, RuleObject>> rules;
+    const auto at = indexed.find(family);
+    if (at == indexed.end()) {
+        return rules;
+    }
+    rules.reserve(at->second.size());
+    for (const auto &[key, slots] : at->second) {
+        // The key is `uri@arity`; the arity is also on the rule, so the URI is the key without it.
+        const std::string uri = key.substr(0, key.rfind('@'));
+        for (const RuleObject &rule : slots) {
+            rules.emplace_back(uri, rule);
+        }
     }
     return rules;
 }

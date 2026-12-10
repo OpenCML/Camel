@@ -1414,6 +1414,93 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             if (rules.empty()) {
                 rules = camel::core::takeRuleHeads(unit->diags->moduleName());
             }
+            // What each rule's left side names, resolved here: this is the phase where the
+            // module's names are in scope and its operator groups exist, and the answer is a fact
+            // about the declaration, not about an instance. The head is a token or a callee as the
+            // declaration wrote it (`parse/ast/rule_head.cpp`); the token names one of the
+            // language's overloadable forms (`overloadableOperatorGroup`, the table the compiler's
+            // own `+`/`-`/`*` come from) and the callee names an entity of the module. An entity
+            // that is an operator group names every operator the spelling can mean: `*` is the
+            // group `__mul__`, whose rules are `mul_d`, `mul_f`, `mul_i32`, and a generic rule is
+            // one law over them all. An entity that is a function names no operator -- the rule
+            // states its left side with a function of the ruleset, and the index has nothing to
+            // file it under, which the reading of the index reports.
+            const auto groupNamed = [&](const std::string &name) -> oper_group_ptr_t {
+                // The answer a call of that name gets, asked of the same table a call's target is
+                // read from: the program's exports for this module (its own declarations and the
+                // names its imports bring, `ProgramExports::exportedEntity`), and then the built-in
+                // module, which is where the language's own operators are declared.
+                if (const auto entity =
+                        program_->exports_->exportedEntity(*unit->module, Reference(name));
+                    entity.has_value() && entity->isOperGroup()) {
+                    return entity->operGroup();
+                }
+                // A name the module imports by name stands for the exporting module's own
+                // declaration: the sources its `import { name } from ...` bind, each asked for
+                // the name it exports under.
+                for (const auto &source : unit->module->namedImportSourcesOf(Reference(name))) {
+                    if (source == nullptr) {
+                        continue;
+                    }
+                    if (const auto entity =
+                            program_->exports_->exportedEntity(*source, Reference(name));
+                        entity.has_value() && entity->isOperGroup()) {
+                        return entity->operGroup();
+                    }
+                }
+                if (const auto builtins = context_->importModule(""); builtins != nullptr) {
+                    if (const auto entity = builtins->getNativeEntity(Reference(name));
+                        entity.has_value() && entity->isOperGroup()) {
+                        return entity->operGroup();
+                    }
+                }
+                return nullptr;
+            };
+            // A head that is not a name (`a.b`, an empty one) names no entity, and the rule is
+            // refused where its left side is read; asking the exports for it would be a question
+            // no table can answer.
+            const auto isReferenceName = [](const std::string &name) {
+                if (name.empty() || !(std::isalpha(static_cast<unsigned char>(name.front())) ||
+                                      name.front() == '_')) {
+                    return false;
+                }
+                for (const char c : name) {
+                    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            for (camel::core::RuleObject &rule : rules) {
+                std::string groupName = rule.head;
+                bool token            = false;
+                if (const auto byToken =
+                        camel::core::overloadableOperatorGroup(rule.head, rule.arity)) {
+                    groupName = std::string(*byToken);
+                    token     = true;
+                } else if (!isReferenceName(rule.head)) {
+                    // Not a token and not a name: the left side is refused where it is read,
+                    // and no entity table has an answer for it.
+                    continue;
+                }
+                const oper_group_ptr_t group = groupNamed(groupName);
+                if (group == nullptr) {
+                    continue;
+                }
+                rule.lhsOperatorGroup = group->name();
+                for (const auto &entry : group->resolvers()) {
+                    if (entry.second == nullptr) {
+                        continue;
+                    }
+                    rule.lhsOperatorUris.push_back(entry.first);
+                }
+                if (!token) {
+                    // The left side is written as a call, and the name it wrote is the word a
+                    // node answers by when the operator's URI ends in it (`tensor:add` is `add`;
+                    // `forward.cpp#ruleKeyOf`). A token names no such word.
+                    rule.lhsOperatorUris.push_back(rule.head);
+                }
+            }
             // The key is the operator and how many operands it was given, not the token alone:
             // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
             // token, so a key without the count files two rules as one and refuses the second.

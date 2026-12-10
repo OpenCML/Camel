@@ -26,7 +26,7 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.probe_rule_heads */2 -> mul_rule\nRULESET rulesets.probe_rule_heads +/2 -> add_rule\nRULESET rulesets.probe_rule_heads -/1 -> neg_rule\n1\n"
+expect_stdout_exact = "RULESET rulesets.probe_rule_heads std:op/add_bf/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_bytes/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_c/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_d/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_f6/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_f/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_i/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_l/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_s/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_z/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/mul_bf/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_c/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_d/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_f6/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_f/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_i/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_l/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_z/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/neg_bf/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_c/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_d/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_f6/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_f/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_i/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_l/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_z/1 -> neg_rule\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -61,7 +61,7 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.two_types_one_spelling +/2 -> plus_any\nRULESET rulesets.two_types_one_spelling +/2 -> plus_float\n1\n"
+expect_stdout_exact = "RULESET rulesets.two_types_one_spelling std:op/add_bf/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_bf/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_bytes/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_bytes/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_c/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_c/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_d/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_d/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_f6/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_f6/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_f/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_f/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_i/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_i/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_l/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_l/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_s/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_s/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_z/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_z/2 -> plus_float\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -85,7 +85,7 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.probe_arity -/1 -> neg_rule\nRULESET rulesets.probe_arity -/2 -> sub_rule\n1\n"
+expect_stdout_exact = "RULESET rulesets.probe_arity std:op/neg_bf/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_c/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_d/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_f6/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_f/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_i/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_l/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_z/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/sub_bf/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_c/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_d/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_f6/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_f/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_i/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_l/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_z/2 -> sub_rule\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -124,7 +124,7 @@ args = ["${case}", "std::rulesets", "forward=true", "query=std:op/itod;std:op/dt
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["RULEKEY-EXCEPTION std:op/idx_arr -> index_into/2 because", "RULEKEY-EXCEPTION tensor:multiply -> mul_tensor/2 because", "RULEKEY derivable: an operator's key is its own spelling", "KEY std:op/itod -> float/1", "KEY std:op/dtol -> int/1", "KEY :var/get -> none"]
+expect_stdout_contains = ["RULEKEY-EXCEPTION std:op/idx_arr -> index_into/2 because", "RULEKEY-EXCEPTION tensor:multiply -> mul_tensor/2 because", "RULEKEY derivable: an operator's key is its own spelling", "KEY std:op/itod -> std:op/itod/1", "KEY std:op/dtol -> none", "KEY :var/get -> none"]
 expect_stdout_not_contains = ["FORWARD ", "VMAP ", "-> no rule", "no such family"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -134,11 +134,11 @@ name = "rulesets_probe_missing_says_no_rule_for_div"
 desc = "A ruleset with four of the five scalar primitives answers `no rule` for `/` and a name for the other four. This is the fixture a replacement needs: the missing rule is a property of a test ruleset, not of the production one, so the production rules stay complete. What it pins today is the index's answer and nothing more -- the refusal at the primitive belongs to `reinterp`, which does not exist yet, and the case says so rather than pretending this reading is that refusal."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_missing.cml"
-args = ["${case}", "std::rulesets", "query=rulesets.probe_missing|+|2;rulesets.probe_missing|-|1;rulesets.probe_missing|*|2;rulesets.probe_missing|/|2", "${backend}"]
+args = ["${case}", "std::rulesets", "query=rulesets.probe_missing|std:op/add_d|2;rulesets.probe_missing|std:op/neg_d|1;rulesets.probe_missing|std:op/mul_d|2;rulesets.probe_missing|std:op/div_d|2", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["LOOKUP rulesets.probe_missing +/2 -> add_ok", "LOOKUP rulesets.probe_missing -/1 -> neg_ok", "LOOKUP rulesets.probe_missing */2 -> mul_ok", "LOOKUP rulesets.probe_missing //2 -> no rule", "RULESET rulesets.probe_missing -/2 -> sub_ok"]
+expect_stdout_contains = ["LOOKUP rulesets.probe_missing std:op/add_d/2 -> add_ok", "LOOKUP rulesets.probe_missing std:op/neg_d/1 -> neg_ok", "LOOKUP rulesets.probe_missing std:op/mul_d/2 -> mul_ok", "LOOKUP rulesets.probe_missing std:op/div_d/2 -> no rule", "RULESET rulesets.probe_missing std:op/sub_d/2 -> sub_ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -147,11 +147,11 @@ name = "rulesets_vmap_elementwise_keys"
 desc = "The `vmap` ruleset files the elementwise tier under the five keys the scalar arithmetic already has: `+`, `-`, `*`, `/` at two operands and `-` at one (`-x` and `x - w` are two primitives that share one token, which is why the operand count is part of the key). `std::rulesets query=` asks the index the way a transform asks it, and the answers are pinned: every key resolves to its `vmap_*` rule and `+` at three operands has no rule. The right side of each rule takes the *lifted* operands and answers the lifted result, which for `vmap` is one batch -- that is what `Lift<T> = RowsOf<T>` says, and the reading beside this one shows the two writings agree bit for bit."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_ruleset.cml"
-args = ["${case}", "std::rulesets", "query=rulesets.vmap|+|2;rulesets.vmap|-|2;rulesets.vmap|-|1;rulesets.vmap|*|2;rulesets.vmap|/|2;rulesets.vmap|+|3", "${backend}"]
+args = ["${case}", "std::rulesets", "query=rulesets.vmap|std:op/add_d|2;rulesets.vmap|std:op/sub_d|2;rulesets.vmap|std:op/neg_d|1;rulesets.vmap|std:op/mul_d|2;rulesets.vmap|std:op/div_d|2;rulesets.vmap|std:op/add_d|3", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["RULESET rulesets.vmap +/2 -> vmap_rule_add", "RULESET rulesets.vmap -/2 -> vmap_rule_sub", "RULESET rulesets.vmap -/1 -> vmap_rule_neg", "RULESET rulesets.vmap */2 -> vmap_rule_mul", "RULESET rulesets.vmap //2 -> vmap_rule_div", "LOOKUP rulesets.vmap +/2 -> vmap_rule_add", "LOOKUP rulesets.vmap -/2 -> vmap_rule_sub", "LOOKUP rulesets.vmap -/1 -> vmap_rule_neg", "LOOKUP rulesets.vmap */2 -> vmap_rule_mul", "LOOKUP rulesets.vmap //2 -> vmap_rule_div", "LOOKUP rulesets.vmap +/3 -> no rule"]
+expect_stdout_contains = ["RULESET rulesets.vmap std:op/add_d/2 -> vmap_rule_add", "RULESET rulesets.vmap std:op/sub_d/2 -> vmap_rule_sub", "RULESET rulesets.vmap std:op/neg_d/1 -> vmap_rule_neg", "RULESET rulesets.vmap std:op/mul_d/2 -> vmap_rule_mul", "RULESET rulesets.vmap std:op/div_d/2 -> vmap_rule_div", "LOOKUP rulesets.vmap std:op/add_d/2 -> vmap_rule_add", "LOOKUP rulesets.vmap std:op/sub_d/2 -> vmap_rule_sub", "LOOKUP rulesets.vmap std:op/neg_d/1 -> vmap_rule_neg", "LOOKUP rulesets.vmap std:op/mul_d/2 -> vmap_rule_mul", "LOOKUP rulesets.vmap std:op/div_d/2 -> vmap_rule_div", "LOOKUP rulesets.vmap std:op/add_d/3 -> no rule"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -595,7 +595,7 @@ tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "keys=27 looked=27 hit=25 six_eights=8 first=*/2 last=where/3\n"
+expect_stdout_exact = "keys=116 looked=116 hit=25 six_eights=8 first=argmax/1 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -605,12 +605,12 @@ timeout_ms = 120000
 # twenty-row table reads twelve.
 [[tests]]
 name = "ruleset_index_table_is_the_whole_index"
-desc = "The whole `rulesets.vmap` table, thirty-three rows in key order, printed by a program that does nothing but import the ruleset (so no transform adds a reading of its own): `*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1` twice (the whole form and the axis form of one name, told apart by the ports), `argmin/1` twice, `concat/2`, `dim/1`, `f32/1`, `index_into/2`, `matmul/2`, `max/1` twice, `mean/1` twice, `min/1` twice, `mul_tensor/2`, `permute/1`, `reshape/1`, `sum/1` twice, `transpose/1`, `unsqueeze/1`, `where/3` -- twenty-seven keys and thirty-three rows, each with the rule and the callee the index holds. A reduction over an axis is written with the whole reduction's name and the axis in `<>`, so the six axis laws are filed under the six whole-reduction keys."
+desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`, so a reader counting the visible rows of a long table reads the wrong number. The table is recorded whole in `golden/rulesets/vmap_index_table.txt` because the table is what the check is about; the entry asserts the checker's verdict."
 kind = "behavior"
-case = "../../../cases/compile/rulesets/ruleset_index_only.cml"
-args = ["${case}", "std::rulesets"]
-expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.vmap */2 -> vmap_rule_mul (rhs vmap_mul)\nRULESET rulesets.vmap +/2 -> vmap_rule_add (rhs vmap_add)\nRULESET rulesets.vmap -/1 -> vmap_rule_neg (rhs vmap_neg)\nRULESET rulesets.vmap -/2 -> vmap_rule_sub (rhs vmap_sub)\nRULESET rulesets.vmap //2 -> vmap_rule_div (rhs vmap_div)\nRULESET rulesets.vmap <=/2 -> vmap_rule_le (rhs vmap_le)\nRULESET rulesets.vmap </2 -> vmap_rule_lt (rhs vmap_lt)\nRULESET rulesets.vmap >=/2 -> vmap_rule_ge (rhs vmap_ge)\nRULESET rulesets.vmap >/2 -> vmap_rule_gt (rhs vmap_gt)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax_axis (rhs vmap_argmax_axis)\nRULESET rulesets.vmap argmax/1 -> vmap_rule_argmax (rhs vmap_argmax)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin_axis (rhs vmap_argmin_axis)\nRULESET rulesets.vmap argmin/1 -> vmap_rule_argmin (rhs vmap_argmin)\nRULESET rulesets.vmap concat/2 -> vmap_rule_concat (rhs vmap_concat)\nRULESET rulesets.vmap dim/1 -> vmap_rule_dim (rhs vmap_dim)\nRULESET rulesets.vmap f32/1 -> vmap_rule_f32 (rhs vmap_f32)\nRULESET rulesets.vmap index_into/2 -> vmap_rule_idx (rhs idx_batch)\nRULESET rulesets.vmap matmul/2 -> vmap_rule_matmul (rhs vmap_matmul)\nRULESET rulesets.vmap max/1 -> vmap_rule_max (rhs vmap_max)\nRULESET rulesets.vmap max/1 -> vmap_rule_max_axis (rhs vmap_max_axis)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean (rhs vmap_mean)\nRULESET rulesets.vmap mean/1 -> vmap_rule_mean_axis (rhs vmap_mean_axis)\nRULESET rulesets.vmap min/1 -> vmap_rule_min (rhs vmap_min)\nRULESET rulesets.vmap min/1 -> vmap_rule_min_axis (rhs vmap_min_axis)\nRULESET rulesets.vmap mul_tensor/2 -> vmap_rule_mul_tensor (rhs vmap_mul_tensor)\nRULESET rulesets.vmap permute/1 -> vmap_rule_permute (rhs vmap_permute)\nRULESET rulesets.vmap reshape/1 -> vmap_rule_reshape (rhs vmap_reshape)\nRULESET rulesets.vmap select_choice/3 -> vmap_rule_select (rhs select)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum (rhs vmap_sum)\nRULESET rulesets.vmap sum/1 -> vmap_rule_sum_axis (rhs vmap_sum_axis)\nRULESET rulesets.vmap transpose/1 -> vmap_rule_transpose (rhs vmap_transpose)\nRULESET rulesets.vmap unsqueeze/1 -> vmap_rule_unsqueeze (rhs vmap_unsqueeze)\nRULESET rulesets.vmap where/3 -> vmap_rule_where (rhs vmap_where)\n"
+tool = "node"
+case = "../../../cases/compile/rulesets/ruleset_index_table.mjs"
+args = ["${case}"]
+expect_stdout_contains = ["[PASS] rulesets.vmap index table"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
 

@@ -63,6 +63,21 @@ struct RuleObject {
     /// The operator the rule's left side is written with: the token of `a <op> b` and `<op> a`, or
     /// the callee of `f(a, b)`. Empty when the left side is none of those, which `shape` says.
     std::string head;
+    /// What the head names once the module's names are in scope -- the fact the index is keyed by.
+    /// It is read there because at declaration time the left side is syntax: the graph that would
+    /// answer the same question is built only when a rule is instantiated, and a generic rule's
+    /// graph is never built for the declaration itself.
+    ///
+    /// `lhsOperatorUris` holds every operator the head names: one for a single operator (`+` at two
+    /// operands is `std:op/add_d`), and the group's entries for a spelling that names several
+    /// (`*` is the group `__mul__`, which holds `mul_d`, `mul_f`, `mul_i32`, ...). The index files
+    /// the rule under each of them, so a transform that has the node's URI in hand asks once and is
+    /// answered. Empty for a head that names neither -- a call of the ruleset's own function, whose
+    /// body is the operator: such a rule states no operator and the index cannot place it.
+    std::vector<std::string> lhsOperatorUris;
+    /// The group the head resolved to when it resolved to one (`__mul__` for `*`): what a reading
+    /// of the rule names, and empty when the head named one operator or none.
+    std::string lhsOperatorGroup;
     /// How many operands that head takes: 2 for `a + b`, 1 for `-a`, the argument count for a call.
     uint32_t arity = 0;
     /// The function the rule's right side calls (`add_tangent`, `neg_tangent`, ...), empty when the
@@ -133,7 +148,10 @@ void collectRuleHead(
 /// once where the module is built.
 std::vector<RuleObject> takeRuleHeads(const std::string &module);
 
-/// Files `rule` in `family`'s index under the head of its left side and that head's operand count.
+/// Files `rule` in `family`'s index under each operator its head resolved to
+/// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that resolved to
+/// nothing is filed under the head as written, which no URI lookup asks for: the rule states its
+/// left side with a function of its own and has no operator to be found by.
 /// The name of a *different* rule already filed under that key is returned -- the caller reports
 /// the duplicate, and the two are never silently merged -- and an empty string means the rule was
 /// filed, or was already there under the same name (a module built twice files its rules twice).
@@ -148,24 +166,22 @@ std::string indexRule(const std::string &family, const RuleObject &rule);
 
 // --- the reader's side: a transform asks the index, and is handed the objects ------------------
 
-/// The rule of `family` whose left side is `head` with `arity` operands. A ruleset that is only
-/// built and printed answers nothing, and reads as if it did: this is the question a transform asks
-/// it, and the answer says which of the two ways there is no rule.
-RuleMatch lookupRule(const std::string &family, const std::string &head, uint32_t arity);
+/// The rule of `family` whose left side is the operator `uri` with `arity` operands. A ruleset that
+/// is only built and printed answers nothing, and reads as if it did: this is the question a
+/// transform asks it, and the answer says which of the two ways there is no rule.
+RuleMatch lookupRule(const std::string &family, const std::string &uri, uint32_t arity);
 
-/// Every rule of `family` whose left side is `head` with `arity` operands, in the order they were
-/// filed. A key holds **one or more** rules, and which of them answers is decided by the engine,
-/// which instantiates a rule at the operand's own type and refuses by name when there is none. The
-/// index files the name and the compiled types; the choice among them is the engine's.
+/// Every rule of `family` whose left side is the operator `uri` with `arity` operands, in the order
+/// they were filed. A key holds **one or more** rules, and which of them answers is decided by the
+/// engine, which instantiates a rule at the operand's own type and refuses by name when there is
+/// none. The index files the name and the compiled types; the choice among them is the engine's.
 std::vector<RuleObject>
-lookupRules(const std::string &family, const std::string &head, uint32_t arity);
+lookupRules(const std::string &family, const std::string &uri, uint32_t arity);
 
-/// How many operands the rule whose left side is `head` takes, when the family holds exactly one
-/// such rule; nullopt when it holds none, or more than one (`-` at one operand and at two are two
-/// rules, and a caller that has only the spelling must not guess which). This is the question an
-/// operator whose rule is written as a call asks about its own name: `tensor:sum_axis` is
-/// `sum_axis` at whatever count the family filed it under, and the count is not in the name.
-std::optional<uint32_t> arityOfHead(const std::string &family, const std::string &head);
+/// How many operands the rule whose left side is the operator `uri` takes, when the family holds
+/// exactly one such rule; nullopt when it holds none, or more than one (`-` at one operand and at
+/// two are two rules, and a caller that has only the URI must not guess which).
+std::optional<uint32_t> arityOfUri(const std::string &family, const std::string &uri);
 
 /// The function `rule` of `family` calls on its right side, or empty when its right side calls
 /// nothing: the same answer `lookupRule(family, ...).rule.rhsCallee` gives, asked by name.
@@ -178,5 +194,11 @@ std::vector<std::string> ruleFamilies();
 /// reads, and the whole family for a reader that wants every rule of it (the operator table's
 /// re-interpretation reading walks the forward family this way).
 std::vector<RuleObject> rulesOf(const std::string &family);
+
+/// The same list with the key each rule is filed under, in key order: the operator's URI and how
+/// many operands its left side takes. `rulesOf` flattens the keys away, so a rule filed under
+/// several operators comes back as several rows nothing can tell apart; a reader that has to name
+/// the key -- a table of an index keyed by URI -- asks this one.
+std::vector<std::pair<std::string, RuleObject>> keyedRulesOf(const std::string &family);
 
 } // namespace camel::core

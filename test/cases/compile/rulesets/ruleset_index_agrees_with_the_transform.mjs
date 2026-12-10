@@ -7,7 +7,15 @@
 // (`std::rulesets query=...`, which is `lookupRule`, the function the transform itself calls), and
 // the keys the transform actually hits in the same program. The last is a subset by construction --
 // a body reaches only the primitives it writes -- so the check is that every hit is a row of the
-// table with the same rule name, and that the two full sets (table and lookups) are equal.
+// table, that the row's key answers that hit when asked, and that the two full sets (table and
+// lookups) are equal.
+//
+// A row is a key, so a row names the operator's URI: one spelling can name several operators
+// (`concat` is `std:struct/concat` and `std:struct/concat_arr`), and a table that printed the
+// spelling would show two rows a reader could not tell apart. What the bodies write is therefore
+// named here by the *law* each one must reach, and the key is read back from the table -- the
+// table's own claim, checked against the index and against the transform, with no spelling copied
+// into this file to drift.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -61,10 +69,8 @@ function run(args) {
 }
 
 // ---- the table: one row per key, in key order ----
-// A key may hold more than one law: a reduction over an axis is written with the whole reduction's
-// name and the axis in `<>`, so `sum/1` holds the law of `sum(xs)` and
-// the law of `sum<axis, keepdims>(xs)` and the ports say which is which
-// (`modules/transforms/rule_expand.cpp#chooseRuleAmong`).
+// A row is a key and one law: the filing files a law under every operator its head names, so the
+// same law appears once per operator and no key holds two laws of this family.
 const table = new Map()
 const tableText = run([bodies, 'std::rulesets']).stdout
 for (const line of tableText.split('\n')) {
@@ -99,9 +105,11 @@ for (const [key, rules] of table) {
             throw new Error(`${key}: the table says ${rules[0]}, the index answers ${answer ?? 'nothing'}`)
         }
     } else if (answer !== 'no') {
-        // The singular lookup refuses a key that holds two laws ("a caller that has only the
-        // spelling must not guess which"), and the transform asks the plural one and chooses by
-        // the operands' ports -- so the table's two rows and the refusal are the same fact.
+        // A key can hold two laws -- a reduction over an axis is written with the whole reduction's
+        // name, and the ports say which is which (`modules/transforms/rule_expand.cpp`), so both
+        // laws are filed under one operator. The singular lookup refuses such a key ("a caller that
+        // has only the spelling must not guess which") and the transform asks the plural one, so the
+        // table's two rows and the refusal are the same fact.
         throw new Error(
             `${key}: the table holds ${rules.length} laws, and the singular lookup answered ${answer ?? 'nothing'}`
         )
@@ -109,40 +117,54 @@ for (const [key, rules] of table) {
 }
 
 // ---- what the transform hits in the same program ----
-const expected = new Map([
-    // the five arithmetic keys of a scalar
-    ['plus', '+/2'],
-    ['minus', '-/2'],
-    ['times', '*/2'],
-    ['divide', '//2'],
-    ['negate', '-/1'],
+// One entry per function the bodies write, in the order they write them. The law each one reaches
+// and the key it is filed under are read back from the table, so nothing here copies a spelling or
+// a law's name into this file to drift; what is asserted is the relation between them.
+const expected = [
+    // the five arithmetic primitives of a scalar
+    'plus',
+    'minus',
+    'times',
+    'divide',
+    'negate',
     // the whole-row reductions
-    ['row_sum', 'sum/1'],
-    ['row_mean', 'mean/1'],
-    ['row_max', 'max/1'],
-    ['row_min', 'min/1'],
-    ['row_argmax', 'argmax/1'],
-    ['row_argmin', 'argmin/1'],
-    // the same six with an axis word: the same key as the whole form, because a reduction over an
-    // axis is written with the whole reduction's name (`sum<0>(xs)`)
-    ['plane_sum_axis', 'sum/1'],
-    ['plane_mean_axis', 'mean/1'],
-    ['plane_max_axis', 'max/1'],
-    ['plane_min_axis', 'min/1'],
-    ['plane_argmax_axis', 'argmax/1'],
-    ['plane_argmin_axis', 'argmin/1'],
+    'row_sum',
+    'row_mean',
+    'row_max',
+    'row_min',
+    'row_argmax',
+    'row_argmin',
+    // the same six with an axis word: a reduction over an axis is written with the whole
+    // reduction's name (`sum<0>(xs)`), so the axis law and the whole law are two laws of one key --
+    // the axis word is not part of the key
+    'plane_sum_axis',
+    'plane_mean_axis',
+    'plane_max_axis',
+    'plane_min_axis',
+    'plane_argmax_axis',
+    'plane_argmin_axis',
     // a row's matrix product
-    ['flat_mul', 'matmul/2'],
+    'flat_mul',
     // the layout tier: the shape, axis and permutation written in angle brackets
-    ['row_reshape', 'reshape/1'],
-    ['row_unsqueeze', 'unsqueeze/1'],
-    ['plane_transpose', 'transpose/1'],
-    ['plane_permute', 'permute/1'],
-    ['plane_concat', 'concat/2'],
-    ['plane_dim', 'dim/1'],
+    'row_reshape',
+    'row_unsqueeze',
+    'plane_transpose',
+    'plane_permute',
+    'plane_concat',
+    'plane_dim',
     // the condition is not a value arm: where/3 is instantiated on the arms' element
-    ['row_where', 'where/3'],
-])
+    'row_where',
+]
+
+// The pairs the axis word joins: one key, two laws.
+const axisPairs = [
+    ['row_sum', 'plane_sum_axis'],
+    ['row_mean', 'plane_mean_axis'],
+    ['row_max', 'plane_max_axis'],
+    ['row_min', 'plane_min_axis'],
+    ['row_argmax', 'plane_argmax_axis'],
+    ['row_argmin', 'plane_argmin_axis'],
+]
 
 // The transform's hits are spoken by the library, so they arrive on the diagnostic side, not in
 // the program's stdout (`modules/transforms/readings.h`); the two are read together here because
@@ -160,32 +182,70 @@ for (const line of transformText.split('\n')) {
     hits.set(fn, rule)
 }
 
+// The keys a law is filed under, read off the table: a law is filed under every operator its head
+// names -- `+` is a group, so one law answers for each of its operators -- and a law no key holds
+// is a law no transform can reach.
+function keysOfLaw(rule) {
+    const keys = [...table].filter(([, rules]) => rules.includes(rule)).map(([key]) => key)
+    if (keys.length === 0) throw new Error(`${rule}: the table files it under no key`)
+    return keys
+}
+
 const wrong = []
-for (const [fn, key] of expected) {
+const lawKeys = new Map()
+for (const fn of expected) {
     const rule = hits.get(fn)
     if (!rule) {
-        wrong.push(`${fn} did not reach ${key}`)
+        wrong.push(`${fn} reached no law`)
         continue
     }
-    const printed = table.get(key)
-    if (printed === undefined || !printed.includes(rule)) {
-        wrong.push(`${fn} hit ${rule} through ${key}, the table says ${printed?.join(' and ') ?? 'nothing'}`)
+    try {
+        lawKeys.set(fn, keysOfLaw(rule))
+    } catch (error) {
+        wrong.push(error.message)
     }
 }
 if (wrong.length > 0) throw new Error(wrong.join('\n'))
-if (hits.size !== expected.size) {
-    throw new Error(`the transform hit ${hits.size} functions, the program writes ${expected.size}`)
+if (hits.size !== expected.length) {
+    throw new Error(`the transform hit ${hits.size} functions, the program writes ${expected.length}`)
 }
 
-// ---- the eight keys this run exists for ----
+// ---- the axis word is not part of the key ----
+// `sum<0>(xs)` and `sum(xs)` are two laws (the axis form keeps the axis it reduced over, the whole
+// form does not), and both are filed under the reduction's own operator, so they answer one key
+// between them: the transform asks by the node's operator and the ports choose between the two.
+for (const [whole, axis] of axisPairs) {
+    const wholeRule = hits.get(whole)
+    const axisRule = hits.get(axis)
+    if (wholeRule === axisRule) {
+        throw new Error(`${whole} and ${axis} reached the same law ${wholeRule}: the axis form is its own law`)
+    }
+    const wholeKeys = lawKeys.get(whole).join(',')
+    const axisKeys = lawKeys.get(axis).join(',')
+    if (wholeKeys !== axisKeys) {
+        throw new Error(`${whole} is filed under [${wholeKeys}], ${axis} under [${axisKeys}]: one key`)
+    }
+}
+
+// ---- the eight laws this run exists for ----
 // The ones a reader of the *tail* of the table's output does not see (the plan report elides the
 // head of a long stdout as `... N line(s) before`, which is what made a complete table look like a
-// table of twelve): the five arithmetic tokens and three of the arg* family. Each must be a row.
-const head = ['*/2', '+/2', '-/1', '-/2', '//2', 'argmax/1', 'argmin/1', 'sum/1']
-const missing = head.filter((key) => !table.has(key))
-if (missing.length > 0) throw new Error(`the table does not hold ${missing.join(', ')}`)
+// table of twelve): the five arithmetic primitives and three of the arg*/reduction family. Each
+// must be a row of the table, and no two of them may be filed under the same set of keys -- two
+// laws filed alike would be two rows a transform could not choose between.
+const eight = ['times', 'plus', 'negate', 'minus', 'divide', 'row_argmax', 'row_argmin', 'row_sum']
+const eightSets = eight.map((fn) => lawKeys.get(fn))
+for (const [index, keys] of eightSets.entries()) {
+    if (keys === undefined || keys.length === 0) {
+        throw new Error(`the table holds no key for ${eight[index]}`)
+    }
+}
+const shapes = new Set(eightSets.map((keys) => keys.join(',')))
+if (shapes.size !== eight.length) {
+    throw new Error(`the eight laws are filed under ${shapes.size} distinct key set(s), not ${eight.length}`)
+}
 
 console.log(
     `keys=${table.size} looked=${looked.size} hit=${hits.size} ` +
-        `six_eights=${head.length} first=${[...table.keys()][0]} last=${[...table.keys()].at(-1)}`
+        `six_eights=${eight.length} first=${[...table.keys()][0]} last=${[...table.keys()].at(-1)}`
 )

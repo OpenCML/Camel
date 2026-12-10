@@ -133,9 +133,13 @@ RulesetsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
         }
     }
     for (const std::string &family : camel::core::ruleFamilies()) {
-        for (const auto &entry : camel::core::rulesOf(family)) {
-            os << "RULESET " << family << ' ' << entry.head << '/' << entry.arity << " -> "
-               << entry.name;
+        // A row is a key, so the row prints the key: the operator's URI. The written head is not
+        // the key -- one spelling can name several operators (`concat` is `std:struct/concat` and
+        // `std:struct/concat_arr`), whose rules are filed apart -- so printing the head gives two
+        // rows that look alike and a reader who cannot tell which key answered. The URI is what
+        // `lookupRule` is asked for and what a transform stands on.
+        for (const auto &[uri, entry] : camel::core::keyedRulesOf(family)) {
+            os << "RULESET " << family << ' ' << uri << '/' << entry.arity << " -> " << entry.name;
             // The function the rule calls is what a replacement has to call, and it is written in
             // the rule: printing it shows the two halves of a replacement -- which rule, and what
             // to call -- without either half being copied into C++. Both halves are members of the
