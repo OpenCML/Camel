@@ -501,11 +501,19 @@ DebugCore::ShadowFrame &DebugCore::pushFrame(
         f.info = &index_.graph(graph);
     }
     f.lastFunction = f.info->function;
-    f.done.assign(f.info->nodes.size(), false);
     stack_.push_back(std::move(f));
     return stack_.back();
 }
 
+DebugCore::ActivationMarks &DebugCore::marksOf(ShadowFrame &f) {
+    ActivationMarks &marks = marksByActivation_[f.frame];
+    if (marks.info != f.info) {
+        marks.info = f.info;
+        marks.done.assign(f.info->nodes.size(), false);
+        marks.pendingNode = -1;
+    }
+    return marks;
+}
 DebugCore::ShadowFrame &DebugCore::pushCallee(
     const camel::graph::GraphView *graph, Frame *frame) {
     const bool called = !stack_.empty();
@@ -561,8 +569,9 @@ void DebugCore::beforeNode(
     }
     pending_       = Pending::None;
     ShadowFrame &f = stack_.back();
-    if (f.pendingNode >= 0) {
-        f.done[static_cast<size_t>(f.pendingNode)] = true;
+    ActivationMarks &ran = marksOf(f);
+    if (ran.pendingNode >= 0) {
+        ran.done[static_cast<size_t>(ran.pendingNode)] = true;
     }
     Arrival arrival;
     if (auto it = f.info->byRef.find(node); it != f.info->byRef.end()) {
@@ -572,14 +581,14 @@ void DebugCore::beforeNode(
         arrival.loc       = &n.loc;
         arrival.function  = n.function;
         arrival.executes  = n.executes;
-        f.pendingNode     = static_cast<int>(it->second);
+        ran.pendingNode   = static_cast<int>(it->second);
     } else {
-        f.pendingNode = -1;
+        ran.pendingNode = -1;
     }
     if (site != nullptr && site->branchHead) {
         // The head of a branch writes no value of the branch: it is made once, at the merge, and
         // this position must not take the branch's value as made. The line is still where it is.
-        f.pendingNode = -1;
+        ran.pendingNode = -1;
     }
     arrival.group = group;
     arrive(f, arrival);
@@ -629,9 +638,10 @@ void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
         now.tailReplaced = old.tailReplaced;
         placeReplacement(now, old, stack_.size() > 1 ? &stack_[stack_.size() - 2] : nullptr);
     }
-    ShadowFrame &top = stack_.back();
-    if (top.pendingNode >= 0) {
-        top.done[static_cast<size_t>(top.pendingNode)] = true;
+    ShadowFrame &top     = stack_.back();
+    ActivationMarks &ran = marksOf(top);
+    if (ran.pendingNode >= 0) {
+        ran.done[static_cast<size_t>(ran.pendingNode)] = true;
     }
     auto cached = instructionCache_.find(site.pc);
     if (cached == instructionCache_.end()) {
@@ -649,14 +659,14 @@ void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
         cached = instructionCache_.emplace(site.pc, arrival).first;
     }
     const Arrival &arrival = cached->second;
-    top.pendingNode =
+    ran.pendingNode =
         arrival.node != nullptr && site.resultSlot != 0 && arrival.node->slot == site.resultSlot
             ? static_cast<int>(arrival.node - top.info->nodes.data())
             : -1;
     if (site.branchHead) {
         // A branch head makes no value of its own: the branch is read and written once, at the
         // merge (the instruction of its merge position carries the value).
-        top.pendingNode = -1;
+        ran.pendingNode = -1;
     }
     top.lastEffect = site.effect;
     arrive(top, arrival);
@@ -1094,9 +1104,11 @@ DebugCore::nodeVariable(ShadowFrame &f, const NodeInfo &n, std::string name, boo
     v.view.type        = const_cast<camel::core::type::Type *>(type);
     v.variable         = variable;
     const size_t index = static_cast<size_t>(&n - f.info->nodes.data());
-    // Constants and ports have their values from the start; everything else once it ran.
+    // Constants and ports have their values from the start; everything else once it ran. What the
+    // activation ran is kept by the activation, so a frame pushed again still reads it.
+    const ActivationMarks &ran = marksOf(f);
     const bool available = n.slot < 0 || n.kind == GCNodeKind::Port || n.kind == GCNodeKind::Data ||
-                           (index < f.done.size() && f.done[index]);
+                           (index < ran.done.size() && ran.done[index]);
     if (!available) {
         v.evaluated = false;
         v.note      = "<not evaluated>";
@@ -1223,6 +1235,7 @@ std::vector<DebugCore::Variable> DebugCore::localsOf(const Chain &chain) {
         }
         auto known = byDeclaration.find(b->decl);
         if (found == nullptr) {
+
             const bool ofThisChain = b->graph.empty() || chainGraphs.count(b->graph) != 0;
             if (!ofThisChain && armGraphs[b->graph]) {
                 continue; // a name of an arm that is not running
@@ -1661,6 +1674,7 @@ json DebugCore::graphJson(uint64_t frameId) {
     dot << "digraph \"" << f->info->name
         << "\" {\n  rankdir=TB;\n  node [shape=box, style=filled, "
            "fontname=\"monospace\"];\n";
+    const ActivationMarks &ran = marksOf(*f);
     for (size_t i = 0; i < f->info->nodes.size(); ++i) {
         const NodeInfo &n = f->info->nodes[i];
         const char *state = "pending";
@@ -1668,7 +1682,7 @@ json DebugCore::graphJson(uint64_t frameId) {
             state = "current";
         } else if (n.kind == GCNodeKind::Data || n.kind == GCNodeKind::Port) {
             state = "static";
-        } else if (f->done[i]) {
+        } else if (i < ran.done.size() && ran.done[i]) {
             state = "done";
         } else if (!n.executes) {
             state = "static";
