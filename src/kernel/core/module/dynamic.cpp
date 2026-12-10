@@ -439,16 +439,26 @@ module_ptr_t loadCmoModule(
         return nullptr;
     }
 
-    // The entry a module exports is named after the module, so a .cmo that is not the one that was
-    // asked for lacks exactly that symbol, and the report names the symbol and the module it
-    // belongs to: a wrong file says which entry it does not provide instead of binding whatever
-    // routine happens to carry the generic name.
+    // The entry a module built into this tree exports is named after the module, so a .cmo that is
+    // not the one that was asked for lacks exactly that symbol, and the report names the symbol and
+    // the module it belongs to: a wrong file says which entry it does not provide instead of
+    // binding whatever routine happens to carry the generic name.
+    //
+    // A .cmo built outside this tree exports the generic `camel_module_create` instead: the name a
+    // module carries wherever it is built, and the contract camel/core/module/dynamic.h states for
+    // one. It is asked for second, so a library of this tree answers with its own entry and the
+    // generic one is reached only where the named one is not there.
     const std::string entry = "camel_module_create_" + moduleName;
     auto factory            = getSymbol<CamelModuleFactory>(handle, entry.c_str());
     if (!factory) {
+        factory = getSymbol<CamelModuleFactory>(handle, "camel_module_create");
+    }
+    if (!factory) {
         CAMEL_LOG_WARN_S("Context", "{} not found in: {}", entry, path);
         closeDll(handle);
-        setErr("the module '" + moduleName + "' at " + path + " has no entry " + entry);
+        setErr(
+            "the module '" + moduleName + "' at " + path + " has no entry " + entry +
+            " (nor camel_module_create)");
         return nullptr;
     }
 
