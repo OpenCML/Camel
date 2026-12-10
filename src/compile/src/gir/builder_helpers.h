@@ -125,16 +125,28 @@ inline std::vector<std::pair<size_t, node_handle_t>> constructionValuesOf(node_h
     return values;
 }
 
+/// True when `node` is the subscript's operator word: the DREF an element read (`x[i]`) writes.
+/// The question is asked of the operator's own identity (`isSubscriptOperatorGroup`), which the
+/// operator table answers, so no reader of a node states the reserved name itself.
+inline bool isSubscriptOperatorNode(const GCT::Node *node) {
+    return node != nullptr && node->type() == GCT::NodeKind::DREF &&
+           camel::core::isSubscriptOperatorGroup(node->name());
+}
+
+/// True when `node` is an element of a place (`v[i]` in `v[i] = e`): the LINK a subscript makes,
+/// with three words, its first the subscript's operator word.
+inline bool isElementPlace(const GCT::Node *node) {
+    return node != nullptr && node->type() == GCT::NodeKind::LINK && node->size() == 3 &&
+           isSubscriptOperatorNode(node->at(0));
+}
+
 /// The name a place starts at: the DREF reached from `place` through fields (`v.f`, ACCS) and
-/// elements (`v[i]`, a call of `__idx__`), or `place` itself when it is a name; nullptr when the
-/// place starts at anything else (`f().x`, `{ x: 1 }.x`). A path that starts at a `var` is what a
-/// write and a `var` argument may name (design principles 3.5 and 210).
+/// elements (`v[i]`, the subscript), or `place` itself when it is a name; nullptr when the place
+/// starts at anything else (`f().x`, `{ x: 1 }.x`). A path that starts at a `var` is what a write
+/// and a `var` argument may name (design principles 3.5 and 210).
 inline const GCT::Node *placeRootOf(const GCT::Node *place) {
     while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
-        const bool element = place->type() == GCT::NodeKind::LINK && place->size() == 3 &&
-                             place->at(0) != nullptr &&
-                             place->at(0)->type() == GCT::NodeKind::DREF &&
-                             place->at(0)->name() == "__idx__";
+        const bool element = isElementPlace(place);
         if (place->type() != GCT::NodeKind::ACCS && !element) {
             return nullptr;
         }

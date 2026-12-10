@@ -986,8 +986,8 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         const auto nullConstant = [this]() { return tree_->makeData(Data::null()); };
         // The operator of one dimension's node: the subscript's own operator, which is what a
         // diagnostic about any of the dimensions it wrote points at.
-        const auto makeOperator = [&](const char *group) {
-            node_ptr_t node = tree_->makeDRef(group);
+        const auto makeOperator = [&](std::string_view group) {
+            node_ptr_t node = tree_->makeDRef(std::string(group));
             setOriginFromOrigin(
                 context_,
                 node,
@@ -1004,7 +1004,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         // call the module declarations of `__idx__` carry and the adjoints' call sites write.
         const auto buildIndex = [&](const SubscriptDimension &dim, const node_ptr_t &base) {
             node_ptr_t indexNode = visitData(dim.item);
-            node_ptr_t opNode    = makeOperator("__idx__");
+            node_ptr_t opNode    = makeOperator(camel::core::subscriptOperatorGroup());
             node_ptr_t node      = tree_->makeLink(2);
             *node << opNode << base << indexNode;
             if (dim.axis != 0) {

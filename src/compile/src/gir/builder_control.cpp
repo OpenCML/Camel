@@ -2729,10 +2729,7 @@ void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
     const auto writtenNameOf = [](const GCT::node_ptr_t &assign) -> GCT::node_ptr_t {
         GCT::node_ptr_t written = assign->assignmentTarget();
         while (written != nullptr && written->type() != GCT::NodeKind::DREF) {
-            const bool element = written->type() == GCT::NodeKind::LINK && written->size() == 3 &&
-                                 written->at(0) != nullptr &&
-                                 written->at(0)->type() == GCT::NodeKind::DREF &&
-                                 written->at(0)->name() == "__idx__";
+            const bool element = isElementPlace(written);
             if (written->type() != GCT::NodeKind::ACCS && !element) {
                 return nullptr;
             }
@@ -3263,10 +3260,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 if (writtenName != nullptr && writtenName->type() != GCT::NodeKind::DREF) {
                     GCT::node_ptr_t root = writtenName;
                     while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
-                        const bool element = root->type() == GCT::NodeKind::LINK &&
-                                             root->size() == 3 && root->at(0) != nullptr &&
-                                             root->at(0)->type() == GCT::NodeKind::DREF &&
-                                             root->at(0)->name() == "__idx__";
+                        const bool element = isElementPlace(root);
                         if ((root->type() != GCT::NodeKind::ACCS && !element)) {
                             root = nullptr;
                             break;
@@ -3314,10 +3308,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     for (size_t argument = 1; argument < node->size(); ++argument) {
                         GCT::node_ptr_t place = node->at(argument);
                         while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
-                            const bool element = place->type() == GCT::NodeKind::LINK &&
-                                                 place->size() == 3 && place->at(0) != nullptr &&
-                                                 place->at(0)->type() == GCT::NodeKind::DREF &&
-                                                 place->at(0)->name() == "__idx__";
+                            const bool element = isElementPlace(place);
                             if (place->type() != GCT::NodeKind::ACCS && !element) {
                                 place = nullptr;
                                 break;

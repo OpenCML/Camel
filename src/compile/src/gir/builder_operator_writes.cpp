@@ -210,9 +210,8 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // the path steps are the operand's own (`y.f += e` writes `y.f`).
     const GCT::node_ptr_t &pathTarget = gct->assignmentTarget();
     const GCT::node_ptr_t &written    = gct->assignmentValue();
-    const auto isDref = [](const GCT::node_ptr_t &node, std::string_view name = {}) {
-        return node != nullptr && node->type() == GCT::NodeKind::DREF &&
-               (name.empty() || node->name() == name);
+    const auto isDref                 = [](const GCT::node_ptr_t &node) {
+        return node != nullptr && node->type() == GCT::NodeKind::DREF;
     };
     // The path, read from its leaf back to the variable it starts at, then in the order it is
     // written. A place is a field of a struct or tuple or an element of an array; anything else
@@ -220,8 +219,8 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     std::vector<GCT::node_ptr_t> chain;
     GCT::node_ptr_t root = pathTarget;
     while (!isDref(root)) {
-        const bool element = root->type() == GCT::NodeKind::LINK && root->size() == 3 &&
-                             isDref(root->at(0), "__idx__");
+        const bool element = isElementPlace(root);
+
         if (root->type() != GCT::NodeKind::ACCS && !element) {
             return nullptr;
         }
@@ -305,7 +304,9 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
                 continue;
             }
             GCT::node_ptr_t call = make(tree_->makeLink(2), step.node);
-            *call << make(tree_->makeDRef("__idx__"), step.node->at(0))
+            *call << make(
+                         tree_->makeDRef(std::string(camel::core::subscriptOperatorGroup())),
+                         step.node->at(0))
                   << make(tree_->makeDRef(step.base), step.node->at(1))
                   << make(tree_->makeDRef(step.selector), step.node->at(2));
             read = visitLinkNode(call);
