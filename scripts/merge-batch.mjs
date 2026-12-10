@@ -1827,8 +1827,9 @@ function main() {
     }
 
     // A lane's own commits (merge base to tip, first parent, no merges) that change only generated
-    // files or records (the reports, and a work item's own record: its item.toml and history.md). A page
-    // written under internal/work/ (a design or a plan) is not a record and is delivered like any page.
+    // files or records (the reports, and a work item's own record: `internal/work/<id>/item.toml` and
+    // `internal/work/<id>/history.md`). A page written under internal/work/ (a design or a plan) is not
+    // a record and is delivered like any page.
     // Returns up to three "<hash> <title>" strings joined; null when there is none or the lane's history
     // could not be read.
     const noiseCommits = (sha) => {
