@@ -495,7 +495,7 @@ void requireDeclaredBuiltinAccesses(std::span<const std::string_view> names) {
     for (std::string_view name : names) {
         const std::string uri =
             std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name);
-        const auto id         = registry.lookup(uri);
+        const auto id = registry.lookup(uri);
         if (id.has_value() && registry.declaresAccesses(*id)) {
             continue;
         }

@@ -7,8 +7,8 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
-#include "builtin/modules/pass_kernels.std_module.generated.h"
 #include "exec/std_pass_call.h"
+#include "pass_kernels.std_module.generated.h"
 #include "profile/profile.h"
 #include "registrations.gen.h"
 
@@ -38,9 +38,9 @@ extern "C" void camel_install_std() {
     // `camel_install_kernel()` first registers only what is left.
     std::call_once(stdOnce, [] {
         camel_install_kernel();
-        // The kernel's second entry, empty today: the builtin operators' registrations are `std`'s
-        // until they move into `src/kernel/builtin`, and the calls below are what installs them.
-        // The order is the design's (3.6): the kernel's entries first, then `std`'s own.
+        // The kernel's built-in entry: it is defined by the block that carries those
+        // registrations, and this entry names the kernel's first, so the order is the design's
+        // (3.6): the kernel's entries, then `std`'s own.
         camel_install_builtin();
         // The kernel's analysis kinds (`core.shape` and its family): the registrations below answer
         // questions about a graph with them, and `camel inspect --facts` names them, so the
@@ -57,7 +57,6 @@ extern "C" void camel_install_std() {
         // table holds a pass kernel for it, and the line above has just filed them; this runs
         // before any declaration that names one of those passes is compiled.
         declareStdPassCallTraits();
-        camel::registrations::std::installBuiltinModuleFactories();
         camel::registrations::std::installGraphCallers();
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();

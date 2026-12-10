@@ -67,33 +67,38 @@ void writeArguments(
         case TypeCode::Float64:
             store.push_back(
                 camel::builtin::LanguageFloat<Float64>{
-                    norm.get<Float64>(i), camel::builtin::FloatTextFormat::Float64});
+                    norm.get<Float64>(i),
+                    camel::builtin::FloatTextFormat::Float64});
             break;
         case TypeCode::BFloat16:
             // A bf16 or an f16 in a format is printed by its own type's text (7.7):
             // the value widens to f32 exactly, and the format says whose text a
             // plain `{}` writes.
-            store.push_back(camel::builtin::LanguageFloat<Float32>{
-                rtdata::halfValueFloat(norm.slot(i), code),
-                camel::builtin::FloatTextFormat::BFloat16});
+            store.push_back(
+                camel::builtin::LanguageFloat<Float32>{
+                    rtdata::halfValueFloat(norm.slot(i), code),
+                    camel::builtin::FloatTextFormat::BFloat16});
             break;
         case TypeCode::Float16:
-            store.push_back(camel::builtin::LanguageFloat<Float32>{
-                rtdata::halfValueFloat(norm.slot(i), code),
-                camel::builtin::FloatTextFormat::Float16});
+            store.push_back(
+                camel::builtin::LanguageFloat<Float32>{
+                    rtdata::halfValueFloat(norm.slot(i), code),
+                    camel::builtin::FloatTextFormat::Float16});
             break;
         case TypeCode::Complex64: {
             const Complex *value = norm.get<Complex *>(i);
-            store.push_back(camel::builtin::LanguageComplex<Float32>{
-                value != nullptr ? value->realF() : Float32{0},
-                value != nullptr ? value->imaginaryF() : Float32{0}});
+            store.push_back(
+                camel::builtin::LanguageComplex<Float32>{
+                    value != nullptr ? value->realF() : Float32{0},
+                    value != nullptr ? value->imaginaryF() : Float32{0}});
             break;
         }
         case TypeCode::Complex128: {
             const Complex *value = norm.get<Complex *>(i);
-            store.push_back(camel::builtin::LanguageComplex<Float64>{
-                value != nullptr ? value->real() : Float64{0},
-                value != nullptr ? value->imaginary() : Float64{0}});
+            store.push_back(
+                camel::builtin::LanguageComplex<Float64>{
+                    value != nullptr ? value->real() : Float64{0},
+                    value != nullptr ? value->imaginary() : Float64{0}});
             break;
         }
         default:

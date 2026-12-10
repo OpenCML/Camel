@@ -43,8 +43,8 @@ std::optional<Int64> constantOf(static_args_t statics, size_t index) {
  */
 class SetFieldTypeResolver final : public FuncTypeResolver {
   public:
-    std::optional<FunctionType *> resolve(
-        const type_vec_t &with, const type_vec_t &norm) const override {
+    std::optional<FunctionType *>
+    resolve(const type_vec_t &with, const type_vec_t &norm) const override {
         return decide(with, norm, {});
     }
 
@@ -63,8 +63,8 @@ class SetFieldTypeResolver final : public FuncTypeResolver {
     std::string signature() const override { return "(aggregate: A, field: int, value: V) => A"; }
 
   private:
-    std::optional<FunctionType *> decide(
-        const type_vec_t &with, const type_vec_t &norm, static_args_t statics) const {
+    std::optional<FunctionType *>
+    decide(const type_vec_t &with, const type_vec_t &norm, static_args_t statics) const {
         if (!with.empty() || norm.size() != 3 || norm[0] == nullptr || norm[1] == nullptr ||
             norm[1]->code() != TypeCode::Int64) {
             return std::nullopt;
@@ -142,10 +142,10 @@ void checkElementIndex(const Array *array, Int64 raw) {
 // `set_index(xs, i, v)`: a new array, the elements of `xs` and `v` at `i`. `xs` is unchanged.
 slot_t __builtin__set_index__(ArgsView &with, ArgsView &norm, Context &) {
     (void)with;
-    const auto *source     = norm.get<Array *>(0);
-    const auto *arrayType  = tt::as_ptr<ArrayType>(norm.type(0));
-    const Int64 raw        = norm.get<Int64>(1);
-    const slot_t val       = norm.slot(2);
+    const auto *source    = norm.get<Array *>(0);
+    const auto *arrayType = tt::as_ptr<ArrayType>(norm.type(0));
+    const Int64 raw       = norm.get<Int64>(1);
+    const slot_t val      = norm.slot(2);
     checkElementIndex(source, raw);
     auto *copy = static_cast<Array *>(source->clone(mm::autoSpace(), arrayType, false));
     copy->setSlot(static_cast<size_t>(raw), val, arrayType);

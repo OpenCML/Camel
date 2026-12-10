@@ -5,6 +5,18 @@
       "name": "kernel",
       "dirs": ["src/kernel"],
       "deps": [],
+      "tables": {
+        "passKernels": {
+          "header": "src/kernel/include/camel/execute/pass_kernels.kernel.generated.h",
+          "source": "src/kernel/execute/pass_kernels.kernel.generated.cpp",
+          "called": "camel_install_kernel()"
+        },
+        "registrations": {
+          "header": "src/kernel/include/camel/registrations.kernel.generated.h",
+          "source": null,
+          "called": "camel_install_kernel_analysis()"
+        }
+      },
       "public": [
         "src/kernel/include",
         "src/kernel/ops/include",
@@ -27,6 +39,7 @@
         { "name": "ops", "dirs": ["src/kernel/ops"] },
         { "name": "graph", "dirs": ["src/kernel/graph"] },
         { "name": "facts", "dirs": ["src/kernel/facts"] },
+        { "name": "builtin", "dirs": ["src/kernel/builtin"] },
         { "name": "rest", "dirs": ["src/kernel"] }
       ]
     },
@@ -34,6 +47,14 @@
       "name": "std",
       "dirs": ["src/stdlib/std"],
       "deps": ["kernel"],
+      "tables": {
+        "passKernels": {
+          "id": "std_module",
+          "header": "src/stdlib/std/pass_kernels.std_module.generated.h",
+          "source": "src/stdlib/std/pass_kernels.std_module.generated.cpp",
+          "called": "camel_install_std()"
+        }
+      },
       "public": [
         "src/stdlib/std/exec/include",
         "src/stdlib/std/cxx/opt/include",

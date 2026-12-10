@@ -3,8 +3,8 @@
 
 #include "mem.h"
 
-#include "camel/core/mm/block.h"
 #include "camel/core/mm.h"
+#include "camel/core/mm/block.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/utils/assert.h"
@@ -34,12 +34,20 @@ slot_t __builtin__mem_blocks__(ArgsView &with, ArgsView &norm, camel::core::cont
         "std::mem::blocks() must have its four-field struct as its result type");
     Struct *result = Struct::create(structType->size(), camel::core::mm::autoSpace());
     result->set<rtdata::Int64>(
-        0, static_cast<rtdata::Int64>(camel::core::mm::blockCreations()), structType);
+        0,
+        static_cast<rtdata::Int64>(camel::core::mm::blockCreations()),
+        structType);
     result->set<rtdata::Int64>(
-        1, static_cast<rtdata::Int64>(camel::core::mm::blockFrees()), structType);
+        1,
+        static_cast<rtdata::Int64>(camel::core::mm::blockFrees()),
+        structType);
     result->set<rtdata::Int64>(
-        2, static_cast<rtdata::Int64>(camel::core::mm::blockLiveCount()), structType);
+        2,
+        static_cast<rtdata::Int64>(camel::core::mm::blockLiveCount()),
+        structType);
     result->set<rtdata::Int64>(
-        3, static_cast<rtdata::Int64>(camel::core::mm::blockBytesLive()), structType);
+        3,
+        static_cast<rtdata::Int64>(camel::core::mm::blockBytesLive()),
+        structType);
     return rtdata::toSlot(result);
 }

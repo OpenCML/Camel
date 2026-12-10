@@ -10,7 +10,7 @@
 //
 //   the engine's table   a C++ rule per operator URI, registered with
 //                        `camel::core::DerivativeRegistry::instance().setRule(uri, fn)` --
-//                        `src/stdlib/std/builtin/operators/derivative.cpp` (the core's arithmetic,
+//                        `src/kernel/builtin/operators/derivative.cpp` (the core's arithmetic,
 //                        conversions, array writes and the tangent operators),
 //                        `src/stdlib/tensor/ops/*.cpp` (`setVjp(defs, "<name>", &fn)`, which
 //                        `src/stdlib/tensor/ops/registry.cpp` turns into `tensor:<name>`) and
@@ -752,10 +752,10 @@ function readEngine() {
 }
 
 /// Whether an operator URI is a conversion, and to which type: the registrations with their two
-/// types are in `src/stdlib/std/builtin/executors/builtin.cpp#kConversions`, which is where the compiler
+/// types are in `src/kernel/builtin/executors/builtin.cpp#kConversions`, which is where the compiler
 /// reads them too. A `:op/*` name that is not there is not a conversion, whatever its letters.
 function conversionTargets() {
-    const text = withoutComments(read('src/stdlib/std/builtin/executors/builtin.cpp'))
+    const text = withoutComments(read('src/kernel/builtin/executors/builtin.cpp'))
     const targets = new Map()
     for (const match of text.matchAll(
         /\{\s*"(op\/[a-z0-9_]+)"\s*,[^,]*,\s*TypeCode::([A-Za-z0-9_]+)\s*,\s*TypeCode::([A-Za-z0-9_]+)\s*\}/g
@@ -763,7 +763,7 @@ function conversionTargets() {
         targets.set(`:${match[1]}`, match[3])
     }
     if (targets.size === 0) {
-        fail('src/stdlib/std/builtin/executors/builtin.cpp names no conversion: the reader stopped matching')
+        fail('src/kernel/builtin/executors/builtin.cpp names no conversion: the reader stopped matching')
     }
     return targets
 }

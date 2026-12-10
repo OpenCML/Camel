@@ -63,8 +63,7 @@ template <typename T> std::string languageFloatText(T value, FloatTextFormat for
 
 } // namespace camel::builtin
 
-template <typename T>
-struct fmt::formatter<camel::builtin::LanguageFloat<T>> : fmt::formatter<T> {
+template <typename T> struct fmt::formatter<camel::builtin::LanguageFloat<T>> : fmt::formatter<T> {
     constexpr auto parse(fmt::format_parse_context &ctx) {
         auto it = ctx.begin();
         plain_  = it == ctx.end() || *it == '}';

@@ -14,8 +14,8 @@ slot_t __iter_str__(ArgsView &with, ArgsView &norm, camel::core::context::Contex
 slot_t __len_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 /// `extent_of::<A>()`: the extents the array type `A` writes down, as an `int[]`. The value is a
 /// fact of the type argument and is settled where the call is built and where the name is used as a
-/// value (`ExtentOfResolver::valueFromTypeArgs`), so the operator has no kernel: a call it accepts is
-/// answered before a node exists, and a call it cannot answer is refused at that point.
+/// value (`ExtentOfResolver::valueFromTypeArgs`), so the operator has no kernel: a call it accepts
+/// is answered before a node exists, and a call it cannot answer is refused at that point.
 ///
 /// A type that leaves an extent open is refused where the call is instantiated, with
 /// `SemanticDiag::ExtentOfNeedsStatedShape`, and the sentence names the position that has no number
@@ -66,16 +66,16 @@ slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, camel::core::context:
 // The reverse of a position (`t[i]`): the gradient of what the position took -- one element, or
 // the slab along the axis for a deeper array -- added back where it was taken from, the rest of
 // the array left at its zero tangent. The axis is the fourth word, absent meaning the first.
-slot_t __tangent_scatter_add_arr__(
-    ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__tangent_scatter_add_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The reverse of a slice: the gradient placed back in the range the slice took, zeros elsewhere.
-slot_t __tangent_scatter_slice_arr__(
-    ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__tangent_scatter_slice_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The reverse of a take (`t[idx]`): the gradient of the positions the indices name added back
 // where they were taken from, the rest of the array left at its zero tangent. The axis is the
 // fourth word, absent meaning the first.
-slot_t __tangent_scatter_take_arr__(
-    ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__tangent_scatter_take_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __tangent_init_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __tangent_last_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 

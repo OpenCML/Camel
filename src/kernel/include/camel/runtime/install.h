@@ -35,10 +35,9 @@ void camel_install_kernel();
 
 /// Installs the builtin operators: the executors behind the `""` and `array` protocols, the builtin
 /// modules the prelude needs, and the debugging build's `profiler` (design 3.6, the kernel's three
-/// entries). Their registrations are the standard library's until they move wholesale into
-/// `src/kernel/builtin`: `camel_install_std()` installs them, and this entry is the name the caller
-/// is written against, so the move changes where the registrations are made and not what calls
-/// them.
+/// entries). The registrations are the builtin block's (`src/kernel/builtin`): its own table lists
+/// them and its own file defines this entry, so what a caller names here is what the block hands
+/// over and nothing above it installs them.
 void camel_install_builtin();
 
 /// Installs what only an analysis needs, so a program that runs one does not pay for the rest: the
