@@ -2263,21 +2263,14 @@ bool GlobalsBuiltinModule::load() {
     if (loaded_) {
         return true;
     }
-    // The standard module's own table of pass kernels: the passes whose C++ side is the standard
-    // library's, written as `CAMEL_PASS_KERNEL` macros in `src/stdlib/std` and collected by the
-    // build step into `pass_kernels.std_module.generated.h`, beside this entry. It is called here,
-    // by the entry that loads this module, and not by `camel::boot()`: a kernel
-    // belongs to whoever loads it, and these are the standard module's (split design, S2). Once
-    // per process, not once per instance: `load()` runs for each context a host builds, and the
-    // kernel registry is the process's.
-    static std::once_flag kernelsOnce;
-    static std::size_t kernels = 0;
-    std::call_once(kernelsOnce, [] { kernels = ::camel::pass_kernels::std_module::installAll(); });
-    CAMEL_LOG_INFO_S("GlobalsBuiltinModule", "std module table: {} kernel(s)", kernels);
-    // The traits of the passes a program may name as values. Declared here, after the table above,
-    // because the declaration is checked against it: every URI the operator table lists has to be a
-    // pass kernel already filed, and this module's load is what files them. The executor they are
-    // answered from is the runtime's own registration, handed over at install time.
+    // The standard block's table of pass kernels -- the passes whose C++ side is the standard
+    // library's -- is walked by `camel_install_std()`, not here: a kernel belongs to the block that
+    // defines it, and a module's load files the kernels the module itself defines.
+    // The traits of the passes a program may name as values. Declared here because the declaration
+    // is checked against that table: every URI the operator table lists has to be a pass kernel
+    // already filed, and the install entry has filed them by the time a host loads this module. The
+    // executor they are answered from is the runtime's own registration, handed over at install
+    // time.
     declareStdPassCallTraits();
     // The two protocols this module answers, `std` and `array`: the table generated from the macros
     // below (`registrations.gen.cpp`) registers them here, so they appear when this module loads

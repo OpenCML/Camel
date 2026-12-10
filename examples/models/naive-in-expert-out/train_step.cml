@@ -76,7 +76,7 @@ type Model = {
 
 // RMSNorm over the last axis.  The epsilon is the usual one, not a numerical trick.
 func rmsnorm(x: TokenStates, gain: f32[64]) => TokenStates {
-    let scale = mean<-1, true>(x * x)
+    let scale = mean<2, true>(x * x)
     return x / tensor_sqrt(scale + 1e-6) * gain
 }
 
@@ -99,7 +99,7 @@ func block_forward(b: Block, x: TokenStates) => TokenStates {
     let v = split_heads(h @ b.wv)
     // The scale is 1 / sqrt(d_head), not a literal chosen for one width.
     let scores: Scores = (q @ transpose(k)) / attention_scale
-    let p = exp(scores) / sum<-1, true>(exp(scores))
+    let p = exp(scores) / sum<3, true>(exp(scores))
     let attended = merge_heads(p @ v) @ b.wo
     let y = x + attended
     let f: FeedForward = gelu(rmsnorm(y, b.norm2) @ b.w1 + b.b1)
@@ -118,13 +118,13 @@ func logits(m: Model, x: TokenStates) => Logits {
 with <m: Model>
 func loss(x: TokenStates, labels: i64[8, 16]) => float {
     let z = logits(m, x)
-    let p = exp(z) / sum<-1, true>(exp(z))
+    let p = exp(z) / sum<2, true>(exp(z))
     // one_hot reads a rank-1 index tensor, so flatten the labels and restore the position grid.
     let oh = reshape<[batch, sequence, vocab]>(one_hot(reshape<[batch * sequence]>(labels), vocab))
     // `oh` is int64 and `p` is f32: the product's numeric promotion gives f32.  There is no dtype
     // conversion written as a type (`f32(oh)` and `oh as f32[...]` are both refused), so this is
     // the typed form available today; no stringly `cast` is needed.
-    let picked = sum<-1>(log(p) * oh)
+    let picked = sum<2>(log(p) * oh)
     return -float(mean(picked))
 }
 
@@ -168,7 +168,7 @@ func main(bench: bool, init_dir: string, final_dir: string) sync {
     seed(42)
     let model = init_model()
     let x: TokenStates = next_key()->normal::<f32><shape: [batch, sequence, d_model]> as TokenStates
-    let labels: i64[8, 16] = argmax<-1>(slice(x, 2, 0, vocab))
+    let labels: i64[8, 16] = argmax<2>(slice(x, 2, 0, vocab))
     
     if init_dir != '' then {
         save_params({ model: model, x: x, labels: labels }, init_dir)
