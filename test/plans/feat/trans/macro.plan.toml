@@ -531,3 +531,26 @@ const left = stats.graph_names.filter((name) => name.startsWith('vjp::with_grad'
 assert(left.length === 0, `the instance of with_grad that the call named is no longer a graph of the program: ${left.join(', ')}`)
 }
 """
+[[tests]]
+name = "constant_behind_a_projection"
+desc = "A #macro call's constant result reaches the next call through the projection an arrow writes: the operator between them only takes its input apart, so the argument is still a constant and std::macro evaluates the call it feeds. Its red condition is a judgement that stops at that operator for a reason other than the operator's declaration -- its name, say -- and leaves the call to the run."
+kind = "behavior"
+case = "../../../cases/trans/macro/constant_behind_a_projection.cml"
+args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
+expect_exit = 0
+expect_stdout_exact = "27\n"
+expect_stderr_contains = ["Execute direct macro 'cube"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime_argument_stays_a_call"
+desc = "The same shape with a left side that is not a constant: the arrow's input is a call the compiler cannot evaluate, so the argument is not a constant and std::macro leaves the call to the run. The program prints the same number; what it does not write is the evaluation line. Its red condition is a judgement that treats a non-constant input as one."
+kind = "behavior"
+case = "../../../cases/trans/macro/runtime_argument_stays_a_call.cml"
+args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
+expect_exit = 0
+expect_stdout_exact = "27\n"
+expect_output_not_contains = ["Execute direct macro 'cube"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

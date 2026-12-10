@@ -1,0 +1,21 @@
+// The same shape as `constant_behind_a_projection`, with a left side that is not a constant: the
+// arrow's input comes from a call the compiler cannot evaluate, so the argument the next call
+// receives is not a constant either, and std::macro leaves that call to the run. The result is the
+// number the program prints either way; what differs is that no evaluation line is written.
+
+#macro
+func cube(x: int) => int {
+    return x * x * x
+}
+
+func half(a: int) => int! {
+    if a % 2 == 0 then sync {
+        return a / 2
+    } else sync {
+        return error('Odd', 'the value is odd')
+    }
+}
+
+func main() sync {
+    println(half(6) -> cube)
+}
