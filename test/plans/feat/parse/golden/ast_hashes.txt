@@ -650,7 +650,7 @@ c963ddfa59371a4b ok examples/functions/generic_helpers.cml
 cb796ea2b3408a49 ok examples/ml/export_onnx.cml
 c70250f791f133fb ok examples/ml/train_linear.cml
 6f6890f80681d99d ok examples/models/naive-in-expert-out/accuracy.cml
-a45b009606237564 ok examples/models/naive-in-expert-out/train_step.cml
+c5a2d32473477996 ok examples/models/naive-in-expert-out/train_step.cml
 7de9dcc2522b6cf4 ok examples/numeric/monte_carlo_pi.cml
 ec11fa4a1843f060 ok examples/numeric/ode_euler.cml
 53e36c78fd70f24b ok examples/numeric/random_walk.cml
@@ -4882,7 +4882,7 @@ ef6e29a99c032e0f ok test/cases/opt/camel_optimize/rules_pair.cml
 08e30e1aa81eb8a5 ok test/cases/opt/camel_optimize/pass_rules_call/plain.cml
 89ff86d3466765b6 ok test/cases/opt/camel_optimize/pass_rules_call/test.cml
 50f956f94991e67d ok test/cases/opt/camel_optimize/pass_rules_empty/plain.cml
-eee0458011214811 ok test/cases/opt/camel_optimize/pass_rules_empty/test.cml
+1f8c77ffc376dcc1 ok test/cases/opt/camel_optimize/pass_rules_empty/test.cml
 08e30e1aa81eb8a5 ok test/cases/opt/camel_optimize/pass_rules_rule_value/plain.cml
 fe17b79ebfed89e0 ok test/cases/opt/camel_optimize/pass_rules_rule_value/test.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
