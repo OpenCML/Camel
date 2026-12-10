@@ -137,3 +137,70 @@ taskflow.h:369-373   workerCount = min(max(1, threadLimit), hardwareThreadCount)
 3. CPU 余量判据：已裁"退回 20 s 超时、把 `run-tests.mjs` 里 1/4 那条计时判据改成只记录不判（全局一处），墙钟超时照旧"。
 4. `graph_draft_ledger` 认搬家（`--find-renames`）：已记卡，不急、不改工具。
 5. 8 条只在散文里出现的诊断码：开卡，逐条写出路（补用例 / 具名例外 + 理由）。
+
+## 八、读数方法：今天真正反复出错的不是代码，是“一个数没有说清它是哪个数”
+
+四次都是同一形状 —— **数没错，量纲或前提错了**，而错了之后没人看得见，因为它长得像一句完整的话。
+
+| 形状 | 实例 | 更正方式 |
+|---|---|---|
+| 名字数 / 停止处数 / 签名条数混在一句话里 | `the parameter names were not compared for 16 operator(s)`：16 是名字、19 是停止处、13 是签名条 | 输出里加一行 `the stops, by the piece that made each one: 19 (a name that stops at more than one piece is counted once per piece)`，两个口径都印出来 |
+| 用 sha 判“是不是同一件事” | 12 条 try-exit 枝被判成“一条 trunk + 两份重写”；`patch-id --stable` 一算，三份核心 8 笔全同 ⇒ 实际是 1 份核心 + 各自独有 | 判“是否同一命题”一律用 `patch-id`；sha 只说明“那一刻的枝头” |
+| 一次读数被当成常设事实 | “8 条无卡红”清单是 `461436898d` 那趟的分类结果，之后没重核 ⇒ 其中 `selection_ast_scope` 一直是绿、`order_direct_user.graph` 因期望改写而绿 | 底账要写“在哪个尖、哪一趟量的”；重核时逐条给原文行 |
+| 半读半推 | 许可 4 张（跑手账本读到）、wall 40.04 s vs cpu 31.5 ms（读到）、实际 worker（跑手账本与 `meta.json` 都没有记录点）| 缺的那一项写“没有记录点”，不拿别的条目的读数顶替 |
+| 读数说了真话但被当成没说 | `no [SUMMARY] … Treated as a failed run, not a green`、`refusing to run: a reading taken through a mirror that is not the tip … Nothing was measured.`、`an unread call is not a raise that does not happen`、`the reason is unknown and must not be guessed` | 工具已经在说这些话；听见它们，比再加一条检查有用 |
+
+**由此落下的三条口径**：① 任何读数先问“什么时候、在哪棵树上、哪个构建模式、`-Jobs` 多少、`mask` 多少”；② “未取得 / 无法判定 / 没有记录点”是一等结论，不当绿也不当红；③ 判据的前提（那行代码、那项检查、那个 sha）要先核它还在不在。
+
+### 工具该有的两种话
+
+今天出现过两类完全相反的通道行为，值得记成范例与反例：
+
+| 类别 | 原文 | 为什么好 / 坏 |
+|---|---|---|
+| **说自己拒了**（好） | `refusing to run: a reading taken through a mirror that is not the tip … Nothing was measured.` | 拒跑而不是照量；`Nothing was measured` 一句话把“这次没有读数”交代清楚 |
+| **说自己没读到**（好） | `no [SUMMARY] found … Treated as a failed run, not a green` | 未读既不是 pass 也不是 unknown，它明说了 |
+| **说自己在等**（缺） | `staging push phases …` 之后 40 分钟无输出；`-NoBuild` 因并发取头文件链接而 `exit 4` | 工具在等的时候不说在等什么；人只能猜是卡死还是排长队 |
+
+决策者据此定了改法（`D-1207-591` ②）：`camel-remote` 在**staging 推送、取头文件链接、等锁**三处，每分钟打一行 `在等 X（已等 N 秒）`，超时说明卡在哪一步。**这三处正是今天白烧时间最多的地方。**
+
+### 读数头里的两个 sha
+
+今晚一份运行记录里同时出现两个 sha，谁也没核过它们的层级关系，于是没人敢用那组读数：
+
+```
+[camel-run] CAMEL_RUN be005a3c6429 lane=… branch=…
+run.json    revision 9600550550
+```
+
+核清了：`be005a3c6429` 在本仓库**不是对象**（`git cat-file -t` ⇒ `Not a valid object name`），它是**宿主镜像/插槽树的标识**，不进 git，只说明"跑的是哪棵镜像树"；`9600550550` 才是**提交 sha**，可追溯。另外 amend 只换提交消息、不换 tree，所以"改前/改后"那两组读数里 revision 写的是 amend 前的 sha，对 amend 后的枝尖同样有效，不必重跑。
+
+**通则**：读数头里两个 sha 并列时，先分"镜像的"与"提交的"，再谈"是不是尖端"。今晚两处误判（一次说镜像不是尖端，一次怀疑 run.json 记错）都出在没有这条区分。
+
+### 读数只在某个时间窗口里存在（三个实例）
+
+今晚三次把“此刻读到的东西”当成“一直都在的东西”，三次都错：
+
+| 现象 | 我当时的结论 | 真相 |
+|---|---|---|
+| `/tmp/cppexec-standalone-*` 下的生成 C++，`find` 到路径、同一分钟内 `cat` 报 No such file | “取不到就算了” | 并发车道按公共前缀清理，把别人正在读的证据一起删了（`C-1210-656`） |
+| 合并批的日志文件刚创建时 `Get-Content` 得 0 行 | “可能根本没起批” | `Tee-Object` 还在缓冲；文件在，只是没落盘。十分钟后 327 KB |
+| 一件正在跑的批“十分钟没有新尖” | “可疑，可能卡死” | 它在第二遍 `--check`，30 余条生成物每条 4–6 s，主机 load 25+ |
+
+**共同形状**：读数是**一个时刻的切片**，不是一条持续存在的事实。要判断“没动”，必须先排除“我读的那个东西还没写出来”“它被别人删了”“它此刻在别处”。
+
+### `git diff --stat <尖>..<枝>` 在枝比尖旧时说的不是改动面
+
+今晚 1 号位准备落批时报了一次 `56 files, +1569/−2685`，读者很容易把它当成“这条枝要删 2685 行”。实际相反：**枝比尖旧**，尖上后加的文件（`merge-batch-stop.test.mjs`、`-unread.test.mjs` 等）在枝侧根本不存在，于是以“删除”的形状出现在差里。
+
+这条枝自己的改动只有 2 笔（`scripts/check-prl-item-disposition.mjs` +233、`test/…test.mjs` +153 那类）。
+
+**用法**：读改动面要读 `git diff --stat <merge-base>..<枝>`，或读 `range-diff`；`<尖>..<枝>` 只在枝已经包含尖时才是改动面。**同一个命令，换一个左端点，读的是两件事。**
+
+### 两个我自己的工具把戏，都演过一次
+
+**一、`.Replace(old, new)` 在 .NET 里换掉的是**所有**出现，没有“只换第一个”的重载。** 我用它给一张卡插一段收口文字，结果同样的文字被插进了两条不相干的卡；随后清理时又用 `[ \t]*` 收尾，把被插行末尾的 ` | ` 分隔符一并吃掉，两行卡各断成两行。发现方式不是靠检查，是靠**读 `git diff` 时看见 `+ | 09:50 |` 单独成行**。
+
+**二、算出了替换结果却没写回文件。** 一次批量改卡里我计算了 `$rc`、打印了“已替换”，但写文件时用的是**重新读进来的旧内容 + 新内容**，`$rc` 被丢掉 —— 文件没变，脚本却报成功。发现方式是半小时后复查某行行尾。
+
+**共同的形状**：**脚本的自述不是产物。** 判据要落在 `git diff`、`porcelain`、行数上，不落在“已替换”“rc=0”这种话上 —— 这与今晚查过的 `diag=00000229`（碰巧对上的数）、`Tee-Object` 的 0 字节（还没落盘）是同一族。
