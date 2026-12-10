@@ -434,6 +434,36 @@ assert(workers === 8, `${workers} worker(s), not the eight the run was given`)
 """
 
 [[tests]]
+name = "grain.mask_is_the_process_own"
+cores = 4
+desc = "The width reading is the case's own, taken from the process rather than inferred from outside it. The entry declares `cores = 4`, so its process starts pinned to four cores; `std::prl stats=true` makes the run print the granularity line with `mask=<c>` -- the cores the process may run on, read by the process from its own affinity -- and this entry asserts `mask` is the four it was pinned to and that `workers` is no larger than it. The runner's `[INFO] cores=<declared> mask=<reported>` line copies this number and does not measure again, so the two lines agree because there is one reading, not because two agree. A run that could not be pinned reads a wider mask and the assertion names it."
+case = "../../../cases/para/core/map_chunks.cml"
+args = ["-t", "4", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// Release and the profile build each give this entry one reading, and exactly one: the counts
+// asserted below, or the line that names what a non-profile build does not keep. Both are the
+// run's own output; the two fragments are quoted from the prints that write it.
+const stderr = input.normalized.stderr
+const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
+if (!counted) return
+const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+)/.exec(stderr)
+assert(m !== null, `no grain line carrying a mask: ${stderr}`)
+const workers = Number(m[5]), mask = Number(m[6])
+// The mask is what the process read about itself, and the entry declared four cores, so four is
+// the number the run has to report; a wider one means the pinning did not reach the process.
+assert(mask === 4, `mask=${mask}: the case declared four cores and was pinned to four, and read ${mask} usable core(s)`)
+// The pool is sized to that mask (`workerCount` takes the smaller of the request and the mask),
+// so a pool wider than the cores it may use is the defect this pair of numbers rules out.
+assert(workers <= mask, `workers=${workers} on a mask of ${mask}: the pool is wider than the cores it may use`)
+assert(workers === 4, `${workers} worker(s), not the four the run was given`)
+}
+"""
+
+[[tests]]
 name = "grain.handoff_off"
 tier = "slow"
 build = ["profile"]

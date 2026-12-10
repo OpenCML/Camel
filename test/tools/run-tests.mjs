@@ -4116,6 +4116,19 @@ function runnerCorePool() {
     return RUNNER_CORE_POOL
 }
 
+// The cores a case says its process could use: `[taskflow] grain: ... mask=<n>`, printed by the
+// parallel scheduler that built the pool, from the mask it read (`sched_getaffinity`). That is the
+// one reading of "how many cores this child had" that is the child's own: the cores this runner
+// pinned it to are what it asked for, and a host that gave fewer is exactly what the record has to
+// be able to see. A case that prints no such line (a tool that is not the scheduler, a build that
+// keeps no counts) reports null, and the record says `mask=unknown` rather than substituting the
+// request.
+const CASE_MASK = /\[taskflow\] grain: [^\n]*\bmask=(\d+)/
+function caseMaskCores(output) {
+    const found = CASE_MASK.exec(String(output ?? ''))
+    return found ? Number(found[1]) : null
+}
+
 async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative, marks) {
     const casePath = entryCasePath(test)
     if (test.__planError) {
@@ -4333,7 +4346,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const declaredCores = Number.isInteger(test.cores) && test.cores >= 1 ? test.cores : null
     const corePool = declaredCores !== null ? runnerCorePool() : null
     const pinnedCores = corePool ? await corePool.acquire(declaredCores) : null
-    const maskCores = pinnedCores ? pinnedCores.length : (readAllowedCores()?.length ?? null)
     const spawned = pinnedCores ? pinnedLaunch(launch.command, launch.args, pinnedCores) : launch
     const proc = await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
@@ -4376,7 +4388,16 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
         coresDeclared: declaredCores,
-        maskCores,
+        // The mask the case itself reported, where it reported one: the scheduler prints it in the
+        // same line as its grain counts, from the mask it read (`sched_getaffinity`). A case that
+        // reports none (a tool that is not the scheduler, a build that keeps no counts) records
+        // null -- the cores this runner pinned it to are the request, not the reading, and the two
+        // are not the same number when the host had fewer to give.
+        maskCores: caseMaskCores(`${proc.stdout}${proc.stderr}`),
+        // The width this runner asked for: the cores it pinned the case to, or the cores the run
+        // had. It is a request and not a reading -- the host may give fewer, and only the case can
+        // say what it got -- so it is recorded beside the case's own number, not in place of it.
+        pinnedCores: pinnedCores ? pinnedCores.length : null,
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
@@ -4605,6 +4626,11 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 command: result.command,
                 cores_declared: result.coresDeclared ?? null,
                 mask_cores: result.maskCores ?? null,
+                // The width the runner asked for, beside the width the case read: `pinned_cores`
+                // is the request and `mask_cores` is the reading, so a record that says
+                // `pinned_cores: 8, mask_cores: null` says the case did not report and the request
+                // was eight.
+                pinned_cores: result.pinnedCores ?? null,
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
@@ -6806,8 +6832,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
             else if (outcome.result.signal) summary.crashed++
         }
         transcript.caseLine(printStatusLine(outcome.status, test.name, outcome.metric))
-        // The cores a case declared and the cores its process was allowed to use, so a reader sees
-        // whether the case ran as wide as it asked; a mask below the declaration is a warning.
+        // The cores a case declared and the cores its own report says it could use, so a reader sees
+        // whether the case ran as wide as it asked; a mask below the declaration is a warning, and
+        // `unknown` means the case reported none -- the cores it was pinned to are not evidence of
+        // the ones it got.
         if (outcome.result && outcome.result.coresDeclared) {
             const declared = outcome.result.coresDeclared
             const mask = outcome.result.maskCores
