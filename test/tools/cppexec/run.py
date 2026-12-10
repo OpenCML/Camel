@@ -54,6 +54,15 @@ name no operator of the bridge (camel/standalone/bridge.h) and its built executa
 Camel library, which `ldd` answers. "Standalone" is therefore a claim about the artifact, not
 about the writer's intentions: a value the bridge cannot carry (a bf16, an f16) that is emitted
 as a bridged call is caught here, and the link line that names libcamel is printed with it.
+
+A program that never reaches the link line did not answer the question, and which way it fell
+short is a finding of its own: `not a program` (the front end refused it), `did not translate`
+(`std::cpp` refused the graph it was handed), `std::cpp failed` (the pass failed otherwise), and
+`does not build` (the C++ compiler rejected what `std::cpp` wrote). Those are counted in their
+own columns and are never compared with the baseline -- the baseline names programs that link the
+runtime, and none of these is one -- but the run is red while any of them is there: leaving the
+list is not a way out of the question.
+
 Exit 0 when every program is standalone, 1 otherwise.
 """
 import argparse
@@ -412,6 +421,12 @@ def check_artifact_names(paths, args):
     return 0
 
 
+# The reasons that answer the baseline's question: the built artifact still needs the runtime.
+# Every other reason means the program never got as far as the link line, so it says nothing about
+# the runtime and is counted on its own.
+RUNTIME_REASONS = ("needs the Camel runtime", "the link line names libcamel")
+
+
 def check_standalone(paths, args):
     """Every program written by std::cpp must be one the Camel runtime does not have to be part
     of: the generated code names no bridge, and the executable built from it needs no Camel
@@ -443,9 +458,20 @@ def check_standalone(paths, args):
         code, out, err, _ = run([CAMEL, program_rel] + args.passes + ["std::cpp", "std::nop"],
                                 args.timeout, env)
         if code != 0 or "#include" not in out:
-            rec["lines"] = ["  FAIL: std::cpp did not write a program",
-                            "  " + (err or out).strip().splitlines()[-1][:200]]
-            rec["reason"] = "std::cpp did not write a program"
+            # Why this one has no program is a fact of its own, and the answers are not the same
+            # finding: the front end refusing the program (it is not a program, whatever the
+            # writer would have done with it), `std::cpp` refusing the graph it was handed (a
+            # translation gap), and the pass failing some other way. None of them is a program
+            # that links the runtime, which is what the baseline is about.
+            text = out + "\n" + err
+            detail = "  " + (err or out).strip().splitlines()[-1][:200]
+            if "TranslationRefused" in text or "refused the graph" in text:
+                rec["reason"] = "did not translate"
+            elif re.search(r"(Semantic|Syntax|Lexical|Parse)Diag::|requires a 'main'", text):
+                rec["reason"] = "not a program"
+            else:
+                rec["reason"] = "std::cpp failed"
+            rec["lines"] = ["  FAIL: " + rec["reason"], detail]
             return rec
         bridges = "camel/standalone/bridge.h" in out
         stem = artifact_stem(shown)
@@ -528,16 +554,30 @@ def check_standalone(paths, args):
         # A list of the programs allowed to link the runtime, and nothing else allowed: the whole
         # list is asked, and the answer has to be exactly the list -- a fifth program that links
         # it is red, and so is one of these four becoming standalone (the list is then wrong).
-        actual = {rec["same_program"] for rec in failed}
+        # Only the records that reached the link line answer that question, though: what the front
+        # end refused, what `std::cpp` refused and what the C++ compiler rejected are not
+        # crossings, and counting them as crossings claimed a bridge call where there was none.
+        # They are counted in their own columns above, and the run stays red while one is there.
+        runtime = [rec for rec in failed if rec["reason"] in RUNTIME_REASONS]
+        unasked = [rec for rec in failed if rec["reason"] not in RUNTIME_REASONS]
+        actual = {rec["same_program"] for rec in runtime}
         extra = sorted(actual - baseline)
         missing = sorted(baseline - actual)
         for name in extra:
             print("  links the runtime and is not in the baseline: " + name)
         for name in missing:
             print("  is in the baseline and no longer links the runtime: " + name)
-        if extra or missing:
-            print("FAIL: the programs that link the runtime are not the ones the baseline names "
-                  "(%d extra, %d gone)" % (len(extra), len(missing)))
+        if extra or missing or unasked:
+            if extra or missing:
+                print("FAIL: the programs that link the runtime are not the ones the baseline "
+                      "names (%d extra, %d gone)" % (len(extra), len(missing)))
+            if unasked:
+                counts = collections.Counter(rec["reason"] for rec in unasked)
+                print("FAIL: %d program(s) never reached the link line, so they answer nothing "
+                      "about the runtime (%s)"
+                      % (len(unasked),
+                         ", ".join("%d %s" % (count, reason)
+                                   for reason, count in sorted(counts.items()))))
             return 1
         print("PASS: %d of %d program(s) need no Camel runtime; %d link it, all in the baseline"
               % (len(records) - len(actual), len(records), len(actual)))
