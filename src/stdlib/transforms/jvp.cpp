@@ -4029,6 +4029,30 @@ std::optional<bool> JvpLift::liftOper(
             }
         }
     }
+    // A step every tangent of which is structurally zero has nothing to ask a law for: a derivative
+    // is linear, so the answer is the zero of the answer's own space, and asking would write the
+    // reading of a rule handed zeros (`REINTERP jvp rule=… omit=structurally-zero-tangent`, which
+    // names the term the expansion did *not* copy, not a derivative). The write is the same pair
+    // the fallback below makes -- `zeroConstantFor`, a constant of the tangent space known before
+    // anything runs, and the run-time zero for a type whose zero is an operator -- so which path
+    // answered cannot be told from the value; what differs is that no law was consulted.
+    {
+        bool nothingMoves =
+            !tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
+        for (const gc_node_ref_t tangent : tangents) {
+            nothingMoves = nothingMoves &&
+                           isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent);
+        }
+        if (nothingMoves) {
+            const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
+            tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                                 ? constantZero
+                                 : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+            if (tangentOf[ref] != rt::kInvalidNodeRef) {
+                return std::nullopt;
+            }
+        }
+    }
     tangentOf[ref] = buildRuleTangent(
         *context,
         state.group,
