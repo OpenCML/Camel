@@ -56,8 +56,6 @@ struct GCGraphPayloadShape {
     gc_cnt_t normPortCount    = 0;
     gc_cnt_t withPortCount    = 0;
     gc_cnt_t closureCount     = 0;
-    // The graph's local resource port, when its exit is a stream (PortGroup::Local): 0 or 1.
-    gc_cnt_t localPortCount = 0;
     // Whether some node has numeric permissions: only then the graph has a permission column.
     bool permissions = false;
     // Whether some node has attributes: only then the graph has an attribute column.
@@ -104,8 +102,6 @@ struct GCGraphPayloadArena {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // The local resource port of a graph whose exit is a stream; `localPortCount` is 0 or 1.
-    gc_node_ref_t *localPorts = nullptr;
     // How many order and sync edges the input table holds (stored sorted by pred within a node).
     gc_cnt_t orderEdgeCount = 0;
     gc_cnt_t syncEdgeCount  = 0;
@@ -116,7 +112,6 @@ struct GCGraphPayloadArena {
     gc_cnt_t normPortCount    = 0;
     gc_cnt_t withPortCount    = 0;
     gc_cnt_t closureCount     = 0;
-    gc_cnt_t localPortCount   = 0;
 
     gc_node_ref_t entryNode  = kInvalidNodeRef;
     gc_node_ref_t exitNode   = kInvalidNodeRef;

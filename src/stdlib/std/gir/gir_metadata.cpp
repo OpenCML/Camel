@@ -76,10 +76,6 @@ PortInfo portInfo(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t 
         return {};
     }
     switch (placement->group) {
-    case camel::graph::PortGroup::Local:
-        // The region's own local resource port: not an argument, so no symbol names it, and there
-        // is at most one of them -- named for what it is rather than after a slot it does not have.
-        return {"", "local", 0};
     case camel::graph::PortGroup::Capture:
         // Captures have their own name table, even when the function has no declared arguments.
         return {

@@ -2373,6 +2373,7 @@ e99260fb2c7b53d1 ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
 f4816ff2d0100bce ok test/cases/compile/transforms/jvp_loop_struct_state.cml
 550e06950f083091 ok test/cases/compile/transforms/jvp_loop_value_only.cml
 83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
+946b7de8c1603912 ok test/cases/compile/transforms/jvp_no_rule_when_no_tangent.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ffd375fa9e7a9bc1 ok test/cases/compile/transforms/jvp_of_a_transpose.cml
@@ -4907,7 +4908,6 @@ fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
-9374c9555c91d60f ok test/cases/opt/commit_checks/local_port.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml

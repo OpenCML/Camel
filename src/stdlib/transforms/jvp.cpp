@@ -12,6 +12,7 @@
 #include "lift.h"
 #include "loop_pairs.h"
 #include "node_order.h"
+#include "operand_direction.h"
 
 #include "fold_loop.h"
 #include "law_readings.h"
@@ -4026,6 +4027,33 @@ std::optional<bool> JvpLift::liftOper(
                                               : std::optional<slot_t>{});
             } else {
                 portValues.push_back(std::nullopt);
+            }
+        }
+    }
+    // A step every tangent of which is structurally zero has nothing to ask a law for: a derivative
+    // is linear, so the answer is the zero of the answer's own space, and asking would write the
+    // reading of a rule handed zeros (`REINTERP jvp rule=… omit=structurally-zero-tangent`, which
+    // names the term the expansion did *not* copy, not a derivative). The write is the same pair
+    // the fallback below makes -- `zeroConstantFor`, a constant of the tangent space known before
+    // anything runs, and the run-time zero for a type whose zero is an operator -- so which path
+    // answered cannot be told from the value; what differs is that no law was consulted.
+    {
+        // The shared shape asks whether any operand carries a direction. The operands here are the
+        // tangents this lift has already written, so a direction is a tangent outside the zeros it
+        // made -- finer than "the operand is a literal", because a value the walk proved cannot
+        // move has a zero too, and the answer is the same: nothing to ask.
+        const bool nothingMoves =
+            !tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace() &&
+            !anyOperandWithADirection(tangents, [&](gc_node_ref_t tangent) {
+                return !isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent);
+            });
+        if (nothingMoves) {
+            const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
+            tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                                 ? constantZero
+                                 : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+            if (tangentOf[ref] != rt::kInvalidNodeRef) {
+                return std::nullopt;
             }
         }
     }

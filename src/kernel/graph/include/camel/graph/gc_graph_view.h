@@ -53,7 +53,6 @@
  *   armCountOf / loopRegionOf                regionsOwnedBy (a count is that list's size)
  *   GCGraph::exitNodeRef                     exit
  *   normPorts / withPorts / closureNodes     ports(Normal) / ports(Context) / ports(Capture)
- *   localPorts                               ports(Local)
  *   closureType                              nothing: the captures' types are ports(Capture)
  *   staticSlots                              constantOf and staticIndexOf, per DATA node, and
  *                                            staticSlotCount for how many there are

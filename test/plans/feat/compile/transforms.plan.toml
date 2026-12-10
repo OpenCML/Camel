@@ -2041,6 +2041,24 @@ expect_output_not_contains = ["no forward rule bound at all", "skip=rule uri=std
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+# The zero a rule is handed is not a question for a rule: a step whose every tangent is structurally
+# zero has no derivative to ask any law for, so the answer is the zero of the answer's own space and
+# no `REINTERP jvp rule=` line is written. The body reads two constants, so `pow`'s operands cannot
+# move: the value is still `8.0` and the tangent is `0.0`.
+[[tests]]
+name = "jvp_no_rule_when_no_tangent"
+desc = "A body whose only operator reads two constants has nothing that can move, so every tangent the lift hands its `pow` is structurally zero and the step's answer is the zero of its own space. This case asks whether the lift still *asks a law* at that step: the reading is the printed `value=8.0 tangent=0.0` beside the absence of the `REINTERP jvp rule=` line, which is the record of a rule that was asked about a step with nothing to answer. It goes red if a law is consulted for a structurally-zero input (`REINTERP jvp rule=jvp_pow` comes back), or if the answer stops being the zero."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_no_rule_when_no_tangent.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 0
+expect_output_contains = ["value=8.0 tangent=0.0"]
+expect_output_not_contains = ["REINTERP jvp rule="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "jvp_structural_zero_at_the_wide_widths"
 desc = "A constant has no tangent, so the lift hands a rule the zero of the constant's own type, and the expansion drops the term that zero multiplies. The question it asks is one question about one fact -- *is this tangent the zero constant the tangent's type registers?*, `zeroTangentConstantOf` in `include/camel/core/derivative.h` -- and not a list of the widths somebody has met. This case pins the two widths the old `switch` in `modules/transforms/jvp.cpp` named (`float` and `f32`) and pins them by **absence**: each function is asked at a negative base, where the dropped exponent term `x^w * log(x) * dw` would answer NaN, so the reading is the expansion's `omit=structurally-zero-tangent` line naming the operators it never copied, beside the tangent that is still there. It goes red if the criterion stops recognising one of these widths, if the dropped term comes back (the tangent becomes NaN), or if the write side stops writing the zero of that width."
