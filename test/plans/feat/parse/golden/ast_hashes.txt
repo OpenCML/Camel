@@ -2175,7 +2175,6 @@ d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
 fa456c0587af5e40 ok test/cases/compile/stream/type_as.cml
 dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 86ac860bafc7eb6e ok test/cases/compile/stream/type_function_of_typeof_nested.cml
-b888de5138c680b9 ok test/cases/compile/stream/type_impl_signature.cml
 e04ae43ea51afe64 ok test/cases/compile/stream/type_in_collection.cml
 bb67ec1bf28a9b3c ok test/cases/compile/stream/type_in_container.cml
 44fe21fdff697301 ok test/cases/compile/stream/type_signature.cml
