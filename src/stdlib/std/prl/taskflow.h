@@ -414,6 +414,14 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // not the scope's next item). The ordered operators are the shape that makes it true every
         // round: `fold` and `foreach` start step i + 1 only after step i's value is in.
         bool nextWaits = false;
+        // The item, in the list this item is run from, that first reads this item's value; the
+        // list's size when nothing there does. A call handed to a worker is joined there, which is
+        // where its value is first needed -- not at a fixed distance from the call. An argument
+        // computed between two calls is an item of its own (the two children of a node are
+        // `depth - 1`, then the call, twice over), and a join placed on it would take the first
+        // child back before the second went out: the two children of one node would run one at a
+        // time, which is the shape the two slots are there to avoid.
+        uint32_t valueReadAt = 0;
     };
     struct FlowInstance {
         tf::Taskflow flow;

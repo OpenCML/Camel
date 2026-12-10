@@ -1511,6 +1511,13 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             scope.items[i].nextWaits =
                 std::binary_search(next[i].begin(), next[i].end(), static_cast<uint32_t>(i + 1));
         }
+        // Where each item's value is first read: the first item that waits on it, and the list's
+        // size when none does. A call the walk hands to a worker is joined there (`runItems`), so
+        // the join goes where the value is needed and not at the item that happens to follow.
+        for (size_t i = 0; i < n; ++i) {
+            scope.items[i].valueReadAt =
+                next[i].empty() ? static_cast<uint32_t>(n) : next[i].front();
+        }
         if (scope.sequential) {
             continue;
         }
@@ -1570,6 +1577,24 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 const uint32_t nextAt = chain[p + 1];
                 scope.chains[chainOf[at]][p].nextWaits =
                     std::binary_search(next[at].begin(), next[at].end(), nextAt);
+            }
+            // The same answer for a chain's own list: the first item of this chain that reads the
+            // value, or the end of the chain when the reader is in another one (it runs after this
+            // chain's last item, so the join goes at the end of this list).
+            std::vector<uint32_t> posInChain(n, kNo);
+            for (size_t p = 0; p < chain.size(); ++p) {
+                posInChain[chain[p]] = static_cast<uint32_t>(p);
+            }
+            for (size_t p = 0; p < chain.size(); ++p) {
+                const uint32_t at = chain[p];
+                uint32_t readAt   = static_cast<uint32_t>(chain.size());
+                for (const uint32_t succ : next[at]) {
+                    const uint32_t q = posInChain[succ];
+                    if (q != kNo && q > p && q < readAt) {
+                        readAt = q;
+                    }
+                }
+                scope.chains[chainOf[at]][p].valueReadAt = readAt;
             }
         }
         for (size_t i = 0; i < n; ++i) {
@@ -2154,7 +2179,9 @@ void TaskflowExecSchedPass::runItems(
             // waits for this call here; when it does not, the caller runs that step while the
             // worker runs the call. What the answer decides is where the walk joins (joinAt),
             // not whether the call may be handed out -- the two children of a node are both out
-            // until the node that reads them.
+            // until the node that reads them, which is the item the plan points at
+            // (`PlanItem::valueReadAt`; the item after a call is not that node when an argument is
+            // computed between two calls).
             if (walkIsScopeItems) {
                 bool handedOut = false;
                 for (PendingCall &call : pending) {
@@ -2164,7 +2191,9 @@ void TaskflowExecSchedPass::runItems(
                     handedOut = startPendingCall(plan, item, frame, region, call);
                     if (handedOut) {
                         call.item   = index;
-                        call.joinAt = item.nextWaits ? index + 1 : index + 2;
+                        call.joinAt = item.valueReadAt != 0
+                                          ? item.valueReadAt
+                                          : (item.nextWaits ? index + 1 : index + 2);
                     }
                     // The rule refused (no free worker): the caller runs the call. Asking the other
                     // slot would be the same question to the same pool.
