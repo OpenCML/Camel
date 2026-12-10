@@ -12,6 +12,7 @@
 #include "lift.h"
 #include "loop_pairs.h"
 #include "node_order.h"
+#include "operand_direction.h"
 
 #include "fold_loop.h"
 #include "law_readings.h"
@@ -4037,12 +4038,15 @@ std::optional<bool> JvpLift::liftOper(
     // anything runs, and the run-time zero for a type whose zero is an operator -- so which path
     // answered cannot be told from the value; what differs is that no law was consulted.
     {
-        bool nothingMoves =
-            !tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
-        for (const gc_node_ref_t tangent : tangents) {
-            nothingMoves = nothingMoves &&
-                           isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent);
-        }
+        // The shared shape asks whether any operand carries a direction. The operands here are the
+        // tangents this lift has already written, so a direction is a tangent outside the zeros it
+        // made -- finer than "the operand is a literal", because a value the walk proved cannot
+        // move has a zero too, and the answer is the same: nothing to ask.
+        const bool nothingMoves =
+            !tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace() &&
+            !anyOperandWithADirection(tangents, [&](gc_node_ref_t tangent) {
+                return !isStructuralZeroTangent(transaction.edit().view(), zeroMade, tangent);
+            });
         if (nothingMoves) {
             const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
             tangentOf[ref] = constantZero != rt::kInvalidNodeRef

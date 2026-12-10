@@ -13,6 +13,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"
+#include "operand_direction.h"
 #include "transpose/walk_member.h"
 
 #include <functional>
@@ -71,13 +72,14 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                                 camel::core::DerivativeRegistry::instance().findRule(*operatorId) ==
                                     &camel::core::noGradient;
     {
-        bool anyReceiver = false;
-        for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
-            if (!isConstant(operand) && hasTangentSpace(operand)) {
-                anyReceiver = true;
-                break;
-            }
-        }
+        // The shared shape asks whether any operand carries a direction; what a direction is here
+        // is a value with a cotangent space that is not a constant, and that answer stays at this
+        // site. `answersNothing` is a fact about the operator -- its rule is `noGradient` -- and
+        // not about its operands, so it is asked beside the operand question rather than inside it.
+        const bool anyReceiver =
+            anyOperandWithADirection(function->normInputsOf(ref), [&](gc_node_ref_t operand) {
+                return !isConstant(operand) && hasTangentSpace(operand);
+            });
         if (!anyReceiver || answersNothing) {
             for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
                 if (!isConstant(operand)) {
