@@ -1,0 +1,15 @@
+// `race` over a map (design principles 3.10, 11.3): the rounds are the `(key, value)` pairs in key
+// order, and the value is the round that hands out a non-null one. A round that hands out `null`
+// did not answer (design 6.8.7), so a map where exactly one round answers has one answer whatever
+// the timing is -- on every back end, in every run. Which round answers when two of them do is the
+// timing, and no entry here asks that.
+//
+// The rounds print nothing, so the answer is the whole output: three lines, each the value the one
+// answering round handed out or `null` when no round answered.
+
+func main() sync {
+    let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
+    println(race for p in m do if p.1 == 3 then p.0 else null)
+    println(race for p in m do if p.1 > 9 then p.0 else null)
+    println(race for p in m do if p.1 == 1 then p.1 else null)
+}
