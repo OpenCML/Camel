@@ -609,7 +609,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_rounds"
-desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to the pool in more than one block, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the flows run (48 collections, 47 of them started inside a flow, over 5 busy threads, measured at -t 4). The merge sort inside a round runs in place: since the granularity rule landed a round's scope is not handed out, and the old assertion here (`task_graphs >= 12` for the two halves of the split) counted exactly that hand-out, so it is gone rather than weakened. the granularity ruling is why; `concurrent_alloc_fanout.prl` is the same twelve calls at the top level, where they are still handed out."
+desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to the pool in more than one block, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the flows run (48 collections, 47 of them started inside a flow, measured at -t 4). The merge sort inside a round runs in place: since the granularity rule landed a round's scope is not handed out, and the old assertion here (`task_graphs >= 12` for the two halves of the split) counted exactly that hand-out, so it is gone rather than weakened. the granularity ruling is why; `concurrent_alloc_fanout.prl` is the same twelve calls at the top level, where they are still handed out. Every build reads the rounds and the collector's counts; the per-thread busy time beside them is the profile build's reading, and a Release build says in the same run that it keeps it nowhere (`counts not recorded: task_graphs is kept only by a profile build ... gc_stats printed the allocator's statistics above and nothing else`)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "-t", "4", "${case}", "std::prl gc_stats=1 diag=true"]
@@ -617,13 +617,30 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the counts
-// asserted below, or the line that names what a non-profile build does not keep. Both are the
-// run's own output; the fragments are quoted from the prints that write them.
-const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] gc: pending_polls=/.test(input.normalized.stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
-if (!counted) return
+// Three kinds of line, and each is read by its own words.
+//
+// 1. The allocator's statistics (`gc_stats=1`): printed in every build, so this entry's reading of
+//    the collection is there whatever else the build can print.
+// 2. The scheduler's counters (`run: task_graphs=`, `threads:`, `pool:`): kept only by a profile
+//    build. A Release build says so -- and it says it in the same run, after printing the
+//    allocator's statistics, in the words "`gc_stats` printed the allocator's statistics above and
+//    nothing else" (src/stdlib/std/prl/taskflow.cpp, the `gcStats` block). The two are therefore
+//    not alternatives: the run gives the allocator's counts and refuses the scheduler's. "The
+//    counters, or the sentence that names them missing" is a question about task_graphs alone.
+// 3. The plan's shape: `graph '<name>': N scope(s), M run as task graphs (K tasks)` (`diag=true`).
+//    `0 run as task graphs` says the root's scope runs in place. It describes the plan, names no
+//    counter, and is neither a count nor a refusal -- nothing below reads it as one.
+const gcCounted = /\[taskflow\] gc: pending_polls=/.test(input.normalized.stderr)
+assert(gcCounted, `no allocator statistics: gc_stats=1 prints them in every build: ${input.normalized.stderr}`)
+const graphsCounted = /\[taskflow\] run: task_graphs=[0-9]+ workers=[0-9]+/.test(input.normalized.stderr)
+const graphsRefused = /counts not recorded: task_graphs is kept only by a profile build/.test(input.normalized.stderr)
+assert(graphsCounted !== graphsRefused, `the scheduler's own count of task graphs is neither counted nor refused as task_graphs: counted=${graphsCounted} refused=${graphsRefused}: ${input.normalized.stderr}`)
+// The third kind, named: the root's shape. `1 scope(s), 0 run as task graphs (0 tasks)` is what
+// the plan was cut into -- the root scope runs in place -- and it is not the run's count of task
+// graphs: that count is the `run: task_graphs=` line above, or the sentence naming it absent.
+const shape = /\[taskflow\] graph '__root__': ([0-9]+) scope\(s\), ([0-9]+) run as task graphs \(([0-9]+) tasks\)/.exec(input.normalized.stderr)
+assert(shape !== null, `no line says what the root graph was cut into (diag=true): ${input.normalized.stderr}`)
+assert(Number(shape[2]) <= Number(shape[1]), `the root's shape line says ${shape[2]} task-graph scope(s) of ${shape[1]} -- more scopes handed out than the graph has`)
 // The rounds' parallelism: the `each` in `main` prints how many rounds it started and how many
 // blocks it cut them into (`diag=true`). One block would be the single worker the rule keeps the
 // work on; the allocation is concurrent only if more than one worker got rounds.
@@ -641,14 +658,15 @@ const gc = /\[taskflow\] gc: pending_polls=[0-9]+ collections=([0-9]+) in_flow=(
 assert(gc !== null, `no gc line in stderr: ${input.normalized.stderr}`)
 assert(Number(gc[1]) > 0, `no collection ran (collections=${gc[1]}): the forced collector did not start`)
 assert(Number(gc[2]) > 0, `no collection started inside a flow (in_flow=${gc[2]}): the collections were not concurrent with the flows`)
-// Two workers or more did the work: the per-thread busy time is the pool's own reading, and a
-// round in place still leaves its trace there when several blocks ran.
+// The scheduler's counters, in the build that keeps them: two workers or more did the work (the
+// per-thread busy time is the pool's own reading, and a round in place still leaves its trace
+// there when several blocks ran), and the pool was the four workers the run was given.
+if (!graphsCounted) return
 const threads = /\[taskflow\] threads: count=([0-9]+) wall_ms=[0-9.]+ busy_ms=\[([^\]]*)\]/.exec(input.normalized.stderr)
-assert(threads !== null, `no thread line in stderr: ${input.normalized.stderr}`)
+assert(threads !== null, `the build counted task graphs but printed no thread line: ${input.normalized.stderr}`)
 assert(Number(threads[1]) >= 2, `the pool had ${threads[1]} thread(s)`)
 const busy = threads[2].split(',').map(Number).filter((v) => v > 0)
 assert(busy.length >= 2, `work was recorded on ${busy.length} thread(s): ${threads[2]}`)
-// The scheduler's own reading, unchanged in meaning: what the pool was given.
 const run = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(run !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
 assert(Number(run[1]) === 4, `four workers were given, the run says ${run[1]}`)
