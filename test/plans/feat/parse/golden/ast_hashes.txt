@@ -2830,6 +2830,7 @@ eca3da321cd33f8b ok test/cases/consistency/comprehension/race_error_value_is_a_v
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 d2d2bb5d544a62f8 ok test/cases/consistency/comprehension/race_non_null_arm_wins.cml
 3fd68e9d5a93b4ae ok test/cases/consistency/comprehension/race_over_map.cml
+ade6180475660c26 ok test/cases/consistency/comprehension/race_over_string.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
 a47ac5fb5e41e78b ok test/cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml
 4d5d1d68635ec9f4 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
