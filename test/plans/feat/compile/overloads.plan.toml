@@ -320,6 +320,23 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)", "<:op/i
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
 timeout_ms = 8000
 
+# ---- The same set, written where the operator is ----
+#
+# A program file cannot declare an operator of its own: a declaration names an operator a loaded
+# module implements, and a file has no C++ side to give one (a declaration that names one is refused
+# with `NativeDeclarationNotLoaded`). The set is therefore written in `test_support`, beside the core,
+# where the operator is registered -- and a program that imports the name receives the whole set.
+[[tests]]
+name = "op_body_overload_native"
+desc = "`test_support:op/overload_set_add_l` is declared body-less and the same name is declared again with a Camel body on another parameter type: one overload set, so `overload_set(19, 23)` is the kernel (42) and `overload_set('text')` is the body (`body text`). The reading a case can make of the fact, with the operator a loaded module implements."
+kind = "behavior"
+case = "../../../cases/compile/overloads/op_body_overload_native.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "42\nbody text\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
 # ---- A name takes the first layer that has it (design principles 10.2) ----
 #
 # The DREF of a name that has a body here was answered from every layer at once: this module's
