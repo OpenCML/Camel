@@ -331,3 +331,24 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 ### `work.mjs` 的事项 id 只收小写字母、数字、连字符（12-10）
 
 `node scripts/work.mjs new C-1210-797 "…"` 被拒：`id 'C-1210-797' may only hold lowercase letters, digits and single hyphens`。→ **事项走文档树的 slug**（`release-0-3-0` 这种），**车道分支仍用 `C-1210-<号>` 的卡号习惯**（`lane/C-1210-797-streams-s2-delivered-round`）。这两套编号今天并存，写派工时别混。
+
+### 读得到，但读到的是旧的（12-10，合并位一次、文档树一次）
+
+「读不到 ≠ 没变化」有第三种形态：**读得到，值也不报错，但它是旧引用**。今晚两例：
+
+1. **合并位取尖**：探窗脚本用 `git rev-parse origin/integration` 取 base，而座位探窗前**没有 fetch** ⇒ 返回本地陈旧引用 `07b965b7e1`（远端真值 `56c86a0af9`）。**它不报错、有值、格式正确**，批就按旧 base 起了。改法：`fetch → 探窗 → 现取远端 → 不相等就 exit 8`，并把两个值都写进日志（`base=… remote=… 相同=False`）。
+2. **文档树推批**：`git checkout -B tmp origin/integration` 直接 `fatal`——`refs/heads/tmp/498-measure-all` 已存在，`tmp` 不能既当枝名又是别人的前缀。**而那次失败先把 index 写成 43 项变更**，`git status` 看起来像“合并到一半”。处置：先 `reset --hard` 回自己的枝，再换名 `docs-push-tmp`，一步一读，不连着做。
+
+⇒ 两条：**要远端值就 fetch 后取，或者直接用 `ls-remote`**；**"看起来像合并到一半"的状态先当成"命令失败留下的索引"，回退到已知点再重做**，不在它上面修补。取两个值并列写出来（`rev-parse` 与 `ls-remote`），是这两例共同唯一能早发现的办法。
+
+### 合一条枝之前先问"它有没有内容"（12-10，`fsh-dev`）
+
+插件报"`fsh-dev` 有一笔没进尖"，按指针看是真的；按内容看是空的：
+
+```
+git log --oneline --no-merges origin/integration..origin/fsh-dev   → 空
+git diff --stat origin/integration...origin/fsh-dev                → 空
+git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
+```
+
+那笔 `2288ddac61` 本身是 `Merge gh/integration into fsh-dev`——**它的内容是 integration 自己的**。合它只会造一个内容为空的合并提交。⇒ **"枝上有提交"与"枝上有内容"是两件事**；判"要不要合"用三点差与 `merge-tree` 的树，不用 `log` 的笔数。
