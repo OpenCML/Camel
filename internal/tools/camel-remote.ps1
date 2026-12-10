@@ -1375,6 +1375,9 @@ $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
     'camel-for-ai'        = @{ script = 'scripts/camel-for-ai.mjs'; args = @('--check'); compiler = $false }
     'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false }
+    # The include layering: the grouped list of upward edges and its guard-count line, the same reading
+    # the merge's guard step compares with the baseline; here it reports and does not decide.
+    'check-layer-includes' = @{ script = 'scripts/check-layer-includes.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the guard step of the merge compares its count with the baseline; this row only makes it callable by name' }
     # The header check reads every tracked file's first lines and names the ones that are not canonical.
     # Eight member files and two undecided ones are red on this tree, and the debt is older than this
     # rule: a wall here would redden every run until those files are fixed, which is its own work item.

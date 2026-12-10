@@ -57,23 +57,19 @@ const heapLine = (memory, share) => {
 export const RULES = [
     {
         id: 'branch-gate',
-        level: 'urgent',
+        level: 'quiet',
         hold: 0,
         cooldown: 60,
         check: ({ m, limits }) => {
             const b = readable(m.branches) && m.branches
-            // The gate holds new branches back only when so many lanes wait that merging them would
-            // mostly be conflict resolution. It is a ceiling against that, not the measure of merging: a
-            // count of 20 with every lane a few hours old closed the gate for a day while the lanes were
-            // healthy and the merge queue was the slow part, so the lanes stalled for the queue's sake.
-            // A queue that is slow is reported by merge-stalled, which does not stop new lanes.
+            // A reading, not a stop: how many lanes wait to be merged, against the count past which
+            // merging them is mostly conflict resolution. Opening a branch is not held back by it --
+            // the backlog is worked off by merging, and a slow queue is reported by merge-stalled.
             if (!b || b.unmerged <= limits.unmerged) return null
             return {
-                // The news is that the gate is crossed, not each count while it stays crossed: a key
-                // holding the counts turned every new branch into a fresh urgent interruption of a
-                // coordinator who had already stopped dispatching.
+                // The news is that the count is past the line, not each count while it stays there.
                 key: 'crossed',
-                text: `分支闸门破线：未合车道分支 ${b.unmerged}（上限 ${limits.unmerged}）。本轮停派新分支，先把交回的合掉。`,
+                text: `未合车道分支 ${b.unmerged}（线 ${limits.unmerged}）：积压靠合并消化，照常开枝。`,
             }
         },
     },
