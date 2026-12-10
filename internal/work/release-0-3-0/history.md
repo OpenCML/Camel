@@ -1241,3 +1241,7 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 4 条 —— "lane/C-1210-602-value-repr-v0"、"lane/release-0-3-0-clock-stream-planned-instants"、"lane/release-0-3-0-known-outside-six"、"lane/release-0-3-0-value-repr-count-reclaim"。
+
+## 2026-12-10T14:32+08:00 lane-misc：安排
+
+branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1（held-graphs 见证从库里读体）在退场清单里，归本事项；原先记在 core-no-publish 的那一笔已摘掉（那不是同一个目标）。
