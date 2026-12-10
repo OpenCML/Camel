@@ -58,7 +58,7 @@ test('operator URIs: a business file is reported and a registry is not', () => {
     })
     const out = run('check-operator-uri-literals.mjs', ['--path', path.join(root, 'src')])
     assert.equal(out.status, 0)
-    assert.match(out.stdout, /emit\.cpp:2: ":op\/add_l"/)
+    assert.match(out.stdout, /emit\.cpp:2: "std:op\/add_l"/)
     assert.doesNotMatch(out.stdout, /op_registry/)
     assert.match(out.stdout, /guard-count: check-operator-uri-literals 1\n/)
     assert.equal(run('check-operator-uri-literals.mjs', ['--path', path.join(root, 'src'), '--enforce']).status, 1)
@@ -184,6 +184,12 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-operator-uri-literals': 0,
         'check-layer-includes': 1000000,
         'check-pass-kernel-registrations': 0,
+        'check-executor-factory-registrations': 0,
+        'check-builtin-module-registrations': 0,
+        'check-pass-call-operator-registrations': 0,
+        'check-fact-kind-registrations': 0,
+        'check-prl-item-disposition': 0,
+        'check-child-process-imports': 1000000,
         'check-internal-files': 1000000,
         'check-internal-lines': 100000000,
     }) })

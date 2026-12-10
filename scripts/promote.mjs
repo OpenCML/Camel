@@ -117,7 +117,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
-import { CARD_TABLE_NAME, cardsByCase, knownByCardOf, parseCardTable } from './lib/promotion-cards.mjs'
+import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange, splitBaselineReds } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
@@ -1062,33 +1062,6 @@ function parseRedTable(text) {
         names.add(KEY(cells[0], cells[1]))
     }
     return names
-}
-
-/**
- * Why a red case is red, copied out of the two cells the run wrote for it and decided nowhere else.
- *
- * The runner decides this where the verdict is made: its margin rule knows when its own sentence is
- * the failure, and it knows when it ended the child itself rather than the signal the platform
- * reports for that kill. The row carries the answer (`red_reason`, one word out of a closed set) and
- * the first failure line verbatim (`first_failure`). This function adds no judgement to either: it
- * copies the run's word into the class cell and the run's sentence into the evidence cell.
- *
- * It used to work the class out from the fields the row had -- a verify script ran and the case
- * failed, so `assertion`; the CPU figure was large against the timeout, so `cpu-margin`. That was a
- * second copy of the runner's rules, kept in another file: two places to change, and it answered
- * `cpu-margin` for an assertion that also happened to sit near its bound, which is one red given two
- * names by two readers. The rule is the runner's; a reader of its record takes the answer.
- *
- * A record written before those cells existed has neither, and is said to have neither rather than
- * guessed at: `not-recorded`, with the reason in words. Recomputing would be that second copy again,
- * on a row whose run may have used a rule this file no longer knows.
- */
-function redClass(row) {
-    if (row && typeof row.red_reason === 'string' && row.red_reason !== '') {
-        const sentence = typeof row.first_failure === 'string' && row.first_failure !== '' ? row.first_failure : null
-        return { cls: row.red_reason, evidence: sentence === null ? `status=${row.status}` : sentence }
-    }
-    return { cls: 'not-recorded', evidence: 'the record predates the reason column' }
 }
 
 /**
@@ -2874,24 +2847,14 @@ async function publishLater(flags) {
  * is said out loud, because a card silently dropped is a card the promotion would count as a new red.
  */
 function promotionCardRows(repo, tip, dir, reports) {
-    const listing = git(repo, ['ls-tree', '--name-only', `${tip}:${reports}`], { allowFailure: true })
-    if (!listing) return []
-    const files = listing
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => CARD_TABLE_NAME.test(line))
-        .sort()
-    if (files.length === 0) {
+    const read = cardTableOn((args) => git(repo, args, { allowFailure: true }), tip, reports)
+    if (read.status === 'no-table') {
         appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports} holds no card table`)
-        return []
     }
-    const file = files[files.length - 1]
-    const text = git(repo, ['show', `${tip}:${reports}/${file}`], { allowFailure: true })
-    if (!text) return []
-    const { rows, refused } = parseCardTable(text)
-    for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
-    appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${file}, ${rows.length} statement(s)`)
-    return rows
+    if (read.status !== 'ok') return []
+    for (const why of read.refused) appendLog(dir, `[card] ${read.file} refused: ${why}`)
+    appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${read.file}, ${read.rows.length} statement(s)`)
+    return read.rows
 }
 
 /**
@@ -2929,18 +2892,12 @@ function cardsAtPublish(config, repo, dir) {
     }
     const sha = git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { allowFailure: true })
     if (!sha) return { error: `the card table at ${ref} could not be read: ${ref} names no commit here` }
-    const listing = git(repo, ['ls-tree', '--name-only', `${sha}:${config.reports}`], { allowFailure: true })
-    if (!listing) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: it has no ${config.reports} directory` }
-    const files = listing
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => CARD_TABLE_NAME.test(line))
-        .sort()
-    if (files.length === 0) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports} holds no card table` }
-    const file = files[files.length - 1]
-    const text = git(repo, ['show', `${sha}:${config.reports}/${file}`], { allowFailure: true })
-    if (!text) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports}/${file} did not come back` }
-    const { rows, refused } = parseCardTable(text)
+    const read = cardTableOn((args) => git(repo, args, { allowFailure: true }), sha, config.reports)
+    const where = `the card table at ${ref} (${sha.slice(0, 12)}) could not be read`
+    if (read.status === 'no-reports') return { error: `${where}: it has no ${config.reports} directory` }
+    if (read.status === 'no-table') return { error: `${where}: ${config.reports} holds no card table` }
+    if (read.status === 'no-text') return { error: `${where}: ${config.reports}/${read.file} did not come back` }
+    const { file, rows, refused } = read
     for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
     appendLog(dir, `[card] the card table read on the publish at ${ref} ${sha.slice(0, 12)}: ${config.reports}/${file}, ${rows.length} statement(s)`)
     return { sha, rows, file }

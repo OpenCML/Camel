@@ -105,6 +105,8 @@ write(
         `process.exit(0);\n`,
 )
 write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [] }, null, 4) + '\n')
+// The entry points a build runs: a scope that cannot read them sends every batch to a build.
+for (const entry of ['scripts/build.js', 'scripts/collect-out.js', 'scripts/diagnostics-catalog.mjs']) write(maker, entry, 'export {}\n')
 write(maker, '.gitignore', 'test/results/\n')
 write(maker, 'internal/reports/2026-12-01-promotion-1.record.json', JSON.stringify({ pushed_develop_sha: '0000000000000000000000000000000000000001' }) + '\n')
 write(maker, 'internal/reports/2026-12-01-promotion-1-reds.tsv', '# plan\ttest\n')

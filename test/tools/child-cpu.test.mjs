@@ -313,10 +313,10 @@ test('the plan precondition answers from the same program', () => {
     assert.equal(asked.status, 0)
 })
 
-test('a busy host makes a figure below the bound not comparable', async () => {
-    // The rule, not the run: `timeoutMarginVerdict` is asked the two questions with the host's
-    // figures pinned, so the third state is reachable on a quiet host and on a busy one
-    // (test/tools/load-comparable.mjs#readLoadInputs says why the pins exist).
+test('a figure over the margin line is recorded, not judged, on a busy host and on a quiet one', async () => {
+    // The rule, not the run: `timeoutMarginVerdict` is asked with the host's figures pinned. The
+    // figure over the line is carried as `overLine` and the case stays green whatever the host
+    // carried; the host's load class travels with the reading.
     const { timeoutMarginVerdict } = await import('./run-tests.mjs')
     const busy = timeoutMarginVerdict({
         cpuMs: 3_000,
@@ -334,11 +334,14 @@ test('a busy host makes a figure below the bound not comparable', async () => {
         canReadCpu: true,
         load: { load1: 3, nproc: 8 },
     })
-    console.log(`[child-cpu] busy host: notComparable=${JSON.stringify(busy.notComparable)}`)
-    console.log(`[child-cpu] quiet host: failure=${busy.failure === null ? 'none' : busy.failure}`)
+    console.log(`[child-cpu] busy host: overLine=${JSON.stringify(busy.overLine)}`)
+    console.log(`[child-cpu] quiet host: overLine=${JSON.stringify(quiet.overLine)}`)
     assert.equal(busy.failure, null)
-    assert.ok(busy.notComparable, 'a margin below the bound on a busy host must be not comparable')
-    assert.match(busy.notComparable, /40/)
+    assert.equal(busy.notComparable, null)
+    assert.match(busy.overLine, /used 3000 ms of CPU/)
+    assert.equal(busy.load.load1, 40)
     assert.equal(quiet.failure, null)
     assert.equal(quiet.notComparable, null)
+    assert.equal(quiet.overLine, undefined)
+    assert.equal(quiet.load.load1, 3)
 })
