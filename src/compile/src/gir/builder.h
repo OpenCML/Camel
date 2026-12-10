@@ -3514,6 +3514,11 @@ class Builder {
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
     /// the condition that keeps a round.
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
+    /// A repetition whose rounds are not ordered has no state to leave a value in, so a round
+    /// cannot assign to a name the body does not declare. This reports that write, naming the name
+    /// and the statement that makes it (docs/design/release/repetition/values.cn.md 3.2); the body
+    /// is walked whole, a nested repetition or branch included.
+    void reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct);
     /// The elements a repetition takes from `iterable`, whose type is `type`: an array's own
     /// elements along its first dimension, or the array a `__iter__` overload answers for a string,
     /// a map, a tensor or a value of a named type (design principles 3.10, 5.4, 5.7, 11.1, 11.3).
