@@ -376,6 +376,23 @@ slot_t NodeVMSchedPass::call(
     walk.rootFrame    = rootFrame;
     walk.program      = rootProgram;
 
+    // A walk that stops short has its frame copied slot for slot into an activity's store
+    // (`ActiveFrameStore::adopt`), so the width of that copy is this frame's own: the layout
+    // names the slots, and the frame's bytes are that count plus the header. Every activation a
+    // graph runs answers this -- one comparison, kept out of the debug-only blocks because it is
+    // the only reading there is of that width while no producer exists to run the copy itself.
+    if (walk.frame != nullptr) {
+        GUARD(
+            walk.frame->frameLayout()->frameSize ==
+                ActiveFrameStore::frameBytesOf(walk.frame->frameLayout()),
+            std::format(
+                "A frame of runtime graph '{}' is not the size its layout names: {} bytes for "
+                "{} slots, which is the count a suspended walk's frame is copied by.",
+                walk.frame->frameLayout()->name,
+                walk.frame->frameLayout()->frameSize,
+                walk.frame->runtimeDataLayout()->size()));
+    }
+
     try {
         const WalkOutcome outcome = run(walk);
 

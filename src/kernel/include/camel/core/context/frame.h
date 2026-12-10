@@ -743,6 +743,19 @@ class ActiveFrameStore {
         return frame;
     }
 
+    /// The bytes a frame laid out by `layout` occupies: the header every frame has, and one slot
+    /// per dynamic slot the layout names. `GCGraph::frameSize()` (kernel/runtime/graph.cpp) and
+    /// `GraphDraft::frameSize()` (kernel/runtime/draft.h) answer this same expression from their
+    /// own slot tables, and a frame reaches the layout through `runtimeDataLayout()`, which is
+    /// that same tuple type -- so the count a copy steps by is the frame's own number of slots,
+    /// not a bound on it.
+    static size_t frameBytesOf(const camel::runtime::FrameLayout *layout) {
+        GUARD(
+            layout != nullptr && layout->runtimeDataType != nullptr,
+            "Asking for the bytes of a frame whose layout is not final.");
+        return sizeof(Frame) + sizeof(slot_t) * layout->runtimeDataType->size();
+    }
+
     /// Takes a frame out of the pool an activation ran in and into this store: what a walk that
     /// stopped short holds is the walk's, and the values it computed before it stopped come with
     /// it, slot for slot. This copies; giving the pool's frame back stays its holder's business.
@@ -750,6 +763,18 @@ class ActiveFrameStore {
         GUARD(
             source != nullptr && source->frameLayout() != nullptr,
             "Adopting a frame that has no layout: a suspended walk holds no such frame.");
+        // The copy is `slotBase()` to `slotBase()` for the layout's slot count, so the layout's
+        // byte size has to be that count plus the header -- otherwise a copy reads past the
+        // source's slots or leaves some of them behind, and nothing else would notice while no
+        // walk suspends.
+        GUARD(
+            source->frameLayout()->frameSize == frameBytesOf(source->frameLayout()),
+            std::format(
+                "A frame of runtime graph '{}' is not the size its layout names: {} bytes for {} "
+                "slots.",
+                source->frameLayout()->name,
+                source->frameLayout()->frameSize,
+                source->runtimeDataLayout()->size()));
         Frame *frame          = acquire(source->frameLayout());
         const size_t slotCount = source->runtimeDataLayout()->size();
         std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));
