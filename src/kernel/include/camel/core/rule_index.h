@@ -86,6 +86,15 @@ struct RuleObject {
     /// The names the left side binds, in the order it writes them (`a / b` gives `a,b`), joined by
     /// commas: the tuple both sides of the rule take.
     std::string variables;
+    /// The key a declaration-time resolution produced: the operator's URI, the overload group's
+    /// name, or the definition of the function the head names (`std:op/idx_arr` for a law whose
+    /// head is the ruleset's `index_into(x, i) { return x[i] }`). This is a *result*, not a rule:
+    /// it is decided once, where the declaration's compiled graph is in hand, and the index files
+    /// by it -- nothing here re-decides a key. Empty means "not resolved": the rule is filed the
+    /// older way, under the operators its head named (or under the head as written).
+    std::string keyHead;
+    /// How many operands `keyHead` was resolved at; read only when it is non-empty.
+    uint32_t keyArity = 0;
 
     /// When the left side is not one operator: the shape's name, else empty. Read where the rule is
     /// written, reported there, and never asked again.
