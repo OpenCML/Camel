@@ -1,0 +1,7 @@
+/**
+ * A program that does nothing: one entry function, no statement in it, nothing to print. It is the
+ * smallest program a host can run to completion, so what a run of it reports around the program
+ * itself is what the runtime installed before the program ran.
+ */
+
+func main() {}
