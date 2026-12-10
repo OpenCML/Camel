@@ -59,7 +59,14 @@ test('the runner pins a case that declares cores and records the declaration and
     const source = fs.readFileSync(fileURLToPath(new URL('./run-tests.mjs', import.meta.url)), 'utf8')
     assert.match(source, /pinnedLaunch\(launch\.command, launch\.args, pinnedCores\)/)
     assert.match(source, /cores_declared: result\.coresDeclared/)
+    // The recorded mask has exactly one source -- the case's own line -- so the runner cannot
+    // read it back to itself and call that a reading.
+    assert.match(source, /function caseMaskCores/)
+    assert.match(source, /maskCores: caseMaskCores\(/)
     assert.match(source, /mask_cores: result\.maskCores/)
+    // The request beside the reading: the JSON record carries the width the runner pinned, so a
+    // record without a reported mask still says what was asked for -- and the log keeps one `mask=`.
+    assert.match(source, /pinned_cores: result\.pinnedCores/)
     assert.match(source, /cores=\$\{declared\} mask=/)
 })
 

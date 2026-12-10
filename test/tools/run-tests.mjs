@@ -4394,6 +4394,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         // null -- the cores this runner pinned it to are the request, not the reading, and the two
         // are not the same number when the host had fewer to give.
         maskCores: caseMaskCores(`${proc.stdout}${proc.stderr}`),
+        // The width this runner asked for: the cores it pinned the case to, or the cores the run
+        // had. It is a request and not a reading -- the host may give fewer, and only the case can
+        // say what it got -- so it is recorded beside the case's own number, not in place of it.
+        pinnedCores: pinnedCores ? pinnedCores.length : null,
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
@@ -4622,6 +4626,11 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                 command: result.command,
                 cores_declared: result.coresDeclared ?? null,
                 mask_cores: result.maskCores ?? null,
+                // The width the runner asked for, beside the width the case read: `pinned_cores`
+                // is the request and `mask_cores` is the reading, so a record that says
+                // `pinned_cores: 8, mask_cores: null` says the case did not report and the request
+                // was eight.
+                pinned_cores: result.pinnedCores ?? null,
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,

@@ -541,7 +541,10 @@ test is marked instead of being dropped:
   are different numbers wherever the host had fewer cores to give. Where a case reports none (a tool
   that is not the scheduler, a build that keeps no counts) the record says `mask=unknown` rather
   than borrowing the request; a case that declares more cores than it can be given is withheld as
-  not comparable.
+  not comparable. `meta.json` keeps the request beside the reading: `pinned_cores` is the cores the
+  runner pinned the case to (or the cores the run had, where the entry declares none), `mask_cores`
+  is what the case reported -- so `pinned_cores: 8, mask_cores: null` says the case did not report
+  and the request was eight.
 - **The runner gives every child the threads it holds.** It writes `-t N` for the share the entry
   was given: `cores` when it declares one, otherwise the machine's processor count divided by
   `--jobs`, rounded down and at least 1 (`--jobs 1` therefore hands a case the whole machine). The
