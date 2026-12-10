@@ -769,3 +769,21 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 2. **`feat-opt-four-reds-delivered` 找不到“对应事项页”**：全树搜那几个符号只在它自己与 `pure-and-footprint-two-bits.md` 里；最贴题的 `work/core-edges` 只有只追加的 `history.md`（不改 history 的规矩）⇒ 并进 `pure-and-footprint-two-bits.md`（同一机制：`pure` 位、事实存储、`nodeIsFreelyArrangable`）。
 
 **一次自己造成的覆盖**：合并稿的 `README.md` 是从“未改过期两行”的版本拼的，我把稿拷进来**把上一轮修好的那两行又盖回去了**（`git` 里看不出，因为稿是整文件覆盖）。发现后重改。⇒ 口径：**整文件覆盖前先核“上一轮在这份文件里改过什么”**，`git log -1 -- <path>` 不够，要看 `git diff HEAD@{1} -- <path>` 或干脆以稿为基再重做差异。
+## 合页我自己核了一遍：3340 行正文、5 行不在，其中 1 行是真丢
+
+车道自报“逐页 `includes(旧页正文)` 断言全 ok”，我按“完成只认验收读数”自己又量了一遍，口径更硬：**38 个被并页的非空正文行，逐行在新页里找**（不是整段包含，整段包含会被页头/空行的差异放过）。
+
+```
+audit-structure 116 / audit-principles 88 / principles-traces 167 / week1 133 / week2 36 / handoff-coordinator 66
+daily-review 24+41+35+25 / by-ten 247 / freeze-acceptance 91 / 12-05 53 / 12-07 57 / standing-rulings 128
+pre-merge-trace-scan 73 / feat-opt-four-reds 70 / reading-discipline-ten 78 / six-rules 31 / number-scope 40
+baseline-74 39 / dead-tree-criteria 78 / audit-by-content 28 / value-repr spec 336 + sized 67 + readings 39 + allocation 50
+core-operator-uri 41 + core-status-survey 88 / streams handover 56 + locus 72 / open-questions 226 + related-work 390
+prl-each 25+50 / retention-cleanup 32 / task-295 35 / task-300 89
+合计 3340 行，缺 5 行
+```
+
+- **4 行是决策者批准的去重**（`standing-rulings` 与铁律第 4/5 条同义的三处，合并稿里只留指向、不重复搬）。我逐条核了“那句子还在不在 `rules.md` 里”：`批量 6–8 条…管资源与闸门的工具修复排在最前` 在正文第 97 行原样、`认领只认卡表…晋级工具与插件都只读卡表` 在第 105 行原样、`两个合并位并行，各走各的批` 与 `新增崩溃（signal）不能发布/红只要认领了就可以带着发/不按名字撤销` 在第 5 条原样；第 4 条那句的“上下文到底原地换活、先写交接页再换活”也在（`交接页` 2 处、`原地换活` 1 处）。**去重成立，不是丢。**
+- **1 行是真丢**：`handoff-coordinator` 里 721 字的 `task-784` 那条（`① 已合 cc3a8695e6`、`③ 不是“没做”，是被设计否掉`、`② 等 task-783`）。合并稿里那条位置上是**另一条更短的 `task-784` 行**，长的那条没进去。已按原位置插回 `weeks.cn.md` 第四节，并核过 `git diff` 只多这一行。
+
+**两个坑**：① 我第一遍用“整段 body 包含”判，3 个 MISS 里有 2 个是假警报（页头差异、以及第一轮并出来的中间页自己带页头），**整段包含判“没丢”太松、判“丢了”太严**，逐行判才对。② `Set-Location` 之后 `[IO.File]::ReadAllLines('相对路径')` 仍然解析到**进程 cwd（主检出）**而不是 PowerShell 的 location —— 铁律 37 那一条又咬了一次（这次是先抛错、没写到主检出；靠“先看返回值”才发现）。**写文件一律用绝对路径拼。**
