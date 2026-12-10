@@ -3897,6 +3897,7 @@ a4237c45327f47e1 ok test/cases/modules/import_audit/unused_error/unused_error_wr
 17ebf8bbcd3e23cb ok test/cases/modules/import_audit/unused_let/unused_let_writer.cml
 1b996d7cd58ee2f5 ok test/cases/modules/import_audit/use_let/main.cml
 e5bb31b99d56c27f ok test/cases/modules/import_audit/use_let/use_let_writer.cml
+7bfd5b35a00d0f40 ok test/cases/modules/install_diag/camel_pass_module.cml
 ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
