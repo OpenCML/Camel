@@ -163,3 +163,16 @@ taskflow.h:369-373   workerCount = min(max(1, threadLimit), hardwareThreadCount)
 | **说自己在等**（缺） | `staging push phases …` 之后 40 分钟无输出；`-NoBuild` 因并发取头文件链接而 `exit 4` | 工具在等的时候不说在等什么；人只能猜是卡死还是排长队 |
 
 决策者据此定了改法（`D-1207-591` ②）：`camel-remote` 在**staging 推送、取头文件链接、等锁**三处，每分钟打一行 `在等 X（已等 N 秒）`，超时说明卡在哪一步。**这三处正是今天白烧时间最多的地方。**
+
+### 读数头里的两个 sha
+
+今晚一份运行记录里同时出现两个 sha，谁也没核过它们的层级关系，于是没人敢用那组读数：
+
+```
+[camel-run] CAMEL_RUN be005a3c6429 lane=… branch=…
+run.json    revision 9600550550
+```
+
+核清了：`be005a3c6429` 在本仓库**不是对象**（`git cat-file -t` ⇒ `Not a valid object name`），它是**宿主镜像/插槽树的标识**，不进 git，只说明"跑的是哪棵镜像树"；`9600550550` 才是**提交 sha**，可追溯。另外 amend 只换提交消息、不换 tree，所以"改前/改后"那两组读数里 revision 写的是 amend 前的 sha，对 amend 后的枝尖同样有效，不必重跑。
+
+**通则**：读数头里两个 sha 并列时，先分"镜像的"与"提交的"，再谈"是不是尖端"。今晚两处误判（一次说镜像不是尖端，一次怀疑 run.json 记错）都出在没有这条区分。
