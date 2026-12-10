@@ -18,6 +18,7 @@
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
@@ -996,9 +997,13 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         const auto intConstant = [this](int64_t value) {
             return tree_->makeData(makeDataFromLiteral<int64_t>(value));
         };
-        // The value of `null`: what a bound the slice node's port leaves open stands for, and the
-        // same data the `null` literal lowers to (`builder_data.cpp`).
-        const auto nullConstant = [this]() { return tree_->makeData(Data::null()); };
+        // The value of `null` at a bound the subscript did not write: the null of the bound's own
+        // type, `int?` (`stdlib/prelude.cml`), and not the `null` of no type in particular -- the
+        // word is typed, and the readers that ask "was this bound left out" read the port
+        // (`coreSliceSubscriptResultType`, `sliceIndexing`).
+        const auto nullConstant = [this]() {
+            return tree_->makeData(Data::null(TupleType::nullable(Type::Int64())));
+        };
         // The operator of one dimension's node: the subscript's own operator, which is what a
         // diagnostic about any of the dimensions it wrote points at.
         const auto makeOperator = [&](const char *group) {
