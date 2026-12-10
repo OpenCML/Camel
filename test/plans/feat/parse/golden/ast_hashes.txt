@@ -1774,12 +1774,8 @@ a50797464e6b9dee ok test/cases/compile/overloads/generic_same_signature.cml
 9fafd8756204ff58 ok test/cases/compile/overloads/layer_shadow_below.cml
 9bdfadb2c78d5c3d ok test/cases/compile/overloads/layer_shadow_own.cml
 391c237e9cdb867c ok test/cases/compile/overloads/no_match.cml
-77475d2b57859daa ok test/cases/compile/overloads/op_body_imported.cml
-876425be8244f30f ok test/cases/compile/overloads/op_body_imported_no_match.cml
-8d22a05ce73094fd ok test/cases/compile/overloads/op_body_lib.cml
-b92c5a90be5f19cc ok test/cases/compile/overloads/op_body_no_match.cml
+ad58b3041c3d3491 ok test/cases/compile/overloads/op_body_no_match.cml
 54e85f73639e6509 ok test/cases/compile/overloads/op_body_overload_native.cml
-8c8a5eabda0b3690 ok test/cases/compile/overloads/op_body_overloads.cml
 6beb5c596da499e2 ok test/cases/compile/overloads/overloaded_name_as_value.cml
 7188052d8fb8da77 ok test/cases/compile/overloads/overloads.cml
 ae5a9147e4810d04 ok test/cases/compile/overloads/range_filter.cml
