@@ -689,3 +689,8 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 文档枝的钩子预检
 
 推之前先跑一遍 `node scripts/check-process-traces.mjs --root . --range origin/integration..HEAD`（注意选项是 `--range`，不是 `--commits`；`--commits` 会被判 unknown option）。今天这一遍：`scanned 6 commit message(s), no trace`、`guard-count: check-process-traces 0`、`exit=0`。
+## `-replace` 没匹配上时**静默返回原串**——今天两次差点当成已改
+
+改 backlog 某一行时用 `$x -replace '<旧的片段>','<新的片段>'`：片段写错一个字符（或原文里已有别的措辞），`-replace` **不报错、原样返回**，于是“改完提交”实际什么都没改。今天两次：一次是这条卡的判据段（`git commit` 报 `nothing to commit` 才发现），一次是同一条卡的另一段。
+
+⇒ 口诀与 `$l`/`$L` 那次同源：**写完先核“变了没有”** —— 对 `-replace` 是比长度/比 `git diff`（`nothing to commit` 就是最响的警报，别跳过它），对整文件重写是比行数。
