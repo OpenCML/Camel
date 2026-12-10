@@ -448,3 +448,7 @@ compile.extent_of	extent_of.axis_outside_the_rank_faults	axis-out-of-range-diagn
 modules.ddpm_primitives	tiles.layout_grad.source.fvm	tiles-layout-grad-source
 modules.ddpm_primitives	tiles.layout_grad.source.jit	tiles-layout-grad-source
 modules.ddpm_primitives	tiles.layout_grad.source.nvm	tiles-layout-grad-source
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	C-1210-671
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	C-1210-671
+transforms	vjp_loop_escape.reads_outer.fvm	C-1210-670
+transforms	vjp_loop_escape.reads_outer.nvm	C-1210-670
