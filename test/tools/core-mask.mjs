@@ -76,3 +76,35 @@ export class CorePool {
         }
     }
 }
+
+/** The cores the kernel has online (`/sys/devices/system/cpu/online`); null where the host has no such record. */
+export function readOnlineCores(onlinePath = '/sys/devices/system/cpu/online') {
+    try {
+        return parseCpuList(fs.readFileSync(onlinePath, 'utf8'))
+    } catch {
+        return null
+    }
+}
+
+/**
+ * The cores a pinned case may be given: every online core the host lets a process of this run be
+ * pinned to, which can be more than the runner's own mask (a run started at `-Jobs 1` has a one-core
+ * mask, and an entry that declares eight cores needs eight). `effectiveMaskOf(cores)` starts a
+ * process pinned to `cores` and answers the mask it really had, or null when the host refused; the
+ * runner's own cores are the answer when it refused.
+ */
+export function pinnableCores(allowed, online, effectiveMaskOf) {
+    const wanted = [...new Set([...(allowed || []), ...(online || [])])].sort((a, b) => a - b)
+    if (wanted.length <= (allowed || []).length) return allowed
+    return effectiveMaskOf(wanted) || allowed
+}
+
+/**
+ * The sentence that says a case ran narrower than it declared, or null when it did not (or declared
+ * nothing, or the mask is unknown). A case with a sentence is not passed: its reading is not taken.
+ */
+export function narrowMaskReason(declared, mask) {
+    if (!Number.isInteger(declared) || declared < 1) return null
+    if (!Number.isInteger(mask) || mask >= declared) return null
+    return `mask has ${mask} core(s), fewer than the ${declared} declared`
+}

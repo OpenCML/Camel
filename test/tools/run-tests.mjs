@@ -12,7 +12,7 @@ import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Slots } from './slots.mjs'
-import { CorePool, pinnedLaunch, readAllowedCores } from './core-mask.mjs'
+import { CorePool, narrowMaskReason, parseCpuList, pinnableCores, pinnedLaunch, readAllowedCores, readOnlineCores } from './core-mask.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -4103,7 +4103,15 @@ function runnerCorePool() {
     if (RUNNER_CORE_POOL === undefined) {
         const allowed = IS_WINDOWS ? null : readAllowedCores()
         const hasTaskset = allowed !== null && spawnSync('taskset', ['-V'], { stdio: 'ignore' }).status === 0
-        RUNNER_CORE_POOL = hasTaskset ? new CorePool(allowed) : null
+        // The runner's mask follows the width the run was started at (`-Jobs 1` is one core), and a
+        // case that declares more is pinned beyond it, to the cores the host lets this run be pinned to:
+        // the mask a probe process really gets is the answer, not the list asked for.
+        const effectiveMaskOf = (cores) => {
+            const probe = spawnSync('taskset', ['-c', cores.join(','), 'grep', 'Cpus_allowed_list', '/proc/self/status'], { encoding: 'utf8' })
+            const line = probe.status === 0 ? String(probe.stdout).match(/Cpus_allowed_list:s*(S+)/) : null
+            return line ? parseCpuList(line[1]) : null
+        }
+        RUNNER_CORE_POOL = hasTaskset ? new CorePool(pinnableCores(allowed, readOnlineCores(), effectiveMaskOf)) : null
     }
     return RUNNER_CORE_POOL
 }
@@ -4520,6 +4528,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         }
     }
     if (killedNotComparable && !notComparable) notComparable = killedNotComparable
+    // A case that declared more cores than its process was allowed ran narrower than it asked: what
+    // it read is not what the entry measures, so the case is not passed -- the reading is not taken.
+    const narrowMask = narrowMaskReason(result.coresDeclared, result.maskCores)
+    if (!notComparable && narrowMask) notComparable = `cores=${result.coresDeclared} mask=${result.maskCores}: ${narrowMask}; the reading is not taken`
     // `notcomparable` is a third answer, not a shade of `pass`: the case went neither wrong nor
     // right, its own field counts it, and `isRedStatus` does not. A real failure still wins -- the
     // margin verdict only reaches here when nothing else failed, and the kill rule only when the

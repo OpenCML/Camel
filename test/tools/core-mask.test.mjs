@@ -62,3 +62,17 @@ test('the runner pins a case that declares cores and records the declaration and
     assert.match(source, /mask_cores: result\.maskCores/)
     assert.match(source, /cores=\$\{declared\} mask=/)
 })
+
+test('a case whose mask is narrower than its declaration is not passed; one without a declaration is unaffected', async () => {
+    const { narrowMaskReason, pinnableCores } = await import('./core-mask.mjs')
+    assert.equal(narrowMaskReason(8, 1), 'mask has 1 core(s), fewer than the 8 declared')
+    assert.equal(narrowMaskReason(8, 8), null)
+    assert.equal(narrowMaskReason(null, 1), null)
+    assert.equal(narrowMaskReason(4, null), null)
+    const source = fs.readFileSync(fileURLToPath(new URL('./run-tests.mjs', import.meta.url)), 'utf8')
+    assert.match(source, /narrowMaskReason\(result\.coresDeclared, result\.maskCores\)/)
+    assert.match(source, /if \(!notComparable && narrowMask\) notComparable =/)
+    // A run at -Jobs 1 (mask of one core) is widened to the cores the host lets it be pinned to.
+    assert.deepEqual(pinnableCores([0], [0, 1, 2, 3], (cores) => cores), [0, 1, 2, 3])
+    assert.deepEqual(pinnableCores([0], [0, 1, 2, 3], () => null), [0])
+})
