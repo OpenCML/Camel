@@ -1276,3 +1276,74 @@ expect_exit = 0
 expect_stdout_exact = "48\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+# Two layers of unordered repetition, read from what the parallel back end says it did with them.
+# At eight threads a single `each` is cut into blocks (`each 'main' at origin …: N of M round(s)
+# started, K block(s)`); the two shapes here are the ones where it is not, so what they pin is the
+# value and which of the two paths the back end names -- not a block count, which is the pool's
+# answer at that instant (`min(rounds, freeWorkerSlots())`) and drifts with the machine.
+[[tests]]
+cores = 8
+name = "each.nested_each_marks_from_every_round"
+desc = "Two layers of unordered repetition, the inner one counting itself into a resource: the count is every round's (`48` = 8 outer rounds × `1+2+3`), and the back end names the path it took -- `[taskflow] graph 'main' is serial: runs as bytecode`, and no block line for either repetition. At eight threads a single repetition of the same shape is cut into blocks, so this program's line is a reading of the nesting and not of the machine. No early stop is anywhere in it: the entry beside it is the one that puts a stopping `find` around a repeating round."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/nested_each_marks_from_every_round.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "48\n"
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map((line) => line.trim())
+const serial = lines.some((line) => line === "[taskflow] graph 'main' is serial: runs as bytecode")
+const blocks = lines.filter((line) => line.includes("each 'main' at origin"))
+assert(serial, `the back end did not name the serial path: ${input.normalized.stderr}`)
+assert(blocks.length === 0, `a repetition of this program was cut into blocks: ${blocks.join(' | ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+cores = 8
+name = "each.find_around_a_round_that_prints_and_marks"
+desc = "The same two layers with a stopping `find` around the repeating round, and the inner round printing each element before it counts it: the print says the rounds ran (`1 2 3`), the answer is the round's value (`3`), and the resource reads `6` -- what `1+2+3` of the answering round's repetition comes to. The back end names the same serial path here as in the entry above. What this entry pins, is the shape in which the count does come back; the entry that keeps the same program without the print reads the same path and the same count."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n3\n6\n"
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map((line) => line.trim())
+const serial = lines.some((line) => line === "[taskflow] graph 'main' is serial: runs as bytecode")
+const blocks = lines.filter((line) => line.includes("each 'main' at origin"))
+assert(serial, `the back end did not name the serial path: ${input.normalized.stderr}`)
+assert(blocks.length === 0, `a repetition of this program was cut into blocks: ${blocks.join(' | ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+cores = 8
+name = "each.find_around_a_round_that_repeats"
+desc = "A stopping `find` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` when it did, which is what the boundary has to hand back."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_over_nested_each.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+assert(out[0] === "3", `the stopping find answered ${out[0]}, expected the answering round's value 3`)
+assert(out[1] === "counted", `the answering round's repetition left nothing behind: the last line is ${out[1]}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "handle->disposed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
