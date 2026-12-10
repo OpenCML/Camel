@@ -24,7 +24,7 @@ const check = (name, ok, detail = '') => {
 
 const rule = RULES.find((r) => r.id === 'test-time-over')
 const flagged = RULES.find((r) => r.id === 'run-flagged')
-const run = (extra) => ({ runId: 'r1', worktree: 'wt-seat', branch: 'lane/x', kind: 'merge', testSeconds: 0, buildSeconds: 0, queueSeconds: 0, ...extra })
+const run = (extra) => ({ runId: 'r1', phase: 'plan', worktree: 'wt-seat', branch: 'lane/x', kind: 'merge', testSeconds: 0, buildSeconds: 0, queueSeconds: 0, ...extra })
 const read = (runs, extra = {}) => ({ m: { panel: { running: runs, flagged: [], ...extra } }, limits: DEFAULT_LIMITS })
 
 check('the limits sit with the others', DEFAULT_LIMITS.mergeTestMinutes === 15 && DEFAULT_LIMITS.promoteTestMinutes === 30 && DEFAULT_LIMITS.testCapMinutes === TEST_CAP_MINUTES)
@@ -37,6 +37,7 @@ check('the rule is urgent and tells the decision-maker per run', rule.level === 
     check('the text names the run', over.text.includes('wt-seat') && over.text.includes('lane/x'))
     check('the warning goes to the decision-maker as one tell per run', over.tells.length === 1 && over.tells[0].key === 'r1')
     check('a merge reading under 15 minutes is silent', rule.check(read([run({ testSeconds: 14 * 60 })])) === null)
+    check('a run that has left the plan phase is not judged by the layer limit', rule.check(read([run({ testSeconds: 16 * 60, phase: 'checks' })])) === null)
     check('a reading with no test phase yet is silent', rule.check(read([run({ testSeconds: null })])) === null)
 }
 

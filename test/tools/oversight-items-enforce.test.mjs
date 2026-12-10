@@ -133,10 +133,10 @@ const IDS = ['tools', 'tools-2', 'ssa', 'misc']
     const withLog = run(['--log', logFile])
     check('work.mjs reads the fixture items', withLog.status === 0 && /tools/.test(withLog.stdout) && /ssa/.test(withLog.stdout), withLog.stderr.trim())
     check('a bound lane shows as the hand on its item', /lane-tools-x/.test(withLog.stdout), withLog.stdout.split('\n').find((line) => line.includes('tools')) || '')
-    check('a dispatch the history does not record is marked, the recorded one is not', /派工未落账：D-1202-028（事项 tools）/.test(withLog.stdout) && !/派工未落账：[^\n]*D-1202-027/.test(withLog.stdout), withLog.stdout)
+    check('the panel does not print a dispatch ledger: the channel log is where dispatches are recorded', !/派工未落账/.test(withLog.stdout), withLog.stdout)
     const json = run(['--log', logFile, '--json'])
     const parsed = JSON.parse(json.stdout)
-    check('--json carries the same ledger', parsed.rows.find((row) => row.id === 'tools').unrecorded.join(',') === 'D-1202-028（事项 tools）', json.stdout.slice(0, 200))
+    check('--json rows carry no dispatch ledger either', parsed.rows.every((row) => !('unrecorded' in row)), json.stdout.slice(0, 200))
     // A file that does not parse is one item's problem: the table still reads, the file is named with
     // where it stands, and the exit code says the reading is not clean.
     write('internal/work/bad/item.toml', 'title = "坏"\ncriteria = [ { a = 1 } ]\n')
@@ -149,7 +149,7 @@ const IDS = ['tools', 'tools-2', 'ssa', 'misc']
     const noLog = run(['--log', 'none'])
     check('with no channel log it says so instead of claiming nobody holds the item', /没有通道日志/.test(noLog.stdout) && noLog.status === 0, noLog.stdout.split('\n')[0])
     const show = run(['--log', logFile, 'show', 'tools'])
-    check('show prints the hand and the unrecorded dispatch', /经手人：lane-tools-x/.test(show.stdout) && /派工未落账：D-1202-028/.test(show.stdout), show.stdout)
+    check('show prints the hand and no dispatch ledger', /经手人：lane-tools-x/.test(show.stdout) && !/派工未落账/.test(show.stdout), show.stdout)
     fs.rmSync(dir, { recursive: true, force: true })
 }
 
