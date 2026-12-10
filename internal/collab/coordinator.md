@@ -289,3 +289,29 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 实例：`fusion_group.profile.none` 在 **Release** 上一直 `[PASS]`，因为 `fusion_group_profile.py:455-464` 在 Release 上走 "this build keeps no counts" 的**早退分支、从不比金标**；到 **profile** 树上同一条立刻红，而且两份金标互相矛盾——那矛盾被早退藏了很久。
 
 ⇒ 三条：① 一条断言要能回答"**它在什么条件下会红**"（答不出来的不是钉子，是占位）；② **跨构建形态的用例**（`build = [...]`、按 mode 分叉的 case）要分别读，Release 的绿不能替 profile 说话；③ 早退分支上若还有断言，**它就是一条永远绿的死断言**。
+
+### 读数必须来自"原样输出的那一份"（12-10，两次量具噪声换来）
+
+同一晚两次错，形状相同：**我以为在看产物，其实在看被工具改过的产物。**
+
+1. **`-replace ' origin=\d+',''`**（车道自查 dump 时加的过滤器）：属性被删掉，于是"实测"到 `println` 节点没有 `origin`，据此差点开出一张产品缺陷卡。指纹是行里出现 `,,`（中间那个属性被删了）。原始行有 `origin=9424`。
+2. **`normalize_paths` 用本地的 `REPO_ROOT`**：宿主上的 `<ROOT>` 换成了绝对路径，派生的金标因此携带 `/home/…/.slots/build-N/…`；在 `build-1` 恰被映射成 `<ROOT>` 而绿、换 `build-2` 就红。
+
+⇒ 三条：① **读数只取自原样输出的那一份**，任何归一、过滤、去重、截断都要在它之后；② 交回里**写明过滤式原文**（写不出过滤式，说明那条结论不是从原始输出来的）；③ 过滤后若某属性"消失"，**先回原始行确认它当时在不在**——双逗号指纹只能事后认，看一眼原始行能事前防。
+
+### 合成节点允许没有 `origin`（12-10，配 12-10 那次误判）
+
+判据（通用）：`origin`、`span`、`srcfile` 由 `debugOriginAttr()` **一次印出**（`src/stdlib/std/gir/dot/graphviz.cpp:203-226`），`originOf(ref)==0` 时三者**一起**缺席（`:206-208`）；节点的 `origin_` 默认就是"没有"（`src/compile/include/camel/compile/gct/node.h:705` `= camel::source::kInvalidOriginId`）。**所以"没印 origin" ≡ "建图没给它一个源码位置"，不是打印问题。**
+
+六种合成节点（`test/cases/smoke/core/fib10_pipeline.cml` 的 `std::gir std::nop` dump 里就是这几个），源码位置都记在它们**从属的构造节点**上：
+
+| 节点 | 是什么 | 位置记在哪 |
+|---|---|---|
+| `ARGS` | 函数参数帧的头 | 参数 `PORT` 上（`N00 … type="PORT" … origin=5 span="6:9-6:15"`） |
+| `EXIT` | 每个帧的出口标记，建图时补出 | 构造节点本身（`src/compile/src/gir/builder_control.cpp:4626`，`ENTER("EXIT")` `:4627`） |
+| `GATE` | 分支/控制语句落成图时的门节点（`node_kind_table.h:260`） | `BRCH` 上（`N03 … origin=9841 span="7:11-7:56"`） |
+| `CALL` | 调用点上的调用边界（`node_kind_table.h:257`） | 被调方 `FUNC` 上 |
+
+同一份 dump 的旁证：29 个节点里 **23 带 origin**（OPER 11 / DATA 7 / FUNC 3 / BRCH 1 / PORT 1），**6 不带**（EXIT 3 / ARGS 1 / CALL 1 / GATE 1）——不带的全是上表种类，**没有一个是源码写出来的调用**。
+
+口径：**源码里写出来的节点必须带 `origin`**（诊断与"故障报在调用点"靠它），**建图自己合成的可以没有**。
