@@ -14,6 +14,12 @@
  *   camel-installcheck --load-module <path>
  *                                  the loader is asked about one `.cmo`: the report says which
  *                                  entry that file provides
+ *   camel-installcheck --fact-kinds [--without-analysis]
+ *                                  a kind of fact is asked for by name after installing: the
+ *                                  language's `core.effects` is registered by the kernel's analysis
+ *                                  entry, so a host that installed it knows the name before any
+ *                                  store exists. `--without-analysis` asks the same question of a
+ *                                  host that installed only the kernel, where the name is unknown.
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -26,12 +32,14 @@
 #include "camel/core/module/userdef.h"
 #include "camel/execute/compiler_service.h"
 #include "camel/init.h"
+#include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
 #include "camel/std/install.h"
 
 #include <atomic>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <thread>
 
 namespace {
@@ -154,6 +162,28 @@ int loadModuleEntry(const std::string &path) {
 
 } // namespace
 
+/// The kinds the kernel itself defines are installed by the kernel's analysis entry, and a name is
+/// how a reader asks for one. This host installs the kernel and then asks for a kind by name: no
+/// context and no store exists yet, so the answer is the registration and not a fact that was
+/// computed and cached. Without the analysis entry the same question is asked of a host that has
+/// only the kernel, which is the control: the name is then unknown, and that is what the entry
+/// changing it means.
+int askFactKind(bool withAnalysis) {
+    camel_install_kernel();
+    if (withAnalysis) {
+        camel_install_kernel_analysis();
+    }
+    std::cout << "step: kernel installed"
+              << (withAnalysis ? ", analysis installed" : ", analysis not installed") << "\n";
+    const camel::runtime::fact::KindId kind = camel::runtime::fact::findKind("core.effects");
+    const bool registered = kind != camel::runtime::fact::kNoKind;
+    std::cout << "fact-kind: core.effects=" << (registered ? "registered" : "absent") << "\n";
+    if (!registered) {
+        std::cout << "reason: no kind is registered under that key\n";
+    }
+    return registered ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     camel::initialize();
     bool installFirst = false;
@@ -167,6 +197,12 @@ int main(int argc, char **argv) {
             return useConcurrentInstall();
         } else if (argument == "--load-module" && i + 1 < argc) {
             return loadModuleEntry(argv[++i]);
+        } else if (argument == "--fact-kinds") {
+            // `--without-analysis` on the same command asks the one question that says where the
+            // answer comes from: a host with only the kernel knows no kind.
+            const bool withAnalysis =
+                !(i + 1 < argc && std::string_view(argv[i + 1]) == "--without-analysis");
+            return askFactKind(withAnalysis);
         } else {
             std::cerr << "camel-installcheck: unknown argument '" << argument << "'\n";
             return 2;

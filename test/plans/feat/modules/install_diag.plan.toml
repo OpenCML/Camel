@@ -117,3 +117,38 @@ args = ["${case}", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS the generic 'camel_module_create' was reached and called"]
 timeout_ms = 90000
+# The kernel decides which kinds of fact it defines, and its analysis entry is what installs them.
+# A kind is looked up by name, so the question "does this host know the name" is answered before any
+# store exists: a host that installed the analysis entry knows it, and a host that installed only the
+# kernel does not. The pair is one command with and without the entry, so the reading is the entry's
+# and not two programs' -- and the second half is the control that keeps the first from passing on a
+# name that would be registered anyway.
+
+[[tests]]
+name = "install_diag.the_analysis_entry_registers_the_kinds_the_kernel_defines"
+desc = "A host installs the kernel and its analysis entry, then asks for a kind of fact by name (`core.effects`) with no context and no store: the name is known, because the analysis entry is what installs the kinds the kernel itself defines."
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--fact-kinds"]
+expect_exit = 0
+expect_stdout_contains = ["step: kernel installed, analysis installed", "fact-kind: core.effects=registered"]
+expect_output_not_contains = ["absent"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 20000
+
+# The control, and it needs no build: the same command with the analysis entry left out. The kernel
+# alone registers no fact kind, so the same question gets `absent` -- which is what the entry above
+# would also get if its registration were removed.
+
+[[tests]]
+name = "install_diag.a_host_without_the_analysis_entry_knows_no_kind"
+desc = "The same host installs only the kernel and asks for `core.effects` by name: no fact kind is registered, so the name is absent. It is what the analysis entry's install changes, read on the same command."
+kind = "negative"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--fact-kinds", "--without-analysis"]
+expect_exit = 1
+expect_stdout_contains = ["step: kernel installed, analysis not installed", "fact-kind: core.effects=absent", "no kind is registered under that key"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 20000
