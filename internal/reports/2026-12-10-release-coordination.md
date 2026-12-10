@@ -657,3 +657,15 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 车道交回时引“spec §5 的删除清单里没有 Local 端口这一项”，据此说口径要定；决策者裁：**现行规格**（`internal/work/release-0-3-0/streams-core-spec.cn.md`，`c52f1cd64e` 起）**§0.11** 列出局部资源端口的全部位置，**§5 第 297 行**就是删除项（端口组、草稿与冻结图上的端口、算子名、`validateRuntimeLocalPorts`、读者、测试遍与计划条目、用例），**§7 第 338 行**也写着删 0.11 ⇒ **删得对，不补行**；车道手里是**旧版规格**。
 
 ⇒ 记一条口径：**车道引规格条款时，先核手里那份是不是现行版**（同一个文件在 `internal/work/` 里会随事项前进而改），否则“文档与施工不一致”会是假的不一致 —— 与“卡片引的 `file:line` 会过期”“读数是旧尖量的”是同一族错误。
+## 自愈的边界（今天四次实例之后的规矩写法）
+
+`merge-batch` 在“批跑到一半尖前进”时有两条路，**分界线是新增的那几笔碰不碰构建输入**：
+
+| 情形 | 工具原文 | 处置 |
+|---|---|---|
+| 新增提交**不碰**构建输入 | `the tip moved from <a> to <b>, the 2 new commit(s) touch no build input; after the re-merge it ran: …` | **自愈**：自动重跑并推成（今天两次：`570+697`、`521`） |
+| 新增提交**碰**构建输入 | `the tip moved from <a> to <b> and the new commits touch build inputs (<文件清单>); stopped before pushing, rebase the batch on the new tip` | **不自愈**：`stopped before pushing`，座位原子复位（`this batch is atomic: it was not taken apart and no lane was pushed on its own`），需在**新尖**上重起 |
+
+复位目标值得单记：`atomic: the seat: the seat is reset to <本批基>; nothing was left in it` —— **复位回到本批基，不追远端**，所以重起前必须自己 `git reset --hard origin/integration`，否则会拿旧尖再跑一次（今天 `522` 重起时差点这样）。
+
+推拒侧的原文是推送自己的：`! [rejected] HEAD -> integration (non-fast-forward)` / `error: failed to push some refs to 'github.com:OpenCML/Camel.git'`。
