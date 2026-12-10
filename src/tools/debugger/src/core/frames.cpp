@@ -96,6 +96,9 @@ void DebugCore::placeReplacement(ShadowFrame &f, const ShadowFrame &old, const S
     }
     f.activation    = nextActivation_++;
     f.awaitingEntry = true;
+    // A frame object may be given to another activation (a tail call's callee takes the place
+    // of the caller): what the earlier one made is not this one's to read.
+    marksByActivation_.erase(f.frame);
     {
         std::lock_guard lock(indexMutex_);
         f.function =

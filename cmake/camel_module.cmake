@@ -12,10 +12,11 @@
 #   [EXTRA_INCLUDES dir1 dir2]   # 额外 include 目录
 #   [EXTRA_DEFINITIONS def1]     # 额外编译定义
 #   [USE_PYTHON]                 # 启用 Python/pybind11 依赖
+#   [TEST_ONLY]                  # 测试侧模块：不进 `.cmo` 清单、不装进安装面，产物落 build/test-modules
 # )
 
 function(add_camel_module)
-  cmake_parse_arguments(ARG "USE_PYTHON" "NAME" "SOURCES;EXTRA_LIBS;LINK_MODULES;EXTRA_INCLUDES;EXTRA_DEFINITIONS" ${ARGN})
+  cmake_parse_arguments(ARG "USE_PYTHON;TEST_ONLY" "NAME" "SOURCES;EXTRA_LIBS;LINK_MODULES;EXTRA_INCLUDES;EXTRA_DEFINITIONS" ${ARGN})
   if(NOT ARG_NAME)
     message(FATAL_ERROR "add_camel_module requires NAME")
   endif()
@@ -37,7 +38,16 @@ function(add_camel_module)
   # CMakeLists.txt. scripts/common.js installs exactly these files: a .cmo that a module left in
   # the build tree before it was renamed or removed must not be copied into stdlib/ or the
   # install.
-  set_property(GLOBAL APPEND PROPERTY CAMEL_CMO_TARGETS ${_target})
+  #
+  # A TEST_ONLY module is not one of them: it is built for the tests that import it, an install has
+  # no use for it, and the manifest is the whole of what an install carries (so this one entry also
+  # keeps it out of `stdlib/`, which is on every module search path). Its output goes to one
+  # directory of its own instead, below.
+  if(ARG_TEST_ONLY)
+    set(_test_module_dir "${CMAKE_BINARY_DIR}/test-modules")
+  else()
+    set_property(GLOBAL APPEND PROPERTY CAMEL_CMO_TARGETS ${_target})
+  endif()
 
   if(ARG_SOURCES)
     set(_sources ${ARG_SOURCES})
@@ -105,6 +115,36 @@ function(add_camel_module)
     SUFFIX ".cmo"
     PREFIX ""
   )
+
+  # A module's declarations are read from the `.cml` beside its `.cmo` (context.cpp, "a .cml beside
+  # the .cmo is the declaration module of that module"), and a library keeps the pair apart in the
+  # source tree -- `src/stdlib/<name>/` and `src/stdlib/<name>.cml` -- until the install brings them
+  # together in `stdlib/`. Nothing installs a TEST_ONLY module, so the build brings the pair together:
+  # both files land in one directory, and a module root naming that directory is what a run needs to
+  # import the module.
+  if(ARG_TEST_ONLY)
+    set(_test_module_declaration "${CMAKE_CURRENT_SOURCE_DIR}/../${_name}.cml")
+    if(NOT EXISTS "${_test_module_declaration}")
+      message(FATAL_ERROR
+        "add_camel_module(${_name}): a TEST_ONLY module's declarations must be ${_name}.cml beside "
+        "its directory (${_test_module_declaration}): a module whose declarations are missing "
+        "compiles and then answers no name when a program imports it.")
+    endif()
+    # The directory is one, not one per configuration: a multi-configuration generator appends a
+    # per-configuration subdirectory to an output directory unless the value names a generator
+    # expression, and the declarations are read from the directory the `.cmo` is in (`$<0:>` is the
+    # empty one). One name is what a run's module root can be: the run builds the module for the
+    # configuration it measures, and the import reads the file that build wrote.
+    set_target_properties(${_target} PROPERTIES
+      LIBRARY_OUTPUT_DIRECTORY "${_test_module_dir}/$<0:>"
+      RUNTIME_OUTPUT_DIRECTORY "${_test_module_dir}/$<0:>"
+    )
+    add_custom_command(TARGET ${_target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${_test_module_declaration}" "${_test_module_dir}/${_name}.cml"
+      VERBATIM
+    )
+  endif()
 
   # A module that links another module (LINK_MODULES) must resolve it to the copy next to itself,
   # the file the module loader opens. With only build-tree runpaths, importing such a module first

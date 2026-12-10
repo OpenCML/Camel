@@ -1,27 +1,26 @@
 /**
  * A body written in Camel for an operator whose declaration says it touches nothing, and the body
- * writes: the program is refused when the module is loaded.
+ * writes: the program is refused when the module that declares the operator is loaded.
  *
- * A direct call of `t` is one OPER of `:op/div_d`, so the body is a graph no walk from the root
- * reaches and no commit-time check asks about it. The body is nevertheless the operator's
- * semantics, so an effect it carries is an effect of every call of the operator -- which the
- * declaration does not state. `bodyWithinDeclaration` therefore refuses it at the commit that
- * publishes the program, before anything runs and whether or not anything reaches the body:
- * `RuntimeDiag::ImplBodyBeyondDeclaration` names the body (`t`), the operator (`:op/div_d`) and the
- * classes that are beyond (the write of `console`, and the fact that the body is visible outside
- * the program). The run does not reach `main`.
+ * The body is `impl_body_beyond`, in the test-side module `impl_body` (test/passes/impl_body.cml):
+ * its kernel is the divide (`impl_body:op/impl_body_beyond_div_d`, declared `panic`, touching
+ * nothing) and its body writes `console` and gives back `a * a`. A direct call of `t` is one OPER of
+ * that kernel, so the body is a graph no walk from the root reaches and no commit-time check asks
+ * about it. The body is nevertheless the operator's semantics, so an effect it carries is an effect
+ * of every call of the operator -- which the declaration does not state.
+ * `bodyWithinDeclaration` therefore refuses the program at the commit that publishes it, before
+ * anything runs and whether or not anything reaches the body:
+ * `RuntimeDiag::ImplBodyBeyondDeclaration` names the body (`impl_body::impl_body_beyond`), the operator
+ * (`impl_body:op/impl_body_beyond_div_d`) and the classes that are beyond (the write of `console`,
+ * and the fact that the body is visible outside the program). The run does not reach `main`.
+ *
+ * The body lives in a module and not here, because a body must be in the module that declares the
+ * operator it implements; that module is a test-side one, because a released module must not carry a
+ * body that writes `console`.
  */
 import rulesets.jvp
 import { jvp } from transforms
-
-#op(':op/div_d')
-func div_kernel(a: float, b: float) => float
-
-#impl(div_kernel)
-func t(a: float, b: float) => float sync {
-    println(b)
-    return a * a
-}
+import { impl_body_beyond as t } from impl_body
 
 func u(x: float) => float {
     return t(x, 2.0)
