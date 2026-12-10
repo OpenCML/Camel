@@ -3,9 +3,14 @@
 // `#impl` keeps a body the ordinary walk from the root does not reach (design principles 10.4), and
 // a commit may give up only a graph that no holder of the program reaches. `test::impl` lists what
 // the program holds through `Program::implBodies`, so the same program must list the same bodies
-// before and after the commit that publishes an expansion: the four bodies here (`add` from this
-// file, three from `str`) are what a consumer that looks inside reads, and the commit that folds the
-// macro's configuration read away is not allowed to take one of them with it.
+// before and after the commit that publishes an expansion: the four bodies here
+// (`test_support::held_graphs_add`, whose body belongs to this program the moment the program calls
+// the function, and three from `str`) are what a consumer that looks inside reads, and the commit
+// that folds the macro's configuration read away is not allowed to take one of them with it. The
+// body is a library's, not this program's own declaration: a program of its own names no core
+// operator, so the fixture lives in `test_support` and the program reaches it the way any other
+// program would -- the direct call folds into the kernel and nothing reachable from `main` names the
+// body graph, which is the same shape `impl.cross_module.direct` reads.
 //
 // The held set is compared at the commit that retracts, not after `std::opt`: the optimizer hands
 // back a program of its own closure, which holds no `#impl` body at all (measured on both trees: 0
@@ -24,14 +29,7 @@
 // plan compares line by line.
 import { read_text } from fs
 import { lines, split, trim } from str
-
-#op(':op/add_l')
-func add_kernel(a: int, b: int) => int
-
-#impl(add_kernel)
-func add(x: int, y: int) => int {
-    return x - (0 - y)
-}
+import { held_graphs_add } from test_support
 
 #macro
 func weights(path: string) => float[] sync {
@@ -47,7 +45,6 @@ func score(row: float[]) => float {
 }
 
 func main(a: int, b: int) sync {
-    let by_body = add
     println(score([120.0, 3.0]))
-    println(by_body(a, b))
+    println(held_graphs_add(a, b))
 }

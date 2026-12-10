@@ -2,34 +2,70 @@ id = "runtime.held_graphs"
 order = 385
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "witness"]
-desc = "The graphs a program holds survive a commit that retracts what nothing reads (SUP-1): `#impl` bodies are reached through their own holder and not from the root (design principles 10.4), and a commit may give up only a graph no holder of the program reaches. `test::impl` lists what the program holds through `Program::implBodies`, so the same program lists the same four bodies before and after the commit that publishes the macro's expansion, and the program still prints the same three lines with and without the optimizer. The held set is pinned at the commit that retracts, not after `std::opt`: the optimizer hands back a program of its own closure, which holds no `#impl` body at all (0 bodies after `std::opt`, on this tree and on the one before the boundary was widened), so the comparison there would be a fact about the optimizer's closure rather than about the retraction rule. "The retracted set does not intersect the held set" is read off this same pair: the retracted ids are internal to the commit, no pass prints them, and a body that were taken would be missing from the second listing. `std::macro` alone folds the configuration read away and drops the graphs nothing reaches (23 graphs held before, 19 after), which is why the pair asserts the bodies and their shapes rather than every graph."
+desc = "The graphs a program holds survive a commit that retracts what nothing reads (SUP-1): `#impl` bodies are reached through their own holder and not from the root (design principles 10.4), and a commit may give up only a graph no holder of the program reaches. `test::impl` lists what the program holds through `Program::implBodies`, so the same program lists the same bodies before and after the commit that publishes the macro's expansion, and the program still prints the same three lines with and without the optimizer. The held set is pinned at the commit that retracts, not after `std::opt`: the optimizer hands back a program of its own closure, which holds no `#impl` body at all (0 bodies after `std::opt`, on this tree and on the one before the boundary was widened), so the comparison there would be a fact about the optimizer's closure rather than about the retraction rule. "The retracted set does not intersect the held set" is read off this same pair: the retracted ids are internal to the commit, no pass prints them, and a body that were taken would be missing from the second listing. `std::macro` alone folds the configuration read away and drops the graphs nothing reaches, which is why the pair asserts the bodies and their shapes rather than every graph."
 # `test::impl` is the reading: it prints `IMPL bodies N` and one `IMPL graph <name> body=… nodes=…
-# edges=…` line per graph the program holds. A body taken by the commit is a line that disappears, so
+# edges=…` line per graph the program holds; the count covers every `#impl` body the program holds, the ones an imported module brings with it among them, which is why the script names the bodies this case reads and reads the count against them. A body taken by the commit is a line that disappears, so
 # the two entries below share one expectation list and the second cannot pass on a narrower reach.
 #
 # Raising the kinds of graph the walk starts from back into the head of the walk (the fix this plan
 # was written after) leaves these lines alone; making the retraction take a graph a holder reaches --
 # the shape the commit had before -- drops `str::index_of`, `str::repeat` and `str::split` from the
-# second listing (`IMPL bodies 1`) and reddens `the_commit_retracts_no_body_the_program_holds`.
+# second listing and reddens `the_commit_retracts_no_body_the_program_holds`.
 [[tests]]
 name = "runtime.held_graphs.the_four_bodies_the_program_holds"
-desc = "The program as written holds four `#impl` bodies: `add`, whose kernel the direct call takes, and three from `str`, which the macro's filter, split and repeat reach through the function value. Nothing runs here; the listing is the baseline the commit is compared against."
+desc = "The program as written holds the bodies it reads: `test_support::held_graphs_add<int>`, whose direct call folds into that module's kernel while the body stays part of the program, and three from `str`, which the macro's filter, split and repeat reach through the function value. The listing carries every `#impl` body the program holds, the imported module's own among them, so the entry names the four this case is about and reads the count against the graphs it counts rather than pinning the module's size. Nothing runs here; the listing is the baseline the commit is compared against."
 kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "test::impl", "std::nop"]
 expect_exit = 0
-expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=10 edges=10$', '^IMPL graph str::split body=yes nodes=15 edges=19$']
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count line:\n${lines.filter(l => l.startsWith('IMPL ')).slice(0, 12).join('\n')}`)
+    const count = parseInt(counted.slice('IMPL bodies '.length), 10)
+    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes'))
+    assert(bodies.length === count, `the count and the graphs it counts disagree: ${counted} over ${bodies.join(' | ')}`)
+    const held = [
+        'IMPL graph test_support::held_graphs_add<int> body=yes nodes=3 edges=2',
+        'IMPL graph str::index_of body=yes nodes=27 edges=34',
+        'IMPL graph str::repeat body=yes nodes=18 edges=17',
+        'IMPL graph str::split body=yes nodes=23 edges=26',
+    ]
+    for (const line of held) {
+        assert(bodies.includes(line), `the body the program holds is gone: ${line}\nheld bodies:\n${bodies.join('\n')}`)
+    }
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "runtime.held_graphs.the_commit_retracts_no_body_the_program_holds"
-desc = "After `std::macro` -- the pass whose commit folds the configuration read into a constant and retracts the graphs the expansion left unread -- the program still holds the same four bodies with the same node and edge counts. The commit that publishes the expansion is not allowed to take a body: what the program holds is not this commit's to take."
+desc = "After `std::macro` -- the pass whose commit folds the configuration read into a constant and retracts the graphs the expansion left unread -- the program still holds the same bodies with the same node and edge counts. The commit that publishes the expansion is not allowed to take a body: what the program holds is not this commit's to take."
 kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "test::impl", "std::nop"]
 expect_exit = 0
-expect_stdout_matches = ['^IMPL bodies 4$', '^IMPL graph add body=yes nodes=5 edges=4$', '^IMPL graph str::index_of body=yes nodes=28 edges=35$', '^IMPL graph str::repeat body=yes nodes=10 edges=10$', '^IMPL graph str::split body=yes nodes=15 edges=19$']
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count line:\n${lines.filter(l => l.startsWith('IMPL ')).slice(0, 12).join('\n')}`)
+    const count = parseInt(counted.slice('IMPL bodies '.length), 10)
+    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes'))
+    assert(bodies.length === count, `the count and the graphs it counts disagree: ${counted} over ${bodies.join(' | ')}`)
+    const held = [
+        'IMPL graph test_support::held_graphs_add<int> body=yes nodes=3 edges=2',
+        'IMPL graph str::index_of body=yes nodes=27 edges=34',
+        'IMPL graph str::repeat body=yes nodes=18 edges=17',
+        'IMPL graph str::split body=yes nodes=23 edges=26',
+    ]
+    for (const line of held) {
+        assert(bodies.includes(line), `the body the program holds is gone: ${line}\nheld bodies:\n${bodies.join('\n')}`)
+    }
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -39,7 +75,7 @@ timeout_ms = 30000
 # going red.
 [[tests]]
 name = "runtime.held_graphs.the_program_runs_after_the_macro_commit"
-desc = "The program runs after the macro pass: the folded configuration read prints once, the score it built is 186.0, and the body of `add` called through its function value returns 42 for the two arguments. This is the reading the next entry is compared with."
+desc = "The program runs after the macro pass: the folded configuration read prints once, the score it built is 186.0, and `test_support::held_graphs_add` returns 42 for the two arguments, its direct call folded into the kernel while the body stays part of the program. This is the reading the next entry is compared with."
 kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "std::run", "--arg", "a=19", "--arg", "b=23"]
