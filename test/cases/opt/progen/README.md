@@ -309,7 +309,7 @@ standard passes; failures without any pass. "all" under schedulers means `std::n
 | id | program | pipeline | schedulers | expected | actual | class | status |
 |---|---|---|---|---|---|---|---|
 | F18 | `inline_untaken_arm_fault.cml` | `std::cxx::inline` | all | nothing, exit 0 | `Array index out of bounds`, exit 1: the body of a call in the arm of `if false` runs | branch arm | fixed (A, e82fa21e) |
-| F19 | `simplify_recursion_never_ends.cml` | `std::opt` | nvm, prl | nothing, exit 0 | `MaxRecursionDepthExceeded` in graph `__g_10__` (fvm and jit finish) | unbounded growth | fixed (A, e82fa21e; found by the simplify line as well) |
+| F19 | `simplify_recursion_never_ends.cml` | `std::opt` | nvm, prl | nothing, exit 0 | `MaxRecursionDepthExceeded` in the recursion's own graph (fvm and jit finish) | unbounded growth | fixed (A, e82fa21e; found by the simplify line as well) |
 | F20 | `inline_crash_function_argument.cml` | `std::cxx::inline` | all | nothing | segmentation fault | (other) crash after a rewrite | fixed (A, e82fa21e) |
 | F21 | `inline_crash_capturing_lambda.cml` | `std::cxx::inline` | all | nothing | segmentation fault | (other) crash after a rewrite | fixed (A, e82fa21e) |
 | F22 | `specialize_inline_crash.cml` | `std::cxx::specialize std::cxx::inline` | all | an empty line | segmentation fault | (other) crash after a rewrite | fixed (A, e82fa21e) |
