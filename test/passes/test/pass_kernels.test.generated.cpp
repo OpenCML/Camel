@@ -89,6 +89,7 @@ std::size_t installAll() {
     camelRegisterPass_factsCompareKernel();
     camelRegisterPass_failsWithValueKernel();
     camelRegisterPass_foldFunctionTypeKernel();
+    camelRegisterPass_frameBytesKernel();
     camelRegisterPass_graphFacesKernel();
     camelRegisterPass_graphReleaseKernel();
     camelRegisterPass_implBodyKernel();
