@@ -1537,8 +1537,9 @@ Rules buildRules() {
         };
     }
     // The slice of one dimension of a value, whichever spelling wrote it (design principles 5.4):
-    // the six words are the value, the axis, the two bounds, the step and the mask of the bounds
-    // written, and a call that leaves the last two out stands for step 1 and "both written". The
+    // the five words are the value, the axis, the two bounds and the step, and a call that leaves
+    // the step out stands for 1. A bound the source left out is null, and null stands for the
+    // axis' own end on that side by the step's direction. The
     // dimension the axis names is the one sliced and every other one is kept whole -- `m[0..2]` of
     // a rank-2 value is its first two rows, `m[.., 1]` its second column -- which is what the
     // runtime's slice does now that the shape travels with the value. An open rank is still not
@@ -1547,17 +1548,16 @@ Rules buildRules() {
     r["std:op/slice_sub"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
-            if (value == nullptr || value->anyRank() || c.normCount() < 4 || c.normCount() > 6) {
+            if (value == nullptr || value->anyRank() || c.normCount() < 4 || c.normCount() > 5) {
                 return std::nullopt;
             }
             return std::format(
-                "rt::sliceSub({}, {}, {}, {}, {}, {}, {}, {})",
+                "rt::sliceSub({}, {}, {}, {}, {}, {}, {})",
                 c.operand(0),
                 c.operand(1),
                 c.operand(2),
                 c.operand(3),
                 c.normCount() > 4 ? c.operand(4) : std::string("int64_t{1}"),
-                c.normCount() > 5 ? c.operand(5) : std::string("int64_t{3}"),
                 c.site(RuntimeDiag::SliceOutOfRange, marks(4)),
                 c.site(RuntimeDiag::InvalidArgument, marks(2)));
         },

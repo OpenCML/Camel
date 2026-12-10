@@ -31,6 +31,7 @@
 #include <initializer_list>
 #include <limits>
 #include <new>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -765,8 +766,8 @@ void sliceGatherPlane(
 
 template <typename T>
 Array<T> sliceSub(
-    const Array<T> &xs, int64_t axis, int64_t startRaw, int64_t endRaw, int64_t step,
-    int64_t written, const Site &outOfRange, const Site &invalid) {
+    const Array<T> &xs, int64_t axis, std::optional<int64_t> start_, std::optional<int64_t> end_,
+    int64_t step, const Site &outOfRange, const Site &invalid) {
     if (step == 0) [[unlikely]] {
         fault(invalid, {"[]", "a slice step must not be 0"});
     }
@@ -787,18 +788,17 @@ Array<T> sliceSub(
     }
     const auto extent = static_cast<int64_t>(
         severalDimensions ? xs.extent(static_cast<std::size_t>(axis)) : xs.size());
-    const bool wroteEnd   = (written & 1) != 0;
-    const bool wroteStart = (written & 2) != 0;
-    int64_t start         = 0;
-    int64_t count         = 0;
+    int64_t start = 0;
+    int64_t count = 0;
     // The positions the walk takes along the axis, as camel/core/slice.h reads them -- the one
     // place the arithmetic lives, which the interpreter reads too, so a range is the same
     // positions and the same fault in both. A bound is a bound of an integer sequence and not a
     // position: a backward walk stops at -1 without taking it (that is what `t[::-1]` and
     // `t[range(5, -1, -1)]` write), and only a walk that takes a position the axis does not have
-    // is out of range.
-    start             = wroteStart ? startRaw : (step > 0 ? 0 : extent - 1);
-    const int64_t end = wroteEnd ? endRaw : (step > 0 ? extent : -1);
+    // is out of range. A bound the source left out is null, and null stands for the axis' own end
+    // on that side by the step's direction.
+    start             = start_.value_or(step > 0 ? 0 : extent - 1);
+    const int64_t end = end_.value_or(step > 0 ? extent : -1);
     count             = step > 0 ? (start < end ? (end - start + step - 1) / step : 0)
                                  : (start > end ? (start - end - step - 1) / (-step) : 0);
     bool outside      = start > extent || end > extent;

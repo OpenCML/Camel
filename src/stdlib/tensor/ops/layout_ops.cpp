@@ -570,10 +570,9 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
     const vjp_node_t split = lhsTensor
                                  ? b.addOper(Type::Int64(), "tensor:dim", lhsAxis)
                                  : b.addOper(Type::Int64(), "std:struct/len_arr", containerOnly);
-    // The core's own slice node, six words: the value, the axis, the two bounds, the step and the
-    // mask that says which bounds the program wrote. Both bounds are written here, so the mask is
-    // 3 (`src/compile/gct/builder.cpp`: `intConstant((written[1] ? 1 : 0) | (written[0] ? 2 : 0))`
-    // over the start and the end) and the step is the constant 1. The adjoint slices dy out with
+    // The core's own slice node, five words: the value, the axis, the two bounds and the step. Both
+    // bounds are written here, so neither is null, and the step is the constant 1. The adjoint
+    // slices dy out with
     // the one core operator, the same node the subscript builds, so concat's adjoint does not
     // mean a slice of the module's own.
     if (lhsTensor) {
@@ -582,7 +581,7 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
             addTensorOper(
                 b,
                 "std:op/slice_sub",
-                {*dy, axis, staticInt(b, 0), split, staticInt(b, 1), staticInt(b, 3)}));
+                {*dy, axis, staticInt(b, 0), split, staticInt(b, 1)}));
     }
     if (rhsTensor) {
         const std::array<vjp_node_t, 2> dyAxis{*dy, axis};

@@ -21,6 +21,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
@@ -31,6 +32,8 @@
 #include <numeric>
 
 namespace camel::onnx {
+
+namespace rtdata = camel::core::rtdata;
 
 using tensor::ops::ConstArg;
 using type::TypeCode;
@@ -441,15 +444,15 @@ Value lowerConcat(const LowerContext &ctx) {
         {intAttr("axis", ctx.constInt(2))});
 }
 
-
 /**
  * `:op/slice_sub`: the core's one slice -- the node both `t[a:b:s]` and `slice(t, axis, a, b, s)`
  * build, for any rank and any axis (design principles 5.4).
- * Its words are the value, the axis, the two bounds, the step and the mask that says which
- * bounds the source wrote (`src/compile/gct/builder.cpp` fills it; the subscript's lowering
- * always writes 3, the function form leaves it out when the caller did). The mask is the core's
- * bookkeeping about the source text rather than part of the slice: it is read here for the
- * defaults -- step 1, both bounds written -- and never exported.
+ * Its words are the value, the axis, the two bounds and the step. A bound the source left out is
+ * null (`t[a..]` leaves the end null), and the kernel reads null as the axis' own end on that side
+ * by the step's direction. This lowering reads it as the same thing and does not export the null,
+ * because an ONNX graph has no null index: ONNX's own convention for "the axis' own end" is the
+ * INT64_MAX sentinel in `ends`, and for the position before the first element INT64_MIN, so a null
+ * bound is exported as that sentinel -- a convention of ONNX, not a mask of the core's.
  *
  * ONNX Slice clamps a bound that leaves the axis, where Camel faults (design principles 3.9),
  * and that difference is the whole difficulty of this lowering. So a written bound that is not
@@ -501,14 +504,22 @@ Value lowerSliceSub(const LowerContext &ctx) {
     if (step == 0) {
         throw ExportError("'std:op/slice_sub': a slice step must not be 0");
     }
-    const int64_t written    = ctx.has(5) ? ctx.constInt(5) : 3;
-    const bool wroteStart    = (written & 2) != 0;
-    const bool wroteEnd      = (written & 1) != 0;
+    // A bound is written unless the source left it out, and a bound left out is null: the kernel
+    // reads null as that side's own end, which is what the sentinels below name in ONNX.
+    const auto boundLeftOut = [&](size_t index) {
+        const Value &bound = ctx.arg(index);
+        return bound.isConstant() && rtdata::isNullValue(bound.slot);
+    };
+    const bool wroteStart               = !boundLeftOut(2);
+    const bool wroteEnd                 = !boundLeftOut(3);
     const std::optional<int64_t> extent = (*facts.shape)[static_cast<size_t>(at)];
     const int64_t zero[] = {0}, one[] = {1}, two[] = {2};
     // The position before the first element of an axis of any extent, as ONNX names it: below
     // every extent, so adding the extent and clamping a negative step's end to -1 leaves -1.
     const int64_t beforeFirst[] = {std::numeric_limits<int64_t>::min()};
+    // The last position of an axis of any extent, and ONNX's other sentinel: it clamps to the
+    // axis' own end whatever that is, which is what a bound left out names.
+    const int64_t pastLast[] = {std::numeric_limits<int64_t>::max()};
     const auto int64Cast = intAttr("to", static_cast<int64_t>(elemTypeOf(TypeCode::Int64)));
 
     // The extent as a one-element int64 tensor: the number now, or read from the value's shape
@@ -569,13 +580,9 @@ Value lowerSliceSub(const LowerContext &ctx) {
             e.node("Add", {bound, e.node("Gather", {zeros, pushed}, {intAttr("axis", 0)})}));
     };
     const std::string start =
-        wroteStart ? boundOf(2, true)
-                   : (step > 0 ? e.int64s(zero)
-                               : (extent.has_value()
-                                      ? e.int64s(std::vector<int64_t>{*extent - 1})
-                                      : e.node("Sub", {extentVec, e.int64s(one)})));
-    const std::string end = wroteEnd ? boundOf(3, false)
-                                     : (step > 0 ? extentVec : e.int64s(beforeFirst));
+        wroteStart ? boundOf(2, true) : (step > 0 ? e.int64s(zero) : e.int64s(pastLast));
+    const std::string end =
+        wroteEnd ? boundOf(3, false) : (step > 0 ? e.int64s(pastLast) : e.int64s(beforeFirst));
 
     // The length of the slice, when the extent and both bounds are known now: the count the one
     // slice rule gives those positions (`camel/core/slice.h`).

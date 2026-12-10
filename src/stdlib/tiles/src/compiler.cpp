@@ -142,8 +142,10 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:permute_inverse", Kind::InversePermutation);
         add("tensor:sum", Kind::WholeReduction, "sum_all");
         add("tensor:mean", Kind::WholeReduction, "mean_all");
-        // The core view declaration takes the source, axis, start, end, step and written mask.
-        add("std:op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b111110);
+        // The core view declaration takes the source, axis, start, end and step, and a bound the
+        // source left out is null: the four words after the source are the view's parameters,
+        // read at run time as values and never as the data the view cuts.
+        add("std:op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b11110);
         add("std:op/atof", Kind::ArrayConversion);
         for (const char *uri :
              {"std:op/atoi", "std:op/atol", "std:op/atod", "std:op/atobf", "std:op/atof6"})

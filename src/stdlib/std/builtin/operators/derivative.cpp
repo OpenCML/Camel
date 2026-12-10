@@ -294,34 +294,31 @@ void concatArrayVjp(VjpBuilder &b, const VjpCall &call) {
     const vjp_node_t split = b.addOper(Type::Int64(), "std:struct/len_arr", xs);
     const std::array<vjp_node_t, 1> upstream{*dy};
     const vjp_node_t end = b.addOper(Type::Int64(), "std:struct/len_arr", upstream);
-    // The mask of a slice: bit 0 the end, bit 1 the start. The prefix writes both bounds; the
-    // suffix starts at len(xs) and ends at the upstream gradient's own length. A slice node's
-    // second argument is the axis, and both halves are rank-1: 0.
-    const std::array<vjp_node_t, 6> prefix{
-        *dy, staticInt(b, 0), staticInt(b, 0), split, staticInt(b, 1), staticInt(b, 3)};
+    // A bound a slice left out is null, and null is what the forward kernel reads as that side's
+    // own end. The prefix writes both bounds; the suffix starts at len(xs) and ends at the upstream
+    // gradient's own length. A slice node's second argument is the axis, and both halves are
+    // rank-1: 0.
+    const std::array<vjp_node_t, 5>
+        prefix{*dy, staticInt(b, 0), staticInt(b, 0), split, staticInt(b, 1)};
     b.accumulateGradient(call.inputs[0], b.addOper(tangentType, "std:op/slice_sub", prefix));
-    const std::array<vjp_node_t, 6> suffix{
-        *dy, staticInt(b, 0), split, end, staticInt(b, 1), staticInt(b, 2)};
+    const std::array<vjp_node_t, 5> suffix{*dy, staticInt(b, 0), split, end, staticInt(b, 1)};
     b.accumulateGradient(call.inputs[1], b.addOper(tangentType, "std:op/slice_sub", suffix));
 }
 
 // A slice of an array — the subscript `xs[a:b:s]` and the call `slice(xs, axis, a, b, s)`
-// (`:op/slice_sub`, one node whichever spelling wrote it) — takes a range of positions along one axis, so its adjoint is an array of the parent's shape
-// with the upstream gradient at those positions and the zero tangent everywhere else. That is
+// (`:op/slice_sub`, one node whichever spelling wrote it) — takes a range of positions along one
+// axis, so its adjoint is an array of the parent's shape with the upstream gradient at those
+// positions and the zero tangent everywhere else. That is
 // `:tangent/scatter_slice_arr`, the scatter that places a slice's gradient. The axis, the
-// bounds, the step and the mask are passed through unchanged, so the reverse reads them with the
+// bounds and the step are passed through unchanged, so the reverse reads them with the
 // same code as the forward, a negative step included: it walks the positions backwards and its
-// gradient is placed in that same order. The tangent of an array is the array of its elements'
+// gradient is placed in that same order. A bound the forward left null is passed through as the
+// null it is. The tangent of an array is the array of its elements'
 // tangents (design principles 9.9), so the gradient of the result is already an array of that
 // element type and its elements are placed, not converted.
 void scatterSliceArray(
-    VjpBuilder &b,
-    const VjpCall &call,
-    vjp_node_t axis,
-    vjp_node_t start,
-    vjp_node_t end,
-    vjp_node_t step,
-    vjp_node_t written) {
+    VjpBuilder &b, const VjpCall &call, vjp_node_t axis, vjp_node_t start, vjp_node_t end,
+    vjp_node_t step) {
     Type *const arrayType   = b.nodeType(call.inputs[0]);
     Type *const tangentType = camel::core::machineryTangentTypeOf(arrayType);
     if (tangentType == nullptr) {
@@ -331,37 +328,35 @@ void scatterSliceArray(
     if (!dy) {
         return;
     }
-    const std::array<vjp_node_t, 7> inputs{
-        *dy, call.inputs[0], axis, start, end, step, written};
+    const std::array<vjp_node_t, 6> inputs{*dy, call.inputs[0], axis, start, end, step};
     b.accumulateGradient(
         call.inputs[0],
         b.addOper(tangentType, "std:tangent/scatter_slice_arr", inputs));
 }
 
-// `xs[a:b:s]` and `slice(xs, axis, a, b, s)`: the value, the axis, the two bounds, the step and
-// the mask, in that order -- the one parameter table both spellings write (design principles 5.4:
-// both spellings are one node with one adjoint rule). The axis
+// `xs[a:b:s]` and `slice(xs, axis, a, b, s)`: the value, the axis, the two bounds and the step, in
+// that order -- the one parameter table both spellings write (design principles 5.4: both
+// spellings are one node with one adjoint rule). The axis
 // travels with the rest, so the adjoint scatters along the axis the forward took the elements
 // from, whatever the rank.
 //
-// A call of the function form that leaves the step, or the step and the mask, out is read here as
-// the forward kernel reads it: step 1, mask 3 ("both bounds written", the value the declaration
-// defaults them to). The subscript's lowering always writes all six words, so a node of four or
-// five is a function-form call -- and the adjoint answers every call the forward rule accepts
-// (`src/builtin/modules/globals.cpp`, `coreSliceFunctionResolver`), not only the six-word ones.
+// A call of the function form that leaves the step out is read here as the forward kernel reads
+// it: step 1, the value the declaration defaults it to. The subscript's lowering always writes all
+// five words, so a node of four is a function-form call -- and the adjoint answers every call the
+// forward rule accepts (`src/builtin/modules/globals.cpp`, `coreSliceFunctionResolver`), not only
+// the five-word ones.
 void sliceSubArrayVjp(VjpBuilder &b, const VjpCall &call) {
-    if (call.inputs.size() < 4 || call.inputs.size() > 6) {
-        throw std::runtime_error(std::format(
-            "Derivative of '{}' expects 4 to 6 inputs (value, axis, start, end, step, written), "
-            "got {}.",
-            call.uri,
-            call.inputs.size()));
+    if (call.inputs.size() < 4 || call.inputs.size() > 5) {
+        throw std::runtime_error(
+            std::format(
+                "Derivative of '{}' expects 4 or 5 inputs (value, axis, start, end, step), "
+                "got {}.",
+                call.uri,
+                call.inputs.size()));
     }
     const vjp_node_t step =
         call.inputs.size() > 4 ? call.inputs[4] : staticInt(b, 1); // step left out: 1
-    const vjp_node_t written =
-        call.inputs.size() > 5 ? call.inputs[5] : staticInt(b, 3); // mask left out: both written
-    scatterSliceArray(b, call, call.inputs[1], call.inputs[2], call.inputs[3], step, written);
+    scatterSliceArray(b, call, call.inputs[1], call.inputs[2], call.inputs[3], step);
 }
 
 // ---- the rules of a gradient graph: the second derivative of an array expression ----
@@ -446,23 +441,18 @@ void scatterTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
-// `tangent/scatter_slice_arr(dx, like, axis, start, end, step, written)`: the array of `like`'s
+// `tangent/scatter_slice_arr(dx, like, axis, start, end, step)`: the array of `like`'s
 // shape whose sliced positions hold `dx`'s elements. The forward is a gather over a range, so the
 // gradient of `dx` is the same range of the upstream gradient: the slice operator with the same
-// axis, bounds, step and mask. `like` gives only the shape and the zero tangent of its elements,
-// and the axis, the bounds, the step and the mask only say where the positions are: shape and
+// axis, bounds and step. `like` gives only the shape and the zero tangent of its elements,
+// and the axis, the bounds and the step only say where the positions are: shape and
 // position are discrete, so no gradient reaches any of them (design principles 9.9).
 void scatterSliceArrayVjp(VjpBuilder &b, const VjpCall &call) {
-    requireInputs(call, 7);
+    requireInputs(call, 6);
     if (auto dy = b.gradientOf(call.output)) {
         if (b.isActive(call.inputs[0])) {
-            const std::array<vjp_node_t, 6> slice{
-                *dy,
-                call.inputs[2],
-                call.inputs[3],
-                call.inputs[4],
-                call.inputs[5],
-                call.inputs[6]};
+            const std::array<vjp_node_t, 5>
+                slice{*dy, call.inputs[2], call.inputs[3], call.inputs[4], call.inputs[5]};
             b.accumulateGradient(
                 call.inputs[0],
                 b.addOper(b.nodeType(call.inputs[0]), "std:op/slice_sub", slice));
