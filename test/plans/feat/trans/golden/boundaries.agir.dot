@@ -43,8 +43,8 @@ digraph GraphIR {
         N11 [label="std:op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="19:23-19:24", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32"];
         N12 [label="gate={}", type="DATA", origin=<ORIGIN>, span="19:4-19:13", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
         N13 [label="std:str/format", type="OPER", role="export-capability", origin=<ORIGIN>, span="19:21-19:27", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
-        N14 [label="std:io/println", type="OPER", role="effect;export-capability", accesses="write ambient console", origin=<ORIGIN>, span="19:29-19:36", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
-        N15 [label="GATE", type="GATE", value_type="string"];
+        N14 [label="std:io/println", type="OPER", role="effect;export-capability", accesses="write ambient console", origin=<ORIGIN>, span="19:29-19:36", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="void"];
+        N15 [label="GATE", type="GATE", value_type="void"];
         N15 -> O01 [label="0", type="EXIT"];
         N0C -> N0E [label="0|0", type="WITH"];
         N0D -> N0E [label="0|0", type="NORM"];
@@ -62,8 +62,8 @@ digraph GraphIR {
         N14 -> N15 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N16 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="17:0-20:1", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="() => string uses var console"];
-    N17 [label="CALL", type="CALL", accesses="write ambient console", value_type="string"];
+    N16 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="17:0-20:1", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="() => void uses var console"];
+    N17 [label="CALL", type="CALL", accesses="write ambient console", value_type="void"];
     N17 -> O00 [label="0", type="EXIT"];
     N16 -> N17 [label="0|0", type="WITH"];
     subgraph cluster_legend {
