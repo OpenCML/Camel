@@ -669,3 +669,10 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 复位目标值得单记：`atomic: the seat: the seat is reset to <本批基>; nothing was left in it` —— **复位回到本批基，不追远端**，所以重起前必须自己 `git reset --hard origin/integration`，否则会拿旧尖再跑一次（今天 `522` 重起时差点这样）。
 
 推拒侧的原文是推送自己的：`! [rejected] HEAD -> integration (non-fast-forward)` / `error: failed to push some refs to 'github.com:OpenCML/Camel.git'`。
+## 今天第 3 个同类陷阱：`total` 是展开后的拷贝数，不是条目数
+
+同一个数被误读过两次：`race.over_string` 那轮 `[SUMMARY] total: 117`（计划 58 条条目）、`feat.consistency.attempt` 那轮 `total: 112`（计划 11 条条目）—— 117 与 112 都是**四后端/多后端展开后的拷贝数**，不是条目数。`each-strings` 与 `slimming` 都在交回里主动写了这一句，是对的写法：**报 `total` 时必须同时给“条目数是多少、`total` 怎么来的”**。
+
+## 等槽时长（今天四条样本）
+
+`editview` 改前读数等槽 **2460 s（41 分钟）**；`slimming` 两次等槽 **17 分钟**；`oper-shape-guard` 三趟共排 **约 14 分钟**；`each-strings` 那轮未见长等。⇒ 结论仍是“构建槽是今天的瓶颈”，不是“读数慢”。
