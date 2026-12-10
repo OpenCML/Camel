@@ -288,6 +288,54 @@ expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault",
 expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "loop for x in xs do println(x)"]
 expect_diagnostic_name = "SemanticDiag::EachBodyGivesNoValue"
 
+# A round that writes a name the body does not declare: the repetition has no state and its rounds
+# are not ordered among themselves, so the value the statement after it reads would depend on which
+# rounds ran. What the body looks like node by node does not change that -- a write inside a nested
+# `loop` and a write inside an arm of an `if` are the same write -- so the report is the same one in
+# both shapes, and it stands where the write is written (docs/design/release/repetition/values.cn.md 3.2).
+[[tests]]
+name = "each.err_writes_outside_through_a_loop"
+desc = "A round that assigns to a name declared outside the body is reported by name, where the write is, with the two repairs: a `loop` that carries the value between rounds, or a resource to accumulate from rounds that have no order. The report is made while the graph is built, so every back end answers with it -- the same code at the same position."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_writes_outside.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
+expect_output_contains = ["err_each_writes_outside.cml:12:13", "EachRoundWritesOutside", "assigns to 'total'"]
+expect_diagnostic_name = "SemanticDiag::EachRoundWritesOutside"
+
+[[tests]]
+name = "each.err_writes_outside_through_an_arm"
+desc = "The same write through an arm of an `if`: the report is the same report, at the write the arm holds, and again on every back end."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_writes_outside_arm.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
+expect_output_contains = ["err_each_writes_outside_arm.cml:10:13", "EachRoundWritesOutside", "assigns to 'total'"]
+expect_diagnostic_name = "SemanticDiag::EachRoundWritesOutside"
+
+# The repair that keeps the rounds unordered: one indivisible access on a resource, inside the
+# `loop` the body holds. The repetition stays an EACH, and the count is the same whatever order the
+# rounds ran in -- the program's own number, not the clock's.
+[[tests]]
+name = "each.accumulates_through_a_resource"
+desc = "The rounds of an `each` accumulate on a resource with `fetch_add` while each round walks a `loop` of its own: the four back ends agree, the repetition keeps its shape, and the count is the rounds' total."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_accumulates_through_a_resource.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[3, 3, 3]\n18\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "EachRoundWritesOutside"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 [[tests]]
 name = "each.a_zero_is_a_value"
 desc = "`find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the round itself -- a condition that did not hold, or a body whose own type is `T?` that answered null -- and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
