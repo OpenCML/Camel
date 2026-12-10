@@ -486,7 +486,16 @@ if ($Release) {
     $slotPath = Resolve-SlotOrStop $Release
     $releaseName = Split-Path -Leaf $slotPath
     $heldLease = Get-LeaseOf $releaseName
-    if ($heldLease -and $heldLease.holder -ne (Get-HolderName)) {
+    # The same rule as taking a slot: a lease that has expired no longer holds it, so anyone may
+    # release it, and the line says whose lease it was. A live lease is only its holder's to release.
+    $leaseExpired = $true
+    if ($heldLease -and $heldLease.expiresAt) {
+        try { $until = ConvertTo-UtcInstant $heldLease.expiresAt; $leaseExpired = ($null -eq $until) -or ($until -le (Get-Date).ToUniversalTime()) } catch { $leaseExpired = $true }
+    }
+    if ($heldLease -and $heldLease.holder -ne (Get-HolderName) -and $leaseExpired) {
+        Write-Host ("release: the lease of {0} on {1} expired at {2}; releasing it" -f $heldLease.holder, $releaseName, $heldLease.expiresAt)
+    }
+    if ($heldLease -and $heldLease.holder -ne (Get-HolderName) -and -not $leaseExpired) {
         Write-Stop "the slot '$releaseName' is not yours to release" @(
             ("slot {0} is held by {1} until {2}: only that holder may release it" -f $releaseName, $heldLease.holder, $heldLease.expiresAt),
             'Nothing was changed.') 3
