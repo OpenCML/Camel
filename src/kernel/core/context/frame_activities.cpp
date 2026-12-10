@@ -13,9 +13,8 @@ namespace camel::core::context {
 
 namespace {
 
-/// The tables, one per frame that has opened anything. A frame with no open loop is not in here:
-/// the entry appears at the first `open` and goes at `releaseAll`, so a run whose loops are all
-/// arrays never touches this map.
+/// The table of one frame: dense, subscripts are the places the plan gave the stream loops, and a
+/// loop that reads nothing leaves a hole rather than shifting its neighbours.
 using Table = std::vector<std::unique_ptr<camel::core::exec::StreamActivity>>;
 
 std::unordered_map<const Frame *, Table> &tables() {
@@ -25,29 +24,32 @@ std::unordered_map<const Frame *, Table> &tables() {
 
 } // namespace
 
-std::size_t FrameActivities::open(
-    const Frame *frame, std::unique_ptr<camel::core::exec::StreamActivity> activity) {
+void FrameActivities::open(
+    const Frame *frame, std::size_t place,
+    std::unique_ptr<camel::core::exec::StreamActivity> activity) {
     Table &table = tables()[frame];
-    table.push_back(std::move(activity));
-    return table.size() - 1;
+    if (table.size() <= place) {
+        table.resize(place + 1);
+    }
+    table[place] = std::move(activity);
 }
 
-camel::core::exec::StreamActivity *FrameActivities::at(const Frame *frame, std::size_t index) {
+camel::core::exec::StreamActivity *FrameActivities::at(const Frame *frame, std::size_t place) {
     auto &all = tables();
     auto it   = all.find(frame);
-    if (it == all.end() || index >= it->second.size()) {
+    if (it == all.end() || place >= it->second.size()) {
         return nullptr;
     }
-    return it->second[index].get();
+    return it->second[place].get();
 }
 
-void FrameActivities::close(const Frame *frame, std::size_t index) {
+void FrameActivities::close(const Frame *frame, std::size_t place) {
     auto &all = tables();
     auto it   = all.find(frame);
-    if (it == all.end() || index >= it->second.size()) {
+    if (it == all.end() || place >= it->second.size()) {
         return;
     }
-    it->second[index].reset();
+    it->second[place].reset();
 }
 
 void FrameActivities::releaseAll(const Frame *frame) { tables().erase(frame); }
