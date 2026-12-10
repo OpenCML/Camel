@@ -25,7 +25,6 @@
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
-#include "exec/std_pass_call.h"
 
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
@@ -2266,12 +2265,6 @@ bool GlobalsBuiltinModule::load() {
     // The standard block's table of pass kernels -- the passes whose C++ side is the standard
     // library's -- is walked by `camel_install_std()`, not here: a kernel belongs to the block that
     // defines it, and a module's load files the kernels the module itself defines.
-    // The traits of the passes a program may name as values. Declared here because the declaration
-    // is checked against that table: every URI the operator table lists has to be a pass kernel
-    // already filed, and the install entry has filed them by the time a host loads this module. The
-    // executor they are answered from is the runtime's own registration, handed over at install
-    // time.
-    declareStdPassCallTraits();
     // The two protocols this module answers, `std` and `array`: the table generated from the macros
     // below (`registrations.gen.cpp`) registers them here, so they appear when this module loads
     // and not when `std` installs.

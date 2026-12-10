@@ -7,6 +7,7 @@
 #include "camel/std/install.h"
 
 #include "builtin/modules/pass_kernels.std_module.generated.h"
+#include "exec/std_pass_call.h"
 #include "registrations.gen.h"
 
 #include <mutex>
@@ -49,6 +50,11 @@ extern "C" void camel_install_std() {
         // that installs the block walks it, not a module's `load()`: a kernel belongs to the block
         // that defines it, and a module's load files the kernels the module itself defines.
         static_cast<void>(::camel::pass_kernels::std_module::installAll());
+        // The traits of the passes a program may name as values: a call to a pass yields a program
+        // and reads nothing else, so it is pure. The check behind each URI is that the operator
+        // table holds a pass kernel for it, and the line above has just filed them; this runs
+        // before any declaration that names one of those passes is compiled.
+        declareStdPassCallTraits();
         camel::registrations::std::installBuiltinModuleFactories();
         camel::registrations::std::installGraphCallers();
         camel::registrations::std::installPassCallOperators();
