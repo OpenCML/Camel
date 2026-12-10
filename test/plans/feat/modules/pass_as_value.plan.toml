@@ -59,11 +59,11 @@ expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 [[tests]]
 name = "value.reads_the_pass_graph_from_the_command_line_jit"
 tier = "slow"
-desc = "The command-line route on `std::jit`: byte for byte the `nvm` route's 40 bytes, so the three back ends and the two routes to the pass agree."
+desc = "The command-line route on `std::jit`: byte for byte the `nvm` route's 49 bytes, so the three back ends and the two routes to the pass agree."
 case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
 args = ["${case}", "std::cxx::cse", "std::jit"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.program_call_nvm"
@@ -88,7 +88,7 @@ desc = "The same program call on `std::jit`: the back end does not change the gr
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.program_call_after_the_collector_ran"
