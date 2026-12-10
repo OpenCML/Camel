@@ -416,3 +416,59 @@ try 批的枝 `8dbec67e98` 与对照侧 `2f8a355ea6` **不是祖先关系**（me
 ### 树旧造成的两处假红
 
 `check-doc-links` 在基于 `98219c42c4` 的树上是红的（`src/stdlib/std/cml/cml.cpp:5102: 'internals/generics.cn.md': no such file`，每次运行以 exit 2/11 收尾），当尖 `a2d47721d6` 上是 `971 of 971` rc=0 —— 那条引用指向的文件是后来的合并批才进来的。判法：读数里写清"树在哪个 sha"，并指出当尖的读数，不据此改源码。
+## 十二、14:00 报点
+
+### 今天的到达（截至 14:00）
+
+```
+617ea0b430 → 17d003ade1 → 98219c42c4 → f6f0cfa2fb → 22b443a58f → af2d7c1a47 → a2d47721d6 → a668e68cf2
+```
+`604`（machine arity）、文档批 9 笔、`706`（formatter 钉子的旧拼写）+`696`（`match_case` 绑定名）+`trans-ledger`（无卡红账）三条一批、`570`（调用方等待不进分支臂）+`697`（`each` 区域效应新 case）两条一批。`fsh-dev` 整枝（12 笔，含闸修复与规格改写）因“工具自己卡自己”两次被拒，第三次按 `D-1207-663` 带 `--records-branch origin/fsh-dev` 放行。
+
+### `S0` 早已落尖：只补读数
+
+核对表逐项为 0 命中：`tee` 在 `src`/`test` 词边界 0；`operators/stream.{cpp,h}` 两个文件已不存在；`builder_linearity.cpp` 不在、`StreamViolation` 一族与三个诊断全 0；`streamReadOnce` 已挪到 `captures.cpp:35`。8 个改写用例 + `fanout_effects` 都在，条目把语义钉成“消费两次=跑两遍”。读数：`total: 10, pass: 10, fail: 0`、四后端全覆（nvm/fvm/jit/prl）、`dirty 0`、`BUILD_EXIT=0`。**⇒ S0 不提交任何改动。**
+
+### `S1` 第一刀：判据全绿，但要看清“哪条判据证明它”
+
+`lane/release-0-3-0-s1-install-order @ e08be2786f`，一笔 6+/7−（`globals.cpp` 删 include 与那次调用、`install.cpp` 在 `call_once` 里 `installAll()` 之后调）。`BUILD_EXIT=0`、四条登记守卫各 0、`gen-registrations --check` exit 0、`startup.empty_program` `[PASS] 31.44 ms`、`feat/opt` 改前/改后 1286 条逐条差异 0（`fail 34 : 34`）、`guards: 0 above baseline`。
+
+验收表里最重要的一句是**哪条判据不证明它**：那 10 条 `std:` 遍 URI 在 `(b)` 前后都是“内核 0 代码命中”（内核本来就没有），真正证明这一刀的是 `globals.cpp` 块外前缀引用 **3 → 2** 与 `feat/opt` 的逐条零差异。四个登记守卫与 `guards.mjs` 是**下界**，不是“改对了”的证明。
+
+### `S2a` 清单：两处口径在动手前先钉住
+
+`S2a` 的四项删点已列成清单（`PortGroup::Local` 与 `localPort` 共 14 处含 `validateRuntimeLocalPorts` 整段、两处读者、测试侧整文件与两行生成物、`ast_hashes` 单行）。规格一处要更正：`graph_encode.cpp` 里 `localPort` 0 命中，S2a 不动它。
+
+两处先钉口径：① 删 `validateRuntimeLocalPorts` 会连带删掉段内两处 `kYieldOperatorUri` 比较 —— 这是“删 0.11 的残迹”，常量本身与 nvm 的 `Yielded` 一律不留动；② “缺上界的区间对作迭代空间”没有现成落点（`LoopIterableForm` 只有 `Array`/`Interval` 且数值已冻结），S2a **不加第三种 form、不改编码**，只落良构检查，走哪条由决策者定。
+
+### `C-1210-704`：分四批，整体门是“`->first` 与 `each arrived for` 先在树上可用”
+
+21 个 case / 30 条条目，全在 `comprehension`(28)、`compile/atomic`(1)、`format/core`(1)。批 A（`find`→`->first`，6 条）、批 C（一个文件里两族都写的，3 条，单独成批）、批 B（`race`→`each arrived for`，17 条，形状条目必须同批）、批 D（退役即删，3 条）。四批都改同一份 `comprehension.plan.toml` ⇒ 串行，A→C→B→D。改名 20 条 + 删除 4 条，`first.`/`arrived.` 前缀现尖无人用（核过）。当尖基线 `total: 184, pass: 183, fail: 0, skip: 1`，失败清单为空。
+
+**⇒ 四批都等“重复构造实施”落地，现在一个文件都不改。**
+
+### `S1` 连带找到的三类 std 遍名
+
+内核里还有 4 处 std 遍名，分类：`std:run`（回退遍，内核读 `passes.run` 后转交，不装 std 也要能跑）、`std::nop`（丢图遍，`pass.cpp:2713` 用它判断管线是否只丢图）、`rfind("std::")`（协议段前缀的通用判断）—— 都属“内核确实需要”；**只有 `pass.cpp:2734/2742` 读具体 `std::profile` 与其 `opstats` 参数是候选漏搬**（设计 3.1 说“内核不含遍”），性质待决策者定。
+
+### 枝账：今天处置的 13 条
+
+`kernel-three-entries`、`member-init`、`slot-sync-rebase`、`streams-s1`、`uncarded-reds-trans-ledger` 判“存档后删”并执行（逐条 `git cherry` 0 行 + `rev-list --count` 0 的空证）；`C-1210-548-fvm-boundary`（13 笔）存档删除 —— 8 笔是已丢弃的 `try-exit-1b-nvm` 线的逐补丁复制，**5 笔 fvm/jit 边界开启未落地**（`a85938beca`、`bdb426d2c1`、`38903cf018`、`e51ca377ca`、`7ced40209c`），做 `try` 的 fvm 侧时去 `archive/C-1210-548-fvm-boundary-7ced4020` 找。四条无编号枝改名到事项前缀：`bind-call-param`、`cml-kind-sentinel`、`each-round-ports`、`clock-stream-planned-instants`（最后一条**名字与内容不符已修**：内容其实是时钟流）。
+
+### 四处“读数看起来是那样、其实不是”
+
+1. **`mask=4` 不是 `mask=32`**：`-Jobs 1` 下 `cores=4` 读到 `mask=4`；加宽修的是“拿不到 4 核”，不是“把 4 换成 32”。
+2. **`rc=11` 不是 case 红**：`handoff` 45/45 全绿，退出码红来自树旧的 `check-doc-links`（当尖为 0）。
+3. **`discarding N change(s)` 不一定是别人删了你的文件**：先看 `[provenance]` 的 `tree` 是谁的槽、被丢的文件是否已在某棵树里提交；今天两起都属“槽还原、无损失”，真正要重建的一次都没有。
+4. **`-t 8` 的 `6 of 8` 只出现过一次、且在 rebase 之前**：换到含 678 的基上两次都 `8 of 8` ⇒ `C-1210-705` 按“观察到过、未复现”读，第一步判据是连跑 5 次。
+### 三条裁定在报点前落地
+
+**`694` 的方向换了**（`D-1207-664`）：律键不再按任何拼写取，改成**用算子 URI** —— 律编译时律头已解析成算子本身（律表每条有 `lhsOperatorUri`），节点也有 URI；`_owned` 这类原地形式按登记的 plain 形式（`setInPlaceForm`）折成语义算子 URI 再查；`ruleKeyOf` 里按 URI 前缀分支的那套随之删。**先别改登记名**，先出改法与三处旁证（`rulesets`、`rules_angle_args`、`vjp-parity` 前后零差异）。这条推翻了“`writtenName` 与律登记头不同形、改登记侧”的那条岔路 —— 打印确证的四行（`callForm=yes`、`formName=[kernels::copy_arr]`、`written=[kernels::copy_arr]`）恰好说明名字这条线根本不该走。
+
+**`708` 不补律**（`D-1207-661`）：转置只对**有线性输入**的节点要律；`zeros_arr` 没有线性输入（造的是常量零切向），流进它的余切直接丢掉 —— 这应是**转置引擎的通用规则**，不是给 `zeros_arr` 单写一条。要查的是“引擎今天为什么对它要律”，若是“凡在切向路径上的节点都查律”就改成先判有无线性输入。
+
+**`704` 的两条判据定了**（`D-1207-666`）：① 不留“null 不算到达”的特例 —— 重复交出的序列里 null 是普通值，按到达的第一个就是最先完成的一轮；要“第一个非空回答”就在序列上先筛再取 `(each arrived for m in ms do ask(m))->filter<非空>->first`，两条用例照此改写、可观察行为不变。② 库函数 `find` **不退**，内部改成 `(each for x in xs->stream if p(x) do x)->first`。
+
+### 本轮新开的卡
+
+`706`（formatter 钉子的旧拼写）、`707`（“重复的值”：循环的值是各轮之后状态的序列）、`708`（转置引擎“无线性输入不需要律”）、`709`（封闭程序不装 std 时 10 条 `std:` URI 失去 pure，归 S7/S8）、`710`（库 `find` 内部改到重复构造之上，等 `->first`/`->stream`）、`711`（内核读 `std::profile`/`opstats` 是漏搬，改成安装时登记钩子，算 S1 剩余项）。
