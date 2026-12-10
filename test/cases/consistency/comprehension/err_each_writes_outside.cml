@@ -1,0 +1,17 @@
+/**
+ * A round of an `each` cannot write a name the body does not declare: the repetition has no state
+ * and its rounds are not ordered among themselves (design principles 3.6). The `loop` written in
+ * the body is what made this shape look legal -- the write to `total` is a statement of the round
+ * either way, and the `println` after the repetition reads it whatever the rounds did.
+ */
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    each for x in xs do {
+        loop acc = 0 for i in 0 .. 3 do {
+            total = total + i * x
+            acc + i
+        }
+    }
+    println(total)
+}

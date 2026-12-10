@@ -1,0 +1,15 @@
+/**
+ * The same write through an arm of an `if`: the body's shape does not change what the write is, and
+ * a round is still not allowed to write the name declared outside the repetition.
+ */
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    each for x in xs do {
+        if x > 1 then {
+            total = total + x
+        }
+        x
+    }
+    println(total)
+}
