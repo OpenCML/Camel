@@ -2373,6 +2373,7 @@ e99260fb2c7b53d1 ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
 f4816ff2d0100bce ok test/cases/compile/transforms/jvp_loop_struct_state.cml
 550e06950f083091 ok test/cases/compile/transforms/jvp_loop_value_only.cml
 83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
+946b7de8c1603912 ok test/cases/compile/transforms/jvp_no_rule_when_no_tangent.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ffd375fa9e7a9bc1 ok test/cases/compile/transforms/jvp_of_a_transpose.cml
