@@ -32,13 +32,15 @@ function Enter-CamelPushGate {
     param(
         [int]$Permits = $script:CamelPushGatePermits,
         [string]$Prefix = $script:CamelPushGatePrefix,
-        [int]$Wait = 250
+        [int]$Wait = 250,
+        [int]$BeatSeconds = 60
     )
     $mutexes = @()
     for ($i = 0; $i -lt $Permits; $i++) {
         $mutexes += New-Object -TypeName System.Threading.Mutex -ArgumentList @($false, "$Prefix-$i")
     }
     $index = -1
+    $announced = $false
     # The first pass asks without waiting: a lane that arrives alone must not pay for the gate.
     for ($i = 0; $i -lt $Permits; $i++) {
         try {
@@ -53,11 +55,17 @@ function Enter-CamelPushGate {
         $handles = [System.Threading.WaitHandle[]]$mutexes
         $started = [DateTime]::UtcNow
         $announced = $false
+        $nextBeat = $BeatSeconds
         while ($index -lt 0) {
             $signaled = [System.Threading.WaitHandle]::WaitAny($handles, $Wait)
-            if (-not $announced -and ([DateTime]::UtcNow - $started).TotalSeconds -ge 1) {
-                Write-Host "[camel-remote] push gate: waiting, all $Permits busy"
+            $waitedSeconds = ([DateTime]::UtcNow - $started).TotalSeconds
+            if (-not $announced -and $waitedSeconds -ge 1) {
+                Write-Host "[camel-remote] waiting for a push gate permit (push gate: waiting, all $Permits busy; named mutexes $Prefix-0..$($Permits - 1))"
                 $announced = $true
+            }
+            if ($announced -and $waitedSeconds -ge $nextBeat) {
+                Write-Host ("[camel-remote] still waiting for a push gate permit: {0} s" -f [int]$waitedSeconds)
+                $nextBeat += $BeatSeconds
             }
             if ($signaled -lt 0) { continue }
             for ($i = 0; $i -lt $Permits; $i++) {
@@ -68,6 +76,9 @@ function Enter-CamelPushGate {
                 }
             }
         }
+    }
+    if ($announced) {
+        Write-Host ("[camel-remote] waited {0} s for a push gate permit" -f [int]([DateTime]::UtcNow - $started).TotalSeconds)
     }
     Write-Host "[camel-remote] push gate: permit $index"
     for ($i = 0; $i -lt $Permits; $i++) {
