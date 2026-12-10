@@ -6,6 +6,7 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
+#include "builtin/modules/pass_kernels.std_module.generated.h"
 #include "registrations.gen.h"
 
 #include <mutex>
@@ -42,6 +43,12 @@ extern "C" void camel_install_std() {
         // questions about a graph with them, and `camel inspect --facts` names them, so the
         // kernel's kinds are installed before `std` hands over anything that answers one.
         camel_install_kernel_analysis();
+        // The block's own table of pass kernels: the passes whose C++ side is the standard
+        // library's, written as `CAMEL_PASS_KERNEL` macros under `src/stdlib/std` and collected by
+        // `scripts/gen-registrations.mjs` into `pass_kernels.std_module.generated.*`. The entry
+        // that installs the block walks it, not a module's `load()`: a kernel belongs to the block
+        // that defines it, and a module's load files the kernels the module itself defines.
+        static_cast<void>(::camel::pass_kernels::std_module::installAll());
         camel::registrations::std::installBuiltinModuleFactories();
         camel::registrations::std::installGraphCallers();
         camel::registrations::std::installPassCallOperators();
