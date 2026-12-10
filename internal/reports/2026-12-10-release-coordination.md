@@ -277,3 +277,50 @@ run.json    revision 9600550550
 槽位树的 provenance 出现 `restored restoring <槽树> to <tip>: discarding 1 change(s): test/selection/coverage-table.json` 时，**先别问“哪一步在写那份入库的生成物”**。查过的结论：写者只有它自己（`scripts/generated-files.json` 的 regenerate，由合并位的生成物步骤在**自己的树**上跑完即提交；以及人手工跑），运行器、`check-generated.mjs`、`camel-remote -Generate` 都不写它（后者只跑标 `host` 的条目，这张表没有）。槽位树里那份改动来自**被镜像过去的车道树**：车道为了让自检绿，手工重生成了一次，而生成物不许随枝提交，于是留成未提交改动，`restored` 把它当残留丢掉。
 **判法**：这一行是痕迹，不是缺陷；它经常出现。要问的是“那棵车道树是不是手工重生成过”。
 两种治法（让自检用 `--out` 写到临时路径；或让 `restored` 对登记的生成物单独一行）都评估过，**现在不值得改工具**。
+### 12. 判“已并入”只能用当尖的 sha，不能用各树自己的引用
+
+一晚上撞了两次“读的是旧引用”：一次是面板快照的 `at`，一次是**工作树里的 `origin/integration`**。后者更阴：每棵树自己的远端引用会落后，于是 `git merge-base --is-ancestor <枝头> <树里的 origin/integration>` 会把**已并入**读成**未并入**（实测：`tool-fsh` 被判“未并入”，改用当尖 `582e0acc9d` 重判是“已并入”）。
+
+同一晚还有第三种读法错：`git -C $pwd merge-base …` 把 `$pwd` 当成目录名传给 `-C`，于是所有行都报“未并入”。判据错的时候，读数看着完全正常。
+
+⇒ 判“这条枝进没进 integration”只有一个输入：**当尖的 sha**（`git rev-parse origin/integration` 取到的那个 40 位），而不是某棵树里的引用、也不是上一个命令留下的变量。
+## 九、12:00–13:00 这一段：读数把三张卡的前提各改了一次
+
+### 684/693：`merge_sort_small` 的 `0 of 8` 不是预留、不是池子、不是计划边
+
+一份逐图台账把三个候选一次读掉（profile、`stats=true`、`-t 4`）：
+
+| 候选 | 读数 | 判 |
+|---|---|---|
+| 预留被上层花光 | `asked=81 taken=65 in_place=16`，65 份全在 `prelude::range_nth`(64)+`range_count`(1) | 不成立：递归层 16 次询问**全 `in_place`** |
+| 池子不够 | `-t 2` `81/0/81`；`-t 4` 与 `-t 8` 都是 `81/65/16`，wall 三次都 40.00 s | 不成立：宽度不参与判定 |
+| 计划把兄弟排成先后 | `678` 的规则把“第一次被读”落在绑定项；把字段挪到后面读**仍然 `0 of 8`**；改成单值返回才 `8 of 8` | 不是计划边：是**多字段返回值的物化拷贝** |
+
+⇒ 机制三条叠加：递归层的询问被 `callerWaits` 早退；交出去的调用在**元组解构点**立刻被等回；`sort_leaf` 在尾位是尾调用、永不交出。
+⇒ 叶子时间线是硬证据：每片整整 5.000 s、`met 0`、相邻两片只隔 0.13–0.5 ms ⇒ 串行链，wall = 8 × 叶子超时。
+⇒ `fanout_all=true` 是上界：`forced=81`、`8 of 8`、73 ms。
+
+**这张卡因此分成两件**：`C-1210-693` 走产品侧的 arm 修法（未合枝 `570` 上 `merge_sort_small` **PASS 72.51 ms**）；`C-1210-700` 走值表示那一格（物化拷贝不该算“第一次被读”，汇合要落在拷贝的读者处），判据是“不靠 570 也 `8 of 8`”。
+
+### 687：12 行里 6 行绿、另 6 行换了新墙
+
+`ruleKeyOf` 的 core 分支在 `op/` 与 conversion 都不成立时先问 `writtenName`（1 文件 9+/1−），`append_arr` 那 6 行转绿；余下 6 行撞 `std:struct/copy_arr`（律在、键无）与 `std:tangent/zeros_arr`。
+线里还有一次自我更正：第一步说“plain 缺 `declareCallForm`”，读数反驳 —— 只加内核那 9 行就绿了，`builtin.cpp` 一行没动。
+
+### 697：判据与它自己的用例互相排斥
+
+`kg` 是节点种类本身（`region_effects.cpp:55`；`:25-36` 纯映射），而推导式图上一律是按下标收集的 `LOOP`（`docs/design/repetition/README.cn.md:52`），`repetition.ordered="comprehension"` 正是那个记号 ⇒ 那行不矛盾；但判据要 `kg=EACH` + 两条 `condRegion=`，而 `condRegion=` 只对 EACH 印、用例全是推导式 ⇒ 那两条永远印不出来。改用例、判据不动。
+
+### 699：以为缺、其实有（第五个“没搜到 ≠ 不存在”）
+
+先搜 `NativeDeclarationForeignOperator` 与两个**不存在**的名字，判“缺一格”；再搜发现 `test/cases/compile/native/missing_module.cml` + `native.declaration_not_loaded`（`0x0300017C`）就是那一格。顺便解释了一个现象：自建的 `#op('demo:nope')` 除正确诊断外还会追加 `Unresolved reference`（被拒的声明不再给出名字），这正是现有用例不带 `main` 的原因。
+
+### 三条闸门/量具读数
+
+1. **`check-node-kind-switch` 的 `knownOutside` 是旧账**：守则写“每天跑一次”（`merge-seat.md:64`），但那个接法从没上线（`handoff-coordinator.cn.md:78`）⇒ 全树读数自那批 stdlib switch 出现后没再取过。按真规则（`home-ownership.mjs:194-205`，home = 枚举声明文件 + 目录子树 + split 谱系）重算：种类 switch 23 处**全在 home 外**、种类读 572 全在外、`dataIndex` 读 451 里 home 内只有 6 ⇒ **home 内今天一个种类分派都没有**。
+2. **合并闸的“记录”口径按目录判**（`internal/reports/`、`internal/work/` 一律），而“生成物”按文件登记（`scripts/generated-files.json`）⇒ 两套口径；`internal/work/` 里是**手写设计页**，被当成记录拒了三次。
+3. **`camel-remote -AsMerge` 排除 `-Plan`** ⇒ “在合并树上点名条目”走不通；try 批的入队判据改为“临时 detach 树里本地 merge 一次、再 `-Plan`”。
+
+### 第四次“两条发散的线做差”
+
+try 批的枝 `8dbec67e98` 与对照侧 `2f8a355ea6` **不是祖先关系**（merge-base `fc7a945060`），于是 `diff` 混了两个方向：`atomic` 的 `total 42 → 38` 看着像“这批删了 4 条”，实际是基线一侧新增。判法：改动面只认 `merge-base` 那一组数；回归只认“合并树 vs 同一尖”。
