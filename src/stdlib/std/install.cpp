@@ -3,11 +3,13 @@
 
 #include "camel/runtime/install.h"
 #include "camel/core/module/source_loader.h"
+#include "camel/execute/pass/base.h"
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
 #include "builtin/modules/pass_kernels.std_module.generated.h"
 #include "exec/std_pass_call.h"
+#include "profile/profile.h"
 #include "registrations.gen.h"
 
 #include <mutex>
@@ -59,6 +61,11 @@ extern "C" void camel_install_std() {
         camel::registrations::std::installGraphCallers();
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
+        // The reader behind the kernel's early question about a pipeline
+        // (`pipelineAsksKernelTiming`): the pass that asks is the one this block declares, and its
+        // own parameters say so, so the reader is handed over here. The driver asks it before the
+        // first module compiles -- after this entry has run, never while the library loads.
+        registerKernelTimingProbe(&profileAsksKernelTiming);
         // The execution plan's kind is `std`'s (the plan is computed here) and the kernel reads it
         // back through `camel::runtime::setExecPlanKind`: the table has just registered the kind,
         // so its id is stated here, once, instead of by an object that ran while the library
