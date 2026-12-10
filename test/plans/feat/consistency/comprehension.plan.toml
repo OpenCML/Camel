@@ -457,7 +457,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: there is no worker to finish a round early, so `fastest` falls back to `first`, the round that completes first in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a race that still looked for the fastest would print. The `-t 8` half of the pair pins `987`."
+desc = "The same program on one thread: there is no worker to finish a round early, so `fastest` falls back to `first`, the round that completes first in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a race that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -522,7 +522,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: no round can finish before the round started earlier, so `fastest` falls back to `first`, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose fallback took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987`."
+desc = "The same program on one thread: no round can finish before the round started earlier, so `fastest` falls back to `first`, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose fallback took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
