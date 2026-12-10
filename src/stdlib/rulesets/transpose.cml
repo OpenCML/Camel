@@ -1346,7 +1346,7 @@ export rule reshape_stated_t::<T, X, D, E>(t: X, shape: D, extents: E) when is_f
 /// The cotangent of `slice_stated(t, axis, start, end, step, extents)`: `ct` placed back at the
 /// positions the range took, in an array of `extents` whose other positions are zero. The law reads the
 /// words the forward wrote and nothing of `t`.
-export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: B, end: E, step: S, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, extents) => func (ct: T[...]) {
+export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, end: int?, step: S, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, extents) => func (ct: T[...]) {
     scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
 } }
 
