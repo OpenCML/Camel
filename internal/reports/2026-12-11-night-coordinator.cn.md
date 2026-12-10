@@ -80,4 +80,10 @@ a56b72dedb  C2b：835（算子键按元数登记）+ 846（static-slot 读去重
 
 ## 六、卡
 
-本夜新开：`848`（EACH 走流，前置=流空间有生产者）、`849`（`autodiff.loop_branch_in_machine.fvm` 已知红）、`850`–`857`（审查 A1–A6 与 misc 三件）、`858`（自测搬 `test/passes`）、`859`/`860`（`slice_sub` 输出文本、`isSliceBoundType`）、`861`–`866`（审查 B1/B2/B3/B5/B6/B7，待派——分支闸已关：未合 `lane/` 枝 30 条 > 20）、`867`（写侧下标用例）。
+本夜新开：`848`（EACH 走流，前置=流空间有生产者）、`849`（`autodiff.loop_branch_in_machine.fvm` 已知红）、`850`–`857`（审查 A1–A6 与 misc 三件）、`858`（自测搬 `test/passes`）、`859`/`860`（`slice_sub` 输出文本、`isSliceBoundType`）、`861`–`866`（审查 B1/B2/B3/B5/B6/B7，待派——分支闸已关：未合 `lane/` 枝 30 条 > 20）、`867`（写侧下标用例）、`868`（`33_fault_isolation.md` 过期页）。
+
+只读判词三条已出，都不是"改代码"能直接答的：
+
+- **`861` 结卡**：那拒绝在 pass 路径上**记诊断且有读者**（`reportCommitViolation` → `rtmDiags()`；`atomic.plan.toml:294-300` 按名字 + 码钉住且绿），而 `655` 说的"一条诊断都没记"是**旧承接方式**的读数 ⇒ 处置是结卡，不是改代码。
+- **`862` 判 (c)，比"走不到"更硬**：`builder_atomic.cpp:203` 的 `!nodeIsCurrent(value)` **按构造为假**——同一行更前的 `nodeGraphOf(value)` 内部已 `fromRef` + `GUARD`，前一项为假时它必然为真；句柄真过期时先中止的是那条 GUARD，所以挪位置也没收益；块记录自己持有 `shared_ptr<DraftGraphBuilder>`，句柄不可能比 draft 活得久。处置：删条件与那段注释，注释改成"这三项判空句柄 / 不是这张图 / 不是句柄类型"。
+- **`863` 判 (b)**：`isGeneratedGraphName` 的两处调用**是判据不是措辞**（`program_emitter.cpp:662` 决定哪些图种成根、`:288` 决定产物里的标识符基名），而 `_` 可作标识符起始 ⇒ `func f__g_7__()` 合法且图名就是它 ⇒ **用户名的图被当成编译器起的**（`graph_id.h:42-43` 注释自己承认这一路）。改成图的性质；**口径按 (甲)**：性质叫 `nameComesFromSource()`，问"这个名字能不能追到一处源写法"——泛型实例 `mod::map<Int>` 由源声明名派生 ⇒ `true`（行为不变），只有 `__g_<id>__` 与它的派生名 ⇒ `false`。**创建时置的一位，不是扫描；派生名继承这一位。**
