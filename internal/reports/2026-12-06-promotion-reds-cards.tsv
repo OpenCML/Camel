@@ -453,3 +453,4 @@ modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	C-1210-671
 transforms	vjp_loop_escape.reads_outer.fvm	C-1210-670
 transforms	vjp_loop_escape.reads_outer.nvm	C-1210-670
 opt.generic	specialize_dim_name_recursion.bounded	C-1210-689
+para.core	concurrent_alloc.prl_rounds	C-1210-759
