@@ -4233,9 +4233,9 @@ node_handle_t Builder::buildStreamLoop(
     FunctionType *stepType = stream->stepType();
     Type *pullType         = stepType->exitType();
     Type *elementType      = stream->elemType();
-    // A `for` over a stream is one consumer of it (design principles 5.4: a stream is read once on
-    // each execution path), and the loop reads the stream through the data edge the call below
-    // writes, so the check on the built graph sees this read like any other.
+    // A `for` over a stream is a consumer of it: each round takes the next element from the step
+    // function and stops when the answer carries none (design principles 5.4, a stream's value is
+    // its step function).
 
     // The names of the machine's parts. They are no names a program writes -- the names of the
     // head are the states and the element -- and the parts read the round through them.

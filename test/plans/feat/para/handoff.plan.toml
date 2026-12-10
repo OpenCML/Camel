@@ -480,3 +480,31 @@ assert(said[0] === 'Attempted division by zero.', `the caught fault is the first
 assert(said[1] === '16', `the same shape ran again after the catch and was right: ${said.join(' | ')}`)
 }
 """
+
+# --- the frame's bytes: three readings, one number ----------------------------------------------
+
+[[tests]]
+name = "frame.bytes"
+desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple -- the entry point `adopt` compares its copies against), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the store's expression returning one byte too many, so the number is pinned by comparing it (a `GUARD` in the pass, and the same comparison again over the printed lines) instead of by a program that would be wrong more slowly, or not at all. The two readings it crosses are chosen for that: `frameBytesOf` over the slot count the graph answers with is the same expression `frameSize()` is once the formula has one home, so an assertion between them holds by construction and pins nothing, while `frameBytesOf(layout)` reads the layout's runtime data tuple -- a different source from the graph's own -- so a change to one answer and not the other stops the run."
+kind = "behavior"
+case = "../../../cases/para/handoff/shapes.cml"
+args = ["${case}", "test::frame_bytes", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["FRAME_BYTES checked=", "agree=yes"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+const readings = lines.filter(l => l.startsWith('FRAME_BYTES graph='))
+assert(readings.length >= 1, `one line per graph with a finalized frame layout: ${lines.join(' | ')}`)
+for (const line of readings) {
+    const size = / size=(\d+)/.exec(line)
+    const ofLayout = / frame_bytes_of_layout=(\d+)/.exec(line)
+    const cached = / cached=(\d+)/.exec(line)
+    assert(size && ofLayout && cached, `a reading names all three numbers: ${line}`)
+    assert(size[1] === ofLayout[1] && size[1] === cached[1], `the three readings are one number: ${line}`)
+    assert(Number(size[1]) > 0, `a frame has bytes: ${line}`)
+}
+const summary = lines[lines.length - 1]
+assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summary counts the graphs it compared: ${summary}`)
+}
+"""

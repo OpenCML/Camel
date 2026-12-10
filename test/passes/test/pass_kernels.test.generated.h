@@ -91,6 +91,7 @@ void camelRegisterPass_factUpstreamSeedKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factsCompareKernel(); // test/passes/test/facts_compare.cpp
 void camelRegisterPass_failsWithValueKernel(); // test/passes/test/broken_boundary.cpp
 void camelRegisterPass_foldFunctionTypeKernel(); // test/passes/test/commit_checks.cpp
+void camelRegisterPass_frameBytesKernel(); // test/passes/test/frame_bytes.cpp
 void camelRegisterPass_graphFacesKernel(); // test/passes/test/graph_faces.cpp
 void camelRegisterPass_graphReleaseKernel(); // test/passes/test/graph_release.cpp
 void camelRegisterPass_implBodyKernel(); // test/passes/test/impl_body.cpp
@@ -148,7 +149,7 @@ void camelRegisterPass_writingsKernel(); // test/passes/test/writings.cpp
 namespace test {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 128; }
+constexpr std::size_t kernelCount() { return 129; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

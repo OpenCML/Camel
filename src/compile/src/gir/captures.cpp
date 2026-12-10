@@ -26,12 +26,12 @@ using namespace camel::core::error;
 
 namespace {
 
-/// Whether a value of this type is read once on each execution path: a stream is (design principles
-/// 5.4), and so is the step function of a stream -- a function taking nothing whose answer carries
-/// one, because that is how a stream's value is spelled, so a slot of that shape re-reads the
-/// stream every time it is called. A tuple or a struct that holds a stream is not a value of this
-/// kind: reading `p.0` and `p.1` of one answer reads two members, which is not reading the stream
-/// twice.
+/// Whether a value of this type comes to hold a stream: a stream does (design principles 5.4), and
+/// so does the step function of a stream -- a function taking nothing whose answer carries one,
+/// because that is how a stream's value is spelled, so a slot of that shape starts the producer
+/// again every time it is called. A tuple or a struct that holds a stream is not a value of this
+/// kind: a member of one answer read twice reads two members, and neither of them starts the
+/// stream.
 bool streamReadOnce(const camel::core::type::Type *type, int depth = 0) {
     using camel::core::type::FunctionType;
     using camel::core::type::TypeCode;
@@ -178,12 +178,11 @@ node_handle_t Builder::captureInto(
     graph->addCaptureName(shown);
     capturedValues_[graph.get()].push_back({origin, port, shown});
     captureOriginOf_[port] = origin;
-    // A stream a closure captures is refused where the closure is built (design principles 5.4):
-    // the body of a closure runs after the path that made it has finished, so the read such a
-    // capture would make is not that path's one read. It is refused here, at the one place a
-    // capture is made, and by the type of what is captured: a stream is read once on each execution
-    // path, and the value a captured stream's type is -- the stream itself, or the step function a
-    // stream is spelled as -- is what this refuses.
+    // A stream a closure captures is refused where the closure is built (design principles 5.4): a
+    // stream is an input of the region that reads it, so it travels as a parameter of the call that
+    // reads it, while the body of a closure runs outside the path that made the closure. It is
+    // refused here, at the one place a capture is made, and by the type of what is captured: the
+    // stream itself, or the step function a stream is spelled as.
     if (streamReadOnce(nodeTypeOf(origin))) {
         Type *valueType = valueTypeOf(nodeTypeOf(origin));
         diags_->of(SemanticDiag::StreamCaptured)
