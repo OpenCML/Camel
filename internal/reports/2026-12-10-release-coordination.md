@@ -669,9 +669,13 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 复位目标值得单记：`atomic: the seat: the seat is reset to <本批基>; nothing was left in it` —— **复位回到本批基，不追远端**，所以重起前必须自己 `git reset --hard origin/integration`，否则会拿旧尖再跑一次（今天 `522` 重起时差点这样）。
 
 推拒侧的原文是推送自己的：`! [rejected] HEAD -> integration (non-fast-forward)` / `error: failed to push some refs to 'github.com:OpenCML/Camel.git'`。
-## 今天第 3 个同类陷阱：`total` 是展开后的拷贝数，不是条目数
+## `total` 是展开后的拷贝数，不是条目数（我自己也在这里错了一次）
 
-同一个数被误读过两次：`race.over_string` 那轮 `[SUMMARY] total: 117`（计划 58 条条目）、`feat.consistency.attempt` 那轮 `total: 112`（计划 11 条条目）—— 117 与 112 都是**四后端/多后端展开后的拷贝数**，不是条目数。`each-strings` 与 `slimming` 都在交回里主动写了这一句，是对的写法：**报 `total` 时必须同时给“条目数是多少、`total` 怎么来的”**。
+`each-strings` 与 `slimming` 都主动写了“`total` 是展开后的拷贝数”，这句话是对的；**但我把它写进这一页时把前提写错了**：我写“`feat.consistency.attempt` 那轮 `total: 112`（计划 11 条条目）”——**11 是那次通过的行数，不是条目数**。`slimming` 核过计划文件：`attempt.plan.toml` 的 `[[tests]]` 是 **42 条**，`[defaults] backends = ["nvm","fvm","jit","prl"]`。
+
+而且 `total` 与条目数**不是乘法关系**：按“每条目的 `backends` 求条数再相加”算得 164，与日志 112 对不上 ⇒ 运行器另有合并/去重规则（条目只在“被要求且未选中”时计一次 SKIP 之类），**没人把映射推出来之前不许硬算**。
+
+⇒ 口径三条：① 报 `total` 必须同时给“条目数（计划文件数出来的）”与“`total`（日志原文）”，并写明后者是展开后的拷贝数；② **不同选择面下的 `total` 不可并排**（`117` 那次与 `112` 那次选择面不同，并排就是假对比）；③ 要并排就都用同一 `-Plan` 列表的读数。
 
 ## 等槽时长（今天四条样本）
 
