@@ -1512,3 +1512,16 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.core_mask"
+tier = "slow"
+desc = "A case that declares `cores = N` is launched under `taskset -c` with N cores held from the runner's own cores and handed back when it ends; the case's record carries the declared cores and the mask size."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/core-mask.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

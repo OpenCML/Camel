@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Slots } from './slots.mjs'
+import { CorePool, pinnedLaunch, readAllowedCores } from './core-mask.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -4095,6 +4096,18 @@ async function validateTest(test, result, context) {
     return failures
 }
 
+// The cores a case that declares `cores` is pinned from: the runner's own allowed cores, on a host that
+// has `taskset`; null elsewhere.
+let RUNNER_CORE_POOL
+function runnerCorePool() {
+    if (RUNNER_CORE_POOL === undefined) {
+        const allowed = IS_WINDOWS ? null : readAllowedCores()
+        const hasTaskset = allowed !== null && spawnSync('taskset', ['-V'], { stdio: 'ignore' }).status === 0
+        RUNNER_CORE_POOL = hasTaskset ? new CorePool(allowed) : null
+    }
+    return RUNNER_CORE_POOL
+}
+
 async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative, marks) {
     const casePath = entryCasePath(test)
     if (test.__planError) {
@@ -4304,7 +4317,15 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The case's slot is one of the run's own permits, taken before it starts and given back when its
     // process has ended; nothing of the case's takes a permit of its own.
     let niceValue = 0
-    const spawned = launch
+    // A case that declares `cores = N` starts with an affinity mask of N cores held from the runner's
+    // own cores, so the program's `hardwareThreadCount()` is N and its pool is N wide; the cores are
+    // held until its process has ended. A case that declares nothing keeps the runner's mask. Where
+    // the host has no `taskset` (or no affinity record) the case is not pinned and its record says so.
+    const declaredCores = Number.isInteger(test.cores) && test.cores >= 1 ? test.cores : null
+    const corePool = declaredCores !== null ? runnerCorePool() : null
+    const pinnedCores = corePool ? await corePool.acquire(declaredCores) : null
+    const maskCores = pinnedCores ? pinnedCores.length : (readAllowedCores()?.length ?? null)
+    const spawned = pinnedCores ? pinnedLaunch(launch.command, launch.args, pinnedCores) : launch
     const proc = await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
@@ -4325,6 +4346,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         marks,
         cpuReport: wrapForCpu || reportsItself,
         nice: niceValue,
+    }).finally(() => {
+        if (pinnedCores) corePool.release(pinnedCores)
     })
     // The test program is gone, so the slot has done its job. Everything left -- resuming from the
     // child's `close` event, normalizing and asserting on what it printed, the verification script,
@@ -4343,6 +4366,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
+        coresDeclared: declaredCores,
+        maskCores,
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
@@ -4565,6 +4590,8 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
                     }
                     : { wall_ms: result.wallMs },
                 command: result.command,
+                cores_declared: result.coresDeclared ?? null,
+                mask_cores: result.maskCores ?? null,
                 exit_code: result.exitCode,
                 signal: result.signal,
                 timed_out: result.timedOut,
@@ -6766,6 +6793,16 @@ async function executePlans(plans, options, sharedVars, logDir) {
             else if (outcome.result.signal) summary.crashed++
         }
         transcript.caseLine(printStatusLine(outcome.status, test.name, outcome.metric))
+        // The cores a case declared and the cores its process was allowed to use, so a reader sees
+        // whether the case ran as wide as it asked; a mask below the declaration is a warning.
+        if (outcome.result && outcome.result.coresDeclared) {
+            const declared = outcome.result.coresDeclared
+            const mask = outcome.result.maskCores
+            printDetailLines([`cores=${declared} mask=${mask ?? 'unknown'}`])
+            if (mask !== null && mask !== undefined && mask < declared) {
+                console.log(`    ${COLORS.yellow}[WARN]${COLORS.reset} ${test.name}: mask has ${mask} core(s), fewer than the ${declared} declared`)
+            }
+        }
         // The third answer's sentence, under its line: the case was neither seen going wrong nor
         // seen going right, and the two figures that decided it are the reason the reading was
         // withheld -- a reader who sees only the tag would have to go looking for the window.
