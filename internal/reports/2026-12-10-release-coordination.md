@@ -551,3 +551,15 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 所以成本表要记两行：`builds`（0 或 N）+ `host regenerate`（耗时，以及带不带 `after one build`）。只写“总时长”会把这两笔混在一起。
 
 今天落尖序列：`9d72ccccb3`（703）→ `4e29ebf1c5`（176 记录）→ `e852063261`（S1 批，自愈）→ `b437ce16d3`（已知六处之外）→ `b926ee596e`（687 键墙 + 708 闸门）→ `1bc64bd075`（`701` 方案 2）→ `6917757357`（退场 4 条，`removed 4`）→ `07c9e68f35`（值表示块大小 + `--alloc` + 一行注释）。
+## `694` 的前提在实现前被推翻：`lhsOperatorUri` 是“实例”的事实，不是“律”的事实
+
+决策者认了 (d)「把律的声明写对」，探针三版也证明了机制成立（声明写对 → 头就是那个算子）。但接手工单的车道在读落点时撞到一层结构：
+
+- `lhsOperatorUri` **今天就存在**，住在 `GenericRuleInstance` 上（`src/compile/include/camel/compile/gir/rule_templates.h:87`），注释原话是“a fact about **this instance**”；两处赋值都在实例上（`rule_templates.cpp:185` / `:337`）。
+- 泛型律**懒实例化**：`settleGenericRuleMaker`（`builder_generics.cpp:566`）只 `registerGenericRule`，不建实例；模板 `GenericTemplate.func` 是没有图的 `node_ptr_t` ⇒ “settle 之后回写 URI”这条路不是慢，是**不可能**。
+- 一条律**有多个 URI**：`jvp_mul::<T>` 在 `float`/`f32`/`int` 上分别是 `mul_d`/`mul_f`/`mul_i32` ⇒ `RuleObject` 上放一个 `std::string` 只能记住其中一个。
+- 在 `program.cpp:1464 indexRule(...)` 那一刻，单态律有 URI、泛型律没有。
+
+所以“索引按 URI 改键”不是一次改名，它要选一条路：预建实例（实例化时机前移）、多键懒填（查律顺序要改）、或把“声明写对”推广到全部律（head 即 URI）。**先数清第三种要改多少条**再选——14 行证据表里多数律的 lhs 已经是算子形式（`idx_take`/axis 归约/conversion/`append`/`add`/`mul`/`matmul` 实测等于节点 URI），真正“lhs 是普通函数调用”的也许只有少数几条。
+
+这条记在这里，是因为它和今天反复出现的同一件事同构：**一个字段叫“算子的 URI”，但它记的其实是“某个实例上读到的那个 URI”**；名字看起来是律的属性，实际是实例的属性。读的人按名字理解，就会像今天这样，在实现前一刻才被推翻。
