@@ -123,5 +123,17 @@ check('items not yet in design or development do not count as unattended', verdi
 check('the reminder names the unattended items', (verdict(3, 0) || {}).text?.includes('没人经手的设计、开发事项 1 件：x'))
 check('an unreadable item table says nothing', verdict(3, 0, { unreadable: 'x' }) === null)
 
+// ---- the reading's time on every text made from it ------------------------------------------
+{
+    const { stampReading, ageReading, staleAfterMs, readingClock } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
+    const at = Date.UTC(2026, 11, 10, 9, 5)
+    const text = stampReading('develop 落后 integration 79 笔、上次前进在 262 分钟前', at)
+    const staleMs = staleAfterMs(300)
+    check('a text made from a reading names the time it was read', readingClock(at) === '09:05' && text.endsWith('（读于 09:05 UTC）') && text.includes('262 分钟前'), text)
+    check('the staleness threshold is twice the beat interval', staleMs === 600_000 && staleAfterMs(10) === 120_000)
+    check('a text older than the threshold says it is an old reading', ageReading(text, at, at + staleMs + 1, staleMs).startsWith('旧读数：') && ageReading(text, at, at + staleMs + 1, staleMs).includes('读于 09:05 UTC'))
+    check('a text within the threshold is unchanged', ageReading(text, at, at + staleMs, staleMs) === text)
+}
+
 console.log(`oversight-binding: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 && checks > 0 ? 0 : 1)

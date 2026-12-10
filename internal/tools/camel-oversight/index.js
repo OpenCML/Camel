@@ -710,9 +710,11 @@ export function apply(ctx, rawConfig) {
         const agent = target()
         const LEVELS = hot.rules.module.LEVELS
         const level = due.reduce((top, alert) => (LEVELS[alert.level] > LEVELS[top] ? alert.level : top), 'quiet')
-        const text = `[oversight · 提醒]\n${due.map((alert) => `- ${alert.text}`).join('\n')}`
+        const rulesModule = hot.rules.module
+        const staleMs = rulesModule.staleAfterMs(config.watchSeconds)
+        const text = `[oversight · 提醒]\n${due.map((alert) => `- ${rulesModule.ageReading(alert.text, alert.readAt, Date.now(), staleMs)}`).join('\n')}`
         const mode = agent ? sendToTarget(agent, level, text) : 'held (no claimed session)'
-        const entry = { kind: 'reminder', at: now, level, mode, rules: due.map((alert) => alert.id), text }
+        const entry = { kind: 'reminder', at: now, readAt: reading.at, level, mode, rules: due.map((alert) => alert.id), text }
         record(entry)
         emit(entry)
         reminders.push(entry)
@@ -949,7 +951,7 @@ export function apply(ctx, rawConfig) {
                         const tellKey = `${rule.id}:${item.key}`
                         if (told.has(tellKey)) continue
                         told.add(tellKey)
-                        const entry = { kind: 'tell', at: now, urgent: true, text: item.text, session: claimed, rule: rule.id, tellKey }
+                        const entry = { kind: 'tell', at: now, urgent: true, text: hot.rules.module.stampReading(item.text, reading.at), session: claimed, rule: rule.id, tellKey }
                         tells.push(entry)
                         if (tells.length > 200) tells.splice(0, tells.length - 200)
                         record(entry)
@@ -965,12 +967,13 @@ export function apply(ctx, rawConfig) {
                     alerts.delete(rule.id)
                     continue
                 }
+                found = { ...found, text: hot.rules.module.stampReading(found.text, reading.at) }
                 const state = alerts.get(rule.id) || { since: now, lastDelivered: null, lastKey: null }
-                Object.assign(state, { key: found.key, text: found.text, level: rule.level })
+                Object.assign(state, { key: found.key, text: found.text, level: rule.level, readAt: reading.at })
                 alerts.set(rule.id, state)
                 const held = rule.id === 'coordinator-idle' || now - state.since >= rule.hold * 60_000
                 const cooled = state.lastDelivered === null || now - state.lastDelivered >= rule.cooldown * 60_000 || state.lastKey !== found.key
-                if (held && cooled) due.push({ id: rule.id, level: rule.level, key: found.key, text: found.text })
+                if (held && cooled) due.push({ id: rule.id, level: rule.level, key: found.key, text: found.text, readAt: reading.at })
             }
             if (due.length > 0) deliver(due, now)
             await loadRules()
@@ -1015,6 +1018,8 @@ export function apply(ctx, rawConfig) {
         const backlog = reading.backlog instanceof Map ? reading.backlog : null
         return {
             at: reading.at,
+            readStamp: `读于 ${hot.rules.module.readingClock(reading.at)} UTC`,
+            stale: Date.now() - reading.at > hot.rules.module.staleAfterMs(config.watchSeconds),
             fetched: reading.fetched,
             refsStale: refsFetch.stale ? { error: refsFetch.error, at: refsFetch.at } : false,
             develop: value(reading.develop),
@@ -1043,7 +1048,7 @@ export function apply(ctx, rawConfig) {
         [...alerts.entries()].map(([id, state]) => ({
             id,
             level: state.level,
-            text: state.text,
+            text: hot.rules.module.ageReading(state.text, state.readAt, Date.now(), hot.rules.module.staleAfterMs(config.watchSeconds)),
             since: state.since,
             lastDelivered: state.lastDelivered,
         }))
@@ -1057,7 +1062,9 @@ export function apply(ctx, rawConfig) {
             lanes: id ? await lanesOf(id) : lanesNow,
             items: itemsState(),
             alerts: alertsNow(),
-            reminders: reminders.slice(-10),
+            reminders: reminders.slice(-10).map((entry) => (entry.readAt
+                ? { ...entry, text: hot.rules.module.ageReading(entry.text, entry.readAt, Date.now(), hot.rules.module.staleAfterMs(config.watchSeconds)) }
+                : entry)),
             reading: readingSummary(),
             memory: memoryNow(),
             sessions: sessionsNow(),

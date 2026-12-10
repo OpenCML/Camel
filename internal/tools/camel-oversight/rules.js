@@ -17,6 +17,15 @@
 
 const readable = (value) => value && !value.unreadable && !value.unconfigured
 
+// Every text made from a reading says when the reading was taken, in UTC, through these three
+// functions: a count or an age ("262 分钟没前进") is a fact of that moment, and whoever reads it later
+// has to be able to tell how old it is. A text delivered or shown more than staleAfterMs after its
+// reading (twice the beat interval) starts with 旧读数：.
+export const readingClock = (at) => new Date(at).toISOString().slice(11, 16)
+export const stampReading = (text, at) => `${text}（读于 ${readingClock(at)} UTC）`
+export const staleAfterMs = (watchSeconds) => 2 * Math.max(60, watchSeconds) * 1000
+export const ageReading = (text, at, now, staleMs) => (now - at > staleMs ? `旧读数：${text}` : text)
+
 // A merge-stage row past its limit whose branches have landed in the integration line: every branch
 // found is in it, and at least one was found or has its merge message in the line (a branch deleted
 // after it landed). A branch nobody here can find says nothing: a decision maker's `dm/` branches stay
