@@ -76,7 +76,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
 
