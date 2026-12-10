@@ -13,17 +13,12 @@ class GlobalsBuiltinModule : public camel::core::module::BuiltinModule {
 
     virtual bool load() override;
 
-    /// The protocols this module answers on: the one the core names its operators with
-    /// (`kCoreOperatorProtocol`, `std` once the core has that name) beside the module's own empty
-    /// name, which the compiler still reads a core operator's URI with. The core's operators are
-    /// this module's, so the name they carry is answered here and nowhere else: a module of its own
-    /// that writes it names an operator it does not implement, and the declaration is refused.
+    /// The protocol this module answers on: the one the core names its operators with
+    /// (`kCoreOperatorProtocol`, `std`), and no other. The core's operators are this module's, so
+    /// the name they carry is answered here and nowhere else: a module of its own that writes it
+    /// names an operator it does not implement, and the declaration is refused.
     std::vector<std::string> operatorProtocols() const override {
-        std::vector<std::string> protocols{std::string(camel::core::kCoreOperatorProtocol)};
-        if (protocols.front() != name()) {
-            protocols.push_back(name());
-        }
-        return protocols;
+        return {std::string(camel::core::kCoreOperatorProtocol)};
     }
 
     void exportBinaryOp(const std::string &name, const std::string &uri);

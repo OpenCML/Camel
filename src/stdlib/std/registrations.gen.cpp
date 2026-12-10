@@ -19,7 +19,6 @@ namespace camel::registrations::std {
 }
 
 ::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
-    ::camel::executor_factories::camelExecutorFactory_prelude(ctx);
     ::camel::executor_factories::camelExecutorFactory_array(ctx);
     return executorFactoryCount();
 }
