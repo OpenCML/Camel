@@ -844,53 +844,41 @@ loop_start: {
                         "the call has no code to enter"));
 
                 requireRecursionRoom(currRuntimeGraph);
-                // A callee whose exit behaviour is `FaultsBecomeErrors` turns its faults into
-                // the failed form of its result. The boundary is opened here, at the call site,
-                // because the type the failed form is boxed at is the call site's declared
-                // result type, which the callee graph does not carry. The exit behaviour
-                // decides, never the type.
-                const bool isolatedCall = funcRuntimeGraph->exitBehavior() ==
-                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
-                // The frames this call opens are the ones a fault inside it unwinds; the frames
-                // below the boundary go on running, their loops with them. The pool is told where
-                // the boundary starts before the callee's frame is acquired
-                // (camel/core/context/frame.h, `IsolationFloor`): without it the fault path's
-                // `giveBackOpenLoopsOfEveryFrame` gives back the loops of the caller too, and a
-                // loop this call is in stops after the round that faulted.
-                std::unique_ptr<camel::core::context::FramePool::IsolationFloor> isolatedFloor;
-                if (isolatedCall) {
-                    isolatedFloor =
-                        std::make_unique<camel::core::context::FramePool::IsolationFloor>(
-                            framePool_);
-                }
-                Frame *funcFrame = framePool_.acquire(funcRuntimeGraph->frameLayout());
-                camel::execute::fillFrameForIndirectCall(
-                    currFrame,
-                    funcFrame,
-                    currRuntimeGraph,
-                    nodeRef);
-
+                // A call into a callee whose exit turns faults into errors crosses that boundary:
+                // what it answers is the exit's value, boxed at the type the exit hands on, or
+                // the boundary's error value when a fault reached it. The plan states the boundary
+                // for a call whose callee it knows -- a FUNC node names one -- and a call through a
+                // function value reaches its graph only when it runs, so there the graph is asked
+                // and the plan's bit saves the question rather than answering it.
+                const bool planSaysBoundary = currPlan->crossesFaultBoundaryAt(i);
+                const bool isolatedCall =
+                    planSaysBoundary || funcRuntimeGraph->exitBehavior() ==
+                                            camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+                const camel::core::type::Type *exitType =
+                    planSaysBoundary ? currPlan->exitTypeAt(i)
+                                     : camel::execute::exitValueType(*funcRuntimeGraph);
                 slot_t callResult = NullSlot;
                 if (isolatedCall) {
-                    const Type *calleeExit = camel::execute::exitValueType(*funcRuntimeGraph);
-                    try {
-                        camel::core::error::FaultIsolationScope boundary;
-                        callResult = call(funcRuntimeGraph, funcFrame, func->program());
-                        // The box at the exit is the kernel's, given the type of the value the
-                        // callee returns, so the rule that decides it is written once. It applies
-                        // to the value the call answered: the other half of the exit -- the failed
-                        // form the boundary makes -- already has the shape the exit hands on, and
-                        // boxing it again would put a box inside a box.
-                        if (n->dataIndex != 0) {
-                            callResult = camel::execute::wrapExitResult(callResult, calleeExit);
-                        }
-                    } catch (const Diagnostic &fault) {
-                        if (!camel::core::error::isIsolatedFault(fault)) {
-                            throw;
-                        }
-                        callResult = camel::execute::faultToExitError(fault);
-                    }
+                    callResult = camel::execute::callAcrossFaultBoundary(
+                        framePool_,
+                        exitType,
+                        currPlan->resultIsStoredAt(i),
+                        [&] { return framePool_.acquire(funcRuntimeGraph->frameLayout()); },
+                        [&](camel::core::context::Frame *calleeFrame) {
+                            camel::execute::fillFrameForIndirectCall(
+                                currFrame,
+                                calleeFrame,
+                                currRuntimeGraph,
+                                nodeRef);
+                            return call(funcRuntimeGraph, calleeFrame, func->program());
+                        });
                 } else {
+                    Frame *funcFrame = framePool_.acquire(funcRuntimeGraph->frameLayout());
+                    camel::execute::fillFrameForIndirectCall(
+                        currFrame,
+                        funcFrame,
+                        currRuntimeGraph,
+                        nodeRef);
                     callResult = call(funcRuntimeGraph, funcFrame, func->program());
                 }
                 if (n->dataIndex != 0) {
@@ -961,42 +949,46 @@ loop_start: {
                 }
 
                 requireRecursionRoom(currRuntimeGraph);
-                // The boundary this call may open needs the pool to know where the callee's frames
-                // start, before the frame is acquired (the CALL arm above says why).
-                const bool isolatedCall = runtimeTarget->exitBehavior() ==
-                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
-                std::unique_ptr<camel::core::context::FramePool::IsolationFloor> isolatedFloor;
-                if (isolatedCall) {
-                    isolatedFloor =
-                        std::make_unique<camel::core::context::FramePool::IsolationFloor>(
-                            framePool_);
-                }
-                Frame *funcFrame    = framePool_.acquire(runtimeTarget->frameLayout());
+                // The boundary this call may open: the plan knows the callee of a FUNC node, so it
+                // states the boundary and the type it boxes at; the graph is asked only where the
+                // plan has nothing to say. The callee's frame is acquired inside the boundary.
+                const bool planSaysBoundary = currPlan->crossesFaultBoundaryAt(i);
+                const bool isolatedCall =
+                    planSaysBoundary || runtimeTarget->exitBehavior() ==
+                                            camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+                const camel::core::type::Type *exitType =
+                    planSaysBoundary ? currPlan->exitTypeAt(i)
+                                     : camel::execute::exitValueType(*runtimeTarget);
+                Frame *funcFrame    = nullptr;
                 const auto argSlots = currPlan->directCallArgSlotsOf(i);
                 const auto *layout  = &runtimeTarget->execPlan();
-                bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
-                slot_t callResult = NullSlot;
+                slot_t callResult   = NullSlot;
                 if (isolatedCall) {
                     // Not reachable for a tail call: that arm above rebinds this activation and
                     // goes on, so the call always gets an activation of its own here, which is
                     // what a boundary needs to have something to unwind.
-                    const Type *calleeExit = camel::execute::exitValueType(*runtimeTarget);
-                    try {
-                        camel::core::error::FaultIsolationScope boundary;
-                        callResult = call(runtimeTarget, funcFrame, currProgram);
-                        // The box belongs to the value the call answered; the failed form the
-                        // boundary makes already has the shape the exit hands on (see the CALL arm
-                        // above).
-                        if (n->dataIndex != 0) {
-                            callResult = camel::execute::wrapExitResult(callResult, calleeExit);
-                        }
-                    } catch (const Diagnostic &fault) {
-                        if (!camel::core::error::isIsolatedFault(fault)) {
-                            throw;
-                        }
-                        callResult = camel::execute::faultToExitError(fault);
-                    }
+                    callResult = camel::execute::callAcrossFaultBoundary(
+                        framePool_,
+                        exitType,
+                        currPlan->resultIsStoredAt(i),
+                        [&] { return framePool_.acquire(runtimeTarget->frameLayout()); },
+                        [&](camel::core::context::Frame *calleeFrame) {
+                            bindDirectCallFrameSlots(
+                                currFrame,
+                                calleeFrame,
+                                layout,
+                                argSlots,
+                                callArgScratch_);
+                            return call(runtimeTarget, calleeFrame, currProgram);
+                        });
                 } else {
+                    funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
+                    bindDirectCallFrameSlots(
+                        currFrame,
+                        funcFrame,
+                        layout,
+                        argSlots,
+                        callArgScratch_);
                     callResult = call(runtimeTarget, funcFrame, currProgram);
                 }
 

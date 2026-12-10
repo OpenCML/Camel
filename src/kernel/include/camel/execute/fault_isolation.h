@@ -20,9 +20,12 @@
 
 #pragma once
 
+#include "camel/core/context/frame.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type.h"
+#include "camel/utils/assert.h"
 
 #include <optional>
 #include <string_view>
@@ -95,5 +98,53 @@ slot_t wrapExitResult(slot_t value, const core::type::Type *valueType);
 /// its message, location `file:line:column` of the place it points at (the format
 /// `error(kind, message)` records).
 slot_t faultToExitError(const core::error::Diagnostic &fault);
+
+/// One call across a fault boundary: the floor the callee's frames sit above is taken first, the
+/// callee's frame is acquired before the scope opens, and the call runs inside the scope.
+///
+/// The order is the contract. `acquire` runs above the floor and outside the scope, so a guard it
+/// raises is the caller's and leaves through this function untouched; putting `acquire` inside the
+/// scope would turn a caller's mistake into the boundary's error value. `call` receives the frame
+/// `acquire` returned.
+///
+/// What the call answers is the exit's value: `exitType` is the type of the node the callee's exit
+/// makes (`exitValueType`), and the value is boxed at it when the caller stores the result.
+/// `resultIsStored` is a fact of the call site, which the execution plan states -- one back end
+/// spells "no destination" as slot zero and another has a slot zero that is a real one, so this
+/// function never reads a destination. `exitType` must be non-null when `resultIsStored` is true:
+/// the caller guarantees it, and a box at no type is refused here rather than reaching
+/// `wrapExitResult`.
+///
+/// A fault the boundary turns (`core::error::isIsolatedFault`, the one list every executor asks)
+/// becomes the error value of the exit type; any other fault is thrown on. A limit of the running
+/// program, a recursion that is too deep, is not a fault a boundary turns (design principles 3.9,
+/// resources exhausted), so a caller that checks its limits before opening the boundary and one
+/// that checks after both keep their reading of who owns the limit.
+///
+/// Writing the slot and running the plan's rows at the call stay with the caller: they are the back
+/// end's, not the boundary's. `exitType` is computed once per call -- the plan carries it for a
+/// direct call, and a call through a function value reads it off the graph it reached -- never per
+/// node.
+template <typename Acquire, typename Call>
+slot_t callAcrossFaultBoundary(
+    core::context::FramePool &pool, const core::type::Type *exitType, bool resultIsStored,
+    Acquire &&acquire, Call &&call) {
+    GUARD(
+        !resultIsStored || exitType != nullptr,
+        "A result stored across a fault boundary needs the type of the exit's value.");
+    const core::context::FramePool::IsolationFloor floor(pool);
+    core::context::Frame *calleeFrame = acquire();
+    slot_t value                      = NullSlot;
+    try {
+        core::error::FaultIsolationScope boundary;
+        value = call(calleeFrame);
+    } catch (const core::error::Diagnostic &fault) {
+        if (!core::error::isIsolatedFault(fault)) {
+            throw;
+        }
+        return faultToExitError(fault);
+    }
+    return resultIsStored ? wrapExitResult(value, exitType) : value;
+}
 
 } // namespace camel::execute
