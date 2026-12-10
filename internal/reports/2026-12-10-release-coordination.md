@@ -497,3 +497,19 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 **`MERGE_BATCH_RESULT.tip` 不等于“推上去的 tip”。** 在“批中途换尖、工具原地重合并”那条自愈路径上，`tip` 是**批的树尖**（如 `5d0fa2262851`），远端是**合并提交**（如 `e852063261`）。只看 `tip` 的人会拿到一个不在 `integration` 上的 sha。⇒ 合并位交回必须两行分开报。
 
 **“只加 N 行”要读成“只加 N 条”。** `scripts/home-ownership.json` 里每条是一个 JSON 对象（键 + `reason` + `migration` + 收尾），6 条就是 24 行。合并位核出 `+24/−0` 与纸面的“6 行”不一致时报了出来，是对的：对账要对“条”不对“行”。
+### 176 消失的 11 条：11 条都能指到单一落点，但要分成两类
+
+| 消失的红 | 落点 | 性质 |
+|---|---|---|
+| `compile.tagged\|match_missing_case` | `014b104633`（可失败 match 的缺 case 报告带绑定） | 行为被修好 |
+| `modules.operator_semantics\|declared_math_numeric_semantics` | `365380ef10`（按树现在读到的样子重录期望） | **期望重录** |
+| `modules.naive_in_expert_out\|train_step.loss.{fvm,jit,nvm}`（3 条） | 同上 `365380ef10` | **期望重录** |
+| `opt.camel_optimize\|camel_optimize.rules_default_empty_accepted` | 同上 `365380ef10` | **期望重录** |
+| `opt.jit_compile\|run.exec.under.node.vm.refuses` | `e7622aa627`（被重写的节点按被替换节点的位置报告；`af3b570237` 只是钉位） | 行为被修好 |
+| `para.core\|{concurrent_recursion,merge_sort_small}.prl`（2 条） | `2a549b825a`（分支的臂不再被告知“调用者没活”） | 行为被修好 |
+| `region.effects.each\|region.effects.each_body_and_cond` | `d62077ac88`（该条目改写一个 `each` 的用例） | 行为被修好 |
+| `trans.cml\|never_and_fallible_round_trip_is_the_same_text` | `d8dd8b2bf1`（泛型实例的调用按泛型函数自己的形式写） | 行为被修好 |
+
+两类必须分开写：`365380ef10` 一条吃掉 5 条，但它的性质是**把期望按新树重录**；其余 6 条才是“行为被修好、于是该红消失”。合成一句“修好了 11 条”会把这两种事抹平。
+
+三轮整树快层的走势：172 `pass 7986 / fail 141 / notrun 1` → 175 `pass 7994 / fail 142 / notrun 1`（verdict `new red`）→ 176 `pass 8015 / fail 132 / notrun 0`（verdict `no new red`）；172→176 `pass +29 / fail −9`。
