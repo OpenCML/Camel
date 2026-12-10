@@ -9963,7 +9963,21 @@ This round assigns to '{1}', which is declared outside the body of the '{0}': th
 An 'each', 'find' or 'race' hands out the rounds' values by position and promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/consistency/comprehension/err_each_writes_outside.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_each_writes_outside.cml std::fvm`)
+
+```camel
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    each for x in xs do {
+        loop acc = 0 for i in 0 .. 3 do {
+            total = total + i * x
+            acc + i
+        }
+    }
+    println(total)
+}
+```
 
 ### ExitInUnusedBranch
 
