@@ -12209,7 +12209,13 @@ None: choice: which accesses belong together in one atomic block is the writer's
 The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic`)
+
+```camel
+func main() {
+    println(1)
+}
+```
 
 ### PassNameNeedsItsModule
 
@@ -12475,7 +12481,13 @@ None: choice: which each-family body the work belongs to, or that it needs no bl
 `do atomic` is written after the `do` of an `each`, `find` or `race` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic`)
+
+```camel
+func main() {
+    println(1)
+}
+```
 
 ### PassesNeverRun
 

@@ -9,7 +9,7 @@
  * Outside an `atomic` block the commit is refused (`RuntimeDiag::PassExclusiveOutsideAtomic`); the
  * same access inside an Atomic region of the body is accepted.
  *
- *   ATOMIC_RULE outside refused=<yes|no> code=<diagnostic code> text=<the refusal>
+ *   ATOMIC_RULE outside refused=<yes|no> code=<the code, eight hex digits> diag=<the diagnostic's name> text=<the refusal>
  *   ATOMIC_RULE inside accepted=<yes|no>
  *
  * The place of an Atomic region (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里):
@@ -21,11 +21,14 @@
  * resources.h, says why), so a graph that names such a region is reported and nothing is refused.
  *
  *   ATOMIC_PLACEMENT program reports=<0|1> [text=<the refusal>]
- *   ATOMIC_PLACEMENT outside reports=<0|1> [check=<the check> diag=<diagnostic code> text=<the refusal>]
- *   ATOMIC_PLACEMENT inside reports=<0|1> [check=<the check> diag=<diagnostic code> text=<the refusal>]
+ *   ATOMIC_PLACEMENT outside reports=<0|1> [check=<the check> diag=<the diagnostic's name> text=<the refusal>]
+ *   ATOMIC_PLACEMENT inside reports=<0|1> [check=<the check> diag=<the diagnostic's name> text=<the refusal>]
  *
- * `check` and `diag` name the reading's identity (`commitCheckName`, `commitViolationDiag`), so a
- * plan pins which diagnostic a graph outside the body is reported as and not only its wording.
+ * `check` and `diag` name the reading's identity (`commitCheckName`, and the name the catalogue gives
+ * `commitViolationDiag`), so a plan pins which diagnostic a graph outside the body is reported as and
+ * not only its wording. `diag` is the name and not the number: the number this print once carried was
+ * the enum's section-relative value (`00000229`), which is a different thing from the code a report
+ * carries (`0x04000229`).
  *
  * The lock manager: threads run blocks that lock the same resources in different written orders,
  * and the counters they keep are exact; the guard gives its resources back when the block faults;

@@ -35,6 +35,7 @@ RuntimeDiag::MemoryExhausted	test/cases/compile/stream/interval_loop_not_materia
 RuntimeDiag::NullSlotUnwrapped	test/cases/compile/tagged/unwrap_null.cml
 RuntimeDiag::OperandTypeUnsupported	test/cases/modules/tensor/dtype/f32_only.cml
 RuntimeDiag::OptimizationStoppedShort	test/cases/opt/generic/rounds_exhausted.cml
+RuntimeDiag::PassAtomicOutsideEachBody	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::PassBoundaryNodes	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryPorts	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryResources	test/cases/opt/camel_inline/ordered_call_sites.cml
@@ -42,6 +43,7 @@ RuntimeDiag::PassCalledFromInsideItsOwnRun	test/cases/runtime/pass_call/fvm_in_p
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
+RuntimeDiag::PassExclusiveOutsideAtomic	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::PassInternalError	test/cases/opt/generic/broken_graph.cml
 RuntimeDiag::PassNameNeedsItsModule	test/cases/modules/pass_params_defaults/entry_pass.cml
 RuntimeDiag::PassNeedsExtraction	test/cases/mm/writings/congruence.cml

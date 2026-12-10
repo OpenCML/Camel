@@ -171,21 +171,21 @@ expect_output_contains = ["err_resource_exclusive_readonly.cml:", "'catalog'"]
 
 [[tests]]
 name = "atomic.exclusive_in_each_body_outside_atomic_is_refused"
-desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted."
+desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted. The refusal's identity is pinned by name: the pass prints `diag=` with the name the catalogue gives the diagnostic (`RuntimeDiag::PassExclusiveOutsideAtomic`), not with a number that happens to resemble a code."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
 expect_exit = 0
-expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "ATOMIC_RULE inside accepted=yes"]
+expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "diag=RuntimeDiag::PassExclusiveOutsideAtomic", "ATOMIC_RULE inside accepted=yes"]
 
 [[tests]]
 name = "atomic.region_outside_each_body_is_reported"
-desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean."
+desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean. The diagnostic is pinned by name -- the pass prints `diag=` with the catalogue's name for it (`RuntimeDiag::PassAtomicOutsideEachBody`) -- where it once printed the enum's section-relative value, which is not the code a report carries."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
 expect_exit = 0
-expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=00000229", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
+expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=RuntimeDiag::PassAtomicOutsideEachBody", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
 
 [[tests]]
 name = "atomic.lock_manager"
