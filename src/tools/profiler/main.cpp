@@ -14,9 +14,11 @@
 #include "src/kernel/profile/core/trace.h"
 #endif
 #include "camel/init.h"
+#include "camel/utils/phase_timer.h"
 
-int main(int argc, char *argv[]) {
-    camel::ScopedRuntime camelRuntime;
+namespace {
+
+int run(int argc, char *argv[]) {
     std::string mode = (argc > 1) ? argv[1] : "help";
     if (mode == "-h" || mode == "--help" || mode == "help") {
         std::cerr << "Usage: camel-profiler <start|stop|report>\n"
@@ -55,4 +57,19 @@ int main(int argc, char *argv[]) {
 
     std::cerr << "Unknown command: " << mode << "\n";
     return 1;
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+    camel::ScopedRuntime camelRuntime;
+    // The run's phases, when the host asks for them the way it asks a run of `camel`
+    // (`CAMEL_TIME_PHASES`): this tool reads what a run left behind and compiles nothing, so the
+    // report it leaves is what says no compiler was installed for it -- a reading rather than the
+    // absence of one. Nothing is recorded when the variable is unset.
+    camel::utils::phase::enableFromEnvironment();
+    const int code = run(argc, argv);
+    camel::utils::phase::closeOpen();
+    camel::utils::phase::report();
+    return code;
 }

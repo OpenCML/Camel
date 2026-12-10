@@ -23,8 +23,8 @@
  * keys a unit is valid under; `-` is a key nobody computed, and `payload` counts the bytes of the
  * unit that follow the header -- a container that counts none carries nothing to load. `record`
  * counts the bytes of the unit's record, which follow the blank line and come before the unit's
- * own bytes; a container written by this tree counts a record and no unit, which is the
- * `RecordOnly` answer.
+ * own bytes; those bytes are the body `unit_body.h` formats, and a container written by this tree
+ * carries the record and, when its caller had one, the body.
  *
  * The source's `digest` is `camel::utils::sha256Hex` of the file's bytes, and the reader computes
  * it only when the size or the time moved: a file that was touched, copied or checked out again
@@ -238,6 +238,11 @@ std::uint64_t temporarySuffix() {
     return ticks ^ (counter.fetch_add(1, std::memory_order_relaxed) << 32);
 }
 
+/// A body larger than this is not a unit's body. It is a limit on what a `payload` line in a file
+/// another build may have written is allowed to make a reader size, not a limit on what a unit may
+/// hold: a unit that large is refused by the graph format long before this.
+constexpr std::int64_t kBodyCeiling = 1LL << 30;
+
 } // namespace
 
 std::string_view outcomeName(UnitCacheOutcome outcome) {
@@ -450,13 +455,46 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     reading.record        = std::move(record);
     reading.recordPresent = recordPresent;
     if (payload > 0) {
+        // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
+        // a load would take. It is read and parsed even though nothing here loads it, because a
+        // container whose body does not parse is one no build wrote, and answering a load over it
+        // would hide that.
+        if (payload > kBodyCeiling) {
+            return miss(
+                UnitCacheOutcome::Unreadable,
+                "the payload count is larger than a unit's body can be: " +
+                    std::to_string(payload));
+        }
+        std::string bytes(static_cast<std::size_t>(payload), '\0');
+        if (!input.read(bytes.data(), payload)) {
+            return miss(UnitCacheOutcome::Unreadable, "the file ends inside the unit's body");
+        }
+        UnitBody body;
+        std::string why;
+        if (!decodeUnitBody(bytes, body, why)) {
+            return miss(
+                UnitCacheOutcome::Unreadable,
+                "the unit's body is not one this format writes: " + why);
+        }
+        reading.bodyBytes   = std::move(bytes);
+        reading.body        = std::move(body);
+        reading.bodyPresent = true;
+        if (!unitBodyLoadable()) {
+            // Every key agrees and the body is there, and a body no load can take is not a hit:
+            // the compile that follows produces the answer, and the bytes are what the loading
+            // half, when it exists, will be checked against.
+            reading.outcome = UnitCacheOutcome::RecordOnly;
+            reading.detail  = "the keys agree, the record and the unit's body are there, and this "
+                              "build has no loading half: the unit is compiled from its source";
+            return reading;
+        }
         reading.outcome = UnitCacheOutcome::Hit;
         reading.detail  = "the cached unit is valid under every key";
         return reading;
     }
     if (recordPresent) {
-        // What this tree writes: every key agrees and the unit's record is there, and the frozen
-        // body that a load would need is not written by any compiler yet.
+        // What this tree writes when it has no body to write: every key agrees and the unit's
+        // record is there.
         reading.outcome = UnitCacheOutcome::RecordOnly;
         reading.detail  = "the keys agree and the record is there; this build writes no unit body";
         return reading;
@@ -559,7 +597,8 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
     return true;
 }
 
-UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record) {
+UnitCacheWrite
+writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body) {
     UnitCacheWrite result;
     if (!enabled()) {
         result.detail = "the switch is off";
@@ -569,6 +608,16 @@ UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &recor
     if (path.empty()) {
         result.detail = "the unit has no source path to cache beside";
         return result;
+    }
+    if (!body.empty()) {
+        // The bytes are the body's format's, not this container's: a reader parses them before it
+        // answers anything, so bytes that do not parse are a container no build can use.
+        UnitBody parsed;
+        std::string why;
+        if (!decodeUnitBody(body, parsed, why)) {
+            result.detail = "the unit's body is not one this format writes: " + why;
+            return result;
+        }
     }
     const std::string recordText = renderUnitRecord(record);
     try {
@@ -594,9 +643,9 @@ UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &recor
                << (keys.compilerFingerprint.empty() ? std::string("-") : keys.compilerFingerprint)
                << '\n';
         header << "record " << recordText.size() << '\n';
-        // The unit's own bytes: no compiler in this tree freezes a unit yet, so the count is what
-        // `kNoPayload` names and the reader answers `RecordOnly`.
-        header << "payload " << kNoPayload << '\n';
+        // The unit's own bytes after the record, or `kNoPayload` when the caller has none: the
+        // reader tells the two apart, and a body no load can take is still the unit's own bytes.
+        header << "payload " << (body.empty() ? kNoPayload : body.size()) << '\n';
 
         const std::filesystem::path temporary =
             target.parent_path() /
@@ -608,6 +657,9 @@ UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &recor
                 return result;
             }
             output << header.str() << '\n' << recordText;
+            if (!body.empty()) {
+                output.write(body.data(), static_cast<std::streamsize>(body.size()));
+            }
             output.flush();
             if (!output.good()) {
                 output.close();
