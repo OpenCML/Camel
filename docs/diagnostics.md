@@ -7420,18 +7420,18 @@ func main() sync {
 
 **Fix**
 
-None: choice: a stream is consumed once, so where it is read and what the container holds instead are the writer's to write
+None: choice: the place that reads the stream and what the container holds instead are the writer's to write
 
 **Message**
 
 ```text
-'{0}' cannot be the element of {1}: a stream is consumed once, while the elements of a container are read more than once.
+'{0}' cannot be the element of {1}: the number of a container's elements is dynamic, and a stream is a region's input, read where it is consumed.
 ```
 
 **Help**
 
 ```text
-A stream is read one element at a time and is done when it ends. Write the stream where it is consumed once: a parameter or the result of a function, an item of a tuple, or the subject of an operator that reads it to its end. What needs the elements of a container to be readable again takes an array filled from the stream.
+A stream is a region's input: it is read one element at a time by the place that consumes it. Write the stream where it is consumed -- as a parameter or the result of a function, an item of a tuple, a loop's state, or the subject of a loop that reads it to its end -- and when what is wanted is a dynamic number of values, group them by key (a map from key to array) or fill an array from the stream.
 ```
 
 **Example** (`test/cases/compile/stream/type_in_container.cml`, run as `camel test/cases/compile/stream/type_in_container.cml`)
@@ -8120,13 +8120,13 @@ None: choice: where the stream is read instead is the writer's to write
 **Message**
 
 ```text
-'{0}' cannot be captured: a stream is read once, and a closure outlives the read.
+'{0}' cannot be captured: a stream is a region's input, and a closure's body runs outside the region that reads it.
 ```
 
 **Help**
 
 ```text
-A stream is read one element at a time and is done when it ends, so on each execution path its value has one consumer (design principles 5.4). The body of a closure runs after the path that made the closure has finished, so the read a capture would make is not that path's one read: write the stream where it is consumed -- as the argument of a call that reads it, or as the subject of a loop -- and let a closure that needs a stream open one of its own.
+A stream is a region's input: the region that consumes it reads it, one element at a time, and a closure's body runs after that region has finished. Write the stream where it is read instead: as the argument of a call that reads it, or as the subject of a loop. A closure that needs a stream takes it as a parameter; a partial application f<s> that would put a stream in the context arguments is the same capture and is refused the same way.
 ```
 
 **Example** (`test/cases/compile/stream/capture_stream.cml`, run as `camel test/cases/compile/stream/capture_stream.cml`)

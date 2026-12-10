@@ -420,9 +420,9 @@ enum class SemanticDiag : uint32_t {
     //  1; the rule on `rule_when_const_node`): the surface name is `node_of(c)`,
     // it takes the name of one of the rule's own `const` parameters, and it is written in the
     // condition. Nothing else reaches a node there.
-    // A stream is linear (design principles 5.4): it is read one element at a time and is finished
-    // when it ends, so a container whose elements can be read more than once cannot hold one. The
-    // rule (-stream-type-surface) names arrays, maps and sets; a tuple
+    // A stream is a region's input: it is read one element at a time where it is consumed, and a
+    // container's elements are values held by it whose number is dynamic, so a container cannot hold one.
+    // The rule (-stream-type-surface) names arrays, maps and sets; a tuple
     // is not a container in that sense - its items are taken apart once - and a function signature
     // may take and give a stream.
     StreamInContainer   = 0x0001E3,
