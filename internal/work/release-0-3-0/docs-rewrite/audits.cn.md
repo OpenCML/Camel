@@ -365,11 +365,11 @@ concurrency/README.cn.md：
 #### 前端与图
 
 1. **推导式仍可建成 `EACH`**。`src/compile/src/gct/builder_data.cpp:363-401` 把 `[e for x in xs if c]` 建成 COMPREHENSION 节点；`src/compile/src/gir/builder_control.cpp:2536-2553`（`eachJoinOf`）给它一个不带 `unordered` 的 `EACH`，只在 `eachRoundsConflict` 判出冲突时（`builder_control.cpp:2762-2795`）降成 `LOOP`。设计：前端一律建 `LOOP`，并行由优化遍的改写得到（repetition 第 5、7 节）。
-2. **程序写的 `each`/`find`/`race`，轮里有写就被降成有序 `LOOP`**。`builder_control.cpp:2740-2795` 与 `buildCollectedLoop`（`builder_control.cpp:4653` 起）；足迹说不出名字时还报警告 `EachFallbackToOrderedLoop`（`src/kernel/diagnostics/registry.tsv:442`）。设计：不降级，节点带"不定先后"。
+2. **程序写的 `each`/`find`/`race`，轮里有写就被降成有序 `LOOP`**。`builder_control.cpp:2740-2795` 与 `buildCollectedLoop`（`builder_control.cpp#buildCollectedLoop`）；足迹说不出名字时还报警告 `EachFallbackToOrderedLoop`（`src/kernel/diagnostics/registry.tsv:442`）。设计：不降级，节点带"不定先后"。
 3. **提交检查一律拒绝 `EACH` 体与条件里的写，不看 `unordered` 位**。`src/kernel/runtime/resources.cpp:2771-2830`（`eachBodyWrite`），在 `resources.cpp:3311` 调用。设计：带这一位的不要求轮间先后；不带的才要求轮间不冲突（现行做法对不带这一位的 `EACH` 方向是对的，`roundConflictsWithItself` 也看了修饰词）。`exclusive` 的检查已按这一位区分（`resources.cpp:3003-3017`，`nodeInUnorderedEachBody`）。另：设计里"给冲突的 `EACH` 置位、或新造带位而冲突的 `EACH` 被拒、照搬不算"这条，代码里只有"只查本次提交造的与改的"与派生来源两条近似机制（`resources.cpp:2636-2705`），没有针对这一位的检查。
 4. **体的值是 `void` 的 `each` 被拒**。`builder_control.cpp:2729-2738` 报 `EachBodyGivesNoValue`（`registry.tsv:125`），说明文字把 `each` 叫作 list comprehension，并建议改写成有序的 `loop for`。设计：值是 `void`（repetition 第 2 节）。`src/stdlib/para.cml:17-23` 的 `call_for_effect` 每轮造一个 0 就是绕这一条。
 5. **几个迭代空间被建成一次 `zip` 调用、物化成元组数组**（`src/compile/src/gct/builder_expr.cpp:1880-1893`），区间作空间时也就被物化。设计：几个空间是 `EACH` 的几个输入，区间按下标迭代。节点种类表允许多个空间（`src/kernel/graph/node_kind_table.h:176-179`），前端没用。
-6. **有序降级时区间被物化**：`buildCollectedLoop` 把区间换成 `to_array`（`builder_control.cpp:4676-4684`）。随第 1、2 条一起消失；新的推导式 `LOOP` 要用 `LOOP` 自己的区间形式（`src/kernel/include/camel/runtime/graph.h:383-389`，`iterableForm`）。
+6. **有序降级时区间被物化**：`buildCollectedLoop` 把区间换成 `to_array`（`builder_control.cpp#buildCollectedLoop`）。随第 1、2 条一起消失；新的推导式 `LOOP` 要用 `LOOP` 自己的区间形式（`src/kernel/include/camel/runtime/graph.h:383-389`，`iterableForm`）。
 7. **体里给外面的 `var` 赋值**：没找到 `each` 一族专用的诊断（`src/kernel/include/camel/core/error/diagnostics/messages/semantic.h` 里只有闭包的 `ClosureAssignsCapturedName`）；现在的行为未核实（未跑）。
 8. **过时的注释与诊断文字**：`builder_control.cpp:2803-2806` 说 `find`/`race` 还没有前端（解析器已有，`src/parse/src/ast/builder_expr.cpp:1596-1640`）；`registry.tsv:124` 的 `ComprehensionSourceRefused` 说明仍写"推导式就是 `filter` 再 `map`"。
 
