@@ -54,6 +54,33 @@ Check 'the workstation wait ends with how long it took' (@($lines | Where-Object
 $endIndex = [array]::IndexOf($lines, @($lines | Where-Object { $_ -match 'waited \d+ s for the thing' })[0])
 Check 'nothing is printed after the wait ended' ($endIndex -eq $lines.Count - 1) $joined
 
+# --- the workstation side, redirected to a file, read while the wait is still blocked ------------------
+# A run is started with its output in a file and read by tailing that file. The minute line must be on
+# disk while the native command is still blocking, not after the process has ended.
+$blockDriver = Join-Path ([IO.Path]::GetTempPath()) ("camel-wait-notice-block-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
+$blockOut = Join-Path ([IO.Path]::GetTempPath()) ("camel-wait-notice-block-{0}.txt" -f [guid]::NewGuid().ToString('N'))
+@"
+. '$noticePath'
+`$w = Start-CamelWait -What 'the blocking call' -Where 'somewhere' -PeriodSeconds 1
+`$null = @(ping -n 9 127.0.0.1 2>&1 | ForEach-Object { "`$_" })
+Stop-CamelWait `$w
+"@ | Set-Content -LiteralPath $blockDriver -Encoding ASCII
+$child = $null
+try {
+    $psExe = (Get-Process -Id $PID).Path
+    $child = Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-File', $blockDriver) -RedirectStandardOutput $blockOut -RedirectStandardError ($blockOut + '.err') -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 4
+    $whileBlocked = if (Test-Path -LiteralPath $blockOut) { @(Get-Content -LiteralPath $blockOut) } else { @() }
+    $stillRunning = -not $child.HasExited
+    $child.WaitForExit()
+} finally {
+    if ($child -and -not $child.HasExited) { $child.Kill() }
+    Remove-Item -LiteralPath $blockDriver, $blockOut, ($blockOut + '.err') -Force -ErrorAction SilentlyContinue
+}
+Check 'the blocking call was still running when the file was read' $stillRunning
+Check 'redirected to a file, the minute line is in the file while the call still blocks' (
+    @($whileBlocked | Where-Object { $_ -match '^\[camel-remote\] still waiting for the blocking call: [1-4] s$' }).Count -ge 2) ($whileBlocked -join ' / ')
+
 # --- the host side, run through Git bash -------------------------------------------------------
 $tool = Get-Content -LiteralPath (Join-Path $here 'camel-remote.ps1') -Raw
 $tokens = $null; $errors = $null
@@ -140,6 +167,11 @@ foreach ($site in @(
         @{ name = 'the install search';            begin = 'wait_notice_begin "the install search for';     end = 'done\r?\n\s+wait_notice_end' },
         @{ name = 'the staging sync';              begin = 'Start-CamelWait -What "the staging sync';        end = 'Stop-CamelWait \$syncWait' },
         @{ name = 'the staging push';              begin = 'Start-CamelWait -What "the staging push';        end = 'Stop-CamelWait \$pushWait' },
+        @{ name = 'the staging push phases copy';  begin = 'Start-CamelWait -What "the copy of the staging push phases'; end = 'Stop-CamelWait \$phasesWait' },
+        @{ name = 'the host checkout clean-up';    begin = 'Start-CamelWait -What "the host checkout clean-up'; end = 'Stop-CamelWait \$cleanWait' },
+        @{ name = 'the cancel on the host';        begin = 'Start-CamelWait -What "the cancel on the host';    end = 'Stop-CamelWait \$cancelWait' },
+        @{ name = 'the reading copied back';       begin = 'Start-CamelWait -What "the copy of this run''s reading back'; end = 'Stop-CamelWait \$fetchWait' },
+        @{ name = 'the scratch ref removal';       begin = 'Start-CamelWait -What "the removal of the scratch ref'; end = 'Stop-CamelWait \$refWait' },
         @{ name = 'the copy to the host';          begin = 'Start-CamelWait -What "the copy of the run';     end = 'Stop-CamelWait \$scpWait' },
         @{ name = 'the host output stream';        begin = 'waiting for \$streamWhat';                       end = 'waited \{0\} s for \{1\}" -f \[int\]\$streamClock' })) {
     Check "$($site.name): says what it waits for" ($tool.Contains($site.begin.Replace('`\$', '`$').Replace('\$', '$'))) $site.begin
