@@ -352,3 +352,21 @@ git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
 ```
 
 那笔 `2288ddac61` 本身是 `Merge gh/integration into fsh-dev`——**它的内容是 integration 自己的**。合它只会造一个内容为空的合并提交。⇒ **"枝上有提交"与"枝上有内容"是两件事**；判"要不要合"用三点差与 `merge-tree` 的树，不用 `log` 的笔数。
+
+### 合并位编译用的是 profile，不是 release（12-10，问出来的一条）
+
+看到合并批日志写 `[camel-remote] build configuration: RelWithDebInfo (-Build profile)` 时，先别当成“谁把参数带错了”：那是 `scripts/merge-batch.mjs` 的**默认**（`DEFAULT_BUILD` 在 `:205-206`，`out.buildConfig` 默认 `'profile'`）。工具自己在 `:134-138` 写了理由：
+
+> "The default build runs … with no plan, which builds on the host and runs nothing else. It builds the profile configuration (`RelWithDebInfo`, `--build-config release` switches it back): **the diagnostic counts are compiled out of Release, so a Release-only merge gate read the diagnostics' refusal branch and never their accepting one.**"
+
+⇒ 合并位编译**就是用 profile**，用途只有一个：**这棵树能编**（合并位不跑计划、不读判词）。转述给负责人时必须写明“本趟编译用的是 `RelWithDebInfo`（profile）”——**“合并位编译通过”这句话对 release 与 profile 不是同一个承诺**。
+
+### 尾部相邻追加：一条计划文件被两处同时往末尾加条目（12-10，`786`/`787` 实测）
+
+`794` 落尖时往 `install_diag.plan.toml` 与 `facts.plan.toml` 的**尾部追加**了条目（`moved-entries` 三条：`install_diag` 两条 + `facts` 一条）。随后 `786`/`787` 的预演在新尖上给出 `mt_rc=1`：两份 `.plan.toml` 各一处 `CONFLICT (content)`。
+
+三件事：
+
+1. **同一天里两条枝各自往同一份计划的末尾加条目，就会在第三批落地后冲突**——它们彼此没有交集，冲突的是**各自与尖**。
+2. 处置：**内容冲突且不是 `scripts/generated-files.json` 里的生成物 ⇒ 退回车道判语义**，合并不替人判；`786` 的 `test/tools/installcheck/main.cpp` 就是这种（不是生成物、是内容冲突）。
+3. **换底之后必须重跑判据**：两条枝原来的绿是在**没有 `794` 的旧尖**上取的，而 `794` 改了 `--fact` 的行为 ⇒ 旧绿不能当新绿。
