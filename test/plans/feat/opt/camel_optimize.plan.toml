@@ -20,7 +20,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_optimize/optimize.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n"
 
 [[tests]]
 name = "camel_optimize.same_stages"
@@ -29,7 +29,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_optimize/stages.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n"
 
 [[tests]]
 name = "camel_optimize.pass_word"
@@ -38,7 +38,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
 # A program one round of the stages does not finish: the algebra writes `x + 1 + 1` as `x + 2`
 # only after the sweep of its round, so the two additions become one node in the next round.
 [[tests]]
@@ -150,7 +150,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize rules=[]", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
 
 # A declaration whose `Rule[]` default is not a constant of the type is refused while the pipeline
 # is read, with the sentence the reader has always carried; `[]` is the one set it can write. The
