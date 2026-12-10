@@ -26,6 +26,9 @@
 
 $script:CamelPushGatePermits = 3
 $script:CamelPushGatePrefix = 'camel-push-gate'
+# The shared ref integration on the staging repository is updated by one process at a time on a
+# workstation: the same gate with one permit, under its own name, so no other push waits for it.
+$script:CamelStagingRefGatePrefix = 'camel-staging-integration-ref'
 
 function Enter-CamelPushGate {
     [CmdletBinding()]

@@ -264,6 +264,11 @@ write(
     `import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 const [sha, worktree, file, bare] = process.argv.slice(2)
+// A publish whose push fails: the network is down while the file beside the record exists.
+if (fs.existsSync(file + '.down')) {
+    console.error('fatal: unable to access the remote')
+    process.exit(128)
+}
 fs.writeFileSync(file, JSON.stringify({ sha, worktree }))
 // What a publish leaves behind on its remote: develop moved to the commit it published. The
 // promotion reads it back and compares it with the commit it measured. Pushed from the worktree,
@@ -1266,6 +1271,39 @@ if (want('publish')) {
         fs.rmSync(s.file('published.json'))
         const again = publishJob(s, after)
         check('a job that already published is refused, in one sentence, and nothing is published again', refusedWith(again, /already published/) && !fs.existsSync(s.file('published.json')), `${again.code} ${again.err}`)
+    }
+    {
+        // A publish that fails after the measurement leaves the measurement standing and says what failed.
+        const s = scenario()
+        fs.writeFileSync(s.file('published.json.down'), '')
+        promote('start', [...s.args, '--publish'])
+        const { job } = await until(s, ended)
+        check(
+            'a publish that fails after the measurement leaves the job done with the verdict, and records the failure and when',
+            job.phase === 'done' && job.verdict && !job.published && !job.error && /128/.test(job.publishError?.message || '') && !Number.isNaN(Date.parse(job.publishError?.at)) && !fs.existsSync(s.file('published.json')) && lockFree(s),
+            JSON.stringify({ phase: job.phase, verdict: job.verdict, error: job.error, publishError: job.publishError }),
+        )
+        const shown = promote('status', ['--repo', repo, '--state-dir', s.state, job.id])
+        check('status says the measurement is complete and the publish failed, with the reason', /publish failed at .*128/.test(shown.out), shown.out)
+        fs.rmSync(s.file('published.json.down'))
+        const run = publishJob(s, job)
+        const after = status(s)
+        check('publish --job then publishes that job, and the recorded failure is cleared', run.code === 0 && after.phase === 'done' && after.published?.sha === tip && !after.publishError && fs.existsSync(s.file('published.json')), `${run.code} ${run.out}${run.err} ${JSON.stringify(after.publishError)}`)
+        fs.rmSync(s.file('published.json'))
+        const again = publishJob(s, after)
+        check('and publishing it again is refused as already published', refusedWith(again, /already published/) && !fs.existsSync(s.file('published.json')), `${again.code} ${again.err}`)
+    }
+    {
+        // A job recorded the old way (failed in the publish, no publishError) is accepted too.
+        const s = scenario()
+        promote('start', s.args)
+        const { job } = await until(s, ended)
+        const file = path.join(s.state, 'promotion', job.id, 'job.json')
+        const old = JSON.parse(fs.readFileSync(file, 'utf8'))
+        fs.writeFileSync(file, JSON.stringify({ ...old, phase: 'failed', failedPhase: 'publish', error: 'git exited 128' }, null, 2))
+        const run = publishJob(s, job)
+        const after = status(s)
+        check('a job recorded as failed in its publish, with a complete reading, is published by publish --job and becomes done', run.code === 0 && after.phase === 'done' && !after.error && !after.failedPhase && after.published?.sha === tip, `${run.code} ${run.out}${run.err} ${after.phase}`)
     }
     {
         const s = scenario({ layerMs: 120000 })

@@ -453,6 +453,15 @@ function head() {
     return git(['rev-parse', 'HEAD']).out
 }
 
+// The ref integration is fetched into. It is named by the fetch's own refspec, so reading the fetched
+// tip never depends on FETCH_HEAD, and no fetch here writes it: a tree whose .git/FETCH_HEAD cannot be
+// written (a read-only file, another process holding it) fetches the same.
+const FETCHED_TIP = 'refs/merge-batch/integration-tip'
+
+function fetchIntegration(args) {
+    return git(['fetch', '--quiet', '--no-write-fetch-head', args.remote, `+refs/heads/${args.integration}:${FETCHED_TIP}`], { allowFailure: true })
+}
+
 /**
  * The generated files (scripts/generated-files.json in the seat): [{file, regenerate, check, host?}].
  * `host` marks an entry whose generator needs the built compiler, so the step runs it on the build
@@ -1727,11 +1736,11 @@ function main() {
     runStart = head()
     if (args.push) refuseUnhookedSeat()
     if (args.fetch) {
-        git(['fetch', '--quiet', args.remote])
+        git(['fetch', '--quiet', '--no-write-fetch-head', args.remote])
     }
     // A stacked batch starts from the tip of a batch that has not landed yet, so it is built and read
     // while that one pushes: the commit is fetched from the seat that holds it when it is not here.
-    if (args.stackOn && args.stackFrom) git(['fetch', '--quiet', args.stackFrom, 'HEAD'], { allowFailure: true })
+    if (args.stackOn && args.stackFrom) git(['fetch', '--quiet', '--no-write-fetch-head', args.stackFrom, 'HEAD'], { allowFailure: true })
     if (args.stackOn && git(['cat-file', '-e', `${args.stackOn}^{commit}`], { allowFailure: true }).code !== 0) {
         fail(2, `--stack-on ${args.stackOn} is not a commit in this seat${args.stackFrom ? ` (fetched ${args.stackFrom} HEAD)` : ''}; give --stack-from <the seat that holds it>`)
     }
@@ -2087,6 +2096,8 @@ function main() {
     let pushCode = 0
     // The integration tip the last refused push was seen against ('' when it could not be read).
     let refusedAt = ''
+    // Why the push loop ended without a push and without a refusal to read: the fetch of integration's tip failed.
+    let stoppedReason = ''
     // What the staging could not be brought to, if anything: the push itself succeeded, so this is
     // reported after the summary (exit 8) and not as a refused push.
     let mirrorProblem = ''
@@ -2101,8 +2112,8 @@ function main() {
         const deadline = Date.now() + args.stackWait * 1000
         const pause = new Int32Array(new SharedArrayBuffer(4))
         for (;;) {
-            const fetched = git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true })
-            const landed = fetched.code === 0 && git(['merge-base', '--is-ancestor', baseSha, 'FETCH_HEAD'], { allowFailure: true }).code === 0
+            const fetched = fetchIntegration(args)
+            const landed = fetched.code === 0 && git(['merge-base', '--is-ancestor', baseSha, FETCHED_TIP], { allowFailure: true }).code === 0
             if (landed) {
                 process.stdout.write(`merge-batch: the batch this one stacks on (${baseSha.slice(0, 12)}) is on ${args.integration}; pushing\n`)
                 break
@@ -2139,8 +2150,8 @@ function main() {
                 const listed = spawnSync('git', ['-C', seat, 'ls-remote', args.remote, `refs/heads/${args.integration}`], { encoding: 'utf8' })
                 const remoteHead = listed.status === 0 ? ((listed.stdout || '').split(/\s+/)[0] || '') : ''
                 if (remoteHead && remoteHead !== checked) {
-                    const fetched = git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true })
-                    const onTop = fetched.code === 0 && git(['merge-base', '--is-ancestor', checked, 'FETCH_HEAD'], { allowFailure: true }).code === 0
+                    const fetched = fetchIntegration(args)
+                    const onTop = fetched.code === 0 && git(['merge-base', '--is-ancestor', checked, FETCHED_TIP], { allowFailure: true }).code === 0
                     if (onTop) {
                         process.stdout.write(`merge-batch: ${args.integration} is at ${remoteHead.slice(0, 12)}; the batch's ${checked.slice(0, 12)} is in it\n`)
                     } else {
@@ -2151,8 +2162,20 @@ function main() {
                 }
             }
             if (pushed) break
-            if (git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true }).code !== 0) break
-            const arrived = git(['rev-parse', 'FETCH_HEAD']).out
+            const refetch = fetchIntegration(args)
+            if (refetch.code !== 0) {
+                stoppedReason = `could not fetch ${args.remote} ${args.integration} into ${FETCHED_TIP} (git exit ${refetch.code}): ${refetch.err || refetch.out}`
+                process.stdout.write(`merge-batch: stopped: ${stoppedReason}
+`)
+                break
+            }
+            const arrived = git(['rev-parse', '--verify', FETCHED_TIP], { allowFailure: true }).out
+            if (!arrived) {
+                stoppedReason = `${FETCHED_TIP} cannot be read after fetching ${args.remote} ${args.integration}`
+                process.stdout.write(`merge-batch: stopped: ${stoppedReason}
+`)
+                break
+            }
             refusedAt = arrived
             // A refusal by the hook leaves integration where it was; merging again would change nothing.
             if (arrived === pushedOnto) break
@@ -2313,6 +2336,9 @@ function main() {
     process.stdout.write(resultLine({ tip, pushed, attribution }))
     if (stackLost) {
         fail(6, `the batch this one stacks on (${baseSha.slice(0, 12)}) did not land; nothing was pushed -- run the batch again from integration's tip`)
+    }
+    if (args.push && merged.length > 0 && !pushed && stoppedReason) {
+        fail(3, `stopped: ${stoppedReason}; the push was refused (exit ${pushCode}) and the batch's base is ${baseSha}`)
     }
     if (args.push && merged.length > 0 && !pushed) {
         fail(3, `the push was refused: ${args.integration} is at ${refusedAt || '(not readable)'} and the batch's base is ${baseSha} (${refusedAt && refusedAt !== baseSha ? 'the tip moved' : 'the tip did not move, so a hook refused it'}); run the batch again from the new tip`)
