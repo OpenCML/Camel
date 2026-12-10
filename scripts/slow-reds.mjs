@@ -12,17 +12,15 @@
 // `family` a row belongs to, so one card can be opened per family instead of per case, and the
 // `tier`, because the same reading holds both layers and only the slow rows belong here.
 //
-// Two ways in, and they differ in what they cost:
+// One way in: a run that already came back.
 //
-//   node scripts/slow-reds.mjs --from <summary.json>     a run that already came back
-//   node scripts/slow-reds.mjs --run                     a run made now, on the build host
+//   node scripts/slow-reds.mjs --from <summary.json>
 //
-// `--from` reads, `--run` builds and runs: it goes through `internal/tools/camel-remote.ps1` (the
-// only entry that reaches the build host) with the whole plan tree at `--tier fast,slow --jobs 8`,
-// then picks up the summary the run brought back. `--run` is a measure taken by hand, once a day or
-// when a reading is wanted; it is not wired into a hook, a timer, the merge gate or a promotion,
-// because a full two-layer pass costs half an hour of the build host that those flows are also
-// waiting for.
+// `--from` is required and names the run's `summary.json`; no run is picked by its age. A full
+// two-layer pass is made by hand through `internal/tools/camel-remote.ps1` (the only entry that
+// reaches the build host) with the whole plan tree at `--tier fast,slow --jobs 8`, and its summary is
+// read here. The pass costs half an hour of the build host that the merge gate and the promotions are
+// also waiting for, so this script is not wired into a hook, a timer, the gate or a promotion.
 //
 // The table is the slow layer's baseline in the sense `scripts/lib/known-reds.mjs` reads: it is named
 // `<date>-daily-all-<sha10>-reds.tsv` and sits beside `<date>-daily-all-<sha10>.record.json`, whose
@@ -37,19 +35,15 @@
 // known-reds takes the first two cells of a row (`plan`, `test`) and skips lines that start with `#`,
 // so the columns after them and the commented sections are free for what a reader wants.
 //
-// A row is a case that failed in the slow layer. `class` is the runner's own `red_reason`, and
-// `evidence` is its `first_failure` as written -- truncated only past 200 characters, because a
-// truncated evidence line reads as a different defect.
+// A row is a case that failed in the slow layer. `class` is the runner's own `red_reason` and
+// `evidence` its `first_failure` as written (both through `redClass`) -- truncated only past 200
+// characters, because a truncated evidence line reads as a different defect.
 //
-// `family` groups the rows a single defect can explain:
+// `family` groups the rows a single defect can explain, and the card is the family:
 //
-//   * a plan whose id is one family, listed in `PLAN_FAMILIES` below;
-//   * `opt.*` is one family (`opt_passes`) because a rule that stops rewriting shows up in whichever
-//     opt plan happens to assert on it first -- one plan per row would open twelve cards for one
-//     cause. `opt.progen` is not one of those: it is a differential batch of random programs, and its
-//     one case failing is its own finding;
-//   * everything else is `isolated`: a plan with one failing case says nothing about a family until a
-//     second reading shows it again.
+//   * a case a card owns (read the way a promotion reads the card table, a back end's copy answered by
+//     the card of its case) is in the family of that card's item;
+//   * a case with no card is in the family of its plan id.
 //
 // The header is four lines and a column line, so the file can be read without this script:
 //
@@ -74,75 +68,40 @@
 // `knownByCardOf`, so a back end's copy of a case is answered by the card of its case.
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
+import { caseOf } from './lib/case-name-parts.mjs'
+import { DAILY_REDS_TABLE, recordNameOf } from './lib/known-reds.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const GATE = path.join(REPO, 'internal', 'tools', 'camel-remote.ps1')
 
-// A plan id whose failing cases are one defect until a reading says otherwise.
-const PLAN_FAMILIES = new Map([
-    ['linear.jit_framed', 'jit_framed_faults'],
-    ['mm.gc_pacing', 'mm_gc_pacing'],
-    ['compile.ref', 'compile_ref'],
-    ['modules.tiles', 'modules_tiles'],
-    ['modules.stdlib_registry', 'modules_stdlib_registry'],
-    ['linear.loop_collect', 'linear_loop_collect'],
-    ['modules.onnx', 'modules_onnx'],
-    ['linear.faults', 'linear_faults_diag'],
-    ['docs.links', 'docs_links'],
-    ['consistency.entering', 'consistency_entering'],
-    ['consistency.limits', 'consistency_limits'],
-    ['para.exec_pred', 'para_exec_pred'],
-    ['modules.graph_facts', 'modules_graph_facts'],
-    ['linear.loops', 'linear_loops'],
-])
+// The record that sits beside a table, under the same stem.
+const recordPathOf = (table) => path.join(path.dirname(table), recordNameOf(path.basename(table)))
 
-// The families `opt.*` is one of, and the one it is not: `opt.progen` compares random programs
-// against a reference computed outside the compiler, which is a finding of its own.
-const OPT_PASSES = 'opt_passes'
-const OPT_ISOLATED = 'opt.progen'
-const ISOLATED = 'isolated'
-
-// The names known-reds reads: the table, and the record that sits beside it under the same stem.
-const DAILY_TABLE = /^(\d{4}-\d{2}-\d{2})-daily-all-([0-9a-f]+)-reds\.tsv$/
-const recordPathOf = (table) => table.replace(/-reds\.tsv$/, '.record.json')
-
-const TMP_DIR = fs.existsSync('D:\\Temp') ? 'D:\\Temp' : os.tmpdir()
-
-function familyOf(plan) {
-    if (PLAN_FAMILIES.has(plan)) return PLAN_FAMILIES.get(plan)
-    if (plan === OPT_ISOLATED) return ISOLATED
-    if (plan.startsWith('opt.')) return OPT_PASSES
-    return ISOLATED
+// The family of one failed case: the item of the card that owns the case, else its plan id.
+function familyOf(t, cards) {
+    return cards.cardOfCase.get(caseOf(t.plan, t.test, cards.isBackEndName)) || t.plan
 }
 
 function usage() {
     return [
-        'usage: node scripts/slow-reds.mjs --from <summary.json> [--out <file>] [--host <name>]',
-        '       node scripts/slow-reds.mjs --run [--jobs 8] [--worktree <dir>] [--out <file>]',
+        'usage: node scripts/slow-reds.mjs --from <summary.json> [--out <file>] [--host <name>] [--copy-to <dir>]',
         '',
-        '  --from <file>    a run\'s summary.json, already back from the host',
-        '  --run            run the whole tree at --tier fast,slow through the gate, then read it',
-        '  --jobs <n>       the width the plan runs at (default 8, and what the readings are quoted at)',
-        '  --worktree <dir> the tree the gate copies to the host (default: this repository)',
+        '  --from <file>    the summary.json of a run already back from the host (required)',
+        '  --worktree <dir> the tree whose card table is read (default: this repository)',
         '  --out <file>     the table; default internal/reports/<date>-daily-all-<sha10>-reds.tsv',
         '  --previous <file> the table to compare against; default the newest other daily-all table',
-        '  --host <name>    the build host\'s name, when it cannot be asked',
-        '  --no-copy        do not write the copy to ' + TMP_DIR,
+        '  --host <name>    the name of the build host, when it cannot be asked',
+        '  --copy-to <dir>  also write a copy of the table and its record into <dir>; no copy without it',
         '  --print          print the table instead of writing it (no record is written)',
-        '',
-        'A copy of every table and record is also written to ' + TMP_DIR + ' so a reading survives the',
-        'branch it was made on.',
     ].join('\n')
 }
 
 function parseArgs(argv) {
-    const args = { jobs: 8, print: false }
+    const args = { print: false }
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]
         const next = () => {
@@ -152,19 +111,19 @@ function parseArgs(argv) {
         }
         switch (a) {
             case '--from': args.from = next(); break
-            case '--run': args.run = true; break
-            case '--jobs': args.jobs = Number(next()); break
             case '--worktree': args.worktree = next(); break
             case '--out': args.out = next(); break
             case '--previous': args.previous = next(); break
             case '--host': args.host = next(); break
             case '--print': args.print = true; break
-            case '--no-copy': args.noCopy = true; break
+            case '--copy-to': args.copyTo = next(); break
             case '--help': case '-h': args.help = true; break
             default: throw new Error(`unknown argument: ${a}`)
         }
     }
-    if (!args.help && !args.from && !args.run) throw new Error('name either --from <summary.json> or --run')
+    if (!args.help && !args.from) {
+        throw new Error('--from <summary.json> is required: name the summary of the run to read; the newest one is not guessed. Make the run through internal/tools/camel-remote.ps1 (-Plan test/plans -Tier fast,slow -Jobs 8) and pass the summary.json it brought back')
+    }
     return args
 }
 
@@ -280,17 +239,18 @@ function clean(text, max = 200) {
     return flat.slice(0, max - 1) + '…'
 }
 
-function rowsOf(summary) {
+function rowsOf(summary, cards) {
     const timings = Array.isArray(summary.test_timings) ? summary.test_timings : []
     const rows = []
     for (const t of timings) {
         if (t.status !== 'fail' || t.tier !== 'slow') continue
+        const { cls, evidence } = redClass(t)
         rows.push({
             plan: t.plan,
             test: t.test,
-            class: t.red_reason || (t.timed_out ? 'timeout' : t.signal ? 'signal' : 'exit'),
-            evidence: clean(t.first_failure),
-            family: familyOf(t.plan),
+            class: cls,
+            evidence: clean(evidence),
+            family: familyOf(t, cards),
             tier: t.tier,
         })
     }
@@ -370,15 +330,15 @@ function previousRows(file) {
     return rows
 }
 
+// The newest by name: the date leads the name, so the name order is the order the tables were read in.
 function newestTable(dir, notThis) {
     if (!fs.existsSync(dir)) return ''
     const tables = fs.readdirSync(dir)
-        .filter((n) => DAILY_TABLE.test(n))
+        .filter((n) => DAILY_REDS_TABLE.test(n))
         .map((n) => path.join(dir, n))
         .filter((f) => path.resolve(f) !== path.resolve(notThis))
-        .map((f) => ({ f, t: fs.statSync(f).mtimeMs }))
-        .sort((a, b) => b.t - a.t)
-    return tables.length ? tables[0].f : ''
+        .sort((a, b) => path.basename(b).localeCompare(path.basename(a)))
+    return tables.length ? tables[0] : ''
 }
 
 function render(summary, rows, runFile, args, host, cards, previousFile) {
@@ -403,39 +363,6 @@ function render(summary, rows, runFile, args, host, cards, previousFile) {
     return out.join('\n') + '\n'
 }
 
-function latestSummary(worktree, sinceMs) {
-    const dir = path.join(worktree, 'test', 'results', 'fetched')
-    if (!fs.existsSync(dir)) return ''
-    const runs = fs.readdirSync(dir)
-        .map((n) => path.join(dir, n, 'summary.json'))
-        .filter((f) => fs.existsSync(f))
-        .map((f) => ({ f, t: fs.statSync(f).mtimeMs }))
-        .filter((x) => x.t >= sinceMs)
-        .sort((a, b) => b.t - a.t)
-    return runs.length ? runs[0].f : ''
-}
-
-function runGate(args) {
-    const worktree = path.resolve(args.worktree || REPO)
-    const started = Date.now()
-    const cmd = [
-        '-NoProfile', '-File', path.join(worktree, 'internal', 'tools', 'camel-remote.ps1'),
-        '-Path', worktree,
-        '-Plan', 'test/plans',
-        '-Tier', 'fast,slow',
-        '-Jobs', String(args.jobs),
-        '-Kind', 'lane',
-    ]
-    console.log(`[slow-reds] gate: pwsh ${cmd.join(' ')}`)
-    const r = spawnSync('pwsh', cmd, { stdio: 'inherit', cwd: worktree })
-    if (r.status !== 0) {
-        throw new Error(`the gate run failed (exit ${r.status}); its own reds are the reading, not this table's`)
-    }
-    const file = latestSummary(worktree, started)
-    if (!file) throw new Error('the gate finished but brought no summary.json back')
-    return file
-}
-
 async function main() {
     const args = parseArgs(process.argv.slice(2))
     if (args.help) {
@@ -443,14 +370,14 @@ async function main() {
         return 0
     }
     const worktree = path.resolve(args.worktree || REPO)
-    const runFile = args.run ? runGate(args) : path.resolve(args.from)
+    const runFile = path.resolve(args.from)
     if (!fs.existsSync(runFile)) throw new Error(`no such summary: ${runFile}`)
     const summary = readJson(runFile)
-    const rows = rowsOf(summary)
+    const cards = await cardsOf(summary, worktree)
+    const rows = rowsOf(summary, cards)
     if (rows.length === 0 && summary.tier !== 'fast,slow') {
         console.error(`[slow-reds] warning: tier is "${summary.tier}", so this reading did not select the slow layer`)
     }
-    const cards = await cardsOf(summary, worktree)
     const host = hostName(args, gateConfig(worktree).sshHost)
     const record = summary.reading_record || {}
     const sha = shortSha(record.base || record.tree || record.commit)
@@ -463,7 +390,7 @@ async function main() {
         : `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}`
     const outFile = path.resolve(args.out ||
         path.join(worktree, 'internal', 'reports', `${date}-daily-all-${sha}-reds.tsv`))
-    const tableMatch = DAILY_TABLE.exec(path.basename(outFile))
+    const tableMatch = DAILY_REDS_TABLE.exec(path.basename(outFile))
     if (!args.print && !tableMatch) {
         throw new Error(`the table is named ${path.basename(outFile)}; known-reds reads <date>-daily-all-<sha>-reds.tsv, and the sha of this reading is ${sha}`)
     }
@@ -483,16 +410,17 @@ async function main() {
     fs.writeFileSync(outFile, text)
     fs.writeFileSync(recordPathOf(outFile), recordText)
     // A copy outside the tree, so the table outlives the branch it was written on.
-    const tmpCopy = path.join(TMP_DIR, path.basename(outFile))
-    if (!args.noCopy) {
-        fs.writeFileSync(tmpCopy, text)
-        fs.writeFileSync(path.join(TMP_DIR, path.basename(recordPathOf(outFile))), recordText)
+    const copy = args.copyTo ? path.resolve(args.copyTo) : ''
+    if (copy) {
+        fs.mkdirSync(copy, { recursive: true })
+        fs.writeFileSync(path.join(copy, path.basename(outFile)), text)
+        fs.writeFileSync(path.join(copy, recordNameOf(path.basename(outFile))), recordText)
     }
     console.log(`[slow-reds] host ${host}; ${rows.length} slow red(s); families ` +
         countBy(rows, 'family').length)
     console.log(`[slow-reds] table: ${outFile}`)
     console.log(`[slow-reds] record: ${recordPathOf(outFile)} (comparable: ${comparison.comparable})`)
-    if (!args.noCopy) console.log(`[slow-reds] copy:  ${tmpCopy}`)
+    if (copy) console.log(`[slow-reds] copy:  ${copy}`)
     if (previous) console.log(`[slow-reds] compared against ${previous}`)
     return 0
 }

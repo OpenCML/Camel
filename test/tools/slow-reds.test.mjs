@@ -4,7 +4,7 @@
 /**
  * `scripts/slow-reds.mjs` takes its judgement from the promotion's own code.
  *
- * Four things are measured on a throwaway repository, a summary and a previous table, with no build
+ * Seven things are measured on a throwaway repository, a summary and a previous table, with no build
  * host:
  *
  *   1. a slow fail row gets the class and the evidence `redClass` (`scripts/lib/promotion-cards.mjs`,
@@ -12,7 +12,10 @@
  *   2. a case measured over back ends is owned by the card of its case, read from the card table the
  *      reports directory holds, and a case with no card stays `-`;
  *   3. a row the previous table did not have is listed as new;
- *   4. the table is written as `<date>-daily-all-<sha10>-reds.tsv` beside a `.record.json` whose
+ *   4. the family of a row is the item of the card that owns its case, and the plan id when no card does;
+ *   5. a run with no `--from` is refused, with the reason in words;
+ *   6. a copy is written only where `--copy-to` names;
+ *   7. the table is written as `<date>-daily-all-<sha10>-reds.tsv` beside a `.record.json` whose
  *      `comparison.comparable` follows the selection, and `scripts/lib/known-reds.mjs` finds that
  *      table as the slow layer's baseline and knows its cases.
  *
@@ -86,6 +89,17 @@ const first = body.find((r) => r[1] === 'diag_case.fvm') || []
 const said = redClass(rows[0])
 check('class and evidence are the ones redClass gives the same row', first[2] === said.cls && first[3] === said.evidence.replace(/[\t\r\n]+/g, ' '), JSON.stringify(first))
 
+const fam = (test) => (body.find((r) => r[1] === test) || [])[4]
+check('a case a card owns is in the family of that card', fam('diag_case.fvm') === 'card-7' && fam('diag_case.jit') === 'card-7', JSON.stringify(body))
+check('a case with no card is in the family of its plan id', fam('pace') === 'mm.gc_pacing', JSON.stringify(body))
+check('the header counts the families as the rows are filed',
+    lines.includes('# family: card-7 2, mm.gc_pacing 1'), lines.slice(0, 6).join('\n'))
+for (const r of body) {
+    const source = rows.find((x) => x.plan === r[0] && x.test === r[1])
+    const wants = redClass(source)
+    check(`class and evidence of ${r[1]} are redClass's`, r[2] === wants.cls && r[3] === wants.evidence.replace(/[\t\r\n]+/g, ' '), JSON.stringify(r))
+}
+
 const fresh = cells('# new\t')
 check('a row the previous table lacks is listed as new, one the previous table holds is not',
     fresh.length === 2 && fresh.every((r) => r[2] !== 'diag_case.fvm') && fresh.some((r) => r[2] === 'diag_case.jit'),
@@ -101,6 +115,18 @@ const headOf = (extra) => {
     const r = spawnSync(process.execPath, [TOOL, '--from', file, '--worktree', repo, '--host', 'testhost', '--print'], { encoding: 'utf8' })
     return r.stdout.split('\n')
 }
+const noReason = { plan: 'mm.gc_pacing', test: 'old', tier: 'slow', status: 'fail' }
+const oldFile = path.join(scratch, 'old.json')
+fs.writeFileSync(oldFile, JSON.stringify({ ...summary, test_timings: [noReason] }))
+const oldRow = spawnSync(process.execPath, [TOOL, '--from', oldFile, '--worktree', repo, '--host', 'testhost', '--print'], { encoding: 'utf8' })
+    .stdout.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t'))[0] || []
+check('a row the run wrote no reason for is the class redClass gives it',
+    oldRow[2] === redClass(noReason).cls && oldRow[3] === redClass(noReason).evidence, JSON.stringify(oldRow))
+
+const noFrom = spawnSync(process.execPath, [TOOL, '--print', '--worktree', repo], { encoding: 'utf8' })
+check('a run with no --from is refused and says what to pass',
+    noFrom.status === 2 && noFrom.stderr.includes('--from <summary.json> is required'), `${noFrom.status}\n${noFrom.stderr}`)
+
 const sha = 'cc063fc8f8aabbccddee'
 const named = headOf({ reading_record: { commit: sha, mode: 'named', base: '' } })[0]
 check('a named reading is described as a tree and its mode', named.startsWith('# tree: tree cc063fc8f8, named |'), named)
@@ -120,14 +146,21 @@ const written = (extra, previousTable) => {
     const file = path.join(scratch, 'w.json')
     fs.writeFileSync(file, JSON.stringify({ ...summary, ...extra }))
     const stem = '2026-12-11-daily-all-cc063fc8f8'
-    const args = [TOOL, '--from', file, '--worktree', repo, '--host', 'testhost', '--no-copy', '--out', path.join(dir, stem + '-reds.tsv')]
+    const args = [TOOL, '--from', file, '--worktree', repo, '--host', 'testhost', '--out', path.join(dir, stem + '-reds.tsv')]
     if (previousTable) args.push('--previous', previousTable)
     const r = spawnSync(process.execPath, args, { encoding: 'utf8' })
     return { r, dir, table: path.join(dir, stem + '-reds.tsv'), record: path.join(dir, stem + '.record.json') }
 }
+const copyDir = path.join(scratch, 'copy')
 const reading = { commit: sha, mode: 'named', base: '', cases: 'whole', backends: null }
 const firstOut = written({ reading_record: reading, approved_by: 'D-1' })
 check('the table and its record are written under the daily-all names', firstOut.r.status === 0 && fs.existsSync(firstOut.table) && fs.existsSync(firstOut.record), firstOut.r.stderr)
+check('no copy is written without --copy-to', !fs.existsSync(copyDir), copyDir)
+const copied = spawnSync(process.execPath, [TOOL, '--from', path.join(scratch, 'w.json'), '--worktree', repo, '--host', 'testhost',
+    '--out', path.join(scratch, 'out2', '2026-12-11-daily-all-cc063fc8f8-reds.tsv'), '--copy-to', copyDir], { encoding: 'utf8' })
+check('--copy-to writes the table and its record there',
+    copied.status === 0 && fs.existsSync(path.join(copyDir, '2026-12-11-daily-all-cc063fc8f8-reds.tsv'))
+        && fs.existsSync(path.join(copyDir, '2026-12-11-daily-all-cc063fc8f8.record.json')), copied.stderr)
 const firstRecord = JSON.parse(fs.readFileSync(firstOut.record, 'utf8'))
 check('the first record is comparable and names the tree, tier, approval and summary',
     firstRecord.comparison.comparable === true && firstRecord.tip === sha && firstRecord.tier === 'fast,slow'
