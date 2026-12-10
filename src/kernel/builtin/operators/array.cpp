@@ -5,9 +5,9 @@
  * The native operators of the `array` module (stdlib/array.cml): the sort, the primitive `argsort`
  * the rest of the module is written on, the layout atoms and reductions along an axis
  * (builtin/operators/array_axis.cpp), and the kernels of the reductions `sum`, `min` and `max`
- * (builtin/operators/array_reduce.cpp). They answer on the `array` protocol; the built-in module
- * registers the executor factory under that name, so the module written in Camel needs no second
- * module of its own to load them.
+ * (builtin/operators/array_reduce.cpp). They answer on the `array` protocol; the kernel's built-in
+ * entry registers the executor factory under that name, so the module written in Camel needs no
+ * second module of its own to load them.
  *
  * Each is here because composing it from the built-in operators would cost more than its size: a
  * sort written with recursion would recurse once per element, and a reduction written with

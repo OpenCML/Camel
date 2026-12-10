@@ -29,8 +29,6 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
-#include "camel/registrations.kernel.executors.generated.h"
-
 #include <algorithm>
 #include <cstddef>
 #include <format>
@@ -2283,11 +2281,6 @@ bool GlobalsBuiltinModule::load() {
     // The standard block's table of pass kernels -- the passes whose C++ side is the standard
     // library's -- is walked by `camel_install_std()`, not here: a kernel belongs to the block that
     // defines it, and a module's load files the kernels the module itself defines.
-    // The two protocols this module answers, `std` and `array`: the block's table for this kind,
-    // generated from the macros under this directory
-    // (`registrations.kernel.executors.generated.h`), registers them here, so they appear when this
-    // module loads and not when the kernel installs.
-    ::camel::registrations::kernel::installExecutorFactories(context_);
     // The native operators of `array`, the library written in Camel (`stdlib/array.cml`). A
     // module that has bodies cannot also be a `.cmo` module of the same name: the compiler
     // would read `array.cml` as a declaration module and reject the bodies. So the kernels are
@@ -2301,11 +2294,11 @@ bool GlobalsBuiltinModule::load() {
     return true;
 }
 
-// The executor factory of this block: the table generated from this macro registers its protocol
-// when this module loads, and nothing here runs while the library loads. The core's own protocol is
-// not registered here: `std` is the standard library's, the runtime installs its executor
-// (`installPassCallOperator`), and that table already carries these operators' implementations, so
-// a registration here would be the same protocol filed twice.
+// The executor factory of this block: the kernel's built-in entry registers its protocol, and
+// nothing here runs while the library loads. The core's own protocol is not registered here: `std`
+// is the standard library's, the runtime installs its executor (`installPassCallOperator`), and
+// that table already carries these operators' implementations, so a registration here would be the
+// same protocol filed twice.
 CAMEL_EXECUTOR_FACTORY(array, "array", [](::camel::core::context::context_ptr_t ctx) {
     return std::make_shared<Executor>(ctx, getArrayOpsMap());
 });

@@ -2,7 +2,7 @@
  * Two modules register one protocol, and the loader stops at the second registration.
  *
  * `io` is imported first and registers `io`; `dup_probe` then registers `io` again. Nothing here
- * is expected to run: ExecutorManager::registerExecutorFactory refuses the second registration in
+ * is expected to run: the executor registry refuses the second registration in
  * every build, Release included, and names both modules. A build that let the second one through
  * would answer "no such operator" for every operator of the table it replaced, from a call site
  * far away from the module that made the mistake.

@@ -61,7 +61,7 @@ using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &
 
 一个模块的原生部分（以 `str` 为例）：
 
-- `module.cpp`：构造 `BuiltinModule("str")`；`load()` 里 `registerExecutorFactory("str", factory)`，并登记本模块算子的实现事实。签名不在这里：它们在声明模块 `str.cml`，那里写 `#op`、`uses`/`pure`、`panic`。
+- `module.cpp`：构造 `BuiltinModule("str")`；`CAMEL_EXECUTOR_FACTORY(str, "str", factory)` 给出协议与工厂，`load()` 调 `installExecutorFactories(context_)` 走本模块的登记表，并登记本模块算子的实现事实。签名不在这里：它们在声明模块 `str.cml`，那里写 `#op`、`uses`/`pure`、`panic`。
 - `operators.cpp`：`getStrOpsMap()` 返回后缀到 `operator_t` 的表。
 - `executor.cpp`：`createStrExecutor()` 用它构造执行器。
 

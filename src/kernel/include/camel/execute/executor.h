@@ -79,10 +79,10 @@ void setPassCallOperator(operator_t op);
     void camelPassCallOperator_##name() { ::setPassCallOperator(&__VA_ARGS__); }                   \
     }
 
-using executor_ptr_t     = std::shared_ptr<Executor>;
-using executor_factory_t = std::function<executor_ptr_t()>;
+using executor_ptr_t = std::shared_ptr<Executor>;
 
-/// An executor factory, registered by its unit's install entry and not while the library loads.
+/// An executor factory, registered for the process by its unit's install entry and not while the
+/// library loads.
 ///
 /// A factory written as a bare call in a module's `load` is tied to no table a reader can
 /// enumerate, and a static link takes only the object files something references: a module's own
@@ -91,7 +91,11 @@ using executor_factory_t = std::function<executor_ptr_t()>;
 ///
 /// This macro defines a function, and nothing runs at load time. `scripts/gen-registrations.mjs`
 /// collects every use of it into the unit's `registrations.gen.*` table, and the unit's entry calls
-/// `installExecutorFactories` while it loads, so a protocol appears exactly when its module loads.
+/// `installExecutorFactories` while it installs, so a protocol appears exactly when its unit -- a
+/// module, or the kernel's built-in entry -- is installed. The registration is the process's
+/// (`setInstalledExecutorFactory`): the protocol answers the same way in every context, and the
+/// factory is handed the context it builds for.
+///
 /// The macro is the whole of the fact: there is no second list to keep in step, and a factory whose
 /// macro the table does not carry is a check failure rather than a protocol that quietly has no
 /// executor.
@@ -99,41 +103,45 @@ using executor_factory_t = std::function<executor_ptr_t()>;
 ///     CAMEL_EXECUTOR_FACTORY(env, "env", createEnvExecutor);
 ///
 /// `make` is called with the context the executor is built for, and `protocol` is the one it
-/// answers.
+/// answers. A call made by an install entry rather than by a module's `load` has no context to
+/// hand over, and the registration's owner is then the runtime.
 #define CAMEL_EXECUTOR_FACTORY(name, protocol, make)                                               \
     namespace camel::executor_factories {                                                          \
     void camelExecutorFactory_##name(::camel::core::context::context_ptr_t ctx) {                  \
-        ctx->registerExecutorFactory(protocol, [ctx]() { return make(ctx); });                     \
+        ::setInstalledExecutorFactory(                                                             \
+            protocol,                                                                              \
+            make,                                                                                  \
+            ctx ? ctx->loadingModuleName() : ::std::string());                                     \
     }                                                                                              \
     }
 
-/// A factory for a protocol's executor that is registered once for the process and takes the
-/// context it is building the executor for: a module's own registration captures its context (it
-/// runs inside that context's load), while a protocol the runtime itself answers is registered
-/// before any context exists and has to be handed one.
+/// A factory for a protocol's executor, registered once for the process and taking the context it
+/// is building the executor for: the context exists when the factory is asked, not when it is
+/// registered, so a factory never holds one.
 using installed_executor_factory_t =
     std::function<executor_ptr_t(camel::core::context::context_ptr_t ctx)>;
 
-/// Registers the executor factory of `protocol` for every context this process builds: the
-/// runtime's install entry calls this, before a host builds a context, for the protocols the
-/// library answers itself (the standard library's `std`). A context with no factory of its own for
-/// the protocol takes this one the first time the protocol is asked for, so a host that never loads
-/// the module which would otherwise have registered it still has the protocol. One registration per
-/// protocol: the first one stands, and the install entry runs once (`camel::boot()`).
-void setInstalledExecutorFactory(std::string protocol, installed_executor_factory_t factory);
+/// Registers the executor factory of `protocol` for every context this process builds, and returns
+/// nothing: `owner` is the module whose `load` is registering it, empty for the runtime's own
+/// entries. The runtime's install entry calls this for the protocols the library answers itself
+/// (`std`, and the built-in operators' `""` and `array`), and a module's `load` for its own
+/// protocol. A context takes the factory the first time the protocol is asked for, so a host that
+/// loads no module still has the protocols the runtime answers.
+///
+/// One registration per protocol. The same owner registering a protocol again is idempotent -- a
+/// module loaded in a second context registers the same table and nothing changes -- while a
+/// different owner registering a registered protocol stops the process and names both, because a
+/// protocol has one executor and the second table would otherwise answer "no such operator" far
+/// from the module that made the mistake.
+void setInstalledExecutorFactory(
+    std::string protocol, installed_executor_factory_t factory, std::string owner = {});
 
 class ExecutorManager {
   private:
     camel::core::context::context_ptr_t context_;
-    std::unordered_map<std::string, executor_factory_t> executorFactories;
-    /// The module that registered each protocol, by protocol: a protocol has one executor, so a
-    /// second registration is a mistake that would otherwise replace the first silently. The name
-    /// is the module whose `load` was running (Context::loadingModuleName), and it is what the
-    /// refusal reports.
-    std::unordered_map<std::string, std::string> executorFactoryOwners;
     mutable std::unordered_map<std::string, executor_ptr_t> loadedExecutors;
     // find() loads an executor on the first use of its protocol, and parallel schedulers call
-    // it from several workers at once. The mutex guards both maps.
+    // it from several workers at once. The mutex guards the map.
     mutable std::shared_mutex loadedExecutorsMutex;
     bool factoryRegistered(const std::string &protocol) const;
     // The operators whose result may cross the bridge (signatureOf): a small, explicit table, so a
@@ -142,14 +150,12 @@ class ExecutorManager {
 
   public:
     // The executor manager is a member of its context, so its back-reference to that context must
-    // not own it: an owning one would keep the context alive through the context's own member. The
-    // factories it holds capture this same handle, so an executor a module registered does not own
-    // the context either (Context::handle()). As in Module, the conversion belongs in the
-    // constructor rather than at the construction site, which is Context::create alone.
+    // not own it: an owning one would keep the context alive through the context's own member. As
+    // in Module, the conversion belongs in the constructor rather than at the construction site,
+    // which is Context::create alone.
     ExecutorManager(camel::core::context::context_ptr_t ctx)
         : context_(ctx ? ctx->handle() : camel::core::context::context_ptr_t{}) {};
     ~ExecutorManager() = default;
-    void registerExecutorFactory(std::string name, executor_factory_t fact);
 
     std::optional<operator_t> find(const std::string &uri) const;
     /// find() for whoever must not import a module by asking: the operator when the executor of

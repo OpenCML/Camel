@@ -1285,10 +1285,6 @@ void Context::releaseDetachedRuntimeGraphs() {
     runtimeGraphMgr_->releaseDetached();
 }
 
-void Context::registerExecutorFactory(std::string name, executor_factory_t fact) {
-    exeMgr_->registerExecutorFactory(name, fact);
-}
-
 Context::LoadingModuleScope::LoadingModuleScope(Context &context, std::string name)
     : context_(context), previous_(std::move(context.loadingModuleName_)) {
     context_.loadingModuleName_ = std::move(name);

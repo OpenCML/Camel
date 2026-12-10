@@ -676,10 +676,12 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             terms.terminates ? 1 : 0,
             camel::core::OperatorTable::instance().find(*found)->foldable ? 1 : 0);
     }
-    const camel::core::context::context_ptr_t handle = context_->handle();
-    context_->registerExecutorFactory("block", [handle]() -> executor_ptr_t {
-        return std::make_shared<BlockExecutor>(handle);
-    });
+    // The registry is the process's, so the factory is handed the context it builds for: this
+    // record's own context is not the one a later one asks with.
+    ::setInstalledExecutorFactory(
+        "block", [](camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
+            return std::make_shared<BlockExecutor>(ctx);
+        });
 
     // One call per block, through the operator the manager finds, with the node's own operator
     // identity on the call: the value is the body's, computed by the program the block names.
