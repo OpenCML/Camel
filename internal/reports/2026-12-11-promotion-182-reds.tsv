@@ -1,11 +1,7 @@
-# 74 failed in this layer; 5 taken in as known; 69 left in this table
+# 73 failed in this layer; 5 taken in as known; 68 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
-compile.overloads	op_body_imported	exit	expected exit 0, got exit 1
-compile.overloads	op_body_imported_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
-compile.overloads	op_body_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
-compile.overloads	op_body_overloads	exit	expected exit 0, got exit 1
 compile.region_roots	region_roots.branch_value_dropped	assertion	verification exited 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
@@ -22,6 +18,7 @@ defun	defun.stream.pull_lowered	assertion	verification exited 1
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	exit	expected exit 0, got exit 1
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body	assertion	stderr does not contain ''t' is the '#impl' body of 'std:op/div_d''
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body_without_passes	assertion	expected diagnostic RuntimeDiag::ImplBodyBeyondDeclaration, 0x040001CC
+mm.writings	rules.from_functions	assertion	stdout does not contain 'RULES budget publishes=528 declares=672'
 modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does not contain 'Two declarations of 'sum_kernel' both apply to the type 'int''
 modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
@@ -30,26 +27,26 @@ modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0
 modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	probe.avg_reverse.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	probe.max_reverse.nvm	exit	expected exit 0, got exit 1
 modules.graph	regions_after_inlining	assertion	expect_stdout_exact differs: first difference at offset 8 (expected 18 chars, got 26 chars): expected "2\n2\n0\n2\n9\n4\n4\n9\n3\n", got "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
+modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
+modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
 modules.onnx	refuse_each_string_element	assertion	stderr does not contain 'the array a comprehension walks has no element type'
 modules.operator_semantics	registration_and_queries	assertion	verification exited 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
-modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verification exited 1
+modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
 opt.algebra	library.laws.graph	assertion	verification exited 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verification exited 1
-opt.camel_optimize	camel_optimize.pass_word	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
-opt.camel_optimize	camel_optimize.pass_word_rules_empty	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
-opt.camel_optimize	camel_optimize.program_form	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 20 chars, got 23 chars): expected "subject\n\n\n:op/mul_l\n", got "subject\n\n\nstd:op/mul_l\n"
 opt.camel_optimize	camel_optimize.rounds.by_camel	assertion	stdout does not contain '"nodes":14,'
 opt.camel_optimize	camel_optimize.rounds.by_cpp	assertion	stdout does not contain '"nodes":12,'
 opt.camel_optimize	camel_optimize.rounds.max_rounds	assertion	stdout does not contain '"nodes":18,'
 opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdout does not contain '"nodes":18,'
-opt.camel_optimize	camel_optimize.same_stages	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 20 chars, got 23 chars): expected "subject\n\n\n:op/mul_l\n", got "subject\n\n\nstd:op/mul_l\n"
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
@@ -58,7 +55,9 @@ opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification 
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verification exited 1
+para.core	concurrent_alloc.prl_rounds	signal	expected exit 0, got signal SIGABRT (rc=134, 198.25 ms)
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_TRAITS from_source.block_as_written uri=block:b526ec87baf1d6b6 pure=true mayFault=false mayNotTerminate=false foldable=true'
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 tools.selfchecks	selfchecks.known_reds	exit	expected exit 0, got exit 1
