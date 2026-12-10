@@ -1,0 +1,10 @@
+core.effects
+core.resources
+core.controlRegions
+core.arrangeable
+std.execPlan
+core.shape
+core.loopDomain
+core.instance
+core.reorder
+core.permissions

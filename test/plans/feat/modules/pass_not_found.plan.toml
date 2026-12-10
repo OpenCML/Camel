@@ -378,3 +378,19 @@ assert(!input.stdout.includes('2011'), 'the program must not run')
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
+# The unknown-pass diagnostic is the pass table read from outside, and the criterion the split is
+# measured by is that the table is the same one as before the split. That claim is about the names
+# and their order, so this entry reads nothing else: no description (prose, and wrapped to the
+# terminal), no indentation, no timing. The golden holds one printed name per line, which puts a
+# pass added, removed or moved on one red line of a diff.
+
+[[tests]]
+name = "the_pass_list_is_one_set_in_one_order"
+desc = "The list the unknown-pass diagnostic prints is the passes the pipeline knows, read as a list: the same names in the same order as the golden holds, so a pass added, removed or moved is a red line and a reworded description is not."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/pass_not_found/pass_names.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["[PASS] ", "pass(es) in the order the diagnostic lists them"]
+timeout_ms = 60000

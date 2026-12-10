@@ -317,3 +317,20 @@ expect_stdout_contains = ["FACT "]
 expect_output_not_contains = ["FACT-KIND-ABSENT", "no such fact kind"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The kinds of fact `--facts` prints are the fact-kind table read from outside: the framework's
+# kinds and the older store's, one `FACT {json}` line each. The criterion the split is measured by
+# is that the table is the same one as before the split, which is a claim about the kind names and
+# their order -- so the golden holds one kind name per line and nothing of a fact's own: no
+# `anchors`, no `library`, no value.
+
+[[tests]]
+name = "facts.the_kind_list_is_one_set_in_one_order"
+desc = "`inspect --facts` prints one FACT line per fact of every registered kind; the distinct kinds, in the order the tool first prints them, are the fact-kind table: the same names in the same order as the golden holds, so a kind added, removed or moved is a red line."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/tools/facts/fact_kind_names.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["[PASS] ", "kind(s) in the order --facts prints them"]
+timeout_ms = 60000
