@@ -534,3 +534,6 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 - **自愈 5 次全推成**：`4lanes3`、`603`、`570-697`、`649-643`、`S1` —— 自愈不是失败，是省掉一次整批重来。
 
 另有 9 个批被拒、15 个 nothing-to-push；被拒的集中在 `553` 那四次与早上的非快进。
+**最纯的一格样本**（`701` 方案 2 那批）：`builds 0（0.0 s）` —— 批里的文件一个都不进构建 —— 但生成物重算 `191.1 s`，因为 `ast_hashes.txt` 要用**按合并树建出来的 install** 才能算，于是它先建了一次。345.3 s 里有 191.1 s 在这条路上。`ast_hashes.txt` 是合批时**重算并格式化**的（“carries every generated file current”），枝上那份没有沿用、也没有手抄。
+
+所以交回固定两行：`generated-file step: skipped|ran` 与 `host regenerate: <耗时>|none`。只写“跳过了 148 条检查”会漏掉这 191 s。
