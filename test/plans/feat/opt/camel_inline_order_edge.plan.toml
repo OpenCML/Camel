@@ -197,3 +197,12 @@ verify_script = '''
 '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.effect_beyond_inlined_type"
+desc = "Two call sites of one helper that times a file-reading body: the inliner copies the helper twice, and both copies' calls name one `time::timed` instance. A pass that splices a body into that instance owes the instance's own declared type what the body reaches, so the optimizer has to accept the program: the boundary must not refuse the commit with `PassEffectBeyondType`."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/effect_beyond_inlined_type.cml"
+args = ["${case}", "std::opt", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
