@@ -1538,3 +1538,16 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.plan_kind_fields"
+desc = "The plan loader refuses an entry whose field its kind does not read: the sentence names the file, the entry, the field, the kinds that read it and the fields this kind does, the plan fails while the run keeps its summary and exits non-zero, `[defaults] kind` is judged as declared, and the fields every kind reads are never refused."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/plan-kind-fields.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["plan-kind-fields: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
