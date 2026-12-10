@@ -15,6 +15,9 @@
  * `key` names the field: a reading that is not the whole tree's number carries its own field
  * (`guard-count-changed:` for the part a change reaches), and the format of the line does not change
  * with it.
+ *
+ * One line under this prefix is not a count: `guard-count: check-doc-pass-forms unread` says a reading
+ * could not be taken, so that guard builds it itself and `parseGuardCount` takes no number from it.
  */
 
 /** One `guard-count:` line, without its newline. */
