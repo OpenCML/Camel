@@ -2244,7 +2244,8 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
             plan->directCallExitTypes[idx]            = camel::execute::exitValueType(*callee);
         }
         plan->directCallResultIsStored[idx] =
-            (!graph.normUsersOf(ref).empty() || !graph.withUsersOf(ref).empty() ||
+            (!graph.view().users(ref, camel::graph::PortGroup::Normal).empty() ||
+             !graph.view().users(ref, camel::graph::PortGroup::Context).empty() ||
              ref == plan->tailValueRef)
                 ? 1
                 : 0;

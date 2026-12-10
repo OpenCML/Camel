@@ -885,17 +885,19 @@ EdgePair findEdgePair(const Program *program) {
     }
     // Nothing the user already reaches can become its predecessor: the edge would close a loop
     // (the seal refuses it), so the reach is walked first over every kind of user an edge has.
+    const auto asList = [](const auto &refs) {
+        return std::vector<gc_node_ref_t>(refs.begin(), refs.end());
+    };
     std::vector<gc_node_ref_t> reach;
     std::vector<char> seen(static_cast<size_t>(maxRef) + 1, 0);
     reach.push_back(found.user);
     seen[found.user] = 1;
     for (size_t at = 0; at < reach.size(); ++at) {
         const gc_node_ref_t from = reach[at];
-        for (auto users :
-             {target->normUsersOf(from),
-              target->withUsersOf(from),
-              target->syncUsersOf(from),
-              target->orderUsersOf(from)}) {
+        for (const auto &users : {asList(target->view().users(from, camel::graph::PortGroup::Normal)),
+                                  asList(target->view().users(from, camel::graph::PortGroup::Context)),
+                                  target->view().successors(from, camel::graph::EdgeKind::Sync),
+                                  target->view().successors(from, camel::graph::EdgeKind::Order)}) {
             for (const gc_node_ref_t next : users) {
                 if (next < seen.size() && !seen[next]) {
                     seen[next] = 1;
@@ -909,13 +911,14 @@ EdgePair findEdgePair(const Program *program) {
     // value the user reads is upstream of it and closes no loop either.
     for (const gc_node_ref_t ref : statements) {
         if (found.pred == kInvalidNodeRef && ref != found.user && !seen[ref] &&
-            target->syncUsersOf(ref).empty() && target->syncInputsOf(ref).empty()) {
+            target->view().successors(ref, camel::graph::EdgeKind::Sync).empty() &&
+            target->syncInputsOf(ref).empty()) {
             found.pred = ref;
         }
     }
     for (const gc_node_ref_t ref : sameRegion) {
         if (found.pred != kInvalidNodeRef || ref == found.user || seen[ref] ||
-            !target->syncUsersOf(ref).empty()) {
+            !target->view().successors(ref, camel::graph::EdgeKind::Sync).empty()) {
             continue;
         }
         const GCNode *node = target->node(ref);
@@ -1262,11 +1265,14 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         if (ref == kInvalidNodeRef) {
             continue;
         }
-        const std::array<std::span<const gc_node_ref_t>, 4> graphReading{
-            root->normUsersOf(ref),
-            root->withUsersOf(ref),
-            root->syncUsersOf(ref),
-            root->orderUsersOf(ref)};
+        const auto asList = [](const auto &refs) {
+            return std::vector<gc_node_ref_t>(refs.begin(), refs.end());
+        };
+        const std::array<std::vector<gc_node_ref_t>, 4> graphReading{
+            asList(root->view().users(ref, camel::graph::PortGroup::Normal)),
+            asList(root->view().users(ref, camel::graph::PortGroup::Context)),
+            root->view().successors(ref, camel::graph::EdgeKind::Sync),
+            root->view().successors(ref, camel::graph::EdgeKind::Order)};
         for (size_t kind = 0; kind < graphReading.size(); ++kind) {
             const std::vector<gc_node_ref_t> fromGraph(
                 graphReading[kind].begin(),
@@ -1278,10 +1284,11 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
     }
     const gc_node_ref_t sourceRef = runtimeRefOf(source);
-    os << "EDGE_USERS norm=" << root->normUsersOf(sourceRef).size()
-       << " with=" << root->withUsersOf(sourceRef).size()
-       << " sync=" << root->syncUsersOf(sourceRef).size()
-       << " order=" << root->orderUsersOf(sourceRef).size() << " nodes=" << committed.size()
+    os << "EDGE_USERS norm=" << root->view().users(sourceRef, camel::graph::PortGroup::Normal).size()
+       << " with=" << root->view().users(sourceRef, camel::graph::PortGroup::Context).size()
+       << " sync=" << root->view().successors(sourceRef, camel::graph::EdgeKind::Sync).size()
+       << " order=" << root->view().successors(sourceRef, camel::graph::EdgeKind::Order).size()
+       << " nodes=" << committed.size()
        << " disagree=" << disagreeingNodes << "\n";
     return next;
 }

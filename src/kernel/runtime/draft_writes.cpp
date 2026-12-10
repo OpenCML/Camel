@@ -432,8 +432,8 @@ struct FrozenGraphView {
     /// set. The set is asked here, once per view, from `camel::runtime::liveNodesOf` -- the same
     /// walk the draft face asks, one kernel behind both.
     bool isRead(gc_node_ref_t ref) const {
-        const auto normUsers = graph.normUsersOf(ref);
-        const auto withUsers = graph.withUsersOf(ref);
+        const auto normUsers = graph.view().users(ref, camel::graph::PortGroup::Normal);
+        const auto withUsers = graph.view().users(ref, camel::graph::PortGroup::Context);
         if (normUsers.empty() && withUsers.empty()) {
             return false;
         }

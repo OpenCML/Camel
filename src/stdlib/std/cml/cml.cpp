@@ -3764,7 +3764,7 @@ class CmlPrinter {
         // BRCH), and the same `recordWrite` wrote the edge. That is why this rule reads
         // `orderUsersOf` and not "the read is in a region": the fact is one, and its spelling in
         // the text is one: the `let` goes inside the arm where the read stands.
-        if (graph_->orderUsersOf(ref).empty()) {
+        if (graph_->view().successors(ref, camel::graph::EdgeKind::Order).empty()) {
             return false;
         }
         if (declared_.contains(ref)) {

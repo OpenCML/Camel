@@ -407,16 +407,20 @@ class CanonicalWalk {
                     }
                     stack.push_back(next);
                 };
-                for (gc_node_ref_t next : graph_.normUsersOf(at)) {
+                for (gc_node_ref_t next :
+                     graph_.view().users(at, camel::graph::PortGroup::Normal)) {
                     visit(next);
                 }
-                for (gc_node_ref_t next : graph_.withUsersOf(at)) {
+                for (gc_node_ref_t next :
+                     graph_.view().users(at, camel::graph::PortGroup::Context)) {
                     visit(next);
                 }
-                for (gc_node_ref_t next : graph_.syncUsersOf(at)) {
+                for (gc_node_ref_t next :
+                     graph_.view().successors(at, camel::graph::EdgeKind::Sync)) {
                     visit(next);
                 }
-                for (gc_node_ref_t next : graph_.orderUsersOf(at)) {
+                for (gc_node_ref_t next :
+                     graph_.view().successors(at, camel::graph::EdgeKind::Order)) {
                     visit(next);
                 }
             }
@@ -647,16 +651,16 @@ class CanonicalWalk {
                 readers.push_back(places_[user]);
             }
         };
-        for (gc_node_ref_t user : graph_.normUsersOf(ref)) {
+        for (gc_node_ref_t user : graph_.view().users(ref, camel::graph::PortGroup::Normal)) {
             collect(user);
         }
-        for (gc_node_ref_t user : graph_.withUsersOf(ref)) {
+        for (gc_node_ref_t user : graph_.view().users(ref, camel::graph::PortGroup::Context)) {
             collect(user);
         }
-        for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
+        for (gc_node_ref_t user : graph_.view().successors(ref, camel::graph::EdgeKind::Sync)) {
             collect(user);
         }
-        for (gc_node_ref_t user : graph_.orderUsersOf(ref)) {
+        for (gc_node_ref_t user : graph_.view().successors(ref, camel::graph::EdgeKind::Order)) {
             collect(user);
         }
         std::sort(readers.begin(), readers.end());
@@ -861,7 +865,7 @@ class CanonicalWalk {
                 note('o', port++, pred);
             }
         } else {
-            for (gc_node_ref_t user : graph_.normUsersOf(ref)) {
+            for (gc_node_ref_t user : graph_.view().users(ref, camel::graph::PortGroup::Normal)) {
                 note('N', port++, user);
             }
             // A with user may be a binder, and a binder's with inputs are the binding itself: this
@@ -870,7 +874,7 @@ class CanonicalWalk {
             // decision of this walk -- and it is what tells apart two values the nodes made
             // identically and passed to two ports the body uses differently. The slot the value
             // sits on is the order the source captured it in, which is spelling, so it is left out.
-            for (gc_node_ref_t user : graph_.withUsersOf(ref)) {
+            for (gc_node_ref_t user : graph_.view().users(ref, camel::graph::PortGroup::Context)) {
                 const std::string bound = bindingText(user, ref);
                 if (bound.empty()) {
                     note('W', port++, user);
@@ -882,11 +886,12 @@ class CanonicalWalk {
             }
             port = 0;
             port = 0;
-            for (gc_node_ref_t user : graph_.syncUsersOf(ref)) {
+            for (gc_node_ref_t user : graph_.view().successors(ref, camel::graph::EdgeKind::Sync)) {
                 note('S', port++, user);
             }
             port = 0;
-            for (gc_node_ref_t user : graph_.orderUsersOf(ref)) {
+            for (gc_node_ref_t user :
+                 graph_.view().successors(ref, camel::graph::EdgeKind::Order)) {
                 note('O', port++, user);
             }
         }

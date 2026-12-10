@@ -100,7 +100,8 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
     facts.isSyncStatement =
         !graph_->view().predecessors(node, camel::graph::EdgeKind::Sync).empty();
     if (!facts.isSyncStatement) {
-        facts.isSyncStatement = !graph_->syncUsersOf(node).empty();
+        facts.isSyncStatement =
+            !graph_->view().successors(node, camel::graph::EdgeKind::Sync).empty();
     }
     const bool isWaitedOn = !graph_->waitUsersOf(node).empty();
     return camel::runtime::effectStandingOf(facts) == camel::runtime::EffectStanding::HasNoCredential &&

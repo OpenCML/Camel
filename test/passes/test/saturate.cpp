@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/writings.h"
 #include "camel/passes/test/cost.h"
@@ -176,7 +177,7 @@ bool chainStandsAt(const GCGraph &graph, gc_node_ref_t ref) {
     if (!graph.waitInputsOf(ref).empty()) {
         return true;
     }
-    for (gc_node_ref_t user : graph.normUsersOf(ref)) {
+    for (gc_node_ref_t user : graph.view().users(ref, camel::graph::PortGroup::Normal)) {
         if (graph.node(user) == nullptr || graph.node(user)->kind != GCNodeKind::Gate) {
             continue;
         }
