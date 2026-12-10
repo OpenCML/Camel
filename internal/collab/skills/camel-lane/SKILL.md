@@ -115,6 +115,6 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 - **期望与实际差一点**，先问语言、输出流、位置最近改过没有；改期望要能点名那一笔，点不出来就报。诊断的顺序是发射顺序（编译期先、执行期后），不是源码位置顺序。
 - **红消失先分因**：修好、新挂了标记、比对文本被改写；断言被改钉到新文本而前提已撤回的"转绿"是过渡，不是修复。一组红先分组问"几个因"。
 - **二分**：每点三态（真、假、崩），崩记 skip；先把判据的输入量清、按改这些输入的文件收窄提交集再跑；找侧枝的入口合并用 `git rev-list --merges --ancestry-path --reverse <sha>..<尖>`。
-- **`-Entry` 写限定名**：`<计划 id>/<用例名>`，带后端的再加 `.fvm`/`.nvm` —— `op_stats.table` 不匹配，`modules.tensor/op_stats.table.fvm` 才匹配，`parse.frontend/frontend.ast_record_changed` 才匹配（写 `feat.parse.frontend/…` 也是 0 条）；`startup.empty_program` 在 `test/plans/smoke/core.plan.toml`（id `smoke.core`），不在 `perf/startup`。写错条目 id 时工具只报“0 条选中”，读成“没有这一条”就白跑。
+- **`-Entry` 写限定名**：`<计划 id>/<用例名>`，带后端的再加 `.fvm`/`.nvm` —— `op_stats.table` 不匹配，`modules.tensor/op_stats.table.fvm` 才匹配，`parse.frontend/frontend.ast_record_changed` 才匹配（写 `feat.parse.frontend/…` 也是 0 条）；`startup.empty_program` 在 `test/plans/smoke/core.plan.toml`（id `smoke.core`），不在 `perf/startup`。写错条目 id 时工具只报“0 条选中”，读成“没有这一条”就白跑。**`-Entry` 不做逗号拆分**（`'a,b'` 一样选不中）；**`RUN_EXIT=2` 且输出里没有 `[SUMMARY]` 就是“没跑”，不是“跑了但红”**——工具会写 `Treated as a failed run, not a green`，这种一次都不许当读数写进账，也不算你跑过。
 - **探针必须带时限**：`timeout`、`-TimeoutSeconds`、Tool 自己的时限参数都算；没有时限的探针挂死会占满宿主 —— 那个 `loop acc = 1 while … do if … then acc->append<1> else acc` 的探针按程序自己的语义本就永不结束（`len(acc)` 卡在 1），在宿主上跑了 2 天 10 小时、97% CPU。读到“不结束”先看程序本身，再问是不是少了时限。
 - 回执、交回里贴命令行原文前先遮密钥（`-e KEY=…`、`--token`、`api_key`、口令写成 `[已隐去]`）。
