@@ -101,3 +101,19 @@ args = ["${case}", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row from camel", "none from camel-pr"]
 timeout_ms = 60000
+# The loader asks a `.cmo` for the entry named after the module it wants, and for the generic
+# `camel_module_create` when that symbol is absent: the contract a module built outside this tree
+# writes. Both files the case builds differ in that one thing, so its two answers read the lookup
+# itself -- the generic entry is found and called, and a file with neither entry is still refused by
+# name.
+
+[[tests]]
+name = "install_diag.plain_entry_loads"
+desc = "A `.cmo` that exports only the generic `camel_module_create` is loaded far enough to be called, and one that exports neither entry is refused with the report that names the entry it does not provide."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/install_diag/plain_entry_loads.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS the generic 'camel_module_create' was reached and called"]
+timeout_ms = 90000
