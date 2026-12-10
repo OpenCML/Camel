@@ -760,3 +760,12 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 **两处过期的 `README.md` 行一并改了**（不并页也早该改）：`questions/README.md` 已不在树上（目录里只剩 `collection-slot-presence.md`）；`reviews/` 这层已经不在树上，旧长页并进 `archive/`。
 
 **计数口径又一次咬人**：`witness` 上一张表的行数是 `Measure-Object -Line`（**不计空行**），合并稿里是总行数（含空行）—— 同一页 `reading-discipline.md` 会读到 236 与 166 两个数。合页的对照表必须写明“总行数还是非空行数”。
+## 合页第二轮：又 16 页并进 5 页（`internal` 282 → 271）
+
+决策者 `D-1207-694` 点的组，与第一轮同一套做法（脚本拼接 + 逐页 `includes(旧页正文)` 断言）。这一轮并掉的 16 页：`principles-traces`→`audit.cn.md`、`handoff-coordinator`→`weeks.cn.md`、`standing-rulings`→`collab/rules.md`（**去重后**：三处与铁律第 4/5 条同义的只在追加段删、第 4/5 条一字未动）、`12-05`+`12-07`→`plans/release-0-3-0-plan.cn.md`（**活排期在前、收尾清理作背景节**）、`pre-merge-trace-scan`→`merge-seat.md`、`feat-opt-four-reds-delivered`→`pure-and-footprint-two-bits.md`、`value-repr` 四页→`value-repr.cn.md`、`core-operator-uri`+`core-status-survey`→`core.cn.md`、`streams-s2-handover`+`s2-locus`→`streams-s2.cn.md`（**`streams-core-spec` 是活规格、不并**）、`open-questions`+`related-work`→`graph-editing-design/design.cn.md`。
+
+两处值得记的：
+1. **`value-repr` 从“三页”→实际四页**：批一那张分配计数页原计划并进读数页，而读数页自己也被并了 ⇒ 四页一起进新页，省下仍是 3。**合并的正确形状取决于“谁并谁”，不是取决于当初列表怎么写。**
+2. **`feat-opt-four-reds-delivered` 找不到“对应事项页”**：全树搜那几个符号只在它自己与 `pure-and-footprint-two-bits.md` 里；最贴题的 `work/core-edges` 只有只追加的 `history.md`（不改 history 的规矩）⇒ 并进 `pure-and-footprint-two-bits.md`（同一机制：`pure` 位、事实存储、`nodeIsFreelyArrangable`）。
+
+**一次自己造成的覆盖**：合并稿的 `README.md` 是从“未改过期两行”的版本拼的，我把稿拷进来**把上一轮修好的那两行又盖回去了**（`git` 里看不出，因为稿是整文件覆盖）。发现后重改。⇒ 口径：**整文件覆盖前先核“上一轮在这份文件里改过什么”**，`git log -1 -- <path>` 不够，要看 `git diff HEAD@{1} -- <path>` 或干脆以稿为基再重做差异。

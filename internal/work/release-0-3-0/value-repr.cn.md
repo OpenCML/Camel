@@ -1,4 +1,12 @@
-# 值表示统一：施工规格
+> 本页并入旧页 `value-repr-spec.cn.md`、`value-repr-sized-release.cn.md`、`value-repr-readings.cn.md`、`2026-12-10-value-repr-allocation.cn.md`（旧名保留，供检索）。
+
+**原文页与行数**：`work/release-0-3-0/value-repr-spec.cn.md`（468 行，其中正文 467 行） + `work/release-0-3-0/value-repr-sized-release.cn.md`（79 行，其中正文 78 行） + `work/release-0-3-0/value-repr-readings.cn.md`（60 行，其中正文 59 行） + `reports/2026-12-10-value-repr-allocation.cn.md`（71 行，其中正文 70 行） = 678 行；本页 696 行 = 各旧页正文照搬 674 行 + 结构 22 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
+# 值表示统一：规格、尺寸释放与读数
+
+## 值表示统一：施工规格 —— 旧页 `work/release-0-3-0/value-repr-spec.cn.md`（468 行，下文原文照搬）
+施工规格：值表示统一要做成什么，依据与程序集写在这一节。
+
 
 本稿写给协调者的车道施工，决策者先审。依据是原则 10.5"内存管理的方式不进入语言的语义""原地更新是性能承诺""不可变的值靠计数回收""数据块"四条与 10.6 `std::cpp`；设计页是 `docs/design/release/arrays/memory.cn.md`（下称 memory 第 N 节）、`docs/design/release/backends/cpp.cn.md`（下称 cpp 第 N 节）、`docs/design/release/graph-model/storage.cn.md`（下称 storage 第 N 节）；拆库设计稿 `internal/work/release-0-3-0/libcamel-split-design.cn.md`（下称拆库第 N 节）第 5.2 节要本稿交出四样东西并回答一个问题，第 3.2 节逐条回答。冲突时以原则为准。行号取自 fsh-dev `f2892e644b`；行数是 `wc -l` 的原始行数。
 
@@ -466,3 +474,223 @@ class Object {                 // 虚表指针 8 字节
 
 - 1、2、3、4、6、7、8、9：照推荐。第 8 条由决策者在 `docs/design/release/backends/cpp.cn.md` 第 3 节加那一句。第 9 条转告 `Program`/`GraphId` 退场那份规格。
 - 5：分配器经运行时库导出的分配与释放两个函数，先用系统分配器做完 V1–V3；V3 的读数里并排量系统分配器与 mimalloc，mimalloc 让小对象一组回到门槛以内才引入，经 conan 进依赖，许可证写进发布说明；没有这个效果就不引入。
+
+## 值表示 V2：每种值怎样算出自己的尺寸（（丁）按尺寸释放） —— 旧页 `work/release-0-3-0/value-repr-sized-release.cn.md`（79 行，下文原文照搬）
+V2 的口径：（丁）按尺寸释放——每种值怎样算出自己的尺寸。
+
+
+## 约定（表头，先写死）
+
+- **释放者传"载荷尺寸"**：`free(void *payload, size_t payloadSize)`，`payload` 指向值对象本身。
+- **`total` 只许有一个公式、一份代码**：头文件里一个 `inline size_t totalFor(size_t payloadSize)`，
+  `total = alignUp(sizeof(ObjectHeader) + payloadSize, alignof(slot_t))`。
+  **alloc 用它、free 用它、走块（`iterateAllocated` / 校验扫描）也用它**——不许 alloc 里写一遍、free 里写一遍。
+- 对象头 8 字节只放 `rc/kind/flags/aux`，**块大小不再记在任何前置字节里**；Debug 下头仍是 16 字节（哨兵 8），
+  所以 `sizeof(ObjectHeader)` 由配置决定，`totalFor` 是唯一读它的地方。
+- `kind` 在头里 ⇒ `free` 之前仍属于这个块，**释放者读 `kind` 是安全的**；只有把 `kind` 放进载荷才有生命周期问题。
+
+## 完整性：枚举逐条对行（`core/type/base.h#TypeCode` 全 22 条 + 4 个今天仍继承 `Object` 的类 + 数据块）
+
+| 枚举条目 | 对应表行 / 去处 |
+|---|---|
+| `Int32` `Int64` `Float32` `Float64` `Bool` `Void` `BFloat16` `Float16` | **不进分配器**（值在一个 `slot_t` 里） |
+| `String` | 行 1 |
+| `Array` | 行 3（纯数据元素）、行 4（其余元素） |
+| `Tuple` | 行 5 |
+| `Struct` | 行 5（非纯数据元素各成一个结构体对象） |
+| `Function` | 行 10 |
+| `Ref` | 行 11（盒子） |
+| `Complex64` `Complex128` | 行 13 |
+| `Stream` | 行 16（**新增行**，原表没有） |
+| `TypeVar` `TypeFunc` `EnumHole` `Never` `Other` | **不进分配器**（编译期/辅助/无值） |
+| `StaticFunction`（`compile/gir/static_function.h`，今天 `public Object`） | **不属本步**：规格说它不再继承 `Object` |
+| `StaticProgramFunction`（同上） | **不属本步**：同上 |
+| `GCGraph`（`runtime/graph.h`，今天 `public Object`） | **不属本步**：图不是值，进图空间（§1.7） |
+| `Program`（`runtime/program.h`，今天 `public Object`） | **不属本步**：同上 |
+| `mm::Block`（数据块，不是 `Object`） | **不属本步**：它自己的 8 字节头里带字节数 |
+| `BytesObject`（`rtdata/bytes.h`） | 行 2 |
+| `Variant`（`rtdata/variant.h`，`enum` 的载荷） | 行 6 |
+| `Table`（`rtdata/collection.h`，映射/集合） | 行 12 |
+| `ForeignResourceObject`（`rtdata/foreign.h`） | 行 14 |
+| 模块自定义值（`JsonValue`、`OptimizerStateObject`、`ModelValue`、`RuleObject`、`ProofObject`、`graph` 的 `Handle`） | 行 15 |
+| `T?` / `T!`（`tagged.h`，编码不是独立类型码） | 行 7 / 行 8 |
+
+**对账**：`TypeCode` 22 条全部有去处；此外表里多了 5 行不是 `TypeCode` 的东西（`BytesObject`、`Variant`、`Table`、
+`ForeignResourceObject`、模块自定义值）+ 1 行数据块 + 4 行"今天继承 `Object`、本步之后不再是值"的类。
+**原表 16 行漏了 `Stream` 一行，这次补上。**
+
+## 表
+
+| # | `kind` | 尺寸从哪来 | 释放点能算出？ | 释放点是谁 / 拿得到字段？ |
+|---|---|---|---|---|
+| 1 | 字符串 `String` | 载荷 `u32` 字节数 + 是否指向数据块（内联 / 块指针+偏移） | 能 | `release(Object*, size)` 可读载荷；`freeBulk` 见例外 A |
+| 2 | `Bytes` | 载荷字节数 + 数据块指针；`≤256` 内联 | 能（定长 + 内联字节数） | 同上 |
+| 3 | 数组（纯数据元素） | 元素类型 + 元素个数 + 秩 + 形状与步长；数据 `≤256` 内联 | 能，**要经类型指针取元素大小** | 可读类型指针；例外 B |
+| 4 | 数组（其余元素） | 形状部分定长 + 槽存储指针（槽存储自己带容量/个数） | 能（定长头 + 槽存储自算） | 同 3 |
+| 5 | 元组、结构体 | 载荷类型指针 → 字段数；槽内联 | 能（字段数 × 槽 + 定长） | 可读；例外 B |
+| 6 | `enum`（`Variant`） | 载荷类型指针、标签、字段数、槽 | 能（字段数） | 可读；例外 B |
+| 7 | `T?` | 空槽，或有值是 `Tuple(1)` | 能（走元组规则） | 同 5 |
+| 8 | `T!` | `Tuple(2){值,空}` 或 `{零,错误}` | 能（走元组规则） | 同 5 |
+| 9 | 错误 | 定长结构体（种类名、消息、位置三个字符串） | 能（定长 + 各字符串自算） | 可读 |
+| 10 | 函数值 | 目标指针 + 捕获的类型指针 + 捕获内联 | **不一定**：捕获个数/大小是否在类型里可算，要看捕获类型的编码 | **例外 C**：算不出就让这一种值的载荷自带尺寸字段 |
+| 11 | `Ref` 盒子 | 内容类型 + 一个槽 ⇒ 定长 | 能（定长） | 可读 |
+| 12 | 映射、集合（`Table`） | 根节点指针 + 个数；节点是 B 树节点对象 | 能（节点按 kind 定长；根对象自算） | 可读 |
+| 13 | 复数 | 实部、虚部 ⇒ 定长 | 能（`kind` 直接算，不读载荷） | 定长类 |
+| 14 | 外部对象（`ForeignResourceObject`） | 描述符 + 负载；描述符定长，负载由描述符定 | 能（描述符给） | **例外 E**：见下 |
+| 15 | 模块自定义值 | 由子类的 `Object` 子类定 | **算不出**（基类不知道子类 `sizeof`） | **例外 D**：子类 `release` 传自己的尺寸（虚调用） |
+| 16 | 流（`Stream`） | 生产者指针 + 元素类型 + 迭代状态（定长 + 类型） | 能（定长 + 类型） | 可读；例外 B（元素类型经类型指针） |
+
+## 例外
+
+- **A `freeBulk`：改签名带尺寸**（`freeBulk(载荷指针, 尺寸)` 成对传，或传载荷指针 + 尺寸数组）。
+  理由：只给"定长类"用会留下一条隐形的类型限制；"改传载荷"要动的事件结构更多。
+  **若决策者另有取法，只影响这一处。**
+- **B 依赖类型指针可读**（3、5、6、16）：尺寸要经类型算；类型在 `permSpace()` 永不释放，所以值死后仍可读。
+- **C 函数值捕获布局**（10）：算不出就让这一种值的载荷自带尺寸字段——正是决策者原话"那是这一种值的事"。
+- **D 模块自定义值**（15）：基类算不出子类 `sizeof`，由子类 `release` 传自己的尺寸。
+- **E 跨线程释放**（14）：Python 外部对象的尺寸**在分配线程算好、随队列项带过去**；释放线程不读载荷（那时对象可能已被别人看过）。
+
+## 收益分布
+
+- **`kind` 直接算、不读载荷**：`Ref` 盒子、复数、`Variant`、`T?`/`T!`、错误、`Table` 节点、流——**收益最大的一类**。
+- **读载荷一两个字段**：字符串、`Bytes`、槽存储数组、元组/结构体。
+- **经类型算**：纯数据数组、字段数依赖类型的元组/结构体/`enum`。
+- **例外 10/14/15 + A**：不由这一套统一处理。
+
+## 值表示统一：读数页 —— 旧页 `work/release-0-3-0/value-repr-readings.cn.md`（60 行，下文原文照搬）
+读数页：同一量具读整组程序，一条命令打一页表。
+
+
+量具是 `benchmarks/value-repr/readings.mjs`，一条命令读整组程序（规格第 5 节的程序集）并打一页表：
+
+```powershell
+node benchmarks/value-repr/readings.mjs --bin out/latest/bin/camel --repeat 9 --twice
+```
+
+它读墙钟（每程序中位）与峰值常驻内存（`/usr/bin/time -f %M`），并把每一次运行散布、以及同一构建读两遍的中位差一并打出来。
+
+## 判据：分配次数与字节数（唯一判据）
+
+这一节写的是"为什么这个数够用、另两个为什么不在判据里"，后来人照它复算，不必再猜门槛是从哪来的。
+
+**分配次数与字节数 —— 唯一判据，构建机上量。**
+值的分配、复制、释放就是这一系列改动本身：V 系列的每一张卡都在改"一件事分配几次、复制几次、什么时候释放"。所以判据与改动面同轴——**分配次数涨了，就是这次改动真的多做了活**。分配计数是运行时自己数的（`gen.cpp` 的小对象分配计数、`growable.h` 的每空间分配计数，经 `[camel] spaces:` 行与 profile 的 JSON 读出），**确定、与机器无关、同一份输入两次跑必然相同**，所以它能在构建机上取，且任何人都能复算。
+
+报法（纪律）：**报绝对数，不只报倍数**；**同一程序集、同一构建、同一配置下逐条比**，逐条列 `程序 | 后端 | 分配次数 基线→本卡 | 字节 基线→本卡`。倍数与几何平均只是表尾的合计，不能替代逐条。
+
+**墙钟：未量。** 这一格**不是参考读数、不进判据、不带负载标注**。缺的原因：**构建机不跑计时读数（负责人的硬规矩），工作站没有这条线的 Windows 构建、且不许在工作站构建** ⇒ 墙钟等某个里程碑在**工作站有了正式安装**（晋级产物装到工作站那种）**再一次性补对照**。
+
+**指令数：读不到。** 构建机上 `perf_event_paranoid` 拒绝非特权 CPU 事件；脚本打 `not read` 与原因，不写成 0。这是宿主策略，不归我们改，也不给它另编门槛。
+
+## 怎么取
+
+- 程序集照规格第 5 节：逻辑 `fib_recursive`、`queens`、`permute`、`collatz`；小对象 `alloc_small`、`build_tree`、`map_chain`、`binary_trees`；数组与原地 `dependency_chain`、`mlp_step`、`transformer_step`、`nbody`、`merge_sort_pure`；并行 `monte_carlo_pi`、`map_heavy`；JIT `jit_const`。各在适用的 `nvm`、`fvm`、`jit`、`prl` 后端上跑。
+- 配置：Release、Debug、profile 各一份，**三份都取分配计数**（计数是运行时自己数的，三份应逐条相同；不同就是有一档的代码路径不一样，这本身是读数）。
+- 命令：`node benchmarks/value-repr/readings.mjs --alloc --twice`（不写 `--bin` 时读 `CAMEL_HOME/bin/camel`；`--alloc` 只读分配、不读墙钟）。
+- 同一提交读两遍（`--twice`）：分配计数两遍**必须逐字相同**，不同就是计数本身没读对，量具直接报错退出。
+
+## 今天的读数状况
+
+| 读数 | 状态 | 为什么 |
+|---|---|---|
+| 墙钟 | 未量 | 构建机不跑计时读数；工作站没有这条线的构建 ⇒ 等装机里程碑补（见上） |
+| 峰值常驻内存 | 能读，但不进判据 | `/usr/bin/time` 的 `%M`，只作描述 |
+| 分配次数（每空间） | 能读 | `[camel] spaces:` 行的 `*_allocs=`、`growable.h` 的每空间计数 |
+| 分配字节总数 | 部分能读 | 各空间在用/高水位字节有；"一共分配过多少字节"要 V2 的对象层计数 |
+| 值的移动次数 | 读不到 | 这一版构建里没有计数器；`--gc-check moves` 已随移动本身删去 |
+| 指令数 | 读不到 | 构建机 `perf_event_paranoid` 拒绝非特权 CPU 事件 |
+
+三栏写 `not read` 是有意的：一个 0 会被读成"什么都没发生"，而这里的真相是"还没有人在数"。
+
+## V0 基线：范围与状态
+
+- **不再有两份基线**（`--gc kind=generational` 与 `mark-sweep` 各一份）：V1 删掉了年轻代与 `--gc kind=`，只剩一个不移动的标记清除空间。基线是**这一个堆的一份**。
+- 基线必须**读在一个指定的提交上**：读数属于那个构建，不引别的车道的构建。
+- **状态：未取得**。缺的是**三配置（Release/Debug/profile）的分配计数**与**工作站墙钟（待装机）**这两项——不是安静窗口。
+
+## 冒烟读数（不是基线）
+
+只用来证明量具能跑，不是基线：构建机上用的是别的车道已有的构建，每个程序 3 次，主机同时在跑别的车道。
+
+| 程序 | 类别 | 后端 | 墙钟中位 s | 散布 | 峰值 MB |
+|---|---|---|---|---|---|
+| fib_recursive | logic | fvm | 0.212 | 11.1% | 27.8 |
+| queens | logic | fvm | 0.125 | 57.7% | 35.0 |
+| nbody | arrays | fvm | 1.332 | 35.8% | 93.8 |
+
+主机负载高、次数少，散布几十个百分点；它的用处只有"量具能跑、列能出"，任何判据都不拿它当基线。
+
+## 值表示的分配计数（V1 前后并排） —— 旧页 `reports/2026-12-10-value-repr-allocation.cn.md`（71 行，下文原文照搬）
+第二张读数表：V1 前后的分配计数并排，判断堆换区域有没有改变分配行为。
+
+
+这份读数的用途只有一个：判断 V1（把值堆换成区域）有没有**改变分配行为**。判据是三样数——分配调用次数、数据块数、数据块字节数——**它们是运行时自己数的，不是量出来的时间**：同一次构建、同一个程序，在任何机器上数出来都一样，所以能当判据；墙钟不能。
+
+## 读法（这一段本身就是结论的一半）
+
+```
+camel prog.cml 'std::profile json="/tmp/a.json"' std::fvm
+```
+
+`std::profile` **要写在程序之前**、目标指向调度 pass。旧的写法是写在调度之后（`camel prog.cml std::fvm std::profile …`）：调度 pass 把程序跑完、交回一张空图，写在它后面的 `std::profile` **不会运行** —— 管线当场报
+
+```
+warning[RuntimeDiag::PassesNeverRun]: Pass 'std::fvm' answered with an empty graph,
+  so 'std::profile json="…"' written after it will not run.
+```
+
+**并且不写 json**。退出码仍是 0，stdout 是程序自己的输出：把"没有文件"当成"没有分配"，就会得到一张全零的表。
+
+**一个 0（或者一份不存在的 json）和"真的没分配"分不开。** 这正是今晚反复出现的那件事：**"读数是 0"与"没读到"需要一个自己的名字**，否则报表里就是一个假的好消息 —— 而且这一次**工具其实说了**（它报了 `PassesNeverRun`，还给了怎么办的 help），**只是没人听**。
+
+新跑法把 `std::profile` 写在程序之前、目标就是调度 pass，profile 看见完整的图，`.allocations` 才有 `calls/blocks/bytes`（同一个 `nbody`：旧跑法**没有文件**，新跑法 `3615268 / 140000 / 24000000`）。
+
+读数程序在 `benchmarks/value-repr/readings.mjs`。`--twice` 不是取两次平均：两次的 `{calls, blocks, bytes}` **逐条相等**才打出 "the two passes agree"，任一条不等就报错退出。
+
+## 两张表（同一程序集、同一台工作站、同一个跑法、各两遍）
+
+| 程序（类别 = 它为什么在这张表上） | V1 之前 `54b0835336` | 当前 `06a0731d5e` |
+|---|---|---|
+| fib_recursive（logic） | 2 / 0 / 0 | 2 / 0 / 0 |
+| queens（logic） | 49786 / 0 / 0 | 49786 / 0 / 0 |
+| permute（logic） | 2596355 / 0 / 0 | 2596355 / 0 / 0 |
+| collatz（logic） | 1000006 / 0 / 0 | 1000006 / 0 / 0 |
+| alloc_small（small-objects） | 7000002 / 0 / 0 | 7000002 / 0 / 0 |
+| build_tree（small-objects） | 1023921 / 0 / 0 | 1023921 / 0 / 0 |
+| map_chain（small-objects） | 2073602 / 300 / 9600000 | 2073602 / 300 / 9600000 |
+| jit_const（jit-const） | 0 / 0 / 0 | 0 / 0 / 0 |
+| binary_trees（small-objects） | 1572878 / 0 / 0 | 1572878 / 0 / 0 |
+| dependency_chain（arrays） | 4013 / 2004 / 32833536 | 4013 / 2004 / 32833536 |
+| transformer_step（arrays） | 10737 / 758 / 388096 | 10737 / 758 / 388096 |
+| nbody（arrays） | 4655268 / 370000 / 45000000 | 3615268 / 140000 / 24000000 |
+| merge_sort_pure（arrays，n=50000） | 979260 / 116963 / 10021636032 | 879276 / 66978 / 22484552 |
+| monte_carlo_pi（parallel） | 10 / 1 / 400 | 10 / 1 / 400 |
+| map_heavy（parallel） | 5 / 1 / 512 | 5 / 1 / 512 |
+
+（`mlp_step` 在两棵树上都在 `test/cases/perf/mlp_step.cml:57:24` 报 `NoMatchingFunction`，读不到 —— 既有问题，不是 V1 引起的。）
+（`merge_sort_pure` 的 perf plan 默认 `n=8000000`；在有移动堆的树上前两档都在 30 分钟上限被掐，所以这一行按 `n=50000` 读，两棵树同尺寸。）
+
+## 怎么读这两张表
+
+16 个程序里 **14 个逐字相同**。标量类程序一个数据块都不分配（`blocks`/`bytes` 都是 0），数组类里 `dependency_chain`、`transformer_step` 与两个 parallel 程序完全一致。
+
+改动只在两行，都是"数组不再先铺一层值堆再搬进块里"的结果：
+
+- `nbody`：调用 −1,040,000 / 块 −230,000 / 字节 −21,000,000
+- `merge_sort_pure`：调用 −99,984 / 块 −49,985 / **字节 10,021,636,032 → 22,484,552** —— V1 之前那棵树读到的是"每次合并都复制整段"的旧数组行为
+
+## 未量（如实标，不掺）
+
+- **Release / Debug 两个配置**：未量（本轮时间全在批枝的闸上；profile 两个 sha 各两遍齐全）
+- **墙钟 / 指令数**：未量（工作站无此构建；`perf_event_paranoid` 挡住指令数）
+- **其余三后端**：未量（本轮只读 fvm；`--backends` 已支持，扩表是同一个脚本再跑一遍）
+
+## 静态读数（当前树 `cbf3588f1d`）
+
+```
+check-layer-includes   50 upward includes / 33 files；7348 project includes；58 unresolved；1566 files
+check-edge-kind-layer  49 calls / 7 files
+check-layer-symbols    863 objects / 14177 uses / 0 findings
+code-size              core 309.0k lines
+```
+
