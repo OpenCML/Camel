@@ -626,3 +626,17 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 | 证言修正 | 4 | `e33fac13dc`“the held-graphs witness reads its body from the library” | witness 改了读法（从库里读 body），期望跟着变 |
 
 写法上的规矩：报点页里这三行必须并排出现。把 18 写成“修好 18 条”就是把“用例退役”和“证言修正”也算成修好了 —— 这正是今天一直在防的那类读数滑坡。
+## 两个新的镜像错误（今天下午各踩一次）
+
+- **“卡片自己引的 `file:line` 会过期”**：`C-1210-711` 的卡面引 `src/kernel/execute/pass.cpp:2734,2750`，车道在一棵**落后 111 笔**的树上核，得“未落地”；尖上那两行已不存在，而它描述的钩子形状（`registerKernelTimingProbe` 安装时登记、内核只遍历探测器表不问名字）**早在 `cd157c48ab` 就落了**（经 `5d0fa22628` 合入）。⇒ 核卡面之前先核“我读的是哪棵树”。
+- **“存在 ≠ 已落”**：`C-1210-574` 的 case 判读，车道按字符串命中（尖上也有 `ORDER begin`）当成“已落”；实际尖上那份是**故意必红的旧探针版**（打印 `begin i+1`、断言必须失败）。⇒ 判“已落”要看**同一份内容**，不是看同一个记号名。
+
+## 决策者裁的三件（`D-1207-686`）
+
+- **`dispatch-meta` 放行**，口径原话：“超时照旧判红（跑过时限就是红），只是‘离时限近’不再判红、记进行里——构建机上的计时本来就不当判据用，与‘预警要归因’一致。”
+- **`check-std-includes` 的假报**：`std::remove` 既在 `<algorithm>` 也在 `<cstdio>`；名字在多个头里都有时，**任一个被 include 到就算到达**。改 checker 这一处，`cpu_report.cpp:49` 作反例（保持原样）。
+- **`C-1210-719` 缺规则**：给 `unitcache.plan.toml` 补一条选它的规则，一行级。**实测成因**：该计划的 `case` 是 `test/tools/unitcache/main.cpp`，`test/cases` 下没有镜像目录 ⇒ **目录规则永远走不到**，必须补文件规则。
+
+## 一条量具形状的确认（`594` 的验收）
+
+`guard-count` **不是** `-Check` 名字表里的名字；合并位改用它表里有的三条点名跑（`effect-facts`/`node-kind-switch`/`program-holders`），读到各自的自印行 `guard-count: … 0`、`…-readings 6`、`… 0`（raw 也 0）、`… 14` —— **没有一条从 0 变非 0**，且三条都标 `report only / does not decide the run`。这正是 `594` 要的形状：报告行读 checker 自己的 `guard-count:` 行，而不是转抄句子。
