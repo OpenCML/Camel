@@ -2484,7 +2484,7 @@ expect_exit = 0
 # gir.var.result). The pack's bytecode is OpCode::CONSTRUCT: the blocker scan refuses it
 # (src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#collectRuntimeConstructs) and framed code emits it through a helper
 # (same file, the framed switch at :1694) that clones the object
-# (src/stdlib/std/fvm/jit/runtime/trampoline.cpp#trampolineBytecode). Frameless code is "a graph that needs nothing
+# (src/stdlib/std/fvm/jit/runtime/trampoline.cpp#jitHelperBytecode). Frameless code is "a graph that needs nothing
 # of the runtime", it calls no C++ and its return value is one slot_t
 # (src/stdlib/std/fvm/jit/mir/mir.h#JitExitKind, and the note at :200-205), so a graph that
 # has to build a pack cannot be frameless code: the old expectation was asking for an allocation
