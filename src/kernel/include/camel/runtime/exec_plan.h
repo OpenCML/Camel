@@ -302,15 +302,9 @@ class ExecPlan {
     std::vector<uint8_t> directCallCrossesFaultBoundary;
     std::vector<uint8_t> directCallResultIsStored;
     std::vector<const camel::core::type::Type *> directCallExitTypes;
-    bool crossesFaultBoundaryAt(size_t topoIndex) const {
-        return directCallCrossesFaultBoundary[topoIndex] != 0;
-    }
-    bool resultIsStoredAt(size_t topoIndex) const {
-        return directCallResultIsStored[topoIndex] != 0;
-    }
-    const camel::core::type::Type *exitTypeAt(size_t topoIndex) const {
-        return directCallExitTypes[topoIndex];
-    }
+    bool crossesFaultBoundaryAt(size_t topoIndex) const;
+    bool resultIsStoredAt(size_t topoIndex) const;
+    const camel::core::type::Type *exitTypeAt(size_t topoIndex) const;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
     /// directCallArgSlots[directCallArgOffsets[i] ..< directCallArgOffsets[i + 1]].
     std::vector<uint32_t> directCallArgOffsets;
@@ -389,11 +383,7 @@ class ExecPlan {
     // which copies; the two forms that reuse the storage run the in-place form, which asks the
     // array itself where the plan could not prove it (StorageReuse::ByArrayCount).
     std::vector<StorageReuse> storageReuseAt; // by topo index; None for every other node
-    StorageReuse storageReuseOf(gc_node_ref_t ref) const {
-        const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
-        return index == kNotInPlan || index >= storageReuseAt.size() ? StorageReuse::None
-                                                                     : storageReuseAt[index];
-    }
+    StorageReuse storageReuseOf(gc_node_ref_t ref) const;
     /// How many update nodes the plan decided each way.
     size_t storageReuseCount(StorageReuse decision) const;
 
