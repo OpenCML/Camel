@@ -7,5 +7,5 @@
 import stream
 
 func main() {
-    println(stream::iterate(0, func (x: int) { x + 1 })->stream::take<3>->stream::collect)
+    println(0->stream::iterate<func (x: int) { x + 1 }>->stream::take<3>->stream::collect)
 }
