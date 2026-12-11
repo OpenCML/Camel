@@ -32,6 +32,12 @@
  *                                  `--with-compiler` the same name is answered with the provider
  *                                  handed over: the control that says the red is the provider's
  *                                  absence and not the name.
+ *   camel-installcheck --apply-camel-pass <program> <module> <function>
+ *                                  the same pass, applied to the program with the standard library
+ *                                  never installed: building the pass needs the compiler, running it
+ *                                  needs the reference executor the standard library's entry
+ *                                  registers, so the report is what a host without that executor
+ *                                  gets instead of a call into nothing.
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -50,10 +56,13 @@
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/execute/compiler_service.h"
+#include "camel/execute/entry_args.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/pass/base.h"
 #include "camel/init.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
+#include "camel/runtime/program.h"
 #include "camel/std/install.h"
 // The pipeline's way to a pass written in Camel is the name-to-pass resolution, which the executor
 // layer declares to the pass table's own callers rather than to a host: this tool is one of those
@@ -68,6 +77,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -254,6 +264,52 @@ int loadModuleEntry(const std::string &path) {
     }
 }
 
+/// A host that installs the kernel's entries and the compiler, and never the standard library: a
+/// pass written in Camel is applied to a program with no reference executor installed. Building the
+/// pass needs only the compiler; running it needs the executor the standard library's entry
+/// registers, so what a host without that executor gets is the answer this mode reads.
+int applyCamelPassWithoutExecutor(
+    const std::string &programPath, const std::string &passModulePath, const std::string &function) {
+    camel_install_kernel();
+    camel_install_builtin();
+    camel_install_kernel_analysis();
+    camel_install_compiler();
+    std::cout << "step: kernel and compiler installed, standard library not installed\n";
+    try {
+        camel::core::context::EntryConfig config = configAround(programPath);
+        config.entryFile                          = programPath;
+        auto context =
+            camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
+        // The entry module is compiled here, the way a host compiles the file it was given: what
+        // the pass is applied to is this module's program.
+        auto module = std::make_shared<camel::core::module::UserDefinedModule>(
+            moduleNameOf(programPath), programPath, context);
+        context->setMainModule(module);
+        camel::core::module::compileForLoad(module, camel::core::module::CompileStage::Done);
+        if (module->diagnostics()->hasErrors()) {
+            module->diagnostics()->dump(std::cout, /*json=*/false);
+            return 1;
+        }
+        const camel::runtime::Program *program = context->runtimeProgram();
+        std::cout << "program: "
+                  << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
+                  << "\n";
+        const std::string pass = moduleNameOf(passModulePath) + "::" + function;
+        std::cout << "step: naming " << pass << "\n";
+        const std::vector<std::string> passes{pass};
+        requireKnownPasses(passes, context);
+        const PassApplyResult result = applyPassesDetailed(program, passes, context, std::cout);
+        if (result.errored()) {
+            return camel::execute::reportPassErrorValue(context, result.errorValue, false);
+        }
+        std::cout << "pass: " << (result.failed() ? "failed" : "ran") << "\n";
+        return result.failed() ? 1 : 0;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
 } // namespace
 
 /// The kinds the kernel itself defines are installed by the kernel's analysis entry, and a name is
@@ -335,6 +391,11 @@ int main(int argc, char **argv) {
             const bool withAnalysis =
                 !(i + 1 < argc && std::string_view(argv[i + 1]) == "--without-analysis");
             return askFactKind(withAnalysis);
+        } else if (argument == "--apply-camel-pass" && i + 3 < argc) {
+            const std::string programPath    = argv[++i];
+            const std::string modulePath     = argv[++i];
+            const std::string function       = argv[++i];
+            return applyCamelPassWithoutExecutor(programPath, modulePath, function);
         } else if (argument == "--camel-pass" && i + 2 < argc) {
             const std::string modulePath = argv[++i];
             const std::string function   = argv[++i];

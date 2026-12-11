@@ -1,0 +1,13 @@
+/**
+ * A program that asks for nothing the standard library provides: `answer` names no operator, and
+ * `main` calls one function of its own module. A host that installed the kernel's entries and the
+ * compiler and no standard library can build this program, which is what makes it the program a
+ * pass written in Camel is applied to in such a host.
+ */
+func answer() => int {
+    return 1
+}
+
+func main() sync {
+    let value = answer()
+}
