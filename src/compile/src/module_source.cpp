@@ -34,8 +34,9 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/encode.h"
 #include "camel/core/debug_breakpoint.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/type/composite/func.h"
-#include "camel/execute/compiler_service.h"
+#include "camel/execute/pass/detail/pass_declarations.h"
 #include "camel/parse/parse.h"
 #include "camel/runtime/install.h"
 #include "camel/utils/type.h"
@@ -609,8 +610,8 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 // things the kernel needs from this block are published when a host asks for them, once. A host
 // that never asks has no compiler, and every module written in Camel reports that.
 //
-// One publication, not two registrations: `publishCompilerService` fills the reader first and the
-// loader second, and the loader is what the kernel reads as "the compiler is here".
+// One publication, not two registrations: `publishCompilerService` publishes the reader and the
+// loader together, and the service is what the kernel reads as "the compiler is here".
 extern "C" void camel_install_compiler() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -624,10 +625,10 @@ extern "C" void camel_install_compiler() {
         camel_install_kernel();
         camel_install_builtin();
         camel_install_kernel_analysis();
-        camel::execute::detail::CompilerService service;
+        camel::core::module::CompilerService service;
         service.loader = &camel::core::module::detail::theSourceModuleLoader;
-        service.reader = camel::execute::detail::thePassSourceReader();
-        camel::execute::detail::publishCompilerService(service);
+        service.reader = &camel::execute::detail::thePassSourceReader();
+        camel::core::module::publishCompilerService(service);
     });
 }
 
