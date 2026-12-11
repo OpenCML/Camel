@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 188,
-  "tip": "642d6051fc10ae439ab85c14df75fbf02e328304",
+  "promotion": 191,
+  "tip": "1be659ed2bd3f157c62844796e57a812a76ba24e",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/cml/cml.cpp (cml), src/kernel/execute/pass.cpp (exec), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/fusion_group.cpp (exec) and 11 more changed)",
-    "note": "1134 entries of the fast layer declare more than one back end (3843 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1134,
-    "copies": 3843,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/cpp/include/camel/standalone/opt.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx) and 4 more changed)",
+    "note": "1137 entries of the fast layer declare more than one back end (3852 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1137,
+    "copies": 3852,
     "names": [
       "fvm",
       "inline_fvm",
@@ -291,6 +291,7 @@
       "test/plans/feat/modules/onnx_with_forms.plan.toml",
       "test/plans/feat/modules/op_record.plan.toml",
       "test/plans/feat/modules/operator_faults.plan.toml",
+      "test/plans/feat/modules/operator_group_name.plan.toml",
       "test/plans/feat/modules/operator_semantics.plan.toml",
       "test/plans/feat/modules/optim.plan.toml",
       "test/plans/feat/modules/pass_as_value.plan.toml",
@@ -477,32 +478,32 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 449,
-    "hash": "9ccdf3ac8e00cb9a4bef0d26948ae51fd7d868a44854398ff04256f011e551e5"
+    "count": 450,
+    "hash": "9e19e398a27b97e15088d088b0fcc143e5a9626bfde34e21095f23f31f34d3c4"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T23:57:58.096Z",
+  "measured_at": "2026-12-11T04:40:01.853Z",
   "readings": {
-    "total": 8290,
-    "pass": 8157,
-    "fail": 53,
+    "total": 8314,
+    "pass": 8183,
+    "fail": 51,
     "skip": 75,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-11-promotion-187-reds.tsv",
+    "against": "2026-12-11-promotion-190-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 2,
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-11-promotion-188-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-11-promotion-191-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -513,19 +514,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-11-promotion-188-reds.tsv",
-  "red_table_rows": 53,
-  "durations_file": "internal/reports/2026-12-11-promotion-188-durations.tsv",
-  "durations_on": "record/promotion-188-642d6051fc10",
-  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-188-reds.tsv",
-  "cards_read_at": "642d6051fc10ae439ab85c14df75fbf02e328304",
+  "red_table": "internal/reports/2026-12-11-promotion-191-reds.tsv",
+  "red_table_rows": 51,
+  "durations_file": "internal/reports/2026-12-11-promotion-191-durations.tsv",
+  "durations_on": "record/promotion-191-1be659ed2bd3",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-191-reds.tsv",
+  "cards_read_at": "1be659ed2bd3f157c62844796e57a812a76ba24e",
   "cards_at_publish": {
-    "read_at": "642d6051fc10ae439ab85c14df75fbf02e328304",
+    "read_at": "1be659ed2bd3f157c62844796e57a812a76ba24e",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a13b40da618fcd95dfa70ecd9ec2cc03d85b4a92",
-  "pushed_develop_sha": "642d6051fc10ae439ab85c14df75fbf02e328304",
+  "develop_before": "47969f4f8e67469681e882e72232d6dc612e3f7a",
+  "pushed_develop_sha": "1be659ed2bd3f157c62844796e57a812a76ba24e",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
