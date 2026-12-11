@@ -91,9 +91,7 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchH
     fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'))
     // What the checker imports comes with it.
     fs.copyFileSync(path.join(path.dirname(checkerFile), 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'))
-    fs.mkdirSync(path.join(maker, 'scripts', 'lib'), { recursive: true })
-    fs.copyFileSync(path.join(path.dirname(checkerFile), 'lib', 'child-process.mjs'), path.join(maker, 'scripts', 'lib', 'child-process.mjs'))
-    fs.copyFileSync(path.join(path.dirname(checkerFile), 'lib', 'args.mjs'), path.join(maker, 'scripts', 'lib', 'args.mjs'))
+    fs.cpSync(path.join(path.dirname(checkerFile), 'lib'), path.join(maker, 'scripts', 'lib'), { recursive: true })
     write(maker, 'src/in.txt', '1\n')
     write(maker, RECORD, 'from 1\n')
     write(maker, 'docs/.gitkeep', '')

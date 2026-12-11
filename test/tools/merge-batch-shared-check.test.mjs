@@ -115,7 +115,7 @@ function run(laneName) {
 const stale = run('lane/stale')
 check('stale lane: the batch finishes with exit 0', stale.status === 0, stale.out)
 check('stale lane: the three entries are one check call per printed group line', stale.checks > 0 && stale.checks === stale.checkLines, `${stale.checks} calls, ${stale.checkLines} lines\n${stale.out}`)
-check('stale lane: no tree is checked more than once per file group (two trees at most)', stale.checks <= 2, `${stale.checks} calls\n${stale.out}`)
+check('stale lane: a group is checked once per tree (two trees at most) and once after its regenerate', stale.checks <= 3, `${stale.checks} calls\n${stale.out}`)
 check('stale lane: the shared regenerate ran once', stale.regenerates === 1 && stale.regenerateLines === 1, `${stale.regenerates} calls, ${stale.regenerateLines} lines\n${stale.out}`)
 
 // A lane that brings its tables with it: the checks pass and nothing is regenerated.
