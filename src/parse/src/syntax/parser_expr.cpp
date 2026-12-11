@@ -66,13 +66,14 @@ bool ParserImpl::startsExpr(TK kind) const {
     case TK::KwMatch:
     case TK::KwLoop:
     case TK::KwSync:
+    case TK::KwYield:
         return true;
     default:
         return false;
     }
 }
 
-/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
+/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 /// ctrlExpr : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 ///          | 'match' identRef '{' matchCase+ '}'
 ///          | 'match' 'type' typeExpr '{' typeCase* '}'
@@ -106,6 +107,8 @@ void ParserImpl::parseExpr() {
         return parseLoop();
     case TK::KwTry:
         return parseTryExpr();
+    case TK::KwYield:
+        return parseYieldExpr();
     case TK::KwStatic:
         // `static for` is a statement. only `static loop` is an expression, so a
         // `static for` here keeps its old reading (the token is unexpected below).

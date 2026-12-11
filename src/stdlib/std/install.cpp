@@ -8,6 +8,7 @@
 #include "camel/std/install.h"
 
 #include "exec/std_pass_call.h"
+#include "nvm/region_opener.h"
 #include "pass_kernels.std_module.generated.h"
 #include "profile/profile.h"
 #include "registrations.gen.h"
@@ -58,6 +59,11 @@ extern "C" void camel_install_std() {
         // before any declaration that names one of those passes is compiled.
         declareStdPassCallTraits();
         camel::registrations::std::installGraphCallers();
+        // The reference executor's answer to a region recipe's consumption (`streams note 2.2`):
+        // the back end that runs a consumer opens the producer it reads, and this is the one the
+        // standard library installs. A run that never reached here finds the slot empty and a loop
+        // over a region says so where it is written (`camel/execute/loop_frame.h`, `loopBegin`).
+        camel::core::exec::setRegionOpener(&openRegionOnReferenceExecutor);
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
         // The reader behind the kernel's early question about a pipeline

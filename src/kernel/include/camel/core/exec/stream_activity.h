@@ -4,8 +4,10 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 
 #include "camel/core/rtdata/stream.h"
+#include "camel/core/slot.h"
 
 namespace camel::core::exec {
 
@@ -27,7 +29,28 @@ class StreamActivity {
     virtual void resume() = 0;
     /// Whether the run has reached the end of what it produces.
     virtual bool done() const = 0;
+    /// The element the last stretch handed out, when this consumption's elements arrive as values
+    /// rather than as positions in a sequence. A consumption that reads by position hands none out:
+    /// its reader takes the element out of the sequence at the position the pull answered, and a
+    /// value beside that position would be a second answer to one question.
+    virtual bool delivered(slot_t &element) const {
+        (void)element;
+        return false;
+    }
 };
+
+/// Opens one consumption of a `Region` recipe. A region's elements are made by running the graph
+/// and the construct the recipe names, and running a graph is a back end's work: the back end that
+/// runs the consumer opens the producer (`streams note 2.2`). The slot is installed the way the
+/// reference executor's graph caller is installed (`camel/execute/pass/detail/graph_caller.h`): the
+/// interface is this header's and the answer is the module's, so the kernel names neither.
+using RegionOpener = std::unique_ptr<StreamActivity> (*)(const Stream &recipe);
+
+/// Installs the opener. The reference executor installs its own while its module loads; a back end
+/// that cannot run a producer leaves the slot empty, and a loop over a region recipe is then
+/// refused where it is written rather than run as a loop of no round.
+void setRegionOpener(RegionOpener opener);
+RegionOpener regionOpener();
 
 /// One consumption of a `Sequence` recipe: the recipe, and where *this* consumption has read up
 /// to. The elements are already there, so a pull is one index and the move past it: nothing is

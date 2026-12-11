@@ -3556,12 +3556,31 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // `for x in s` where `s` is a stream: the rounds are the pulls of the stream's step
         // function, and the graph already has the loop for that (the `while`, with a condition
         // and no iterable), so nothing about the driver or a back end is new.
+        //
+        // One stream is not computed that way. The value `std:op/stream` answers is a recipe that
+        // holds a sequence (`operators/stream.cpp`, `Stream::createSequence`): its elements exist
+        // already, so a round is a position and not a pull. A `for` written over that call is an
+        // ordinary LOOP whose space is the value, and the plan gives it a cursor slot to read the
+        // sequence through (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopTest`).
+        // The two forms share the graph's LOOP because they differ only in where the round's
+        // element comes from, which the plan reads off the space's type -- but the builder has to
+        // know which one it built, and the operator is the only statement of it: a value bound to
+        // a name and a value handed to a function lose that node, and they stay on the pull path
+        // until the two encodings become one.
+        bool streamRecipeSpace = false;
         if (!intervalIterable && sequenceType != nullptr &&
             sequenceType->code() == TypeCode::Stream && k > 0) {
-            LEAVE("LOOP");
-            return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
+            const std::optional<camel::core::OperId> streamOperator =
+                camel::core::OperatorTable::instance().lookup(camel::core::kStreamOperatorUri);
+            if (!streamOperator.has_value() || operIdOf(sequence) != *streamOperator) {
+                LEAVE("LOOP");
+                return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
+            }
+            streamRecipeSpace = true;
+            // A round's `x` is one element of the sequence, and the space's type states it.
+            elementType = static_cast<camel::core::type::StreamType *>(sequenceType)->elemType();
         }
-        if (!intervalIterable) {
+        if (!intervalIterable && !streamRecipeSpace) {
             node_handle_t streamed = nullptr;
             elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
             if (elementType == nullptr) {
@@ -4180,19 +4199,34 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     markLoopStateInPlace(bodyPart, gct, initial);
+    // A LOOP that is only a `while` and has no `for` delivers a stream when the position it stands
+    // in asks for one: the rounds' values are the positions of the stream, so the loop's value type
+    // is `T..` (design/release streams 1.1: the delivery follows the space and the loop's form; a
+    // `while` form delivers). The delivery is read off the value type and nothing else is stored
+    // for it, so the plan and a back end ask the graph the same question the builder decided here
+    // (design principles 2.3, "structure, not a flag").
+    const bool deliversStream = !hasIterable && !stateTypes.empty() && !splitApplied &&
+                                expectedValueType_ != nullptr &&
+                                expectedValueType_->code() == camel::core::type::TypeCode::Stream;
     // An empty-array state whose only use is `append` also becomes a collection slot: the loop
     // then hands out the appended values as one array, built by the driver in one pass, beside
     // the state the program sees (design principles 3.10; the tape autodiff and the exporter
     // read). The state stays the program's value and its gradient channel; the slot is
     // internal, and the FILL below hides it from the loop's users.
-    const std::vector<Type *> collected = collectLoopAppends(
-        bodyPart,
-        camel::core::loopHasIterable(gct->loopKind()),
-        gct->loopBody(),
-        stateTypes,
-        emptyInitial);
+    // A delivering loop collects nothing: its positions are handed out one at a time, and the
+    // construct the outer walk skips has no array to fill (design/release streams 2.4).
+    const std::vector<Type *> collected = deliversStream
+                                              ? std::vector<Type *>()
+                                              : collectLoopAppends(
+                                                    bodyPart,
+                                                    camel::core::loopHasIterable(gct->loopKind()),
+                                                    gct->loopBody(),
+                                                    stateTypes,
+                                                    emptyInitial);
     Type *loopValueType = splitApplied ? splitValueType : stateType;
-    if (!collected.empty()) {
+    if (deliversStream) {
+        loopValueType = camel::core::type::StreamType::create(stateType);
+    } else if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
         for (Type *element : collected) {
             components.push_back(ArrayType::create(element));
@@ -4237,6 +4271,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
         registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else if (deliversStream) {
+        // The value is the stream itself: the recipe the plan makes for this construct and the
+        // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
+        // so nothing here hands a state out of the loop.
     } else if (!collected.empty() || !carried.empty()) {
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
@@ -4252,14 +4290,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // arm around it has the join carry it. The stream path hands its states out the same way
     // (buildStreamLoop): one function, so the two forms of a loop cannot come to read the value the
     // other one leaves.
-    handCarriedStatesOut(
-        loopNode,
-        carried,
-        stateTypes,
-        declaredStates,
-        0,
-        stateTypes.size() > 1,
-        gct);
+    if (!deliversStream) {
+        handCarriedStatesOut(
+            loopNode,
+            carried,
+            stateTypes,
+            declaredStates,
+            0,
+            stateTypes.size() > 1,
+            gct);
+    }
     if (splitApplied) {
         // The programme sees the struct, not its parts: it is rebuilt from the loop's value,
         // once, in the layout of the type the state had (nested structs included). Nothing of

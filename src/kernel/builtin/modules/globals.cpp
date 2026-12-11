@@ -1996,6 +1996,11 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // way `len` and `zip` are declared there: the signature is the declaration's own, one
         // overload for every type, and the operator's kernel is `operators/copy.cpp`.
         OperatorGroup::create("copy", {}),
+        // `stream::<T>(xs: T[]): T..`, a sequence value as the stream value a consumer reads
+        // through (design principles 5.4). Declared the same way and for the same reason as the
+        // copy above: the group is empty and the signature is the declaration's
+        // (`lib/std/prelude.cml`), and the operator's kernel is `operators/stream.cpp`.
+        OperatorGroup::create("stream", {}),
         // The other three shapes of plan 2.3, declared the same way and for the same reason. Their
         // compile-time parameters are the node's own -- a conversion's target is the call's result
         // type, a construction's kind is the type it makes and its field order is the call's, and a
