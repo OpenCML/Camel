@@ -3562,11 +3562,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // and no stream of it is pulled. Only a range with no end is a stream.
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
+        Type *spaceDeclaredType = nullptr;
         {
             // The sequence is not the loop's value, so the position the loop stands in does not
             // reach it (design principles 5.1): its literals have the types they are written with.
             ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
-            sequence = functionValueOf(valueNodeOf(visit(expr)), expr);
+            const node_handle_t spaceValue = valueNodeOf(visit(expr));
+            // The type the space declares, read before its runtime form: a stream value is encoded
+            // as a function value, and the encoding is not the type. The declared type is the node's
+            // own, taken before any value-type reading turns the value into the form it is written
+            // with; the space is the value the program named, so this type is what the graph and the
+            // loop machinery read.
+            spaceDeclaredType = nodeTypeOf(spaceValue);
+            sequence          = functionValueOf(spaceValue, expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
         // The interval is the one the builder made a `:range/to_range` call for with the step `1`,
@@ -3601,8 +3609,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // through it (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin` and
         // `loopTest`), so no form of the space is written into the graph and a space that is a name
         // or a parameter reads the same as one that is a call.
-        if (!intervalIterable && sequenceType != nullptr &&
-            sequenceType->code() == TypeCode::Stream && k > 0) {
+        if (!intervalIterable && spaceDeclaredType != nullptr &&
+            spaceDeclaredType->code() == TypeCode::Stream && k > 0) {
             // Every loop whose space is a stream is an ordinary LOOP: the plan gives it a cursor
             // slot, and the round's element is one pull of the space the loop's own framework holds
             // the position of (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin`
@@ -3614,7 +3622,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // reader's (design principles 5.4).
             streamRecipeSpace = true;
             // A round's `x` is one element of the stream, and the space's type states it.
-            elementType = static_cast<camel::core::type::StreamType *>(sequenceType)->elemType();
+            elementType = static_cast<camel::core::type::StreamType *>(spaceDeclaredType)->elemType();
+            // The node stands for the value the program named. When reading the value's runtime form
+            // gave the node another type, the declared one is what it carries: the form is the
+            // value's, not the node's type, and a reader of the graph asks the space its type.
+            if (sequenceType == nullptr || !sequenceType->equals(spaceDeclaredType)) {
+                setNodeType(sequence, spaceDeclaredType);
+            }
         }
         if (!intervalIterable && !streamRecipeSpace) {
             node_handle_t streamed = nullptr;
