@@ -9,7 +9,8 @@
  *
  *   expected exit 0, got exit 1
  *   expected exit 0, got signal SIGSEGV (rc=139, 0.03 s)     -- 128 + the signal number
- *   expected exit 0, got timeout after 100 ms                -- only a real timeout says this
+ *   expected exit 0, got timeout after 200 ms                -- only a real timeout says this; the number is
+ *                                                            the bound the reported attempt ran under
  *
  * and the `[SUMMARY]` line separates the last two too: `timed out: <n>` for the bound, `killed by a
  * signal: <n>` for the signal. `null` is not an exit code; it is the absence of one.
@@ -18,13 +19,39 @@
  * as anything but a timeout, the summary stops telling the two apart, or the rc of a signal is not
  * the shell's 128 + n.
  *
+ * A timeout also ends the whole tree the case started: a case that starts a child which starts a
+ * busy-looping grandchild leaves neither of them alive once the runner has reported the timeout.
+ * Red when a process of that tree is still there afterwards.
+ *
  * Run: node exit_reporting.mjs
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+
+// The tree a timed-out case leaves behind is read in the one place a process can be asked about on
+// every platform: `process.kill(pid, 0)` throws ESRCH once the pid is gone.
+const ROLE = process.argv[2]
+const PID_DIR = process.argv[3]
+if (ROLE === 'root' || ROLE === 'child' || ROLE === 'grand') {
+    fs.writeFileSync(path.join(PID_DIR, `${ROLE}.pid`), String(process.pid))
+    const next = { root: 'child', child: 'grand' }[ROLE]
+    if (next) spawn(process.execPath, [url.fileURLToPath(import.meta.url), next, PID_DIR], { stdio: 'ignore' })
+    for (;;) {
+        /* busy: a sleeping tree would not hold a core, and a sleeping tree is not what leaked */
+    }
+}
+
+function alive(pid) {
+    try {
+        process.kill(pid, 0)
+        return true
+    } catch (error) {
+        return error.code === 'EPERM'
+    }
+}
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..')
@@ -94,12 +121,51 @@ function run(planPath) {
 {
     const out = run(writePlan('hang', HANG, 100))
     const line = (out.output.match(/expected exit 0, got [^\n]*/) || [''])[0]
-    check('a timeout is reported as a timeout', /got timeout after 100 ms/.test(line), line || out.output)
+    check('a timeout is reported as a timeout', /got timeout after \d+ ms/.test(line), line || out.output)
     check('a timeout never says null', !/null/.test(line), line)
     check('a timeout is not called a signal', !/signal/i.test(line), line)
     check('the run is red', out.status === 1, `status ${out.status}`)
     check('the summary counts it as a timeout', /timed out: 1/.test(out.output), out.output)
     check('the summary does not count it as a signal', !/killed by a signal:/.test(out.output), out.output)
+}
+
+// ---- a timeout ends the tree -------------------------------------------------------------------
+{
+    const pidDir = fs.mkdtempSync(path.join(SCRATCH, 'tree-'))
+    // The case is this file in the role of the root: it starts a child, the child starts a grandchild.
+    const planPath = writePlan('tree', url.fileURLToPath(import.meta.url), 4000)
+    const planText = fs.readFileSync(planPath, 'utf8')
+    const rootArgs = 'args = ["${case}", "root", ' + JSON.stringify(pidDir.replace(/\\/g, '/')) + ']'
+    fs.writeFileSync(planPath, planText.replace('args = ["${case}"]', () => rootArgs))
+    const out = run(planPath)
+    check('a tree case is reported as a timeout', /got timeout after \d+ ms/.test(out.output), out.output)
+    const pids = {}
+    for (const role of ['root', 'child', 'grand']) {
+        try {
+            pids[role] = Number(fs.readFileSync(path.join(pidDir, `${role}.pid`), 'utf8'))
+        } catch {
+            pids[role] = null
+        }
+    }
+    check('the tree started all three processes', Object.values(pids).every(Boolean), JSON.stringify(pids))
+    // The kill is asynchronous in the kernel; the bound on how long a signalled process may still be
+    // listed is a few seconds, and a process that survives them is a leak.
+    const deadline = Date.now() + 5000
+    let left = []
+    for (;;) {
+        left = Object.entries(pids).filter(([, pid]) => pid && alive(pid))
+        if (left.length === 0 || Date.now() > deadline) break
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+    check('no process of the timed-out tree is left', left.length === 0, left.map(([role, pid]) => `${role}=${pid}`).join(' '))
+    // A leaked process is this check's own: end it so a red run does not leave a busy loop behind.
+    for (const [, pid] of left) {
+        try {
+            process.kill(pid, 'SIGKILL')
+        } catch {
+            /* gone */
+        }
+    }
 }
 
 console.log(failed ? 'FAIL' : 'PASS')
