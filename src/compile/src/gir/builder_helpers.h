@@ -211,10 +211,6 @@ inline void setGraphReturnFromResult(
     }
 }
 
-inline camel::source::gir_draft_node_key_t draftDebugKey(node_handle_t node) {
-    return node ? static_cast<camel::source::gir_draft_node_key_t>(node.id) : 0;
-}
-
 /// A graph a module entity carries, seen as the compile side's own: the module layer keeps it as an
 /// opaque handle (camel/core/module/module.h), so this is where the type comes back. The mirror of
 /// `eraseCompileGraph` below.
@@ -598,13 +594,17 @@ inline void setNodeStaticHold(node_handle_t node, bool enabled) {
 }
 
 inline compile_graph_ptr_t createCompileGraph(
-    runtime::GraphId id, FunctionType *funcType, const compile_graph_ptr_t &outer,
-    std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {},
-    bool nameComesFromSource = true) {
+    camel::source::SourceContext &sources, runtime::GraphId id, FunctionType *funcType,
+    const compile_graph_ptr_t &outer, std::string name = "",
+    const std::vector<camel::source::origin_id_t> &parameterOrigins = {},
+    bool nameComesFromSource                                        = true) {
+    // The graph is handed the record of where its nodes come from: the draft it is built in tells
+    // that record it is gone when it dies, and the record then holds nothing of it.
     // The graph's identity is taken by the transaction it is built in: this is the one place a
     // compile graph comes into being, and it comes into being inside a transaction.
     auto graph = std::make_shared<DraftGraphBuilder>(
-        runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()));
+        runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()),
+        sources);
     if (name.empty()) {
         name = runtime::generatedGraphName(id);
         // A name the compiler made up is the one case the caller cannot have supplied: no source
@@ -1148,7 +1148,7 @@ inline void registerNodeOrigin(
         // The node carries its origin through encoding and runtime rewrites.
         nodeDraftOf(node)->setNodeOrigin(nodeIdOf(node), origin);
         sourceContext->bindGirNodeDraftDebug(
-            draftDebugKey(node),
+            node,
             origin,
             makeGirSemanticBundle(
                 origin,
@@ -1200,11 +1200,11 @@ inline void bindGraphScopedFuncNodeDebug(
         graphSemantic = sc->girGraphSemantic(graph->graphId());
     }
     if (graphSemantic != nullptr) {
-        sc->bindGirNodeDraftDebug(draftDebugKey(node), graphOrigin, *graphSemantic);
+        sc->bindGirNodeDraftDebug(node, graphOrigin, *graphSemantic);
     } else {
         camel::source::SemanticBundle bundle;
         bundle.mainOrigin = graphOrigin;
-        sc->bindGirNodeDraftDebug(draftDebugKey(node), graphOrigin, std::move(bundle));
+        sc->bindGirNodeDraftDebug(node, graphOrigin, std::move(bundle));
     }
 }
 

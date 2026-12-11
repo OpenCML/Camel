@@ -329,7 +329,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             std::vector<camel::source::origin_id_t> mergedInputs;
             for (const auto &refNode : refNodes) {
                 if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
-                    auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(refNode), "");
+                    auto origin = sourceContext->resolveGirNodeOrigin(refNode, "");
                     if (origin != camel::source::kInvalidOriginId) {
                         mergedInputs.push_back(origin);
                     }
@@ -343,10 +343,9 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                 {
                     semanticPart(
                         camel::source::SemanticRole::ValueProducer,
-                        context_->sourceContext() ? context_->sourceContext()->resolveGirNodeOrigin(
-                                                        draftDebugKey(srcNode),
-                                                        "")
-                                                  : camel::source::kInvalidOriginId,
+                        context_->sourceContext()
+                            ? context_->sourceContext()->resolveGirNodeOrigin(srcNode, "")
+                            : camel::source::kInvalidOriginId,
                         -1,
                         "base"),
                 },

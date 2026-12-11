@@ -32,6 +32,10 @@
 
 class OperatorIndex;
 
+namespace camel::source {
+class SourceContext;
+} // namespace camel::source
+
 namespace camel::compile::gir {
 
 class DraftGraphBuilder {
@@ -40,8 +44,11 @@ class DraftGraphBuilder {
     using DrefTarget = std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>;
 
     /// A builder for the graph `transaction` owns: the front end never makes a graph of its own,
-    /// it writes in the one it was handed.
-    explicit DraftGraphBuilder(std::shared_ptr<runtime::GraphTransaction> transaction);
+    /// it writes in the one it was handed. `sources` is the record of where the nodes come from:
+    /// the builder is told it when it is made, and tells it the draft is gone when it dies.
+    explicit DraftGraphBuilder(
+        std::shared_ptr<runtime::GraphTransaction> transaction,
+        camel::source::SourceContext &sources);
     ~DraftGraphBuilder();
 
     DraftGraphBuilder(const DraftGraphBuilder &)            = delete;
@@ -336,6 +343,9 @@ class DraftGraphBuilder {
     /// The graph's owner. The builder holds it but does not own the graph's shape: it writes in
     /// the storage the transaction keeps.
     std::shared_ptr<runtime::GraphTransaction> transaction_;
+    /// Where this draft's nodes came from: the record the builder tells the draft is gone when it
+    /// dies. A reference, not a pointer: a draft without one is not a state this code has.
+    camel::source::SourceContext &sources_;
     std::string name_;
     bool nameComesFromSource_ = true;
     graph_ptr_t outerGraph_;

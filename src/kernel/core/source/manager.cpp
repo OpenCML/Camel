@@ -492,67 +492,50 @@ void SourceContext::cloneGirGraphDebugInfo(
 }
 
 void SourceContext::bindGirNodeDraftDebug(
-    gir_draft_node_key_t draftNodeKey, origin_id_t origin, SemanticBundle bundle) {
-    if (draftNodeKey == 0 || origin == kInvalidOriginId) {
+    gir_draft_node_ref_t draftNodeRef, origin_id_t origin, SemanticBundle bundle) {
+    if (!draftNodeRef || draftNodeRef.id == camel::runtime::kInvalidNodeRef ||
+        origin == kInvalidOriginId) {
         return;
     }
-    girDraftNodeOrigins_[draftNodeKey] = origin;
+    girDraftNodeOrigins_[draftNodeRef] = origin;
     girNodeByOrigin_.registerBundle(origin, std::move(bundle));
 }
 
-origin_id_t SourceContext::girNodeDraftOrigin(gir_draft_node_key_t draftNodeKey) const {
-    if (draftNodeKey == 0) {
+void SourceContext::unbindGirNodeDraftDebug(gir_draft_node_ref_t draftNodeRef) {
+    if (!draftNodeRef) {
+        return;
+    }
+    girDraftNodeOrigins_.erase(draftNodeRef);
+}
+
+void SourceContext::unbindGirDraftNodeDebug(const camel::runtime::GraphDraft *draft) {
+    if (draft == nullptr) {
+        return;
+    }
+    std::erase_if(girDraftNodeOrigins_, [draft](const auto &entry) {
+        return entry.first.draft == draft;
+    });
+}
+
+origin_id_t SourceContext::girNodeDraftOrigin(gir_draft_node_ref_t draftNodeRef) const {
+    if (!draftNodeRef) {
         return kInvalidOriginId;
     }
-    auto it = girDraftNodeOrigins_.find(draftNodeKey);
+    auto it = girDraftNodeOrigins_.find(draftNodeRef);
     return it == girDraftNodeOrigins_.end() ? kInvalidOriginId : it->second;
 }
 
+std::size_t SourceContext::girDraftNodeOriginCount() const { return girDraftNodeOrigins_.size(); }
+
 origin_id_t SourceContext::resolveGirNodeOrigin(
-    gir_draft_node_key_t draftNodeKey, const std::string &entityId) const {
-    if (origin_id_t o = girNodeDraftOrigin(draftNodeKey); o != kInvalidOriginId) {
+    gir_draft_node_ref_t draftNodeRef, const std::string &entityId) const {
+    if (origin_id_t o = girNodeDraftOrigin(draftNodeRef); o != kInvalidOriginId) {
         return o;
     }
     if (!entityId.empty()) {
         return debugMap_.nodeOrigin(entityId);
     }
     return kInvalidOriginId;
-}
-
-void SourceContext::sealPromoteGirNodeDebug(
-    gir_draft_node_key_t draftNodeKey, std::string entityId) {
-    if (draftNodeKey == 0) {
-        return;
-    }
-    origin_id_t o = girNodeDraftOrigin(draftNodeKey);
-    if (o == kInvalidOriginId) {
-        return;
-    }
-    debugMap_.registerNodeOrigin(entityId, o);
-    if (const auto *bundle = girNodeByOrigin_.bundle(o)) {
-        girNodes_.registerBundle(entityId, *bundle);
-    }
-}
-
-void SourceContext::cloneGirNodeDebugBinding(
-    gir_draft_node_key_t fromKey, const std::string &fromEntityId, gir_draft_node_key_t toKey) {
-    if (fromKey == 0 || toKey == 0 || fromKey == toKey) {
-        return;
-    }
-    origin_id_t o = resolveGirNodeOrigin(fromKey, fromEntityId);
-    if (o == kInvalidOriginId) {
-        return;
-    }
-    const SemanticBundle *bundlePtr = girNodeDraftOrigin(fromKey) != kInvalidOriginId
-                                          ? girNodeByOrigin_.bundle(o)
-                                          : girNodeSemantic(fromEntityId);
-    SemanticBundle bundle;
-    if (bundlePtr != nullptr) {
-        bundle = *bundlePtr;
-    } else {
-        bundle.mainOrigin = o;
-    }
-    bindGirNodeDraftDebug(toKey, o, std::move(bundle));
 }
 
 void SourceContext::setCurrentRuntimeOrigin(origin_id_t origin) {

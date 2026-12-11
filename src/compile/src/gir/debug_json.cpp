@@ -45,9 +45,6 @@ camel::source::SourceContext *sourceContextForGraph(const DraftGraphBuilder *gra
                  : nullptr;
 }
 
-camel::source::gir_draft_node_key_t draftDebugKey(draft_node_ref_t nodeId) {
-    return static_cast<camel::source::gir_draft_node_key_t>(nodeId);
-}
 
 /// The word this dump prints for a node's kind. The kinds themselves are named once
 /// (`camel/runtime/oper_shape.h#storedKindName`), a `FILL` node and an `:op/fill` call under the
@@ -113,7 +110,9 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
         j["loopBodyRegion"] = draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopBody);
     }
     if (auto *sourceContext = sourceContextForGraph(graph)) {
-        auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(nodeId));
+        // The node as the graph layer names it: which draft, that draft's epoch and the number
+        // here -- the handle the record is keyed by.
+        auto origin = sourceContext->resolveGirNodeOrigin(graph->transaction().graph().ref(nodeId));
         j["originId"] = origin;
         // Resolve the origin to a source span so debugger clients can map nodes to editor
         // locations. Lines/characters are 0-based (LSP convention); DAP adapters convert.

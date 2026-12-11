@@ -13,6 +13,7 @@
 #include "camel/core/operator_table.h"
 
 #include "camel/core/rtdata/conv.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
 
@@ -53,9 +54,10 @@ std::unordered_map<const runtime::GraphDraft *, DraftRegistration> &draftOwners(
 
 } // namespace
 
-DraftGraphBuilder::DraftGraphBuilder(std::shared_ptr<runtime::GraphTransaction> transaction)
+DraftGraphBuilder::DraftGraphBuilder(
+    std::shared_ptr<runtime::GraphTransaction> transaction, camel::source::SourceContext &sources)
     : arena_(std::make_shared<GraphArena>(kInitialArenaBlockBytes)),
-      transaction_(std::move(transaction)) {
+      transaction_(std::move(transaction)), sources_(sources) {
     GUARD(transaction_ != nullptr, "A compile graph is built in a transaction.");
     // The front end places every node itself, so a read across the border of an arm is left for
     // the validator to report rather than moving the reader into the arm.
@@ -65,7 +67,12 @@ DraftGraphBuilder::DraftGraphBuilder(std::shared_ptr<runtime::GraphTransaction> 
     draftOwners()[&draft()] = DraftRegistration{this, draft().epoch()};
 }
 
-DraftGraphBuilder::~DraftGraphBuilder() { draftOwners().erase(&draft()); }
+DraftGraphBuilder::~DraftGraphBuilder() {
+    // What a draft's death leaves behind is nothing, origins included: the record is told the
+    // draft is gone here, once, and dropping bindings a first pass already dropped is a no-op.
+    sources_.unbindGirDraftNodeDebug(&draft());
+    draftOwners().erase(&draft());
+}
 
 DraftGraphBuilder *DraftGraphBuilder::fromRef(const runtime::DraftNodeRef &node) {
     if (node.draft == nullptr) {

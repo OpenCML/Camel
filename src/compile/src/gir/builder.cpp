@@ -47,6 +47,7 @@ void Builder::ensureRootGraph() {
         return;
     }
     program_->rootGraph_ = createCompileGraph(
+        *context_->sourceContext(),
         context_->graphIds().allocate(),
         FunctionType::create(),
         nullptr,
@@ -369,6 +370,7 @@ compile_graph_ptr_t Builder::enterScope(
     if (name.empty()) {
         const bool atRoot = currGraph_ == program_->rootGraph_;
         currGraph_        = createCompileGraph(
+            *context_->sourceContext(),
             context_->graphIds().allocate(),
             funcType,
             currGraph_,
@@ -394,6 +396,7 @@ compile_graph_ptr_t Builder::enterScope(
         }
         if (!found) {
             found = createCompileGraph(
+                *context_->sourceContext(),
                 context_->graphIds().allocate(),
                 funcType,
                 currGraph_,

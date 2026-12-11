@@ -6,6 +6,7 @@
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/core/source/ids.h"
 #include "camel/runtime/graph_id.h"
+#include "camel/runtime/node_ref.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -21,7 +22,10 @@
 
 namespace camel::source {
 
-using gir_draft_node_key_t = uintptr_t;
+/// A draft node, as the graph layer names one: its draft, that draft's epoch and the node's number
+/// in it. The three together are the identity of a node inside a draft, which a bare number is not:
+/// numbers are reused when a draft is rebuilt.
+using gir_draft_node_ref_t = camel::runtime::DraftNodeRef;
 
 /// Mark which compilation stage an origin came from, for diagnostics and debugger traces.
 enum class OriginStage : uint8_t {
@@ -330,22 +334,22 @@ class SourceContext {
     const SemanticBundle *girNodeSemantic(const std::string &entityId) const;
 
     void cloneGirGraphDebugInfo(camel::runtime::GraphId from, camel::runtime::GraphId to);
-    /// Copy debug bindings during GIR clone / inline; the source node may be draft or already
-    /// sealed.
-    void cloneGirNodeDebugBinding(
-        gir_draft_node_key_t fromKey, const std::string &fromEntityId, gir_draft_node_key_t toKey);
 
-    /// Draft-stage binding: do not write string keys into DebugMap before sealing.
+    /// Draft-stage binding: do not write string keys into DebugMap before sealing. The key is the
+    /// draft node's own handle, so a number a later draft reuses is a different key.
     void bindGirNodeDraftDebug(
-        gir_draft_node_key_t draftNodeKey, origin_id_t origin, SemanticBundle bundle);
+        gir_draft_node_ref_t draftNodeRef, origin_id_t origin, SemanticBundle bundle);
+    void unbindGirNodeDraftDebug(gir_draft_node_ref_t draftNodeRef);
+    /// Drops every binding whose node belongs to `draft`: what a draft's death leaves behind is
+    /// nothing, so the table is emptied as the draft it describes goes away.
+    void unbindGirDraftNodeDebug(const camel::runtime::GraphDraft *draft);
 
-    /// After rearrange, bind the draft origin to `entityId` in both DebugMap and the sealed
-    /// semantic table.
-    void sealPromoteGirNodeDebug(gir_draft_node_key_t draftNodeKey, std::string entityId);
-
-    origin_id_t girNodeDraftOrigin(gir_draft_node_key_t draftNodeKey) const;
+    origin_id_t girNodeDraftOrigin(gir_draft_node_ref_t draftNodeRef) const;
+    /// How many draft node origins the record holds right now: a reading for the tests that a
+    /// draft's death is what empties it, not a value anything compiles from.
+    std::size_t girDraftNodeOriginCount() const;
     origin_id_t
-    resolveGirNodeOrigin(gir_draft_node_key_t draftNodeKey, const std::string &entityId = "") const;
+    resolveGirNodeOrigin(gir_draft_node_ref_t draftNodeRef, const std::string &entityId = "") const;
 
     void setCurrentRuntimeOrigin(origin_id_t origin);
     origin_id_t currentRuntimeOrigin() const;
@@ -363,10 +367,12 @@ class SourceContext {
         unitGirGraphs_; // GIR graph-level semantic, keyed (unit index, the unit's own id)
     EntitySemanticMap
         girNodes_; // GIR node-level semantic source side table (stable ID after sealing).
-    /// GIR node semantics indexed by origin, matching the draft-node-key mapping to avoid
+    /// GIR node semantics indexed by origin, matching the draft-node mapping to avoid
     /// depending on constructor-time string IDs.
     OriginSemanticMap girNodeByOrigin_;
-    std::unordered_map<gir_draft_node_key_t, origin_id_t> girDraftNodeOrigins_;
+    /// A draft node's origin, keyed by the node's handle: the draft it lives in, that draft's epoch
+    /// and its number there. Emptied as drafts die (`unbindGirDraftNodeDebug`).
+    std::unordered_map<gir_draft_node_ref_t, origin_id_t> girDraftNodeOrigins_;
 
     mutable std::mutex runtimeOriginMutex_;
     origin_id_t currentRuntimeOrigin_ =
