@@ -4892,8 +4892,11 @@ d95ae124fb94e30a ok test/cases/opt/analysis/hot_profile_file.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 a826b6c2a0e5d27f ok test/cases/opt/camel_inline/effect_beyond_inlined_type.cml
 0b212941f3d4f854 ok test/cases/opt/camel_inline/effect_without_reader_runs.cml
+b6830fb8478c5ba8 ok test/cases/opt/camel_inline/err_pure_body_writes.cml
+f95bd660bc55bced ok test/cases/opt/camel_inline/err_pure_instance_runs_parameter.cml
 aea30dda111dd6a7 ok test/cases/opt/camel_inline/fs_copies_order.cml
 d514519a0541c11a ok test/cases/opt/camel_inline/instance_declares_its_template_effect.cml
+35a95370c1601545 ok test/cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml
 2b66b1ef1785fbb0 ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
@@ -5262,6 +5265,7 @@ d19ba2668ebc2412 ok test/cases/runtime/block_scheduler/returns_41.cml
 451db266e8aae5a2 ok test/cases/runtime/draft_node_owner/owner_after_the_graph.cml
 17fc79c167dfeb77 ok test/cases/runtime/edit_origin/spliced_write.cml
 1a0bc6f9b411fe57 ok test/cases/runtime/edit_record/a_program.cml
+13be3c3030c9472a ok test/cases/runtime/edit_record/rewrites.cml
 b4109c13bc924841 ok test/cases/runtime/exit_type/float_declared_array_returned.cml
 ab7185cf5f8fc212 ok test/cases/runtime/exit_type/int_declared_float_returned.cml
 d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
