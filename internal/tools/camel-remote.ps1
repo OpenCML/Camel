@@ -6996,11 +6996,11 @@ exit `$code
             }
             # The host names the file it fixed after the plan and its size; the file itself is taken by
             # scp when the run ends (see `Receive-CamelPlanSummary`), never read from this stream.
-            if ($cleanLine -match '^SUMMARY_FILE=(/S.*)$') {
+            if ($cleanLine -match '^SUMMARY_FILE=(/\S.*)$') {
                 $summaryHostFile = $Matches[1]
                 return
             }
-            if ($cleanLine -match '^SUMMARY_BYTES=(d+)s*$') {
+            if ($cleanLine -match '^SUMMARY_BYTES=(\d+)\s*$') {
                 $summaryHostBytes = [int64]$Matches[1]
                 return
             }
