@@ -313,8 +313,13 @@ const rule = (id) => RULES.find((r) => r.id === id)
             if (!specifier.startsWith('node:')) offenders.push(`${file} imports ${specifier}`)
         }
     }
+    // The reload runs the sync script the same way: one hashed copy in the hot directory.
+    const syncScript = path.join(plugin, '..', 'sync-oversight-live.mjs')
+    for (const specifier of specifiers(fs.readFileSync(syncScript, 'utf8'))) {
+        if (!specifier.startsWith('node:')) offenders.push(`sync-oversight-live.mjs imports ${specifier}`)
+    }
     check(
-        'the hot-loaded files (rules.js, measure.js, items.js) import only node: built-ins',
+        'the hot-loaded files (rules.js, measure.js, items.js) and the sync script the reload runs import only node: built-ins',
         offenders.length === 0,
         `${offenders.join('; ')} -- the plugin loads this file as a single hashed copy in its hot directory, so a relative import cannot resolve there`,
     )
