@@ -26,7 +26,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "attempt.kinds"
-desc = "Division and modulo by zero (int and float), an index out of range, a failed conversion: each gives an error value with the fault's name, message and position. DESIGN-QUESTION(attempt-fault-set)."
+desc = "Division and modulo by zero (int and float), an index out of range, a failed conversion: each gives an error value with the fault's name, message and position. Each fault is raised in a call the boundary takes, so a back end whose boundary call skips the layer that opens the boundary (`runAcrossBoundary`, camel/execute/fault_isolation.h) is red here instead of printing the error value. DESIGN-QUESTION(attempt-fault-set)."
 case = "../../../cases/consistency/attempt/kinds.cml"
 golden = "golden/attempt_kinds.txt"
 
@@ -503,7 +503,7 @@ assert(input.normalized.stdout === '-1\n25\n', JSON.stringify(input.normalized.s
 
 [[tests]]
 name = "attempt.macro.marked_call"
-desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. The mark `attempt` writes for its call is `:mark/isolate`, an operator with no function of its own: the operator table declares how it calls the function value it receives (`ElementShape::Isolate`) and every back end -- the node VM, the parallel scheduler, the macro evaluator -- runs that declaration, so there is one rule for whether an operator can run and no operator is named for the evaluator to allow. The assertions say what must be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible."
+desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. The mark `attempt` writes for its call is `:mark/isolate`, an operator with no function of its own: the operator table declares how it calls the function value it receives (`ElementShape::Isolate`) and every back end -- the node VM, the parallel scheduler, the macro evaluator -- runs that declaration, so there is one rule for whether an operator can run and no operator is named for the evaluator to allow. The assertions say what must be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible. Because the evaluator's activation is a boundary, this entry is red when the evaluator's own boundary call skips that layer (`runAcrossBoundary` at its call in src/stdlib/std/macro/eval.cpp): the answers are then not printed at all."
 kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/in_macro.cml"
