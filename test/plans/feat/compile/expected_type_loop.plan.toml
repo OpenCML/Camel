@@ -21,7 +21,7 @@ expect_stdout_exact = "[[4, 5, 6]]\n4\n[6, 5]\n[5] [0]\n[2]\n[1, 4] [0, 4]\n"
 
 [[tests]]
 name = "expected_type_loop.stated_state"
-desc = "A head that states the type of its states gives the loop that type: the empty array and `null` take it from the head, an annotated state of `f32` is a loop of `f32`, several states are stated one by one, and a `static loop` states its state too."
+desc = "A head that states the type of its states gives the loop that type: the empty array and `null` take it from the head, an annotated state of `f32` is a loop of `f32`, several states are stated one by one, and a `static loop` states its state too. A loop of one state gives the sequence of its rounds, so the value read out of it is its last round."
 kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/stated_state.cml"
 args = ["${case}", "${backend}"]
