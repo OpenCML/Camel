@@ -68,13 +68,7 @@ class FunctionTypeFactory {
     /// the compiler computes: the value is part of what the declaration means (a fact is computed
     /// and cached for one argument, not for another), so a call that gives it something the
     /// compiler cannot compute is refused where the argument is written.
-    void addWithArg(const std::string &ident, Type *type, bool isVar, bool recordsValue = false) {
-        if (recordsValue) {
-            withCompileTimeIndices_.push_back(static_cast<uint16_t>(withTypes_.size()));
-        }
-        withTypes_.emplace_back(type, isVar);
-        argNames_.push_back(ident);
-    }
+    void addWithArg(const std::string &ident, Type *type, bool isVar, bool recordsValue = false);
 
     void addNormArg(const std::string &ident, Type *type, bool isVar) {
         normTypes_.emplace_back(type, isVar);
@@ -236,13 +230,7 @@ class FunctionType : public CompositeType {
     /// The type the pack's own arguments have (`with <..args: T>`), or `nullptr` when the pack
     /// writes none and takes any type. An ordinary parameter's rule, one type further out: every
     /// argument the pack takes is of `T` (design principles 4.4, 5.6).
-    Type *withRestType() const {
-        if (!hasWithRest_ || withCount_ == 0) {
-            return nullptr;
-        }
-        Type *slot = withTypeAt(withCount_ - 1);
-        return slot == nullptr || slot->code() == TypeCode::Void ? nullptr : slot;
-    }
+    Type *withRestType() const;
 
     /// Whether the signature has a `constas n: T` parameter, which ones they are (indices over
     /// all parameters, `with` parameters first), and whether a given parameter is one.

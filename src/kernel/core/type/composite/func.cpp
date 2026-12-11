@@ -613,3 +613,23 @@ bool FunctionType::assignableFrom(Type *other) const {
     return sem::covers(resources_, otherFunc.resources_);
 }
 
+namespace camel::core::type {
+
+void FunctionTypeFactory::addWithArg(
+    const std::string &ident, Type *type, bool isVar, bool recordsValue) {
+    if (recordsValue) {
+        withCompileTimeIndices_.push_back(static_cast<uint16_t>(withTypes_.size()));
+    }
+    withTypes_.emplace_back(type, isVar);
+    argNames_.push_back(ident);
+}
+
+Type *FunctionType::withRestType() const {
+    if (!hasWithRest_ || withCount_ == 0) {
+        return nullptr;
+    }
+    Type *slot = withTypeAt(withCount_ - 1);
+    return slot == nullptr || slot->code() == TypeCode::Void ? nullptr : slot;
+}
+
+} // namespace camel::core::type

@@ -67,27 +67,8 @@ struct TypeValue {
     bool holds() const { return isBool() ? truth : (isInt() ? number != 0 : false); }
     /// What a report or a type that keeps the value prints: `4`, `true`, and the name of the
     /// parameter an application waits for.
-    std::string toString() const {
-        if (isParam()) {
-            return parameter;
-        }
-        return isBool() ? (truth ? std::string("true") : std::string("false"))
-                        : std::to_string(number);
-    }
-    bool operator==(const TypeValue &other) const {
-        if (kind != other.kind) {
-            return false;
-        }
-        switch (kind) {
-        case Kind::Int:
-            return number == other.number;
-        case Kind::Bool:
-            return truth == other.truth;
-        case Kind::Param:
-            return parameter == other.parameter;
-        }
-        return false;
-    }
+    std::string toString() const;
+    bool operator==(const TypeValue &other) const;
 };
 
 } // namespace camel::core::type
