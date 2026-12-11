@@ -3505,25 +3505,24 @@ bool TaskflowExecSchedPass::startPendingCall(
                     return evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
                 }
                 TaskflowFaultDomain pieceDomain;
-                try {
-                    FaultIsolationScope boundaryScope;
-                    pieceDomain.isolationDepth = faultIsolationDepth();
-                    const TaskflowDomainScope domainScope(taskRegion.thread(), &pieceDomain);
-                    const slot_t value =
-                        evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
-                    // The exit's other outcome: a value that came back is boxed as the success of
-                    // the type the graph hands on (design principles 3.9), in the region this
-                    // activation entered.
-                    taskRegion.enter();
-                    return camel::execute::wrapExitResult(
-                        value,
-                        camel::execute::exitValueType(*targetGraph));
-                } catch (const Diagnostic &fault) {
-                    if (!isIsolatedFault(fault)) {
-                        throw;
-                    }
-                    return camel::execute::faultToExitError(fault);
-                }
+                return camel::execute::runAcrossBoundary(
+                    camel::execute::exitValueType(*targetGraph),
+                    true,
+                    [&] {
+                        // The scope the layer opens is this worker's: a piece runs on the thread
+                        // that took it, so the depth is read and the domain entered here, in the
+                        // order they were read before.
+                        pieceDomain.isolationDepth = faultIsolationDepth();
+                        const TaskflowDomainScope domainScope(taskRegion.thread(), &pieceDomain);
+                        const slot_t value =
+                            evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
+                        // The exit's other outcome: the value came back, and the box the layer
+                        // makes is the success of the type the graph hands on (design principles
+                        // 3.9), in the region this activation entered -- so the region is entered
+                        // before the value is handed back to be boxed.
+                        taskRegion.enter();
+                        return value;
+                    });
             });
     } catch (...) {
         if (callee != nullptr) {
@@ -3654,41 +3653,43 @@ slot_t TaskflowExecSchedPass::callGraph(
         if (!boundary) {
             result = evaluate();
         } else {
-            FaultIsolationScope boundaryScope;
-            TaskflowFaultDomain domain;
-            domain.isolationDepth = faultIsolationDepth();
-            const TaskflowDomainScope domainScope(region.thread(), &domain);
-            result = evaluate();
+            result = camel::execute::runAcrossBoundary(
+                camel::execute::exitValueType(*target),
+                true,
+                [&] {
+                    TaskflowFaultDomain domain;
+                    domain.isolationDepth = faultIsolationDepth();
+                    const TaskflowDomainScope domainScope(region.thread(), &domain);
+                    try {
+                        const slot_t value = evaluate();
+                        // The box the layer makes is a value of the caller's, so it is made in the
+                        // region entered: a callee's exit may have left the region on the way out
+                        // (a tail call does), and the value it handed on was made before that.
+                        region.enter();
+                        return value;
+                    } catch (...) {
+                        // The graph's frame goes back with a loop still open: the run is
+                        // unwinding past the loop's exit, so what the loop held comes home here,
+                        // while the slots still name it (camel/runtime/exec_plan.h,
+                        // `applyRefEntriesOfOpenLoops`). The fault itself is the boundary's to
+                        // turn, and it is turned after the frame is given back.
+                        camel::runtime::applyRefEntriesOfOpenLoops(callee);
+                        framePool_.release(callee);
+                        throw;
+                    }
+                },
+                // The error value is built in the region as well, so the region is entered again
+                // before the layer makes it.
+                [&] { region.enter(); });
         }
-    } catch (const Diagnostic &fault) {
-        // The graph's frame goes back with a loop still open: the run is unwinding past the loop's
-        // exit, so what the loop held comes home here, while the slots still name it
-        // (camel/runtime/exec_plan.h, `applyRefEntriesOfOpenLoops`).
-        camel::runtime::applyRefEntriesOfOpenLoops(callee);
-        framePool_.release(callee);
-        if (!boundary || !isIsolatedFault(fault)) {
-            throw;
-        }
-        region.enter();
-        // The other half of the same exit: the fault becomes the error of the value the graph's
-        // exit hands on, decided in the kernel beside the success form above.
-        return camel::execute::faultToExitError(fault);
     } catch (...) {
-        camel::runtime::applyRefEntriesOfOpenLoops(callee);
-        framePool_.release(callee);
+        // A call that crossed the boundary gave its frame back inside `run`; this is the call
+        // that did not, and the box that could not be made.
+        if (!boundary) {
+            camel::runtime::applyRefEntriesOfOpenLoops(callee);
+            framePool_.release(callee);
+        }
         throw;
-    }
-    if (boundary) {
-        // The value a fault boundary's exit hands on is boxed there: `T` becomes `T!`, and a value
-        // that already is a `U!` keeps it, because a boundary adds no second `!` (design principles
-        // 3.9). What the value is, is what the exit node makes -- its type, not the graph's
-        // declared one, which is the boxed form already (`camel::execute::exitValueType`).
-        //
-        // The box is a value of the caller's, so it is made in the region entered: a callee's exit
-        // may have left the region on the way out (a tail call does), and the value it handed on
-        // was made before that.
-        region.enter();
-        result = camel::execute::wrapExitResult(result, camel::execute::exitValueType(*target));
     }
     // evalGraph returns inside the region and giving the frame back polls nothing: the value
     // is still safe when the caller stores it.

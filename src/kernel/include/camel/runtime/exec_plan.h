@@ -283,7 +283,7 @@ class ExecPlan {
     std::vector<uint8_t> directCallTailEligible;
     std::vector<uint8_t> directCallFeedsTailBranch;
     /// Per topo index: the call at that position crosses a fault boundary -- its callee's exit
-    /// turns faults into errors (camel/execute/fault_isolation.h, `callAcrossFaultBoundary`) --
+    /// turns faults into errors (camel/execute/fault_isolation.h, `runAcrossBoundary`) --
     /// and the type the exit's value is boxed at, read off the callee once, when the plan is
     /// built, rather than per call by each back end. `directCallResultIsStored` says the call's
     /// value has somewhere to go, a reader or the graph's result: a back end whose "no
