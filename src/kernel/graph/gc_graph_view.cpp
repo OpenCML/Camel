@@ -125,6 +125,8 @@ NodeRef FrozenGraphAdapter::exit() const {
 
 std::string_view FrozenGraphAdapter::name() const { return graph_.name(); }
 
+bool FrozenGraphAdapter::nameComesFromSource() const { return graph_.nameComesFromSource(); }
+
 std::uint32_t FrozenGraphAdapter::nodeSlotCount() const {
     return static_cast<std::uint32_t>(graph_.nodeCount());
 }

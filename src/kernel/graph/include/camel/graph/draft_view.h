@@ -108,6 +108,7 @@ class DraftGraphAdapter final : public GraphView {
     std::vector<NodeRef> ports(PortGroup group) const override;
     NodeRef exit() const override;
     std::string_view name() const override;
+    bool nameComesFromSource() const override;
 
     std::uint32_t nodeSlotCount() const override;
     bool contains(NodeRef ref) const override;

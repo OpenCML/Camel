@@ -441,8 +441,11 @@ static const runtime::Program *specializePlacementCalls(
         const auto it = copies.find(call.callee);
         if (it == copies.end())
             continue;
-        const auto &draft = *it->second;
-        auto *graph       = draft.encode(
+        auto &draft = *it->second;
+        // Named after the callee it is a device copy of, so it answers about its name the way the
+        // callee does.
+        draft.setNameComesFromSource(call.callee->nameComesFromSource());
+        auto *graph = draft.encode(
             std::string(call.callee->mangledName()) + "$gpu",
             std::string(call.callee->name()) + "$gpu");
         std::vector<Node> sources;

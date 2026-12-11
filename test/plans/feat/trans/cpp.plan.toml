@@ -864,3 +864,15 @@ expect_exit = 0
 expect_stdout_contains = ["{ x: 0, y: 10 }", "{ x: 1, y: 9 }", "{ x: 2, y: 8 }"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "name_from_source"
+desc = "A source name is a source name whatever it looks like. The function this program declares is called `cost__g_1__`, which holds the mark the compiler puts on the graphs it names (`__g_<graph id>__`, `generatedGraphName`), and a search of that text for the mark cannot tell a source name from a generated one: by shape the function is written as `lambda` and is not a root of the program, which is the wrong answer twice. What tells the two apart is the graph -- `GraphView::nameComesFromSource`, false only where the compiler named a graph no source named, inherited by a derived name -- so the function keeps the name the source gave it (written `cost__g_1`, the identifier the writer makes of it) and is a root. Pinned: the name appears, no `lambda(` is written, and the program is not refused."
+kind = "behavior"
+case = "../../../cases/trans/cpp/name_from_source.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["cost__g_1"]
+expect_output_not_contains = ["lambda(", "TranslationRefused"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

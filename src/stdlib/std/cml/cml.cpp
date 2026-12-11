@@ -122,17 +122,13 @@ OperId operOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// which is the one place the answer is stated.
 bool isAssignment(OperId oper) { return camel::core::OperatorTable::instance().isAssignment(oper); }
 
-/// The compiler names a lambda's graph `__g_<graph id>__`, which is no source name: the printer
-/// writes the lambda where its value is used instead of declaring a function.
-bool isLambdaName(std::string_view name) {
-    constexpr std::string_view prefix = "__g_";
-    constexpr std::string_view suffix = "__";
-    if (!name.starts_with(prefix) || !name.ends_with(suffix) ||
-        name.size() <= prefix.size() + suffix.size()) {
-        return false;
-    }
-    const std::string_view id = name.substr(prefix.size(), name.size() - prefix.size() - 2);
-    return std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; });
+/// The printer writes the lambda where its value is used instead of declaring a function, and the
+/// question it asks is whose name the graph's is: `GraphView::nameComesFromSource`, not the shape
+/// of the name. The compiler names the graphs no source named (`__g_<graph id>__`), and a source
+/// may write a name of that shape -- only the graph's own answer tells the two apart. That the
+/// answer is false for an arm as well is the printer's next question, not this one.
+bool isCompilerNamed(const camel::runtime::GCGraph *graph) {
+    return graph != nullptr && !graph->nameComesFromSource();
 }
 
 std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
@@ -778,7 +774,7 @@ class CmlPrinter {
 
     void classifyLambdas() {
         for (auto *graph : graphs_) {
-            if (isLambdaName(graph->name())) {
+            if (isCompilerNamed(graph)) {
                 lambdaGraphs_.insert(graph);
             }
         }

@@ -228,7 +228,9 @@ bool buildTransposeMember(
             TransposeState probe{scratch, state.program, {}, state.context, true};
             probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
-            const GraphId probeMember = scratch.reserve("transpose_probe", "transpose_probe");
+            // A probe is a scratch graph no source names, so its name comes from no source place.
+            const GraphId probeMember =
+                scratch.reserve("transpose_probe", "transpose_probe", false);
             std::vector<size_t> asked;
             (void)
                 buildTransposeMember(probe, function, probeMember, probeLog, participates, &asked);
@@ -1830,7 +1832,8 @@ bool buildTransposeMember(
                     if (knownCall == state.callees.end()) {
                         transposed = group.reserve(
                             "transpose_of_" + std::string(calleeToTranspose->name()),
-                            "transpose_of_" + std::string(calleeToTranspose->name()));
+                            "transpose_of_" + std::string(calleeToTranspose->name()),
+                            calleeToTranspose->nameComesFromSource());
                         state.callees.emplace(
                             TransposeState::MemberKey{calleeToTranspose, participates},
                             transposed);
@@ -3178,7 +3181,8 @@ bool transposePairCall(
     } else {
         member = state.group.reserve(
             "transpose_of_" + std::string(cut.backward->name()),
-            "transpose_of_" + std::string(cut.backward->name()));
+            "transpose_of_" + std::string(cut.backward->name()),
+            cut.backward->nameComesFromSource());
         state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
         if (!buildTransposeMember(state, cut.backward, member, os, {})) {
             return fail("the second half of the callee cannot be transposed");

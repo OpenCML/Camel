@@ -729,6 +729,9 @@ GCGraph *encodeSpecializedGraph(
     if (tag == kTypeSpecializationTag && !isValid(draft.typeSpecializationRoot())) {
         draft.setTypeSpecializationRoot(baseGraph->id());
     }
+    // The name is the base graph's with a suffix, so it answers about its name the way the base
+    // does: a specialization of a named function is named, one of a compiler-named graph is not.
+    draft.setNameComesFromSource(baseGraph->nameComesFromSource());
     auto *encoded = draft.encode(mangledName, name);
     // What this copy took from the graph it was decoded from: the session keeps it, and the commit
     // reads it to answer for the pairs of accesses the source already left unordered, which a graph

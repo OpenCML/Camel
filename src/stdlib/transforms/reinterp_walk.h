@@ -75,12 +75,15 @@ struct WalkState {
         camel::runtime::GraphId member;
         bool fresh;
     };
-    LiftedCallee liftedCalleeOnce(uint64_t key, std::string_view host, std::string_view callee) {
+    LiftedCallee liftedCalleeOnce(
+        uint64_t key, std::string_view host, std::string_view callee, bool nameComesFromSource) {
         if (const auto known = callees.find(key); known != callees.end()) {
             return {known->second, false};
         }
-        const std::string name               = std::string(host) + "_of_" + std::string(callee);
-        const camel::runtime::GraphId member = group.reserve(name, name);
+        const std::string name = std::string(host) + "_of_" + std::string(callee);
+        // `<host>_of_<callee>` is both names joined, so it comes from the source only when both
+        // do; the walk's caller says so, since it holds the callee graph and this does not.
+        const camel::runtime::GraphId member = group.reserve(name, name, nameComesFromSource);
         callees.emplace(key, member);
         return {member, true};
     }

@@ -108,7 +108,7 @@ FoldLoop foldLoopOf(
     const std::span<const gc_node_ref_t> normPorts = function.normPorts();
     rt::GraphDraftGroup group(context, program);
     const std::string name = "fold_of_" + std::string(function.name());
-    const GraphId member   = group.reserve(name, name);
+    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
     auto &draft            = group.transaction(member).edit();
     draft.setFuncType(function.funcType());
     Half root(draft, &function, program, false);

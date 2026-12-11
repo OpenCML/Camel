@@ -711,6 +711,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     GraphId id() const { return id_; }
     const std::string &mangledName() const;
     const std::string &name() const;
+    /// Whether `name` can be traced to one place in the source (the view's
+    /// `GraphView::nameComesFromSource`): false for a name the compiler made up because no source
+    /// named the code, and for a name derived from one. A cold fact of the graph, set where the
+    /// name is set; a graph with no name answers true.
+    bool nameComesFromSource() const;
     /// Source origin (camel::source::origin_id_t) of node `ref`, 0 when unknown.
     uint64_t nodeOrigin(gc_node_ref_t ref) const;
     /// The source name of the value at node `ref` (`let x`, `var x`), empty when it has none
