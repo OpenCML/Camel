@@ -144,8 +144,8 @@ runtime 一块约 32k（src 26.7k + include 5.3k），最大也最该动。超�
 
 std/cxx（冻结对照）已不计入 backends。backends 里混了三类不是"怎么跑"的东西：共用语义层 `std/exec` 4.4k（`exec_plan.cpp`、`graph_runtime_support.cpp`，头文件在内核，按 2.2 节属内核）；打印与导出约 7.3k（`cml` 4.1k、`gir` 3.0k、`tns` 0.2k）；`builtin/operators/derivative.cpp` 约 0.6k（C++ VJP 规则表，属冻结对照）。本质的"怎么跑"合计约 40k：fvm 解释器核约 5.8k、x64 JIT 约 8.7k、nvm 1.0k、prl 4.8k、cpp 生成器约 6.1k + 独立运行时头 4.4k、宏求值 1.6k、builtin 内核函数 8.9k。
 
-- JIT 死代码约 440 行：`trampoline.cpp:208–646` 的 `trampolineFunc/Tail/Oper/Cast/Bytecode`、`prepareDirectJit*`、`finishDirectJitCall*`，`backend.h:49–53` 配置字段无读者（`trampolineFunc/Tail` 是否被间接调用未完全核实）。
-- JIT 慢路径 `jitHelperBytecode`（trampoline.cpp:772–928）再写一遍 CAST/COPY/LEN/ACCS/CONSTRUCT 等字节码语义。
+- JIT 死代码：`trampoline.cpp:208–646` 的 `trampolineFunc/Tail/Oper/Cast/Bytecode`、`prepareDirectJit*`、`finishDirectJitCall*` 在文件里，而编译出的代码不引用它们（三条路证过：无直接调用、取地址只写进无人读的字段、无按名字查找）；`registerTrampoline` 与 `X64Backend::trampolines_` 的删除在枝 `89035a7052` 上（尖上仍是 `backend.h:105`、`fallback.h:24`、`x64_backend.cpp:661`、`x64_backend.h:22/39` 四处加两处），落地后本节按 0 处记。
+- JIT 慢路径 `jitHelperBytecode` 与解释器的分派共用 `src/stdlib/std/fvm/bytecode_semantics.h` 的一份 CAST/COPY/LEN/ACCS/CONSTRUCT 语义（`castOf`/`copyOf`/`lenOf`/`accsOf`/`constructOf`），各自保留自己的结果写回、算子计时与计划位钩子。
 - README 第 1 节"fastvm 两个分派循环"已过时：现在只有 gotovm 一个分派循环。
 - 图打印器 6 份（`std::cml`、`std::jgir` 三种形态、`std::dot`、`std::tns`、调试器 `debug_json`、prl `tfdump`），dot/tns/展示 JSON 无共用遍历骨架；字节码类转储 4 份。
 - 后端内 URI 键表 5 张（globals、builtin、builtin_semantics、`fvm/inline_operators_registry`、`cpp/operator_rules`），属路线三。
