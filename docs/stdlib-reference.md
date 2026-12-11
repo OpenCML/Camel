@@ -647,6 +647,20 @@ not a second one (`lib/std/builtin/operators/copy.cpp`).
 - Pure.
 - Example: `copy([1, 2])` gives `[1, 2]`
 
+#### `stream`
+
+```camel
+stream: (xs: T[]) => T..
+```
+
+The elements of `xs` as a stream: the elements already exist, so nothing is computed when a
+round asks for one -- the value is the recipe that holds the array and the type of its
+elements, and one pull moves the position past one (`lib/std/builtin/operators/stream.cpp`).
+An array in a stream position is that same value (design principles 5.4).
+
+- Pure.
+- Example: `loop acc = 0 for x in stream([1, 2, 3]) do acc + x` gives `6`
+
 #### `cast`
 
 ```camel
