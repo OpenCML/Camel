@@ -614,6 +614,8 @@ ode，这条是 **.NET API 绕过 PowerShell 的当前位置**；④ 断言"我�
 
 **口径**：① 删或改名一个用例前，`git grep -n '<用例文件名>'` 一遍（`src/`、`test/plan` 之外的 `docs/` 也看一眼）；② ①②③ 三处一起改，③ 交给合并批；③ 钉子**不许改钉到一条不会抛该诊断的用例**——那是把判据改松（生成器给的"替代线索"只是线索，要真跑一次确认）。
 
+**④ 第四处（12-12 补，`1042` 换底时查出）：别的计划把这条用例当输入并钉住输出。** `test/plans/feat/opt/regions.plan.toml:101` 的 `regions.owner_refused` 直接 `case = …/expected_type_loop/loop_parts.cml` 并断言 `REGIONS owner_refused=1 port=8 owner=9 region=2 …`；`1042` 按新语义改这个用例（loop 在标量位必须 `->last`）之后，实读 **`REGIONS owner_refused=none`**——**形状消失，不是计数变化**（同一段输出里 `count=7 in_inner=2 in_outer=1 ports=1` 与期望逐字相同，六条断言命中五条）。**前三处是"用例被谁引用"，第四处是"用例的输出被谁钉住"**——改用例的人看不到那个计划，所以它最难自己发现。⇒ **删或改一个用例前，`git grep -n '<用例文件名>' test/plans` 不只看"谁引用了这个文件"，还要看"引用者钉了什么"**；一条用例被两个计划用时，先判它是否**担了两职**——那通常是拆成两条用例的信号，**不是改期望的信号**。
+
 ### 五十一、"协调者/卡面的现状断言"是待核的，不是事实（12-12 两次推翻）
 
 一晚两次：`stream-cases-retire-yield` 按"`yield` 已从文法撤掉"该退役两条诊断——**假**：现尖上 `yield` 在词法（`token_kinds.def` `KwYield`）、文法（`builder.cpp` 的 `yieldExpr`）、解析、建图（`builder_func.cpp#visitGeneratorBody`）四层都活着，两个诊断的抛出点也活着。若照断言做，就是**给活着的机制撤掉唯一的负面覆盖**。
