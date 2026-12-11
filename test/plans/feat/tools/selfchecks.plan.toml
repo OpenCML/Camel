@@ -1767,3 +1767,164 @@ expect_exit = 0
 expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+# The checks under `scripts/` that `plan-inventory` lists as started by nothing. Each one runs on its own
+# (`node scripts/<name>`), prints its own closing line and exits non-zero on a failed case, so each is
+# started here the way every other self-check is; none of them needed an exception. `scripts/promote.test.mjs`
+# is not in this list: its entry is `selfchecks.promotion_reading`, which lands ahead of these.
+
+[[tests]]
+name = "selfchecks.case_name_parts"
+tier = "slow"
+desc = "`scripts/case-name-parts.test.mjs`: a case that runs over back ends is measured as `<plan id>/<entry name>.<back end>` and the moved-entries table records the entry alone, so an entry whose own name carries a dot and runs over four back ends is looked up as the entry and never as `lost`."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/case-name-parts.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.generated_exits"
+tier = "slow"
+desc = "`scripts/check-generated-exits.test.mjs`: a `CAMEL_GATES_EXITS` that is set but does not parse stops `scripts/check-generated.mjs` with exit 2 and names the value, instead of reading as \"no gate ran\"."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-generated-exits.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["ok   non-array value is named"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.index_lock"
+tier = "slow"
+desc = "`scripts/check-index-lock.test.mjs`: the index lock is found where git keeps it for the tree, a linked worktree's own git directory included, and a directory git cannot be asked about is an error rather than \"no lock\"."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-index-lock.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["ok   a directory git cannot be asked about is an error"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.node_kind_switch_gate"
+tier = "slow"
+desc = "`scripts/check-node-kind-switch.test.mjs`: the census refuses to count a unit it could not read -- a parse error answers `2 switch(es), 3 arm(s)` from the part of the AST it built and calls that a census -- and still counts a unit it could."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-node-kind-switch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.prl_item_disposition"
+tier = "slow"
+desc = "`scripts/check-prl-item-disposition.test.mjs`: an answer to the item-disposition guard written in a comment, held in a string or put under `if (false)` is not an answer, and neither is a case label written in a comment."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-prl-item-disposition.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.process_traces_commits"
+tier = "slow"
+desc = "`scripts/check-process-traces-commits.test.mjs`: the walk that reads a branch commit by commit refuses a trace one commit adds and the next rewrites -- the shape a `base..tip` net diff cannot see -- where the whole-range checker reads nothing."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-process-traces-commits.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.std_includes"
+tier = "slow"
+desc = "`scripts/check-std-includes.test.mjs`: the header table tells `<cstdio>`'s one-argument `std::remove` from `<algorithm>`'s without parsing C++, so a call is answered by the header it needs."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-std-includes.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.diagnostics_corpus"
+tier = "slow"
+desc = "`scripts/diagnostics-catalog-corpus.test.mjs`: the corpus is the directories named in `test/tools/corpora.txt`, and a directory that is not there is an error the reading names and stops on -- not a smaller number that reads like \"no diagnostic is mentioned anywhere\"."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/diagnostics-catalog-corpus.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.guards_unbaselined"
+tier = "slow"
+desc = "`scripts/guards-unbaselined.test.mjs`: a guard with no row in the baseline is listed in batch mode as it is in baseline mode, and the batch run reads as not taken (non-zero) instead of green."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/guards-unbaselined.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["ok   every guard in the list was read"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.build_scope"
+tier = "slow"
+desc = "`scripts/lib/build-scope.test.mjs`: which changed files a batch's build would see and which a generator would -- a changed `.cml` is a hit on the entry whose inputs name it at any depth, a path under a directory glob hits that entry only, and a page or a path outside every glob is not a hit."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lib/build-scope.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["build-scope.test: 12 checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.compiler_tags"
+tier = "slow"
+desc = "`scripts/lib/compiler-tags.test.mjs`: the tags a declaration may carry come from the compiler's own table -- a listed tag is allowed on a function, a tag the table lacks is refused by name, and a tag listed for a type only is refused saying where it is listed."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lib/compiler-tags.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["13/13 checks hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.promotion_retention"
+tier = "slow"
+desc = "`scripts/promotion-retention.test.mjs`: the publish step keeps the last three promotions' records -- the current one and the two before it -- and pins in a temporary tree which set goes and whether a second run is quiet, so the repository's own reports are never touched."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/promotion-retention.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
