@@ -1538,8 +1538,11 @@ function declaredParams(entry, ruleParams = null) {
     return lists
         .flat()
         .map((text) => {
-            // A pack writes its dots before the name (`...rest: T`); the dots are not part of it.
-            const match = text.match(/^(?:\.{2,3})?(\w+)\s*\??\s*:\s*(.+)$/)
+            // A pack writes its dots before the name (`...rest: T`); the dots are not part of it. A
+            // `constas` parameter writes that word before the name (`constas n: int = 2`): it says the
+            // value is part of the signature's identity and not a value a call computes, so the word is
+            // not part of the name either.
+            const match = text.match(/^(?:constas\s+)?(?:\.{2,3})?(\w+)\s*\??\s*:\s*(.+)$/)
             return match ? { text, name: match[1], type: typeWithoutDefault(match[2]) } : null
         })
         .filter(Boolean)
