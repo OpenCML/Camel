@@ -125,9 +125,7 @@ runtime.range_function_value	range_function_value.element	C-1207-525
 #     `Host operator 'each'`, the map/tensor `each` exports and refusals lose their lines, the
 #     `REGION-FX kg=EACH` line is absent, the graph grows 36 nodes where the case counts 33, and the
 #     renamed printing case exits 1.
-modules.onnx	export_each_if	task-83
 modules.onnx	refuse_each_string_element	task-83
-trans.cml	comprehension_prints_as_the_each_it_is	task-83
 #   task-84 -- the placement fact's reading of a compact element view (merge 76f7e60f26); the count
 #     that reads as the whole width (`10000 10000 5000 5000`) where the case pins the one element.
 #   task-85 -- streams S0 (merge cda0bb3c2e: src/kernel/runtime/draft.cpp, draft_session.cpp,
