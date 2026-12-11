@@ -86,14 +86,14 @@ class GradResolver final : public type::FuncTypeResolver {
             ((hasAux_ || requiresNoAux_) && norm[1]->code() != TypeCode::Bool)) {
             return std::nullopt;
         }
+        const std::optional<bool> constant = staticBool(normStatics);
+        if ((hasAux_ || requiresNoAux_) && !constant) {
+            // Whether the call has a compile-time value for the parameter is not this rule's
+            // question to answer, and its answer is not this rule's to word: see
+            // explainCallRejection, which reports it as every other `constas` parameter's.
+            return std::nullopt;
+        }
         if (requiresNoAux_) {
-            const std::optional<bool> constant = staticBool(normStatics);
-            if (!constant) {
-                return std::string(
-                    "`has_aux` must be a compile-time value: it names which implementation of the "
-                    "name the call reaches, so it is read where the call is compiled, and a value "
-                    "the program computes names none");
-            }
             if (*constant) {
                 return std::string(
                     "`has_aux` is `true`: this rule is the plain implementation, and `true` is the "
@@ -102,13 +102,6 @@ class GradResolver final : public type::FuncTypeResolver {
             return differentiationRefusal(tt::as_ptr<FunctionType>(norm[0]), false);
         }
         if (hasAux_) {
-            const std::optional<bool> constant = staticBool(normStatics);
-            if (!constant) {
-                return std::string(
-                    "`has_aux` must be a compile-time value: it names which implementation of the "
-                    "name the call reaches, so it is read where the call is compiled, and a value "
-                    "the program computes names none");
-            }
             if (!*constant) {
                 return std::string(
                     "`has_aux` is false: this rule is the split implementation, so its value has "
@@ -119,6 +112,31 @@ class GradResolver final : public type::FuncTypeResolver {
         }
         // The whole reason, naming the condition that failed; reported as NotDifferentiable.
         return differentiationRefusal(tt::as_ptr<FunctionType>(norm[0]), false);
+    }
+
+    /// A call that hands over no compile-time value for `has_aux` is refused the way every
+    /// `constas` parameter is: one sentence, naming the parameter and the type it was declared
+    /// over, whichever list the declaration wrote it in. `has_aux` is a parameter of the
+    /// declaration's, and the rule only says which implementation a value reaches.
+    std::optional<Rejection> explainCallRejection(
+        const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
+        const type_vec_t &norm, type::static_args_t normStatics) const override {
+        (void)expectedResult;
+        if (!types.empty()) {
+            return std::nullopt;
+        }
+        if ((hasAux_ || requiresNoAux_) && with.empty() && !norm.empty() &&
+            norm[0]->code() == TypeCode::Function && norm.size() == expectedNormCount() &&
+            norm[1]->code() == TypeCode::Bool && !staticBool(normStatics)) {
+            return Rejection{
+                "`has_aux` is not a value the call knows",
+                SemanticDiag::ConstasValueNotConstant,
+                {"has_aux", norm[1]->toString()}};
+        }
+        if (auto reason = explainRejection(with, norm, normStatics)) {
+            return Rejection{std::move(*reason), std::nullopt, {}};
+        }
+        return std::nullopt;
     }
 
     std::optional<SemanticDiag> rejectionDiag() const override {

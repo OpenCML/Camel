@@ -125,14 +125,28 @@ timeout_ms = 10000
 
 [[tests]]
 name = "refused.has_aux_not_constant"
-desc = "`has_aux` has to be a compile-time value: the value decides which implementation the call reaches, so a value the program computes names neither the split one nor the plain one, and the call is refused with that reason."
+desc = "`has_aux` has to be a compile-time value: the value decides which implementation the call reaches, so a value the program computes names neither the split one nor the plain one. It is a `constas` parameter of the declaration, so the refusal is the one every such parameter gets -- `ConstasValueNotConstant`, naming the parameter and the type it was declared over -- and the transform's own diagnostic stays for what only the transform knows (the result shape it cannot differentiate)."
 kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::NotDifferentiable"
-expect_diagnostic_code = "0x03000150"
-expect_output_contains = ["`has_aux` must be a compile-time value", "a value the program computes names none"]
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_diagnostic_code = "0x03000195"
+expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
+expect_output_not_contains = ["UnknownInternalError", "never printed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "refused.has_aux_not_constant_with"
+desc = "The same refusal in the other list: a declaration that writes `constas has_aux` in its `with` list and a call that hands it a value of the calling program is refused by the same diagnostic, with the same sentence, as the ordinary list's -- the wording belongs to the parameter, not to the position or to the transform."
+kind = "negative"
+case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant_with.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_diagnostic_code = "0x03000195"
+expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
 expect_output_not_contains = ["UnknownInternalError", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

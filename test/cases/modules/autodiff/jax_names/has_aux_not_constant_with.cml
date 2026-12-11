@@ -1,0 +1,24 @@
+/**
+ * The `with` list's `has_aux` is refused by the same sentence as the ordinary list's.
+ *
+ * `has_aux` is a compile-time parameter wherever a declaration writes it: the value a call gives
+ * it selects the instance, so it is read where the call is compiled, and a value the program
+ * computes is refused. The wording is the declaration's, not the transform's -- the transform only
+ * says which implementation a value reaches -- so a user declaration that writes `constas has_aux`
+ * in its `with` list and a call that hands it a value from the calling program gets the same
+ * diagnostic, with the same name and the same sentence, as `grad(f, has_aux: <value>)`
+ * (test/cases/modules/autodiff/jax_names/has_aux_not_constant.cml is that half).
+ */
+
+with <constas has_aux: bool = false>
+func pick(x: int) => int {
+    return x
+}
+
+func choose(flag: bool) sync {
+    println(pick<flag>(1))
+}
+
+func main() sync {
+    choose(true)
+}
