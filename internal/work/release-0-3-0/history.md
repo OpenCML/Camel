@@ -1554,3 +1554,74 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 ```
 ⇒ **实例自己的条款已经是并集**，而存档的并集编译笔**没有落尖**。机理：不写条款的模板，`funcType->resources()` 由 `measureInferredResources`/`inferredSignatures_` 从**体**量出来，实例体里 `f(x)` 走已 adopt 的形参 ⇒ 量出来就是并集；存档笔的 `both({console,fs}, adopted={fs})` 是同一个集合，**在能编译的程序里没有可观测余地**；写了窄条款的形状在前端被 `UsesPromiseViolated` 拒（`969` 已证）。**结论：那笔并集既无判据也无作用面。**
 **处置**：`C-1210-971` 按"无需实现：推断已覆盖"结；`archive/969-union-compile-8ee1e5d756` 只作证据、不落尖；读结构的用例留作**正向锁**（枝 `lane/C-1210-479-effect-beyond-inlined-type @ 381422cc06`，只 test 面 +59，`merge-tree` 到尖 rc=0/树 `dcaeacc4e4`）进下一批。`479` 那张卡是否同样结，已问决策者。
+
+## 973b 落尖（协调者摘要）
+
+`D-1207-879` 给的 Q6 形状已进参考：合并提交 `e94994dd79`（`integration` 现在是它）。`docsgen/language-streams@1ec1c553a4` 一笔、4 文件 `+40/−39`：
+- `docs/language/06_expressions.md:712-719`（+en）：`each … by` 的例子改成 `loop total = 0 for a in amount do total + a`（体的值是流 ⇒ 结果是交错的流），形状一条按 Q6 **逐句照抄**；`find`/`race` 未动。
+- `docs/design/release/streams/README.cn.md`（62 行）与 `repetition/repetition.cn.md:149`：`yield` 全去，`map`/`filter`/`stream`/`scan`/`fold` 改成不带 `yield` 的目标写法。
+
+**两处"按依据推"的形状，我核过都站得住**：① `fold` 用 `->last`——尖上 `->last` 共 11 处（`reference/repetition.cn.md` 4、`repetition/values.cn.md` 3、`streams/README.cn.md` 1、`tutorial/11` 1、`tutorial/14` 2），且 12-09 第 966 条原话"用库函数 `fold`，内部把输入当流遍历、取最后一项"；② `filter` 用循环头的 `if` 子句——`repetition/values.cn.md:72` 明写"`if` 子句：`loop` 与 `each` 都可以写 `if`，条件不成立的轮不交值、不改状态"。
+
+**留一处 `yield` 是有意的**：`streams/README.cn.md:14` 那句"流由重复产生，没有 `yield` 语句，也没有专门的生成器语法"正是决策者指名要写的规则，`reference/streams.cn.md:9` 同；**"字面 0 命中"不是判据，"教不教 `yield`"才是**。
+
+**`08:141` 的生成文法块与 `KwYield` 仍未动**，归 `C-1210-950`。
+
+## 880：`479` 先不关，先核 `uses S` 是不是被当成上限（协调者摘要）
+
+决策者 `D-1207-880`：`971` 结案认；`479` 差一处要核。依据原则 3.3（`docs/design/release/principles.cn.md:151`）——**`uses S` 是"至少 S"，只有 `uses only S` 才是上限**，函数的资源由体推出、为所调用者之和。⇒ 模板写 `uses fs`、体里调形参 `f`（`console`）时，实例**应当被接受**、类型 `fs ∪ console`；只有 `uses only [fs]` 时 `UsesPromiseViolated` 才对。
+
+**派工**（`task-722` 重开改派 `lane-prl-each-race`）：第一步 **0 构建**读 `969` 被拒形状写的是哪种（逐字贴声明与体、贴诊断原文与它引的条款）；**`uses only [fs]` ⇒ 479 结案**（前端按上限判，符合原则）；**`uses fs` ⇒ 缺陷**，479 改成修它，判据：`uses fs` 模板配 `console` 实参能编译且实例签名含两者、`uses only [fs]` 照旧拒；先定位"哪一处把 `uses` 当上限"到 `文件:行`（`checkInferredResources`/`builder.h:3083-3088` 一带、诊断发出点），**依据以原则 3.3 为准，不以代码现状为准**；第二步预算 2 次构建。
+
+**同时**：`971` 的正向锁（`lane/C-1210-479-effect-beyond-inlined-type @ 381422cc06`）不撤，已排进座位 2 那一批（`956` + `fsh-dev@9e54686f57` + 它，`merge-tree` 到 `e94994dd79` 三条 `rc=0`）。
+
+## 881：六件的现状与补派（协调者摘要）
+
+决策者 `D-1207-881` ① 要 `fsh-dev` 的两笔先落地再起 193——`fsh-dev@9e54686f57`（含 `639b3abc90` 的孤儿修复 + 两处断言改成 `/got timeout after \d+ ms/`）已在座位 2 那一批的三条 `--lane` 里；落尖后由座位 1 起**晋级 193**（`promote.mjs start --publish`）。
+
+② 六件的现状（我核过的）：
+- **已落**：`897`（枝存档成标签 `archive/897-callee-declaration-d877e1826d`，设计判断由 `971` 收口）、`C-1210-944` 循环状态标注（`f615af6572` 在尖上）、`C-1210-862`（内容已落，枝名按铁律 12 从事项里去掉）、`C-1210-967` 内核瘦身第一张（`b7c61d2cc4` 在尖上）。
+- **在飞**：`894`——守卫棘轮把它拒了（`check-operator-uri-literals` `372 → 376`），车道把 4 处 `std:op/copy` 字面量改成从 `camel::core::kCopyOperatorUri`（`operator_names.h:157`）取，守卫回到 **372**，新 sha `b86c0163e8`（六笔、`10 files +266/−13`、`[SUMMARY] total: 2, pass: 2`、`reds: 0`），排在本批之后单独一批。**我裁"枝改、不抬基线"**。
+- **停了要补**：S2 一枝（`lane/libcamel-s2` 空闲、此前无枝）→ 已派；内核瘦身第二张（`lane-slimming`）→ 已派。
+
+③ 第 2 周不依赖 S2 的三件已派（都要求"先 0 构建出清单、我过一眼再动手"）：拆 `runCommit`（`lane-oper-shape-guard`）、五套图校验合成一个入口（`lane-rules-engine`）、头文件内联体挪回 `.cpp`（`lane-cmc-readback`）。
+
+④ `internal/` 死树清理（`task-724`）：三类可删集合**全空**（报告页最老 12-06；晋级记录恰好 3 次；`done` 行早于 12-04 的 42 条已落 `D:\Temp\t724-backlog-done-older-than-7d.txt`）。**构成真相**：`work/` 137 + `tools/` 96 + `reports/` 23 + `collab/` 20 + 其他 9 = 285。按 `internal/README.md:55` 只退役 `internal/work/var-param-alias/`（11-15、26 天、2 文件，285→283）；`internal/tools/` 的 96 文件要另立判据（元层），已问决策者。
+
+## 882：`479` 两处按默认落定，`uses only` 另开一张待实现卡（协调者摘要）
+
+决策者 `D-1207-882`：① 判据②改成"`pure` 形参照旧拒"；**`uses only [...]` 的语法是 12-08 已定的目标、今天没有（`git grep "uses only" -- "*.cml"` = 0），另开一张待实现卡 `C-1210-980`，不在 `479` 里造**；② 按可补的遗留修 `builder_resources.cpp:1932`——**声明上的 `uses S` 约束体自己直接的访问，经函数形参带进来的按实参并进来、不要求子句点名**（`docs/design-principles-log.cn.md` 12-08 那条原文），`builder.h:3083-3088` 的注释同笔改成现在的做法。
+
+`479` 第二步已在车道（预算 2 次构建）：判据 = `uses var console` 模板 + `return f(x)`（实参 `console, fs`）能编、实例签名 `uses var console, var fs`；`pure` 模板 + 体内写 `console` 照旧拒（`UsesPromiseViolated`）。
+
+`C-1210-980` 的卡面写清：parser `resourceClause` 加 `only` 分支（今天 `src/parse/src/ast/builder.cpp:781` 只认 `pure`/`panic`）、AST 带只许位、类型层 `func.cpp:592-609` 按上限判、诊断沿用 `UsesPromiseViolated`；④ 与 `C-1210-950` 的 `yield` 删除同族但不撞面。
+
+## S2 收口：转宏已落完，设计页自纠一处（协调者摘要）
+
+`lane-libcamel-s2` 0 构建核出：**七类旧写法在尖上 0 处**，宏处数 遍内核 190 / 执行器工厂 37 / 内建模块 2 / 图调用槽 1 / 遍调用算子 1 / 事实种类 12；**42 张登记表与源一致**（`gen-registrations --check` exit 0、`generate-pass-kernel-registry --check` exit 0）；五个守卫各 `guard-count: … 0`。五个转换提交 `e68fa5e294`/`c8857100cd`/`597d29fd87`/`820d719767`/`e16076cb92` 加 `844` 就是它的历史 ⇒ **S2 当已落收口，不建枝、不另立卡**，车道换到第 2 周"搬出内核（selftest、`gc_debug`、诊断消息文本、utils）"，判据 `code-size.mjs` 的 `core` 列净减。
+
+**设计页自纠**（`libcamel-split-design.cn.md:247-248`）：**编译器服务没有键**（一进程一份 `publishCompilerService`，`module_source.cpp:615`、`compiler_service.h:47`），表只会是一行 ⇒ 从"一种登记一个宏"的清单里去掉，并写明"没有键 ⇒ 没有宏也没有表，是有意的省略，不是漏做"。
+
+**另两处判**：图调用槽的守卫属元层（闸门），**不归车道**，已报决策者、默认不补；"55 行历史名单"不抽（五个转换提交就是逐笔记录，抽成对照表没有读者）。
+
+**座位与一处误操作的复原**（`lane-oper-shape-guard`）：`new-worktree` 已随 921 合并后清理而消失（`a3cccc6d2c` 是尖的祖先、独有 0 笔 ⇒ 内容在尖上，没有东西要抢救）；它误在主检出上建过枝，已 `switch --detach ef92ba1adf` + `branch -D`，我复核 `HEAD=ef92ba1adf`、`branch=HEAD`、`porcelain 0 行`、该枝不存在。新座位给 `c1206-520-rank-zero-element`。
+
+## 流的 S2 起车道（`D-1207-883`）+ 两处卡面纠数（协调者摘要）
+
+**流的 S2**（不是登记表那个）：`lane-streams` 复用旧枝 `lane/stream-slice-1-sequences-become-stream-values @ 467ce90718`（2 笔 11 文件 `+184/−8`），换底到 `e94994dd79`、改名 `lane/C-1210-981-streams-s2`，`range-diff` 两笔都是 `=`，新尖 `879151cc31`。第一步 0 构建的四份已交：四区改动面、**用例实数 94**（规格写 96 是估计；删 8 / 改 22 / 改 17 / 不动 47）、§5 删除清单、**"只剩一种编码"的四条 0 命中判据**（并存期"先加改、每区最后一笔才删"，每条提交 `BUILD_EXIT=0`）。我裁的口径：**`buildStreamLoop` 的判据是"编译路径（`src/compile`+`src/kernel`）代码处 0 命中"，不是全树 0**——`src/stdlib` 那 3 处（`function_emitter.cpp:1501`、`transpose/members/loop.cpp:84,303`）**全是注释**，跟着改措辞、不算读者；报命中数要分"代码/注释"两栏（今天代码 10 处、注释 3 处）。
+
+**卡面纠数一**：`audit.cn.md:19` 的"`runCommit` 875 行"是 11-30 的读数，**今天 937 行**（`draft_session.cpp:1805-2741`，代码 557 / 注释与空 366），本月一直在 930–940、没有回落 ⇒ 拆前后的行数以 **937** 为改前。
+
+**卡面纠数二**：`977`/`479` 那族"卡上的现状引用"今天第二次过时（第一次是 973 说"7.3.1 还教 `yield`"）。⇒ 卡面里的数、文件、行、状态一律当**待核断言**。
+
+**拆 `runCommit` 的两条裁**：③"三件收尾挂 `written`"批准（落点是"用 `edit()` 开了草稿却一笔没写"的图；`edited_` ⊋ "写过"）；①"端口校验收窄到 `first`"**这一轮不做**——它改变"提交会拒绝哪一类坏草稿"，是语义，等决策者点头。
+
+## 三处口径落定（协调者摘要）
+
+**一、"搬出内核"的判据改了（`C-1210-983` 已开卡）**：车道 0 构建核出 `scripts/code-size.mjs:39` 的 `core` = parse+compile+kernel+backends+libraries+test-passes（`source-roots.mjs:39-40`），今天 `core 310.5k / kernel 105.5k` ⇒ **CORE 内部互搬 `core` 一分不减**，旧判据"`core` 净减"对这张卡不成立。改成 **`kernel` 行净减 + `core` 不增**：selftest 四 cpp 四头 1,485 行 → `src/stdlib/std/selftest/`；utils 9 个搬出（`phase_timer.cpp` 329 先核 `test/` 侧支持目录）；`gc_debug` 留（是 `GenerationalAllocatorWithGC` 的成员实现）；诊断消息 2,942 行整体留，按 owner 拆生成物 2,426 行**属元层**（`scripts/diagnostics-catalog.mjs`）归决策者；零消费 6 个 utils 归 `lane-slimming` 的 A 表**删**（`align.h`/`console.cpp`/`memperf.cpp`/`once.cpp`/`sha256.cpp`/`strpt.cpp`）。
+
+**二、流的 S2 施工顺序改正**：删除**不挂在"每区最后一笔"，而是四区落完之后的"一笔收尾统一删"**——因为 `src/stdlib/stream.cml` 今天仍写 `yield`（`git grep -l yield -- *.cml` 命中它），前端删文法则 stdlib 自己编不过；`buildStreamLoop` 也只要还有一处 `for x in s` 走它就删不得。收尾笔的判据（两栏制）：`buildStreamLoop` 代码 10→0 / `ExitType::Yield` 8→0 / `visitGeneratorBody` 5→0 / `YieldRequiresStreamHead` 6→0 / `stepType` 25→0 / `std:op/yield` 4→0。
+
+**三、拆 `runCommit` 的两条裁**：③"三件收尾挂 `written`"批准；①"端口校验收窄到 `first`"这一轮不做（改变"提交会拒绝哪一类坏草稿"，报决策者）。
+
+**一处我自己的误判（记下来）**：座位 2 的批本地 CPU 只有 1.6 s，我据此判"在等槽"、让座位 1 去取消残留——**错**。真实进度看**位上那棵树的合并提交与 `porcelain` 里生成物在改**（`merge-seat-2` 的 `HEAD` 已是 `a9ec9c62dc` 三条合并、只有 `M test/selection/coverage-table.json`）；**构建在宿主上跑，本地 CPU 低不说明停**。已撤回取消指令。
