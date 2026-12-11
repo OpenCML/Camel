@@ -8,7 +8,7 @@
  * would choose between them by the order they are written in. Compared as the types the compiler
  * made of them both are `(float, float)`, which is the duplicate the index refuses.
  */
-
+import { ruleset } from rewrite
 rule first_rule(x: (float), w: float) { x + w => func (dx: float, dw: float) {
     dx
 } }
@@ -16,6 +16,15 @@ rule first_rule(x: (float), w: float) { x + w => func (dx: float, dw: float) {
 rule second_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
     dw
 } }
+
+// The line the second rule is written on is pinned by the plan (line 16): nothing is added above it.
+// The mark that these rules are one rule set: without it the module keeps its rules as values a
+// transform may be handed, and the index is asked nothing about them
+// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+#ruleset
+type RuleSet = {}
+
+export let rules: RuleSet = {}
 
 func main() sync {
     println(1)

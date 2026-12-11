@@ -11,8 +11,10 @@
  * the value plus the zero tangent of its type, `laws.cml`): a constant and a captured value are
  * lifted this way, so a straight-line program is lifted node by node and a call hands its parameters
  * on in the same shape. This module is a ruleset and nothing else -- the pattern that files a rule
- * under a primitive -- so what it exports is `Lift`, `RuleSet` and the value `rules`; the mathematics
- * the rules state, and the helpers the rules are written with, live in `laws` and stay private here.
+ * under a primitive -- so what it exports is `Lift` and the value `rules`, whose type is the
+ * module's own, marked `#ruleset` (`rewrite.cml`) so the compiler reads this module as a rule set;
+ * the mathematics the rules state, and the helpers the rules are written with, live in `laws` and
+ * stay private here.
  *
  * Every rule here is `export`ed: the caller that attaches one to an operator lives in another
  * module, and a rule that is not exported is refused where it is imported.
@@ -42,15 +44,19 @@ import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
+import { ruleset } from rewrite
 
 /// A value of type `T` with its tangent: what a forward transform carries for one value.
 /// @example is_same::<Lift<float>, (float, float)>()    // true
 /// @example is_same::<Lift<int>, (int, ())>()    // true
 export type Lift<T> = (T, Tangent<T>)
 
-/// The type of the rule set this module is: what `reinterp<H>` takes, and the one nominal type its
-/// transform recognises (`src/stdlib/transforms/reinterp_operator.h`).
-export type RuleSet = {}
+/// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): what
+/// `reinterp<H>` takes, and the one nominal type its transform recognises
+/// (`src/stdlib/transforms/reinterp_operator.h`). The mark is the fact the compiler reads to know
+/// this module's rules are one rule set -- one law per head of a left side, filed under that head.
+#ruleset
+type RuleSet = {}
 
 /// The rule set this module is, as a value: `import { rules as jvp } from rulesets.jvp` and
 /// `reinterp<jvp>(f)`.

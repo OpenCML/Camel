@@ -101,7 +101,12 @@ std::vector<RuleObject> ruleHeads(const std::string &module) {
 std::string indexRule(const std::string &family, const RuleObject &rule) {
     std::lock_guard<std::mutex> lock(registryMutex);
     std::map<std::string, std::vector<RuleObject>> &rules = indexed[family];
-    // Every operator the head resolved to is a key of its own: a spelling that names one operator
+    // `family` is the module name a transform asks under. The compiler files every module that
+    // wrote rules (the index is also what lists a program's rules, `std::rulesets`), and the second
+    // law of one head is refused only where the caller found a family
+    // (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`): the verdict below is what the
+    // caller asked for, not a refusal this index makes on its own. Every operator the head resolved
+    // to is a key of its own: a spelling that names one operator
     // (`+` at two operands is `std:op/add_d`) files the rule once, and a spelling that names a
     // group (`*` is `__mul__`, holding `mul_d`, `mul_f`, `mul_i32`) files it under each of the
     // group's URIs, because the transform asks by the URI of the node it stands on and knows no

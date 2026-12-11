@@ -1,0 +1,12 @@
+// The optimizer is not only a pass: it is a library of laws (`stdlib/rules.cml`) that the pass reads,
+// so a program that runs `std::opt` builds that library and its module declares rules like any
+// other. The index is asked by what a module declares, so the laws are filed under their own module
+// name and the table `std::rulesets` prints is where that is visible: a family named `rules` beside
+// the program's own.
+//
+// The program itself declares no rule, so the family in the reading is the library's and not this
+// file's: what the pass carries with it is the family, not a fact about this program.
+func main() sync {
+    let xs = [1.0, 2.0, 3.0]
+    println(len(xs))
+}

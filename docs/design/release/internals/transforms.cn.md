@@ -32,6 +32,7 @@
 - **区域与分支**（`branch_walk.h`）：分支的臂是同一张图里的区域，沿边走不到。所以先为体里每个区域造出副本的区域、为每个 `PICK` 开一个分支，再逐节点写，各臂写完后关闭分支。
 - **门与同步链**（`copiedGate`）：区域出口的 `GATE`，连同它等待的写、上下文值与同步前驱，按原来的种类原样复制；少一个等待，体里的语句就会不运行，从外面补一个，又会让语句在没人写的地方运行。
 - **宿主登记**：`reinterp_operator.cpp` 持有宿主表，键是规则集类型所属的模块（族）；类型解析器与内核用同一个键查同一个宿主，一次调用不会由一个规则集定类型、由另一个规则集建图。`registerReinterpHost` 登记宿主，同时登记它对应的类型函数（`Jvp`、`Vmap`）。
+- **什么是族**（编译期）：规则集类型由 `stdlib/rewrite.cml` 的 `tag ruleset on type` 标记。一个模块把 `#ruleset` 贴在自己声明的类型上（`#ruleset` 与 `export type RuleSet = {}`，`rulesets/jvp.cml`），再导出一个该类型的值，这个模块就是一个族；判断写在 `src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet` 里，读的是**标记**，不读名字，也不再读形状——一个空的具名结构不贴标记就不是规则集（`test/cases/compile/rulesets/rulesets.two_laws_of_a_value.cml` 是这一条的反面）。**一个算子与同一份参数类型清单只放一条**这条约束只对族成立：族里同一个算子与同一份参数类型清单写了两条规则，是 `SemanticDiag::DuplicateRuleForOperator`。其余模块照旧登记（`std::rulesets` 靠索引列出程序的规则），但那里同一个算子写两条是两种写法，不是重复——一个**没有声明规则集**的模块，它的规则就是交给变换的**值**（`rewrite`、`saturate` 的 `Rule[]`），由引擎按操作数类型挑。族的身份在运行期是宿主表的类型键，C++ 侧按模块名询问（`src/kernel/core/forward.cpp#transposeRuleOf`），编译期这一句是它的声明。
 
 两个宿主：`VmapHost`（`vmap.cpp`）建在 `ReinterpWalk` 上；`jvp` 的宿主（`jvp_operator.cpp` 登记，`jvp.cpp` 的提升器 `JvpLift` 实现）自带一份逐节点的复制，登记的接口相同，只是遇到的节点种类还没有搬进共用走图（第 4 节）。
 

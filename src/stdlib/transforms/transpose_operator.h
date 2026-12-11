@@ -48,4 +48,10 @@ const std::vector<oper_group_ptr_t> &transposeOperatorGroups();
 /// The kernels of those groups, merged into the module's table by `operatorKernels`.
 std::unordered_map<std::string, operator_t> transposeOperatorKernels();
 
+/// Files the reverse-mode rule set as a host of `reinterp`, so `reinterp<transpose_rules>(f)` is
+/// `transpose(f)` and answers the same type (`reinterp_operator.h#ReinterpHost`). The kernel is
+/// this file's `transposeKernel`; the host is registered by the module, beside the other
+/// transforms'.
+void registerTransposeOperatorMetadata();
+
 } // namespace camel::transforms

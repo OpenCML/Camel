@@ -294,6 +294,11 @@ class Builder {
         template_scope_ptr_t templateScope;
         // The types the module declares, for its exports.
         std::unordered_map<Reference, Type *> typeDecls;
+        // Whether one of those types is a rule set: the declaration carries the tag `#ruleset`,
+        // the mark a module writes to say its rules are one rule set rather than values a
+        // transform is handed. Set where the declaration's tags are read (`builder.cpp`); the
+        // index step reads this flag instead of asking the tag registry or the imports there.
+        bool declaresRuleSet = false;
         // Whether the module is the entry of the program.
         bool entry = false;
         // Its top-level declarations to build, in the order they are written, and the value
@@ -2210,6 +2215,12 @@ class Builder {
     /// type is declared, so a type declared in another module answers in that module's facts. A
     /// type with no declaration -- a builtin scalar, a tuple, an array -- carries no tag.
     bool typeCarriesTag(camel::core::type::Type *type, camel::core::tag::TagId tagId) const;
+    /// Whether a declaration's facts carry the tag `ruleset` (`stdlib/rewrite.cml`): the mark a
+    /// module writes to say that the type it declares is the rule set its rules are filed in. The
+    /// tag is looked up by the name it is written with, which is what the declaration's own tag
+    /// uses are resolved by; the index step cannot ask this, because resolving the name there
+    /// enters the imports of a module that is still being compiled.
+    bool declarationIsARuleSet(camel::core::attr::AttrSetId facts);
     /// The answer of a tag pattern for the type layer: true, false, or nothing when this build
     /// cannot say (a name it cannot resolve). Installed for as long as this build compiles
     /// (TagScope). The subject arrives substituted and with no type variable in it, so no bindings

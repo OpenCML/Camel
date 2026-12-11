@@ -57,6 +57,19 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
 import { is_float, is_same } from types
+import { ruleset } from rewrite
+
+/// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): the mark the
+/// compiler reads to know the rules below are one rule set, one law per head of a left side
+/// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+///
+/// Nothing here is called by a program. `transpose`'s rules are asked for by the C++ side of the
+/// transform (`src/kernel/core/forward.cpp#transposeRuleOf`), and this value is the declaration that
+/// the rules below are a family -- the compiler is its only reader.
+#ruleset
+type RuleSet = {}
+
+export let rules: RuleSet = {}
 
 /// The transpose of `x + c`: the cotangent of the sum, of `x` and of `c`.
 export rule add_t::<T>(x: T, c: T) when is_float::<T>() { x + c => func (ct: T) {

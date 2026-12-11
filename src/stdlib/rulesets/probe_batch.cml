@@ -12,6 +12,18 @@
 // `probe_pick_scale` is the function the bad rule names, and it is what a right side would name if it
 // took the batch and nothing else.
 
+import { ruleset } from rewrite
+
+// The mark that this rule is a rule set's: `#ruleset` is what the compiler reads
+// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`). The refusal this fixture exists for is a
+// different one, `RuleRightUsesOuterVariable`, and it does not read this mark.
+/// The type of the rule set this module is.
+#ruleset
+type RuleSet = {}
+
+/// The rule set this module is, as a value: the declaration the compiler reads.
+export let rules: RuleSet = {}
+
 /// A batch scaled by one number: what a right side may name.
 /// @example-fragment `probe_batch` is a fixture ruleset, not a module a program calls: the example is a fragment because the module is only read by the index and the transform that asks it
 func probe_scale(a: float[], k: float) => float[] {

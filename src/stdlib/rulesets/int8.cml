@@ -59,6 +59,15 @@
 
 import { is_constant } from graph
 import { abs, matmul, max, minimum, where } from tensor
+import { ruleset } from rewrite
+
+/// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): the mark the
+/// compiler reads to know the rule below is a law of a rule set
+/// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+#ruleset
+type RuleSet = {}
+
+export let rules: RuleSet = {}
 
 /// `matmul(x, w)` with `w` written in int8 at `max(|w|) / levels` and restored before the product:
 /// the code of an element is `round(w / scale)` clamped to the positive half of the range, so the

@@ -25,6 +25,13 @@
 import { Node, Op } from graph
 import { is_function } from types
 
+/// A type whose values are a rule set: the mark a module writes on the type it declares for the
+/// laws it writes, and the one fact the compiler reads to tell a rule set from a type that merely
+/// looks like one (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`). It names no module and no
+/// transform: a module that keeps its rules as values a transform is handed (`Rule[]`, `rewrite`,
+/// `saturate`) declares no such type, and its two laws of one head are two writings.
+export tag ruleset on type
+
 /// A rewrite rule, a value the engine applies to a function.
 export type Rule
 
