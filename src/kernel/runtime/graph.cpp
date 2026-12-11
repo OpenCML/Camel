@@ -2243,10 +2243,12 @@ void collectStaticGraphRefsRecursive(
     const Program &program, std::vector<GraphId> &refs, slot_t slot, Type *type,
     std::unordered_set<const Object *> &visited);
 
-GCGraphDebugRecord *createGraphDebugRecord(std::string mangledName, std::string name) {
-    auto *record        = new GCGraphDebugRecord();
-    record->mangledName = std::move(mangledName);
-    record->name        = std::move(name);
+GCGraphDebugRecord *
+createGraphDebugRecord(std::string mangledName, std::string name, bool nameComesFromSource) {
+    auto *record                = new GCGraphDebugRecord();
+    record->mangledName         = std::move(mangledName);
+    record->name                = std::move(name);
+    record->nameComesFromSource = nameComesFromSource;
     return record;
 }
 
@@ -2916,6 +2918,12 @@ const std::string &GCGraph::name() const {
     return debug_ ? debug_->name : kEmpty;
 }
 
+bool GCGraph::nameComesFromSource() const {
+    // A graph with no debug record has no name (above), and an absent name is no name the compiler
+    // made up: true, like every name before the compiler had to make one up.
+    return debug_ ? debug_->nameComesFromSource : true;
+}
+
 const std::string &GCGraph::implKernelUri() const {
     static const std::string kEmpty;
     return debug_ ? debug_->implKernelUri : kEmpty;
@@ -3041,7 +3049,7 @@ bool GCGraph::hasFrameLayout() const { return runtimeDataType() != nullptr; }
 
 size_t GCGraph::frameSize() const {
     ASSERT(hasFrameLayout(), "Runtime graph frame layout is not available.");
-    return sizeof(camel::core::context::Frame) + sizeof(slot_t) * runtimeDataType()->size();
+    return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeDataType()->size());
 }
 
 bool GCGraph::isMacro() const {

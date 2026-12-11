@@ -55,7 +55,7 @@ d7988111a3f83049 no test/cases/parse/rulings/optional_comp_removed.cml
 f2be001e4bc5a4fd ok test/cases/parse/rulings/reserved_and.cml
 14256863f884c947 ok test/cases/parse/rulings/static_for_head_names.cml
 f020b37e7f32c555 no test/cases/parse/rulings/stream_type_as_interval.cml
-872e1bff8fdf2f1f ok test/cases/parse/rulings/stream_type_in_array.cml
+d5482cfaab6a6de7 ok test/cases/parse/rulings/stream_type_in_array.cml
 8ea48c0d931dec5b ok test/cases/parse/rulings/stream_type_marks.cml
 7548ef6ea2262f74 no test/cases/parse/syntax/angle_close_after_space.cml
 749c0bd96466fda3 no test/cases/parse/syntax/arrow_lambda.cml
@@ -1938,6 +1938,7 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 1cf31a310df8c93c ok test/cases/compile/return_type/string_as_int.cml
 96b8c6f6ffe53c22 ok test/cases/compile/return_type/tensor_shape.cml
 67e102a4fa162e80 ok test/cases/compile/rulesets/jvp_lift.cml
+5e761f46c9018f54 ok test/cases/compile/rulesets/rule_heads_twice_is_idempotent.cml
 84d5ad926e677cac ok test/cases/compile/rulesets/ruleset_index_bodies.cml
 3cdd87a9af38dc5d ok test/cases/compile/rulesets/ruleset_index_only.cml
 5aac6ff8fe8304e1 ok test/cases/compile/rulesets/rulesets.err_duplicate_head.cml
@@ -2092,7 +2093,7 @@ a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml
 b4f1ace49321595f ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 2296cb01f4487f19 ok test/cases/compile/stream/arms_consume_once.cml
-b4bc841fe85e5eea ok test/cases/compile/stream/capture_stream.cml
+d8d36633890cc32c ok test/cases/compile/stream/capture_stream.cml
 bd234ea03981ea46 ok test/cases/compile/stream/comp_chain.cml
 b922c5f939353e3a ok test/cases/compile/stream/comp_dotdot_spelling.cml
 f2c1b529a1ec4cfb ok test/cases/compile/stream/comp_expected_type.cml
@@ -2172,8 +2173,8 @@ d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
 fa456c0587af5e40 ok test/cases/compile/stream/type_as.cml
 dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 86ac860bafc7eb6e ok test/cases/compile/stream/type_function_of_typeof_nested.cml
-e04ae43ea51afe64 ok test/cases/compile/stream/type_in_collection.cml
-bb67ec1bf28a9b3c ok test/cases/compile/stream/type_in_container.cml
+c6dcf88ed0e5f651 ok test/cases/compile/stream/type_in_collection.cml
+b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
 44fe21fdff697301 ok test/cases/compile/stream/type_signature.cml
 1d78832fbe1c2b28 ok test/cases/compile/stream/unfold.cml
 45b9cfb5ac24b9bf ok test/cases/compile/stream/while_effects.cml
@@ -2795,6 +2796,7 @@ de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
+593866478081bd24 ok test/cases/consistency/comprehension/each_body_shadowing_is_legal.cml
 961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
@@ -2813,6 +2815,7 @@ b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cm
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
 c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside.cml
 4343e78caf82dd38 ok test/cases/consistency/comprehension/err_each_writes_outside_arm.cml
+4366133a14307583 ok test/cases/consistency/comprehension/err_each_writes_outside_through_a_shadow.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
@@ -4524,6 +4527,8 @@ bde8826fdb1fd3bd ok test/cases/modules/tensor/int_division_by_zero.cml
 a46b27bc580e0a74 ok test/cases/modules/tensor/linalg_layout.cml
 96ee859b3213f714 ok test/cases/modules/tensor/mean_axis_elements.cml
 a55393247042bc2f ok test/cases/modules/tensor/mean_axis_narrow.cml
+8fedbc5e0fe669d6 ok test/cases/modules/tensor/multiply_is_a_name.cml
+9ea15e66794bedc2 ok test/cases/modules/tensor/multiply_without_import.cml
 89321021811747dd ok test/cases/modules/tensor/nan_text_in_a_tensor.cml
 f433301e17237385 ok test/cases/modules/tensor/not_mask.cml
 d74503024a58adad ok test/cases/modules/tensor/numeric_contract.cml
@@ -5384,6 +5389,7 @@ e41f96c68ea4e5ce ok test/cases/trans/cpp/math_sqrt_domain.cml
 0d9dfcc37585f448 ok test/cases/trans/cpp/mean_axis_rank.cml
 f6d6f3773a8035fe ok test/cases/trans/cpp/mean_empty.cml
 2a7628649e8437d4 ok test/cases/trans/cpp/mean_rank.cml
+ed06903c4b6b3569 ok test/cases/trans/cpp/name_from_source.cml
 b870b33fc7f236be ok test/cases/trans/cpp/named_structs.cml
 f6234f5d1acc5091 ok test/cases/trans/cpp/narrow_argmax.cml
 06032c753aecdbc1 ok test/cases/trans/cpp/narrow_div_zero.cml

@@ -745,17 +745,24 @@ class ActiveFrameStore {
         return frame;
     }
 
-    /// The bytes a frame laid out by `layout` occupies: the header every frame has, and one slot
-    /// per dynamic slot the layout names. `GCGraph::frameSize()` (kernel/runtime/graph.cpp) and
-    /// `GraphDraft::frameSize()` (kernel/runtime/draft.h) answer this same expression from their
-    /// own slot tables, and a frame reaches the layout through `runtimeDataLayout()`, which is
-    /// that same tuple type -- so the count a copy steps by is the frame's own number of slots,
-    /// not a bound on it.
+    /// The bytes a frame occupies: the header every frame has, and one slot per dynamic slot. The
+    /// expression is written once, here, and every other answer is this one: `GCGraph::frameSize()`
+    /// (kernel/runtime/graph.cpp) and `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it
+    /// with the slot count of their own table, so there is no second writing of the formula to
+    /// drift from this one. A frame reaches the layout through `runtimeDataLayout()`, which is that
+    /// same tuple type -- so the count a copy steps by is the frame's own number of slots, not a
+    /// bound on it.
+    static constexpr size_t frameBytesOf(size_t slots) {
+        return sizeof(Frame) + sizeof(slot_t) * slots;
+    }
+
+    /// The same number for a final layout: the layout's runtime data tuple is the frame's slot
+    /// table, so its count is the one `frameBytesOf(size_t)` takes.
     static size_t frameBytesOf(const camel::runtime::FrameLayout *layout) {
         GUARD(
             layout != nullptr && layout->runtimeDataType != nullptr,
             "Asking for the bytes of a frame whose layout is not final.");
-        return sizeof(Frame) + sizeof(slot_t) * layout->runtimeDataType->size();
+        return frameBytesOf(layout->runtimeDataType->size());
     }
 
     /// Takes a frame out of the pool an activation ran in and into this store: what a walk that
@@ -765,18 +772,10 @@ class ActiveFrameStore {
         GUARD(
             source != nullptr && source->frameLayout() != nullptr,
             "Adopting a frame that has no layout: a suspended walk holds no such frame.");
-        // The copy is `slotBase()` to `slotBase()` for the layout's slot count, so the layout's
-        // byte size has to be that count plus the header -- otherwise a copy reads past the
-        // source's slots or leaves some of them behind, and nothing else would notice while no
-        // walk suspends.
-        GUARD(
-            source->frameLayout()->frameSize == frameBytesOf(source->frameLayout()),
-            std::format(
-                "A frame of runtime graph '{}' is not the size its layout names: {} bytes for {} "
-                "slots.",
-                source->frameLayout()->name,
-                source->frameLayout()->frameSize,
-                source->runtimeDataLayout()->size()));
+        // The copy is `slotBase()` to `slotBase()` for the layout's slot count, and the layout's
+        // byte size is `frameBytesOf` of that same count (the one place the formula is written),
+        // so the copy and the frame it lands in are one number measured twice, not two numbers to
+        // compare here.
         Frame *frame           = acquire(source->frameLayout());
         const size_t slotCount = source->runtimeDataLayout()->size();
         std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));

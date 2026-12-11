@@ -92,6 +92,10 @@ class DraftGraphBuilder {
     static DraftGraphBuilder *fromRef(const runtime::DraftNodeRef &node);
     graph_arena_ptr_t arena() const { return arena_; }
     const std::string &name() const { return name_; }
+    /// Whether that name traces to one place in the source (`GraphView::nameComesFromSource`):
+    /// false for a graph the compiler named because no source declared one.
+    bool nameComesFromSource() const { return nameComesFromSource_; }
+    void setNameComesFromSource(bool fromSource) { nameComesFromSource_ = fromSource; }
     /// The graph's identity (camel/runtime/graph_id.h), the id of the runtime graph it encodes to.
     runtime::GraphId graphId() const { return draft().id(); }
     camel::core::type::FunctionType *funcType() const { return draft().funcType(); }
@@ -333,6 +337,7 @@ class DraftGraphBuilder {
     /// the storage the transaction keeps.
     std::shared_ptr<runtime::GraphTransaction> transaction_;
     std::string name_;
+    bool nameComesFromSource_ = true;
     graph_ptr_t outerGraph_;
     bool parameterized_ = false;
 

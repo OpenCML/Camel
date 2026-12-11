@@ -1,0 +1,19 @@
+/**
+ * A name a source wrote is a source name even when it is spelled exactly like the one the compiler
+ * gives the graphs it names: `__g_<graph id>__`. What tells the two apart is the graph, not the
+ * text -- `GraphView::nameComesFromSource` -- so this program's function keeps its name where the
+ * writer would name a lambda `lambda`, and it is planted as a root of the program it is renamed in.
+ *
+ * Read on the writer's output: the function is written under the name the source gave it
+ * (`cost__g_1`), and nothing is written as `lambda`. Read before the graph carried the fact: the
+ * name was searched for `__g_<digits>__`, this one matched, and the function it belongs to was
+ * written as `lambda` -- a source name the shape test could not tell from a generated one.
+ */
+
+func cost__g_1__() => int {
+    return 42
+}
+
+func main() sync {
+    println(cost__g_1__())
+}

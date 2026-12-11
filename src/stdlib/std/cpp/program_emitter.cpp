@@ -36,7 +36,11 @@ namespace {
 
 using camel::graph::PortGroup;
 
-bool isAnonymous(const std::string &name) { return camel::runtime::isGeneratedGraphName(name); }
+/// Whether the graph is a function the source did not name, and so one the writer names itself:
+/// `lambda` where a source name would be used, and left out of the program's roots.
+bool isAnonymous(const camel::runtime::GCGraph *graph) {
+    return graph != nullptr && !graph->nameComesFromSource();
+}
 
 /// The EntryNumberText of a parameter of `main` (camel/standalone/entry.h) as a C++
 /// initializer: the sentences InvalidNumberText and ConversionOutOfRange give a number text
@@ -285,7 +289,7 @@ std::vector<GCGraph *> ProgramEmitter::collectFunctions(const std::vector<GCGrap
         functions.push_back(graph);
         if (!parts_.functionNames.contains(graph)) {
             const std::string &name = graph->name();
-            std::string base        = isAnonymous(name) ? "lambda" : name.substr(0, name.find('$'));
+            std::string base = isAnonymous(graph) ? "lambda" : name.substr(0, name.find('$'));
             parts_.functionNames[graph] = globals_.unique(cppIdentifier(base));
         }
         scan(graph);
@@ -659,7 +663,7 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         roots.push_back(entry.main);
     } else {
         for (auto *graph : runtimeProgram.subGraphs(*root)) {
-            if (graph != nullptr && !isAnonymous(graph->name())) {
+            if (!isAnonymous(graph)) {
                 roots.push_back(graph);
             }
         }

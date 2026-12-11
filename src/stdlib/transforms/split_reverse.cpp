@@ -191,7 +191,7 @@ std::vector<Ref> selfCallsOf(rt::GraphDraft &draft, rt::GraphId self) {
 rt::GraphId cloneForwardAsLinear(
     rt::GraphDraftGroup &group, const rt::GCGraph &forward, const std::vector<Ref> &selfCalls) {
     const std::string name = std::string(forward.name()) + "__linear";
-    const rt::GraphId made = group.reserve(name, name);
+    const rt::GraphId made = group.reserve(name, name, forward.nameComesFromSource());
     auto &transaction      = group.transaction(made);
     auto &draft            = transaction.edit();
     draft.setFuncType(forward.funcType());

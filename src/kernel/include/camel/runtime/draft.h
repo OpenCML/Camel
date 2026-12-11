@@ -501,6 +501,12 @@ class GraphDraft : public camel::graph::Graph {
         ++mutations_;
         flags_ = flags;
     }
+    /// Whether the name the draft is encoded under can be traced to one place in the source
+    /// (`GCGraph::nameComesFromSource`). A cold fact of the graph, like `flags` and
+    /// `implKernelUri`: decode takes it from the graph it decodes, and only a draft a transform
+    /// makes for code no source named starts false.
+    bool nameComesFromSource() const { return nameComesFromSource_; }
+    void setNameComesFromSource(bool fromSource) { nameComesFromSource_ = fromSource; }
     /// What this graph does with a fault that reaches its exit (design principles 3.9,
     /// GraphExitBehavior). Kept in the draft's flags beside kGraphFlagHasWritings and
     /// kGraphFlagImplBody, so the encoder carries it to the frozen graph and the decoder reads it
@@ -546,7 +552,7 @@ class GraphDraft : public camel::graph::Graph {
     camel::core::type::TupleType *closureType() const { return closureType_; }
     size_t frameSize() const {
         ASSERT(hasFrameLayout(), "Runtime draft frame layout is not available.");
-        return sizeof(camel::core::context::Frame) + sizeof(slot_t) * runtimeSlotTypes_.size();
+        return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeSlotTypes_.size());
     }
     bool hasFrameLayout() const { return hasFrameLayout_; }
     /// Whether this graph may be evaluated ahead of time: the `#macro` fact of the declaration it
@@ -1534,6 +1540,7 @@ class GraphDraft : public camel::graph::Graph {
     GraphId typeSpecializationRoot_ = kInvalidGraphId;
     uint8_t flags_                  = 0;
     std::string implKernelUri_;
+    bool nameComesFromSource_                  = true;
     uint32_t declarationFacts_                 = 0; // see declarationFacts()
     camel::core::type::FunctionType *funcType_ = nullptr;
     std::vector<camel::core::SymId> captureNames_;

@@ -50,7 +50,9 @@ void Builder::ensureRootGraph() {
         context_->graphIds().allocate(),
         FunctionType::create(),
         nullptr,
-        "__root__");
+        "__root__",
+        {},
+        false);
     if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
         program_->rootGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
             sourceContext.get());

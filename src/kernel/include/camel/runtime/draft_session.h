@@ -475,8 +475,10 @@ class GraphDraftGroup {
     GraphDraftGroup(const GraphDraftGroup &)            = delete;
     GraphDraftGroup &operator=(const GraphDraftGroup &) = delete;
 
-    /// Reserves a member with an empty draft and returns its id.
-    GraphId reserve(std::string mangledName, std::string name);
+    /// Reserves a member with an empty draft and returns its id. `nameComesFromSource` is the
+    /// member's answer to `GraphView::nameComesFromSource`: a reserved graph has no source graph
+    /// to inherit it from, so it is given here.
+    GraphId reserve(std::string mangledName, std::string name, bool nameComesFromSource);
     /// The member's transaction, to build the graph in.
     GraphTransaction &transaction(GraphId id);
     /// Replaces the graph of a member.

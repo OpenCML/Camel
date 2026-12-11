@@ -890,7 +890,7 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             case camel::graph::NodeKind::Func: {
                 auto *callee = programOfGraph->calleeOf(*gImpl, node.ref);
                 node.label      = callee ? callee->name() : std::string("?");
-                if (callee != nullptr && callee->name().rfind("__g_", 0) == 0) {
+                if (callee != nullptr && !callee->nameComesFromSource()) {
                     // What is passed to a compiler-made graph names its ports (see above).
                     const auto nameOf = [&](gc_node_ref_t input) -> std::string {
                         if (auto port = portNames.find(input); port != portNames.end()) {
@@ -980,17 +980,19 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
         }
     }
 
-    // What the user calls the graph. A function is called by its full name. A graph the
-    // compiler named itself (`__g_7__`) is a lambda or the arm of a branch: it is shown as
-    // that, in the named function it was written in, with the line it starts on. Whether the
-    // frame of an arm is shown at all is the stack's business (DebugCore, 5.4): it folds into
-    // the frame of the function unless the user asks for the subgraphs.
+    // What the user calls the graph. A function is called by its full name. A graph whose name
+    // comes from no source (`GraphView::nameComesFromSource`) is a lambda or the arm of a branch:
+    // it is shown as that, in the named function it was written in, with the line it starts on.
+    // Whether the frame of an arm is shown at all is the stack's business (DebugCore, 5.4): it
+    // folds into the frame of the function unless the user asks for the subgraphs. The name's
+    // shape is not the question -- a source may write `f__g_1__`, and a transform's derived name
+    // may carry the mark.
     info->display = info->name;
-    if (info->name.rfind("__g_", 0) == 0) {
+    if (!g->nameComesFromSource()) {
         std::string owner;
         for (auto *outer = programOfGraph->outerOf(*gImpl); outer != nullptr;
              outer          = programOfGraph->outerOf(*outer)) {
-            if (outer->name().rfind("__", 0) != 0) {
+            if (outer->nameComesFromSource()) {
                 owner = outer->name();
                 break;
             }

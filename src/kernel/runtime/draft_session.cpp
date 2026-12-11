@@ -626,7 +626,10 @@ GCGraph *encodeDraftGraph(
             draft.id(),
             GCGraphDerivation{draft.typeSpecializationRoot(), draft.flags()},
             [&] {
-                auto *record = createGraphDebugRecord(identity.mangledName, identity.name);
+                auto *record = createGraphDebugRecord(
+                    identity.mangledName,
+                    identity.name,
+                    draft.nameComesFromSource());
                 recordDraftDebugData(record, draft);
                 return record;
             }(),
@@ -2822,11 +2825,16 @@ GraphDraftGroup::GraphDraftGroup(
 
 GraphDraftGroup::~GraphDraftGroup() = default;
 
-GraphId GraphDraftGroup::reserve(std::string mangledName, std::string name) {
+GraphId
+GraphDraftGroup::reserve(std::string mangledName, std::string name, bool nameComesFromSource) {
     const GraphId id    = context_->graphIds().allocate();
     auto member         = std::make_unique<Member>();
     member->transaction = GraphTransaction::open(id);
     member->transaction->edit().setProgram(program_.get());
+    // A reserved graph has no source graph to inherit the fact from (`sourceGraph` below is null),
+    // so the caller says it here: true when the name traces to a source spelling, false when the
+    // code it stands for was named by the compiler.
+    member->transaction->edit().setNameComesFromSource(nameComesFromSource);
     member->identity = RuntimeDraftIdentity{
         .sourceGraph = nullptr,
         .mangledName = std::move(mangledName),

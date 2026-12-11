@@ -694,8 +694,10 @@ JvpGraph buildJvpGraphInGroup(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
     std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures) {
-    const GraphId member =
-        group.reserve("jvp_of_" + std::string(name), "jvp_of_" + std::string(name));
+    const GraphId member = group.reserve(
+        "jvp_of_" + std::string(name),
+        "jvp_of_" + std::string(name),
+        function.nameComesFromSource());
     // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
     // it carries the source's body tags: placement is a fact of the body region (`#gpu` written on
     // the function, which the back end reads from region 0), and a lift of a device function is
@@ -912,7 +914,8 @@ std::optional<GraphId> reverseStubOf(
     Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
     const GraphId stub      = state.group.reserve(
         "vjp_stub_of_" + std::string(callee.name()),
-        "vjp_stub_of_" + std::string(callee.name()));
+        "vjp_stub_of_" + std::string(callee.name()),
+        callee.nameComesFromSource());
     auto &draft = state.group.transaction(stub).edit();
     draft.setFuncType(FunctionType::create(camel::core::type::param_vec_t{}, params, tangentType));
     for (size_t i = 0; i < signature->normTypesCount(); ++i) {
@@ -1758,8 +1761,11 @@ struct JvpLift {
     }
     std::optional<GraphId>
     liftedCalleeFor(GraphId calleeId, const rt::GCGraph &callee, uint32_t moving) {
-        const WalkState::LiftedCallee once =
-            state.liftedCalleeOnce(calleeKey(calleeId, moving), "jvp", callee.name());
+        const WalkState::LiftedCallee once = state.liftedCalleeOnce(
+            calleeKey(calleeId, moving),
+            "jvp",
+            callee.name(),
+            callee.nameComesFromSource());
         if (!once.fresh) {
             return once.member;
         }

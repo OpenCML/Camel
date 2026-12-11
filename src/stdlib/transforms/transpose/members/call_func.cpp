@@ -448,7 +448,8 @@ bool MemberWalk::nodeCallFunc(
         if (known == state.callees.end()) {
             transposed = group.reserve(
                 "transpose_of_" + std::string(callee->name()),
-                "transpose_of_" + std::string(callee->name()));
+                "transpose_of_" + std::string(callee->name()),
+                callee->nameComesFromSource());
             state.callees.emplace(TransposeState::MemberKey{callee, participates}, transposed);
             if (!buildTransposeMember(state, callee, transposed, os, participates)) {
                 refuse(TransposeRefusalCause::CallNoTranspose);

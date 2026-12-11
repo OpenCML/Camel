@@ -1,8 +1,8 @@
 /**
- * A lambda cannot capture a stream (design principles 5.4): a closure can be called any number of
- * times, and each call would consume the value it captured, so the capture is refused where it is
- * made -- a value a closure only hands on is refused just the same. The stream is written where it
- * is consumed instead: handed to a call that reads it, or read by a `for`.
+ * A lambda cannot capture a stream: a stream is a region's input, and a closure's body runs outside
+ * the region that reads it, so the capture is refused where it is made -- a value a closure only
+ * hands on is refused just the same. The stream is written where it is read instead: handed to a
+ * call that reads it, or read by a `for`; a closure that needs one takes it as a parameter.
  */
 
 let source: int.. = count(3)

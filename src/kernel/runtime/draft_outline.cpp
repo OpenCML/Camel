@@ -302,6 +302,9 @@ DraftOutlineResult outlineDraftNodes(
     made.setExitNode(copyOf.at(boundary.result));
     made.setOutputNode(copyOf.at(boundary.result));
     made.setReturnNode(copyOf.at(boundary.result), GCReturnKind::Self);
+    // The group moved out of this graph, and the caller names it after this graph, so it answers
+    // about its name the way the graph it came out of does.
+    made.setNameComesFromSource(draft.nameComesFromSource());
     GCGraph *const encoded = made.encode(std::string(name), std::string(name));
     // The graph was in no program before this edit: the commit delivers it because the session notes
     // it, and not because a draft reaches it (design 2.5, `collectCommitClosure`).
