@@ -2,20 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Streams, written in Camel. A stream is a value: `T..` is a step function together with its
- * state, an ordinary function value of the signature `() => (T, T..)?`. One call is one pull; a
- * pull answers the next element together with the rest of the stream, or `null` when the stream
- * is over. The consumer is `for x in s`, which the compiler expands on the graph into the `while`
- * it already has (language reference 7.3.2), so nothing here needs a node kind of its own and
- * nothing runs until something pulls.
+ * Streams, written in Camel. A stream is a value: `T..` is the elements a repetition hands out one
+ * round at a time, and the repetition is what produces them. Nothing runs until something consumes
+ * the stream; a consumer's round reads one position. The consumer is `for x in s`, which the
+ * compiler expands on the graph into the `while` it already has (language reference 7.3.2), so
+ * nothing here needs a node kind of its own.
  *
  * - A stream crosses a function boundary as an argument and not through a closure: a lambda
- *   cannot capture one, so every transformation below keeps the upstream stream as the state of
- *   `unfold` (an argument of its step), never in a closure.
- * - The transformations are pure and lazy: an element is computed when something pulls it, and
+ *   cannot capture one, so every transformation below drives the upstream stream as the space of
+ *   its own repetition.
+ * - The transformations are pure and lazy: an element is computed when something consumes it, and
  *   not before. A stream is a value, so a second consumption runs it again.
- * - A generator (`yield`) produces the same kind of value; `unfold` is the producer for a state
- *   and a step that need no generator.
  * - What depends on the order of arrival or on time (merging streams, windows by time) is not
  *   here: those declare their non-determinism and belong to the libraries that own a clock.
  */
@@ -28,10 +25,22 @@ import state
 /// `null` when there is nothing more. The states are threaded, not repeated.
 /// @example loop acc = 0 for x in unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null }) do acc + x    // 6
 export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
-    return func () {
-        match step(state) {
-            case null => null
-            case next => (next.0, unfold(next.1, step))
+    match step(state) {
+        case null => empty::<T>()
+        case head => {
+            // The pairs the step answers: the first one, then the one after each state it hands
+            // on, and nothing past the answer that has no pair.
+            let pairs = iterate(head, func (p: (T, S)?) => (T, S)? {
+                match p {
+                    case null => null
+                    case q => step(q.1)
+                }
+            })
+            let kept = loop for q in pairs while q != null do q
+            return each for p in kept do match p {
+                case null => head.0
+                case next => next.0
+            }
         }
     }
 }
@@ -39,83 +48,50 @@ export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
 /// The stream with no element.
 /// @example loop n = 0 for x in empty::<int>() do n + 1    // 0
 export func empty::<T>() => T.. {
-    return unfold(0, func (n: int) => (T, int)? {
-        null
-    })
+    return loop for x in no_elements::<T>() do x
 }
 
 /// The elements of xs, in order.
 /// @example loop acc = 0 for x in from_array([1, 2, 3]) do acc + x    // 6
 export func from_array::<T>(xs: T[]) => T.. {
-    return unfold(0, func (i: int) => (T, int)? {
-        if i < len(xs) then (xs[i], i + 1) else null
-    })
+    return loop for x in xs do x
 }
 
 /// x, f(x), f(f(x)), ... without end.
 /// @example 1->iterate<func (x: int) { x * 2 }>->take<4>->collect    // [1, 2, 4, 8]
 with <f: (x: T) => T>
 export func iterate::<T>(x: T) => T.. {
-    return unfold(x, func (s: T) => (T, T)? {
-        (s, f(s))
-    })
+    // The value before the k-th round is the k-th position: the first round hands its state back
+    // unchanged, and every round after it applies `f` to the value it was given.
+    return each for st in (loop st = (x, true) while true do {
+        if st.1 then (st.0, false) else (f(st.0), false)
+    }) do st.0
 }
 
 // ---- transforming ----
-
-// The stream of what `step` answers from the stream `s` it is given, with the rest of that stream
-// after it. A stream cannot be the state of `unfold` itself -- the step function `unfold` returns
-// would hold it in its closure, and a closure cannot capture a stream (design principles 5.4) --
-// but a tuple can hold one, so the state is the stream together with a position that is not read.
-func advance::<T, U>(s: T.., step: (rest: T..) => (U, T..)?) => U.. {
-    return unfold((s, 0), func (st: (T.., int)) => (U, (T.., int))? {
-        match step(st.0) {
-            case null => null
-            case next => (next.0, (next.1, 0))
-        }
-    })
-}
 
 /// f of every element.
 /// @example from_array([1, 2, 3])->map<func (x: int) { x * 2 }>->collect    // [2, 4, 6]
 with <f: (x: T) => U>
 export func map::<T, U>(s: T..) => U.. {
-    return advance(s, func (rest: T..) => (U, T..)? {
-        match rest() {
-            case null => null
-            case next => (f(next.0), next.1)
-        }
-    })
+    return each for x in s do f(x)
 }
 
-// The first pair of the stream whose element satisfies pred, with the rest after it.
-func next_where::<T>(s: T.., pred: (x: T) => bool) => (T, T..)? {
-    return match s() {
-        case null => null
-        case next => if pred(next.0) then next else next_where(next.1, pred)
-    }
-}
-
-/// The elements for which pred is true, in order.
+/// The elements for which pred is true, in order: a round whose element pred refuses hands out
+/// nothing and leaves no position behind.
 /// @example from_array([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect    // [2, 4]
 with <pred: (x: T) => bool>
 export func filter::<T>(s: T..) => T.. {
-    return advance(s, func (rest: T..) => (T, T..)? {
-        next_where(rest, pred)
-    })
+    return each for x in s if pred(x) do x
 }
 
-/// The first n elements; fewer when the stream ends first, none when n is not positive. The
-/// element after the n-th is never pulled.
+
+/// The first n elements; fewer when the stream ends first, none when n is not positive. The range
+/// is what ends the repetition, so the element after the n-th is never asked for.
 /// @example 1->iterate<func (x: int) { x + 1 }>->take<3>->collect    // [1, 2, 3]
 with <n: int>
 export func take::<T>(s: T..) => T.. {
-    return unfold((s, n), func (st: (T.., int)) => (T, (T.., int))? {
-        if st.1 <= 0 then null else match st.0() {
-            case null => null
-            case next => (next.0, (next.1, st.1 - 1))
-        }
-    })
+    return each for (x, i) in (s, 0..n) do x
 }
 
 /// The running results of folding the elements with f from init: one per element, the first
@@ -123,15 +99,7 @@ export func take::<T>(s: T..) => T.. {
 /// @example from_array([1, 2, 3])->scan<func (acc: int, x: int) { acc + x }, 0>->collect    // [1, 3, 6]
 with <f: (acc: A, x: T) => A, init: A>
 export func scan::<T, A>(s: T..) => A.. {
-    return unfold((s, init), func (st: (T.., A)) => (A, (T.., A))? {
-        match st.0() {
-            case null => null
-            case next => {
-                let total = f(st.1, next.0)
-                (total, (next.1, total))
-            }
-        }
-    })
+    return loop acc = init for x in s do f(acc, x)
 }
 
 // The array with no element of type T: an empty literal states no element type, so it is bound to one.
@@ -140,37 +108,23 @@ func no_elements::<T>() => T[] {
     return none
 }
 
-// Up to k elements from the front of the stream, with the rest after them.
-func pull_chunk::<T>(s: T.., k: int, got: T[]) => (T[], T..) {
-    return if len(got) == k then (got, s) else match s() {
-        case null => (got, empty::<T>())
-        case next => pull_chunk(next.1, k, got->append<next.0>)
-    }
-}
-
-/// The elements in arrays of k, in order; the last array is shorter when the stream does not end
-/// on a multiple of k.
-/// @example from_array([1, 2, 3])->chunks<2>->collect    // [[1, 2], [3]]
+/// The elements in arrays of k, in order: a segment is handed out on the round that fills it, so a
+/// stream that ends in the middle of one leaves it unsaid.
+/// @example from_array([1, 2, 3, 4])->chunks<2>->collect    // [[1, 2], [3, 4]]
 with <k: int>
 export func chunks::<T>(s: T..) => T[].. {
-    return advance(s, func (rest: T..) => (T[], T..)? {
-        let got = pull_chunk(rest, k, no_elements::<T>())
-        if len(got.0) == 0 then null else got
-    })
+    // The state carries the segment the round just filled and the segment being filled: a round
+    // hands both on, `filter` keeps the rounds that filled one, and `map` takes it out.
+    return each for st in (loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
+        let filled = st.1->append<x>
+        if len(filled) == k then (filled, no_elements::<T>()) else (no_elements::<T>(), filled)
+    }) if len(st.0) == k do st.0
 }
 
 /// The elements of two streams in pairs, until the shorter ends.
 /// @example zip(from_array([1, 2]), from_array(['a', 'b', 'c']))->collect    // [(1, 'a'), (2, 'b')]
 export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
-    return unfold((a, b), func (st: (T.., U..)) => ((T, U), (T.., U..))? {
-        match st.0() {
-            case null => null
-            case x => match st.1() {
-                case null => null
-                case y => ((x.0, y.0), (x.1, y.1))
-            }
-        }
-    })
+    return each for (x, y) in (a, b) do (x, y)
 }
 
 // ---- consuming ----

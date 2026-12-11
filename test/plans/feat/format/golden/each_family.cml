@@ -2,7 +2,7 @@ func rounds(xs: int[], ys: int[]) => int {
     let a = each for x in xs if x > 1 do x * 2
     let b = find for x in xs if x > 9
     let c = race for y in ys do y + 1
-    let d = each for x in xs, y in ys do x + y
+    let d = each for (x, y) in (xs, ys) do x + y
     let e = find for x in xs do if x > 1 then x else null
     return 0
 }

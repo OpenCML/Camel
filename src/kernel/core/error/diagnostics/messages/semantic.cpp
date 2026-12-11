@@ -426,7 +426,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ComprehensionSourceRefused",
                 "The source of this list comprehension has type '{0}', which has no elements to take.",
-                "A list comprehension '[e for x in xs if c]' is 'xs->filter<func (x) {{ c }}>->map<func (x) {{ e }}>': 'xs' must be an array (or another value 'map' and 'filter' accept), and 'x' has the type of its elements.",
+                "A list comprehension '[e for x in xs if c]' is 'xs->filter<func (x) {{ c }}>->map<func (x) {{ e }}>': 'xs' must be a value whose elements the rounds take one by one -- an array, a range, a string or a map, or a value that answers with a stream -- and 'x' has the type of those elements. A value with no elements, such as 'int', has nothing to walk: 'each for x in 5' has no round to run.",
             },
         },
         {

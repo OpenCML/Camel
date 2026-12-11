@@ -1,0 +1,13 @@
+/**
+ * `chunks` hands out a segment on the round that fills it: a stream that divides evenly gives
+ * segments of exactly k, one that ends in the middle of a segment leaves that one unsaid, and an
+ * empty stream gives none -- its length is asserted, so "no segment" is read rather than assumed.
+ */
+
+import stream
+
+func main() {
+    println(stream::from_array([1, 2, 3])->stream::chunks<2>->stream::collect)
+    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->stream::collect)
+    println(len(stream::empty::<int>()->stream::chunks<2>->stream::collect))
+}

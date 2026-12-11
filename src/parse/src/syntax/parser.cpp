@@ -327,7 +327,6 @@ bool ParserImpl::startsStmt(TK kind) const {
     case TK::KwWith:
     case TK::KwExport:
     case TK::KwReturn:
-    case TK::KwYield:
     case TK::At:
     case TK::Hash:
     case TK::KwStatic:
@@ -459,11 +458,6 @@ void ParserImpl::parseStmt() {
     case TK::KwUsing:
         return parseUsingNamespaceDecl();
     case TK::KwReturn:
-        // `yield` is not here: it hands out a value, so it is read where values are
-        // (parseExpr's `yieldExpr`), and a statement that holds it is the ordinary
-        // statement-expression the `default` arm reads. The statement list still starts at it
-        // (startsStmt), so a line beginning with `yield` begins a statement and does not continue
-        // the one above it.
         return parseRetStmt();
     case TK::KwFunc:
         // `func` followed by a parameter list is a lambda -- a value, not a declaration
@@ -1355,19 +1349,6 @@ void ParserImpl::parseRetStmt() {
     bump();
     parseDataList(TK::Eof);
     close(m, NK::RetStmt);
-}
-
-/// yieldExpr : 'yield' dataList
-///
-/// A `yield` hands out a value, so it is read where a value is read and a statement holding it is
-/// the statement-expression (`dataExpr`) every other value on its own line is. The list is the list
-/// a `return` reads: `yield a, b` hands out the tuple `(a, b)`, exactly as `yield (a, b)` does, so
-/// the two spellings stay one node with one reading.
-void ParserImpl::parseYieldExpr() {
-    const size_t m = mark();
-    bump();
-    parseDataList(TK::Eof);
-    close(m, NK::YieldExpr);
 }
 
 /// modifiers : 'sync'+

@@ -66,14 +66,13 @@ bool ParserImpl::startsExpr(TK kind) const {
     case TK::KwMatch:
     case TK::KwLoop:
     case TK::KwSync:
-    case TK::KwYield:
         return true;
     default:
         return false;
     }
 }
 
-/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
+/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 /// ctrlExpr : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 ///          | 'match' identRef '{' matchCase+ '}'
 ///          | 'match' 'type' typeExpr '{' typeCase* '}'
@@ -107,8 +106,6 @@ void ParserImpl::parseExpr() {
         return parseLoop();
     case TK::KwTry:
         return parseTryExpr();
-    case TK::KwYield:
-        return parseYieldExpr();
     case TK::KwStatic:
         // `static for` is a statement. only `static loop` is an expression, so a
         // `static for` here keeps its old reading (the token is unexpected below).
@@ -1678,49 +1675,45 @@ void ParserImpl::parseLoop() {
     close(m, NK::LoopExpr);
 }
 
-/// eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?
+/// eachExpr : ('each' | 'find' | 'race') eachFor eachIf?
 ///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
-/// eachFor : 'for'? identDef 'in' logicalOrExpr
+/// eachFor : 'for'? (identDef | tuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
-/// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`. Several
-/// iteration spaces are written `for x in xs, y in ys`: the `for` stands once, and a comma
-/// continues the list only when a name and `in` follow, so the comma of an argument list that
-/// holds the expression is not taken. The body after `do` is read as what follows `then` is; it may
-/// be left out when there is exactly one loop variable, and then the body is that variable (the
-/// check that there is one is this function's: with several the missing `do` is a syntax error).
-/// `atomic` after the `do` makes the rounds indivisible (design concurrency, layer 4), and is the
-/// only place the word is written; the block after it is the body.
+/// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`, over one
+/// iteration space. A space whose rounds pair several sequences by position is one tuple value,
+/// and the head takes one name per sequence as a tuple pattern -- `for (x, y) in (xs, ys)` -- so
+/// the round sees the pair; the pattern is the one `match` reads (`parseEnumTuplePattern`), with no
+/// variant in front of it because what the head walks is a tuple and not a variant's fields. The
+/// body after `do` is read as what follows `then` is; it may be left out when the head names one
+/// variable, and then the body is that variable (a tuple pattern names one variable per sequence,
+/// so it needs `do`). `atomic` after the `do` makes the rounds indivisible (design concurrency,
+/// layer 4), and is the only place the word is written; the block after it is the body.
 /// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
 /// `for` follows it.
 void ParserImpl::parseEachExpr() {
     const size_t m = mark();
     bump(); // 'each' / 'find' / 'race'
-    bool first    = true;
-    size_t spaces = 0;
-    for (;;) {
+    bool tupleHead = false;
+    {
         const size_t fm = mark();
-        if (first) {
-            if (!expect(TK::KwFor)) {
-                close(fm, NK::EachFor);
-                return close(m, NK::EachExpr);
-            }
+        if (!expect(TK::KwFor)) {
+            close(fm, NK::EachFor);
+            return close(m, NK::EachExpr);
         }
-        parseIdentDef();
+        if (cur_ == TK::LParen) {
+            tupleHead = true;
+            parseEnumTuplePattern();
+        } else {
+            parseIdentDef();
+        }
         if (!panic_ && expect(TK::KwIn)) {
             parseLogicalOr();
         }
         close(fm, NK::EachFor);
-        ++spaces;
         if (panic_) {
             return close(m, NK::EachExpr);
         }
-        first = false;
-        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::KwIn) {
-            bump();
-            continue;
-        }
-        break;
     }
     if (cur_ == TK::KwIf) {
         const size_t im = mark();
@@ -1737,9 +1730,9 @@ void ParserImpl::parseEachExpr() {
         } else {
             parseBlockExpr();
         }
-    } else if (spaces > 1 && !panic_) {
-        // Without `do` the value is the loop variable, which names one thing only when there is
-        // one variable.
+    } else if (tupleHead && !panic_) {
+        // Without `do` the value is the loop variable, and a tuple pattern names one variable per
+        // sequence: which of them the value would be has no answer.
         unexpected({e(TK::KwDo)});
     }
     close(m, NK::EachExpr);

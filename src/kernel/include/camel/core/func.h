@@ -38,8 +38,6 @@ inline std::string to_string(ExitType type) {
     switch (type) {
     case ExitType::Return:
         return "return";
-    case ExitType::Yield:
-        return "yield";
     default:
         throw std::runtime_error("Unknown ExitType");
         return "unknown";

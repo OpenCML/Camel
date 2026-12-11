@@ -1,0 +1,14 @@
+/**
+ * The positions a repetition hands out are the states after its rounds: `loop i = 0 while i < 3
+ * do i + 1` hands out 1, 2 and 3, not 0, 1 and 2 (design/release reference `repetition` 2.1: the
+ * k-th position is the state after the k-th round, and the initial state is not a position). This
+ * is the first case that consumes a repetition the program wrote and reads its elements, so it is
+ * where that order is pinned.
+ */
+
+import stream
+
+func main() {
+    let s: int.. = loop i = 0 while i < 3 do i + 1
+    println(s->stream::collect)
+}

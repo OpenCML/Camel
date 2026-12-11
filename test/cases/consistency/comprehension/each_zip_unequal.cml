@@ -1,4 +1,7 @@
-// Spaces of different lengths are a fault, as for `zip`.
+// A space walked several at a time pairs its sequences by position and ends with the shortest, as
+// `zip` does: the sequences of equal length give every round, and the element a longer sequence has
+// past the shortest is left out rather than reported.
 func main() sync {
-    println(each for x in [1, 2], y in [10] do x + y)
+    println(each for (x, y) in ([1, 2, 3], [10, 20, 30]) do x + y)
+    println(each for (x, y) in ([1, 2], [10]) do x + y)
 }
