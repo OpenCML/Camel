@@ -210,7 +210,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_in_container"
-desc = "A stream is consumed once and the elements of an array are read more than once, so the suffix applies to a whole type and an array of streams is refused by name (SemanticDiag::StreamInContainer). `int..[3]` is read left to right as `(int..)[3]`: the dimension is read against the stream, and the refusal names the stream and the container. The type is never built, so a dimension that makes no sense cannot reach the array builder either."
+desc = "A container's elements are values held by it whose number is dynamic, and a stream is a region's input read where it is consumed, so the suffix applies to a whole type and an array of streams is refused by name (SemanticDiag::StreamInContainer). `int..[3]` is read left to right as `(int..)[3]`: the dimension is read against the stream, and the refusal names the stream and the container. The type is never built, so a dimension that makes no sense cannot reach the array builder either."
 kind = "negative"
 case = "../../../cases/compile/stream/type_in_container.cml"
 args = ["${case}"]
@@ -219,14 +219,14 @@ expect_diagnostic_name = "SemanticDiag::StreamInContainer"
 expect_diagnostic_code = "0x030001E3"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 12
-expect_output_contains = ["'int..' cannot be the element of an array", "a stream is consumed once, while the elements of a container are read more than once"]
+expect_output_contains = ["'int..' cannot be the element of an array", "the number of a container's elements is dynamic"]
 expect_output_not_contains = ["UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_in_collection"
-desc = "The same linearity rule where the container is a map or a set: the value of a map and the element of a set are read more than once, so a stream cannot be one of them, and the refusal is StreamInContainer - not the key rule's 'no order', which would name a reason that is not the one. Both are reported in one run: the map first, the set after it."
+desc = "The same rule where the container is a map or a set: a container's elements are values held by it whose number is dynamic, and a stream is a region's input read where it is consumed, so a map's value and a set's element cannot be one, and the refusal is StreamInContainer - not the key rule's 'no order', which would name a reason that is not the one. Both are reported in one run: the map first, the set after it."
 kind = "negative"
 case = "../../../cases/compile/stream/type_in_collection.cml"
 args = ["${case}"]
@@ -888,14 +888,14 @@ timeout_ms = 10000
 name = "stream.capture_stream"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 21
-desc = "A lambda cannot capture a stream (design principles 5.4): a closure can be called any number of times, and each call would consume the value it captured. The lambda here pulls the stream it captured, so its capture is refused."
+desc = "A lambda cannot capture a stream: a stream is a region's input, and a closure's body runs outside the region that reads it, so a closure that outlives the read cannot carry one. The lambda here pulls the stream it captured, so its capture is refused."
 kind = "negative"
 case = "../../../cases/compile/stream/capture_stream.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
-expect_output_contains = ["cannot be captured", "a closure outlives the read"]
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

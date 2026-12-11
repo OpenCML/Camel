@@ -277,8 +277,9 @@ Type *Builder::visitArrayType(const AST::node_ptr_t &ast) {
             diags_->of(SemanticDiag::DimensionAfterAnyRank).at(ast->load()->tokenRange()).commit();
             throw BuildAbortException();
         }
-        // A stream is consumed once and the elements of an array are read more than once, so
-        // `T..[3]` has no meaning (design principles 5.4).
+        // A container's element count is fixed when the container is built, while a stream's
+        // elements arrive as the place that consumes it reads them, so `T..[3]` has no meaning
+        // (design principles 5.4).
         // The dimension is read against the stream here, so the element of the array the
         // dimension would make is refused before the array is built.
         if (type != nullptr && type->code() == TypeCode::Stream) {
@@ -1515,9 +1516,9 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     if (const CollectionType *coll = asCollectionTypeOrPrototype(base);
         coll != nullptr && !arguments.empty() && arguments.front().type != nullptr) {
         Type *keyType = arguments.front().type;
-        // A stream is consumed once and the element of a set, like the key of a map, is read
-        // more than once: the linearity refusal says so before the key rules look at what the
-        // type is otherwise (design principles 5.4).
+        // A stream is read where it is consumed, so it cannot be the key of a map or the
+        // element of a set: this refusal answers first, before the key rules read the type for
+        // anything else (design principles 5.4).
         if (keyType->code() == TypeCode::Stream) {
             diags_->of(SemanticDiag::StreamInContainer)
                 .at(ast->load()->tokenRange())
@@ -1551,10 +1552,10 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             .commit(base->toString(), error.empty() ? std::string("no reason given") : error);
         throw BuildAbortException();
     }
-    // A stream is consumed once, and the elements of a map or a set are read more than once
-    // (design principles 5.4). The element of a set and the
-    // key of a map are refused by the key rules already ('values of this type have no order');
-    // this is the value of a map, which no key rule looks at.
+    // A stream is read where it is consumed, so the value of a map cannot be one either
+    // (design principles 5.4). The element of a set and the key of a map are refused by the key
+    // rules already ('values of this type have no order'); this is the value of a map, which no
+    // key rule looks at.
     if (const CollectionType *coll = asCollectionTypeOrPrototype(res); coll != nullptr) {
         if (Type *value = coll->valueType();
             value != nullptr && value->code() == TypeCode::Stream) {
