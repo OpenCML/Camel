@@ -2146,3 +2146,16 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.node_kind_census"
+tier = "fast"
+desc = "`scripts/check-node-kind-switch.test.mjs`: a unit whose parse does not finish is counted as unreadable rather than reported from the part of the AST that exists, a unit whose six switches and thirteen arms are known by hand is still counted, the reader that stops mid-document leaves no object open, and a change to a header selects the units that include it and not the others."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-node-kind-switch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
