@@ -1,0 +1,20 @@
+// Two laws of one head written where they are values, not a rule set: the module declares a type
+// that looks like a rule set's marker -- an empty nominal struct -- and does not mark it `#ruleset`,
+// so the compiler reads no rule set here (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`) and the
+// second law is a second writing, not a duplicate. The mark is the fact; the shape is not.
+
+type Marker = {}
+
+export let marker: Marker = {}
+
+rule first_law(x: float, w: float) { x + w => func (dx: float, dw: float) {
+    dx
+} }
+
+rule second_law(x: float, w: float) { x + w => func (dx: float, dw: float) {
+    dw
+} }
+
+func main() sync {
+    println(2)
+}

@@ -36,6 +36,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 
@@ -94,7 +95,7 @@ class FusionGroupView {
     /// The nodes that read `node`'s value, in no particular order.
     std::span<const camel::runtime::gc_node_ref_t>
     usersOf(camel::runtime::gc_node_ref_t node) const {
-        return graph_->normOutputsOf(node);
+        return graph_->view().users(node, camel::graph::PortGroup::Normal);
     }
     /// The operator of an OPER node; kNoOper for any other node.
     camel::core::OperId operOf(camel::runtime::gc_node_ref_t node) const;

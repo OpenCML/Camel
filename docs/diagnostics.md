@@ -8537,8 +8537,8 @@ A transform finds a rule for a primitive by the operator its left side is writte
 **Example** (`test/cases/compile/rulesets/rulesets.err_duplicate_head.cml`, run as `camel test/cases/compile/rulesets/rulesets.err_duplicate_head.cml`)
 
 ```camel
-// Two rules of one module with the same head: a transform looks a rule up by the head of its left
-// side, so the second one has no way to be chosen. It is refused where it is written.
+// Two rules of one head: a transform finds a rule by it, so the second cannot be chosen -- refused.
+import { ruleset } from rewrite
 rule first_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
     dx
 } }
@@ -8546,6 +8546,15 @@ rule first_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
 rule second_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
     dw
 } }
+
+// The line the second rule is written on is pinned by the plan (line 7): nothing is added above it.
+// The mark that these rules are one rule set: without it the module keeps its rules as values a
+// transform may be handed, and two laws of one head there are two writings rather than a duplicate
+// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+#ruleset
+type RuleSet = {}
+
+export let rules: RuleSet = {}
 
 func main() sync {
     println(1)

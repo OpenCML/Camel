@@ -1,0 +1,26 @@
+// A module is a ruleset by what it declares, not by what it is called: this module writes two rules
+// and the index has to hold them whatever the file is named. The reading beside this one is the same
+// bytes under a name that does not begin with `rulesets.`, and the two runs answer the same rows --
+// that is what says the name is not the criterion, and the declaration is.
+//
+// The heads are calls (`one(a)`, `two(a, b)`), so each rule is filed under exactly one key and the
+// two rows are the whole table of this rule set.
+func one(a: float) => float {
+    return a
+}
+
+func two(a: float, b: float) => float {
+    return a + b
+}
+
+rule probe_declared_one(a: float) { one(a) => func (ba: float) {
+    one(ba)
+} }
+
+rule probe_declared_two(a: float, b: float) { two(a, b) => func (ba: float, bb: float) {
+    two(ba, bb)
+} }
+
+func main() sync {
+    println(2)
+}

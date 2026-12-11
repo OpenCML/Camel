@@ -6,6 +6,7 @@
 #include "camel/core/operator_semantics.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/graph_walk.h"
 
@@ -835,7 +836,8 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             // The input end names a value: a value with several writings is read through its
             // class node, which has one output, so no output slot has to be found.
             if (!readsAClass(inputIndex)) {
-                for (auto outIndex : graph->withOutputsOf(inputIndex)) {
+                for (auto outIndex :
+                     graph->view().users(inputIndex, camel::graph::PortGroup::Context)) {
                     if (outIndex == nodeIndex) {
                         break;
                     }
@@ -870,7 +872,8 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             GUARD(input != nullptr, "Runtime norm-input record is missing.");
             size_t outIdx = 0;
             if (!readsAClass(inputIndex)) {
-                for (auto outIndex : graph->normOutputsOf(inputIndex)) {
+                for (auto outIndex :
+                     graph->view().users(inputIndex, camel::graph::PortGroup::Normal)) {
                     if (outIndex == nodeIndex) {
                         break;
                     }

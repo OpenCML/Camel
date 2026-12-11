@@ -76,8 +76,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     const auto sides = body->exprs();
     // The head of the rule's left side, read here, where the left side is still syntax: at the
     // stage a module's declarations are read a rule's `__lhs` has no body, so nothing later can
-    // read the head from the graphs. Only a ruleset module is indexed -- its name says so -- and
-    // the module is named explicitly, by the diagnostics the module is being read with.
+    // read the head from the graphs. A module is a rule set by what it declares: the module that
+    // writes a rule is one, whatever it is called, and here it is named explicitly by the
+    // diagnostics the module is being read with -- the name the compiler files its heads under.
     if (diags_ != nullptr && sides[0]) {
         std::string shape;
         uint32_t arity        = 0;

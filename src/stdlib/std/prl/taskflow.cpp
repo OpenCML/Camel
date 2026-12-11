@@ -1271,8 +1271,8 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             const gc_node_ref_t ref = work.back();
             work.pop_back();
             for (auto outputs :
-                 {graph->normOutputsOf(ref),
-                  graph->withOutputsOf(ref),
+                 {graph->view().users(ref, camel::graph::PortGroup::Normal),
+                  graph->view().users(ref, camel::graph::PortGroup::Context),
                   graph->uses().sync(ref)}) {
                 for (gc_node_ref_t out : outputs) {
                     if (out >= blocks || seen[out] != 0) {

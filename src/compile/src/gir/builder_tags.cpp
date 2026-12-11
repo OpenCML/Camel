@@ -314,6 +314,28 @@ TypeDeclarationSite declarationSiteOf(const Type *type) {
 
 } // namespace
 
+/// Whether a declaration's facts carry the tag `ruleset` (`stdlib/rewrite.cml`): the mark a
+/// module writes to say that the type it declares is the rule set its rules are filed in.
+///
+/// The tag is resolved by the name it is written with, exactly as the declaration's own tag uses
+/// are (`addTagFacts`); the facts are the ones just attached for that declaration. A caller that
+/// read this fact later, at the index step, would have to resolve the name there too, and
+/// resolution enters the imports of a module that is still being compiled.
+bool Builder::declarationIsARuleSet(camel::core::attr::AttrSetId facts) {
+    if (facts == camel::core::attr::kNoAttrs) {
+        return false;
+    }
+    const std::optional<camel::core::tag::TagId> id = tagNamed("ruleset");
+    if (!id.has_value()) {
+        return false;
+    }
+    const camel::core::tag::Decl *declaration = camel::core::tag::get(*id);
+    if (declaration == nullptr || declaration->key == camel::core::attr::kNoKey) {
+        return false;
+    }
+    return camel::core::attr::valueOf(facts, declaration->key) != camel::core::attr::kNoValue;
+}
+
 bool Builder::typeCarriesTag(Type *type, camel::core::tag::TagId tagId) const {
     const TypeDeclarationSite site = declarationSiteOf(type);
     if (site.module == nullptr || site.name == nullptr) {

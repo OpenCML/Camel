@@ -16,10 +16,11 @@
  *
  * Every rule here is `export`ed: the transform that reads this family is in another module, and a
  * rule that is not exported is refused where it is imported. What the module exports besides its
- * rules is `Lift`, `RuleSet`, the value `rules`, and `select_choice`, the head a batched branch is
- * filed under. The batched arithmetic the rules name is private: a rule's right side names it, the
- * batching transform calls it by that name, and a program does not call it. The lift the sketch above
- * writes is `types`' `lift`, which is one row (`[x]`) of the type it builds.
+ * rules is `Lift`, the value `rules` -- whose type is the module's own, marked `#ruleset`
+ * (`rewrite.cml`) -- and `select_choice`, the head a batched branch is filed under. The batched
+ * arithmetic the rules name is private: a rule's right side names it, the batching transform calls it
+ * by that name, and a program does not call it. The lift the sketch above writes is `types`' `lift`,
+ * which is one row (`[x]`) of the type it builds.
  *
  * A rule's right side takes the *lifted* operands and answers the *lifted* result. For `jvp` that is
  * "the tangents in, the tangent out"; for `vmap` it is "the batches in, the batch out". The
@@ -53,15 +54,19 @@ import { argmax, argmin, concat, dim, matmul, max, mean, min, mul_stated, multip
 // that needs it.
 import tensor
 import { is_float, is_numeric, is_same, RowsOf } from types
+import { ruleset } from rewrite
 
 /// A value of type `T` with its batch in front: the type a batched function takes for one value.
 /// @example is_same::<Lift<f32>, f32[]>()    // true
 /// @example is_same::<Lift<f32[3]>, f32[?, 3]>()    // true
 export type Lift<T> = RowsOf<T>
 
-/// The type of the rule set this module is: what `reinterp<H>` takes, and the one nominal type its
-/// transform recognises (`src/stdlib/transforms/reinterp_operator.h`).
-export type RuleSet = {}
+/// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): what
+/// `reinterp<H>` takes, and the one nominal type its transform recognises
+/// (`src/stdlib/transforms/reinterp_operator.h`). The mark is the fact the compiler reads to know
+/// this module's rules are one rule set -- one law per head of a left side, filed under that head.
+#ruleset
+type RuleSet = {}
 
 /// The rule set this module is, as a value: `import { rules as vmap } from rulesets.vmap` and
 /// `reinterp<vmap>(f)`.

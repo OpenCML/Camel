@@ -38,6 +38,25 @@ export function runNameOfLog(text) {
 }
 
 /**
+ * The machine a run says it ran on: the last `HOST_NAME=<name>` line its log carries, or null.
+ *
+ * The build host prints its own `hostname` once, at the start of the run, and `camel-remote.ps1`
+ * echoes the line. The name is only what the host said: a log without the line has no name, and
+ * the answer is null rather than a guess from the settings or the way the host was reached.
+ *
+ * @param {string} text - the log the command wrote (the worker log)
+ * @returns {string|null} the host's name, or null when the log carries none
+ */
+export function hostNameOfLog(text) {
+    let found = null
+    for (const line of String(text ?? '').split('\n')) {
+        const match = /^HOST_NAME=(\S+)\s*$/.exec(line)
+        if (match) found = match[1]
+    }
+    return found
+}
+
+/**
  * The summary a named run fetched into a tree, or null when that run left none.
  *
  * The path is the run's own directory, never another one: a run directory that is not there is

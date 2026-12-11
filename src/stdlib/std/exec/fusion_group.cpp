@@ -84,7 +84,7 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
         node == graph_->exitNodeRef()) {
         return false;
     }
-    for (gc_node_ref_t user : graph_->normOutputsOf(node)) {
+    for (gc_node_ref_t user : graph_->view().users(node, camel::graph::PortGroup::Normal)) {
         if (!among(members, user)) {
             return false;
         }
@@ -96,7 +96,7 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
     // the extra it is. A node any of the three reaches must stay where it is: a fusion group runs as
     // one piece, so taking it in would move the observation with it.
     camel::runtime::EffectLivenessFacts facts;
-    facts.hasDataUser     = !graph_->withOutputsOf(node).empty();
+    facts.hasDataUser = !graph_->view().users(node, camel::graph::PortGroup::Context).empty();
     facts.isSyncStatement =
         !graph_->view().predecessors(node, camel::graph::EdgeKind::Sync).empty();
     if (!facts.isSyncStatement) {

@@ -23,11 +23,11 @@
 - **入口**：Win64 下 **rcx** = `slot_t* slots`，**rdx** = `void* ctx`；SysV 下 **rdi** = slots，**rsi** = ctx。
 - **Prologue**（Win64）：将参数复制到 **rdi** / **rsi**，便于与 SysV 一致：`mov rdi, rcx`；`mov rsi, rdx`。
 - **之后**：所有槽访问均为 `[rdi + disp]`，disp 为 8 的倍数。
-- **ABI 注意**：`rdi`、`rsi` 均为 **caller-saved**；`call` 只会压返回地址，**不会**自动保存/恢复任何寄存器。trampoline 内部会调用 `fn(callee_slots)` 并覆盖 rdi，故 FUNC/TAIL/OPER 调用 trampoline 前需 `push rdi`、返回后 `pop rdi`。详见 [07_jit_architecture.md](../07_jit_architecture.md) 2.1.1。
+- **ABI 注意**：`rdi`、`rsi` 均为 **caller-saved**；`call` 只会压返回地址，**不会**自动保存/恢复任何寄存器。OPER/CAST 一类字节码走 `CallHelper`（`MirOp::CallHelper`，helper 的签名见 `trampoline.h:73` 的 `slot_t helper(slot_t *slots, void *ctx, size_t pc)`）；helper 会覆盖 rdi，故编码器在调用前后 `push rdi`/`pop rdi` 保存 slot 基址（`x64_encoder.h:1703`）。自尾调用不发 `call`，见 2.1。详见 [07_jit_architecture.md](../07_jit_architecture.md) 2.1.1。
 
 ### 1.4 寄存器用途（JIT 内）
 
-- **rax**：通用临时、算术结果、返回值、trampoline 目标地址。
+- **rax**：通用临时、算术结果、返回值、`CallHelper` 的目标地址（`mov rax, <helper>; call rax`）。
 - **rbx**：临时（如静态区地址、JOIN 的 wargs[0]）。
 - **rcx**：参数/临时；JOIN 时存 wargs[1]，再与 rbx 做 cmove。
 - **rdi**：frame 基址（slots）。
@@ -59,22 +59,16 @@
 **字节码示例**：`[ 0] TAIL (3) [ 1] | [ 0,  4] | () -> 4 | main<FRl>`
 
 - **语义**：尾调用，不返回；调用的图入口写入 `fastop[1]`（此处为 main 的 pc 4）。
-- **机器码要点**：按 FUNC 相同方式设置 rcx/rdx/r8（及 Win64 下 r9），然后 `mov rax, <trampolineTail>`；`call rax`；**ret**（不再回到当前图）。
+- **机器码要点**：**自尾调用不是一次调用**——把实参槽写回形参槽，然后跳到入口，不发 `call`、不开新帧（`x64_backend.cpp:1551-1560`，注释原文 "rewrite the parameter slots and jump to the entry, on every ABI: no call instruction, no new frame"）；结构上就是 2.4 的实参搬运，末尾以跳到目标入口收尾。尾调用**别的图**时这一段交给驱动：`emitExitToDriver(pc, JitExitKind::Tail)`，由驱动换帧（`x64_backend.cpp:1551` 之后的 `viaDriver` 分支）。
 
-**对应汇编（__root__ 入口）**：
+**对应 MIR/编码（形状，非某个偏移的快照）**：
 
-```asm
-[3]   mov rdi, rcx
-[6]   mov rsi, rdx
-[9]   mov rcx, rdi      ; 第 1 参 slots（Win64 要求 call 前参数在 rcx/rdx）
-[c]   mov rdx, rsi      ; 第 2 参 ctx
-[12]  mov r8d, 0        ; 第 3 参 pc（TAIL 目标由 trampoline 内根据 fastop[1] 跳转）
-[1c]  mov rax, 0x...    ; trampolineTail 地址
-[1e]  call rax
-[1f]  ret
+```
+<实参槽写回形参槽>            ; 同 2.4 的自调用搬运
+jmp <目标入口>                ; 自尾调用：不压返回地址、不开帧
 ```
 
-**说明**：前两条是 prologue（入口时 Win64 给的是 rcx=slots、rdx=ctx，复制到 rdi/rsi 后整段 JIT 统一用 rdi 做 frame 基址）。后两条是「调用 trampoline 前按 Win64 把第 1/2 参放回 rcx/rdx」——因为这里**紧接 prologue 且第一条就是 TAIL**，rcx/rdx 还没被改过，所以这两条在语义上冗余（脱裤子放屁）；实现上可在「首条为 TAIL 时」省略这两条以优化。
+**说明**：编码器对自尾调用只搬槽并跳转，对跨图尾调用交给驱动；编译出的代码里没有指向 `trampoline` 的 `call`（`x64_backend.cpp:1551-1560`，`trampolineFunc/Tail/Oper/Cast` 在 `trampoline.cpp` 里仍有定义，见 [07_jit_architecture.md](../07_jit_architecture.md) 第 8 节）。
 
 ---
 
@@ -101,18 +95,17 @@
 **字节码**：如 `OPER (3) [ 1] | [ 1,  1] | (-2) <-1> | :str/format`
 
 - **语义**：调用内置算子；norm 参数由 operands 指定，result 写入 `bc.result` 槽。
-- **机器码**：rcx=rdi, rdx=rsi, r8d=pc, r9=graph（若需要），rax= trampolineOper，**call rax**；返回值 **rax** 写回 `[rdi + result_disp]`。
+- **机器码**：`emitCallHelper(pc, helperOper)`（`x64_backend.cpp:1781`；`helperOper` = `jitHelperOper`，`trampoline.cpp:671`）——下标读/写、`int→float`、`sqrt` 各有自己的 helper（`:1773-1780`）。`MirOp::CallHelper` 在 Win64 上编码为 `mov rcx, rdi; mov rdx, rsi; mov r8d, pc; mov rax, <helper>; call rax`，返回后把 **rax** 写回 `[rdi + result_disp]`（`mir_encode.cpp:632-646`）；helper 从 `slots[0]` 取当前 `Frame*`（`trampoline.h:73`），不接受 `r9=graph`。
 
-**对应汇编**：
+**对应汇编（形状；`mov rax` 的常量是 helper 地址）**：
 
 ```asm
-[27]  mov rcx, rdi
-[2a]  mov rdx, rsi
-[30]  mov r8d, 4        ; 当前 pc（此处为 4）
-[3a]  mov r9, graph     ; Graph* 用于 OPER 查找
-[44]  mov rax, 0x...    ; trampolineOper
-[46]  call rax
-[4a]  mov [rdi+8], rax  ; result 写入 slot 1
+mov rcx, rdi
+mov rdx, rsi
+mov r8d, <pc>           ; 当前 pc
+mov rax, 0x...          ; jitHelperOper
+call rax
+mov [rdi+disp], rax     ; result 槽
 ```
 
 ---
@@ -122,17 +115,17 @@
 **字节码**：`FUNC (4) [ 4] | [ 1, 26] | (-1) -> 26 | fib<FN1lRl>`
 
 - **语义**：以当前 slots/ctx 调用目标图（如 fib）；norm 参数在 operands 中，返回值写入 `result` 槽；`fastop[1]` 在链接后为目标图入口 pc（如 26）。
-- **机器码**：与 OPER 类似，但调用 **trampolineFunc**，目标由 extra 或 fastop[1] 决定；返回后 `mov [rdi+result_disp], rax`。
+- **机器码**：实参全是标量、且被调图不是本图、且它的 `exitBehavior` 不是 `FaultsBecomeErrors` 时，编码器发 `emitCallHelper(pc, helperDirectCall)`（`x64_backend.cpp:1483-1490`；`helperDirectCall` = `jitHelperDirectCall`，`trampoline.cpp:755`），并在返回后 `test rax, rax` / `jne` 跳过出口；其余情形交给驱动：`emitExitToDriver(pc, JitExitKind::Call)`，由驱动换帧调用（`x64_backend.cpp:1493`）。frameless 代码里的调用（被调图即本图，`collectRuntimeConstructs`）编码成原生命令帧：callee 的帧开在机器栈上、直接进入函数体（`x64_backend.cpp:1497-1500`）。
 
-**对应汇编（fib 内调用 fib）**：
+**对应汇编（形状；`mov rax` 的常量是 helper 地址）**：
 
 ```asm
-[175] mov rcx, rdi
-[178] mov rdx, rsi
-[17e] mov r8d, 31       ; pc
-[188] mov rax, 0x...    ; trampolineFunc / 目标 JitEntryFn
-[18a] call rax
-[18e] mov [rdi+48], rax ; result 写入 slot 6，disp=48
+mov rcx, rdi
+mov rdx, rsi
+mov r8d, <pc>           ; 当前 pc
+mov rax, 0x...          ; jitHelperDirectCall
+call rax
+mov [rdi+disp], rax     ; result 槽
 ```
 
 ---
@@ -279,7 +272,7 @@
 | 27         | BRCH   | 按 slot2 分支  | test rax,rax; jz/jmp 到 then/else |
 | 29         | JUMP   | then→JOIN      | jmp 到 JOIN |
 | 30         | LSUB   | n-1→slot5      | rax=[slot1]; sub [静态]; 写 slot5 |
-| 31         | FUNC   | fib(slot5)→slot6 | call trampolineFunc; mov [slot6],rax |
+| 31         | FUNC   | fib(slot5)→slot6 | frameless 时原生命令帧与直接进入（`x64_backend.cpp:1497-1500`）；标量跨图时 `CallHelper(jitHelperDirectCall)`；否则交驱动。两条路都是 `mov [slot6],rax` |
 | 35         | LSUB   | n-2→slot7      | 同上，写 slot7 |
 | 36         | FUNC   | fib(slot7)→slot8 | call; mov [slot8],rax |
 | 40         | LADD   | slot6+slot8→slot9 | mov rax,[48]; add [64]; (slot9 供 JOIN 读) |

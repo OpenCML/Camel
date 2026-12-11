@@ -9081,7 +9081,7 @@ let loss_grad = grad(func <w: float>(x: float) { w * x })
 #### `grad`
 
 ```camel
-grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
 The same over a function whose result is the pair `(value, aux)`: the first element is
@@ -9100,13 +9100,15 @@ let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 #### `grad`
 
 ```camel
-grad: (f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
 ```
 
 The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
 gives -- the pair is not split -- and `true` is the split form above. The value names which
 implementation of the name the call reaches, and each one has its own URI; it is read where the
-call is compiled, so a value the program computes names neither.
+call is compiled, so a value the program computes names neither. The parameter is `constas` and
+writes its default, so a call may leave it out and take `false`: `grad(f)` is the plain form
+without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
 
 - Example:
 
@@ -9530,8 +9532,10 @@ transforms).
 the value plus the zero tangent of its type, `laws.cml`): a constant and a captured value are
 lifted this way, so a straight-line program is lifted node by node and a call hands its parameters
 on in the same shape. This module is a ruleset and nothing else -- the pattern that files a rule
-under a primitive -- so what it exports is `Lift`, `RuleSet` and the value `rules`; the mathematics
-the rules state, and the helpers the rules are written with, live in `laws` and stay private here.
+under a primitive -- so what it exports is `Lift` and the value `rules`, whose type is the
+module's own, marked `#ruleset` (`rewrite.cml`) so the compiler reads this module as a rule set;
+the mathematics the rules state, and the helpers the rules are written with, live in `laws` and
+stay private here.
 
 Every rule here is `export`ed: the caller that attaches one to an operator lives in another
 module, and a rule that is not exported is refused where it is imported.
@@ -9557,10 +9561,11 @@ element by element, which is the row-by-row application `map` writes out.
 
 Every rule here is `export`ed: the transform that reads this family is in another module, and a
 rule that is not exported is refused where it is imported. What the module exports besides its
-rules is `Lift`, `RuleSet`, the value `rules`, and `select_choice`, the head a batched branch is
-filed under. The batched arithmetic the rules name is private: a rule's right side names it, the
-batching transform calls it by that name, and a program does not call it. The lift the sketch above
-writes is `types`' `lift`, which is one row (`[x]`) of the type it builds.
+rules is `Lift`, the value `rules` -- whose type is the module's own, marked `#ruleset`
+(`rewrite.cml`) -- and `select_choice`, the head a batched branch is filed under. The batched
+arithmetic the rules name is private: a rule's right side names it, the batching transform calls it
+by that name, and a program does not call it. The lift the sketch above writes is `types`' `lift`,
+which is one row (`[x]`) of the type it builds.
 
 A rule's right side takes the *lifted* operands and answers the *lifted* result. For `jvp` that is
 "the tangents in, the tangent out"; for `vmap` it is "the batches in, the batch out". The

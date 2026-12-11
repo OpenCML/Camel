@@ -114,7 +114,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
+import { fetchedSince, hostNameOfLog, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
 import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
@@ -1497,6 +1497,7 @@ async function runWorker(flags) {
     // `-FetchFile summary.json -FromThisRun` brings this invocation's own run's copy back to
     // test/results/fetched/<run>/; the layer run's file is the one written since it started.
     let summaryFile = null
+    let hostName = null
     const values = { worktree: tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
 
     try {
@@ -1549,6 +1550,9 @@ async function runWorker(flags) {
         // post-stage runner can leave a later, shorter reading in the same tree, and "the newest
         // file" is not "this job's reading" -- a promotion that took the wrong one measured nothing.
         const layerRun = runNameOfLog(readLog(dir))
+        // Which machine the layer ran on, as the host itself printed it. Absent is recorded as null.
+        hostName = hostNameOfLog(readLog(dir))
+        appendLog(dir, hostName ? `[layer] host: ${hostName}` : '[layer] the host name was not reported')
         if (layerRun) {
             summaryFile = summaryOfRun(tree, layerRun)
             if (!summaryFile) {
@@ -2088,6 +2092,7 @@ async function runWorker(flags) {
             known: count('xfail'),
             // The cases the count above took in, named like the red table names them (plan, then case) and
             // sorted: a red taken in as known is easy to forget, and a count alone cannot be asked who.
+            host: hostName,
             known_names: rows.filter((row) => row.status === 'xfail').map((row) => `${row.plan} ${row.test}`).sort(),
             // Apart from the semantic reds, by name: the cases a signal ended, which the layer
             // counted as red and this promotion re-ran alone. `fail` stays the count of the reds the

@@ -142,8 +142,8 @@ class GradResolver final : public type::FuncTypeResolver {
             return withValue_
                        ? "(f: <W...>(N...) => float, has_aux: false) => <W...>(N...) => (float, "
                          "gradient of W0)"
-                       : "(f: <W...>(N...) => float, has_aux: false) => <W...>(N...) => gradient "
-                         "of W0";
+                       : "(f: <W...>(N...) => float, constas has_aux: false) => <W...>(N...) => "
+                         "gradient of W0";
         }
         if (!hasAux_) {
             return withValue_
@@ -153,7 +153,7 @@ class GradResolver final : public type::FuncTypeResolver {
         return withValue_
                    ? "(f: <W...>(N...) => (float, aux), has_aux: bool) => <W...>(N...) => ((float, "
                      "aux), gradient of W0)"
-                   : "(f: <W...>(N...) => (float, aux), has_aux: bool) => <W...>(N...) => "
+                   : "(f: <W...>(N...) => (float, aux), constas has_aux: bool) => <W...>(N...) => "
                      "(gradient of W0, aux)";
     }
 
