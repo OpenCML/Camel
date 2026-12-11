@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/core/array/block_selftest.h"
+#include "block_selftest.h"
 
 #include "camel/core/array/dlpack.h"
 #include "camel/core/mm.h"
@@ -167,7 +167,7 @@ bool debugRunBlockSelfTest() {
     // Every part reads back, including the sign of a zero (a complex number is two doubles,
     // not one value whose bits a comparison would lose).
     for (size_t i = 0; i < 20; ++i) {
-        const auto *value = complexImported->get<const rtdata::Complex *>(i);
+        const auto *value  = complexImported->get<const rtdata::Complex *>(i);
         const double *want = kComplexValues[i % 4];
         if (value->real() != want[0] || value->imaginary() != want[1] ||
             std::signbit(value->real()) != std::signbit(want[0]) ||
@@ -177,18 +177,19 @@ bool debugRunBlockSelfTest() {
     }
 
     Array *complex64 = Array::create(mm::autoSpace(), ArrayType::create(Type::Complex64()), 40);
-    if (!complex64->isCompact() || complex64->block() == nullptr ||
-        complex64->byteSize() != 320 || complex64->elementSize() != 8) {
+    if (!complex64->isCompact() || complex64->block() == nullptr || complex64->byteSize() != 320 ||
+        complex64->elementSize() != 8) {
         throw std::runtime_error("block self-test: a c64[40] is not 320 block-backed bytes");
     }
     const float kComplex64Values[2][2] = {{0.5f, -1.25f}, {-2.0f, 3.5f}};
-    auto *floatParts = reinterpret_cast<float *>(complex64->rawData());
+    auto *floatParts                   = reinterpret_cast<float *>(complex64->rawData());
     for (size_t i = 0; i < 40; ++i) {
         floatParts[2 * i]     = kComplex64Values[i % 2][0];
         floatParts[2 * i + 1] = kComplex64Values[i % 2][1];
     }
     DLManagedTensor *complex64Managed = toDLPack(complex64);
-    if (complex64Managed->dl_tensor.dtype.code != 5 || complex64Managed->dl_tensor.dtype.bits != 64 ||
+    if (complex64Managed->dl_tensor.dtype.code != 5 ||
+        complex64Managed->dl_tensor.dtype.bits != 64 ||
         complex64Managed->dl_tensor.dtype.lanes != 1 ||
         complex64Managed->dl_tensor.data != complex64->rawData()) {
         throw std::runtime_error("block self-test: a c64 export is not DLPack code 5, 64 bits");

@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/core/rtdata/view_selftest.h"
+#include "view_selftest.h"
 
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/array.h"
@@ -32,12 +32,12 @@ std::string debugRunViewSelfTest() {
     array->ensureBlock();
 
     // The read a consumer gets without materialising: a view into the array's block.
-    const slot_t view = array->getElementView(0);
+    const slot_t view       = array->getElementView(0);
     const bool viewDetected = isViewSlot(view, structType);
 
     // The normal path: a store path materialises the view first, and what is stored is a real
     // Struct.
-    const slot_t value = materializeIfView(view, structType);
+    const slot_t value     = materializeIfView(view, structType);
     const bool normalClean = !isViewSlot(value, structType);
 
     // The escape the debug guard catches: an unmaterialised view still reads as one.
@@ -48,7 +48,7 @@ std::string debugRunViewSelfTest() {
     // thread-local cell, so reading the next element overwrites the first view in place. An
     // accumulator that kept that view therefore names the element being read now. The call
     // boundary materialises it (materializeCallResult), and the kept value no longer moves.
-    TupleType *pairType = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
+    TupleType *pairType  = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
     ArrayType *pairsType = ArrayType::create(pairType);
     Array *pairs         = Array::create(camel::core::mm::autoSpace(), pairsType, 3, true);
     const int64_t elements[3][2] = {{1, 30}, {2, 6}, {3, 20}};
@@ -63,16 +63,15 @@ std::string debugRunViewSelfTest() {
     const slot_t first = pairs->getElementView(0);
     // What reduce keeps as its accumulator: the value the element callback returned, through the
     // same boundary the operators use.
-    const slot_t kept  = materializeCallResult(first, pairType);
-    const slot_t next  = pairs->getElementView(1);
+    const slot_t kept = materializeCallResult(first, pairType);
+    const slot_t next = pairs->getElementView(1);
 
     // The reused cell: one view object serves every element of this type.
-    const bool aliased   = first == next;
-    const bool moved     = fromSlot<const Tuple *>(first)->get<int64_t>(0) == 2;
-    const bool keptClean = !isViewSlot(kept, pairType);
-    const bool keptStable =
-        fromSlot<const Tuple *>(kept)->get<int64_t>(0) == 1 &&
-        fromSlot<const Tuple *>(kept)->get<int64_t>(1) == 30;
+    const bool aliased    = first == next;
+    const bool moved      = fromSlot<const Tuple *>(first)->get<int64_t>(0) == 2;
+    const bool keptClean  = !isViewSlot(kept, pairType);
+    const bool keptStable = fromSlot<const Tuple *>(kept)->get<int64_t>(0) == 1 &&
+                            fromSlot<const Tuple *>(kept)->get<int64_t>(1) == 30;
 
     return std::format(
         "VIEW_SELFTEST ok normal={} escape={}\n"

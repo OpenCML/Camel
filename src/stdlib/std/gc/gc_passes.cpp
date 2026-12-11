@@ -12,14 +12,14 @@
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/registration.h"
 
-#include "camel/core/array/block_selftest.h"
+#include "block_selftest.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/block.h"
 #include "camel/core/mm/foreign_handle.h"
 #include "camel/core/mm/profiler.h"
 #include "camel/core/rtdata/tuple.h"
-#include "camel/core/rtdata/view_selftest.h"
 #include "camel/core/type/composite/tuple.h"
+#include "view_selftest.h"
 
 #include <algorithm>
 #include <format>
