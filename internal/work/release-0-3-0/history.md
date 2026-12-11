@@ -2426,3 +2426,14 @@ merge-batch: this batch is atomic: it was not taken apart and no lane was pushed
 同一份日志里该有的东西一样不少：`the tree that is pushed carries every generated file current`、**十四项闸的逐项读数**（`check-internal-lines 78351/85000`、`files 290/300`、`layer-includes 49/49`、`operator-uri-literals 372/372` … `none above the tip it merged onto`）、以及收尾那句 `atomic: the seat is reset to <sha>; nothing was left in it`。
 
 **口径**：① 看到"失败但没结果文件"，**先问"它停在哪一步"**，不要先怀疑工具没落盘；② **"零红"与"没结果"可以同时成立**——本趟编过（`build (2 merge(s)) exit 0`）、闸全绿、树被原子复位，**什么都没坏，只是白编一次**；③ 报这一类失败要带上"白花了多少"（几次构建），因为"重起"的成本读者要能估。
+### 槽位租约按 `host#pid` 记：换一个 shell 就"不是你自己的锁了"（12-11，车道实测）
+
+车道放槽时 `-Release` 被拒：
+
+```
+not yours to release … held by Zhenjie@KOGLER-WORKSTAT#7692
+```
+
+**原因不是树的问题**：租约把持有人记成 **`<host>#<pid>`**，而每一次 `pwsh` 都是新进程、PID 不同 ⇒ 上一趟拿的锁，这一趟"不认识"了。处置：用 `CAMEL_SLOT_HOLDER` 明确报同一持有人，即可放开。
+
+**口径**：① 看到 `not yours to release` 先看**持有人里那个 PID 是不是自己上一趟的**，不要怀疑槽位被占错；② 跨多趟用同一槽位时，**第一趟就把 `CAMEL_SLOT_HOLDER` 定好并写进交回**，后面每趟沿用；③ 这与"共享槽位每次进场都会恢复"（规则廿/卅九）是一对：**同一块资源，进场要核状态、退场要能证明是你的**。
