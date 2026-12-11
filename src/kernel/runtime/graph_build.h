@@ -53,12 +53,14 @@ struct GCGraphDebugRecord {
     // empty when no node has one (GCGraph::nodeName). Cold debug data like the names above:
     // it is not a column of the graph and not part of the canonical document.
     std::vector<camel::core::SymId> nodeNames;
-    // The values the edits that made this version moved, in edit order, by runtime node reference
-    // (GCGraph::valueMoves): `to` carries what `from` computed, and a `to` of kInvalidNodeRef says
-    // the edit erased the value and nothing carries it. This is the "which version, which node,
-    // which value" chain a reader follows through the versions (provenance design 2, 3): the record
-    // is made by the edit interface as it makes the change and travels with the graph, so a
-    // debugger answers "where did this value go" after the run and not only inside the pass.
+    // The values the edits that made this version moved, in edit order (GCGraph::valueMoves): `to`
+    // carries what `from` computed, and a `to` of kInvalidNodeRef says the edit erased the value
+    // and nothing carries it. `from` is the id the old node had in the draft that made this version
+    // -- the edit took that node out, so this graph has no other name for it -- and `to` is this
+    // graph's own reference. This is the "which version, which node, which value" chain a reader
+    // follows through the versions (provenance design 2, 3): the record is made by the edit
+    // interface as it makes the change and travels with the graph, so a debugger answers "where did
+    // this value go" after the run and not only inside the pass.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> valueMoves;
 };
 

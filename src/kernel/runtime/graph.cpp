@@ -2302,18 +2302,22 @@ void recordDraftDebugData(
             }
         }
         if (moved) {
-            // The same translation the names get, for both ends: a move whose ends are not both in
-            // this graph is not a move this graph can answer for -- a graph built from a part of the
-            // draft records the moves it holds and no others.
+            // The value that moved is named by the id it had in the draft that made this version,
+            // and the node that carries it now by the id it has here: the old node is exactly what
+            // the edit took out, so it has no place in this graph to be named by. A carrier that is
+            // not in this graph is a move this graph cannot answer for (a graph built from a part
+            // of the draft), so that move is left out rather than told as an erasure.
             record->valueMoves.reserve(draft.valueMoves().size());
             for (const ValueMove &move : draft.valueMoves()) {
-                const gc_node_ref_t from = runtimeOf(move.from);
-                const gc_node_ref_t to =
-                    move.to == kInvalidNodeRef ? kInvalidNodeRef : runtimeOf(move.to);
-                if (from == kInvalidNodeRef || (move.to != kInvalidNodeRef && to == kInvalidNodeRef)) {
-                    continue;
+                if (move.to != kInvalidNodeRef) {
+                    const gc_node_ref_t to = runtimeOf(move.to);
+                    if (to == kInvalidNodeRef) {
+                        continue;
+                    }
+                    record->valueMoves.emplace_back(move.from, to);
+                } else {
+                    record->valueMoves.emplace_back(move.from, kInvalidNodeRef);
                 }
-                record->valueMoves.emplace_back(from, to);
             }
         }
     }
