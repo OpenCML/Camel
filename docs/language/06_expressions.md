@@ -212,7 +212,7 @@ DivisionByZero at main.cml:1:40
 - **按依赖求值**：块照常按依赖求值。块正常算完，交出块的值；块里产生了故障，交出由这个故障变成的错误值：`kind` 是故障的名字（如 `DivisionByZero`、`IndexOutOfRange`），`message` 是故障的消息，`location` 是故障产生处的 `文件:行:列`。错误值照旧是普通的值，用 `!!`、`->` 或 `match … case error e` 处理。
 - **边界是块**：写在块里的计算算在里面，块的值（包括结构体的字段、数组的元素）在块内算完，其中的故障都变成错误值；在块外算好、流进块里的值算在外面，它的故障照常往外传。所以 `try { parse_row(rows[i]) }` 收住 `rows[i]` 的越界，`let x = rows[i]; try { parse_row(x) }` 收不住。块里直接或间接调用的函数产生的故障也算在里面；块外的值即使在块开始求值之后才算出来，它的故障仍算在外面：只看故障是哪一次求值产生的，与调度、线程无关。
 - **块里用 `!` 让错误提前结束整块**：`try { let a = parse(x)!; let b = lookup(a)!; f(a, b) }` 里任何一处出错或出故障，整块的值都是这个错误，种类与消息保留——`!` 在写它的地方把错误变成故障，到了块的出口又变回错误值。这样写同时也把块里的 bug（越界、除零）收成了错误；要让错误与 bug 分开，块里用 `->`、`match` 处理错误，不用 `!`。
-- **块的值是流时逐个位置转换**：`try` 的值是 `T!..`，生产者第 k 轮产生的故障变成流第 k 个位置上的错误，流在这里结束；生产者在交出第一个元素之前就出了故障，第一个位置就是这个错误（[7.3.2](07_statements.md#732-流)）。
+- **块的值是流时逐个位置转换**：`try` 的值是 `T!..`，生产者某一轮产生的故障变成流在它已经交出的元素之后那一个位置上的错误，流在这里结束；生产者在交出第一个元素之前就出了故障，第一个位置就是这个错误（[7.3.2](07_statements.md#732-流)）。
 - **效应不回滚**：不依赖故障的效应照常发生，已经发生的效应（打印的行、写过的文件）不撤销；图上没有事务。
 - **资源极限不转换**：递归过深（`MaxRecursionDepthExceeded`）、内存耗尽（`MemoryExhausted`）到了块的出口不变成错误值，程序带位置终止。资源极限取决于机器与运行配置，转换了，同一个程序交出的值就会随机器而变。`exit(n)` 在块里照样结束程序。
 - **函数形式**：要一个调用时把故障变成错误值的函数，写 lambda `func (x) { try { f(x) } }`；它和别的函数值一样可以传递、放进尖括号，`rows->map<func (r) { try { parse_row(r) } }>` 让每一行各自一个块。标准库的 `attempt` 就是这样用 `try` 写成的普通函数。
@@ -533,7 +533,7 @@ func first(t: (int, float)) {
 
 ```cml
 func sum(t: (int, int, int)) => int {
-    return static loop acc = 0 for j in indices t do acc + t.[j]
+    return (static loop acc = 0 for j in indices t do acc + t.[j])->last
 }
 
 func positions(t: (int, string)) => (int, int) {
@@ -549,7 +549,7 @@ func positions(t: (int, string)) => (int, int) {
 - 空结构体、空元组没有轮次，结果是 `{}` / `()`（一个零槽的 `FILL`）。
 - 图上是直线代码：每轮按声明顺序建出它读的 `ACCS`，comprehension 本身没有节点。元组推导式的结果先保持为编译期元组：只被 `indices`、`...` 或 `.[j]` 使用时元素保持独立、不建 `FILL`；作为值用（打印、返回、赋给运行期位置）时，在使用处一个 `FILL` 把各轮的值装回同形状。结构体推导式总是装成一个 `FILL`。`t.[n].[m]` 里对父的访问只建一次，内层各字段共用同一个 `ACCS`，因此与 C++ `tree_map` 对同一棵树建出的图相同。
 - `{ static for ... }` 在需要块的位置（`case struct => { ... }`、`if c then { ... }`）也读作 comprehension，所以语句形式不能再套一层花括号：直接写 `static for n, F in fields T do 块`。
-- 要把各轮的值折成一个结果（而不是装回同一形状），用 [6.8.5](#685-static-loop) 的 `static loop`。
+- 要把各轮的值折成一个结果（而不是装回同一形状），用 [6.8.5](#685-static-loop) 的 `static loop`，再取最后一项（`->last`）。
 
 ```cml
 func doubled(t: {a: int, b: int}) => {a: int, b: int} {
@@ -579,8 +579,8 @@ static loop 名字 = 初值 (, 名字 = 初值)* for 名字 (, 名字)* in (fiel
 
 头与 `static for` 相同（同一件事一种写法）：两者都是普通 `loop` 的 `for 名字 in 序列` 那一段，不写括号；`fields` 与 `indices` 各绑定它自己的那些名字，见下。
 
-- 状态头与 [6.8.6](#686-loop) 的 `loop` 相同：一个名字时循环的值就是这个值；几个名字时循环体给出按书写顺序的元组，循环的值也是这个元组。状态的名字只在循环体内可见；初值在循环所在处求值一次，其中看不到状态的名字。名字不能重复（`SemanticDiag::LoopNameRepeated`）。
-- 循环体每轮的值就是下一轮的状态，其类型必须是状态的类型（能自动装入的除外，如 `int` 进入 `int?`），否则是 `SemanticDiag::LoopBodyTypeMismatch`。空结构体或空元组一轮也不展开，循环的值是初值。
+- 状态头与 [6.8.6](#686-loop) 的 `loop` 相同：一个名字时每一轮的状态就是这个值；几个名字时循环体给出按书写顺序的元组，每一轮的状态是这个元组。**`static loop` 的值同样是各轮之后的状态排成的序列**：编译期展开只是执行方式，同一种构造同一条规则，所以序列按轮次排列，要最终状态用 `->last`（[6.8.6](#686-loop)）。状态的名字只在循环体内可见；初值在循环所在处求值一次，其中看不到状态的名字。名字不能重复（`SemanticDiag::LoopNameRepeated`）。
+- 循环体每轮的值就是下一轮的状态，其类型必须是状态的类型（能自动装入的除外，如 `int` 进入 `int?`），否则是 `SemanticDiag::LoopBodyTypeMismatch`。空结构体或空元组一轮也不展开，循环的值是空序列。
 - 遍历的写法与 [6.8.6](#686-loop) 的 `loop` 头相同（不写括号）：`for n, F in fields T`（按字段）、`for j in indices ts`（按元组的位置，规则与 6.8.4 的 `indices` 相同），或 `for x in 序列`（按序列的元素走）。没有 `while`，也没有 `break`/`continue`。遍历外层泛型的类型参数时，轮数由实例化时的类型决定——这就是“实例化时已知的轮数”。
 - 序列必须在编译期求出，由**一条规则**决定，而不是一张写法表：`in` 后的表达式只由编译期常量（字面量、绑在常量上的名字、外层 `static` 展开的迭代变量）经过**可自由排布的运算**（纯、不会出错——设计原则 3.4 的那一个谓词）组成，编译器就把它求成值再展开。所以这些都能走：常量区间 `a..b`（半开，与 `..` 到处一样，`0..5` 是 0…4；两端都是 `int`，`..` 不另造浮点或字符区间）、`range(a, b, step)`（三个实参都是常量，步长必须写出来，迭代规则与设计原则 4.2 的区间相同，`step` 为 0 是 `SemanticDiag::RangeStepZero`）、数组字面量与常量数组（按元素走）、编译期元组 `ts`（按元素走：每轮绑定的是那个位置的**元素** `ts.[i]`，它的类型就是第 i 个位置的类型——这正是 `static loop` 区别于普通 `loop` 的地方：普通 `loop` 每轮的元素类型是同一个，而这里随位置变；要在类型位置用它就写 `typeof x`，要名字与类型一起拿就写 `fields T`；`indices ts` 走位置、给的是 `int`）。`fields T` / `indices ts` 的规则与 6.8.4 相同（`T` / `ts` 必须是具体的结构体或普通元组）；求不出来时报 `SemanticDiag::StaticLoopSequenceNotKnown`，消息里带上写下的那个表达式——没有固定轮数的序列（比如由参数给出）就是这一种。没有运行期序列的 `for`。
 - 头上的名字个数由序列的元素决定：元素有几部分，头就能点名到第几个——`fields T` 的元素是三部分（字段名、字段类型、字段标签），所以 `n, F` 与 `n, F, tags` 都合法；`indices ts` 与普通序列的元素只有一部分，所以写第二个名字是 `SemanticDiag::StaticHeadNameCount`。少写几部分合法（`for n in fields T` 只要字段名），多写就是那条诊断；名字按位置读，`_` 和其他名字一样占一个位置。
@@ -589,36 +589,36 @@ static loop 名字 = 初值 (, 名字 = 初值)* for 名字 (, 名字)* in (fiel
 
 ```cml
 func count::<T>(t: T) => int {
-    return static loop n = 0 for name, F in fields T do n + 1
+    return (static loop n = 0 for name, F in fields T do n + 1)->last
 }
 
 func sum3(t: (int, int, int)) => int {
-    return static loop acc = 0 for i in 0..3 do acc + t.[i]
+    return (static loop acc = 0 for i in 0..3 do acc + t.[i])->last
 }
 
 func total_and_max(t: {a: int, b: int}) => (int, int) {
-    return static loop total = 0, best = 0
+    return (static loop total = 0, best = 0
         for n, F in fields {a: int, b: int} do {
             (total + t.[n], if best < t.[n] then t.[n] else best)
-        }
+        })->last
 }
 
 func sum_to() => int {
     let n = 4
-    return static loop acc = 0 for i in 0..n do acc + i
+    return (static loop acc = 0 for i in 0..n do acc + i)->last
 }
 
 func stepped() => int {
-    return static loop acc = 0 for i in range(0, 10, 3) do acc + i
+    return (static loop acc = 0 for i in range(0, 10, 3) do acc + i)->last
 }
 
 func from_array() => int {
     let xs = [1, 2, 3]
-    return static loop acc = 0 for x in xs do acc + x
+    return (static loop acc = 0 for x in xs do acc + x)->last
 }
 
 func sum_args(...ts) => int {
-    return static loop acc = 0 for x in ts do acc + x
+    return (static loop acc = 0 for x in ts do acc + x)->last
 }
 ```
 
@@ -627,7 +627,7 @@ func sum_args(...ts) => int {
 循环是一个带状态的表达式（设计原则 3.10）。状态写在循环头上，每个名字只声明一次并给出初值；`do` 后面的表达式是循环体，它的值是下一轮的状态；**循环的值是各轮之后的状态按轮次排成的序列**：`n` 轮 `n` 项，第 k 项是第 k 轮之后的状态，不含初始状态（与 `scan` 同义）。要最终状态用 `fold`，要从初始状态开始的序列用库函数 `iterate(x0, f)`（`x0, f(x0), f(f(x0)), …`）或范围。只为效应而遍历时，状态可以不写。
 
 ```
-loop (名字 (: 类型)? = 初值 (, 名字 (: 类型)? = 初值)*)? (for 名字 in 序列)? (while 条件)? do 表达式
+loop (名字 (: 类型)? = 初值 (, 名字 (: 类型)? = 初值)*)? (for 名字 in 序列)? (while 条件)? (if 条件)? do 表达式
 ```
 
 <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
@@ -660,9 +660,9 @@ func main() sync {
   - **字符串**：按码点，每个元素是只含这个字符的字符串，与 `s[i]` 相同（11.1）：`for c in '中文'` 的两轮是 `'中'`、`'文'`；多字节的字符按一个码点算一次。
   - **映射**：`(键, 值)` 元组，按键的顺序（11.3 的遍历顺序，与 `items(m)` 相同），不是插入顺序：`for kv in m` 取到的键严格递增，元组用 `kv.0`、`kv.1` 取出。
   - **张量**：张量是数值数组（`f32[2, 3]` 就是一种数值数组类型），遍历与数组同一条规则：沿第一维，每个元素是去掉第一维后的子数组（与这一维上的一段共享同一份数据，不复制）：rank 2 的 `f32[2, 3]` 给出两个 `f32[3]`，rank 1 给出元素本身（`sum(x)` 是它的数）。元素类型没写在类型里时，给出的元素仍是那个类型；维数不定的 `f32[...]` 给出的元素还是 `f32[...]`。rank 0 的数组没有第一维，不是序列。
-  空数组、空字符串、空映射、第一维为 0 的数组一轮都不执行，循环的值是空序列（零项）。**`while c`** 在条件成立时继续；条件是 `bool`（`SemanticDiag::LoopConditionNotBool`）。两者都写时，每一轮先看条件，再取下一个元素：条件不成立或元素取完即结束。至少写其中一个。
+  空数组、空字符串、空映射、第一维为 0 的数组一轮都不执行，循环的值是空序列（零项）。**`while c`** 在条件成立时继续；条件是 `bool`（`SemanticDiag::LoopConditionNotBool`）。两者都写时，每一轮先看条件，再取下一个元素：条件不成立或元素取完即结束。至少写其中一个。**`if c`** 筛选轮次：条件不成立的轮不交值，状态也不推进。
 - **几条序列写成元组作迭代空间**：`loop for (x, y) in (a, b) do …` 每轮从各条序列同步各取一个（zip），任一边结束就结束。元组作迭代空间只有两种含义：不带 `by` 是这样同步各取一个，带 `by` 是按键关联（只跟 `each`，[6.8.7](#687-each-与-each-arrived)）。
-- **没有 `break` 与 `continue`**：提前结束写成 `while` 条件，跳过一轮的其余部分写成 `if`。
+- **没有 `break` 与 `continue`**：提前结束写成 `while` 条件，跳过一轮的其余部分写成 `if`；只保留条件成立的轮写成头上的 `if` 子句。
 - **作用域**：初值与序列在循环所在处求值一次，其中看不到循环头的名字；条件看得到状态的名字，循环体看得到状态的名字与 `for` 的名字。循环头的名字不能重复（`SemanticDiag::LoopNameRepeated`）。条件与循环体看得到外面的名字，读到的是循环开始时的值（`var` 每轮读其当前值）。
 - **`do` 之后**是一个表达式，读法与 `then` 之后相同：`{ x: 1 }` 是结构体，`{ 5 }` 与 `sync { ... }` 是块。块里 `return` 结束这个块并给出下一轮的状态，不离开函数。
 - **效应**：循环体是不是同步块由它自己决定（3.2）。写成 `do sync { println(x); acc + x }` 时每轮按顺序执行其中的效应。循环所在的块不是同步块、而循环的值又没有被用到时，循环照样运行：会写的循环由它所在的区域用到（[4.2](04_execution_model.md#42-按依赖求值)），所以循环体里的写照常执行，也不报任何诊断（与没有被用到的调用相同）。
@@ -694,11 +694,11 @@ func main() sync {
 | | `loop` | `each` |
 |---|---|---|
 | 各轮之间 | 用状态串起来，有先后 | 不定先后 |
-| 提前结束或筛选 | `while`：条件变假就停 | `if`：只留下条件成立的那几轮 |
-| 值 | 各轮之后的状态按轮次排成的序列（`scan`）；要最终状态用 `fold` | 各轮的值按下标排成的数组（`map`） |
+| 提前结束或筛选 | `while`：条件变假就停；`if`：只留下条件成立的轮，状态也不推进 | `if`：只留下条件成立的那几轮 |
+| 值 | 各轮之后的状态按轮次排成的序列（`scan`）；要最终状态用 `fold` | 各轮的值按位置排成的序列（`map`）：数组、范围、字符串、映射交出数组，流、没有终点的范围、只有 `while` 的交出流 |
 
 - **迭代空间**：凡是 `for` 能遍历的（[6.8.6](#686-loop)），`each` 都能遍历：数组、范围，字符串与映射按 `for` 的顺序编下标（码点、键的顺序），流每到一个元素开一轮，下标是元素在流里的位置（[7.3.2](07_statements.md#732-流)）。`each arrived` 遍历同样的迭代空间，只换编号（见下）。
-- **值**：体的值类型是 `T` 时，`each` 的值是 `T[]`，按下标排列；写了 `if` 时只留下条件成立的那几轮。
+- **值**：体的值类型是 `T` 时，`each` 交出各轮的值按位置排成的序列（`map`）。交付跟着迭代空间走：数组、范围、字符串、映射交出数组，流、没有终点的范围、只有 `while` 没有 `for` 的交出流（[7.3.1](07_statements.md#731-流由重复产生)）。
 - **让某一轮不交值**：写成 `if` 子句（`each for x in xs if p(x) do f(x)`）；条件不成立的轮不交值、也不占位置，`each arrived` 里就没有它的编号。
 - **一轮之内**与普通的块一样，该怎么排序就怎么排序。
 - **不同轮之间**不规定先后：对同一资源的访问可以交错，每一次访问本身是原子的（一次 `println` 打出的一行不会被别的行切开）。程序写下 `each`，就接受由此而来的不确定；体是纯的，或各轮的访问互不冲突时，结果仍是确定的。要在不同轮之间共享地更新状态，用只收值的原子操作或 `do atomic`（[4.3.4](04_execution_model.md#434-do-atomic)）。
@@ -747,6 +747,8 @@ let fast = (each arrived for m in models do ask(m, q))->first   // 最先完成�
 - 与 `each` 一样，一轮之内照普通的块排序，体里给外面的 `var` 赋值是编译错误。
 
 图上，`each` 是 `EACH` 节点，汇合方式是按位置收集或按到达收集（写了 `arrived`）；`->first` 是它之后的一次取值，执行器认出这种形状时按下标取首、按完成取首执行，这是实现，不是语言里的构造。写了 `by` 时，键怎么从元素算出来是 `EACH` 上的一个属性（一小段就地的计算），每一轮的区域输入是键与各子流。调度器读汇合方式决定何时停；怎么调度由后端决定：顺序后端按下标逐轮执行，字节码后端降成一个循环，并行调度器切块并发。没有内置的重复算子，也没有回调后端的算子。
+
+节点种类一共五种，各对应一种"跑哪张子图、跑几遍、按什么顺序交出"：同一张子图跑一次是 `CALL`；几张不同的子图挑一张跑（按选择子取一段）是 `PICK`；同一张子图对很多输入都跑、按位置交出是 `EACH`，各轮之间有依赖时是 `LOOP`；几张不同的子图全都跑、按位置交出是 `JOIN`，几段依次交出、走到才开始。
 
 ## 6.9 lambda 与函数类型
 
@@ -846,10 +848,10 @@ func main() sync {
 
 | 写法 | 结果 | 顺序 |
 |---|---|---|
-| `xs->map<f>` | 每个元素经 `f` 得到的值：`xs` 是数组时是数组，是流时是流 | 按元素顺序；`f` 带效应时，效应按元素的先后发生 |
+| `xs->map<f>` | 每个元素经 `f` 得到的值：`xs` 是数组时是数组，是流时是流 | 各轮之间不定先后；`f` 带效应时效应可以交错，要按元素的先后发生用 `foreach` |
 | `xs->filter<p>` | `p` 为真的元素：`xs` 是数组时是数组，是流时是流 | 同上 |
-| `xs->fold<f, init>` | 从左到右用 `f` 合并全部元素，每一步用上一步的结果；空数组得 `init` | 按元素顺序 |
-| `xs->scan<f, init>` | 与 `fold` 同样从左到右，交出每一步的结果：`xs` 是数组时是数组，是流时是流 | 按元素顺序 |
+| `xs->fold<f, init>` | `(loop acc = init for x in xs->stream do f(acc, x))->last`：从左到右，每一步用上一步的结果，交出最终状态；零轮时是 `init`。内部把输入当流遍历，全程只有一个状态在流动，不存序列 | 按元素顺序 |
+| `xs->scan<f, init>` | `loop acc = init for x in xs do f(acc, x)`：从左到右，第 k 位是第 k 轮之后的状态，**不含 `init`**（与 JAX 的 `lax.scan` 同义）；`xs` 是数组时是数组，是流时是流 | 按元素顺序 |
 | `xs->pairwise_fold<op>` | 逐层两两合并全部元素，`op` 的类型是 `(a: T, b: T) => T`，没有初值；空数组是故障 | 分组只由元素个数决定 |
 | `xs->pairwise_scan<op>` | 同一棵合并树上的前缀结果：第 k 位是前 k+1 个元素合并的结果 | 同上 |
 | `xs->foreach<f>` | 无；对每个元素调用 `f` | 按元素顺序 |

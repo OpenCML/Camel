@@ -212,7 +212,7 @@ DivisionByZero at main.cml:1:40
 - **Evaluation by dependency**: the block is evaluated by dependency as usual. A block that finishes normally hands out its value; a block in which a fault was made hands out the error value that fault becomes: `kind` is the name of the fault (such as `DivisionByZero` or `IndexOutOfRange`), `message` is the fault's message, and `location` is the `file:line:column` where the fault was made. The error value is an ordinary value, handled with `!!`, `->` or `match … case error e`.
 - **The boundary is the block**: the computation written in the block is inside, and the block's value (the fields of a struct and the elements of an array included) is finished inside it, so its faults all become error values; a value computed outside the block and flowing into it is outside, and its fault is handed outwards as usual. So `try { parse_row(rows[i]) }` catches the out-of-range `rows[i]`, and `let x = rows[i]; try { parse_row(x) }` does not. A fault made in a function the block calls, directly or indirectly, is inside too; a value from outside the block stays outside even when it is computed after the block started: what counts is which evaluation made the fault, not the schedule or the thread.
 - **`!` in the block ends the whole block on an error**: in `try { let a = parse(x)!; let b = lookup(a)!; f(a, b) }`, an error or a fault anywhere makes the value of the whole block that error, with its kind and message -- the `!` turns the error into a fault where it is written, and the exit of the block turns it back into an error value. Written this way, the block also turns its bugs (an index out of range, a division by zero) into errors; to keep errors apart from bugs, handle the errors in the block with `->` or `match`, not with `!`.
-- **A block whose value is a stream is turned position by position**: the value of the `try` is a `T!..`, and a fault the producer makes in its round k becomes the error at position k of the stream, where the stream ends; a fault made before the first element is handed out is the error at the first position ([7.3.2](07_statements.md#732-streams)).
+- **A block whose value is a stream is turned position by position**: the value of the `try` is a `T!..`, and a fault the producer makes in a round becomes the error at the position after the elements that round already handed out, where the stream ends; a fault made before the first element is handed out is the error at the first position ([7.3.2](07_statements.md#732-streams)).
 - **Effects are not rolled back**: the effects that do not depend on the fault happen as usual, and those already made (lines printed, files written) are not undone; there are no transactions on the graph.
 - **Resource limits are not turned**: too deep a recursion (`MaxRecursionDepthExceeded`) and running out of memory (`MemoryExhausted`) do not become error values at the exit of the block, and the program terminates with a location. A resource limit depends on the machine and on the run's configuration; turned into a value, it would make the value one program hands out vary with the machine. `exit(n)` in the block still ends the program.
 - **As a function**: for a function that turns the faults of a call into error values, write the lambda `func (x) { try { f(x) } }`; it is a function value like any other, passed on and written in angle brackets, and `rows->map<func (r) { try { parse_row(r) } }>` gives every row a block of its own. The library's `attempt` is an ordinary function written this way with `try`.
@@ -533,7 +533,7 @@ func first(t: (int, float)) {
 
 ```cml
 func sum(t: (int, int, int)) => int {
-    return static loop acc = 0 for j in indices t do acc + t.[j]
+    return (static loop acc = 0 for j in indices t do acc + t.[j])->last
 }
 
 func positions(t: (int, string)) => (int, int) {
@@ -549,7 +549,7 @@ func positions(t: (int, string)) => (int, int) {
 - An empty struct or tuple has no round; the value is `{}` / `()` (a `FILL` with no slot).
 - The graph is straight-line code: each round builds the `ACCS` it reads, in declaration order, and the comprehension leaves no node of its own. A tuple comprehension first stays a compile-time tuple: used only by `indices`, `...` or `.[j]`, its elements stay separate and no `FILL` is built; used as a value (printed, returned, assigned to a runtime position), one `FILL` at the use packs the rounds' values into the same shape. A struct comprehension always packs one `FILL`. In `t.[n].[m]` the parent is read once and all inner fields share that `ACCS`, so the graph is the one the C++ `tree_map` builds for the same tree.
 - `{ static for ... }` in a position that needs a block (`case struct => { ... }`, `if c then { ... }`) is a comprehension too, so the statement form is not wrapped in another pair of braces: write `static for n, F in fields T do block`.
-- To fold the rounds' values into one result (rather than pack them back into the same shape), use the `static loop` of [6.8.5](#685-static-loop).
+- To fold the rounds' values into one result (rather than pack them back into the same shape), use the `static loop` of [6.8.5](#685-static-loop) and then take its last item (`->last`).
 
 ```cml
 func doubled(t: {a: int, b: int}) => {a: int, b: int} {
@@ -579,8 +579,8 @@ head : n, F in fields T       // by field: n is the field's name, F its type
 
 The head is the same one `static for` writes (one thing, one spelling): both are the ordinary `loop`'s `for name in sequence` part, without parentheses; `fields` and `indices` bind the names they bind there, as below.
 
-- The head is the same as the `loop` of [6.8.6](#686-loop): with one name the loop's value is that value; with several names the body gives a tuple in the order written and the loop's value is that tuple. The state names are visible in the body only; the first values are evaluated once where the loop is, and the state names are not visible in them. A name may not be repeated (`SemanticDiag::LoopNameRepeated`).
-- Each round's body value is the next state, and its type must be the state's type (except for the implicit conversions, an `int` into an `int?`); otherwise it is `SemanticDiag::LoopBodyTypeMismatch`. An empty struct or tuple has no rounds and the value is the first value.
+- The head is the same as the `loop` of [6.8.6](#686-loop): with one name the state of each round is that value; with several names the body gives a tuple in the order written, and each round's state is that tuple. **The value of a `static loop` is likewise the sequence of the states after its rounds**: expanding at compile time is only how it runs, one construct is one rule, so the sequence is by round, and for the final state write `->last` ([6.8.6](#686-loop)). The state names are visible in the body only; the first values are evaluated once where the loop is, and the state names are not visible in them. A name may not be repeated (`SemanticDiag::LoopNameRepeated`).
+- Each round's body value is the next state, and its type must be the state's type (except for the implicit conversions, an `int` into an `int?`); otherwise it is `SemanticDiag::LoopBodyTypeMismatch`. An empty struct or tuple has no rounds and the value is the empty sequence.
 - The walk is written like the head of the `loop` of [6.8.6](#686-loop), without parentheses: `for n, F in fields T` (by field), `for j in indices ts` (by tuple position, with the rules of `indices` in 6.8.4), or `for x in sequence` (by the sequence's elements). There is no `while` and no `break`/`continue`. When it is a type parameter of an enclosing generic, the trip count is decided by the type at instantiation — that is the count known at instantiation.
 - The sequence must be worked out at compile time, decided by **one rule**, not by a list of accepted spellings: when the expression after `in` is built only from compile-time constants (literals, names bound to constants, the round variables of an enclosing `static` expansion) through operations that can be **freely scheduled** (pure and unable to fail, the one predicate of design principles 3.4), the compiler works it out and unrolls it. So all of these walk: a constant interval `a..b` (half-open, the reading `..` has everywhere, so `0..5` is 0…4; both ends are `int`, and `..` builds no float or character interval), `range(a, b, step)` (all three arguments constant, the step must be written out, the rounds follow the interval rule of design principles 4.2, and a step of 0 is `SemanticDiag::RangeStepZero`), an array literal or a constant array (by element), and a compile-time tuple `ts` (by element: each round binds the **element** at that position, `ts.[i]`, and its type is the type of the i-th position — which is exactly what tells a `static loop` from an ordinary `loop`: an ordinary `loop` gives every round an element of one type, while here it varies with the position; write `typeof x` where the type is wanted, or `fields T` to get name and type together; `indices ts` walks positions and gives an `int`). `fields T` / `indices ts` follow the rules of 6.8.4 (`T` / `ts` must be a concrete struct or ordinary tuple); what the compiler cannot work out is `SemanticDiag::StaticLoopSequenceNotKnown`, naming the expression that was written — a count that is not fixed (a sequence given by a parameter, say) is that case. There is no `for` over a runtime sequence.
 - How many names the head may write is decided by the element of the sequence: a head may name as many of the element's parts as the element has — the element of `fields T` has three parts (the field's name, its type and its tags), so `n, F` and `n, F, tags` are both legal, while the element of `indices ts` and of an ordinary sequence has one, so a second name there is `SemanticDiag::StaticHeadNameCount`. Naming fewer parts is legal (`for n in fields T` takes the field's name alone); naming more is that diagnostic; the names are read positionally, so `_` takes a position like any other name.
@@ -589,36 +589,36 @@ The head is the same one `static for` writes (one thing, one spelling): both are
 
 ```cml
 func count::<T>(t: T) => int {
-    return static loop n = 0 for name, F in fields T do n + 1
+    return (static loop n = 0 for name, F in fields T do n + 1)->last
 }
 
 func sum3(t: (int, int, int)) => int {
-    return static loop acc = 0 for i in 0..3 do acc + t.[i]
+    return (static loop acc = 0 for i in 0..3 do acc + t.[i])->last
 }
 
 func total_and_max(t: {a: int, b: int}) => (int, int) {
-    return static loop total = 0, best = 0
+    return (static loop total = 0, best = 0
         for n, F in fields {a: int, b: int} do {
             (total + t.[n], if best < t.[n] then t.[n] else best)
-        }
+        })->last
 }
 
 func sum_to() => int {
     let n = 4
-    return static loop acc = 0 for i in 0..n do acc + i
+    return (static loop acc = 0 for i in 0..n do acc + i)->last
 }
 
 func stepped() => int {
-    return static loop acc = 0 for i in range(0, 10, 3) do acc + i
+    return (static loop acc = 0 for i in range(0, 10, 3) do acc + i)->last
 }
 
 func from_array() => int {
     let xs = [1, 2, 3]
-    return static loop acc = 0 for x in xs do acc + x
+    return (static loop acc = 0 for x in xs do acc + x)->last
 }
 
 func sum_args(...ts) => int {
-    return static loop acc = 0 for x in ts do acc + x
+    return (static loop acc = 0 for x in ts do acc + x)->last
 }
 ```
 
@@ -627,7 +627,7 @@ func sum_args(...ts) => int {
 A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and **the value of the loop is the states after its rounds, by round**: `n` rounds give `n` items, item k being the state after round k, without the initial state (what `scan` means). For the final state write `fold`; for a sequence that starts at the initial state use the library function `iterate(x0, f)` (`x0, f(x0), f(f(x0)), …`) or a range. A loop that walks only for its effects may leave the state out.
 
 ```
-loop (name (: type)? = init (, name (: type)? = init)*)? (for name in sequence)? (while condition)? do expression
+loop (name (: type)? = init (, name (: type)? = init)*)? (for name in sequence)? (while condition)? (if condition)? do expression
 ```
 
 <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
@@ -660,9 +660,9 @@ func main() sync {
   - **String**: by code point, each element the one-character string of that code point, as `s[i]` gives it (11.1): the two rounds of `for c in '中文'` are `'中'` and `'文'`, and a multi-byte character counts once.
   - **Map**: the `(key, value)` pairs in key order (the traversal order of 11.3, as `items(m)` gives them), not insertion order: in `for kv in m` the keys are strictly ascending, and `kv.0` and `kv.1` take the pair apart.
   - **Tensor**: a tensor is a numeric array (`f32[2, 3]` is one such array type), and it is walked by the array's own rule: along the first dimension, each element the sub-array with the first dimension dropped (sharing that slice of the data, not copied): a rank-2 `f32[2, 3]` gives two `f32[3]`, and a rank-1 array gives the element itself (`sum(x)` is its number). An array whose element type is not written gives elements of that same type; the element type of an `f32[...]` whose rank is unknown is still `f32[...]`. A rank-0 array has no first dimension and is not a sequence.
-  An empty array, empty string, empty map, or an array whose first extent is 0 runs no round, and the loop's value is the empty sequence (no item). **`while c`** goes on as long as the condition holds; the condition is a `bool` (`SemanticDiag::LoopConditionNotBool`). With both, each round looks at the condition first and then takes the next element: the loop ends when the condition fails or the elements are used up. At least one of them is written.
+  An empty array, empty string, empty map, or an array whose first extent is 0 runs no round, and the loop's value is the empty sequence (no item). **`while c`** goes on as long as the condition holds; the condition is a `bool` (`SemanticDiag::LoopConditionNotBool`). With both, each round looks at the condition first and then takes the next element: the loop ends when the condition fails or the elements are used up. At least one of them is written. **`if c`** filters rounds: a round whose condition does not hold hands out no value, and the state does not move on.
 - **Several sequences written as a tuple are one iteration space**: `loop for (x, y) in (a, b) do …` takes one element from each sequence in step every round (a zip), and ends when either side ends. A tuple as the iteration space has two meanings and no others: without `by` it takes one from each in step like this, and with `by` it joins by key (with `each` only, [6.8.7](#687-each-and-each-arrived)).
-- **No `break` and no `continue`**: ending early is written as the `while` condition, skipping the rest of a round as an `if`.
+- **No `break` and no `continue`**: ending early is written as the `while` condition, skipping the rest of a round as an `if`, and keeping only the rounds whose condition holds as the `if` clause of the head.
 - **Scope.** The first values and the sequence are evaluated once, where the loop is, and do not see the names of the head; the condition sees the names of the state, the body those and the name of `for`. A name of the head is given once (`SemanticDiag::LoopNameRepeated`). The condition and the body see the names around the loop (a `var` is read anew in every round).
 - **After `do`** comes an expression, read as after `then`: `{ x: 1 }` is a struct, `{ 5 }` and `sync { ... }` are blocks. A `return` in such a block ends the block with the next state; it does not leave the function.
 - **Effects.** Whether the body is a sync block is up to the body (3.2). Written `do sync { println(x); acc + x }`, its effects run in order every round. A loop in a block that is not a sync block, whose value nothing uses, still runs when it writes: what a region writes is a root of that region ([4.2](04_execution_model.md#42-evaluation-by-dependency)), so the writes of its body run and nothing is reported, as for an unused call.
@@ -694,11 +694,11 @@ func main() sync {
 | | `loop` | `each` |
 |---|---|---|
 | Between rounds | Tied by the state, in order | No order |
-| Ending early, or selecting | `while`: stop when the condition turns false | `if`: keep only the rounds where the condition holds |
-| Value | The states after the rounds, by round (`scan`); for the final state write `fold` | The rounds' values, by index, as an array (`map`) |
+| Ending early, or selecting | `while`: stop when the condition turns false; `if`: keep only the rounds where the condition holds, and the state does not move on | `if`: keep only the rounds where the condition holds |
+| Value | The states after the rounds, by round (`scan`); for the final state write `fold` | The rounds' values, by position, as a sequence (`map`): an array, range, string or map hands out an array, and a stream, a range with no end, or a `while`-only loop hands out a stream |
 
 - **Iteration space**: whatever `for` can walk ([6.8.6](#686-loop)), `each` can walk: arrays, ranges, strings and maps numbered in the order of `for` (code points, key order), and streams, where a round opens for each element as it arrives and its index is the element's position in the stream ([7.3.2](07_statements.md#732-streams)). `each arrived` walks the same iteration spaces and changes only the numbering (below).
-- **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept.
+- **Value**: when the body's value has type `T`, `each` hands out the rounds' values, by position, as a sequence (`map`). What it hands out follows the iteration space: an array, range, string or map hands out an array, and a stream, a range with no end, or a `while`-only loop hands out a stream ([7.3.1](07_statements.md#731-a-stream-comes-from-repetition)).
 - **Leaving a round without a value**: write it as an `if` clause (`each for x in xs if p(x) do f(x)`); a round whose condition does not hold gives no value and takes no place, so under `arrived` it has no number.
 - **Within one round**, things are ordered as in any block.
 - **Between rounds** no order is set: accesses to one resource may interleave, and each single access is atomic (a line one `println` writes is never cut by another line). Writing `each` accepts the nondeterminism that comes with it; when the body is pure, or the rounds' accesses do not conflict, the result is still determinate. To update shared state across rounds, use the atomic operations that take values only, or `do atomic` ([4.3.4](04_execution_model.md#434-do-atomic)).
@@ -748,6 +748,8 @@ let fast = (each arrived for m in models do ask(m, q))->first   // the first rou
 - As with `each`, things within a round are ordered as in any block, and assigning an outer `var` in the body is a compile-time error.
 
 On the graph, `each` is one `EACH` node, and how its rounds join is collect by position or collect by arrival (written `arrived`); `->first` is a read taken after it, and an executor that recognizes the shape may run it as first by index or first by completion, which is an implementation and not a construct of the language. With `by`, how the key is computed from an element is an attribute of the `EACH` (a small computation in place), and the region inputs of each round are the key and the substreams. The scheduler reads the join to decide when to stop; how the rounds are scheduled is the back end's decision: a sequential back end runs them one index at a time, a bytecode back end lowers them to one loop, and the parallel scheduler splits them into chunks run concurrently. There is no built-in repetition operator, and no operator calls back into the back end.
+
+There are five node kinds, each standing for one way of running subgraphs and handing out their values: one subgraph run once is `CALL`; several different subgraphs of which one runs, chosen by a selector, is `PICK`; one subgraph run for many inputs and handing out by position is `EACH`, and with a dependency between rounds it is `LOOP`; several different subgraphs all run and handed out by position is `JOIN`, its segments handed out one after another, starting only when reached.
 
 ## 6.9 Lambdas and function types
 
@@ -846,10 +848,10 @@ func main() sync {
 
 | Form | Result | Order |
 |---|---|---|
-| `xs->map<f>` | Each element passed through `f`: an array when `xs` is an array, a stream when it is a stream | In element order; when `f` has effects, they happen in the order of the elements |
+| `xs->map<f>` | Each element passed through `f`: an array when `xs` is an array, a stream when it is a stream | No order between rounds; when `f` has effects they may interleave, and for the order of the elements use `foreach` |
 | `xs->filter<p>` | The elements for which `p` is true: an array when `xs` is an array, a stream when it is a stream | Same as above |
-| `xs->fold<f, init>` | All elements merged with `f` from left to right, each step using the previous step's result; `init` for an empty array | In element order |
-| `xs->scan<f, init>` | From left to right as `fold`, giving the result of every step: an array when `xs` is an array, a stream when it is a stream | In element order |
+| `xs->fold<f, init>` | `(loop acc = init for x in xs->stream do f(acc, x))->last`: from left to right, each step using the previous step's result, giving the final state; `init` when there is no round. It walks the input as a stream inside, only one state flows throughout, and the sequence is not stored | In element order |
+| `xs->scan<f, init>` | `loop acc = init for x in xs do f(acc, x)`: from left to right, item k being the state after round k, **without `init`** (the same meaning as JAX's `lax.scan`); an array when `xs` is an array, a stream when it is a stream | In element order |
 | `xs->pairwise_fold<op>` | All elements merged pairwise, level by level; `op` has the type `(a: T, b: T) => T`, and there is no initial value; an empty array is a fault | The grouping is fixed by the number of elements alone |
 | `xs->pairwise_scan<op>` | The prefix results on the same merge tree: position k is the merge of the first k+1 elements | Same as above |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
