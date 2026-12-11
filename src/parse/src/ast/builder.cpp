@@ -522,9 +522,9 @@ std::vector<node_ptr_t> Builder::tagUsesOf(cst::TagUse context) {
         node_ptr_t use  = createNodeAs<TagUseLoad>(name);
         setNodeTokenRangeByContext(use, ref);
         if (const auto arguments = ref->get<cst::ParentArgues>()) {
-            // A tag whose arguments are names, not values (`#reads(reassociate, contract)`):
-            // each argument is the name as written, carried as a string constant. Whether the
-            // name is a tag is the GIR builder's question; here it is only text.
+            // A tag whose arguments are names, not values (`#impl(f)`): each argument is the
+            // name as written, carried as a string constant. Whether the name is a tag is the
+            // GIR builder's question; here it is only text.
             const auto id = camel::core::tag::find(name.toString());
             const camel::core::tag::Decl *decl =
                 id.has_value() ? camel::core::tag::get(*id) : nullptr;

@@ -2356,8 +2356,9 @@ bool FunctionEmitter::lowerHigherOrder(
     if (calls == nullptr) {
         return false;
     }
-    // The marked call of the value `attempt(f)` (f, args...): the result's payload type is the C++
-    // type of the `T!`'s T. Each call of the function counts as an open call made here.
+    // The marked call of the function value and its arguments (f, args...): the result's
+    // payload type is the C++ type of the `T!`'s T. Each call of the function counts as an open
+    // call made here.
     const std::string site = program_.sites.siteFor(
         g,
         ref,

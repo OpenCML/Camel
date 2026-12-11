@@ -362,8 +362,8 @@ class Builder {
     /// front of the body's statements, so both kinds are one lowering; the block's value is the
     /// last statement's, and the binding is the value the head names.
     node_ptr_t visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected = nullptr);
-    /// `try { ... }`: LINK(0)[attempt(LINK(1)FUNC[TYPE, EXEC])], the block applied where it is
-    /// written with its own graph as the fault boundary (design principles 3.9). The body's graph
+    /// `try { ... }`: LINK(0)[FUNC[TYPE, EXEC]], the block applied where it is written, with its
+    /// own graph as the fault boundary (design principles 3.9). The body's graph
     /// is marked as a `try` block's, so what the boundary does at its exit is read from the graph
     /// (its exit behaviour), and the value is the block's with `!` appended.
     node_ptr_t visitTryExpr(const AST::node_ptr_t &ast);
