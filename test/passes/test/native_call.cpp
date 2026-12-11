@@ -37,13 +37,17 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
             .functionOperand = camel::core::sem::ResourceBinding{
                 .kind = camel::core::sem::ResourceBinding::Kind::Norm}});
     // Schedulers resolve the URI through the executor manager, independently of
-    // the function pointer retained in the graph payload.
+    // the function pointer retained in the graph payload. The registry is the process's, so the
+    // factory is handed the context it builds for, and asking first keeps a second pass over the
+    // same program from registering the protocol again.
     if (!context_->execMgr().findWithoutImport(uri))
-        context_->registerExecutorFactory("test", [context = context_] {
-            return std::make_shared<Executor>(
-                context,
-                std::unordered_map<std::string, operator_t>{{"native_callback", &invokeOriginal}});
-        });
+        ::setInstalledExecutorFactory(
+            "test", [](camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
+                return std::make_shared<Executor>(
+                    ctx,
+                    std::unordered_map<std::string, operator_t>{
+                        {"native_callback", &invokeOriginal}});
+            });
     rt::RuntimeGraphDraftSession session(context_, program);
     bool changed = false;
     for (auto *owner : session.collectReachableRuntimeGraphs()) {

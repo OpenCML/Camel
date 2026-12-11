@@ -474,8 +474,6 @@ class Context : public std::enable_shared_from_this<Context> {
         std::ostream &os, bool json,
         const std::vector<camel::core::error::Diagnostic> &extra = {}) const;
 
-    void registerExecutorFactory(std::string name, std::function<std::shared_ptr<Executor>()> fact);
-
     /// The module whose `load` is running, if any. A module registers its executors while it
     /// loads, so this names the registration's owner: the name a protocol registered twice reports
     /// beside the one that registered it first.

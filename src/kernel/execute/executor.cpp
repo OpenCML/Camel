@@ -106,23 +106,64 @@ operator_t &installedPassCallOperator() {
     return op;
 }
 
-/// The executor factories the runtime installs for every context, by protocol
-/// (`setInstalledExecutorFactory`). Filled once, by the install entry, before a host builds a
-/// context -- so the map is written before anything reads it and needs no lock of its own; a
-/// context reads it when it is asked for a protocol it has no factory of its own for, and files the
-/// factory into its own map then.
+/// The executor factories this process answers with, by protocol (`setInstalledExecutorFactory`),
+/// and the unit that registered each one. Every install entry fills it before a host builds a
+/// context -- the kernel's and `std`'s before any context exists, a module's when its `load` runs
+/// -- so the map is written before the protocols are asked for and needs no lock of its own; a
+/// context files the executor it builds into its own map then.
 std::map<std::string, installed_executor_factory_t> &installedExecutorFactories() {
     static std::map<std::string, installed_executor_factory_t> factories;
     return factories;
+}
+
+/// The owner of each registered protocol, by protocol: the module whose `load` registered it, empty
+/// for the runtime's own entries. It is what the refusal below reports.
+std::map<std::string, std::string> &installedExecutorFactoryOwners() {
+    static std::map<std::string, std::string> owners;
+    return owners;
 }
 
 } // namespace
 
 void setPassCallOperator(operator_t op) { installedPassCallOperator() = op; }
 
-void setInstalledExecutorFactory(std::string protocol, installed_executor_factory_t factory) {
-    // The first registration of a protocol stands: the install entry runs once, and a second call
-    // (a host that installs twice) must not replace what the first one filed.
+void setInstalledExecutorFactory(
+    std::string protocol, installed_executor_factory_t factory, std::string owner) {
+    if (const auto first = installedExecutorFactories().find(protocol);
+        first != installedExecutorFactories().end()) {
+        // A protocol has one executor. The same owner registering it again is the same table filed
+        // twice -- a module loaded in a second context does exactly that -- and changes nothing.
+        const auto ownerIt = installedExecutorFactoryOwners().find(protocol);
+        const std::string registeredBy =
+            ownerIt == installedExecutorFactoryOwners().end() ? std::string() : ownerIt->second;
+        if (registeredBy == owner) {
+            return;
+        }
+        // A different owner would replace the table, and every operator of the replaced one would
+        // answer "no such operator" from then on while both units believe they are installed: the
+        // failure is a call that cannot be resolved, far from the unit that made it. The refusal is
+        // not an assertion (a Release build compiles those out, which is how the first two modules
+        // to do this stayed silent) and it does not merge the two tables (which would decide the
+        // protocol's owner by accident). It stops the process where the second registration
+        // happens, while both names are still known.
+        if (registeredBy.empty()) {
+            std::fprintf(
+                stderr,
+                "protocol `%s` is registered by the runtime, and `%s` registers it again\n",
+                protocol.c_str(),
+                owner.c_str());
+        } else {
+            std::fprintf(
+                stderr,
+                "protocol `%s` is already registered by `%s`, and `%s` registers it again\n",
+                protocol.c_str(),
+                registeredBy.c_str(),
+                owner.c_str());
+        }
+        std::fflush(stderr);
+        std::abort();
+    }
+    installedExecutorFactoryOwners()[protocol] = owner;
     installedExecutorFactories().emplace(std::move(protocol), std::move(factory));
 }
 
@@ -161,52 +202,9 @@ std::string Executor::getNameOfAnOperator(const operator_t &op) {
 }
 
 bool ExecutorManager::factoryRegistered(const std::string &protocol) const {
-    std::shared_lock lock(loadedExecutorsMutex);
-    if (executorFactories.find(protocol) != executorFactories.end()) {
-        return true;
-    }
-    // A protocol the runtime installs for every context has a factory without this context having
-    // registered one; `find` files it into this context's map the first time it is asked for.
+    // The registry is the process's: a context registers no factory of its own, and `find` files
+    // the executor it builds into this context's map the first time the protocol is asked for.
     return installedExecutorFactories().find(protocol) != installedExecutorFactories().end();
-}
-
-void ExecutorManager::registerExecutorFactory(std::string name, executor_factory_t fact) {
-    std::unique_lock lock(loadedExecutorsMutex);
-    EXEC_WHEN_DEBUG(
-        CAMEL_LOG_DEBUG_S("ExecMgr", "Registering executor factory for protocol: <{}>", name));
-    // A protocol has one executor. A second registration replaces the first in this map, and every
-    // operator of the replaced table answers "no such operator" from then on, while both modules
-    // believe they are loaded: the failure is a call that cannot be resolved, far from the module
-    // that made it. The refusal is not an assertion (a Release build compiles those out, which is
-    // how the first two modules to do this stayed silent) and it does not merge the two tables
-    // (which would decide the protocol's owner by accident). It stops the process where the second
-    // registration happens, while both names are still known.
-    const std::string owner = context_ != nullptr ? context_->loadingModuleName() : std::string();
-    // A protocol the runtime installs itself is answered by that factory whatever a module asks
-    // for: registering a second one here would file a factory that is never built. It is the same
-    // mistake the check below reports, with the other owner, so it stops the process the same way.
-    if (installedExecutorFactories().find(name) != installedExecutorFactories().end()) {
-        std::fprintf(
-            stderr,
-            "protocol `%s` is registered by the runtime, and `%s` registers it again\n",
-            name.c_str(),
-            owner.c_str());
-        std::fflush(stderr);
-        std::abort();
-    }
-    const auto first = executorFactoryOwners.find(name);
-    if (first != executorFactoryOwners.end()) {
-        std::fprintf(
-            stderr,
-            "protocol `%s` is already registered by `%s`, and `%s` registers it again\n",
-            name.c_str(),
-            first->second.c_str(),
-            owner.c_str());
-        std::fflush(stderr);
-        std::abort();
-    }
-    executorFactoryOwners[name] = owner;
-    executorFactories[name]     = std::move(fact);
 }
 
 std::optional<operator_t> ExecutorManager::findWithoutImport(const std::string &uri) const {
@@ -261,22 +259,14 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
     std::unique_lock lock(loadedExecutorsMutex);
     auto itExec = loadedExecutors.find(protocol);
     if (itExec == loadedExecutors.end()) {
-        // The factory this context uses: the one a module registered with it, or -- when it has
-        // none -- the one the runtime installs for every context (`setInstalledExecutorFactory`).
-        // The second is handed the context it is building for, and its executor is this context's
-        // from then on, loaded once like any other: nothing is filed back into the map a module's
-        // registration writes, because this method answers questions rather than registering.
-        executor_ptr_t made;
-        if (const auto itFact = executorFactories.find(protocol);
-            itFact != executorFactories.end()) {
-            made = itFact->second();
-        } else if (
-            const auto itInstalled = installedExecutorFactories().find(protocol);
-            itInstalled != installedExecutorFactories().end()) {
-            made = itInstalled->second(context_);
-        } else {
+        // The factory is the process's (`setInstalledExecutorFactory`), and it is handed the
+        // context it is building for; its executor is this context's from then on, loaded once
+        // like any other.
+        const auto itInstalled = installedExecutorFactories().find(protocol);
+        if (itInstalled == installedExecutorFactories().end()) {
             return std::nullopt;
         }
+        executor_ptr_t made = itInstalled->second(context_);
         CAMEL_LOG_INFO_S("ExecMgr", "Loading executor for protocol <{}>", protocol);
         itExec = loadedExecutors.emplace(protocol, std::move(made)).first;
         // The executor now knows the protocol it answers for, and installs that protocol's pass
@@ -341,13 +331,13 @@ ExecutorManager::passKernelOf(const std::string &uri) const {
         return nullptr;
     }
     std::unique_lock lock(loadedExecutorsMutex);
-    const auto itFact = executorFactories.find(protocol);
-    if (itFact == executorFactories.end()) {
+    const auto itInstalled = installedExecutorFactories().find(protocol);
+    if (itInstalled == installedExecutorFactories().end()) {
         return nullptr;
     }
     auto itExec = loadedExecutors.find(protocol);
     if (itExec == loadedExecutors.end()) {
-        itExec = loadedExecutors.emplace(protocol, itFact->second()).first;
+        itExec = loadedExecutors.emplace(protocol, itInstalled->second(context_)).first;
         itExec->second->setProtocol(protocol);
         installPassKernels(*itExec->second, protocol);
     }

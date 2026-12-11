@@ -27,7 +27,7 @@
           {
             "header": "src/kernel/include/camel/registrations.kernel.executors.generated.h",
             "source": null,
-            "called": "the prelude builtin module's load()",
+            "called": "camel_install_builtin()",
             "kinds": ["executorFactory"]
           }
         ]
