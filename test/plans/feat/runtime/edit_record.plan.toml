@@ -62,7 +62,7 @@ name = "runtime.edit_record.the_chain_that_rewrote_leaves_the_moves_it_made"
 desc = "The witness after `std::opt` on a program whose call the optimizer inlines and folds: the graphs of the produced program carry the values their edits moved, so a reader follows an old value to the node that carries it now. The draft the witness itself edits is the control -- one `replaceAllValueUses` records exactly one move naming both ends, an erase records the move that names no carrier, and a draft edited without moving a value records none."
 kind = "behavior"
 case = "../../../cases/runtime/edit_record/rewrites.cml"
-args = ["${case}", "std::opt", "test::edit_record"]
+args = ["${case}", "std::cxx::inline", "std::opt", "test::edit_record"]
 expect_exit = 0
 expect_stdout_matches = ['\[EDIT_RECORD\] value_moves=1 from_is_old=1 to_is_new=1 erase_noted=1 unmoved=0', '\[EDIT_RECORD\] chain graphs=[1-9][0-9]* graphs_with_moves=[1-9][0-9]* moves=[1-9][0-9]*', '\[EDIT_RECORD\] ok']
 expect_stdout_not_contains = ["[EDIT_RECORD] MISSING"]
