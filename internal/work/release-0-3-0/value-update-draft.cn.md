@@ -87,7 +87,7 @@ func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
 
 ```camel
 edit d = f {
-    for (a, b) in equal_pairs(nodes(d)) if alive(a) and alive(b) do {
+    for (a, b) in equal_pairs(nodes(d)) if alive(a) && alive(b) do {
         replace(b, a)
         erase(b)
     }
