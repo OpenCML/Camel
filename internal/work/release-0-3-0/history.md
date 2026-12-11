@@ -2529,3 +2529,15 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **`1052` 是今晚最重的一条**：`empty`/`from_array` 改成 `->stream` 后能编过、一跑 `SIGSEGV rc=139`（`stream.empty_and_from_array_qualified`/`…_imported`/`stream.delivering_loop_positions` 三条，读数 run `20261212_024919_62832_6bmd`）。⇒ 崩溃来自两种流编码并存（`T..` 同时按"拉取"与"交付"读），关灯条件是设计侧选定一种；先在一棵 `libraryReds 0` 的树上复现再判编码。
 
 **两处判断错，记在这里**：① 我把 `fold` 的"两种实例化要求相反"当过结论，被 `stream.cml:136` 的探针推翻（append 形状本就不收集）；② 我把 `collect` 与 `unique` 归成"同一错法"，被 `array: Graph[][]` 那条红推翻——**同源的错按一条修，要先核它们真的同源**。另：`1049` 两半落在 `f44d050c43` 与合并笔 `41eff4f584a7`，判据由该车道自交，本节只记落点。
+
+## 04:00 以后：201 的账单、468 条的归因、零轮循环这一族
+
+**201 被闸门按 `new red` 拒发，发布停在 199**：读数对象 `5fd9c17f3ee3`，`[SUMMARY] total 8287 / pass 7682 / fail 516 / skip 75 / killed by a signal 4 / not run 9`，红表 **525 行、`new` 468**，`develop` 仍 `ea0c7835408d`。崩溃 4 条：`stream.loop_value_stream.{nvm,fvm,jit}` 与 `stream.delivering_loop_positions`，全 `SIGSEGV rc=139`。**这一条把"整层红时局部红不可见"推到了最后一层**：`prelude` 两行修掉后红只从 592 降到 525，说明主体不在 `prelude`。
+
+**468 条的归因（只读、零构建）**：对 199 的红表逐名比，`gone = 0`（199 那 51 条一条都没转绿）、`still = 51`、`new = 474`（工具口径 468，差的 6 条是有卡被扣）；**525 行剥掉后端副本只有 297 个程序**（每条目 1.8–2.1 个副本）。591 条诊断按原文分七族：返回 `T[]` 而声明 `T` **311（52.6%）**、分支两臂 `T[]` vs `T` 69、**空数组取末位 `Index -1` 57**、`int[]` 与 `int` 运算符不匹配 44、记录数组被下标 28、`BodyGivesNoValue` 19、`f32[]` 喂 `f32` 17，另 14 条"loop 体给 `T[]`、状态是 `T`" ⇒ **92–94.6% 同源**：`1042` 改了"loop 的值是各轮状态的序列"，而全树读者与用例仍按"交末态"写。
+
+**零轮循环是这一族的退化面，不是另一件事**：`src/stdlib` 全扫出 **5 文件 / 17 处**"可能零轮的 loop + `->last`"，判零轮"能"12 处、"要重算"1 处（`find_index` 需先调 `pred`）、"混合"4 处（`rules.cml` 的 `first`/`repeat`/`until`/`alternate`，`settled(start(f))` 为假要重算用户码）。**"零轮时序列含初值"这条被设计页排除**——`repetition/values.cn.md:26` 写着"初值不是位置"，`loop_value_states` 用例钉着 `len(positions[0]) == 1`；**它能让 17 处一行不改，但那正是"改已裁定的语义去迁就写法"，按与设计冲突以原则为准判否**。⇒ 走 A（空序列的 `->last` 失败，`prelude.cml:1290` 的 `@fails` 已是文档语义），12 处补显式判零轮：`Index -1` 那一族 4 条红转绿、`libraryReds` 仍 0。
+
+**两条我记下的口径**：
+① **`libraryReds 0` 不等于"每个泛型实例化都对"**——`preflightLibraries` 只 `import` 不调用（做法页五十三），所以 `argmin<int>` 那种只在实例化时才检查的泛型它看不见；`array_whole` 那条既有红（`argmin` 漏 `->last`）就是反例。**据此撤回"`src/stdlib` 不用补 `->last`"那句。**
+② **把 sha 交给合并队列时，若那条车道还在枝上干活，交给他的那一刻它就过期了**——同一晚三次同型（`1042` 的 `@60a6afeac3`、`stdlib` 枝的 `e444a1883f` 交出去时枝尖已到第 5 笔）。⇒ 交枝给队列要么等车道交回，要么明写"枝尖以你 `rev-parse` 为准"，**合并位一律自己核枝尖再落**。
