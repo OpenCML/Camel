@@ -1,7 +1,10 @@
-/// `lift` of the `jvp` ruleset: a value and the zero tangent of its type. A float takes the zero
-/// number, a number and a `bool` take the zero of their own type, and a value with no tangent
-/// space (a `string`, a function) takes the empty tuple.
-import { Lift, lift, div_jvp, mul_jvp, sub_jvp } from rulesets.jvp
+/// `lift`, and the arithmetic the rules are written in: a value and the zero tangent of its type. A
+/// float takes the zero number, a number and a `bool` take the zero of their own type, and a value
+/// with no tangent space (a `string`, a function) takes the empty tuple. The three tangents below
+/// are `laws`' own four-argument statements of the derivative, not a ruleset's: the ruleset holds the
+/// pattern a transform reads, and the mathematics is one writing in `laws`.
+import { Lift } from rulesets.jvp
+import { div_tangent, lift, mul_tangent, sub_tangent } from laws
 
 // Rank zero is the element itself: an open-rank pattern selects a plain `f32` too.
 func open_rank::<T>(x: T) => int {
@@ -29,10 +32,10 @@ func main() sync {
     println(open_rank(t23))
     let row: f32[] = [1.0, 2.0, 3.0]
     println(open_rank(row))
-    println(mul_jvp(f32(2.0), f32(3.0), (f32(0.5), f32(0.25))).1)
-    println(mul_jvp(2.0, 3.0, (0.5, 0.25)).1)
-    println(sub_jvp(f32(5.0), f32(3.0), (f32(0.5), f32(0.25))).1)
-    println(sub_jvp(5.0, 3.0, (0.5, 0.25)).1)
-    println(div_jvp(f32(6.0), f32(2.0), (f32(1.0), f32(0.25))).1)
-    println(div_jvp(6.0, 2.0, (1.0, 0.25)).1)
+    println(mul_tangent(f32(2.0), f32(3.0), f32(0.5), f32(0.25)))
+    println(mul_tangent(2.0, 3.0, 0.5, 0.25))
+    println(sub_tangent(f32(5.0), f32(3.0), f32(0.5), f32(0.25)))
+    println(sub_tangent(5.0, 3.0, 0.5, 0.25))
+    println(div_tangent(f32(6.0), f32(2.0), f32(1.0), f32(0.25)))
+    println(div_tangent(6.0, 2.0, 1.0, 0.25))
 }

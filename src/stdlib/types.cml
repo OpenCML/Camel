@@ -479,3 +479,14 @@ export func is_plain::<T>() => bool {
 func every_field_plain::<T>() => bool {
     return static loop every = true for n, F in fields T do every && is_plain::<F>()
 }
+
+/// A value lifted into its batch: one row of `T` in front, so a batched function takes the value it
+/// applies to as the batch of one row. The construction belongs beside the type it builds
+/// (`RowsOf<T>`), and the batching family names it -- a constant or a captured value becomes a batch
+/// of one row, which every rule broadcasts over the batch it meets.
+/// @example lift(3.0)    // [3.0]
+/// @example is_same::<lift::<f32[3]>, f32[?, 3]>()    // true
+export func lift::<T>(x: T) => RowsOf<T> {
+    let one: RowsOf<T> = [x]
+    return one
+}

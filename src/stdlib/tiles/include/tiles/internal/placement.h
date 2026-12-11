@@ -117,8 +117,18 @@ class GpuScopes {
     /// The scope that covers `graph`, or nullptr when none does.
     const runtime::GCGraph *scopeOf(const runtime::GCGraph &graph) const;
 
+    /// The scope the source wrote for `graph`: the highest graph of the chain of body facts it
+    /// belongs to. `specializePlacementCalls` stamps the same body fact on a function only the
+    /// device calls (design 2.3), and a stamp makes that function a unit of its own in `scopeOf`;
+    /// the promise a `#gpu` scope makes is the one written above it (design 2.4), so a message
+    /// about that function names the written scope, not the unit. Null when no body fact covers
+    /// `graph` -- a graph in a scope only by being called is answered by `scopeOf`, whose scope is
+    /// the written one.
+    const runtime::GCGraph *writtenScopeOf(const runtime::GCGraph &graph) const;
+
   private:
     std::unordered_map<const runtime::GCGraph *, const runtime::GCGraph *> scopeOf_;
+    std::unordered_map<const runtime::GCGraph *, const runtime::GCGraph *> writtenScopeOf_;
     bool everyNode_ = false;
 };
 

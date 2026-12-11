@@ -54,17 +54,19 @@ for (const name of deleted) {
 }
 
 // What replaced them: the operator, written once each. The exact spellings are the point -- a
-// different reshape or a fold of axis 0 would answer another shape and another set of numbers.
+// different reshape or a fold of axis 0 would answer another shape and another set of numbers. The
+// heads are written without `export`: the batched arithmetic is module-private, and a rule's right
+// side names it where it is called by the batching transform (`stdlib/rulesets/vmap.cml`).
 const replacements = [
-    ['export func vmap_max::<T>(xs: T[...]) => T[...]', 'max<1, false>(reshape<[shape(xs)[0], -1]>(xs))'],
-    ['export func vmap_min::<T>(xs: T[...]) => T[...]', 'min<1, false>(reshape<[shape(xs)[0], -1]>(xs))'],
+    ['func vmap_max::<T>(xs: T[...]) => T[...]', 'max<1, false>(reshape<[shape(xs)[0], -1]>(xs))'],
+    ['func vmap_min::<T>(xs: T[...]) => T[...]', 'min<1, false>(reshape<[shape(xs)[0], -1]>(xs))'],
 ]
 for (const [head, body] of replacements) {
     const at = ruleset.indexOf(head)
-    if (at < 0) throw new Error(`no ${head.slice('export func '.length, 9)} in the ruleset`)
+    if (at < 0) throw new Error(`no ${head.slice('func '.length, 9)} in the ruleset`)
     const end = ruleset.indexOf('\n}', at)
     if (!ruleset.slice(at, end).includes(body)) {
-        throw new Error(`${head.slice('export func '.length, 9)} does not write ${body}`)
+        throw new Error(`${head.slice('func '.length, 9)} does not write ${body}`)
     }
 }
 

@@ -3,6 +3,8 @@
 
 // One placement query and its report. See tiles/internal/placement.h for the rule.
 
+#include <unordered_set>
+
 #include "tiles/internal/placement.h"
 
 #include "camel/core/context/context.h"
@@ -521,6 +523,41 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
             scopes.push_back(candidate);
         }
     } while (next < scopes.size());
+    // What the source wrote, beside what covers a node. `specializePlacementCalls` stamps the same
+    // body fact on a function only the device calls, and after the stamp the fact cannot say who
+    // wrote it -- so the walk climbs callers while they carry a body fact of their own: a stamp
+    // always has the written body fact above it (it marks a function reached only from the device),
+    // and the highest graph of the chain is the one the source wrote. One answer per scope
+    // (docs/design/gpu/README.cn.md 2.4): a message about a stamped function names that graph.
+    const auto hasBodyFact = [](const runtime::GCGraph &graph) {
+        return bodyPlacementOf(graph.view()).scope == PlacementScope::Body;
+    };
+    for (const auto *graph : program.graphs()) {
+        if (!hasBodyFact(*graph))
+            continue;
+        const runtime::GCGraph *top = graph;
+        std::unordered_set<const runtime::GCGraph *> chain{graph};
+        while (targets) {
+            const auto callers            = targets->callers(*top);
+            const runtime::GCGraph *above = nullptr;
+            bool ambiguous                = false;
+            for (const auto &caller : callers) {
+                if (!hasBodyFact(*caller.graph) || chain.contains(caller.graph))
+                    continue;
+                if (above != nullptr && above != caller.graph) {
+                    ambiguous = true;
+                    break;
+                }
+                above = caller.graph;
+            }
+            if (ambiguous || above == nullptr)
+                break;
+            chain.insert(above);
+            top = above;
+        }
+        for (const auto *member : chain)
+            writtenScopeOf_.emplace(member, top);
+    }
 }
 
 bool GpuScopes::covers(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) const {
@@ -537,6 +574,11 @@ bool GpuScopes::covers(const runtime::GCGraph &graph, runtime::gc_node_ref_t nod
 const runtime::GCGraph *GpuScopes::scopeOf(const runtime::GCGraph &graph) const {
     const auto found = scopeOf_.find(&graph);
     return found == scopeOf_.end() ? nullptr : found->second;
+}
+
+const runtime::GCGraph *GpuScopes::writtenScopeOf(const runtime::GCGraph &graph) const {
+    const auto found = writtenScopeOf_.find(&graph);
+    return found == writtenScopeOf_.end() ? nullptr : found->second;
 }
 
 } // namespace camel::tiles
