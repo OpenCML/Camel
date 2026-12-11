@@ -98,9 +98,7 @@ export func unique::<T>(xs: T[]) => T[] {
 /// @example [3, 9, 2]->find_index<func (x) { x > 4 }> ?? -1    // 1
 with <pred: (x: T) => bool>
 export func find_index::<T>(xs: T[]) => int? {
-    let i = if len(xs) == 0 || pred(xs[0]) then 0
-            else if len(xs) == 1 then 1
-            else (loop i = 1 for x in xs[1..] while !pred(x) do i + 1)->last
+    let i = (loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1)->last
     return if i < len(xs) then i else null
 }
 
