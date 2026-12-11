@@ -938,13 +938,13 @@ function runLocalGroup(what, files, command) {
  * Check the local entries on the checked-out tree, and regenerate the stale ones. Entries that share a
  * check command are one group: the command reads the same tree, so it runs once for the group and its
  * result holds for every file in it. A group whose check fails runs each of its distinct regenerate
- * commands once; their exit 0 is the reading that the files are current now.
+ * commands once, then its check again.
  *
- * The check after a regenerate is not run here. A regenerate that exits 0 without making a file current
- * is caught by the gate before the push, which checks every entry on the exact tree that is pushed; what
- * this step pays is one check per distinct command and one regenerate per distinct command of a stale
- * group. The batch's generated-file step and the last gate before the push run this same code, so a
- * command is run twice only when the tree changed between them, and it is run in the same words.
+ * After a group's regenerate commands the group's check runs once more, and it must exit 0: a regenerate
+ * that exits 0 and leaves the files as they were has not made them current, and the group stops the run
+ * the way a failed regenerate does. The batch's generated-file step and the last gate before the push
+ * run this same code, so a command is run twice only when the tree changed between them, and it is run
+ * in the same words.
  *
  * `stopped` says what the run did not do when a check cannot be made to pass.
  */
@@ -967,6 +967,12 @@ function checkLocalEntries(entries, stopped = 'nothing was read or pushed') {
             if (regenerated.status !== 0) {
                 splitOrFail(2, `regenerate of ${group.files.join(', ')} failed (exit ${regenerated.status ?? -1}): ${regenerate}\n${tailOf(regenerated)}\n${stopped}`, attributeEntry(group, tipNow))
             }
+        }
+        const again = runLocalGroup('check', group.files, group.check)
+        if (again.status !== 0) {
+            splitOrFail(2, `${group.files.join(', ')} regenerated and still not current (check exit ${again.status ?? -1}): ${group.check}
+${tailOf(again)}
+${stopped}`, attributeEntry(group, tipNow))
         }
         process.stdout.write(`merge-batch: ${group.files.join(', ')} checked and regenerated in ${secondsSince(started)} s\n`)
     }

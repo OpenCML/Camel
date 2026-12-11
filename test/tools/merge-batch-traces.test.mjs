@@ -2,16 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `scripts/merge-batch.mjs` reads a lane the way the pre-push hook reads a push: one commit at a
- * time, against that commit's own first parent. The difference this pins is a lane that adds a line
- * carrying a process trace in one commit and removes it in the next. Read as one diff from the merge
- * base the line is on neither side, so the lane merges and the hook refuses the push that would carry
- * it -- which is the moment the batch has already spent its build. Read commit by commit, the commit
- * that added the line is refused before the build starts.
+ * `scripts/merge-batch.mjs` reads a lane the way the pre-push hook reads a push: the messages of the
+ * lane's commits one by one, the lines the segment adds once over the whole segment. A lane that adds a
+ * line carrying a process trace in one commit and removes it in the next leaves no such line, so it
+ * merges; a trace in a commit message is a trace in a record that stays, so that lane is refused.
  *
  * Three lanes, one question each: the first adds a traced line and removes it in the next commit
- * (the case that separates the two readings), the second puts a trace in a commit message, which
- * both readings see, so the message half is pinned against regressing, and the third adds a clean
+ * (read over the segment, it leaves nothing), the second puts a trace in a commit message, so the
+ * message half is pinned against regressing, and the third adds a clean
  * file (nothing to refuse; it must still merge, and the batch must still build). The checker the
  * batch asks is the
  * repository's own `scripts/check-process-traces.mjs`, copied into the fixture repository at its
@@ -97,10 +95,9 @@ git(maker, ['remote', 'add', 'origin', remote]);
 // batch refuses an uncommitted seat, so a fixture that dropped the file in would not be the shape.
 fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true });
 fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'));
-// The checker reads the published ledger and starts its children through the shared helper: both come with it.
+// The checker reads the published ledger and starts its children through the shared helper: and every helper it imports comes with it (the whole lib directory).
 fs.copyFileSync(path.join(repo, 'scripts', 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'));
-fs.mkdirSync(path.join(maker, 'scripts', 'lib'), { recursive: true });
-fs.copyFileSync(path.join(repo, 'scripts', 'lib', 'child-process.mjs'), path.join(maker, 'scripts', 'lib', 'child-process.mjs'));
+fs.cpSync(path.join(repo, 'scripts', 'lib'), path.join(maker, 'scripts', 'lib'), { recursive: true });
 write(maker, 'src/base.cpp', '// what the tip holds\nint base() { return 0; }\n');
 const root0 = commit(maker, 'the integration tip the lanes branch from');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
@@ -175,20 +172,14 @@ const treeOf = (tip) => git(seat, ['ls-tree', '-r', '--name-only', tip]).split('
 check('the batch finishes with exit 0', runOne.status === 0 && result !== null, out);
 if (result) {
     check(
-        'only the clean lane is merged',
-        names(result.merged) === 'lane/clean',
+        'the lane that added a traced line and removed it again, and the clean lane, are merged',
+        names(result.merged) === 'lane/trace-then-clean,lane/clean',
         `merged: ${names(result.merged)} / skipped: ${names(result.skipped)}`,
     );
-    const addedThenRemoved = skipOf('lane/trace-then-clean');
     check(
-        'a lane that added a traced line and removed it again is refused for the line, not merged',
-        addedThenRemoved !== undefined && addedThenRemoved.reason.includes('process traces'),
+        'the lines are read over the whole segment: a line the segment does not leave is not refused',
+        skipOf('lane/trace-then-clean') === undefined && !git(seat, ['show', `${result.tip}:src/z_note.cpp`]).includes('measured'),
         JSON.stringify(result.skipped),
-    );
-    check(
-        'the refusal names the file and the line the commit added',
-        addedThenRemoved !== undefined && /z_note\.cpp:2/.test(addedThenRemoved.reason),
-        addedThenRemoved ? addedThenRemoved.reason : 'lane not skipped',
     );
     const messageTrace = skipOf('lane/message-trace');
     check(
@@ -197,8 +188,8 @@ if (result) {
         JSON.stringify(result.skipped),
     );
     check(
-        'neither refused lane reaches the pushed tree',
-        !treeOf(result.tip).includes('src/z_note.cpp') && !treeOf(result.tip).includes('src/m.cpp'),
+        'the refused lane does not reach the pushed tree',
+        !treeOf(result.tip).includes('src/m.cpp'),
         treeOf(result.tip).join(','),
     );
     check('the clean lane is in the pushed tree', treeOf(result.tip).includes('src/c.cpp'), treeOf(result.tip).join(','));

@@ -680,7 +680,7 @@ const genTwo = generatedScenario('gen-two', (work) => {
     return ['lane/a', 'lane/b'];
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
-check('the file is checked, regenerated once for the batch, and checked again on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check', genTwo.calls.join(','));
+check('the file is checked, regenerated once for the batch, checked again after the regeneration, and checked once more on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check,check', genTwo.calls.join(','));
 
 // Two listed files that one command writes and checks: the command reads the whole tree, so it runs once
 // for both files and a current file is not rewritten; the gate before the push runs it once more on the
@@ -752,6 +752,32 @@ check(
         genFail.out.includes('node gen.mjs write') &&
         !genFail.out.includes('merge-batch summary'),
     genFail.out,
+);
+
+// A regenerate that exits 0 and leaves the file as it was does not make it current: the check run after it
+// is red, so the batch stops, names the file and the check, and pushes nothing.
+const stuckScript =
+    `import fs from 'node:fs';\n` +
+    `if (process.argv[2] === 'write') process.exit(0);\n` +
+    `process.exit(fs.existsSync('STUCK') ? 1 : 0);\n`;
+const genStuck = addedScenario(
+    'gen-stuck',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { STUCK: 'x\n', 'inputs/a.txt': 'x\n' }, 'lane/a makes the check red');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    { ...generatedBase, 'gen.mjs': stuckScript },
+);
+const stuckMerges = git(path.join(root, 'added-gen-stuck', 'remote.git'), ['rev-list', '--merges', '--count', 'integration']);
+check(
+    'a regenerate that exits 0 without making the file current stops the tool and pushes nothing',
+    genStuck.status === 2 &&
+        genStuck.out.includes('generated.txt regenerated and still not current') &&
+        genStuck.out.includes('node gen.mjs check') &&
+        !genStuck.out.includes('merge-batch summary') &&
+        stuckMerges === '0',
+    `${genStuck.out}\nmerges on the remote: ${stuckMerges}`,
 );
 
 // A lane's own commit that changes only generated files, or only records in the reports or
