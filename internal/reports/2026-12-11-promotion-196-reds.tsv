@@ -1,4 +1,4 @@
-# 58 failed in this layer; 5 taken in as known; 53 left in this table
+# 60 failed in this layer; 5 taken in as known; 55 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
@@ -28,6 +28,8 @@ modules.onnx	refuse_each_string_element	assertion	stderr does not contain 'the a
 modules.operator_semantics	registration_and_queries	assertion	verification exited 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
+modules.rules	rules.multiset_carries_the_rest_of_a_sum	exit	expected exit 0, got exit 1
+modules.rules	rules.multiset_reads_a_sum_in_any_brackets	exit	expected exit 0, got exit 1
 modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
 opt.algebra	library.laws.graph	assertion	verification exited 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1

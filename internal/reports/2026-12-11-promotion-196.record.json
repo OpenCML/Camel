@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 193,
-  "tip": "112be6368fbafa3303be7613be42b7fa7cf06b46",
+  "promotion": 196,
+  "tip": "9d63afb3b2db175b228193aac49f1347e75a8ba0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/include/camel/standalone/bridge.h (cpp), src/stdlib/std/cpp/include/camel/standalone/foreign.h (cpp), src/compile/include/camel/compile/gct/node.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_call.cpp (shared) and 14 more changed)",
-    "note": "1138 entries of the fast layer declare more than one back end (3854 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1138,
-    "copies": 3854,
+    "why": "all (because src/compile/src/gir/builder.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_tags.cpp (shared), src/compile/src/gir/program.cpp (shared), src/kernel/core/rule_index.cpp (shared) changed)",
+    "note": "1141 entries of the fast layer declare more than one back end (3860 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1141,
+    "copies": 3860,
     "names": [
       "fvm",
       "inline_fvm",
@@ -462,6 +462,7 @@
       "test/plans/feat/trans/pass_dump.plan.toml",
       "test/plans/feat/trans/profile_alloc.plan.toml",
       "test/plans/feat/trans/spelling.plan.toml",
+      "test/plans/feat/trans/topo_node_seq.plan.toml",
       "test/plans/feat/transforms/compositions.plan.toml",
       "test/plans/feat/transforms/cotangent_enter.plan.toml",
       "test/plans/feat/transforms/floatgate.plan.toml",
@@ -478,34 +479,60 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 450,
-    "hash": "875abd4cc98aeee3b1f706ec9df2f9af7e72a818df50948250e975fd8baa26ab"
+    "count": 451,
+    "hash": "6a43db41870e43b9003db3e462655b0b08250d574cbba61f8729bc214875b6e1"
   },
   "jobs": 8,
-  "measured_at": "2026-12-11T08:19:37.150Z",
+  "measured_at": "2026-12-11T12:10:27.171Z",
   "readings": {
-    "total": 8331,
-    "pass": 8199,
-    "fail": 53,
+    "total": 8343,
+    "pass": 8209,
+    "fail": 55,
     "skip": 74,
-    "known": 5
+    "known": 5,
+    "host": "tangshan88",
+    "known_names": [
+      "compositions compositions.grad_of_grad_quartic.fvm",
+      "compositions compositions.grad_of_grad_quartic.nvm",
+      "compositions compositions.grad_vmap_f.fvm",
+      "compositions compositions.grad_vmap_f.nvm",
+      "modules.graph view_node_count_builds"
+    ]
   },
   "comparison": {
-    "against": "2026-12-11-promotion-192-reds.tsv",
+    "against": "2026-12-11-promotion-195-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 1,
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-11-promotion-193-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "modules.rules rules.multiset_carries_the_rest_of_a_sum",
+        "card": "C-1210-1011"
+      },
+      {
+        "case": "modules.rules rules.multiset_reads_a_sum_in_any_brackets",
+        "card": "C-1210-1011"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "modules.rules rules.multiset_carries_the_rest_of_a_sum",
+        "card": "C-1210-1011"
+      },
+      {
+        "case": "modules.rules rules.multiset_reads_a_sum_in_any_brackets",
+        "card": "C-1210-1011"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-11-promotion-196-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -516,19 +543,28 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-11-promotion-193-reds.tsv",
-  "red_table_rows": 53,
-  "durations_file": "internal/reports/2026-12-11-promotion-193-durations.tsv",
-  "durations_on": "record/promotion-193-112be6368fba",
-  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-193-reds.tsv",
-  "cards_read_at": "112be6368fbafa3303be7613be42b7fa7cf06b46",
+  "red_table": "internal/reports/2026-12-11-promotion-196-reds.tsv",
+  "red_table_rows": 55,
+  "durations_file": "internal/reports/2026-12-11-promotion-196-durations.tsv",
+  "durations_on": "record/promotion-196-9d63afb3b2db",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-196-reds.tsv",
+  "cards_read_at": "9d63afb3b2db175b228193aac49f1347e75a8ba0",
   "cards_at_publish": {
-    "read_at": "112be6368fbafa3303be7613be42b7fa7cf06b46",
-    "known_by_card": [],
+    "read_at": "9d63afb3b2db175b228193aac49f1347e75a8ba0",
+    "known_by_card": [
+      {
+        "case": "modules.rules rules.multiset_carries_the_rest_of_a_sum",
+        "card": "C-1210-1011"
+      },
+      {
+        "case": "modules.rules rules.multiset_reads_a_sum_in_any_brackets",
+        "card": "C-1210-1011"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "2d2ddad7547713d184c0b40faa77c6a9b34d54e7",
-  "pushed_develop_sha": "112be6368fbafa3303be7613be42b7fa7cf06b46",
+  "develop_before": "f754680e0a649476ab88457796b71bc10405eaf1",
+  "pushed_develop_sha": "9d63afb3b2db175b228193aac49f1347e75a8ba0",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
