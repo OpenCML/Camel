@@ -187,6 +187,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         std::span<const slot_t> arguments, std::span<const slot_t> withArguments = {},
         std::span<const slot_t> closure = {});
 
+    /// Opens one consumption of a region recipe (`camel/core/rtdata/stream.h`, `Form::Region`): a
+    /// walk over the graph the recipe names, the frames it runs in held by the activity, and the
+    /// values the recipe captured bound into its closure nodes. The walk stops where a `yield`
+    /// hands an element out and goes on from there at the next pull, so the activity keeps this
+    /// pass: what a producer has done so far is the walk's, and only the pass can run it on.
+    /// `owner` is this pass, kept by the activity so that resuming a suspended producer is one call
+    /// and not a second run.
+    std::unique_ptr<camel::core::exec::StreamActivity>
+    openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner);
+
   private:
     /// The activities this pass has opened and still holds: one per walk that stopped with work
     /// left. They belong to a run, so they die with it, and letting one go is what frees the

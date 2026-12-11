@@ -364,6 +364,16 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.valueType = static_cast<const camel::core::type::TupleType *>(view.typeOf(ref));
         }
         loop.origin = view.originOf(ref);
+        // What the construct hands the program says how it hands it over: a repetition whose own
+        // value is a stream delivers its sequence a round at a time as the rounds make it, and one
+        // whose value is an array collects the rounds before answering (`streams note 1.1`). The
+        // reading is structural -- the type of the node -- so the record carries it and the graph
+        // stores nothing.
+        {
+            const camel::core::type::Type *valueType = view.typeOf(ref);
+            loop.delivers =
+                valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream;
+        }
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
             if (!each) {

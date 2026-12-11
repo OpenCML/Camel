@@ -136,6 +136,16 @@ struct ExecLoop {
     /// holds no state of a consumption, camel/core/rtdata/stream.h). Two kinds of space, one slot:
     /// the kind is read from the node's input type, so the slot does not say it.
     uint32_t cursorSlot = UINT32_MAX;
+    /// Whether this repetition's own value is the recipe of the sequence its rounds make: the
+    /// construct *delivers* its sequence as a stream instead of collecting it into an array
+    /// (`streams note 1.1`). It is read from the type of the node's value, so the graph keeps no
+    /// flag for it and nothing writes it: a graph that delivers answers a `Stream`, and one that
+    /// collects answers an array or nothing. While the two encodings of a stream coexist, the
+    /// reading is narrowed to the one that makes a value a recipe -- the step machine the other
+    /// encoding hands out is a tuple holding the stream and its flag, never a `T..` -- and when
+    /// that encoding is deleted the narrowing goes with it, because the field keeps meaning what it
+    /// says here.
+    bool delivers = false;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
     /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two

@@ -348,19 +348,49 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
         // them by running -- and a recipe with no consumption in this build is refused here, so a
         // loop that cannot read its space says so instead of running no round at all.
         auto *stream = frame.get<::Stream *>(loop.iterableSlot);
-        if (stream == nullptr || !stream->isSequence()) {
+        const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
+        if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
+            // Neither form: the space holds no recipe at all. A construction whose own value is a
+            // stream was planned to hand one over, so this value is one the plan did not make for
+            // this space -- and either way the loop has nothing to read, which is said here rather
+            // than run as a loop of no round.
             throw camel::core::error::RuntimeFault(
                 camel::core::error::RuntimeDiag::RuntimeError,
-                {"a stream loop needs a sequence recipe from its space"},
+                {loop.delivers
+                     ? "a construction that delivers a stream holds a value that is not a recipe"
+                     : "a stream loop needs a sequence recipe from its space"},
                 "",
                 nullptr,
-                camel::core::error::ExecutionSiteHint{
-                    .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
+                camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
         }
-        camel::core::context::FrameActivities::open(
-            &frame,
-            loop.cursorSlot,
-            std::make_unique<camel::core::exec::SequenceActivity>(stream));
+        if (stream->isRegion()) {
+            // A region's elements are made by running the graph and the construct the recipe names,
+            // and running a graph is a back end's work: the back end that runs this loop installs
+            // the opener that starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A
+            // run whose back end opened none cannot read this space, and says so with the place the
+            // loop is written instead of pulling nothing (a loop of no round reads exactly like a
+            // stream that ended).
+            std::unique_ptr<camel::core::exec::StreamActivity> opened;
+            if (const camel::core::exec::RegionOpener opener = camel::core::exec::regionOpener()) {
+                opened = opener(*stream);
+            }
+            if (opened == nullptr) {
+                throw camel::core::error::RuntimeFault(
+                    camel::core::error::RuntimeDiag::RuntimeError,
+                    {"a stream loop over a region recipe has no producer in this run: its elements "
+                     "are made by running the graph the recipe names, and this back end opened no "
+                     "consumption of it"},
+                    "",
+                    nullptr,
+                    camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+            }
+            camel::core::context::FrameActivities::open(&frame, loop.cursorSlot, std::move(opened));
+        } else {
+            camel::core::context::FrameActivities::open(
+                &frame,
+                loop.cursorSlot,
+                std::make_unique<camel::core::exec::SequenceActivity>(stream));
+        }
     }
     startLoopState(detail::loopShapeOf(loop), host);
     if (loop.stateComponents) {
@@ -408,34 +438,54 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     }
     if (!stop && loop.iterates) {
         if (loop.cursorSlot != UINT32_MAX) {
-            // The space is a stream: one pull through the activity this loop opened. The element
-            // of a sequence recipe is read where the index says, by the same reader an array's
-            // round uses, so a round of a stream and a round of an array hand over the same value.
-            auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(
-                camel::core::context::FrameActivities::at(&frame, loop.cursorSlot));
-            if (sequence == nullptr) {
+            // The space is a stream: one pull through the activity this loop opened, and one pull
+            // is one element or the end. A sequence's element is read where the index says, by the
+            // same reader an array's round uses, so a round of a stream and a round of an array
+            // hand over the same value; a region's element is the value its producer handed out,
+            // because the elements were made and there is no position to read them at.
+            auto *activity = camel::core::context::FrameActivities::at(&frame, loop.cursorSlot);
+            auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(activity);
+            if (sequence != nullptr) {
+                std::size_t at = 0;
+                if (!sequence->nextIndex(at)) {
+                    stop = true;
+                } else {
+                    ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
+                    requireFirstDimension(array, loop.origin);
+                    element = loopRoundValue(
+                        array,
+                        at,
+                        frame.typeAt<camel::core::type::Type>(loop.slots[first]));
+                }
+            } else if (activity != nullptr) {
+                slot_t pulled = NullSlot;
+                bool handed   = false;
+                while (!activity->done()) {
+                    activity->resume();
+                    if (activity->delivered(pulled)) {
+                        handed = true;
+                        break;
+                    }
+                }
+                if (handed) {
+                    element = pulled;
+                } else {
+                    stop = true;
+                }
+            } else {
                 // A pull asks the consumption the loop opened whether there is another element. A
-                // loop that opened something else has no reading to give and is refused here: the
-                // alternative is a round that silently does not happen, which is a wrong answer
-                // indistinguishable from a stream that ended.
+                // loop whose activity is not there -- or is neither the sequence the space opened
+                // nor a consumption that makes its elements -- has no reading to give and is
+                // refused here: the alternative is a round that silently does not happen, which is
+                // a wrong answer indistinguishable from a stream that ended.
                 throw camel::core::error::RuntimeFault(
                     camel::core::error::RuntimeDiag::RuntimeError,
-                    {"a stream loop's activity is not the sequence the space opened"},
+                    {"a stream loop's activity is neither the sequence the space opened nor a "
+                     "consumption that makes its elements"},
                     "",
                     nullptr,
                     camel::core::error::ExecutionSiteHint{
                         .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
-            }
-            std::size_t at = 0;
-            if (!sequence->nextIndex(at)) {
-                stop = true;
-            } else {
-                ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
-                requireFirstDimension(array, loop.origin);
-                element = loopRoundValue(
-                    array,
-                    at,
-                    frame.typeAt<camel::core::type::Type>(loop.slots[first]));
             }
         } else if (loop.intervalIterates) {
             // The sequence is the interval [from, to) and no array of it exists: the round takes

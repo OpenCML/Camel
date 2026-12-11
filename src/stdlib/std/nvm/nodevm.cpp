@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "region_opener.h"
+
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
@@ -1261,6 +1263,82 @@ slot_t NodeVMSchedPass::callGraph(
     return call(graph, frame, program);
 }
 
+std::unique_ptr<camel::core::exec::StreamActivity>
+NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner) {
+    GUARD(recipe.isRegion(), "A region's consumption is opened from a region recipe.");
+    const camel::runtime::Program *program = recipe.program();
+    GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
+    auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
+    GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
+    // A producer's own inputs are the values it captured, not arguments: a graph with ports is a
+    // function whose arguments the recipe would have to hold, and a recipe holds the values the
+    // construct read from outside it (`streams note 2.4`).
+    GUARD(
+        graph->normPorts().empty() && graph->withPorts().empty(),
+        std::format(
+            "The graph a region recipe names takes parameters ('{}' has ports), and a recipe holds "
+            "the values its construct captured, not arguments for them",
+            graph->name()));
+
+    NodeWalk walk;
+    walk.runtimeGraph = graph;
+    walk.program      = program;
+
+    // The consumption's frames are its own: a producer that suspends between two pulls outlives the
+    // frames opened after it, and the pool hands frames back last in, first out (frame.h,
+    // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
+    auto frames = std::make_unique<ActiveFrameStore>();
+    frames->registerGcTracer();
+    Frame *pooled = framePool_.acquire(graph->frameLayout());
+    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
+        const auto closureNodes = graph->closureNodes();
+        GUARD(
+            captures->size() == closureNodes.size(),
+            "A region recipe binds one captured value per closure node of its graph.");
+        for (size_t i = 0; i < closureNodes.size(); ++i) {
+            pooled->set(graph->node(closureNodes[i])->dataIndex, captures->slotAt(i));
+        }
+    }
+    Frame *held = frames->adopt(pooled);
+    framePool_.release(pooled);
+    walk.frame = walk.rootFrame = held;
+
+    /// One consumption of a region recipe: the walk that runs the producer, the frames it runs in,
+    /// and the answer it last stopped with. A pull is one `run`, which goes on from where the walk
+    /// stopped and stops again where the producer hands an element out or reaches its end.
+    class RegionWalkActivity final : public camel::core::exec::StreamActivity {
+      public:
+        RegionWalkActivity(
+            std::shared_ptr<NodeVMSchedPass> owner, NodeWalk walk,
+            std::unique_ptr<ActiveFrameStore> frames)
+            : owner_(std::move(owner)), walk_(walk), frames_(std::move(frames)) {}
+
+        void resume() override {
+            outcome_ = owner_->run(walk_);
+            started_ = true;
+        }
+        bool done() const override { return started_ && outcome_.answer != WalkAnswer::Yielded; }
+        bool delivered(slot_t &element) const override {
+            if (!started_ || outcome_.answer != WalkAnswer::Yielded) {
+                return false;
+            }
+            element = outcome_.value;
+            return true;
+        }
+
+      private:
+        std::shared_ptr<NodeVMSchedPass> owner_;
+        NodeWalk walk_;
+        /// The frames this consumption holds: the walk's, kept alive and traced for as long as the
+        /// activity is, so a producer that stopped between two pulls keeps what it computed.
+        std::unique_ptr<ActiveFrameStore> frames_;
+        bool started_ = false;
+        WalkOutcome outcome_{WalkAnswer::Done, NullSlot};
+    };
+
+    return std::make_unique<RegionWalkActivity>(std::move(owner), walk, std::move(frames));
+}
+
 void NodeVMSchedPass::evalMarkedOperator(
     camel::core::OperId oper, camel::runtime::GCGraph *graph, gc_node_ref_t nodeRef,
     Frame &currFrame) {
@@ -1349,6 +1427,16 @@ slot_t callOnReferenceExecutor(
 }
 
 } // namespace
+
+std::unique_ptr<camel::core::exec::StreamActivity>
+openRegionOnReferenceExecutor(const ::Stream &recipe) {
+    // The activity keeps the pass that opened it: a producer's walk suspends between two pulls, and
+    // only the pass that ran it can run it on (`NodeVMSchedPass::openRegion`). The context is the
+    // one the recipe's program is of, which is the only context the values it holds belong to.
+    GUARD(recipe.program() != nullptr, "A region recipe names the program its graph is read in.");
+    auto pass = std::make_shared<NodeVMSchedPass>(recipe.program()->context());
+    return pass->openRegion(recipe, pass);
+}
 
 // The caller this unit owns, registered by `camel_install_std()` walking the std block's
 // registration table (src/stdlib/std/registrations.gen.cpp): the macro and the table are what say
