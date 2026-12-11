@@ -5,6 +5,7 @@
 #include "module.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "../tensor/ops/registry.h"
@@ -61,16 +62,9 @@ bool NnModule::load() {
         return true;
     }
     ::camel::registrations::nn::installExecutorFactories(context_);
-    // The optimizers are functions of their arguments: they return new trees and states.
-    for (const char *uri :
-         {"nn:sgd",
-          "nn:adam_state",
-          "nn:adam",
-          "nn:adam_zero_trees",
-          "nn:adam_unpack",
-          "nn:adam_rates_step",
-          "nn:adam_update_trees",
-          "nn:adam_pack"}) {
+    // The optimizers are functions of their arguments: they return new trees and states. The names
+    // are the kernels' own keys, so they are asked for rather than written again here.
+    for (const std::string &uri : camel::nn::optimizerUris()) {
         camel::core::OperatorTable::instance().set(uri, {.pure = true, .elementwise = false});
     }
     // And they reuse the storage of the tree they are handed. `sgd(params, g, lr)` answers a
@@ -91,7 +85,7 @@ bool NnModule::load() {
     // `adam_state` declares nothing: it makes a state out of the *shape* of the tree it is given
     // and hands back nothing of it -- every moment is a new zero tensor (`zerosLeaf`) -- so there
     // is no operand of it to reuse.
-    for (const char *uri : {"nn:sgd", "nn:adam"}) {
+    for (const std::string &uri : camel::nn::optimizerReusingUris()) {
         camel::core::OperatorTable::instance().declareReusesOperand(uri);
     }
     // Writes a file.
