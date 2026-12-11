@@ -1,0 +1,26 @@
+// A template writes one effect of its own and runs the function it is given. The position that
+// function goes into asks for console output, and the function handed to it prints and reads a
+// file. `uses var console` asks for at least console (design principles 3.3, the resource
+// revision): the clause names what the template's own statements reach, and what a call through a
+// function-typed parameter reaches is the instantiation's, added to the instance's type beside the
+// clause. So the program is accepted, and the instance declares both the console the template
+// writes and the file read the call brings.
+//
+// No data file is needed: the program is built and read, never run (`std::jgir std::nop`).
+
+import { load_npy } from tensor
+
+func around::<R>(f: ((x: int) => R uses var console), x: int) => R uses var console sync {
+    println(0)
+    return f(x)
+}
+
+func reading(x: int) => int uses var console, var fs sync {
+    println(x)
+    let xs = load_npy::<f32>('x.npy')
+    return x + 1
+}
+
+func main() sync {
+    return around(reading, 1)
+}

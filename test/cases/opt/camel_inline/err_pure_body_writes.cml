@@ -1,0 +1,12 @@
+// `pure` is the clause that promises no write at all -- it is the form that bounds a body from
+// above, and the one under which an access the body makes is refused rather than added to the
+// instantiation's type. The body prints, which writes console, and the declaration names nothing.
+
+func announce(x: int) => int pure {
+    println(x)
+    return x
+}
+
+func main() sync {
+    return announce(1)
+}
