@@ -628,3 +628,18 @@ What to do:
 3. **If a build reading came from a tree that was switched afterwards, the reading stands only if the build ran before the switch**; otherwise it is a reading of someone else's commit. Say which in the hand-back.
 4. **Redo, do not reconstruct from memory in the same tree.** Move to the lane's own tree, re-apply the edits, commit, and report the event: the commit is the only evidence that survives.
 5. **When dispatching, "get your own tree in order first" is not enough** — say which tree, and say that other lanes' trees are off limits. The instruction that produced this loss was exactly that vague sentence.
+## 23. A tree fingerprint is not a commit, and a wrapper process is not the work
+
+Two identifiers that look like they name something and do not.
+
+**A fingerprint names the sources, not the history.** `camel-remote` prints `this slot's build belongs to another tree (this tree <fingerprint>)`, and that value comes from `host-slots.sh tree-fingerprint`: the checksum of one archive of the sources, with the times taken out of the headers and the entries in name order. So `git cat-file -t <fingerprint>` answers *Not a valid object name*, and no worktree's `HEAD` will ever equal it. Looking for the tree by comparing `HEAD`s is a measurement that cannot succeed, however carefully it is run.
+
+- To name the tree that a slot was holding, re-run the same function on the candidate trees, or read the `build-<slot>.tree` record kept beside the slot.
+- To name **who cleared the slot**, quote the commit in `restoring <slot> to <sha>`: that is the tree the slot was restored *to*, not the one whose changes were dropped.
+- The list of dropped paths is the only reliable pointer to the owner of the lost work; attribute by files touched, not by a hash that never was a commit.
+
+**A wrapper process is not the work.** Counting runs by matching the command line for the tool's name finds the harness's wrapper as well as the tool: the wrapper's command line begins with the runner and carries the whole script text, while the tool's own process begins with the tool and its arguments, is a few seconds younger, and has a shell for a parent.
+
+- Count real runs by excluding the runner (`-notmatch 'runner\.js'`) and by parent: a wrapper's parent is the runner, the work's parent is `pwsh`/`cmd`.
+- Quote marks differ between the two (the wrapper carries the script's literal quoting, the tool carries the arguments after the shell has removed it), which is a second way to tell one event from two.
+- The consequence of getting this wrong is expensive in the wrong direction: two "parallel runs" that never existed lead to hunting for a retry that is not there, while the real reading — one run, one result — sits in the log.
