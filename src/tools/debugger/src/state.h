@@ -108,7 +108,6 @@ void setInterrupted(bool v);
 
 void registerTask(
     int port, const std::string &scriptPath, const std::string &initialState = "running");
-void unregisterTask(int port);
 void setTaskState(int port, const std::string &taskState);
 std::vector<TaskInfo> getTasks();
 /// 将 API 的 target（id 或 port 字符串）解析为端口号，空时先看前台任务再回退到单任务，用于转发。

@@ -338,7 +338,6 @@ class SourceContext {
     /// Draft-stage binding: do not write string keys into DebugMap before sealing.
     void bindGirNodeDraftDebug(
         gir_draft_node_key_t draftNodeKey, origin_id_t origin, SemanticBundle bundle);
-    void unbindGirNodeDraftDebug(gir_draft_node_key_t draftNodeKey);
 
     /// After rearrange, bind the draft origin to `entityId` in both DebugMap and the sealed
     /// semantic table.

@@ -70,8 +70,6 @@ class Statistics {
 
     // Function call statistics.
     void recordFunctionCall(const std::string &func_name, uint64_t duration_us);
-    void recordFunctionCallWithArgs(
-        const std::string &func_name, uint64_t duration_us, const std::vector<std::string> &args);
 
     // Memory statistics.
     void recordMemoryAllocation(size_t size, const std::string &type = "");
@@ -137,7 +135,6 @@ class Statistics {
     mutable std::mutex mutex_;
 
     std::unordered_map<std::string, FunctionStats> functionStats_;
-    std::unordered_map<std::string, std::vector<std::string>> functionArgs_;
     uint64_t totalFunctionCalls_ = 0;
     uint64_t totalFunctionTime_  = 0;
 

@@ -165,16 +165,6 @@ void registerTask(int port, const std::string &scriptPath, const std::string &in
     g_tasks.push_back({id, port, scriptPath, initialState.empty() ? "running" : initialState});
 }
 
-void unregisterTask(int port) {
-    std::lock_guard<std::mutex> lock(g_tasksMutex);
-    g_tasks.erase(
-        std::remove_if(
-            g_tasks.begin(),
-            g_tasks.end(),
-            [port](const TaskInfo &t) { return t.port == port; }),
-        g_tasks.end());
-}
-
 void setTaskState(int port, const std::string &taskState) {
     std::string scriptPath;
     {
