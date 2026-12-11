@@ -2048,3 +2048,54 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 **五、`C-1210-981` 前端怎么切（`lane-witness` 只读清点）**：1135 行分八块（头/两个值/cell 机制/声明扫描/状态类型/切臂 656 行/步进函数/轮循环），它造的不是图、是"机器的图"。**切两笔**：笔一 = 算子登记 + 造配方 + 循环消费**一次落**（值层 31 条带 `yield` 用例必须逐字不变，④① 的用例在这一笔判），笔二 = 删机器（答案不许变、三个 0 命中所在地、`delivers` 收窄的去留在这一笔的消息里给结论）。**我原来说的"造配方一笔、消费一笔"是错的**：中间那笔 31 条当场全红，为了让中间态绿就得让消费者同时认两种编码，等于把双编码窗口放在批里最贵的一笔上。
 
 **六、违规：`C-1210-983` 的改动留在主检出 `D:\Projects\Camel` 里**（`M gc_passes.cpp`、`M selftest_passes.cpp` + 4 个 `?? *_selftest.cpp`，mtime 全 `15:35:22`）。主检出归负责人、只读，只在它干净地停在 `develop` 上时快进。已让车主（`lane-libcamel-s2`）**先把内容搬进自己的枝、确认进枝，再把主检出恢复干净**（`checkout --` 两个 M、删四个 `??`），顺序不许反。**另有一棵树的归属清了**：`Camel-wt/slimming` 现在是 `lane-ssa-tail` 的（它刚交回 `4182eec77b`），`lane-slimming` 换到 `one-written-name` 那棵空树起枝——**同一棵树被两条车道认领之前要先核 reflog**。
+
+## 17:00–17:10 这一段：族判据连改两次、两处"没落点"、一次我自己的排程失误
+
+**一、919 的判据连改两次，最后落在"标签"上。** 先是我按 (C) 落（族 = 模块导出/声明了规则集类型的值，判据用 `StructDecl::module()`），决策者否了这版：**"导出空的、非泛型的具名结构值"是按形状凑巧认**——任何 `export let m: Marker = {}` 的模块都会被当成族，而 jvp/vmap 的 `RuleSet` 今天就只是 `{}`，类型上没有任何东西说"我是规则集"。改成**显式性质**：**给规则集类型贴标签**（类型本来就能带标签，`docs/design/release/graph-model/tags.cn.md:20` 的 `match type T { case #leaf … }`），标签由 rewrite/变换侧模块定义，判据 = "本模块导出一个值、它的类型带这个标签"。其余照旧：**不换键、不新增语法、无反查表**；`forward.cpp` 三常量与 `familyCallsOnlyItsCallee` 同一枝改成问这一性质；判据四条：`opt`/`rules` 编得过、`modules.rules` 5 条回绿、`err_duplicate_head` **第 7 行**诊断照旧、**`git grep '"rulesets\.' -- src` 为 0**。车道先只读报"标签在编译期读不读得到"，读不到就报缺哪一层，**不许退回形状判据**。
+
+**二、`C-1210-967` 的 A 表：六个"零消费"里只有一个。** `align.h` 真零消费（`AlignedAllocator` 6 处命中全在自己文件内、位置初始化 N/A、注册表 0、生成物 0）⇒ 已删（`c38852419f`，`core 310811→310774`，−37）。其余五个都有活消费者：`console.*`（`print` 与 stderr 的唯一通路，3 处）、`memperf.*`（`--timeit` 与 CLI perf 读数，3 处）、`once.*`（python 嵌入的一次性初始化，2 处）、`sha256.*`（单元缓存/检查点/hash 算子的键，6 处）、`strpt.*`（time 算子解析，2 处）⇒ **卡面"零消费 6 个"作废**，改"1 个真零消费 + 5 个有活消费者"。另发现与队列里 `0ff1c16944` 的重叠（它也删 `align.h`）⇒ 以先到为准。
+
+**三、`C-1210-983` 的 utils：`kernel −1,052` 拿不到，上限是 **−55 code 行**。** 卡的 1,052 是**非空行**，而 `code-size.mjs` 只数 code 行（9 个合计 901）。已落 45（`command_line.h` 22 进 tools、`exstore.h` 23 进 compile），剩 `windows_parser_guard.h` 10 进 compile。其余六个被挡：**内核读者 489**（`phase_timer.cpp` 304/内核 7 个文件、`log.cpp` 183/约 40 个、`scope.cpp` 2/1 个）+ **两边共用 357**（`big_stack_thread.h` 141 设计 `:345`、`random.h` 120 设计 `:68`、`philox.h` 96 设计 `:353`）。`core` 能减的 −22 已全在 `command_line.h` 那一笔。另记债：`test/tools/allocshim/allocshim.c:69` 与 `test/tools/startup-cost.mjs:70` 还写着更旧的 `src/utils/phase_timer.cpp`。
+
+**四、审计页"两套优化器"：没有落点，新开 `C-1210-986`。** A `optim.cml`（Camel 算法/状态）、B `nn/optim.cpp`（`nn:` 算子与 9 个内核键的登记面）、C `tiles` 的 adam 分解（只 `lookup` 4 个 `nn:` URI，不自带登记）——**A∩B = 0、A∩C = 0、B∩C = 4 且是生产者/消费者**。删 B 断 `nn/module.cpp:52` 与 `nn/executor.cpp:20`，删 C 断 census/resident_flow 的分解，而 A 根本不经过它们。真问题是 `optim.cml` 在 `src/**` **0 调用点**、只被 9 个测试 import。审计路径也要纠：`adam_decomposition.cpp` 实际在 `src/stdlib/tiles/src/`。
+
+**五、`has_aux` 三行的第三行：设计如此，不开卡。** ① 普通参数 `constas` 带默认值已做（`8463a05c8a`，声明 + 签名串 + 读取器 + 生成物）；② 类型函数收编译期值参数、按值分臂**今天已成立**（`constas` 计划 45/45 绿、12 个用例逐名 PASS，`constas_bool_default.cml:6-10` 的 `case f32 when wide => f32[8]` 就是）；③ `grad` 的返回类型是 `F` 与 `has_aux` 的类型函数——**没有落点**，卡在"一条声明只能绑一个 URI"（`stdlib-reference.mjs:878/993/1126` 的 `pendingUri`）与"内核按 URI 绑、无按编译期值选内核的钩子"（`operators.cpp:264-281`，`resolveKernel` 类 0 命中）。合并三写法 = 改原则 5.1（**依据只是 5.1**；`D-1207-891` 是规则集那条，不在这一条里——此处先前引错，已改） ⇒ **维持三写法三 URI**，只清一笔同枝债务：`autodiff.cml:13-14` 说"`GradientAndAux<F>` 拆不开"已过时（`types.cml:250` 用 `AuxOf<ResultOf<F>>` 定义了它）。
+
+**六、图打印器骨架第一条落地**（`0fa4e6f70d`，`lane/release-0-3-0-graph-printer-skeleton`）：抽 `walk::reachableGraphs` + `walk::forEachNode`/`InExecutionOrder`（72 行头），迁 `tns`（12 处输入拼装 → 1 个 `appendInputs`）、`dot` 的节点遍历、展示 JSON 的两处节点扫描；`collectReachableGraphs` 3→0、节点遍历 5→1、`normInputsOf/withInputsOf` 20→7；**golden 一行未动**、新红 0（9 条按名全在 192 表内）、净 `+45` 行。它的收益不是行数：**"第 7 种格式不用再抄第 4 次遍历"**——新格式只要两行调用 + 两个渲染函数。**`std::tns` 在计划里没有点名**（`std::dot` 同），所以这一步的改动**没有判据守着** ⇒ 下一步先补 `std::tns` 计划条目（新增 golden，要能通过改前那版树），再依次 `prl tfdump` → `debug_json`（draft 图，接不上就报缺哪条缝）→ `std::cml`（5573 行，最后）。
+
+**七、我自己的排程失误（记下来）**：我让座位 1 在 **194 晋级跑着**时把引用修复推上 integration（`a6846995d3 → 362275f6b6`），踩了"**带发布的晋级在跑时不动 integration**"这条。座位 1 已按我说的**在 194 结束前不再推**；194 起于 `a6846995d3`、不含 `362275f6b6`，所以它那趟的 `check-doc-links` 会看到已知的三条引用红——**红源已修、在它之后**，判计划看 `reds:`、判整趟看退出码。**下次起晋级前，先让"在队的不编小枝"落地、再起晋级，两者不并排。**
+
+**这一段随后的两条裁定（决策者，经通道）**
+
+- **`D-1207-896`：`has_aux` 的 ③ 按设计结案，不开注册层的卡、原则 5.1 不改。** 三条声明三个 URI、由编译期值选，**正是 5.1 的写法**。另纠正我的一处引用：`D-1207-891` 是**规则集**那条，`has_aux` 这一条的依据**只是 5.1**——`history` 上页那句已改。
+- **`D-1207-895`：919 的判据从"形状"改成"性质"**（见上）。车道随后读出**判据 ④（`git grep '"rulesets\.' -- src` 为 0）今天做不到**：`transpose` 不是 reinterp 宿主（`registerReinterpHost` 只在 jvp/vmap 两处），`forward.cpp` 的 13 个询问点**没有一个带 `H`**，而 `forward.h:36-38` 自己写着"族名只活在本文件里" ⇒ 那三个常量是族→变换映射的唯一来源；要清零只能加**角色标签**，而"按角色找族"就是一张**反查表**，与"不换键、不新增语法、无反查表"冲突。**处置：这一笔只落 ①②③**（`#ruleset` 标签 + 值/类型判据 + 两条正对照，`forward.cpp` 原样留），④ 报"未清零 + 当前计数"；**下一张卡建议"让 `transpose` 与 jvp/vmap 同形、自己带一个规则集值（`H`）"**——那样 ④ 真为 0，且不新增标签、不建反查表。
+
+**一条卡被撤："`each` 与 `for` 共用元素来源"这个前提不成立（`lane-each-strings` 只读核出，0 构建）**
+
+卡上写"`for`/`each` 共用同一条可迭代元素的路，`each` 要能走字符串与映射"，像是要收掉第二份实现。实测：
+
+- 元素来源**只有一处** `Builder::iterableElements`（`builder_control.cpp:2571`）：数组取第一维；**字符串与映射走各自类型声明的 `__iter__` 算子**（码点 → 单字符串、映射 → 按 key 序的 `(key, value)`）。`for` 在 `:3532` 调它、`:3541-3545` 交 `buildStreamLoop`（`:4284`）；**`each` 在 `:2926` 调的是同一个它**。
+- `each` **没有**自己的"元素从哪来"实现；走字符串/映射时**明确拒**：`:2927-2932` → `SemanticDiag::ComprehensionSourceRefused`（`registry.tsv:124`、`0x0000B4`，消息里带源的类型），**不静默**。
+- **真正缺的是另一步**，而代码自己写着它归谁：`:2916-2920` 的注释原文 "A value that answers with a stream is refused: **that is a gap, not a shape** … `each`, `find` and `race` take every space a `for` takes, the stream included — **and this branch goes with the stream core**." ⇒ 缺的是 **`each` 吃流的形状**，归 **stream core（S2）** 那条线，不是这张卡写的"两处重复"。**（更正：不可复用 `buildStreamLoop`——它正是 S2 要删的旧编码（`D-1207-863`）；新形状走消费者一侧，`loopBegin` 开活动、`loopTest` 拉取，与 `loop` 同一条路。）**
+
+**处置**：**撤卡**（前提不存在）；"**`each` 与 `->first`** 要吃 `for` 吃的每一种空间、含 stream，走新的消费者一侧（`loopBegin`/`loopTest`）、**不复用 `buildStreamLoop`"记到 S2 那条线上，并在派工时点名给正在做 S2 的车道。**`find`/`race` 已退役（语言参考已改），别再提它俩**；`:2916-2920` 那句注释原文里仍写着 `find`/`race`，属"说明没跟上"的债。**不做**"让 `each` 直接取 `__iter__` 的数组形态"——那是改设计判断（今天 `__iter__` 答 stream 是类型声明决定的），要决策者原话。
+
+**`D-1207-899`：两条都按默认（设计页只记债；`dup_probe` 不修），并留下一句口径**
+
+- **设计页 `libcamel-split-design.cn.md` 的"55"与 §2.1 的八个 `文件:行` 都已过时**：实测是 **109 处 / 70 文件**（6 类登记全是宏、旧写法 0、`gen-registrations --check` exit 0），§2.1 那 8 个行号在尖上全部偏移或失效。**处置：只记债（卡 `C-1210-989`），不为它单改那一页**——**"设计页不该带施工时的处数"**：施工期的数字只对当时的尖成立，写进设计页就成了下一个人要核的假断言；它们应随该页下一次改写一并删。**"转宏"这一步结在这一条上**（设计上要的宏已经全在，旧写法 0 处）。
+- **`dup_probe` 重复登记 `"io"` 协议不修**：`dup_probe/module.cpp:4-12` 的注释写明它是**故意**做重复协议读数的探针，不是缺陷。
+
+**194 失败：不是红、不是负载、不是传输，是"回传分支的入口永远不成立"（`fsh-dev@63088ca905` 两行正则丢了反斜杠）**
+
+七项读数齐了：`SUMMARY_FILE=/home/zjwei/camel-work/.readings/20261211_170356_29792_hebx/plan-summary.sent`（形状对）、`SUMMARY_BYTES=14078445`、`-FetchFile -FromThisRun` 取回 **14,078,445 字节**（与 `SUMMARY_BYTES` 相等）；**但落盘最终只有 2,849 字节**，内容是一份全新空读数（`generated_at 17:07:35`、pass/fail/skip 全 0、`test_timings: []`、`wall_ms 39000`）。工具原话：`no complete reading, nothing was recorded or published: … summary.json holds no test_timings rows`。`develop` 仍 `112be6368f`，未前进。计划本身**跑完了**：`total 8333 / pass 8201 / fail 53 / skip 74 / skipped by build 46 / known failures 5`（红 53 与 193 同量级）。
+
+**根因（字节级）**：`internal/tools/camel-remote.ps1:6999` 写成 `'^SUMMARY_FILE=(/S.*)$'`、`:7003` 写成 `'^SUMMARY_BYTES=(d+)s*$'`——**`\S` 与 `\d`/`\s` 里的反斜杠在写文件时丢了**（码点序列 `40,47,83` 即 `(/S`；`Contains('\') = False`）。宿主的路径以 `/home/…` 起，**永远不匹配 `(/S…`** ⇒ `$summaryHostFile`/`$summaryHostBytes` 恒 `$null` ⇒ `:7762` 的 scp 回传**一次没跑** ⇒ `$summarySentBack` 恒 `$false` ⇒ `:8399` 又写一份 2,849 字节空读数、**盖掉已取回的 14 MB** ⇒ 晋级读到"没有 `test_timings`"。**修法只有一种（把 `\` 放回去），按"元层一行级明显错误"由协调者先改、当轮报决策者**；`$summarySentBack` 恒假那层是**工具行为**，归决策者。
+
+**这一条的三点教训**：
+1. **"字节对上了"不等于"读数落对了"**：同一份 json 先被正确取回、再被一个**恒假的分支**覆盖成空文件。**判"有没有读数"要看内容（`test_timings` 行数、`generated_at`），不看文件在不在、字节数像不像。**
+2. **恒假分支造出来的文件长得最正常**：2,849 字节、字段齐全、时间戳是**刚生成的**。这与"失败态读数看起来正常"是同一族——**看起来正常的空读数比报错危险**。
+3. **写进文件的转义要按码点核**：这次坏在"写的时候 `\` 消失"，所以判修好不能看"改完看上去对"，要读 `92`（`\`）在不在。**同一晚第二次是"命令/文件的形状"骗人**（第一次是 `git status --porcelain -u normal` 永远输出空）。
+
+**`D-1207-900`：根因认了，`fsh-dev` 另有一笔同样的修（`ed5e9d780f`），以尖上的为准**
+
+决策者确认那两处反斜杠是他那笔的子代理写文件时丢的；`fsh-dev` 已修成同样两行（`ed5e9d780f`，两行正则各用真实一行验过 `True`，全笔新增行只这两处）。**处置：以尖上的 `C-1210-990` 为准**——`fsh-dev` 整枝合入时若冲突取整合侧；若 git 认"已应用"，**报重复不是问题**（说明两份逐字相同）。**194 在新尖上重起**。
