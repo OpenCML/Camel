@@ -2451,3 +2451,21 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **处置**：另起 `tmp-push<NN+1>` 从**当前尖**出发，把上一版整个 `merge --no-ff` 进来，推这个合并（`rev-list --parents -n 1 HEAD` 的三个字段即"合并提交 + 两个父"，本次 `parents=3`）。
 
 **口径**：① **文档批的提交顺序是"先合、后追加"的反面**——凡在 `merge --no-ff` 之后还有东西要提交，就**先在分支上提交完，再合进新基线**；② 推之前核 `git rev-list --parents -n 1 HEAD` 的字段数（合并提交是 3），**不核就总是等到钩子拒**；③ 生成物重生成这类"非车道提交"最容易排在合并之后，**把它当成"还要一笔"，提前把它放到合并之前**。
+### 12-12 凌晨：loop 的值改成序列（阶段 1 交回），yield 那套整枝退到 S2
+
+**`C-1210-1042` 阶段 1 交回**（`lane-slimming`，枝 `lane/C-1210-1042-loop-value-is-always-the-sequence@60a6afeac3` 两笔：`60a6afeac3` compile、`ed8cabc17e` stdlib）：
+
+- **读数**：`[SUMMARY] pass 9 / fail 0 / reds 0`（`loop_value_states.{nvm,fvm,jit}` 三条 + `expected_type_loop` 全条目，含 `stated_state`、`parts`）；`check-layer-includes 49 ≤ 49`；`porcelain 0`。
+- **判据③**：`expectedValueType_` 在 loop 决策里只剩 `builder_control.cpp:4246/:4247` 的 `deliversStream`，全树其余 44 处是别的位置类型用途。
+- **判据④**：`parts` 旧 `"[3, 1]\n5\n…"` → 新 `"[[4, 5, 6]]\n4\n…"`——旧期望表达的是**被废除的按位置语义**，新写法在元素位保留序列、要标量处显式 `->last`，**断言一条没删**。
+- **读者**：改 **20 处 / 7 文件**（`prelude` 3、`array` 5、`rules` 5、`str` 3、`random` 2、`stream` 1、`transpose` 1）；**未改 6 处**（`analysis.cml:139` 真多状态 + 5 处解构多状态），归阶段 2。
+- **已知边界**：多声明状态的 loop 阶段 1 仍交最终状态（`C-1210-1042` 阶段 2 恢复）。
+- **`libraryReds: 1` 定性为设计缺口**：泛型 `fold` 的累加器为数组时状态由 `append` 原地长大、loop 交最终状态 ⇒ `->last` 取错层；累加器为标量时会收集 ⇒ 必须 `->last`。同一泛型两种写法不可能都对。归 `C-1210-1043`，阶段 2 判“每轮复制”还是“语言里声明不支持”。
+- **书面更正（推翻协调者上一轮裁定）**：第 16 次按“append 一律给收集槽”试过，`stated_state` 的新 stdout 是 `[[[0, 1, 4, 9, 16] ×5]]`——**五轮同一个数组**（原地改的状态收集出来是别名）⇒ 基线的“append 命中即不收集、交最终状态”是对的，已恢复。
+- **阶段 2 顺序定死**：**先 Range（整支没进收集，补收集）、再 append（每轮复制）**，一次只改一处——否则红因混在一起。
+
+**`stream-cases-retire-yield` 整枝 park**（座位 2 的量）：现尖上 `yield` **四层都活着**（`token_kinds.def` 的 `KwYield`、`builder.cpp` 的 `yieldExpr`、解析三处、建图 `visitGeneratorBody`），两个诊断的抛出点（`builder_func.cpp:512/:523`）也活着 ⇒ 那条枝删的 8 条是**活机制的负面覆盖**。⇒ 整枝不合；撤 `yield` 的机制、两个诊断、`examples.tsv` 三行（`:176`/`:331` 随诊断退役、`:341` 改钉 `try_is_not_a_name.cml`）与那 8 条用例**同一枝收口**，立 `task-770`。
+
+**合并**：`D-1207-881-kernel-dead-and-paired` 落 `42cf881af2`（`moved-entries 0/0/0`、`compile: 29 of 29`、`builds 1, 574.1 s`、重合 1 次不重编）——**删 510 行的枝也可能是整树重编的那一条**，判“要不要单独排批”看改动是否落在构建输入里。
+
+**文档批**：`3f4c9255d8`（backlog 的 `C-1210-1043` 卡面 + `internal/collab/rules.md` 五条新口径：三张以用例为键的表、卡面现状是待核断言、原地改的状态收集是别名、`libraryReds` 没有行号、删得多不等于小批）。
