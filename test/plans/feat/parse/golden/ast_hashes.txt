@@ -5410,6 +5410,7 @@ e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
 491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
 ee58f934efc4e85e ok test/cases/trans/cpp/shuffle_reads_back.cml
+875bd02806f4b37a ok test/cases/trans/cpp/slice_nullable_bound.cml
 ddb21bd0006442b8 ok test/cases/trans/cpp/slice_rank.cml
 7d2c2f1e4532985e ok test/cases/trans/cpp/str_case.cml
 a50dc1d88ee4644b ok test/cases/trans/cpp/sum_axis_rank.cml
