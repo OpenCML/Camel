@@ -973,3 +973,14 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 
 - **护栏安装**：三步的读数已齐（`merge-batch.test.mjs` 三条新检查：装钩子后 60 条绿；把钩子临时移走再跑，恰好那两条反面转红），但**安装时点推到 195 晋级出账之后**——装早了，某条工具副本仍是老三步时可能把晋级自己的搬镜拒掉，"第一次真晋级读数"会变成"护栏第一次误拒"。
 - **一个已知缺口，今天不补**：三条新检查只探 `refs/heads/integration`、`refs/heads/develop` 与一个临时引用；若钩子被改成额外拦 `refs/camel-scratch/*`（`camel-remote` 推的正是这个前缀），这份自检仍绿。加检查是工具行为，等决策者。
+**`C-1210-963` 当轮验收闭合（19:0x）。** 三条夹具在同一棵树 `D:\Projects\Camel-wt\try-exit-check` 上一条接一条跑（未并行），全程 `porcelain 0`：
+
+| 夹具 | 结果 | 耗时 |
+| --- | --- | --- |
+| `merge-batch-attribution` | `7 checks, 0 failed`（卡面记的 4 failed 全部转绿） | 56.8 s |
+| `merge-batch-remerge` | `15 checks, 0 failed`（原 11 failed） | 190.7 s |
+| `merge-batch-traces` | 10 行全 `ok`（原 6 failed） | 23.2 s |
+
+合计 270.8 s。**没有改夹具、没有改断言、没有碰 `merge-batch.mjs` 与 `test/tools/**`**；判据"一次只读跑全部转绿"在 `67c2e009a3` 上成立 ⇒ **不建枝**，枝已删、池位已还（`free: 10 of 60`）。
+
+两条工具口径顺带记下（当日也改进了 `coordinator.md` 的池位那行）：**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`）；**`-Reuse`/`-Release` 收的是池位的完整路径而不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，每个 `pwsh` 进程都换 ⇒ `-Release` 会被拒，取位时带 `-FromCheckout` 或还位时设 `CAMEL_SLOT_HOLDER`）。
