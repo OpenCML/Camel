@@ -3,6 +3,8 @@
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
 compile.region_roots	region_roots.branch_value_dropped	assertion	verification exited 1
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	assertion	output does not contain 'RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=127'
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	assertion	output does not contain 'RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=127'
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 consistency.entering	entering.fallback_chain.fvm	assertion	snapshot differs from golden
@@ -49,8 +51,6 @@ runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 trans.cml	comprehension_prints_as_the_each_it_is	exit	expected exit 0, got exit 1
-trans.cpp	named_struct_types	assertion	stdout does not contain 'Point{lit::record_3.x, lit::record_3.y}'
-trans.cpp	tensor_half	assertion	stdout does not contain 'rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), "ones", at_'
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
