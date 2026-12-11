@@ -677,7 +677,7 @@ func main() sync {
 `loop` 的每一轮用上一轮的结果，各轮之间有先后。很多重复并不需要这个先后：每一轮各算各的，谁先谁后都一样，并行调度器就可以把它们切块同时算。这件事只能由程序说出来，所以有一个与 `loop` 对称的表达式 `each`，它是程序对**不同轮之间不定先后**的声明：
 
 ```
-each for 名字 in 序列 (if 条件)? do 表达式
+each (for)? 名字 in 序列 (, (for)? 名字 in 序列)* (if 条件)? (by 键)? (do (表达式 | atomic 块))?
 ```
 
 ```cml
@@ -732,12 +732,12 @@ let replies = each arrived for m in models do ask(m, q)    // 谁先答谁在前
 - 这是唯一让重复的结果随调度变的写法，所以写在构造自己的头上，一眼可见；`by` 与 `arrived` 是两个不同的修饰，可以同时写。
 - 库函数 `merge` 是对几条流的 `each arrived`：几条流谁先到谁在前，输入都当流遍历。
 
-**取第一个：`->first`。** 挑一轮不是单独的构造，而是对序列取第一个：`->first` 的值是序列的第一个元素，序列为空时是 `null`，类型是 `T?`。按位置取第一个是下标最小的那一轮；对 `each arrived` 的结果取，就是最先完成的那一轮。库函数 `find`、`any`、`all`、`first_of` 就是这样写的：
+**取第一个：`->first`。** 挑一轮不是单独的构造，而是对序列取第一个：`->first` 的值是序列的第一个元素，序列为空时是 `null`，类型是 `T?`。按位置取第一个是下标最小的那一轮；对 `each arrived` 的结果取，就是最先完成的那一轮。库函数 `find`、`any`、`all`、`first_of` 就是这样写的：`any`、`all` 是由 `find` 派生的糖（`any` 是 `find` 不为空，`all` 是找不到反例）。
 
 <!-- camel-snippet: fragment: xs, models, ask and q are the surrounding program's values -->
 
 ```cml
-let hit  = (each for x in xs if x > 9 do x)->first              // 下标最小的命中
+let hit  = (each for x in xs->stream if x > 9 do x)->first       // 下标最小的命中
 let fast = (each arrived for m in models do ask(m, q))->first   // 最先完成的一轮
 ```
 

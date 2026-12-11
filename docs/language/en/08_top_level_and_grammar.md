@@ -8,10 +8,12 @@ This chapter describes the top-level structure of a program and gives a summary 
 
 ## 8.1 Program
 
+The excerpts below use placeholders such as name and type; they are a summary, and the complete grammar is in [8.5](#85-the-complete-grammar).
+
 ```
 program : (decl ';'?)* EOF
-decl    : moduleDecl | importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
-        | dataDecl | funcDecl | typeDecl
+decl    : importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
+        | tagDecl | resourceDecl | dataDecl | funcDecl | typeDecl | ruleDecl | factDecl
 ```
 
 The module top level contains only declarations and no executable statements; execution starts from `main` ([4.1](04_execution_model.md#41-program-and-entry)).
@@ -31,6 +33,7 @@ The module top level contains only declarations and no executable statements; ex
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
+        | staticForExpr
 retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'
 blockExpr : stmtBlock | dataExpr            // branch arm, lambda body
@@ -41,7 +44,7 @@ blockExpr : stmtBlock | dataExpr            // branch arm, lambda body
 From low precedence to high (see [6.12](06_expressions.md#612-operator-precedence)):
 
 ```
-dataExpr   : ctrlExpr
+dataExpr   : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr   : if logicalOr then blockExpr (else blockExpr)?
            | match name '{' (case pattern ('|' pattern)* '=>' blockExpr)+ '}'
 assignExpr : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)?
@@ -51,7 +54,7 @@ or         : and ('|' and)*
 and        : equality ('&' equality)*
 equality   : relational (('===' | '!==' | '==' | '!=') relational)*
 relational : range (('<' | '>' | '<=' | '>=') range)*
-range      : additive ('..' additive)*
+range      : additive (('..' | '<>') additive)*
 additive   : multiplicative (('+' | '-') multiplicative)*
 multiplicative : power (('*' | '/' | '@' | '%') power)*
 power      : nullable ('^' power)?
@@ -65,6 +68,7 @@ primary    : name | literal | '[' element, ... ']' | '{' key: value, ... '}' | '
            | try stmtBlock                     // 6.6.1
 lambda     : modifier* ('<' parameters '>')? '(' parameters ')' (':' type)? '=>' blockExpr
 pattern    : literal | '_' | null | error name? | name
+           | name '(' pattern, ... ')' | name '{' field: pattern, ... '}'   // enum variants
 ```
 
 Subscripts, arguments and `with` arguments must directly follow the expression before them. `(e)` is a parenthesised expression, `(e,)` a one-element tuple.
@@ -73,11 +77,13 @@ Subscripts, arguments and `with` arguments must directly follow the expression b
 
 ```
 typeDecl  : 'type' name ('<' parameters, ... '>')? ('=' (type | enumBody))?
-typeExpr  : arrayType ('?' | '!')*
-arrayType : specType ('[' ']')*
+typeExpr  : '...' typeExpr | arrayType ('?' | '!' | '..')*
+arrayType : specType ('[' (']' | dimension, ...)? ']')*
 specType  : primaryType ('<' (type | const data), ... '>')?
 primaryType : name | '(' type ')' | '(' type, ... ')' | '{' name: type, ... '}'
             | modifier* '(' parameters ')' '=>' type
+            | typeof data | 'match' 'type' type '{' ... '}'
+dimension : '?' | '...' name? | data
 enumBody  : 'enum' '{' variant, ... '}'
 variant   : name | name '(' type, ... ')' | name '{' name: type, ... '}'
 ```
