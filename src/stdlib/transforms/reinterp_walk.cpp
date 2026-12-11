@@ -127,12 +127,16 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
         return std::nullopt;
     }
     GraphId member;
+    // The lifted graph is named `<host label>_of_<callee>`: the label is the walk's own literal, so
+    // the name comes from the source exactly when the callee's does.
+    const bool nameComesFromSource = graph.nameComesFromSource();
     if (closed) {
-        member = state_.liftedCalleeOnce(key, host_.name(), graph.name()).member;
+        member =
+            state_.liftedCalleeOnce(key, host_.name(), graph.name(), nameComesFromSource).member;
         state_.calleeTypes.emplace(key, signature);
     } else {
         const std::string name = std::string(host_.name()) + "_of_" + std::string(graph.name());
-        member                 = state_.group.reserve(name, name);
+        member                 = state_.group.reserve(name, name, nameComesFromSource);
     }
     ReinterpWalk inner(state_, host_, graph, member, signature, captured);
     if (!inner.run()) {

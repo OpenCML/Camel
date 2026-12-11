@@ -1079,6 +1079,9 @@ static const runtime::Program *outlineRegionsAttempt(
                     attr::single(attr::key("tiles.placement"), attr::symbol("gpu")));
             }
             const auto name = graph->name() + "/tiles.region/" + std::to_string(count++);
+            // Named after the graph the region was taken out of, so it answers about its name the
+            // way that graph does.
+            extracted.graph->edit().setNameComesFromSource(graph->nameComesFromSource());
             auto *callee    = extracted.graph->edit().encode(name, name);
             auto *fn        = ::Function::create(
                 rt::makeProgram(context, program, std::span(&callee, 1)),

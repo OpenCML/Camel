@@ -3042,7 +3042,9 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         context_->graphIds().allocate(),
         scratchSignature,
         nullptr,
-        "__typeof__");
+        "__typeof__",
+        {},
+        false);
     scratch->setOuterGraph(currGraph_);
     std::erase_if(unit_->builtBodies, [&](const compile_graph_ptr_t &known) {
         return known.get() == scratch.get();

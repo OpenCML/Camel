@@ -1,0 +1,17 @@
+/**
+ * A round writes a `total` the body itself declares, under the same name as the `total` declared
+ * outside the repetition: the declaration the write means is the body's own, which belongs to the
+ * round that made it, so nothing is carried out of the repetition and the program is legal. The
+ * `total` around it keeps the value it had.
+ */
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    let kept = each for x in xs do {
+        var total = 100
+        total = total + x
+        total
+    }
+    println(total)
+    println(kept)
+}

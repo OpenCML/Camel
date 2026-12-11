@@ -78,6 +78,8 @@ class ThreeNodeView final : public g::GraphView {
     std::vector<g::NodeRef> ports(g::PortGroup) const override { return {}; }
     g::NodeRef exit() const override { return 1; }
     std::string_view name() const override { return {}; }
+    // This graph has no name, so there is no name a compiler made to report.
+    bool nameComesFromSource() const override { return true; }
 
     std::uint32_t nodeSlotCount() const override { return 3; }
     bool contains(g::NodeRef ref) const override { return ref < 3; }

@@ -646,7 +646,7 @@ gc_node_ref_t emitCallThroughValue(
 template <class Draft>
 GCGraph *writeWrapperGraph(
     Draft &draft, RuntimeGraphDraftSession &session, const Family &from,
-    ty::FunctionType *signature, const std::string &name,
+    ty::FunctionType *signature, const std::string &name, bool nameComesFromSource,
     const GraphTypeSubstitution *types = nullptr) {
     draft.setProgram(&session.work());
     std::vector<gc_node_ref_t> ports;
@@ -673,6 +673,9 @@ GCGraph *writeWrapperGraph(
         kInvalidNodeRef,
         types);
     draft.setExitNode(result);
+    // The wrapper is named after the family, whose name is made of the variants' names: it comes
+    // from the source only when every variant does, since the family reaches all of them.
+    draft.setNameComesFromSource(nameComesFromSource);
     auto *encoded = draft.encode(name, name);
     session.adoptGraph(encoded);
     return encoded;
@@ -1564,12 +1567,20 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             ty::FunctionType *signature = factory.build();
             auto transaction =
                 GraphTransaction::open(session.context()->graphIds().allocate(), signature);
+            // `{family}$wrap` is made of the variants' names, so it is a source name only when
+            // every variant's is: the wrapper can reach any of them.
+            const bool wrapperNameFromSource =
+                std::ranges::all_of(wrapper.into->variants, [&](const Variant &variant) {
+                    const GCGraph *const variantGraph = session.work().graph(variant.graph);
+                    return variantGraph == nullptr || variantGraph->nameComesFromSource();
+                });
             auto *made = writeWrapperGraph(
                 transaction->edit(),
                 session,
                 *wrapper.from,
                 signature,
                 std::format("{}$wrap", wrapper.into->variants.front().name),
+                wrapperNameFromSource,
                 &types);
             wrapper.graph = made->id();
             wrappedGraphs.insert(made->id());

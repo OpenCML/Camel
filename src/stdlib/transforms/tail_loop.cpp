@@ -126,7 +126,7 @@ TailLoop tailLoopOf(
 
     rt::GraphDraftGroup group(context, program);
     const std::string name = "loop_of_" + std::string(function.name());
-    const GraphId member   = group.reserve(name, name);
+    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
     auto &draft            = group.transaction(member).edit();
     draft.setFuncType(function.funcType());
     Half root(draft, &function, program, false);
@@ -305,7 +305,7 @@ TailLoop inlinedHelpersOf(
     const camel::graph::GraphView &view = function.view();
     rt::GraphDraftGroup group(context, program);
     const std::string name = "inlined_of_" + std::string(function.name());
-    const GraphId member   = group.reserve(name, name);
+    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
     auto &draft            = group.transaction(member).edit();
     draft.setFuncType(function.funcType());
     Half root(draft, &function, program, false);

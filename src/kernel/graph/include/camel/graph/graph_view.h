@@ -375,6 +375,17 @@ class GraphView {
     /// face does not answer). A draft answers empty: a draft is not named until it is encoded, and
     /// the name is `encode`'s argument (`runtime/draft.h`), so "empty" is what the draft stores.
     virtual std::string_view name() const = 0;
+    /// Whether that name can be traced to one place in the source. The name a declaration wrote,
+    /// and an instance name derived from it (`mod::map<Int>` from `map<Int>`), can be; a name the
+    /// compiler made up because no source named the code (`__g_7__`), and a name a transform made
+    /// by building on such a name, cannot. This is a fact set where the name is set, not a reading
+    /// of the name's shape: a source may write `f__g_1__`, and no search of the text can tell that
+    /// from `__g_1__`.
+    ///
+    /// A draft answers true: `name` above is empty until the draft is encoded, and an absent name
+    /// is no name the compiler made up. A graph with no name at all (`name` empty) answers true for
+    /// the same reason.
+    virtual bool nameComesFromSource() const = 0;
 
     // -- nodes -------------------------------------------------------------------------------
     /// How many node places the numbering has: NodeRefs are `0 .. nodeSlotCount() - 1`, gaps

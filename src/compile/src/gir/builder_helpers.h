@@ -599,15 +599,20 @@ inline void setNodeStaticHold(node_handle_t node, bool enabled) {
 
 inline compile_graph_ptr_t createCompileGraph(
     runtime::GraphId id, FunctionType *funcType, const compile_graph_ptr_t &outer,
-    std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {}) {
+    std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {},
+    bool nameComesFromSource = true) {
     // The graph's identity is taken by the transaction it is built in: this is the one place a
     // compile graph comes into being, and it comes into being inside a transaction.
     auto graph = std::make_shared<DraftGraphBuilder>(
         runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()));
     if (name.empty()) {
         name = runtime::generatedGraphName(id);
+        // A name the compiler made up is the one case the caller cannot have supplied: no source
+        // wrote it, so the graph answers that its name comes from no source.
+        nameComesFromSource = false;
     }
     graph->setName(std::move(name));
+    graph->setNameComesFromSource(nameComesFromSource);
     if (outer) {
         graph->setOuterGraph(outer);
         outer->addSubGraph(graph);

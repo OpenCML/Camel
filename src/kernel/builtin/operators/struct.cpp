@@ -384,25 +384,21 @@ namespace {
 // adjoint puts each element's gradient back where the forward took the element.
 using SliceRange = camel::core::SlicePositions;
 
-/// A bound the call wrote: the port's type is `int?`, so a bound the program did not write is
-/// null, and a written one arrives as the payload of the optional (a value that enters the form
-/// by being put into it keeps the plain `int` type it was written with). The type is what makes a
-/// word a nullable: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word
-/// holding 0 is the position 0, and a bound the subscript left out is a `null` whose own type is
-/// `void`.
+/// A bound the call wrote: the port's type is `int?`, so a bound the program did not write is the
+/// null `boundIsLeftOut` answers for, and a written one arrives as the payload of the optional (a
+/// value that enters the form by being put into it keeps the plain `int` type it was written with).
+/// What this reader adds to that answer is the extraction: the payload of the optional, or the word
+/// itself when the program wrote a plain `int`.
 std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
     if (at >= norm.size()) {
         return std::nullopt;
     }
     const slot_t slot = norm.slot(at);
     Type *type        = norm.type(at);
-    if (type != nullptr && type->code() == TypeCode::Void) {
+    if (boundIsLeftOut(type, slot)) {
         return std::nullopt;
     }
     if (asNullable(type) != nullptr) {
-        if (isNullValue(slot)) {
-            return std::nullopt;
-        }
         return static_cast<int64_t>(fromSlot<Int64>(nullablePayload(slot)));
     }
     return static_cast<int64_t>(fromSlot<Int64>(slot));

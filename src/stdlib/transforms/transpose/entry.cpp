@@ -39,7 +39,8 @@ TransposeGraph buildTransposeGraph(
     camel::runtime::GraphDraftGroup group(context, program);
     const GraphId member = group.reserve(
         "transpose_of_" + std::string(function->name()),
-        "transpose_of_" + std::string(function->name()));
+        "transpose_of_" + std::string(function->name()),
+        function->nameComesFromSource());
     TransposeState state{group, program, {}, context};
     // What the member takes and what it answers is the signature's (`transposeSignature`, which
     // reads the lift law), and this entrance adds nothing to it: the ports are the value places the
