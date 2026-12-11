@@ -15,6 +15,7 @@
 
 #include "camel/standalone/str.h"
 
+#include <optional>
 #include <utility>
 
 namespace camel::standalone {
@@ -51,6 +52,19 @@ template <typename T> class Opt {
     bool has_ = false;
     T value_{};
 };
+
+/// `value` as the standard optional that a runtime function of the standalone library takes: the
+/// null of a `T?` is a disengaged optional and a value of it is the engaged one, so the two
+/// representations meet here and nowhere else. A program's `T?` is `rt::Opt` (the form the
+/// language's own operators read, camel/standalone/opt.h above), while a library function that
+/// names a defaulted argument in its signature takes `std::optional`: the generated code crosses
+/// from one to the other through this, rather than reading the tag at every call site.
+template <typename T> std::optional<T> toOptional(const Opt<T> &value) {
+    if (!value.hasValue()) {
+        return std::nullopt;
+    }
+    return std::optional<T>(value.value());
+}
 
 /// `T!`: a T, or an Error.
 template <typename T> class Fallible {

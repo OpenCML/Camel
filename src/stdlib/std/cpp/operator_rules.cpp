@@ -7,6 +7,7 @@
 #include "camel/core/numeric_convert.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/tuple.h"
 #include "fault_sites.h"
 
 #include <format>
@@ -18,6 +19,7 @@ namespace camel::passes::cpp {
 using camel::core::error::RuntimeDiag;
 using camel::core::type::ArrayType;
 using camel::core::type::asArrayType;
+using camel::core::type::TupleType;
 using camel::core::type::TypeCode;
 
 std::string OperatorCall::operand(size_t i) const {
@@ -1540,14 +1542,16 @@ Rules buildRules() {
     // the five words are the value, the axis, the two bounds and the step, and a call that leaves
     // the step out stands for 1. A bound the source left out is null, and null stands for the
     // axis' own end on that side by the step's direction: the port is `int?`, so a bound the
-    // program wrote arrives as an integer and the one it left out is the null of the type, which
-    // the emitted source spells `std::nullopt` -- the slot a `void` word holds is the zero slot
-    // (`camel/core/slot.h`), so the word's type, not its slot, is what makes it null. The
-    // dimension the axis names is the one sliced and every other one is kept whole -- `m[0..2]` of
-    // a rank-2 value is its first two rows, `m[.., 1]` its second column -- which is what the
-    // runtime's slice does now that the shape travels with the value. An open rank is still not
-    // translated: its rank is a property of the value, and a slice of it may keep or drop any
-    // number of dimensions.
+    // program wrote is a word of that type and the one it left out is a `void` word, which the
+    // emitted source spells `std::nullopt` -- the slot a `void` word holds is the zero slot
+    // (`camel/core/slot.h`), so the word's type, not its slot, is what makes it null. A written
+    // word of the port's `int?` is an `rt::Opt<int64_t>` in the generated code while the runtime's
+    // slice takes a `std::optional<int64_t>`, so it crosses through `rt::toOptional` -- the one
+    // place the two representations meet (camel/standalone/opt.h). The dimension the axis names is
+    // the one sliced and every other one is kept whole -- `m[0..2]` of a rank-2 value is its first
+    // two rows, `m[.., 1]` its second column -- which is what the runtime's slice does now that
+    // the shape travels with the value. An open rank is still not translated: its rank is a
+    // property of the value, and a slice of it may keep or drop any number of dimensions.
     r["std:op/slice_sub"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
@@ -1555,9 +1559,18 @@ Rules buildRules() {
                 return std::nullopt;
             }
             const auto bound = [&c](size_t index) -> std::string {
-                return c.normType(index) != nullptr && c.normType(index)->code() == TypeCode::Void
-                           ? std::string("std::nullopt")
-                           : c.operand(index);
+                const Type *type = c.normType(index);
+                if (type == nullptr) {
+                    return c.operand(index);
+                }
+                if (type->code() == TypeCode::Void) {
+                    return std::string("std::nullopt");
+                }
+                if (type->code() == TypeCode::Tuple &&
+                    static_cast<const TupleType *>(type)->isNullable()) {
+                    return std::format("rt::toOptional({})", c.operand(index));
+                }
+                return c.operand(index);
             };
             return std::format(
                 "rt::sliceSub({}, {}, {}, {}, {}, {}, {})",
