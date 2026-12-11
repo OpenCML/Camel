@@ -607,3 +607,5 @@ tutorial.examples	tutorial.examples.10_same_resource.fvm	C-1210-831
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent	C-1210-916
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	C-1210-916
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1210-916
+parse.frontend	grammar.reference_in_step	C-1210-950
+tools.selfchecks	selfchecks.lib_args	C-1210-966
