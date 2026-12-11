@@ -107,10 +107,11 @@ func block_forward(b: Block, x: TokenStates) => TokenStates {
 }
 
 // The logits of every position: every block in turn, a final RMSNorm and a projection to the
-// vocabulary.  The loop walks the blocks array; no block is named in this function.
+// vocabulary.  The loop walks the blocks array; no block is named in this function.  Its value is
+// the sequence of the states after each round, so the final norm reads the last round's state.
 func logits(m: Model, x: TokenStates) => Logits {
     let h = loop h = x for b in m.blocks do block_forward(b, h)
-    return rmsnorm(h, m.norm_f) @ m.head
+    return rmsnorm(h->last, m.norm_f) @ m.head
 }
 
 // The textbook cross-entropy: normalise exp(logits), take log of the result, and read the true
@@ -159,7 +160,7 @@ func count_block(b: Block) => int {
 }
 
 func param_count(m: Model) => int {
-    return loop n = shape(m.norm_f)[0] + shape(m.head)[0] * shape(m.head)[1] for b in m.blocks do n + count_block(b)
+    return (loop n = shape(m.norm_f)[0] + shape(m.head)[0] * shape(m.head)[1] for b in m.blocks do n + count_block(b))->last
 }
 
 func main(bench: bool, init_dir: string, final_dir: string) sync {
