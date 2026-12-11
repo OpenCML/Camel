@@ -703,3 +703,22 @@ Three cards tonight carried counts of **name occurrences** while the work is don
 - **Fix the unit before dispatching**: say whether it is lines or occurrences, and give the command that counts that unit.
 - Keep the reconciliation visible: `98 + 19 + 129 + 4 + 17 = 267` is a reading; `296` alone is a claim.
 - A number copied from another card describes the other card's tree.
+
+## 31. Two hosts read while a batch is moving the mirror differ by one commit, and that is not a drift
+
+A lane read `origin/integration = 67c2e009a3` and the host staging's `integration = 3c0c99f5ca`: one commit behind, and reported it as "the mirror is behind". The same batch's own record says `the host staging's integration was 3c0c99f5ca8e; it is 67c2e009a376 now` — the two shas are the two ends of one mirror step, and the read was taken between them.
+
+- **A position read across two hosts is comparable only when no batch is moving the mirror.** During the mirror step, "GitHub has one more commit" is *in progress*, not *failed*.
+- **The reading that says the step failed is the batch's own sentence** `could not be brought to …` / `could not be fast-forwarded` / `the scratch ref … was left on the host staging`. Four forward readings tonight, none of those lines.
+- So report both shas only alongside the batch state; two unequal shas alone are not evidence of anything.
+
+## 32. A judgement that already holds on the base is a reading, not a task
+
+Two dispatches tonight were written from a card whose premise had already landed. Both lanes read the base first and came back with "nothing to do":
+
+- `EachFallbackToOrderedLoop`, `eachBodyWrite` and `GCEachBody.unordered` are at **0 in `src/`, `test/`, `scripts/`**; the commit that removed them (`33bc5fdc5a`, 25 files) is an ancestor of the tip; the positive rule behind it is written in `resources.cpp:3276-3279` ("a write in an EACH body is not refused here…"), and `GCEachRef`'s bit is already `reserved1` with a comment saying the record carries no such byte.
+- `each` over strings and maps already has four positive plan entries (`comprehension.plan.toml:635/649/663/677`), because a string's `__iter__` answers an *array*; only spaces answering `T..` produce a stream.
+
+- **Before dispatching, run the criterion on the base.** A criterion that already holds is not work: it is either "find out why it is already 0" or a different criterion.
+- **The lane's honest answer costs one message and saves a branch, a build and a wrong card.**
+- The one thing such a reading must not do is **hard-code the negative**: `registry.tsv`'s two `unordered` hits are resource-modifier diagnostics (`UnorderedOverwritingResource`, `ExclusiveUnorderedResource`), not the EACH bit — a sweep by name would have deleted them.
