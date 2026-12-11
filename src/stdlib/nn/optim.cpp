@@ -33,7 +33,9 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <optional>
 #include <span>
+#include <string_view>
 
 namespace camel::nn {
 
@@ -735,36 +737,82 @@ class OptimizerResolver final : public camel::core::type::FuncTypeResolver {
     Kind kind_;
 };
 
+/// One operator of the module's optimizers, named once: its kernel key, what the module says about
+/// it, and the group the Camel signatures call, when there is one. The URI a caller writes is
+/// `nn:` and this key, so the key and the URI cannot drift apart, and a caller that has to name the
+/// operator asks for the URI here instead of writing the list a second time.
+struct OptimizerKernel {
+    std::string_view key;
+    operator_t kernel;
+    /// Present when the signatures this module declares expose the operator as a group.
+    std::optional<OptimizerResolver::Kind> resolver;
+    /// It answers the tree it is handed: the plan counts the call as an update of that operand.
+    bool reusesOperand = false;
+    /// A pure operator over parameter trees. `save_params` writes files and is declared in
+    /// `stdlib/nn.cml`, so it is neither.
+    bool pure = true;
+};
+
+const OptimizerKernel kOptimizerKernels[] = {
+    {"sgd", &sgdKernel, OptimizerResolver::Kind::Sgd, true},
+    {"adam_state", &adamStateKernel, OptimizerResolver::Kind::AdamState},
+    {"adam", &adamKernel, OptimizerResolver::Kind::Adam, true},
+    {"adam_zero_trees", &adamZeroTreesKernel, std::nullopt},
+    {"adam_unpack", &adamUnpackKernel, std::nullopt},
+    {"adam_rates_step", &adamRatesStepKernel, std::nullopt},
+    {"adam_update_trees", &adamUpdateTreesKernel, std::nullopt},
+    {"adam_pack", &adamPackKernel, std::nullopt},
+    // `save_params` keeps the module's other shapes: no group, no reuse, not a pure optimizer.
+    {"save_params", &saveParamsKernel, std::nullopt, false, false},
+};
+
+std::string uriOf(std::string_view key) { return "nn:" + std::string(key); }
+
 } // namespace
 
 const std::vector<oper_group_ptr_t> &optimizerOperatorGroups() {
-    using Kind                                        = OptimizerResolver::Kind;
-    static const std::vector<oper_group_ptr_t> groups = {
-        OperatorGroup::create("sgd", {{"nn:sgd", std::make_shared<OptimizerResolver>(Kind::Sgd)}}),
-        OperatorGroup::create(
-            "adam_state",
-            {{"nn:adam_state", std::make_shared<OptimizerResolver>(Kind::AdamState)}}),
-        OperatorGroup::create(
-            "adam",
-            {{"nn:adam", std::make_shared<OptimizerResolver>(Kind::Adam)}}),
-        // `save_params` is not here: its signature is declared in `stdlib/nn.cml`, and C++ keeps
-        // only its kernel (`optimizerKernels`) and its resource and traits (`NnModule::load`).
-    };
+    static const std::vector<oper_group_ptr_t> groups = [] {
+        std::vector<oper_group_ptr_t> made;
+        for (const OptimizerKernel &entry : kOptimizerKernels) {
+            if (!entry.resolver) {
+                continue;
+            }
+            made.push_back(
+                OperatorGroup::create(
+                    std::string(entry.key),
+                    {{uriOf(entry.key), std::make_shared<OptimizerResolver>(*entry.resolver)}}));
+        }
+        return made;
+    }();
     return groups;
 }
 
 std::unordered_map<std::string, operator_t> optimizerKernels() {
-    return {
-        {"sgd", &sgdKernel},
-        {"adam_state", &adamStateKernel},
-        {"adam", &adamKernel},
-        {"adam_zero_trees", &adamZeroTreesKernel},
-        {"adam_unpack", &adamUnpackKernel},
-        {"adam_rates_step", &adamRatesStepKernel},
-        {"adam_update_trees", &adamUpdateTreesKernel},
-        {"adam_pack", &adamPackKernel},
-        {"save_params", &saveParamsKernel},
-    };
+    std::unordered_map<std::string, operator_t> kernels;
+    for (const OptimizerKernel &entry : kOptimizerKernels) {
+        kernels.emplace(std::string(entry.key), entry.kernel);
+    }
+    return kernels;
+}
+
+std::vector<std::string> optimizerUris() {
+    std::vector<std::string> uris;
+    for (const OptimizerKernel &entry : kOptimizerKernels) {
+        if (entry.pure) {
+            uris.push_back(uriOf(entry.key));
+        }
+    }
+    return uris;
+}
+
+std::vector<std::string> optimizerReusingUris() {
+    std::vector<std::string> uris;
+    for (const OptimizerKernel &entry : kOptimizerKernels) {
+        if (entry.reusesOperand) {
+            uris.push_back(uriOf(entry.key));
+        }
+    }
+    return uris;
 }
 
 } // namespace camel::nn
