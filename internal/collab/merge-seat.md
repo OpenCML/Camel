@@ -278,3 +278,16 @@ git reset --hard <原尖>                  # 不留临时合并提交
 **两个坑**：`-RunCamel` 与 `-Plan` 互斥；**`-RunCamel` 的第一个词必须是树里真实存在的路径**——给一个不存在的文件时它 1.1 s 就退（`-RunCamel: this tree has no file '…'; nothing was pushed or transferred`、`rc=2`），**没推、没白等**，但也什么都没验。
 
 **这条只证 `camel-remote` 这一半**：像 `readings.host` 那样进**晋级记录**的字段，只有下一次晋级才看得见，**两半分开报**，别用"最小运行绿了"代替"晋级那半边也验过"。
+## 晋级会拒"用旧工具判新树"：编排树必须停在被量的那个提交上（12-11 第一次真遇上）
+
+`promote.mjs start` 有一道我们没预料到的守卫，原文：
+
+```text
+promote: the orchestrating tree (…\merge-seat-2) is not at the measured commit 814096a73d5f
+  for the files that decide the verdict; these differ: scripts/promote.mjs, scripts/lib/fetched.mjs.
+PROMOTE_REFUSAL {"exit":2,"reason":"verdict-tools-differ","files":[…],"measured":"814096a73d5f…"}
+```
+
+当晚的情形：座位树仍停在上一趟晋级的尖（`f754680e0a`），而这一批刚落进来的提交恰好在改**判据工具本身**（`scripts/promote.mjs`、`scripts/lib/fetched.mjs`）。工具里的注释就是它的理由：`// The tool that judges must be the one the measured commit carries.`
+
+**口径**：① 这道拒绝是**对的**——用旧工具读新树，量出来的字段（当晚是 `readings.host`）是旧代码的结果，**"证明"不了新代码**；② 处置是把编排树 `git checkout --detach <被量的尖>`，**不是**去改工具或绕过；③ **拒绝发生在建 job 之前** ⇒ 不算重跑，也不必记成一次浪费（这个区分要在回报里写明）；④ 顺着这条可以核"换了工具之后工具真在树上"：`git grep -c HOST_NAME <尖> -- internal/tools/camel-remote.ps1`（当晚 **3** 处）。
