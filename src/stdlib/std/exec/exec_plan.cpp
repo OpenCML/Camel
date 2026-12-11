@@ -1007,6 +1007,16 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
         return code == camel::core::type::TypeCode::Stream ||
                code == camel::core::type::TypeCode::Function;
     }
+    // A repetition that delivers its sequence as a stream holds the values its construct captured:
+    // the recipe outlives the walk that made it and reads them again at every pull, so their
+    // references come back where the stream dies, not at the construct (design/release streams
+    // 2.4). The delivery is the node's own value type -- a repetition that collects answers an
+    // array or nothing -- so nothing here asks a field.
+    if (graph.view().kindOf(at) == camel::graph::NodeKind::Loop ||
+        graph.view().kindOf(at) == camel::graph::NodeKind::Each) {
+        const camel::core::type::Type *made = node->dataType();
+        return made != nullptr && made->code() == camel::core::type::TypeCode::Stream;
+    }
     if (graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
         return false;
     }
