@@ -2024,6 +2024,24 @@ bool ExecPlan::refBalanceHolds() const {
            refGiveBacksTotal() + refKeptTotal() + refPackedTotal();
 }
 
+bool ExecPlan::crossesFaultBoundaryAt(size_t topoIndex) const {
+    return directCallCrossesFaultBoundary[topoIndex] != 0;
+}
+
+bool ExecPlan::resultIsStoredAt(size_t topoIndex) const {
+    return directCallResultIsStored[topoIndex] != 0;
+}
+
+const camel::core::type::Type *ExecPlan::exitTypeAt(size_t topoIndex) const {
+    return directCallExitTypes[topoIndex];
+}
+
+StorageReuse ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
+    const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
+    return index == kNotInPlan || index >= storageReuseAt.size() ? StorageReuse::None
+                                                                 : storageReuseAt[index];
+}
+
 size_t ExecPlan::storageReuseCount(StorageReuse decision) const {
     return static_cast<size_t>(std::count(storageReuseAt.begin(), storageReuseAt.end(), decision));
 }
