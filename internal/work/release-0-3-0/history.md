@@ -2468,4 +2468,20 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 **合并**：`D-1207-881-kernel-dead-and-paired` 落 `42cf881af2`（`moved-entries 0/0/0`、`compile: 29 of 29`、`builds 1, 574.1 s`、重合 1 次不重编）——**删 510 行的枝也可能是整树重编的那一条**，判“要不要单独排批”看改动是否落在构建输入里。
 
-**文档批**：`3f4c9255d8`（backlog 的 `C-1210-1043` 卡面 + `internal/collab/rules.md` 五条新口径：三张以用例为键的表、卡面现状是待核断言、原地改的状态收集是别名、`libraryReds` 没有行号、删得多不等于小批）。
+**文档批**：`3f4c9255d8`（backlog 的 `C-1210-1043` 卡面 + `internal/collab/rules.md` 五条新口径：三张以用例为键的表、卡面现状是待核断言、原地改的状态收集是别名、`libraryReds` 没有行号、删得多不等于小批）。### 12-12 01:00–01:50：晋级 199 无新红；yield 与 stream 两枝交回；两格排队白编两趟的账
+
+**晋级 199**（座位 2，`--publish`）：`develop 3c6e82760b7e → ea0c7835408d`，tag `promotion/199`；`[SUMMARY] total 8356 / pass 8226 / fail 51 / skip 74`，比 198 多 12 条（今晚落的三笔）；红表 **51 → 51、新增 0、消失 0**；`signal|SIGABRT|rc=13x|crashed` 扫 **0 命中**；`moved-entries 8220/8220/0/0/0`、`ast_hashes 5614 → 5614`（真值 0：`1042` 没在晋级期间落尖）。**发布闸两条都满足**（新增崩溃 0、本次没有新红）。
+
+**合并**：`C-1210-1024-tautological-compare` 落 `d80dc5e1d2ee`（`compile: 1 of 1`、`ast_hashes` 不变、无库红；删的是 `if (ref == ref && …)` 里恒真的 `ref == ref`）；`lane/release-0-3-0-streams-s2@48daffa2c9` 落 `7baae762fb47`（`builds 1, 546.0 s`、`compile: 25 of 53`、`moved-entries 8220 → 8225：+9/−4`、`ast_hashes 5614 → 5619：+5`、无库红、撞尖 1 次未重编）。两批的 `+5` 与 `+9/−4` 两面互相对上（净 +5 条有用例条目的新用例）。
+
+**`C-1210-950` 撤 `yield` 整枝交回**（`lane-streams`，`lane/C-1210-950-yield-retired@b6e5e4147e`，4 笔、**48 文件 `+13/−2127`**）：四层撤除（`KwYield`、`YieldExpr`、`parseYieldExpr` 与三处解析分支、AST `ExitType::Yield`、文法 `yieldExpr`、`fmt` 排版、建图机器 `writesOwnYield`/`visitGeneratorBody` 1229 行）；两诊断退役（`--write` 后 **361 → 359 codes**）；钉子三行（`:176`/`:331` 随诊断删、`:341` 改钉 `try_is_not_a_name.cml` 并实跑 PASS）；**29 个用例文件 & 38 条计划条目同枝删**（按 `case` 路径判，`test/plans` 下 `hits=0`，`stream` 剩 `80 条 74 pass / 6 skip`、`var_closure` `11/11`）。**计划条目这一半是协调者上一轮分错工（分给了另一条车道）后收回来的**——用例与条目必须同枝，否则落尖即断链。`ast_hashes` 由合并批重录，预计 **−29 行**；落完 `stream.plan.toml` 条目数 **84**（`1040` 先加 4 条，不是 80）。
+
+**`C-1210-1040` 证据用例判进队列**：`lane/C-1210-1040-stream-crashes-on-a-while-loop@8f499c8a37` 只加 `test/cases/compile/stream/loop_value_stream.cml`（+12）与计划 4 条（+36）。用例写 `let counting: int.. = loop i = 0 while i < 3 do i + 1` 后收 `[1, 2, 3]`——**正是 `1042` 的新语义**（各轮之后的状态序列），所以排在 `1042` **之后**：它是新语义的第一条正面钉子，排前面就是"先钉后改"。
+
+**两格排队失误的账**：`1042` 第三次之前白编两趟（`97.1 s` + `65.9 s`），原因都是**两格同时起了"都碰构建输入"的批**（座位 2 的 `onnx/exporter.cpp` 两度到达）。⇒ 新口径 **五十七**：起批前三看构建输入，先起的先推，后起的等落点；白编的账记排批的人。从 `streams-s2` 落点起改为**令牌顺序**：`1042`（座位 1）→ `1040`（`builds 0`）→ `yield`（座位 2）→ `representation-reads`（座位 1）。
+
+**清场**（`lane-misc`，零构建）：`git branch 482 → 469`（删 13 条已合枝，逐条验"已合 / 无工作树 / 不在名单"三条、删前打 `wip/archive-<名>`）、`--merged origin/integration 26 → 11`；两个**空残目录**（`edit-records`、`one-written-name`）`entries=0`、不在 `worktree list`、`prune` 后仍 `being used by another process`（占用者查不到）⇒ 等宿主重启，记 `C-1210-1046`。它报的"名单里 19 个名字已无本地枝"经核**是它读了自己工作树的旧副本**（现尖 `item.toml` 只有那 16 条，旧副本 31 条）⇒ 做法页 **五十八**。同时在飞未被列名的两条枝（`C-1210-1036`、`C-1210-1039`）补进事项名单（15 → 17 条）。
+
+**协调者自己今晚错四处数字，全部写进做法页五十五**：sha 给成父笔、`compile: 9 of 11`（真值 8）、`M 应该偏小`（真值 `29 of 29`）、条目数把"删之后"当"删之前"（真值 84 不是 47）。共同点不是马虎，是**把推算写成了读数**。
+
+**文档批**：`94d27864c2`（五十五/五十六 + 1035–1041 编号只活在任务板的账目事实）、`254690348f`（五十七）、`fe22d0fc5d`（事项 branches 补 `streams-s2`）、`0d14fd09cd`（五十五第 4 例）、`9b22994778`（五十八 + `C-1210-1046` 实测）、`94e7bf27f1`（在飞两条枝补进名单）——每笔 `moved-entries` 恒 `8220 → 8220, 0/0/0`。
