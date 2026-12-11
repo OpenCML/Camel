@@ -2013,7 +2013,8 @@ bool splicedBodyNeedsOrder(const GraphTransaction &transaction, gc_node_ref_t id
 /// place -- an order edge or a sync edge moved onto it would fork the chain. Either way the GATE
 /// over the value carries the place instead, and it is the splice's own node.
 gc_node_ref_t spliceChainAnchor(
-    GraphTransaction &transaction, size_t slotsBefore, gc_node_ref_t value, uint32_t region) {
+    GraphTransaction &transaction, size_t slotsBefore, gc_node_ref_t value, uint32_t region,
+    camel::core::type::Type *callValueType) {
     auto &draft = transaction.edit();
     // A value that holds no place yet stands for the block's value as it is. A GATE the splice
     // wrote for the value (the bridge gate of a body that carries nothing) already waits for what
@@ -2026,9 +2027,14 @@ gc_node_ref_t spliceChainAnchor(
     if (value >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(value) && holdsNoPlace) {
         return value;
     }
+    // The gate stands for the call's value where the block reads it, so it carries the type the
+    // call declared; a value the body returns in a form of its own (a stream value handed back as
+    // the closure it is) keeps the declaration's type at the position that reads it. The body's
+    // node type is only what stands in when the declaration states none.
     const DraftNodeInit gateInit{
         .dataIndex  = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
-        .dataType   = valueHeader ? valueHeader->dataType : nullptr,
+        .dataType   = callValueType != nullptr ? callValueType
+                                               : (valueHeader ? valueHeader->dataType : nullptr),
         .kind       = GCNodeKind::Gate,
         .region     = region,
         .normInputs = std::span<const gc_node_ref_t>(&value, 1),
@@ -3017,7 +3023,8 @@ DraftInlineResult inlineCallableInDraft(
             transaction,
             slotsBefore,
             result.valueExit,
-            draft.nodeRegion(funcNodeId));
+            draft.nodeRegion(funcNodeId),
+            callValueType);
         // The anchor may be the bridge gate the splice wrote: it waits for what the call waited for
         // and for the effects of arguments the body never read. It takes the call's place like any
         // node that holds none, so its waits are set aside while the place is written and joined
