@@ -26,10 +26,24 @@
 #include <stdlib.h>
 #endif
 
+#if defined(_WIN32) && !defined(CAMEL_DLL_EXPORTS)
+#define CAMEL_INSTALL_LAYOUT_API __declspec(dllimport)
+#elif defined(_WIN32)
+#define CAMEL_INSTALL_LAYOUT_API __declspec(dllexport)
+#else
+#define CAMEL_INSTALL_LAYOUT_API
+#endif
+
 namespace camel::utils {
 
 namespace detail {
 
+/// The directory the running executable sits in, or an empty path when it cannot be read.
+///
+/// This one stays here, along with the library directory and the `CAMEL_HOME` verdict below: the
+/// cpp emitter is built as a program of its own, with no library of the runtime linked into it, and
+/// it reads the installation through these three. A definition in a translation unit would leave
+/// that program with nothing to link against.
 inline std::filesystem::path executableDirectoryRaw() {
 #ifdef _WIN32
     wchar_t path[MAX_PATH];
@@ -90,26 +104,13 @@ inline std::vector<std::string> splitPathList(const std::string &value) {
     return out;
 }
 
-inline void pushUniquePath(
+/// Append `candidate` to `out` unless the same absolute, normalised path is already in it.
+///
+/// A relative candidate is taken against `baseDir` (the entry program's directory) and, without
+/// one, against the working directory; `seen` is the set the caller keeps across the whole list.
+CAMEL_INSTALL_LAYOUT_API void pushUniquePath(
     std::vector<std::string> &out, std::unordered_set<std::string> &seen,
-    const std::filesystem::path &candidate, const std::filesystem::path &baseDir = {}) {
-    if (candidate.empty()) {
-        return;
-    }
-    std::filesystem::path p = candidate;
-    if (!p.is_absolute()) {
-        if (!baseDir.empty()) {
-            p = baseDir / p;
-        } else {
-            p = std::filesystem::current_path() / p;
-        }
-    }
-    p               = std::filesystem::absolute(p).lexically_normal();
-    std::string key = pathToUtf8(p);
-    if (seen.insert(key).second) {
-        out.push_back(key);
-    }
-}
+    const std::filesystem::path &candidate, const std::filesystem::path &baseDir = {});
 
 /// The directory holding the running copy of `libcamel`, or an empty path when it cannot be read.
 ///
@@ -238,68 +239,10 @@ inline std::filesystem::path resolveInstallRoot() {
         "be found; set CAMEL_HOME to the installation root");
 }
 
-inline std::vector<std::string> buildModuleSearchPaths(
-    const std::string &entryDir, const ModuleSearchPathOptions &opts = ModuleSearchPathOptions{}) {
-    namespace fs = std::filesystem;
-
-    std::vector<std::string> paths;
-    std::unordered_set<std::string> seen;
-    fs::path baseEntry = entryDir.empty() ? fs::current_path() : pathFromUtf8(entryDir);
-    baseEntry          = fs::absolute(baseEntry).lexically_normal();
-
-    // The entry file's directory is *not* one of the roots: it is the entry program's own
-    // directory, and a module's own directory comes before these roots (design principles
-    // 10.2). Baking it in here made it a root for every library too, so a library's import
-    // resolved differently depending on who imported it. The context puts the importing
-    // module's directory in front of this list.
-    //
-    // `-I` / `--include`: the module roots, in command-line order, before every root that comes
-    // from the environment. A relative root is resolved against the entry directory, like the
-    // roots of CAMEL_PACKAGES below (the whole module root list has one base).
-    for (const auto &item : opts.includeDirs) {
-        detail::pushUniquePath(paths, seen, pathFromUtf8(item), baseEntry);
-    }
-
-    const auto appendEnvList = [&](const std::string &name) {
-        for (const auto &item : detail::splitPathList(getEnv(name))) {
-            detail::pushUniquePath(paths, seen, pathFromUtf8(item), baseEntry);
-        }
-    };
-
-    if (opts.includeCamelPackages) {
-        appendEnvList("CAMEL_PACKAGES");
-    }
-
-    std::string stdlib =
-        opts.stdlibOverride.empty() ? getEnv("CAMEL_STD_LIB") : opts.stdlibOverride;
-    if (!stdlib.empty()) {
-        detail::pushUniquePath(paths, seen, pathFromUtf8(stdlib), baseEntry);
-    }
-
-    fs::path exeDir = detail::executableDirectoryRaw();
-    if (opts.includeExecutableRelated) {
-        if (exeDir.empty()) {
-            // The roots next to the running executable are where an installation is found; without
-            // the executable's directory they cannot be determined, and guessing the current
-            // directory would make the roots depend on where the shell stood.
-            throw std::runtime_error(
-                "the directory of the running executable cannot be read, so the module roots next "
-                "to it cannot be determined; set CAMEL_HOME to the installation root");
-        }
-        detail::pushUniquePath(paths, seen, exeDir);
-        detail::pushUniquePath(paths, seen, exeDir / "stdlib");
-        detail::pushUniquePath(paths, seen, exeDir.parent_path() / "stdlib");
-    }
-
-    if (opts.includeInstallRoot) {
-        fs::path installRoot = resolveInstallRoot();
-        detail::pushUniquePath(paths, seen, installRoot);
-        detail::pushUniquePath(paths, seen, installRoot / "stdlib");
-        detail::pushUniquePath(paths, seen, installRoot / "bin");
-        detail::pushUniquePath(paths, seen, installRoot / "bin" / "stdlib");
-    }
-    return paths;
-}
+/// The module roots of a run, in the order a module is looked up: the `-I` roots in the order
+/// given, then the roots the environment names, then the installation's own.
+CAMEL_INSTALL_LAYOUT_API std::vector<std::string> buildModuleSearchPaths(
+    const std::string &entryDir, const ModuleSearchPathOptions &opts = ModuleSearchPathOptions{});
 
 inline std::vector<std::filesystem::path> buildHostLibrarySearchDirs() {
     namespace fs = std::filesystem;
