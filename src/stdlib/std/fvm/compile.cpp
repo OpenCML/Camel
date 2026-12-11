@@ -415,7 +415,16 @@ static bytecode_vec_t compileRuntimeGraph(
             }
         };
 
-        if (record->kind == camel::runtime::GCNodeKind::Bind) {
+        // Which kind a node is, the view answers (`graph_view.h`): the same face this file asks
+        // for an operator, a port and a region. A place holding no live node is the view's
+        // nothing, and it takes the arm below that refuses an unsupported node -- `Bind` stands
+        // for it there, the branch above having taken every real bind.
+        const std::optional<camel::graph::NodeKind> nodeKind =
+            graph->view().kindOfNode(runtimeNodeIndex);
+        const camel::graph::NodeKind nodeKindOrBind =
+            nodeKind.value_or(camel::graph::NodeKind::Bind);
+
+        if (nodeKind == camel::graph::NodeKind::Bind) {
             // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands
             // are the captured values and its extra operand names the target graph.
             const camel::runtime::GCGraph *target = program.calleeOf(*graph, runtimeNodeIndex);
@@ -482,13 +491,13 @@ static bytecode_vec_t compileRuntimeGraph(
                 true,
                 {.pType = record->dataType()});
         } else
-            switch (record->kind) {
+            switch (nodeKindOrBind) {
 
-            case camel::runtime::GCNodeKind::Call:
+            case camel::graph::NodeKind::Call:
                 appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
                 break;
 
-            case camel::runtime::GCNodeKind::Func: {
+            case camel::graph::NodeKind::Func: {
                 bool isTail              = plan.isTailCallAt(i);
                 auto *targetRuntimeGraph = program.calleeOf(*graph, runtimeNodeIndex);
                 GUARD(
@@ -524,7 +533,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 break;
             }
 
-            case camel::runtime::GCNodeKind::Oper: {
+            case camel::graph::NodeKind::Oper: {
                 // The operator the node names, as the view hands it out: the record's own field.
                 const camel::core::OperId operId = graph->view().operatorOf(runtimeNodeIndex);
                 // The plan names the operator: an update node whose storage must not be reused runs
@@ -616,12 +625,12 @@ static bytecode_vec_t compileRuntimeGraph(
                 break;
             }
 
-            case camel::runtime::GCNodeKind::Loop:
+            case camel::graph::NodeKind::Loop:
                 // The rounds are the instructions of the events of the plan (LBEG, LTST, LEND),
                 // which were emitted before the node; the LOOP node has no instruction of its own.
                 break;
 
-            case camel::runtime::GCNodeKind::Each:
+            case camel::graph::NodeKind::Each:
                 // The same shape as Loop: an EACH's rounds are the instructions of its plan's
                 // events, emitted before the node, and the node itself has no instruction. It is
                 // the entry in this switch that says the bytecode generation knows the kind; what a
@@ -629,9 +638,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 // the plan's, not this file's.
                 break;
 
-            case camel::runtime::GCNodeKind::Data:
+            case camel::graph::NodeKind::Data:
                 [[fallthrough]];
-            case camel::runtime::GCNodeKind::Gate: {
+            case camel::graph::NodeKind::Gate: {
                 // The value a GATE hands on is its first normal input (design principles 3.1);
                 // the inputs after it are the reads of the region's writes and are not what it
                 // produces. The node emits no instruction of its own: the value is the input's
@@ -639,10 +648,13 @@ static bytecode_vec_t compileRuntimeGraph(
                 break;
             }
 
-            case camel::runtime::GCNodeKind::Port:
+            case camel::graph::NodeKind::Port:
                 continue;
 
             default:
+                // The number printed here is the record's own byte, not the view's word: this arm
+                // is the one the view has no word for -- a place holding no live node, or a kind
+                // this file writes no instruction for.
                 GUARD(
                     false,
                     std::format(
