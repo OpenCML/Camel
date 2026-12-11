@@ -766,11 +766,6 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             return built;
         }
     }
-    bool rawSlot = false;
-    if (written.starts_with("__slot_raw__")) {
-        rawSlot = true;
-        written = written.substr(std::string_view("__slot_raw__").size());
-    }
     const string name = moduleLevelName(written);
     // The position the name is read in, kept before the flag is cleared: in the callee position
     // a call of an `#impl` function is a call of its kernel, anywhere else the name is the
@@ -825,14 +820,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                 valueTypeOf(nodeTypeOf(node)));
         }
         LEAVE("DREF");
-        node_handle_t read = node;
-        if (!rawSlot) {
-            if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
-                entry != nullptr && entry->slotPayload != nullptr) {
-                read = slotValueOf(read, gct);
-            }
-        }
-        return read;
+        return node;
     }
     // A name a body-less `#op` declaration and a declaration with a body both write is one
     // overload set (design principles 6.4): the rules of its operator group and the functions

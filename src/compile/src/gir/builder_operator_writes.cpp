@@ -241,7 +241,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     if (ssaTarget == nullptr) {
         return nullptr;
     }
-    Type *rootType = ssaTarget->slotPayload != nullptr ? ssaTarget->slotPayload : ssaTarget->type;
+    Type *rootType = ssaTarget->type;
     if (rootType == nullptr) {
         return nullptr;
     }
@@ -280,9 +280,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     // The name's value where the write stands: the value the round wrote before this write, or the
     // port, for a state a loop head carries.
-    node_handle_t rootRead = ssaTarget->slotPayload != nullptr
-                                 ? slotValueOf(ssa_.valueOf(ssaTarget), gct)
-                                 : ssa_.valueOf(ssaTarget);
+    node_handle_t rootRead = ssa_.valueOf(ssaTarget);
     const auto make        = [&](GCT::node_ptr_t node, const GCT::node_ptr_t &at) {
         node->setOrigin(at->origin());
         return node;
@@ -431,9 +429,7 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
                 .atOrigin(gct->origin())
                 .commit(
                     have != nullptr ? have->toString() : std::string("void"),
-                    "'=' takes a value of the variable's own type: " +
-                        (binding->slotPayload != nullptr ? binding->slotPayload : held)
-                            ->toString());
+                    "'=' takes a value of the variable's own type: " + held->toString());
             throw BuildAbortException();
         }
         value = entered;
