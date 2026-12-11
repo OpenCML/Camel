@@ -4,6 +4,7 @@
 #include "transpose_operator.h"
 
 #include "readings.h"
+#include "reinterp_operator.h"
 #include "transpose.h"
 
 #include "lift.h"
@@ -422,6 +423,24 @@ camel::core::OperId transposeOperator() {
     static const camel::core::OperId id =
         camel::core::OperatorTable::instance().lookup(kTransposeUri).value_or(camel::core::kNoOper);
     return id;
+}
+
+void registerTransposeOperatorMetadata() {
+    // The reverse-mode rule set, as a host of `reinterp`: `reinterp<transpose_rules>(f)` is
+    // `transpose(f)`, and both are built by this file's kernel. The rules are the ones the module
+    // that declares the rule set type files, and the lifted signature is the one the operator's own
+    // resolver promises (`Transpose<F>`), so a call written through `reinterp` and a call written
+    // through the operator answer one type (reinterp_operator.h, `ReinterpHost`).
+    registerReinterpHost(
+        ReinterpHost{
+            .family = "rulesets.transpose",
+            .lifted = [](FunctionType *function) -> std::optional<FunctionType *> {
+                return TransposeResolver{}.resolve({}, type_vec_t{function});
+            },
+            .explain = [](FunctionType *function) -> std::optional<std::string> {
+                return TransposeResolver{}.explainRejection({}, type_vec_t{function}, {});
+            },
+            .build = &transposeKernel});
 }
 
 } // namespace camel::transforms

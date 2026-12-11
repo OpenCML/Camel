@@ -76,6 +76,7 @@ TransformsModule::TransformsModule(context_ptr_t ctx) : BuiltinModule("transform
     camel::transforms::registerOperatorMetadata();
     camel::transforms::registerVmapOperatorMetadata();
     camel::transforms::registerSplitOperatorMetadata();
+    camel::transforms::registerTransposeOperatorMetadata();
     camel::transforms::registerReinterpOperatorMetadata();
     // `jvp` and `vmap` are not operators of this module: they are the library's `reinterp<jvp>` and
     // `reinterp<vmap>` (transforms.cml), and their hosts are registered beside the metadata below.
