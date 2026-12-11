@@ -34,9 +34,7 @@
  *
  * The program grants attributes with a tag (camel/core/tags.h, design principles 6.2): `#tag`
  * before a function, type, field or block writes facts as attributes when the declaration says
- * `on nodes`; a C++ module declares the key with tag::declareNodeTag. The attribute-decorator
- * mechanism (a decorator whose operator was declared to grant an attribute, `OperatorTable::
- * declareGrant`) is removed in release 0.3.0.
+ * `on nodes`; a C++ module declares the key with tag::declareNodeTag.
  */
 
 #pragma once
