@@ -4263,7 +4263,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // reads the final state, the loop's own value, and collects nothing. Several declared states
     // and a struct state keep the final-state value until the tuple form is written.
     const bool sequenceDelivery =
-        !deliversStream && !splitApplied && declaredStates == 1 && expectedValueType_ != nullptr &&
+        !deliversStream && !splitApplied && declaredStates == 1 && !inOperandScope_ &&
+        expectedValueType_ != nullptr &&
         expectedValueType_->code() == camel::core::type::TypeCode::Array &&
         static_cast<ArrayType *>(expectedValueType_)->elemType() == stateType;
     const size_t sequenceStates = sequenceDelivery ? 1 : 0;

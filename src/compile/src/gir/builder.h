@@ -1603,6 +1603,10 @@ class Builder {
     // the type passes it down with an ExpectedValueScope or visitInPosition; checkValue applies
     // it to the finished value.
     Type *expectedValueType_ = nullptr;
+    // Whether the expression being built is an element or a field of a composite literal: the
+    // type its position carries is then the literal's own type, not the type of the element it
+    // is, so a value whose form follows the position must not read that type as its own.
+    bool inOperandScope_ = false;
     struct ExpectedValueScope {
         Type *&current;
         Type *outer;
