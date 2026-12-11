@@ -818,3 +818,14 @@ expect_exit = 0
 expect_stdout_contains = ["RULESET declared_rules_are_indexed_plain one/1 -> probe_declared_one (rhs one)", "RULESET declared_rules_are_indexed_plain two/2 -> probe_declared_two (rhs two)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "ruleset_the_optimizer_brings_the_laws_it_lives_on"
+desc = "`stdlib/rules.cml` is the optimizer's own library of laws, and it declares rules like any other module: a program that runs `std::opt` builds it, so the table `std::rulesets` prints after the pass holds a family named `rules`. The program here declares no rule of its own, which is what makes this a reading of what the pass carries rather than of what the file wrote. The entry asks for one row of that family and not for a count: an index that files a module by what it declares answers with one, and an index that files a module by the name it expects answers with no such row."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/ruleset_optimizer_laws.cml"
+args = ["${case}", "std::opt", "std::rulesets", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["RULESET rules "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
