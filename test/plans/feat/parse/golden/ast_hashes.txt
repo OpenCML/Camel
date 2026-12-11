@@ -4314,7 +4314,7 @@ d7872def1a6e88fb ok test/cases/modules/rules/fusion_target.cml
 a5fb5ae4aa8a3302 ok test/cases/modules/rules/generic_guard_law.cml
 3c8bfb8aaa05c261 ok test/cases/modules/rules/generic_guard_target.cml
 fa8b7a113ae51c7a ok test/cases/modules/rules/generic_law.cml
-6f8c05d0ab68856e ok test/cases/modules/rules/generic_literal_witness.cml
+3f9caa63ea715c2f ok test/cases/modules/rules/generic_literal_witness.cml
 dc3a28fcd0a44f95 ok test/cases/modules/rules/generic_pair_law.cml
 83d3ca1157f601d2 ok test/cases/modules/rules/generic_target.cml
 ce980cb77a738dda ok test/cases/modules/rules/interleaved_commit.cml
