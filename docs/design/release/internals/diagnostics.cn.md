@@ -21,7 +21,7 @@
 
 1. **解析与 AST**：`CamelParser` 先把全文注册进 `SourceContext`（`readAndRegister`），AST 构建器为每个节点用对应 CST 节点的记号范围换成字节偏移，建一个 span，再建 `OriginKind::AstNode` 的 origin 挂在 AST 的 `Load::origin_` 上。AST 阶段拥有最贴近源码的精确主区间。节点上另保留一份记号范围，只给解析阶段的诊断按记号定位（`TokenPositions`），跨阶段传播一律用 origin。
 2. **AST → GCT**：每个 GCT 节点从产生它的 AST 节点派生 origin（`SourceContext::deriveOrigin`，`gct/builder_internal.h` 里的 `setOriginFromAst`），不显式给新 span 时继承父的 `primarySpan`。
-3. **GCT → GIR**：图节点与图从产生它的 GCT 节点派生（`gir/builder_helpers.h#deriveGirOrigin`），同样默认继承；草稿节点的 origin 以草稿节点键绑定，封存后换成稳定的实体 id（`bindGirNodeDraftDebug`、`sealPromoteGirNodeDebug`），克隆或内联时把调试绑定一并复制。
+3. **GCT → GIR**：图节点与图从产生它的 GCT 节点派生（`gir/builder_helpers.h#deriveGirOrigin`），同样默认继承；草稿节点的 origin 以节点的句柄绑定（`bindGirNodeDraftDebug`，键是 `runtime/node_ref.h#DraftNodeRef`：草稿、该草稿的 epoch 与节点编号），封存后按稳定实体 id 查询（`girNodeSemantic`），草稿死亡时它的绑定随草稿擦掉（`unbindGirDraftNodeDebug`）。
 4. **GIR → 字节码与运行时**：fastvm 编译字节码时把 `节点 → origin` 转成 `pc → origin`；fastvm 执行时（含 JIT 的蹦床）把当前 pc 的 origin 写成当前运行时 origin。
 
 ### 1.4 有损转换下区间怎样定

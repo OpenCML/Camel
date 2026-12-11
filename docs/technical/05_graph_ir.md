@@ -195,7 +195,7 @@
 | `OPER` 的算子 | 建图期 `DraftGraphBuilder::operTargets_` 与 `operIndexRegistry_`；冻结后是 `GCOperBody::oper`（`OperId`）与调度器解析出的 `operator_t` | `draft_graph_builder.h#operTargets_`；`graph.h#GCOperBody` |
 | `DREF` 的目标 | 建图期 `DraftGraphBuilder::drefTargets_`（`variant`）；编码时遇到即报错 | `draft_graph_builder.h#DrefTarget`；`graph.h#GCNodeKind` |
 | 源位置 / 源名 | `GCGraph::nodeOrigin` / `nodeName` / `nodeNameSym`（冷数据） | `graph.h#nodeOrigin` |
-| SourceContext 语义 | `bindGirNodeDraftDebug` / `resolveGirNodeOrigin` / `girNodeSemantic` / `cloneGirNodeDebugBinding` / `sealPromoteGirNodeDebug`，键是 `gir_draft_node_key_t` | `kernel/include/camel/core/source/manager.h#girNodeSemantic` |
+| SourceContext 语义 | `bindGirNodeDraftDebug` / `unbindGirNodeDraftDebug` / `unbindGirDraftNodeDebug` / `resolveGirNodeOrigin` / `girNodeDraftOrigin` / `girNodeSemantic`，键是 `runtime/node_ref.h#DraftNodeRef` | `kernel/include/camel/core/source/manager.h#girNodeSemantic` |
 
 旧的 `Node::debugEntityId()`、`Graph::nodeStableIds_`、`Graph::promoteNodeDebugIds()`、`NodeDebugFingerprint` 指纹都不再参与建图与编码（`NodeDebugFingerprint` 只剩定义，`compile/include/camel/compile/gir/types.h#NodeDebugFingerprint`，今天没有代码用它）。
 
