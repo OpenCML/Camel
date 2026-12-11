@@ -604,3 +604,6 @@ transforms	vjp_api.the_two_tables_are_compared	C-1210-831
 tutorial.examples	tutorial.examples.07_errors.fvm	C-1210-831
 tutorial.examples	tutorial.examples.09_errors.fvm	C-1210-831
 tutorial.examples	tutorial.examples.10_same_resource.fvm	C-1210-831
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent	C-1210-916
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	C-1210-916
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1210-916

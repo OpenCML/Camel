@@ -4,4 +4,4 @@ stage = "等冻结"
 since = "2026-12-01T13:05+08:00"
 branches = []
 criteria = ["`grad_captured_var_written.macro.opt` 在 Release（`-Tier all -Backends all -Jobs 6`）里 `SIGABRT rc=134`，判词 `Camel Invariant Violation: Location ../src/stdlib/state/module.cpp(106), function boxOf(ArgsView &, size_t)`，可稳定复现", "判定 `boxOf` 的哪一条前提被违反：是调用方给了错的 `ArgsView`，还是 `boxOf` 自己的形状检查漏了（给 `file:line` + 入参形状）", "改法只有一种才修（一处判断/一处检查），否则按设计原则记为缺陷交决策者", "改后必须给：该条 `[PASS]` 原文、`modules.autodiff` 计划整份 `[SUMMARY]`、全树 `-Tier all -Backends all` 的 24 条红逐名不变差", "论文用途：Debug 断言被编掉 ⇒ 静默继续 那一节旁边作对照——不是所有不变量都在 Release 里消失，有的在 Release 也会炸"]
-links = ["`internal/reports/2026-12-01-whole-tree-baseline.cn.md`"]
+links = []
