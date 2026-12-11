@@ -71,7 +71,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["14 5 10 11 12 -1"]
+expect_stdout_contains = ["14 5 10 11 12 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -206,7 +206,7 @@ kind = "behavior"
 case = "../../../cases/linear/loops/captures_constants.cml"
 args = ["${case}", "test::loop_inputs", "std::nvm"]
 expect_exit = 0
-expect_output_contains = ["graph=with_runtime loop=", "kind=for-while state=1 with=3 captures=1 constants=1", "graph=constants_only loop=", "kind=for state=1 with=2 captures=0 constants=1", "input PORT constant=0 type=int", "constant DATA constant=1 type=int", "21 70"]
+expect_output_contains = ["graph=with_runtime loop=", "kind=for-while state=1 with=3 captures=1 constants=2", "graph=constants_only loop=", "kind=for state=1 with=2 captures=0 constants=2", "input PORT constant=0 type=int", "constant DATA constant=1 type=int", "21 70"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -219,7 +219,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["7 5 832040 [1, 4, 9, 16, 25] 2999997"]
+expect_stdout_contains = ["0 0 832040 [1, 4, 9, 16, 25] 2999997"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -232,7 +232,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["3 3 中文 2 7 2 3"]
+expect_stdout_contains = ["3 3 中文 2 0 2 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -245,7 +245,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["abc 3 1 6 ab 9 3 ab"]
+expect_stdout_contains = ["abc 3 1 6 ab 0 3 ab"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -258,20 +258,20 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["21 3 3 6 7 21 3"]
+expect_stdout_contains = ["21 3 3 6 0 21 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "loops.iterate_empty"
-desc = "An empty string, an empty map, a tensor whose first extent is 0, an empty array and a `for ... while` whose condition is false at once run no round: the value is the first state."
+desc = "An empty string, an empty map, a tensor whose first extent is 0, an empty array and a `for ... while` whose condition is false at once run no round: the value is the run sequence, and with no round it is empty (the first state is not a position of it)."
 kind = "behavior"
 case = "../../../cases/linear/loops/iterate_empty.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["1 2 3 4 5"]
+expect_stdout_contains = ["0 0 0 0 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -324,7 +324,7 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_diagnostic_line = 10
-expect_diagnostic_column = 43
+    expect_diagnostic_column = 44
 expect_output_contains = ["a value with no dimension has no first dimension to iterate over", "open_rank_round_iterate_round.cml:10:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -349,7 +349,7 @@ args = ["--max-recursion-depth", "3", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["7 5 832040 [1, 4, 9, 16, 25] 2999997"]
+expect_stdout_contains = ["0 0 832040 [1, 4, 9, 16, 25] 2999997"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -795,7 +795,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit_hot_threshold0", "inline_jit_hot_threshold0"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "30\n10\n12\n7\n18\n[10, 10, 10] 3\n21\n29\ntick 3\ntick 2\ntick 1\n3\n10\n"
+expect_stdout_exact = "30\n10\n12\n0\n18\n[10, 10, 10] 3\n21\n29\ntick 3\ntick 2\ntick 1\n3\n10\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

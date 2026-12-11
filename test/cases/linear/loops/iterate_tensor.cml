@@ -12,17 +12,17 @@ import { is_numeric } from types
 // requires it. The call binds it to the element type of the argument, and the rank stays open
 // (`T[...]` is `T[...]`), so the body counts the rows of any rank.
 func countRows::<T>(t: T[...]) => int when is_numeric::<T>() {
-    return loop c = 0 for row in t do c + 1
+    return (loop c = 0 for row in t do c + 1)->last
 }
 
 func main() sync {
     let m = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] as float[3, 2]
-    let rows = loop s = 0 for row in m do s + int(sum(row))
-    let ranks = loop c = 0 for row in m do c + (if len(shape(row)) == 1 then 1 else 0)
+    let rows = (loop s = 0 for row in m do s + int(sum(row)))->last
+    let ranks = (loop c = 0 for row in m do c + (if len(shape(row)) == 1 then 1 else 0))->last
     let v = [1.0, 2.0, 3.0] as float[]
-    let scalar = loop c = 0 for x in v do c + 1
-    let vecsum = loop s = 0 for x in v do s + int(x)
+    let scalar = (loop c = 0 for x in v do c + 1)->last
+    let vecsum = (loop s = 0 for x in v do s + int(x))->last
     let empty = loop c = 7 for row in zeros::<f32>([0, 2]) do c + 1
-    let nested = loop s = 0 for row in m do s + (loop t = 0 for x in row do t + int(x))
-    println(rows, ranks, scalar, vecsum, empty, nested, countRows(m))
+    let nested = (loop s = 0 for row in m do s + ((loop t = 0 for x in row do t + int(x))->last))->last
+    println(rows, ranks, scalar, vecsum, len(empty), nested, countRows(m))
 }

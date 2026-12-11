@@ -17,15 +17,15 @@
 // `growConst` writes a constant as the other state's next value: the constant is not a value
 // node of the tuple's With inputs, and the appended state is still rewritten.
 func grow(n: int) => int[] {
-    return loop xs = [0] while len(xs) < n do xs->append<7>
+    return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func growFrom(seed: int[], n: int) => int[] {
-    return loop xs = seed while len(xs) < n do xs->append<7>
+    return (loop xs = seed while len(xs) < n do xs->append<7>)->last
 }
 
 func gather(xs: int[]) => int[] {
-    return loop acc = [0] for x in xs do acc->append<x>
+    return (loop acc = [0] for x in xs do acc->append<x>)->last
 }
 
 func growCounted(n: int) => (int[], int) {

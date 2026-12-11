@@ -12,7 +12,7 @@ type P = { x: float, y: float }
 
 with <xs: float[]>
 func capture() => float {
-    return loop acc = 0.0 for k in [0, 1, 2] do acc + xs[k]
+    return (loop acc = 0.0 for k in [0, 1, 2] do acc + xs[k])->last
 }
 
 with <w: float>

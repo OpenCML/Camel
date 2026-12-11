@@ -7,7 +7,7 @@
 // on the machine stack. A loop in a branch arm is `arm_loops.cml`'s matrix
 // (`linear.loops_in_arms`).
 func sum_squares(xs: int[]) => int {
-    let total = loop acc = 0 for x in xs do acc + x * x
+    let total = (loop acc = 0 for x in xs do acc + x * x)->last
     return total
 }
 
@@ -17,17 +17,17 @@ func countdown(n: int) => int {
 }
 
 func until_above(xs: int[], limit: int) => int {
-    let hit = loop hit = -1 for x in xs while hit < 0 do if x > limit then x else hit
+    let hit = (loop hit = -1 for x in xs while hit < 0 do if x > limit then x else hit)->last
     return hit
 }
 
 func over_empty(xs: int[]) => int {
     let n = loop n = 7 for x in xs do n + x
-    return n
+    return len(n)
 }
 
 func nested() => int {
-    let total = loop acc = 0 for i in [1, 2, 3] do loop row = acc for j in [1, 2] do row + i * j
+    let total = (loop acc = 0 for i in [1, 2, 3] do (loop row = acc for j in [1, 2] do row + i * j)->last)->last
     return total
 }
 
@@ -36,12 +36,12 @@ func collects(n: int) => (int[], int) {
 }
 
 func row_sum(row: int[]) => int {
-    let s = loop s = 0 for v in row do s + v
+    let s = (loop s = 0 for v in row do s + v)->last
     return s
 }
 
 func rows_total(rows: int[][]) => int {
-    let total = loop total = 0 for row in rows do total + row_sum(row)
+    let total = (loop total = 0 for row in rows do total + row_sum(row))->last
     return total
 }
 
@@ -50,7 +50,7 @@ func square(x: int) => int {
 }
 
 func through_call(xs: int[]) => int {
-    let total = loop acc = 0 for x in xs do acc + square(x)
+    let total = (loop acc = 0 for x in xs do acc + square(x))->last
     return total
 }
 

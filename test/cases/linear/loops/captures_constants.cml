@@ -10,13 +10,15 @@
 func with_runtime(n: int) => int {
     let k = 7
     let xs = [1, 2, 3, 4]
-    return loop acc = 0 for x in xs while acc < n do acc + x * k
+    let total = loop acc = 0 for x in xs while acc < n do acc + x * k
+    return total->last
 }
 
 func constants_only() => int {
     let k = 7
     let xs = [1, 2, 3, 4]
-    return loop acc = 0 for x in xs do acc + x * k
+    let total = loop acc = 0 for x in xs do acc + x * k
+    return total->last
 }
 
 func main() sync {

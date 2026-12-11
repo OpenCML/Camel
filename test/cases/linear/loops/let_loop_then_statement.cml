@@ -17,29 +17,29 @@
  * through the condition on its head (design principles 3.10).
  */
 func after_statement() => int {
-    let n = loop k = 0 while k < 2 do {
+    let n = (loop k = 0 while k < 2 do {
         k + 1
-    }
+    })->last
     println(n)
     return 0
 }
 
 func after_var() => int {
-    let n = loop k = 0 while k < 2 do {
+    let n = (loop k = 0 while k < 2 do {
         k + 1
-    }
+    })->last
     var t = n
     println(t + 1)
     return 0
 }
 
 func second_loop() => int {
-    let n = loop k = 0 while k < 2 do {
+    let n = (loop k = 0 while k < 2 do {
         k + 1
-    }
-    let m = loop k = 0 while k < 3 do {
+    })->last
+    let m = (loop k = 0 while k < 3 do {
         k + 1
-    }
+    })->last
     println(n, m)
     return 0
 }
@@ -53,16 +53,16 @@ func as_statement() => int {
 }
 
 func returned() => int {
-    let n = loop k = 0 while k < 2 do {
+    let n = (loop k = 0 while k < 2 do {
         k + 1
-    }
+    })->last
     return n
 }
 
 func in_sync() => int sync {
-    let n = loop k = 0 while k < 2 do {
+    let n = (loop k = 0 while k < 2 do {
         k + 1
-    }
+    })->last
     println(n)
     return 0
 }
