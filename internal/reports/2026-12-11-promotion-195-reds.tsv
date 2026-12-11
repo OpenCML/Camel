@@ -1,4 +1,4 @@
-# 59 failed in this layer; 5 taken in as known; 54 left in this table
+# 58 failed in this layer; 5 taken in as known; 53 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
@@ -48,7 +48,6 @@ parse.frontend	grammar.reference_in_step	exit	expected exit 0, got exit 1
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
-tools.selfchecks	selfchecks.lib_args	exit	expected exit 0, got exit 1
 trans.cml	comprehension_prints_as_the_each_it_is	exit	expected exit 0, got exit 1
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
