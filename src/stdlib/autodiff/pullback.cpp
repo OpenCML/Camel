@@ -2411,34 +2411,50 @@ void buildReverseClosure(
     Type *const stateTangent =
         loop.stateValueType == nullptr ? nullptr : machineryTangentTypeOf(loop.stateValueType);
     gc_node_ref_t seed = dy;
-    if (stateTangent != nullptr && typeOf(transaction, dy) != stateTangent &&
-        !loop.collectionTypes.empty()) {
+    // Whether `dy` is the state value's own tangent, or the value tuple's (the states, then one
+    // array per collection): the two are read differently, and a value whose places are only the
+    // states' is the first case.
+    bool seedIsTheStateValue = typeOf(transaction, dy) == stateTangent;
+    if (stateTangent != nullptr && !seedIsTheStateValue && loop.runPart != kNoSlot) {
         // The state a reverse round starts from is the one the last round left, and that state is
         // the last place of the run: `last`'s adjoint is a write of one place (design
         // principles 9.9), so the reduction is a read of the run's cotangent at its last place --
         // `tangent/last_arr`, the tangent-space half of `append`'s reverse, which reads one element
         // of a cotangent array and faults where the array has none. A sum or a mean here would send
         // one round's gradient to every round.
-        const gc_node_ref_t run = addAccs(
-            transaction,
-            machineryTangentTypeOf(loop.collectionTypes.front()),
-            dy,
-            loop.runPart);
+        //
+        // Only a value that carries a run has one: a loop that collected nothing before this
+        // rewrite hands back the states alone (or the states beside the tape), and its states'
+        // gradients are the value's own places. Reducing there read a collection's cotangent -- the
+        // tape's -- as if it were the run's, which is what crashed every loop whose state the
+        // tangent drops a member of (the place then shifted by that member's count).
+        //
+        // What the read is typed with is the run's own place in the value's tangent: the tape's
+        // element is not the run's, and only the value's type says which member a place holds.
+        ASSERT(
+            loop.dyType != nullptr && loop.dyType->code() == TypeCode::Tuple,
+            "autodiff: a loop value with a run is a tuple whose tangent keeps a place for it.");
+        Type *const runTangent  = tt::as_ptr<TupleType>(loop.dyType)->typeAt(loop.runPart);
+        const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
         const std::array<gc_node_ref_t, 1> places{run};
         seed = addOper(transaction, stateTangent, camel::core::uri::TangentLastArr, places);
+        seedIsTheStateValue = true;
     }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
         }
+        // `statePart` is the state's place among the ones the tangent keeps, which is the place it
+        // holds in the state value and in the value tuple alike (the states come first in both).
+        const bool stateIsItself = seedIsTheStateValue && loop.stateTypes.size() == 1;
         initial.push_back(
-            loop.stateTypes.size() == 1 ? seed
-                                        : addAccs(
-                                              transaction,
-                                              loop.tangentsType->typeAt(*loop.stateTangent[j]),
-                                              seed,
-                                              loop.statePart[j]));
+            stateIsItself ? seed
+                          : addAccs(
+                                transaction,
+                                loop.tangentsType->typeAt(*loop.stateTangent[j]),
+                                seed,
+                                loop.statePart[j]));
     }
     for (size_t c = 0; c < loop.captureTypes.size(); ++c) {
         if (loop.captureSlot[c] == kNoSlot) {
@@ -2730,8 +2746,14 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     // The run of the states is the collection the builder made for it
     // (`Builder::collectLoopAppends`), and the builder's collections come before the tape in the
     // value (see `existingCollections` above): the run is the value's first collection, whatever
-    // the tape slots are.
-    reverse.runPart = k;
+    // the tape slots are. Two things follow, and the second is the one that was missed: a loop the
+    // builder gave no collection has no run at all -- the tape is not one -- and the place the
+    // run's cotangent holds is a place in the value's *tangent*, which drops the members it carries
+    // nothing for (a discrete state of a tuple state), so it is not the value's place `k`. The
+    // type answers that index, the same way it answers the seed's per-state places.
+    reverse.runPart = bodyPlan.existingCollectionTypes.empty()
+                          ? kNoSlot
+                          : machineryTangentElementIndex(site.valueType, k).value_or(kNoSlot);
     // The reverse loop's cotangent is the loop value's own: the tuple the site is about. Its first
     // place is what seeds a state (see the seed below), not a shrunken declaration here.
     reverse.dyType =
