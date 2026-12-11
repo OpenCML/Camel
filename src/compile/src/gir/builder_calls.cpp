@@ -81,10 +81,6 @@ node_handle_t Builder::elementNodeOf(const std::string &name, const GCT::node_pt
     refOrigin_ = literal->origin();
     if (const std::string own = moduleLevelName(name); nodeAt(own).has_value()) {
         node = resolveNodeByRef(own);
-        if (const SsaEnv::Entry *entry = ssa_.find(nodeScope_, own);
-            entry != nullptr && entry->slotPayload != nullptr) {
-            node = slotValueOf(node, literal);
-        }
     } else {
         // Not a value that was bound: the name of a function (`[inc, dec]`), looked up as
         // the name is anywhere else. An unknown name is reported at the literal.

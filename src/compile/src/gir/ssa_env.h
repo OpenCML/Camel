@@ -75,10 +75,6 @@ class SsaEnv {
         /// whose value is this declaration's.
         node_scope_ptr_t region;
         decl_key_t key = 0;
-        /// The type a generator local holds when the declaration is one: the declaration's own
-        /// type is the nullable slot it travels in, and a read takes the value out of it. Null for
-        /// every other declaration.
-        Type *slotPayload = nullptr;
     };
 
     /// The writes one arm of a branch made, as the arm ended: the declaration each wrote and the

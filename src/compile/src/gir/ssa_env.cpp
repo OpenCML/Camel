@@ -47,7 +47,6 @@ SsaEnv::decl_key_t SsaEnv::declare(
     entry.type   = type;
     entry.decl   = decl;
     entry.port   = nullptr;
-    entry.slotPayload = nullptr;
     entry.region = region;
     decls_[key]  = &entry;
     return key;
@@ -60,12 +59,8 @@ void SsaEnv::declarePort(
     // the region binds it to. The write the head hands on is recorded against the port, which is
     // why the port is kept on the entry and not only as its value: the value moves with every write
     // of the body.
-    const Entry *enclosing =
-        region != nullptr && region->outer() != nullptr ? find(region->outer(), name) : nullptr;
-    Type *slotPayload                  = enclosing != nullptr ? enclosing->slotPayload : nullptr;
     const decl_key_t key               = declare(region, name, nullptr, type);
     regions_[region].entries[key].port = port;
-    regions_[region].entries[key].slotPayload = slotPayload;
     ports_.insert(port);
 }
 

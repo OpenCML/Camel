@@ -2423,10 +2423,4 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     return res;
 }
 
-node_handle_t Builder::slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin) {
-    // The local is written before it is read, whatever the state carries for it: a read of the slot
-    // takes the value out of it, and an unwritten slot never reaches this.
-    return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(slot), origin);
-}
-
 } // namespace camel::compile::gir
