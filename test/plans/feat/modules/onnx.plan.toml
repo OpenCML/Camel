@@ -262,13 +262,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "refuse_each_string_element"
-desc = "A comprehension whose rounds give a value the model cannot state is refused by name. `[s for s in ss]` over a `string[4]` written in the program has no tensor dtype and no shape to be the element of an array, which is one tensor of one dtype. The array is written in the program rather than taken from the input, because a string array as a model input is refused earlier and for another reason."
+desc = "A comprehension whose rounds give a value the model cannot state is refused by name. `[s for s in ss]` over a `string[4]` written in the program has no tensor dtype and no shape to be the element of an array, which is one tensor of one dtype: the export builds it as the loop it is and refuses it at the state the collection starts from, a `string[]` a Loop cannot carry. The array is written in the program rather than taken from the input, because a string array as a model input is refused earlier and for another reason."
 kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_string_element.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx", "std::nop"]
 expect_exit = 1
-expect_stderr_contains = ["the array a comprehension walks has no element type"]
+expect_stderr_contains = ["is a value of type 'string[]', and a Loop carries tensors"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
