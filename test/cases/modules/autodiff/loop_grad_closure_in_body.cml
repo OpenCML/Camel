@@ -21,7 +21,7 @@ func structToStruct() => float {
         let g = func (t: P) => P { a: t.a * d, b: t.b }
         g(q)
     }
-    return q->last.a
+    return q.a
 }
 
 with <x: float>
@@ -30,7 +30,7 @@ func readsState() => float {
         let g = func () => P { a: q.a * d, b: q.b }
         g()
     }
-    return q->last.a
+    return q.a
 }
 
 with <x: float>
@@ -41,7 +41,7 @@ func scalarIn() => float {
         }
         { a: g(q.a), b: q.b }
     }
-    return q->last.a
+    return q.a
 }
 
 with <x: float>
@@ -50,7 +50,7 @@ func scalarToStruct() => float {
         let g = func (u: float) => P { a: u * d, b: u }
         g(q.a)
     }
-    return q->last.a
+    return q.a
 }
 
 func main() sync {

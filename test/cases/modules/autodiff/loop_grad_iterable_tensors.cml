@@ -21,7 +21,7 @@ func loss_array(x: f32[4, 4]) => float {
 with <blocks: (Block, Block)>
 func loss_tuple(x: f32[4, 4]) => float {
     let h = static loop h = x for i, B in fields (Block, Block) do h @ blocks.[i].w + blocks.[i].b
-    return float(sum(h->last))
+    return float(sum(h))
 }
 
 func main() sync {
