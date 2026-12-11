@@ -722,7 +722,7 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 
 ## 2026-12-02（报点 10:00 前）
 
-- **诊断断言 pin（车 25 v2，`lane/diag-pin-assertions-v2 @ 47af1e1ff8b1`，合 `918caa4d12`）**：三个"到了却没有用例按名断言"的码现在各有用例按名断言（`EachBodyGivesNoValue` / `EachFallbackToOrderedLoop` / `PassCalledFromInsideItsOwnRun`）；原枝与已落的车 20/22 在 `comprehension.plan.toml` 冲突，解成"两者都留"（车 20 的 word 版 needle + 按名断言行）。`--pinned-coverage-check` exit 0；`PINNED_COVERAGE_RECORDED = 16` **是上限、不抬高**——记录说"最多还有 16 个无断言"，读数达标即满足，不是"把上限抬到 19 来容纳缺口"。旧枝 `lane/diag-pin-assertions @ dd1e156219` 已被 v2 取代 ⇒ 本地标签 `archive/diag-pin-assertions-dd1e156219` 已打，删枝等工作树 `D:/Temp/diagpin` 退位。
+- **诊断断言 pin（车 25 v2，`lane/diag-pin-assertions-v2 @ 47af1e1ff8b1`，合 `918caa4d12`）**：三个"到了却没有用例按名断言"的码各有用例按名断言（`EachBodyGivesNoValue` / `EachFallbackToOrderedLoop` / `PassCalledFromInsideItsOwnRun`）；`EachFallbackToOrderedLoop` 这个名字在尖上的 `src/` 与 `registry.tsv` 里 0 命中。原枝与已落的车 20/22 在 `comprehension.plan.toml` 冲突，解成"两者都留"（车 20 的 word 版 needle + 按名断言行）。`--pinned-coverage-check` exit 0；`PINNED_COVERAGE_RECORDED = 16` **是上限、不抬高**——记录说"最多还有 16 个无断言"，读数达标即满足，不是"把上限抬到 19 来容纳缺口"。旧枝 `lane/diag-pin-assertions @ dd1e156219` 已被 v2 取代 ⇒ 本地标签 `archive/diag-pin-assertions-dd1e156219` 已打，删枝等工作树 `D:/Temp/diagpin` 退位。
 
 ## 2026-12-02 15:20（协调者）三辆落车，plan-inventory 6→0
 尖 192b07d7c9a6：\lane/tools-selfcheck-plans @ f0d75a47f7\（6 个新自检文件补计划条目，\plan-inventory\ 从 6 个问题到 0、\SELF_CHECK_EXCEPTIONS\ 仍空）、\lane/modules-import-audit-count @ a7febc0e1c\（\import.audit\ 期望 32/30 并点名 \jit\；\coverage-table\ 只随 \inputs.plans\ 重生成，无漂移）、\lane/perf-startup-prelim @ 8f091cc6a1\（读数版、\uilds 0\、\pagesOnly\ 分支）。之前两台：\count-quiet\（13 条红回绿、用参数闸换成"产出处按声明走"）与 \	ools-merge-gate-holes\（合并闸补洞，含"快层+全层两张表一起比"）。待落：\83e51c9099\（\camel-remote-checkout-update\ 的 Linux 夹具加 \skip_unless\）、\	ools-trace-check-message @ 8a0337e414ff\（提交说明也扫痕、口径 B、13 条用例）、\	ools-read-record\（\camel-read\ 由真实运行摘要写出，手写记录禁止）。
@@ -964,3 +964,23 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 
 - 事项 `tools` 连续两小时没有新提交，但**没有卡住的活**：`C-1210-966`（`selfchecks.lib_args` 首跑红的定性）按 `D-1207-869` **归决策者在 `fsh-dev` 一侧落**，协调者不派车道；`C-1210-963` 的 963 三条夹具核验**等 `fsh-dev` 落地**才能起（`lane-oper-shape-guard` 已备好，待触发）。
 - 因此本轮不催办、不加车道：它的墙不在我们这一侧。`fsh-dev` 落进 integration 后，`963` 的核验当轮派。
+
+## 2026-12-11 19:0x 停留超限的第二次判读（协调者）
+
+事项 `tools` 距上次提交 22h39m，但**墙已经拆了**：上次判读（14:1x）写的两件"等 `fsh-dev` 落地"——`C-1210-963` 的三条夹具核验（`attribution`/`remerge`/`traces`）——现在**触发条件成立**（插件读数 `fshDev.notLanded = 0`，`fsh-dev` 尖 `5298b0109` 已全部在 `integration` 上）。已派 `lane-witness` 在空闲池位 `try-exit-check` 上**只读串行跑那三条**，判据是"一次跑全绿即验收"（卡面写明协调者不碰 `merge-batch.mjs` 与 `test/tools/**`）。
+
+另两件按现状记，不派：
+
+- **护栏安装**：三步的读数已齐（`merge-batch.test.mjs` 三条新检查：装钩子后 60 条绿；把钩子临时移走再跑，恰好那两条反面转红），但**安装时点推到 195 晋级出账之后**——装早了，某条工具副本仍是老三步时可能把晋级自己的搬镜拒掉，"第一次真晋级读数"会变成"护栏第一次误拒"。
+- **一个已知缺口，今天不补**：三条新检查只探 `refs/heads/integration`、`refs/heads/develop` 与一个临时引用；若钩子被改成额外拦 `refs/camel-scratch/*`（`camel-remote` 推的正是这个前缀），这份自检仍绿。加检查是工具行为，等决策者。
+**`C-1210-963` 当轮验收闭合（19:0x）。** 三条夹具在同一棵树 `D:\Projects\Camel-wt\try-exit-check` 上一条接一条跑（未并行），全程 `porcelain 0`：
+
+| 夹具 | 结果 | 耗时 |
+| --- | --- | --- |
+| `merge-batch-attribution` | `7 checks, 0 failed`（卡面记的 4 failed 全部转绿） | 56.8 s |
+| `merge-batch-remerge` | `15 checks, 0 failed`（原 11 failed） | 190.7 s |
+| `merge-batch-traces` | 10 行全 `ok`（原 6 failed） | 23.2 s |
+
+合计 270.8 s。**没有改夹具、没有改断言、没有碰 `merge-batch.mjs` 与 `test/tools/**`**；判据"一次只读跑全部转绿"在 `67c2e009a3` 上成立 ⇒ **不建枝**，枝已删、池位已还（`free: 10 of 60`）。
+
+两条工具口径顺带记下（当日也改进了 `coordinator.md` 的池位那行）：**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`）；**`-Reuse`/`-Release` 收的是池位的完整路径而不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，每个 `pwsh` 进程都换 ⇒ `-Release` 会被拒，取位时带 `-FromCheckout` 或还位时设 `CAMEL_SLOT_HOLDER`）。
