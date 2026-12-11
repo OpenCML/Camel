@@ -2594,7 +2594,7 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 **今晚的判词**：**这一夜没有一条修复是靠猜落地的**——四条崩溃从一个 4 行复现收窄到"消费路径从未实现"，求导链从"名字不对"收窄到"反向把 loop 的值当对来拆的第 1 位"，零轮族从 17 处收窄到 12 处该补、5 处判否。**代价是 6 批才落 93 条用例与 3 笔库修，而闸上仍站着 4 个 crash。**
 
-### 报点（06 班次，06:4x 落笔）
+### 报点（06 班次，05:45 落笔；本页时刻一律写实际读取时刻）
 
 **尖与闸（读数绑对象与时刻）**：尖从 `3abc761cec` 起，经本班次的文档批 `331fc3136e`、合并批 `1cf6cf4f893a`（落 `C-1210-1063` 六处零轮守卫）。`develop` 仍停在 **199**，**本班次不晋级**——尖上仍有 3 条 `SIGSEGV`，发布闸"新增崩溃为 0"不成立。同一趟 `compile.stream` 快层读数（尖 `3abc761cec`，构建 `05:36:27`、`camel sha256 f0dff5adc70f`、`tier fast`、`jobs 8`）:`total 88 / pass 66 / fail 16 / skip 6 / killed by a signal 3`。
 
@@ -2613,3 +2613,19 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **卫生**：`internal/` 守卫读数 **291 文件 / 78,836 行**（上限 300 / 85,000）。清枝清单（只读，尖 `1cf6cf4f893a`）：`lane/` 共 29 条，已合 24（树在 10、树空 14）、未合 5；落后>100 的 13 条。按铁律 12 的先后派给合并位清：先收 A 的 10 棵树（四个条件逐棵自核），再删 B 的 14 条 ref，C 一条不碰（其中 `1052-delivering-loop-steps` 正在被车主继续加提交）。
 
 **元层两件要决策者处理**：① 任务板满（256 行）⇒ 铁律 19"派一条车道 = 建一条任务"这几条活只能走卡号；② 主检出 `D:\Projects\Camel` 仍带 3 处未提交改动（负责人的树，我一概不碰）。
+### 晋级 200 这条"prelude 不编译"是旧读数（05:5x 复核，绑树绑时刻）
+
+合并位报"晋级 200 停在 `verdict: new red`，原因是 prelude 不编译"。它与我手上的读数正面冲突（`libraryReds` 无新增、`compile.stream` 67 绿、`feat/parse` 106 绿，那些程序全靠 `prelude`），所以先当**待核断言**查，不重跑。
+
+- **那趟的树**：`tip = c4cfa53e3534`、`startedAt 02:40:14`、`tier fast`、`jobs 8`、`publish true`，`record.json` 里 **没有 `verdict` 字段**（`verdict` 只在运行的阶段行 `[done] new red`），`comparison.new_reds = 535`、`vanished_reds = 0`、`against 199`。
+- **诊断原文**（记录只存第一行，`file:line` 在 worker.log）：`[LIBRARY] prelude does not compile: error[SemanticDiag::ReturnTypeMismatch]: Return type 'float' does not match the function's declared return type 'float[]'`，位置 `prelude.cml:1420:59`；**同一行还有第二个病**：`error[RuntimeDiag::IndexOutOfRange]: Index -1 is out of range for an array of length 0`。
+- **该行在两棵树上的对比**：测树是 `return (loop acc = initial for x in xs do f(acc, x))->last`；现尖是 `return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last` ⇒ **已改**，改它的是 `0ac6135ccf`（"Each reader of a repetition's last state says what no rounds give"）。同族的 `prelude.cml:1187`（`Range` 的 `count`）也已改，改它的是 `0f5385b3cc`。测树距现尖 **66 笔**。
+- **判词**：**`prelude 不编译` 是那一趟自己的现象（旧树），不是尖上的现象**，按"读数绑树/时刻"不进闸。但它**不能**据此反推"现尖的 prelude 能编"——那一侧没有编译读数，只有"诊断指的两行已被改掉"这个差分，要编译读数就得花一趟构建。
+- **红表答不了"除 prelude 还有几条"**：表体 592 行（`596 failed, 4 known, 592 left`），只有 `plan / test / class / evidence` 四列、**没有归因列**；真正的归因在日志：`[NOTRUN]` 190 条明写"因为 prelude 不编译" ⇒ **它是一条因、592 条后果**，按"一因一卡"处理。
+- **两张表可比是成立的、链断在 200**：`198` 测 `3c6e82760b`（正是 199 发布前 `develop` 的值）、`199` 测 `ea0c7835408d`（198 发布的值、并已发布），而 `200` 测的 `c4cfa53e` **从未发布**（`publish` 未执行、尖上也没有 `promotion-200` 记录）。⇒ 插件报"没有两张可比的晋级表"，一半是它 fetch 失败，一半是**这一夜确实没晋级**。
+### 我把"两个父"看成了一个父（05:5x，自纠）
+
+我说尖上有"两个同父、树相同"的提交、怀疑重做甚至改写历史。合并位用原文纠正：**`433215a55c` 有两个父**（`470458fbc3` 与 `1c539264a7`），`1c539264a7` 是它的**第二个父**——我看的是自己那条 `git log --format='%h p=%p'` 的输出，把 `p=470458fbc3 1c539264a7` 里的第二个 sha 当成了那一行的续文。**形状是"生成物提交 → 把它合回合并点"，历史保留、只推过一次、严格快进**（`merge-base --is-ancestor 0f7add7abf 433215a55c` = 0，两尖之间 5 个提交）。
+
+- **口径**：判"历史被改写"之前，先**数父的个数**（`%p` 里有几个 sha），再看 `reflog` 是 `checkout`、`commit` 还是别的。**"两个 sha 并列"最容易被读成一个 sha 加一句说明**。
+- **同族的另一条**：合并位诚实地说"为什么会有这一步合回，工具里那段逻辑我没读"——**能给的给事实、不能给的说明没读**，这比补一个听起来合理的解释好。
