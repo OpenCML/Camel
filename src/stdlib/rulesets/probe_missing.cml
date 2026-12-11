@@ -6,6 +6,16 @@
 // stop at the `/` it meets and say so there -- writing four rules is how the fifth one's absence is
 // a state the code can be put in on purpose, rather than by taking a rule out of the production
 // ruleset.
+
+import { ruleset } from rewrite
+
+// The mark that these rules are one rule set: `#ruleset` is what the compiler reads
+// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`), and the type is this module's own.
+#ruleset
+type RuleSet = {}
+
+export let rules: RuleSet = {}
+
 rule add_ok(x: float, w: float) {
     x + w => func (dx: float, dw: float) { dx + dw }
 }

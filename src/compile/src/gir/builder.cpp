@@ -1075,6 +1075,10 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
         // read from C++ with tag::ofDeclaration / tag::ofField.
         const TagFacts tags = tagFactsOf(gct, camel::core::tag::Type);
         camel::core::tag::attachToDeclaration(*module_, Reference(gct->name()), tags.declaration);
+        // A type this declaration writes marked `#ruleset` is the rule set its rules are filed
+        // in (`declarationIsARuleSet`), and the flag is kept for the index step of this module,
+        // which cannot read the mark itself.
+        unit_->declaresRuleSet = unit_->declaresRuleSet || declarationIsARuleSet(tags.declaration);
         recordFieldTags(gct);
         LEAVE("DECL");
         return nullptr;

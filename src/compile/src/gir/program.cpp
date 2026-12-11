@@ -35,6 +35,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/graph.h"
@@ -1404,20 +1405,34 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             camel::core::error::setPipelineStage("");
         }
         unit->failed = inError(unit);
-        // A module is a rule set by what it declares, and a transform finds a rule for a primitive
-        // by the head of the rule's left side. The heads were read while the module's declarations
+        // A transform finds a rule for a primitive by the head of the rule's left side, and the
+        // family it asks is a module that marks a type it declares with `#ruleset`
+        // (`declarationIsARuleSet`). The heads were read while the module's declarations
         // were read (a rule's `__lhs` has no body at that stage, so nothing here could read them);
-        // they are indexed here, where the module and its diagnostics are in hand: one index per
-        // module that wrote rules -- whatever the module is called -- read from the module's own
-        // pool, and a second rule under one head is refused rather than chosen by order. The pool
-        // is read and not emptied, so a module built a second time in this process files the same
-        // rules again rather than none.
+        // they are filed here, where the module and its diagnostics are in hand: one index per
+        // module that wrote rules, read from the module's own pool. A second rule under one head is
+        // refused rather than chosen by order -- in a family, and only there: a module that
+        // declares no family keeps its rules as values a transform may be handed (`rewrite`,
+        // `saturate`), two laws of one head written there are two writings whose choice is the
+        // engine's, and no index is asked which of them applies. The pool is read and not emptied,
+        // so a module built a second time in this process files the same rules again rather than
+        // none.
         std::vector<camel::core::RuleObject> rules;
+        bool family = false;
         if (!unit->failed && unit->module) {
             // The module's name is the name its diagnostics carry: a module's diagnostics are made
             // with the module's own name and nothing renames them afterwards, so the pool the
             // reader filed its heads in is this module's.
-            rules = camel::core::ruleHeads(unit->module->name());
+            rules  = camel::core::ruleHeads(unit->module->name());
+            // The mark a module writes to say that these rules are one rule set: `#ruleset` on a
+            // type it declares (`stdlib/rewrite.cml`). The fact was read where the type was
+            // declared, whose tags are the facts just attached (`declarationIsARuleSet`, set on
+            // the unit there): reading it here would have to resolve the tag name, and that
+            // enters the imports of a module this step is still compiling. Nothing here reads the
+            // module's name or the shape of a type, so a module that declares an empty nominal
+            // struct without the mark declares no rule set and keeps its rules as values a
+            // transform may be handed.
+            family = unit->declaresRuleSet;
         }
         if (!rules.empty()) {
             const std::string ruleset = unit->module->name();
@@ -1570,8 +1585,13 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                     diag.commit(rule.name, rule.outerUses);
                     continue;
                 }
+                // Filing is everyone's: the index is also what a reader lists a program's rules
+                // with (`std::rulesets`), so a module that declares no family is filed like any
+                // other. Refusing a second law of one head is the family's alone -- there, and only
+                // there, an index is asked which of the two applies, and the answer has to be that
+                // it cannot be both.
                 const std::string first = camel::core::indexRule(ruleset, rule);
-                if (!first.empty()) {
+                if (family && !first.empty()) {
                     auto diag = unit->diags->of(SemanticDiag::DuplicateRuleForOperator);
                     diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
                     diag.commit(first, rule.name, rule.head, std::to_string(rule.arity));

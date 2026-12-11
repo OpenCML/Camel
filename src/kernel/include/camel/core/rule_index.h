@@ -161,9 +161,10 @@ std::vector<RuleObject> ruleHeads(const std::string &module);
 /// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that resolved to
 /// nothing is filed under the head as written, which no URI lookup asks for: the rule states its
 /// left side with a function of its own and has no operator to be found by.
-/// The name of a *different* rule already filed under that key is returned -- the caller reports
-/// the duplicate, and the two are never silently merged -- and an empty string means the rule was
-/// filed, or was already there under the same name (a module built twice files its rules twice).
+/// The name of a *different* rule already filed under that key is returned -- the caller decides
+/// what to make of it, and the two are never silently merged -- and an empty string means the rule
+/// was filed, or was already there under the same name (a module built twice files its rules
+/// twice).
 ///
 /// Two rules under one key are a duplicate when they answer for the same operands: their parameter
 /// types, as the compiler compiled them, are one list (`type::typeEquals`, the type system's own
@@ -171,6 +172,12 @@ std::vector<RuleObject> ruleHeads(const std::string &module);
 /// laws of two shapes, and the choice between them is made where the operand types are known (the
 /// engine's, not this index's). A rule whose left side was never compiled has no list to compare,
 /// and no verdict is a refusal: a duplicate is reported only where it can be seen to be one.
+///
+/// Being a duplicate is not by itself a refusal: only a **family** refuses the second law of one
+/// head (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`), because only there an index
+/// is asked which of the two applies. A module that keeps its rules as values a transform is handed
+/// is filed like any other -- the index is also what lists a program's rules (`std::rulesets`) --
+/// and the two laws of one head it may write are two writings the engine chooses between.
 std::string indexRule(const std::string &family, const RuleObject &rule);
 
 // --- the reader's side: a transform asks the index, and is handed the objects ------------------
