@@ -2593,3 +2593,23 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **同一次读数顺手证实两件事**：① 那 4 条崩溃**不是一个生产方**——`loop_value_stream.{nvm,fvm,jit}` 走 nodevm 的 region 路（探针打出 `dataIndex=5 stateSlot=5 begin=4 position=8`、槽里是有效 `Stream*`），而 `delivering_loop_positions` 的 `args` 不带后端（默认 fvm）、**一行 `PROBE-CREATE` 都没有** ⇒ 它走 fvm 自己那条，**修 nodevm 不会顺带修它**；② 探针把"配方没造出来"与"崩在 producing 的 `run()` 里"两个候选**都否掉了**，崩点被夹在"外层 walk 写完配方槽（`tillPos = position + 1`）"与"被调方 `loopBegin`"之间，现存主假设是**跳过整个构造 ⇒ 它从不跑 `loopEnd` ⇒ plan 里"循环出口归还引用"对它一次没执行**。
 
 **今晚的判词**：**这一夜没有一条修复是靠猜落地的**——四条崩溃从一个 4 行复现收窄到"消费路径从未实现"，求导链从"名字不对"收窄到"反向把 loop 的值当对来拆的第 1 位"，零轮族从 17 处收窄到 12 处该补、5 处判否。**代价是 6 批才落 93 条用例与 3 笔库修，而闸上仍站着 4 个 crash。**
+
+### 报点（06 班次，06:4x 落笔）
+
+**尖与闸（读数绑对象与时刻）**：尖从 `3abc761cec` 起，经本班次的文档批 `331fc3136e`、合并批 `1cf6cf4f893a`（落 `C-1210-1063` 六处零轮守卫）。`develop` 仍停在 **199**，**本班次不晋级**——尖上仍有 3 条 `SIGSEGV`，发布闸"新增崩溃为 0"不成立。同一趟 `compile.stream` 快层读数（尖 `3abc761cec`，构建 `05:36:27`、`camel sha256 f0dff5adc70f`、`tier fast`、`jobs 8`）:`total 88 / pass 66 / fail 16 / skip 6 / killed by a signal 3`。
+
+**四条崩溃收窄到一条机制**：`for x in <流对象>` 的消费**在 kernel 侧根本不存在**——`buildStreamLoop`（`builder_control.cpp:4446`）把它降级成 while 机（`stateCount=3`：流、done、程序状态，pull 是体里的一次 `CALL`），而 `nodevm.cpp:977-989` 的 `NodeKind::Call` 把被拉取值**按 `Function *` 读**、被拉的是 `Stream*` ⇒ 垃圾指针、两条 GUARD 都不出声（正好对上"stderr 全空、无 RuntimeFault"）。活动路径本身是完整的（`openRegion`、`SequenceActivity`、`WalkActivity`、`loop_frame.h:432-486`），**只是没有人走进去**。
+
+**A1a 两次构建的读数（枝 `lane/C-1210-1052-delivering-loop-steps`）**：第一趟 `stream.loop_value_stream.nvm` 由 `SIGSEGV` 变 **PASS、stdout `[1, 2, 3]`**，代价是 `compile.stream` **66/16 → 57/25**——新增 9 条红同一个根：转 `For` 形后**循环的值类型从"它的状态"变成"收集的数组"**（`EachJoin::Collect`，`builder_control.cpp:2590-2600`；节点 `:5244` 按 `oneRound ? ForWhile : For` 造）。**改一个形状必须连带改一句语义**：走 `For` 形且声明了状态的循环，`join` 必须是 `Join::Loop`。第二趟修 join 后 **67 pass / 15 fail**，十条同根的一起转绿（"一个值被消费两次"那一族现在是绿的 ⇒ 活动是每帧一份、不是每个值一份），`for_loop` 与 `delivering_loop_not_run` 仍 PASS。
+
+**那个绿变红查了三层才定性**：`stream.for_loop_fvm` 由 PASS 变 FAIL，报 `Pass 'std::cxx::inline' failed … has LOOP node 28: it iterates over a '() => (int, int..)?'`。打图（`std::gir`，run `20261212_053653_38824_9eci`）显示：**inline 之前**三条 `LOOP` 的空间都是 `PORT s`、`value_type=int..`；**inline 之后**那条 `LOOP` 的空间被换成 `label=step`、`type=FUNC` 的闭包。⇒ 既不是建图错，也不是共用校验落后于设计（`for_loop` 的 `s` 声明类型是 `int..`、值是闭包，两者本来能同时成立），而是**共用设施 `camel::runtime::inlineCallableInDraft` 按"体返回值的头"定结果类型**（`draft_inline.cpp:2770-2784`、`:2796-2804`，调用者四处）。⇒ 新卡 `C-1210-1065`，方向定为"桥接节点取调用点声明的类型"，**不许自造"可容纳"判定**（那会把真的类型错盖住）。
+
+**落批的账（`C-1210-1063`，落点 `1cf6cf4f893a`）**：`builds 1, 71.1 s`、`compile: 2 of 3`、`moved-entries 0/0/0`、`ast_hashes` **行数 5591→5591 不动而两行内容变了**（`rules.cml`、`transpose.cml` 各一行）、撞尖 1 次**未重编**。这批最值钱的是它答出了"这族红为什么这么晚才发现"：`until` 的零轮入口**有真用例**而它在 **slow 层、fast 层从不跑**。
+
+**新开的三张卡**：`1065`（inline 丢声明类型，改点在共用设施、四个调用者）、`1066`（`grammar.reference_in_step` 尖上红，来源 `a6a37dfa69` 改了文法定义却没跟文档；`--write` 之后仍剩一处**代码侧注释把产生式名写错**：`node_kinds.def:100` 的 `tuplePattern` 应为 `enumTuplePattern`）、`1067`（`count_until_by_while.fvm` 尖上红，期望没跟上"loop 的值是各轮状态之序列"）。三张都是公告闸要的"新红有卡"。
+
+**本班次三条新规则**：六十八（"没有痕迹"只证明**包住探针那个条件为假**——我据此撤回了"计划在模块装载时烘进去"的推断，被车道用 `iterates=0` 否掉）、六十九（**红线带着前提**，前提被代码级事实推翻时授权并收窄，而不是拿红线压车道）、七十（见 `discarding N change(s)` **先问"这些内容是不是已经落枝"**——这一晚我按"别人丢了工作"去报警，车主读仓库证明槽里只是过期副本）。
+
+**卫生**：`internal/` 守卫读数 **291 文件 / 78,836 行**（上限 300 / 85,000）。清枝清单（只读，尖 `1cf6cf4f893a`）：`lane/` 共 29 条，已合 24（树在 10、树空 14）、未合 5；落后>100 的 13 条。按铁律 12 的先后派给合并位清：先收 A 的 10 棵树（四个条件逐棵自核），再删 B 的 14 条 ref，C 一条不碰（其中 `1052-delivering-loop-steps` 正在被车主继续加提交）。
+
+**元层两件要决策者处理**：① 任务板满（256 行）⇒ 铁律 19"派一条车道 = 建一条任务"这几条活只能走卡号；② 主检出 `D:\Projects\Camel` 仍带 3 处未提交改动（负责人的树，我一概不碰）。
