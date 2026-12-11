@@ -150,3 +150,50 @@ verify_script = '''
     }
 }
 '''
+[[tests]]
+name = "camel_inline.effect_without_reader_keeps_the_clock"
+desc = "The clock a `timed` call reads when the caller keeps only the value: `let (xs, _)` reads the first half of the span and nothing reads the span, so the subtraction that would have made it is a value nobody reads -- and the two `time:now` reads under it are the only thing standing between that removal and a clock that runs nowhere. The optimizer has to hand back a graph that still holds the clock (the pass boundary refuses an effect with neither a read nor a chain place), so the printed tree names `time:now`."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/effect_without_reader_runs.cml"
+args = ["${case}", "std::opt", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["time:now"]
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("opt::dce, effect_without_reader_keeps_the_clock: " + why) }
+    const out = input.normalized.stdout
+    if (input.normalized.stderr.includes("PassInternalError")) {
+        fail("the pass boundary reported an internal error: " + input.normalized.stderr.trim())
+    }
+    const clocks = (out.match(/\[label="time:now"/g) || []).length
+    if (clocks < 1) {
+        fail("the clock left the graph: no `time:now` node in the tree the pass returned")
+    }
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.effect_without_reader_runs"
+desc = "The same shape runnable: `let (xs, _) = timed(f, u)` where `f` prints, so the program is one the optimizer has to accept and one whose kept effect can be counted -- the body prints once (not zero times, not twice), and the value the caller keeps is what `main` prints."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/effect_without_reader_runs.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body", "42"]
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("opt::dce, effect_without_reader_runs: " + why) }
+    const out = input.normalized.stdout
+    if (input.normalized.stderr.includes("PassInternalError")) {
+        fail("the pass boundary reported an internal error: " + input.normalized.stderr.trim())
+    }
+    const bodies = (out.match(/^body$/gm) || []).length
+    if (bodies !== 1) {
+        fail("the one call's body printed " + bodies + " time(s), not 1")
+    }
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

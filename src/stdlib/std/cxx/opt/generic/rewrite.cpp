@@ -452,6 +452,77 @@ gc_node_ref_t keepThroughValue(
     return kept;
 }
 
+namespace {
+
+/// Whether the node's running is one a removal may not quietly take: an effect. Asked here rather
+/// than through `isObservedRun`, because the two questions are not one and only this removal needs
+/// the second: `isObservedRun` answers "may a pass place this elsewhere", which a node with an
+/// effect answers yes to (`time:now` is nobody's reason to stay put) while its running is still the
+/// clock being read. Widening that shared predicate would move nodes on every path that decides by
+/// it (`keepThroughValue`'s GATE, `orderedSources`); the question of *this* removal is the narrow
+/// one, so it is asked here.
+///
+/// The answer is the operator's own effect (`OperatorTable::effectOf` is not `Pure` -- `Undeclared`
+/// is read as effectful, design principles 3.3) together with "a pass may not compute it ahead of
+/// time" (`mayBeRecomputed`), so a pure operator a pass may not fold (a rule's value, an
+/// `analysis`) is left out: its running is the value it writes, and a value nobody reads is not a
+/// running. A call is one whatever its callee does.
+bool runsForItsEffect(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t source) {
+    const auto &draft  = transaction.graph();
+    const auto *header = draft.header(source);
+    if (header == nullptr) {
+        return false;
+    }
+    switch (draft.view().kindOf(source)) {
+    case camel::graph::NodeKind::Oper: {
+        const auto effect =
+            camel::core::OperatorTable::instance().effectOf(operIdOf(transaction, source));
+        return effect != camel::core::sem::Effect::Pure && !isPureOper(transaction, source);
+    }
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Func:
+        return true;
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Gate:
+        return false;
+    }
+    return false;
+}
+
+} // namespace
+
+bool removalStrandsAnObservedRun(
+    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed) {
+    const auto &draft = transaction.graph();
+    if (!draft.alive(removed)) {
+        return false;
+    }
+    for (gc_node_ref_t source : orderedSources(transaction, removed)) {
+        // A source that stands in a chain place of its own keeps running without the read: what
+        // this removal takes is a use, not the running.
+        if (!draft.alive(source) || !runsForItsEffect(transaction, source) ||
+            holdsChainPlace(transaction, source)) {
+            continue;
+        }
+        bool readElsewhere = false;
+        for (auto group :
+             {draft.normUsersOf(source), draft.withUsersOf(source), draft.syncUsersOf(source)}) {
+            for (gc_node_ref_t user : group) {
+                readElsewhere = readElsewhere || (user != source && user != removed);
+            }
+        }
+        if (!readElsewhere) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void replaceNode(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement) {
     auto &draft     = transaction.edit();

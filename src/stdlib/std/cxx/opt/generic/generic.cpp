@@ -1982,7 +1982,7 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                 (!draft.waitUsersOf(id).empty() || gateInputsSurvive(transaction, id));
             if ((isDeadWhenUnread(transaction, id) || isDeadGate) &&
                 draft.normUsersOf(id).empty() && draft.withUsersOf(id).empty() &&
-                isReplaceable(transaction, id)) {
+                isReplaceable(transaction, id) && !removalStrandsAnObservedRun(transaction, id)) {
                 // The statement that goes away may be the last reader of an effect, or of a
                 // computation that may fault, written inside it (`println(5) - 1` read by nothing).
                 // Its value is unread -- that is why it goes -- so there is no reader to hand the
