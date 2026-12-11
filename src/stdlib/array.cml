@@ -98,11 +98,15 @@ export func unique::<T>(xs: T[]) => T[] {
 /// @example [3, 9, 2]->find_index<func (x) { x > 4 }> ?? -1    // 1
 with <pred: (x: T) => bool>
 export func find_index::<T>(xs: T[]) => int? {
-    // No query means no element to find: the answer is zero, which the guard below turns into null.
-    // The predicate is a question, so it is asked again where the loop asks it; a predicate that
-    // writes something is asked twice about the first element.
-    let i = if len(xs) == 0 || pred(xs[0]) then 0 else (loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1)->last
-    return if i < len(xs) then i else null
+    // The search's value is the positions after its rounds, so a search of no round is an empty
+    // sequence: an empty array and a first element that already answers both end before the round
+    // asks its question. Zero is what both answer -- the length of an empty array when there is no
+    // element to find, and the first element's own position when it is the match -- and the test
+    // below turns the first of them into null. The predicate is asked only where the round asks it,
+    // once for each element the search reaches.
+    let i = loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1
+    let at = if len(i) == 0 then 0 else i->last
+    return if at < len(xs) then at else null
 }
 
 /// The first element for which pred is true, or null.
