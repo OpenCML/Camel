@@ -945,3 +945,7 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 **还欠的两条不是本事项的新活**：`portability.std_includes` 与 `debugger.dap_session` 归 `isolated_rest`，`D-1207-765` 说由决策者查；点名读数排在 `183`、`694` 之后跑。
 
 ⇒ 处置：**不改 `stage`、不派人**。插件那条告警按"读数已经是绿的、只是新读数不在分支增量里"记在这里。
+
+## 2026-12-11T09:45+08:00 lead：安排
+
+插件点名本事项"开发两小时无新提交"，落一格的安排记在这里（**本事项 owner 是决策者，我不改它的 stage**）：`task-407`（`D-1207-449`；删 `--no-verify-publish` 与 `if (verify)`，测试自己造本地裸库当真远端让自检真跑）派给 `lane-misc`，枝 `lane/C-1210-915-promote-verify-is-always-on`，从 `d2160589e8` 起。选它的理由：它正是本事项 `promote-tools` 那一条判据（`promote.test.mjs 全过`），而且**工具面的活不受分支闸约束**（闸关时仍可做"提高合并吞吐的工具活"），排在一趟 189 发布的等待期里做，不占构建机。
