@@ -317,6 +317,24 @@ gc_node_ref_t keepThroughValue(
     const std::function<bool(gc_node_ref_t)> &alsoGoing = {});
 
 /**
+ * True when removing `removed` would take the last read of a node that runs for its effect and
+ * stands on that read alone: no chain place of its own, and no other node reading it.
+ *
+ * Such a node is in the graph and in no chain once the read goes, which the pass boundary refuses
+ * as an internal error (`execute/pass.cpp`, `effectCredentialViolation`): the shape is a
+ * `let (xs, _) = timed(f, 0)`, where the span nobody reads is the clock's only reader. A removal
+ * that meets one is not taken: the reader stays, and the clock keeps the read that says it runs
+ * (design principles 3.3). The Camel side's `opt::dce` keeps the reader the same way
+ * (`last_read_of_a_running`, src/stdlib/opt.cml).
+ *
+ * Whether a node "runs for its effect" is asked here and not through `isObservedRun`: that one
+ * answers whether a pass may place the node elsewhere, and widening it would move nodes on every
+ * path that decides by it (`keepThroughValue`'s GATE, `orderedSources`).
+ */
+bool removalStrandsAnObservedRun(
+    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed);
+
+/**
  * True when `id` stands in a block's chain: one judgement of what a place in a chain is, asked by
  * the fold and by the constant merge, and written once.
  *
