@@ -291,6 +291,10 @@ bool isIsolatedFault(const Diagnostic &d) {
            isIsolatableFault(static_cast<RuntimeDiag>(d.specific));
 }
 
+bool faultIsCaughtByBoundary(const RuntimeFault &fault) {
+    return faultIsolationDepth() != 0 && isIsolatableFault(fault.diag());
+}
+
 uint32_t faultIsolationDepth() { return tlsFaultIsolationDepth; }
 
 FaultIsolationScope::FaultIsolationScope() { ++tlsFaultIsolationDepth; }
