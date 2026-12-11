@@ -15,6 +15,7 @@
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/reachable.h"
 #include "runtime/graph_build.h"
+#include "runtime/graph_validate.h"
 
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
@@ -665,7 +666,7 @@ GCGraph *encodeDraftGraph(
     // graph that is refused by EdgeChecker and published here would be two answers to one question.
     // A refusal names the graph, the node or region, and the reference, and the pipeline reports it
     // against the pass that built the draft.
-    if (const auto violations = camel::runtime::checkGraphCrossReferences(*encoded);
+    if (const auto violations = camel::runtime::crossReferenceViolations(*encoded);
         !violations.empty()) {
         std::string message = std::format(
             "the draft of graph '{}' cannot be encoded: {}",
@@ -1750,29 +1751,7 @@ void RuntimeGraphDraftSession::validateDraftPorts() const {
         if (entry == nullptr || entry->transaction == nullptr) {
             continue;
         }
-        const auto &draft  = entry->transaction->graph();
-        const size_t slots = draft.nodeSlotCount();
-        for (gc_node_ref_t id = 0; id < slots; ++id) {
-            const DraftNodeHeader *header = draft.header(id);
-            if (header == nullptr || header->kind != GCNodeKind::Oper) {
-                continue;
-            }
-            const std::span<const gc_node_ref_t> ports = draft.normInputsOf(id);
-            for (size_t port = 0; port < ports.size(); ++port) {
-                const gc_node_ref_t input = ports[port];
-                if (input == kInvalidNodeRef || draft.header(input) == nullptr) {
-                    throw std::runtime_error(
-                        std::format(
-                            "an ordinary port of operator node {} of graph '{}' reads port {} of a "
-                            "node "
-                            "the graph does not have ({})",
-                            static_cast<unsigned>(id),
-                            graph->name(),
-                            static_cast<unsigned>(port),
-                            static_cast<unsigned>(input)));
-                }
-            }
-        }
+        camel::runtime::validateDraftPortsForEncoding(entry->transaction->graph(), graph->name());
     }
 }
 
@@ -2225,12 +2204,19 @@ const Program *RuntimeGraphDraftSession::runCommit(
 
     for (auto *graph : order) {
         if (auto it = fresh.find(graph); it != fresh.end()) {
-            validateRuntimeGraphPayload(*committed, it->second);
+            camel::runtime::validateGraphForEdit(
+                *committed,
+                it->second,
+                camel::runtime::GraphValidationTier::Values);
         }
     }
     for (auto *graph : order) {
         if (auto it = fresh.find(graph); it != fresh.end()) {
-            validateRuntimeGraphCalls(*committed, it->second, graphState_);
+            camel::runtime::validateGraphForEdit(
+                *committed,
+                it->second,
+                camel::runtime::GraphValidationTier::Structure,
+                graphState_);
         }
     }
     // The promise a graph makes twice: its ports are the parameters its own signature declares
@@ -2241,7 +2227,11 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // until a check was pointed at them.
     for (auto *graph : order) {
         if (auto it = fresh.find(graph); it != fresh.end()) {
-            validateRuntimeGraphPortTypes(*committed, it->second, graphState_);
+            camel::runtime::validateGraphForEdit(
+                *committed,
+                it->second,
+                camel::runtime::GraphValidationTier::Whole,
+                graphState_);
         }
     }
     // Only what the delivery names stays: the table above was bound so that the encoding could
@@ -2339,7 +2329,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             if (installed == nullptr) {
                 continue;
             }
-            verifyDraftDelivery(
+            camel::runtime::validateDeliveredDraft(
                 *draft->second->transaction,
                 *installed,
                 draft->second->identity.name);
@@ -2896,10 +2886,16 @@ void GraphDraftGroup::encode() {
             program_.get(),
             graphs.at(id),
             bytes.at(id));
-        validateRuntimeGraphPayload(*program_, graph);
+        camel::runtime::validateGraphForEdit(
+            *program_,
+            graph,
+            camel::runtime::GraphValidationTier::Values);
     }
     for (GraphId id : order_) {
-        validateRuntimeGraphCalls(*program_, graphs.at(id));
+        camel::runtime::validateGraphForEdit(
+            *program_,
+            graphs.at(id),
+            camel::runtime::GraphValidationTier::Structure);
     }
     // The third promise, asked of every graph a commit encodes (the session commit asks it beside
     // the two above, and the two above are asked here for the same reason): a graph's ports are
@@ -2911,7 +2907,10 @@ void GraphDraftGroup::encode() {
     // the port nodes against the signature, and only the writing and cycle checks of the same
     // walk read the state.
     for (GraphId id : order_) {
-        validateRuntimeGraphPortTypes(*program_, graphs.at(id));
+        camel::runtime::validateGraphForEdit(
+            *program_,
+            graphs.at(id),
+            camel::runtime::GraphValidationTier::Whole);
     }
     // The commit checks of a session commit (effect and order, `commitViolation`), asked of a group
     // the same way: every graph of a group is one the program has never held, so every node in it

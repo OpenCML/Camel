@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/core/type/type_identity_selftest.h"
+#include "type_identity_selftest.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/type/base.h"
