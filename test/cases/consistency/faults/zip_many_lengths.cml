@@ -1,4 +1,8 @@
+// `zip` pairs the arrays by position and the pairing ends with the shortest of them: what a longer
+// array has past that point has no partner, so it is not in the result and the difference in length
+// is not a fault.
 func main() sync {
-    println(zip([1, 2], ['a', 'b'], [1.5]))
-    println('not reached')
+    println(zip([1, 2], ['a', 'b'], [1.5]) == [(1, 'a', 1.5)])
+    println(zip([1, 2], [10, 20, 30]) == [(1, 10), (2, 20)])
+    println(zip([1, 2], [10, 20, 30]) == [(1, 10), (2, 20), (0, 30)])
 }

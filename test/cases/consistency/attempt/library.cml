@@ -2,7 +2,7 @@
  * `try` around calls of library functions written in Camel (the `array` module: generic
  * functions built on `map`, so the fault is raised in an element function inside an instance of
  * a library function inside the boundary) and around library operators written in C++ that
- * fault (`zip` of arrays of different lengths, `int` of a text that is no number).
+ * fault (`int` of a text that is no number); a `zip_with` of different lengths ends at the shorter.
  * With no fault the library call gives its value; with one, the `try` block gives the error
  * value and the next call of the same library function works.
  */
@@ -83,7 +83,7 @@ func main() sync {
         }>(good, [1, 0, 3, 4]))
     }() }))
     
-    // Operators written in C++ that fault.
+    // Operators written in C++ that fault, and a pairing that ends with the shorter array.
     println(kind(try { func () {
         sum(zip_with<func (a: int, b: int) {
             a + b

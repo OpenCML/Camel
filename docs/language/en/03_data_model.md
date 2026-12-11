@@ -116,7 +116,7 @@ func main() sync {
   | `xs[a..b]` | A new array of subscripts `a` to `b-1`. `a` and `b` are positions from 0 to the length; a bound outside the array (a negative one included) is the fault `RuntimeDiag::SliceOutOfRange`, as an index out of range is a fault. With both bounds inside the array and `b < a` the result is empty. To take "at most n" use `take` and `drop` of the `array` module, which cut by definition |
   | `concat(xs, ys)` | Concatenation into a new array; spread in a literal, `[...xs, ...ys]`, gives the same result |
   | `xs->contains<v>` | Whether an element equals `v`, by the `==` of the element type (arrays, tuples and structs compare by content, see [6.7.3](06_expressions.md)) |
-  | `zip(xs, ys)` | An array of `(x, y)` tuples; three or more arrays give tuples of that many elements (`zip(xs, ys, zs)`); the lengths must be equal |
+  | `zip(xs, ys)` | An array of `(x, y)` tuples; three or more arrays give tuples of that many elements (`zip(xs, ys, zs)`); the pairing ends with the shortest array: an element appears only at a position every array has, a longer array's extra elements are left out, and a difference in length is not a fault |
   | `strs->join<sep>` | Joins a `string[]` into one string |
   | `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
   | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` or `[...xs, ...ys]` |

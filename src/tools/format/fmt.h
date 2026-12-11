@@ -707,8 +707,6 @@ class Formatter {
 
     std::any visitRetStmt(cst::RetStmt context);
 
-    std::any visitYieldExpr(cst::YieldExpr context);
-
     std::any visitModifiers(cst::Modifiers context);
 
     std::any visitRestValue(cst::RestValue context);

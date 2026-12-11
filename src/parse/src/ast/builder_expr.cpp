@@ -1604,11 +1604,14 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
 }
 
 /*
-eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' (eachAtomicBody |
-blockExpr))? ; The children of the node are described at EachExprLoad. The body after `do` is a
-block either way: the atomic body is a block carrying the word and the list of resources its rounds
-lock (visitStmtBlock reads them), and a body that is not written is the loop variable read as a
-value, in a block of its own, as the body of `do x` would be.
+eachExpr : ('each' | 'find' | 'race') eachFor eachIf? ('do' (eachAtomicBody | blockExpr))? ;
+The children of the node are described at EachExprLoad. One head names one iteration space, and a
+space whose rounds pair several sequences by position is one tuple value whose names the head takes
+as a tuple pattern: the names are the pattern's leaves, and a leaf that binds nothing (`_`) leaves
+its position unnamed. The body after `do` is a block either way: the atomic body is a block carrying
+the word and the list of resources its rounds lock (visitStmtBlock reads them), and a body that is
+not written is the loop variable read as a value, in a block of its own, as the body of `do x` would
+be.
 */
 Value Builder::visitEachExpr(cst::EachExpr context) {
     ENTER("EachExpr");
@@ -1622,8 +1625,17 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
     setNodeTokenRangeByContext(spaces, context);
     syn::Node lastName;
     for (const auto clause : context->all<cst::EachFor>()) {
-        lastName = clause->get<cst::IdentDef>();
-        names.emplace_back(lastName->text());
+        if (const auto tuple = clause->get<cst::EnumTuplePattern>()) {
+            lastName = tuple;
+            for (const auto field : tuple->all<cst::Pattern>()) {
+                if (const auto name = field->get<cst::IdentRef>()) {
+                    names.emplace_back(name->text());
+                }
+            }
+        } else {
+            lastName = clause->get<cst::IdentDef>();
+            names.emplace_back(lastName->text());
+        }
         *spaces << any2node(visitExpr(clause->expr()));
     }
     node_ptr_t eachNode = createNodeAs<EachExprLoad>(form, names);

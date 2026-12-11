@@ -1,4 +1,4 @@
 // Without `do` the value is the loop variable, which is one thing only with one variable.
 func main() sync {
-    println(each for x in [1, 2], y in [3, 4])
+    println(each for (x, y) in ([1, 2], [3, 4]))
 }

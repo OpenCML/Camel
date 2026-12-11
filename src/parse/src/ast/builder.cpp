@@ -225,13 +225,6 @@ The tree has no node for the rule: the statement itself is the child.
 */
 Value Builder::visitStmt(syn::Node context) {
     if (context.isExpr()) {
-        if (context.kind() == NK::YieldExpr) {
-            // `yield` is read where a value is, but it stands where a statement does: a statement
-            // holding it is the exit itself, not that exit wrapped in a statement-expression. One
-            // shape, because a generator body reads its statements as exits and a second wrapper
-            // here would be a second shape for the same text.
-            return visitYieldExpr(cst::YieldExpr(context));
-        }
         node_ptr_t expr = any2node(visitExpr(context));
         node_ptr_t stmt = createNodeAs<ExprStmtLoad>();
         setNodeTokenRangeByContext(stmt, context);
@@ -894,32 +887,11 @@ Value Builder::visitRetStmt(cst::RetStmt context) {
     return exitNode;
 }
 
-/*
-yieldExpr  : 'yield' dataList ;
-*/
-Value Builder::visitYieldExpr(cst::YieldExpr context) {
-    ENTER("YieldExpr");
-    // `yield e` is the second exit the language reads, and it is read where a value is: it gives
-    // one element of the stream the function's head declares (design principles 5.4). The tree
-    // holds it as the exit a body's statements hold, so nothing below the parse reads a `yield`
-    // twice: an error value is handed out like any other value, and the function's declared `T!`
-    // makes it the failed arm (the graph builder checks the declaration).
-    node_ptr_t exitNode = createNodeAs<ExitStmtLoad>(ExitType::Yield);
-    setNodeTokenRangeByContext(exitNode, context);
-    if (context->get<cst::DataList>()) {
-        *exitNode << any2node(visitDataList(context->get<cst::DataList>()));
-    }
-    LEAVE("YieldExpr");
-    return exitNode;
-}
-
 /// Any expression (what `dataExpr` derives).
 Value Builder::visitExpr(syn::Node context) {
     switch (context.kind()) {
     case NK::RestValue:
         return visitRestValue(cst::RestValue(context));
-    case NK::YieldExpr:
-        return visitYieldExpr(cst::YieldExpr(context));
     case NK::IfExpr:
     case NK::MatchExpr:
     case NK::MatchTypeExpr:

@@ -1,0 +1,22 @@
+/**
+ * `unfold` hands out what its step answers, one element per state: three elements from a state that
+ * counts down to zero, exactly one when the step answers only once, and none at all when the step
+ * answers nothing (the length is asserted, so a stream that merely declines to fault does not pass).
+ */
+
+import stream
+
+func main() {
+    let three = stream::unfold(3, func (n: int) => (int, int)? {
+        if n > 0 then (n, n - 1) else null
+    })
+    let one = stream::unfold(1, func (n: int) => (int, int)? {
+        if n > 0 then (n, n - 1) else null
+    })
+    let none = stream::unfold(0, func (n: int) => (int, int)? {
+        if n > 0 then (n, n - 1) else null
+    })
+    println(three->stream::collect)
+    println(one->stream::collect)
+    println(len(none->stream::collect))
+}

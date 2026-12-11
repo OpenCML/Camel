@@ -474,11 +474,9 @@ expect_diagnostic_column = 14
 expect_stdout_starts_with = "7\n"
 
 [[tests]]
-name = "fault.zip_many_lengths"
-desc = "`zip` of three arrays of which the third is shorter: InvalidArgument naming the two lengths."
+name = "zip.shortest_ends"
+desc = "The same through std::opt: `zip` pairs by position and ends with the shortest array, and the longer array's extra element is neither paired nor a fault."
 case = "../../../cases/consistency/faults/zip_many_lengths.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
-expect_diagnostic_line = 2
-expect_diagnostic_column = 13
-expect_output_contains = ["sequences 1 and 3 have 2 and 1 elements"]
+kind = "behavior"
+expect_exit = 0
+expect_stdout_starts_with = "true\ntrue\nfalse\n"

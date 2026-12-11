@@ -86,7 +86,6 @@ CAMEL_NODE(TypeList, Other)            // typeExpr (',' typeExpr)*
 CAMEL_NODE(IdentDef, Other)            // IDENTIFIER
 CAMEL_NODE(IdentRef, Other)            // (IDENTIFIER '::')* IDENTIFIER, where a name is required
 
-CAMEL_NODE(YieldExpr, Expr)            // 'yield' dataList
 CAMEL_NODE(RestValue, Expr)            // '..' dataExpr (a rest argument, expanded at the call; also a `when` condition written over every member)
 CAMEL_NODE(IfExpr, Expr)               // 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 CAMEL_NODE(MatchExpr, Expr)            // 'match' logicalOrExpr '{' matchCase+ '}'
@@ -97,8 +96,8 @@ CAMEL_NODE(LoopExpr, Expr)             // 'loop' loopState (',' loopState)* loop
 CAMEL_NODE(LoopState, Other)           // identDef (':' typeExpr)? '=' logicalOrExpr
 CAMEL_NODE(LoopFor, Other)             // 'for' identDef 'in' logicalOrExpr
 CAMEL_NODE(LoopWhile, Other)           // 'while' logicalOrExpr
-CAMEL_NODE(EachExpr, Expr)             // ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
-CAMEL_NODE(EachFor, Other)             // 'for'? identDef 'in' logicalOrExpr
+CAMEL_NODE(EachExpr, Expr)             // ('each' | 'find' | 'race') eachFor eachIf? ('do' blockExpr)?
+CAMEL_NODE(EachFor, Other)             // 'for'? (identDef | tuplePattern) 'in' logicalOrExpr
 CAMEL_NODE(EachIf, Other)              // 'if' logicalOrExpr
 CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef '=' logicalOrExpr blockExpr
 CAMEL_NODE(ViewExpr, Expr)             // 'view' identDef '=' logicalOrExpr blockExpr

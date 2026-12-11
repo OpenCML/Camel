@@ -1,0 +1,11 @@
+/**
+ * `take` stops the stream it is given: three elements from a stream with no end, and the program
+ * ends because the repetition stops asking. A `take` that kept asking would not terminate, so
+ * reaching the output at all is the reading that the condition stops the space.
+ */
+
+import stream
+
+func main() {
+    println(stream::iterate(0, func (x: int) { x + 1 })->stream::take<3>->stream::collect)
+}

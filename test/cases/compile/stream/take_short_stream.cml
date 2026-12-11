@@ -1,0 +1,13 @@
+/**
+ * `take` ends with whichever space ends first: a stream shorter than n hands out the elements it
+ * has, so `[1, 2]->take<3>` is `[1, 2]`; a stream longer than n stops at the n-th, so
+ * `[1, 2, 3, 4, 5]->take<3>` is `[1, 2, 3]`. A space whose end is a stream's end ends when the
+ * stream does (repetition 2.1).
+ */
+
+import stream
+
+func main() {
+    println(stream::from_array([1, 2])->stream::take<3>->stream::collect)
+    println(stream::from_array([1, 2, 3, 4, 5])->stream::take<3>->stream::collect)
+}
