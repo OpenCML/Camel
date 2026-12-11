@@ -17,6 +17,7 @@
 
 #include "../dtype.h"
 #include "camel/core/derivative.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/resolver.h"
@@ -221,6 +222,40 @@ class OpDefResolver final : public FuncTypeResolver {
             (void)infer(all, normStatics);
         } catch (const std::invalid_argument &e) {
             return std::string(e.what());
+        }
+        return std::nullopt;
+    }
+
+    /// A broadcast conflict is reported as `DimensionMismatch`, the name the run-time path gives
+    /// the same conflict, and that message names the two extents beside the reason: inference
+    /// knows them where it refuses them (`ShapeError`), and no sentence can be read back into
+    /// them. Every other rejection keeps the generic report.
+    std::optional<Rejection> explainCallRejection(
+        const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
+        const type_vec_t &norm, static_args_t normStatics) const override {
+        (void)expectedResult;
+        if (!types.empty() || (!with.empty() && !def_->withAfterNorm)) {
+            return std::nullopt;
+        }
+        const type_vec_t all = kernelArguments(with, norm);
+        if (!argumentsFit(*def_, {}, all)) {
+            return std::nullopt;
+        }
+        try {
+            (void)infer(all, normStatics);
+        } catch (const ShapeError &e) {
+            if (e.broadcastExtents) {
+                const auto [first, second] = *e.broadcastExtents;
+                return Rejection{
+                    std::string(e.what()),
+                    camel::core::error::SemanticDiag::DimensionMismatch,
+                    {"The broadcast in this call",
+                     std::to_string(first),
+                     "the other operand has extent " + std::to_string(second)}};
+            }
+            return Rejection{std::string(e.what()), std::nullopt, {}};
+        } catch (const std::invalid_argument &e) {
+            return Rejection{std::string(e.what()), std::nullopt, {}};
         }
         return std::nullopt;
     }

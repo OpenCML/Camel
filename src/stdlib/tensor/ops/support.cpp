@@ -354,7 +354,9 @@ broadcast(const std::optional<StaticShape> &lhs, const std::optional<StaticShape
             out[i] = !a ? b : a;
         } else {
             throw ShapeError(
-                "cannot broadcast extents " + std::to_string(*a) + " and " + std::to_string(*b));
+                "cannot broadcast extents " + std::to_string(*a) + " and " + std::to_string(*b),
+                *a,
+                *b);
         }
     }
     return out;
