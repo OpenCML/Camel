@@ -12,16 +12,19 @@
  *
  *   * `tip` is **this checkout's** `git rev-parse HEAD`, character for character -- not a branch ref,
  *     which names another tree's commit;
- *   * a **dirty tree has no tip**: `(dirty: N files)` and no sha at all, because the code that ran is
- *     that commit plus edits nobody recorded, and a sha would claim a provenance that does not exist;
+ *   * a **dirty tree has no tip**: `(dirty: N files)` and no sha of its own, because the code that ran
+ *     is that commit plus edits nobody recorded, and a sha would claim a provenance that does not
+ *     exist. The `restored` field is not that sha: when a shared slot is put back on its commit before
+ *     the run, the field names that commit and what the putting back discarded -- another tree's
+ *     history, printed beside this one's, and the check below reads the `tip` field, not the line;
  *   * `binary built` is the **binary's mtime**, not the build's log time: "the build ran" is not "the
  *     binary is new".
  *
  * The dirty reading is taken for real: the case creates one untracked file inside the checkout, runs
  * the runner, and removes it again -- an untracked file is part of what ran, so the count must move.
  *
- * Red when: the line is missing; the clean tip differs from `git rev-parse HEAD`; a dirty tree still
- * prints a sha; the binary field is not an ISO time taken from the binary; or the line sits away from
+ * Red when: the line is missing; the clean tip differs from `git rev-parse HEAD`; a dirty tree puts a
+ * sha in its `tip`; the binary field is not an ISO time taken from the binary; or the line sits away from
  * the summary it describes.
  *
  * Run: node provenance.mjs
@@ -154,7 +157,11 @@ const plan = writePlan('clean')
         const out = run(plan)
         const line = provenanceOf(out.output) || ''
         check('a dirty tree prints the count', line.includes(`(dirty: ${before + 1} files)`), `${line} (was ${before})`)
-        check('a dirty tree prints no sha', !/[0-9a-f]{40}/.test(line), line)
+        // The `tip` field, not the whole line: a run on a shared slot carries ` | restored restoring
+        // <tree> to <sha>: discarding N change(s)` after these fields, and that sha is the commit the
+        // slot was put back on -- the wrapper's own history, printed beside this reading's. What a
+        // dirty tree must not do is claim a sha for the code that ran, which is the `tip` field.
+        check('a dirty tree puts no sha in its tip', !/\btip [0-9a-f]{40}\b/.test(line), line)
         check('a dirty run is still green', out.status === 0, `status ${out.status}`)
     } finally {
         fs.rmSync(marker, { force: true })
