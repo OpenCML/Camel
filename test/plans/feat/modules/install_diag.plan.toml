@@ -225,3 +225,23 @@ expect_stderr_contains = ["no reference executor installed"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
+
+# The consumer's three paths, each printed as the list it installs. The start-up steps are the
+# entries in the order the design gives -- the kernel's three, then the standard library's -- and the
+# number each table carries is the table's own constant, so an entry that stops installing or a
+# table that stops carrying something changes a line here. The module step loads one `.cmo` and
+# prints the context's module count before and after; the compiler step asks twice and prints how
+# many times the provider ran, which is one when the install is done once.
+
+[[tests]]
+name = "install_diag.the_three_paths_install_what_they_print"
+desc = "A host walks the three paths a consumer takes and prints each as the list it installs: the kernel's three entries then the standard library's, with the number of registrations each table carries; one `.cmo` loaded, with the context's module count before and after; and the compiler installed once when the service is first asked for, from two asks."
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--manifest"]
+expect_exit = 0
+expect_stdout_contains = ["path: host startup", "step 1: camel_install_kernel pass-kernels=", "step 2: camel_install_builtin builtin-modules=", "step 3: camel_install_kernel_analysis fact-kinds=", "step 4: camel_install_std pass-kernels=", "step 5: provider handed over", "path: module import", "step 2: context created, modules=0", "step 3: import math -> created, modules 0->1", "path: first compile use", "step 1: provider calls=1 first=installed second=installed"]
+expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000

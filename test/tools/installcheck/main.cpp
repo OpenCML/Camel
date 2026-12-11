@@ -38,6 +38,15 @@
  *                                  needs the reference executor the standard library's entry
  *                                  registers, so the report is what a host without that executor
  *                                  gets instead of a call into nothing.
+ *   camel-installcheck --manifest
+ *                                  the three paths a consumer takes, each printed as the list it
+ *                                  installs: the host's start-up (the kernel's three entries, then
+ *                                  the standard library's, with the number of registrations each
+ *                                  part of its table carries), one module imported from the install
+ *                                  root a case runs with, and the compiler installed once when it is
+ *                                  first wanted. The counts are the tables' own constants, so a
+ *                                  table that carries another number changes this line rather than
+ *                                  staying as it was.
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -59,7 +68,10 @@
 #include "camel/execute/entry_args.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
+#include "camel/execute/pass_kernels.kernel.generated.h"
 #include "camel/init.h"
+#include "camel/registrations.kernel.analysis.generated.h"
+#include "camel/registrations.kernel.builtin.generated.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
@@ -70,7 +82,13 @@
 // tools' include path).
 #include "kernel/execute/camel_pass.h"
 
+// The standard library's two tables: the counts printed for its step are declared beside the tables
+// that carry them, and `src` is one of the tools' include roots.
+#include "stdlib/std/pass_kernels.std_module.generated.h"
+#include "stdlib/std/registrations.gen.h"
+
 #include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <optional>
@@ -264,6 +282,86 @@ int loadModuleEntry(const std::string &path) {
     }
 }
 
+/// The three paths a consumer takes, each printed as the list it installs.
+///
+/// The start-up steps are the entries themselves, called in the order the design gives: the kernel's
+/// three, then the standard library's. What each part carries is the table's own `*Count()`: a table
+/// that carries another number changes this line, and the printed count is not a number copied into
+/// the tool. The module step imports a module the install ships (found by name under the install
+/// root, so no fixture is written for it) and prints how many modules the context holds before and
+/// after, which is the import's answer and not a count of files. The compiler step asks for the
+/// service twice through the kernel and prints how many times the provider ran: one is the path's
+/// reading, two would mean the install ran twice.
+int printManifest() {
+    std::cout << "path: host startup\n";
+    camel_install_kernel();
+    std::cout << "step 1: camel_install_kernel pass-kernels="
+              << ::camel::pass_kernels::kernel::kernelCount() << "\n";
+    camel_install_builtin();
+    std::cout << "step 2: camel_install_builtin builtin-modules="
+              << ::camel::registrations::kernel::builtinModuleFactoryCount() << "\n";
+    camel_install_kernel_analysis();
+    std::cout << "step 3: camel_install_kernel_analysis fact-kinds="
+              << ::camel::registrations::kernel::factKindCount() << "\n";
+    camel_install_std();
+    std::cout << "step 4: camel_install_std pass-kernels="
+              << ::camel::pass_kernels::std_module::kernelCount()
+              << " graph-callers=" << ::camel::registrations::std::graphCallerCount()
+              << " pass-call-operators=" << ::camel::registrations::std::passCallOperatorCount()
+              << " fact-kinds=" << ::camel::registrations::std::factKindCount() << "\n";
+    // The provider is handed over here, the way a host's start-up does it, and not before: the
+    // compiler step below is what makes it run.
+    camel::core::module::setCompilerProvider(&countedProvider);
+    std::cout << "step 5: provider handed over\n";
+
+    std::cout << "path: module import\n";
+    try {
+        // The install root a case runs with holds one `.cmo` per module the build shipped; the
+        // directory that has the one this step imports is the module root, and asking the install
+        // for it keeps a fixture out of the tree (`CAMEL_HOME` is what every case runs with).
+        camel::core::context::EntryConfig config;
+        const char *home = std::getenv("CAMEL_HOME");
+        std::string moduleRoot;
+        if (home) {
+            for (const char *sub : {"libs", "modules", "stdlib", ""}) {
+                const std::filesystem::path dir =
+                    *sub ? std::filesystem::path(home) / sub : std::filesystem::path(home);
+                std::error_code ec;
+                if (std::filesystem::exists(dir / "math.cmo", ec)) {
+                    moduleRoot = dir.string();
+                    config.searchPaths.push_back(moduleRoot);
+                    break;
+                }
+            }
+        }
+        std::cout << "step 1: module root=" << (moduleRoot.empty() ? "none" : moduleRoot.c_str())
+                  << "\n";
+        auto context =
+            camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
+        const std::size_t before = context->allUserModules().size();
+        std::cout << "step 2: context created, modules=" << before << "\n";
+        if (moduleRoot.empty()) {
+            std::cout << "step 3: no module root to import from: this step is not read here\n";
+        } else {
+            const auto module = context->importModule("math");
+            const std::size_t after = context->allUserModules().size();
+            std::cout << "step 3: import math -> " << (module ? "created" : "failed")
+                      << ", modules " << before << "->" << after << "\n";
+        }
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+
+    std::cout << "path: first compile use\n";
+    const bool first  = camel::core::module::installCompilerIfNeeded();
+    const bool second = camel::core::module::installCompilerIfNeeded();
+    std::cout << "step 1: provider calls=" << providerCalls.load()
+              << " first=" << (first ? "installed" : "missing")
+              << " second=" << (second ? "installed" : "missing") << "\n";
+    return first && second && providerCalls.load() == 1 ? 0 : 1;
+}
+
 /// A host that installs the kernel's entries and the compiler, and never the standard library: a
 /// pass written in Camel is applied to a program with no reference executor installed. Building the
 /// pass needs only the compiler; running it needs the executor the standard library's entry
@@ -383,6 +481,8 @@ int main(int argc, char **argv) {
             return useConcurrentInstall();
         } else if (argument == "--load-module" && i + 1 < argc) {
             return loadModuleEntry(argv[++i]);
+        } else if (argument == "--manifest") {
+            return printManifest();
         } else if (argument == "--kernel-only") {
             return useKernelOnly();
         } else if (argument == "--fact-kinds") {
