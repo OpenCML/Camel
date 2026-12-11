@@ -2153,6 +2153,7 @@ e5c0fe81052a0ae9 ok test/cases/compile/stream/interval_loop_not_materialised.cml
 8f4c3fe65abc5b10 ok test/cases/compile/stream/interval_value_is_a_stream.cml
 7b0d9f7e3f498e24 ok test/cases/compile/stream/loop_over_interval.cml
 8f49e385c51e5aa1 ok test/cases/compile/stream/loop_state_consumes.cml
+65cf73a131b6e06b ok test/cases/compile/stream/loop_value_states.cml
 ed00b14cd0370c6b ok test/cases/compile/stream/map_three_owners.cml
 e134d311779cf43f ok test/cases/compile/stream/open_range_is_a_stream.cml
 b2fa8eeb4d1c2eca ok test/cases/compile/stream/operator_for_needs_a_stream.cml
