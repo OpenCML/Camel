@@ -66,7 +66,7 @@ link       : anno ('->' anno)*
 anno       : primary ( '.'字段 | '[' 下标 ']' | '(' 实参 ')' | '<' with 实参 '>' )*
 primary    : 名字 | 字面量 | '[' 元素, ... ']' | '{' 键: 值, ... '}' | '(' 表达式, ... ')' | lambda
            | try stmtBlock                     // 6.6.1
-lambda     : 'func' ('<' 形参 '>')? '(' 形参 ')' ('=>' 类型)? 修饰符* blockExpr
+lambda     : 'func' ('<' 形参 '>')? '(' 形参 ')' ('=>' 类型)? blockExpr
 pattern    : 字面量 | '_' | null | error 名字? | 名字
            | 名字 '(' 模式, ... ')' | 名字 '{' 字段: 模式, ... '}'   // 枚举变体
 ```
