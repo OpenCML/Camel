@@ -96,7 +96,6 @@ class IJitBackend {
     /// Every construct of the unit that needs the runtime, in bytecode order. With none the
     /// unit is compiled as frameless code, otherwise as framed code (x64::JitExitKind).
     virtual std::vector<JitBlocker> runtimeConstructs(const CompilationUnit &unit) const = 0;
-    virtual void registerTrampoline(const char *name, void *addr)              = 0;
     virtual JitEntryFn load(std::unique_ptr<CompiledCode> code)                = 0;
     virtual void unload(JitEntryFn fn)                                         = 0;
 };
