@@ -400,6 +400,12 @@ check_js_syntax
 # the two lines are in each comment syntax, so the check is that script with `--paths -`, given the
 # added paths one a line. A second table of header formats in a hook is a table that drifts from the
 # one the CI job reads, and the drift shows up as a CI failure nobody can reproduce from the tree.
+#
+# The files are read out of the commit this push sends, not off the disk of the checkout running the
+# hook (`--from "$local_sha"`). What a push adds is a property of its range: a seat stands on the tip
+# the range starts from and sends a batch that adds a file the tip does not hold yet, so that file is
+# in the commit and not in the seat's working tree. Read from the disk it answers ENOENT -- a refusal
+# naming a file that is in the commit and correctly headed, which is an answer nobody can act on.
 check_new_file_headers() {
     nothing_to_judge new-file-headers && return 0
     hdr_empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
@@ -438,7 +444,7 @@ check_new_file_headers() {
         # there is no rule there for a header to satisfy. A tree that does hold it is the tree the CI
         # job reads, so the two read one table.
         [ -f "$hdr_top/scripts/headers.mjs" ] || continue
-        hdr_out=$(printf '%s\n' "$hdr_added" | node "$hdr_top/scripts/headers.mjs" --check --paths - 2>&1)
+        hdr_out=$(printf '%s\n' "$hdr_added" | node "$hdr_top/scripts/headers.mjs" --check --paths - --from "$local_sha" 2>&1)
         hdr_state=$?
         if [ "$hdr_state" -eq 0 ]; then
             continue
