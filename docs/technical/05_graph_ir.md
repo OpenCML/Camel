@@ -54,14 +54,14 @@
 
 节点间通过 `LinkType` 连接：建图期是 `linkNodes(LinkType, from, to)`（`compile/src/gir/builder_support.h`），改写期是 `GraphDraft` 上的 setter（如 `setSyncPredecessor`）。同步边与顺序边不是端口，但与数据边同在节点的输入表里，各占一组（`GCGraph::syncInputsOf` / `orderInputsOf`，`kernel/include/camel/runtime/graph.h`）。
 
-对外只读访问按**端口组**问（`src/kernel/graph/include/camel/graph/graph_view.h:477-482`）：
+对外只读访问按**端口组**问（`src/kernel/graph/include/camel/graph/graph_view.h#GraphView`）：
 
 - 入边：`inputs(ref, PortGroup)`
 - 出边：`users(ref, PortGroup)`
 
-`PortGroup` 是 `Normal`（普通实参）/ `Context`（`with` 实参）/ `Captured`（闭包捕获，顺序即捕获顺序）三组（`graph_view.h:199`）；这两个入口就是替掉 `normInputsOf` / `withInputsOf` 与 `normUsersOf` / `withUsersOf` / `normOutputsOf` / `withOutputsOf` 那套名字的（`graph_view.h:477`、`:482`）。**没有控制（`Ctrl`）这一组**：`LinkType` 只有 `Norm` / `With` / `Order` / `Sync`（`compile/include/camel/compile/gir/types.h:24`），控制输入已经不在端口模型里（`graph_view.h:487`），非端口的边按 `DraftEdgeKind`（`Data` / `Sync` / `Order`，`kernel/include/camel/runtime/draft.h:61`）用 `predecessors` / `successors` 问。
+`PortGroup` 是 `Normal`（普通实参）/ `Context`（`with` 实参）/ `Captured`（闭包捕获，顺序即捕获顺序）三组（`graph_view.h#PortGroup`）；这两个入口就是替掉 `normInputsOf` / `withInputsOf` 与 `normUsersOf` / `withUsersOf` / `normOutputsOf` / `withOutputsOf` 那套名字的（`graph_view.h#GraphView::inputs`、`graph_view.h#GraphView::users`）。**没有控制（`Ctrl`）这一组**：`LinkType` 只有 `Norm` / `With` / `Order` / `Sync`（`compile/include/camel/compile/gir/types.h#LinkType`），控制输入已经不在端口模型里（`graph_view.h#GraphView::predecessors`），非端口的边按 `DraftEdgeKind`（`Data` / `Sync` / `Order`，`kernel/include/camel/runtime/draft.h#DraftEdgeKind`）用 `predecessors` / `successors` 问。
 
-这两个入口返回 `std::span<const NodeRef>`（`graph_view.h:477-482`）；建图期读同一张图用 `node_span_t`（`compile/include/camel/compile/gir/types.h:52`，`std::span<const node_handle_t>`）。在 draft 节点上它们视图到内部 `vector`，在 frozen 节点上它们视图到 arena 中的定长数组。
+这两个入口返回 `std::span<const NodeRef>`（`graph_view.h#GraphView::inputs`、`graph_view.h#GraphView::users`）；建图期读同一张图用 `node_span_t`（`compile/include/camel/compile/gir/types.h#node_span_t`，`std::span<const node_handle_t>`）。在 draft 节点上它们视图到内部 `vector`，在 frozen 节点上它们视图到 arena 中的定长数组。
 
 ## 4. 节点类型（`GCNodeKind`）
 
@@ -114,9 +114,9 @@
 
 - **拷贝（`COPY`）**：同样不再是节点种类。一次拷贝是 `:op/copy` 的调用，用于需要打破共享、满足值语义或 ABI 要求的场景（如复合类型按副本传递）。入出以 **`Norm`** 为主。建图期不再为**静态区常量的读**造这个调用：常量读就是那条 `DATA`（`dataIndex < 0`），它在原地写判定里算作被共享（`src/stdlib/std/exec/exec_plan.cpp` 对静态区回答 false），于是要改它的地方只能复制——复制由计划安排，不由前端插入。
 
-- **`FILL`**：不再是节点种类。一次聚合构造是 `:op/fill` 的调用（一个 `OPER` 节点）：模板与各字段/元素的值是它的普通（`Norm`）入参，出边为合成后的单一值（`compile/include/camel/compile/gir/draft_graph_builder.h:161`；`GCNodeKind` 的 4 号是留空编号，`kernel/graph/include/camel/graph/stored_kinds.h:27`）。
+- **`FILL`**：不再是节点种类。一次聚合构造是 `:op/fill` 的调用（一个 `OPER` 节点）：模板与各字段/元素的值是它的普通（`Norm`）入参，出边为合成后的单一值（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addConstruction`；`GCNodeKind` 的 4 号是留空编号，`kernel/graph/include/camel/graph/stored_kinds.h#GCNodeKind`）。
 
-- **`ACCS`**：不再是节点种类。一次下标或字段访问是 `:op/access`（按位置）或 `:op/access_key`（按字段名）的调用（一个 `OPER` 节点）：被投影的聚合是它的普通（`Norm`）入参，成员（非负整数下标，或字段名的 `String`）是它作为 `with` 参数挂上的 `Context` 入参（`kernel/runtime/draft_construct.cpp:278-303`）；`DraftGraphBuilder::addMemberReadNode` 的两个重载建的就是这两条（`compile/include/camel/compile/gir/draft_graph_builder.h:173-174`）。值是投影得到的子值。
+- **`ACCS`**：不再是节点种类。一次下标或字段访问是 `:op/access`（按位置）或 `:op/access_key`（按字段名）的调用（一个 `OPER` 节点）：被投影的聚合是它的普通（`Norm`）入参，成员（非负整数下标，或字段名的 `String`）是它作为 `with` 参数挂上的 `Context` 入参（`kernel/runtime/draft_construct.cpp#GraphDraft::addMemberReadNode`）；`DraftGraphBuilder::addMemberReadNode` 的两个重载建的就是这两条（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addMemberReadNode`）。值是投影得到的子值。
 
 ### 4.4 `BRCH`
 
@@ -223,7 +223,7 @@
 
 `DraftGraphBuilder`（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder`）是编译期建图的宿主：它持有一个 `GraphDraft`、一个 `GraphArena`，以及只属于编译期的冷数据（端口名、`FUNC`/`DREF`/`OPER` 的目标、依赖/子图/静态图引用、`OperatorIndex` 的所有权）。GCT → GIR 的下降全经它。
 
-- **建节点**：`addStaticDataNode`、`addPortNode`、`addOperNode`、`addBindNode`、`addMemberReadNode`、`addBrchNode`、`addCallNode`、`addFuncNode`、`addRegionLoopNode`、`addRegionEachNode`、`addRegionPortNode`、`addGateNode`、`addDrefNode`（同文件 `:145-237`）。**聚合构造、转换、拷贝、成员读取、汇合没有自己的节点种类**：`FILL`、`CAST`、`COPY`、`ACCS` 和旧的分支合并节点在 `GCNodeKind` 里是留空的编号（`kernel/graph/include/camel/graph/stored_kinds.h:27`，每个空号旁的注释写着它是谁、以及编号不复用的理由）——聚合构造是 `:op/fill` 的调用（`compile/include/camel/compile/gir/draft_graph_builder.h:161`），转换是 `:op/cast` 的调用，由 `Builder::conversionNodeOf` 用 `addOperNode` 建（`compile/src/gir/builder_control.cpp#conversionNodeOf`），拷贝是 `:op/copy`，成员读取是 `:op/access`（按位置）/`:op/access_key`（按字段名）的调用，汇合并入 `BRCH`（一个分支拥有它的臂、值是取到那条臂的值），闭包是 `addBindNode` 的 `BIND`。`addMemberReadNode` 建的就是后一类成员读取：`GraphDraft::addMemberReadNode` 用 `addOperNode` 建 `constructedOperators().access` / `.accessKey` 的调用，并把成员（序号或字段名）作为 `with` 参数挂上（`kernel/runtime/draft_construct.cpp:278-303`）。拷贝不在建图期造节点：名字绑到数组、又没有 cell 可读时（`let`），这个名字取自有存储，建的是 `:struct/copy_arr`（`compile/src/gir/builder_variables.cpp#secondNameOf`）；静态区常量的复制由计划安排（§4.3）。
+- **建节点**：`addStaticDataNode`、`addPortNode`、`addOperNode`、`addBindNode`、`addMemberReadNode`、`addBrchNode`、`addCallNode`、`addFuncNode`、`addRegionLoopNode`、`addRegionEachNode`、`addRegionPortNode`、`addGateNode`、`addDrefNode`（同文件，`DraftGraphBuilder` 的建节点方法）。**聚合构造、转换、拷贝、成员读取、汇合没有自己的节点种类**：`FILL`、`CAST`、`COPY`、`ACCS` 和旧的分支合并节点在 `GCNodeKind` 里是留空的编号（`kernel/graph/include/camel/graph/stored_kinds.h#GCNodeKind`，每个空号旁的注释写着它是谁、以及编号不复用的理由）——聚合构造是 `:op/fill` 的调用（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addConstruction`），转换是 `:op/cast` 的调用，由 `Builder::conversionNodeOf` 用 `addOperNode` 建（`compile/src/gir/builder_control.cpp#conversionNodeOf`），拷贝是 `:op/copy`，成员读取是 `:op/access`（按位置）/`:op/access_key`（按字段名）的调用，汇合并入 `BRCH`（一个分支拥有它的臂、值是取到那条臂的值），闭包是 `addBindNode` 的 `BIND`。`addMemberReadNode` 建的就是后一类成员读取：`GraphDraft::addMemberReadNode` 用 `addOperNode` 建 `constructedOperators().access` / `.accessKey` 的调用，并把成员（序号或字段名）作为 `with` 参数挂上（`kernel/runtime/draft_construct.cpp#GraphDraft::addMemberReadNode`）。拷贝不在建图期造节点：名字绑到数组、又没有 cell 可读时（`let`），这个名字取自有存储，建的是 `:struct/copy_arr`（`compile/src/gir/builder_variables.cpp#secondNameOf`）；静态区常量的复制由计划安排（§4.3）。
 - **连边**：`link(LinkType, from, to)` / `unlink(...)`；同步块里相邻语句的链由 `writeSyncStatement` 写（`compile/src/gir/builder_helpers.h#writeSyncStatement`），它同一对节点上还会补一条 `Ctrl`（给仍按控制边读的消费者）。
 - **图与图之间**：`addDependencyGraph` / `addSubGraph` / `addStaticGraphRef` / `addRuleGraphRef` 及对应的 `erase*`；读取用 `dependencyGraphs()`、`subGraphs()`、`staticGraphRefs()`、`ruleGraphs()`。
 - **冷数据**：`registerNodePortName` / `registerFuncTarget` / `registerDrefTarget` / `registerOperTarget` 写入，`nodePortName()` / `funcTarget()` / `drefTarget()` / `operTarget()` 读出；`lookupOperIndex()` 管 `OperatorIndex` 的生命周期（§5.1 的表）。
