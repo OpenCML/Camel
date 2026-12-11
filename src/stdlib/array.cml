@@ -230,7 +230,9 @@ export func argmin::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let nan_at = es->find_index<func (x) {
         x != x
     }>
-    return if nan_at != null then nan_at else (loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best)->last
+    // The positions past the first make the rounds: an array of one element asks none, and its only
+    // position is the answer, as the largest element's is.
+    return if nan_at != null then nan_at else if len(es) <= 1 then 0 else (loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best)->last
 }
 
 // a is strictly before b in the order of `argsort`.
