@@ -3786,6 +3786,7 @@ ed54f2d66bafe6cb ok test/cases/modules/autodiff/with_grad_old_name.cml
 288356040c621cfa ok test/cases/modules/autodiff/jax_names/checkpoint.cml
 9699349249d94f31 ok test/cases/modules/autodiff/jax_names/has_aux_false.cml
 8c7bf5c4fb81759e ok test/cases/modules/autodiff/jax_names/has_aux_not_constant.cml
+6ff2f02258d11391 ok test/cases/modules/autodiff/jax_names/has_aux_not_constant_with.cml
 b386f0e10dea8dd0 ok test/cases/modules/autodiff/jax_names/has_aux_plain.cml
 b0ae09ff6c0950d6 ok test/cases/modules/autodiff/jax_names/has_aux_true_positional.cml
 345a372f74c90b04 ok test/cases/modules/autodiff/jax_names/jvp.cml
