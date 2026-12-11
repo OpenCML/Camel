@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include "camel/core/forward.h"
 #include "camel/core/operator.h"
 #include "camel/core/type/composite/func.h"
 
@@ -53,6 +54,18 @@ struct ReinterpHost {
 
 /// Files a host. A rule set's host is registered once, by the file that builds its transform.
 void registerReinterpHost(ReinterpHost host);
+
+/// The rule family a lift asks, as one value: the module the type of the rule set value a call
+/// through `reinterp` carries declares (`familyOfType`), or -- for a lift a transform makes for
+/// itself, which is handed no rule set value -- the family the host `build` was registered with.
+///
+/// One function for the two answers because the question is one: which module a walk files its
+/// questions in. A walk keeps the answer for its whole build (`reinterp_walk.h`, `WalkState`), so
+/// the family it reads cannot change under it halfway, and the call's rule set is what decides it
+/// wherever a rule set is at hand.
+camel::core::RuleFamily ruleFamilyOfCall(
+    const camel::core::type::Type *ruleSetType,
+    slot_t (*build)(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx));
 
 const std::vector<oper_group_ptr_t> &reinterpOperatorGroups();
 std::unordered_map<std::string, operator_t> reinterpOperatorKernels();

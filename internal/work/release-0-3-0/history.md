@@ -2384,3 +2384,70 @@ S2 要删 `yield` 与 1135 行的生成器状态机（`builder_func.cpp:501-1635
 - **默认值也已成立**：`param_defaults/constas_default.cml` 的 `12/20/12` 与 `constas_default_after.cml` 的 `ParamAfterDefault`。
 
 ⇒ **"要加一条位置允许规则"这类活，先问"这个允许是不是本来就由 per-index 标志保证的"**。若是，写规则只会造出第二份真相；该做的是**补用例**（证明覆盖），不是改判定。
+### 发布步"慢"不是网络也不是凭据，是四次 push 各跑一遍 `pre-push`（12-11，`D-1207-934` 要的读数）
+
+197 的发布步从 21:56:44.9 起、22:00:26.8 收，**3m42s**。读 `publish.trace`（722 行）与 `publish.exits`（四笔全 `code 0`）看到的是**四次顺序 push**，每次前面都跑一遍 `.husky/_/pre-push`：
+
+| 推的目标 | 钩子 | 网络推送 |
+|---|---|---|
+| `6345cbab55:refs/heads/develop` | **2m13s** | ~2 s |
+| `record/promotion-197-…` | 26 s | ~2 s |
+| `refs/tags/promotion/197` | 4 s | ~1 s |
+| `ec7ad0628a:refs/heads/integration`（记录页） | 13 s | ~2 s |
+
+⇒ **2m56s 花在钩子上，网络合计 ~7 s。** 凭据助手也不是卡点：`git credential-manager get` 21:56:48.141 起、**0.17 s** 后返回，`store` 0.4 s，全程无弹窗。所以给发布步加 `GIT_TERMINAL_PROMPT=0` / `GCM_INTERACTIVE=never` 是对的**保险**，但对这一次的耗时**没有可见影响**。
+
+**两条口径**：
+1. **判"某一步卡住"要读它自己的 trace 与 mtime**，不能只看 worker 日志有没有新行——本次 `worker.log` 停在 21:56:44 那句 `[publish] git -C … push origin …`，而 `publish.trace` 的 mtime 是 22:00:24；**"日志没有新行"与"进程没有前进"是两件事**，我按前者判了后者，错了。
+2. **"钩子每次 push 跑一遍"是成本结构，不是 bug**：要省只能改工具（钩子按目标分级、或合成一次多 refspec 的推送），那是元层的取舍，不进车道。
+### 批被停时，"文档批背锅"与"真构建输入"长得一模一样——只有文件名能分辨（12-11，两条座位各证一半）
+
+一条批在推之前停下，原文是：
+
+```
+merge-batch: the tip moved from 07d0762fe2e0 to 840472582b53 and the new commits touch build inputs
+  (src/stdlib/std/exec/include/camel/execute/loop_frame.h, src/stdlib/std/exec/loop_frame.cpp);
+  stopped before pushing, rebase the batch on the new tip
+merge-batch: this batch is atomic: it was not taken apart and no lane was pushed on its own
+```
+
+**我差点把它读成"我推的文档批被判成构建输入"**（我在那几分钟里推了三笔 `docs/` 提交），并准备当成 `arrivalClass` 的 bug 转给决策者。实际那两笔是**另一个座位刚落的一批**（`git log -1 840472582b` 的说明直接指 `header-loop-frame`）⇒ **工具判对了，我的故事错了**。
+
+**三条口径**：
+1. **报"批被停"必须贴文件名并说明是谁的批**——"我的文档批背锅"与"真有构建输入进来"在日志里是同一句话，**只有文件名能分辨**；贴了名字，读的人三秒就能判，不贴就要重演一次上面的误判。
+2. **树 `HEAD` 回到旧落点 = 复位动作，不是"什么都没发生"**：结论在批日志尾部（`the seat is reset to 6345cbab55fb; nothing was left in it`）与 `MERGE_BATCH_RESULT` 里，**不看那两个文件就下结论，会把"已退"读成"在飞"**（我这次把"已退"先读成了"在飞"，又读成了"卡住"）。
+3. **"一个能解释现象的故事"不是读数**（同 12-08 那条）：我手上有"我刚推了三笔文档"这个事实，于是把"批被停"解释成它的后果——**两步都成立的故事，仍然可能两步都不是真的**。
+### 批失败却没有 `MERGE_BATCH_RESULT`：那是"停在哪一步"的形状，不是工具没落盘（12-11，座位 1 实测）
+
+一条批在推之前被停（撞尖 + 真构建输入），它的目录里**没有 `MERGE_BATCH_RESULT`**。原因不是工具丢了结论：
+
+> `MERGE_BATCH_RESULT` 只在批走到"推成或推拒后的总结"时才印；`stopped before pushing` 的批天然没有它。
+
+同一份日志里该有的东西一样不少：`the tree that is pushed carries every generated file current`、**十四项闸的逐项读数**（`check-internal-lines 78351/85000`、`files 290/300`、`layer-includes 49/49`、`operator-uri-literals 372/372` … `none above the tip it merged onto`）、以及收尾那句 `atomic: the seat is reset to <sha>; nothing was left in it`。
+
+**口径**：① 看到"失败但没结果文件"，**先问"它停在哪一步"**，不要先怀疑工具没落盘；② **"零红"与"没结果"可以同时成立**——本趟编过（`build (2 merge(s)) exit 0`）、闸全绿、树被原子复位，**什么都没坏，只是白编一次**；③ 报这一类失败要带上"白花了多少"（几次构建），因为"重起"的成本读者要能估。
+### 槽位租约按 `host#pid` 记：换一个 shell 就"不是你自己的锁了"（12-11，车道实测）
+
+车道放槽时 `-Release` 被拒：
+
+```
+not yours to release … held by Zhenjie@KOGLER-WORKSTAT#7692
+```
+
+**原因不是树的问题**：租约把持有人记成 **`<host>#<pid>`**，而每一次 `pwsh` 都是新进程、PID 不同 ⇒ 上一趟拿的锁，这一趟"不认识"了。处置：用 `CAMEL_SLOT_HOLDER` 明确报同一持有人，即可放开。
+
+**口径**：① 看到 `not yours to release` 先看**持有人里那个 PID 是不是自己上一趟的**，不要怀疑槽位被占错；② 跨多趟用同一槽位时，**第一趟就把 `CAMEL_SLOT_HOLDER` 定好并写进交回**，后面每趟沿用；③ 这与"共享槽位每次进场都会恢复"（规则廿/卅九）是一对：**同一块资源，进场要核状态、退场要能证明是你的**。
+
+### 文档批的最后一步必须是合并：在合并之后再加一笔普通提交，尖就成了单亲，钩子拒（12-11，协调者实测）
+
+一次文档批的推送被 `pre-push` 拒了，原话只有一句：
+
+```
+pre-push: (it has one parent) every arrival is a merge: merge the lane into integration and push that.
+```
+
+**原因不是内容**：那一批先 `checkout -B tmp refs/remotes/origin/integration`、再 `merge --no-ff <文档枝>`（此时尖是对的合并提交），**随后又加了一笔普通提交**（`check-grammar --write` 重生成的两张表）⇒ **尖变成了单亲**，而钩子要的是"每一次到达都是合并"。
+
+**处置**：另起 `tmp-push<NN+1>` 从**当前尖**出发，把上一版整个 `merge --no-ff` 进来，推这个合并（`rev-list --parents -n 1 HEAD` 的三个字段即"合并提交 + 两个父"，本次 `parents=3`）。
+
+**口径**：① **文档批的提交顺序是"先合、后追加"的反面**——凡在 `merge --no-ff` 之后还有东西要提交，就**先在分支上提交完，再合进新基线**；② 推之前核 `git rev-list --parents -n 1 HEAD` 的字段数（合并提交是 3），**不核就总是等到钩子拒**；③ 生成物重生成这类"非车道提交"最容易排在合并之后，**把它当成"还要一笔"，提前把它放到合并之前**。

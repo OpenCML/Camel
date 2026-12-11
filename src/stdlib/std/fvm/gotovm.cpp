@@ -1,6 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "bytecode_semantics.h"
+
 #include "camel/utils/int_div.h"
 #include "fastvm.h"
 
@@ -202,18 +204,6 @@ inline void fastFrameSetSlot(Frame *frame, data_idx_t index, slot_t value) {
     frame->set(index, value);
 }
 
-static void writeComputedGotoFillSlots(
-    Frame *frame, const Bytecode *bc, Object *target, Type *targetType,
-    const std::vector<camel::runtime::gc_slot_idx_t> *fillSlots) {
-    const data_arr_t wargs = bc->wargs();
-    std::vector<slot_t> fillValues;
-    fillValues.reserve(bc->withCnt());
-    for (size_t j = 0; j < bc->withCnt(); ++j) {
-        fillValues.push_back(frame->get<slot_t>(wargs[j]));
-    }
-    camel::core::rtdata::writeRuntimeFillSlots(target, targetType, *fillSlots, fillValues);
-}
-
 } // namespace
 
 FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
@@ -360,11 +350,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        Type *targetType  = bc->extra()->pType;
-        data_idx_t srcIdx = bc->fastop[0];
-        Type *srcType     = currFrame->typeAt<Type>(srcIdx);
-        slot_t value      = currFrame->get<slot_t>(srcIdx);
-        slot_t result     = targetType->castSlotFrom(value, srcType);
+        slot_t result = camel::fvm::castOf(*currFrame, *bc);
         if (bc->result != 0) {
             currFrame->set(bc->result, result);
         }
@@ -377,15 +363,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        TypeCode srcCode = currFrame->codeAt(bc->fastop[0]);
-        if (isGCTraced(srcCode)) {
-            Object *srcData  = currFrame->get<Object *>(bc->fastop[0]);
-            Type *srcTypePtr = currFrame->typeAt<Type>(bc->fastop[0]);
-            currFrame->set(bc->result, srcData->clone(mm::autoSpace(), srcTypePtr, false));
-        } else {
-            slot_t srcData = currFrame->get<slot_t>(bc->fastop[0]);
-            currFrame->set(bc->result, srcData);
-        }
+        currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
 
         NEXT();
     }
@@ -395,24 +373,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        // The length of an array. The encoding is the operator's own (operators/struct.cpp
-        // `__len_arr__`: an Int64 through `toSlot`). A `fastop` is signed: a negative index is a
-        // static-area slot, whose value is not in the frame, so it is read from the static area.
-        const data_idx_t srcIdx = bc->fastop[0];
-        Array *arr              = nullptr;
-        if (srcIdx < 0) {
-            const auto *graph = currFrame->graph();
-            if (graph == nullptr || graph->staticArea() == nullptr) {
-                throw std::runtime_error(
-                    "LEN opcode on a static operand without a static area in FastVM.: the dispatch "
-                    "reached a case no handler covers");
-            }
-            arr = reinterpret_cast<Array *>(
-                graph->staticArea()->data()[static_cast<size_t>(-srcIdx)]);
-        } else {
-            arr = currFrame->get<Array *>(srcIdx);
-        }
-        fastFrameSet(currFrame, bc->result, static_cast<Int64>(arr->size()));
+        fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
 
         NEXT();
         NEXT();
@@ -423,24 +384,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        TypeCode srcType = currFrame->codeAt(bc->fastop[0]);
-        if (srcType == TypeCode::Tuple) {
-            Tuple *t = currFrame->get<Tuple *>(bc->fastop[0]);
-            GUARD(
-                static_cast<size_t>(bc->fastop[1]) < t->size(),
-                "Tuple access index out of range in FastVM.");
-            currFrame->set(bc->result, t->get<slot_t>(static_cast<size_t>(bc->fastop[1])));
-        } else if (srcType == TypeCode::Struct) {
-            Struct *s = currFrame->get<Struct *>(bc->fastop[0]);
-            GUARD(
-                static_cast<size_t>(bc->fastop[1]) < s->size(),
-                "Struct access index out of range in FastVM.");
-            currFrame->set(bc->result, s->get<slot_t>(static_cast<size_t>(bc->fastop[1])));
-        } else {
-            throw std::runtime_error(
-                "ACCS opcode unsupported source type in FastVM.: the dispatch reached a case no "
-                "handler covers");
-        }
+        currFrame->set(bc->result, camel::fvm::accsOf(*currFrame, *bc, "FastVM"));
 
         // The rows the plan has at this ACCS position, in the place the node ran
         // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of what it
@@ -571,41 +515,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         if (nargs.empty()) {
             // A bind: the function value of the graph the instruction names, closed over its
             // context operands.
-            {
-                const auto *target =
-                    *reinterpret_cast<const camel::execute::BindTarget *const *>(bc->extra2());
-                const data_arr_t wargs = bc->wargs();
-                std::vector<slot_t> captured;
-                captured.reserve(bc->withCnt());
-                for (size_t j = 0; j < bc->withCnt(); ++j) {
-                    captured.push_back(currFrame->get<slot_t>(wargs[j]));
-                }
-                Function *bound = camel::execute::makeBoundFunction(*target, captured);
-                currFrame->set(bc->result, bound);
-                (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(
-                        *currFrame,
-                        bc->result,
-                        camel::execute::planOf(*currFrame)),
-                    [&] {
-                        return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
-                    });
-            }
+            currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
             NEXT();
         }
-        Type *srcType  = bc->extra()->pType;
-        auto *fillSlots =
-            *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(
-                bc->extra2());
+        Type *srcType = bc->extra()->pType;
         GUARD(isGCTraced(srcType->code()), "CONSTRUCT target type is not GC-traced in FastVM.");
-        Object *sourceObj = currFrame->get<Object *>(nargs[0]);
-        GUARD(sourceObj != nullptr, "CONSTRUCT source object is null in FastVM.");
-        Object *srcObj = sourceObj->clone(mm::autoSpace(), srcType, false);
 
-        GUARD(srcObj != nullptr, "CONSTRUCT target data is null.");
-        writeComputedGotoFillSlots(currFrame, bc, srcObj, srcType, fillSlots);
-
-        currFrame->set(bc->result, srcObj);
+        currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
         // The rows the plan has at this CONSTRUCT position, in the place the node ran
         // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads the
         // values it packs, and its position is the one the plan laid its rows out at.

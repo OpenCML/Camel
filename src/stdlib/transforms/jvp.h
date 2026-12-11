@@ -36,6 +36,7 @@
 #include "walk_stop.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
@@ -78,11 +79,14 @@ camel::core::type::FunctionType *jvpSignature(camel::core::type::FunctionType *f
 /// `function` is read, never changed; the new graph is a member of a program of its own, the way
 /// `buildGradientGraph` builds the reverse direction. `os` receives what was built: a graph the
 /// caller cannot name yet is a graph nobody can check, so the reading is part of the interface.
+/// `family` is the rule set whose laws every operator of the body is replaced by
+/// (`reinterp_operator.h#ruleFamilyOfCall`): the lift asks it and nothing else.
 /// With `movingCaptures` the captures of `function` carry directions too: the lifted graph lists a
 /// capture port for the direction of each captured value that has a tangent space, after the
 /// captures, so its closure is built over `(captures..., directions...)` (nested-transforms 2.4).
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, bool movingCaptures = false);
+    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
+    bool movingCaptures = false);
 
 } // namespace camel::transforms

@@ -23,6 +23,7 @@
 #include "walk_stop.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
@@ -57,8 +58,9 @@ inline uint64_t calleeKey(camel::runtime::GraphId callee, uint32_t variant = 0) 
     return static_cast<uint64_t>(variant) << 32 | camel::runtime::toValue(callee);
 }
 
-/// What the members of one build share: where the graphs are written and the callees already
-/// lifted, so a function called twice is one graph.
+/// What the members of one build share: where the graphs are written, the callees already lifted,
+/// so a function called twice is one graph, and the ruleset family every question of the walk is
+/// filed in.
 struct WalkState {
     const camel::core::context::context_ptr_t &context;
     const camel::runtime::Program *program;
@@ -67,6 +69,12 @@ struct WalkState {
     WalkStop stop;
     std::unordered_map<uint64_t, camel::runtime::GraphId> callees;
     std::unordered_map<uint64_t, camel::core::type::FunctionType *> calleeTypes;
+    /// The family the walk asks its questions of, decided once for the whole build
+    /// (`reinterp_operator.h#ruleFamilyOfCall`): the type of the rule set value the call carried,
+    /// or, for a lift with no rule set value, the registration of the host that made it. It is a
+    /// member rather than a parameter of every question so that a walk's whole build reads the same
+    /// rules, and so that no host has to name a module to ask one.
+    const camel::core::RuleFamily family;
 
     /// The graph a callee's lift is written in, made once per key: the one already filed when there
     /// is one, else a new member named `<host>_of_<callee>` that is filed before it is written, so

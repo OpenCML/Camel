@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "camel/core/forward.h"
 #include "camel/core/oper_id.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/func.h"
@@ -39,8 +40,17 @@ struct TransposeRefusal;
 
 /// `transpose(f)` for the function value `f`: the transposed member closed over `f`'s closure, as
 /// the operator answers it. The jvp lift of a `transpose` call asks it for the member and lifts it
-/// itself (jvp_operator.cpp, `liftTransposeKernel`).
-slot_t transposeFunctionValue(::Function *function, camel::core::context::Context &ctx);
+/// itself (jvp_operator.cpp, `liftTransposeKernel`). `family` is the rule set the member's laws are
+/// declared in (`reinterp_operator.h#ruleFamilyOfCall`): the member asks it and nothing else.
+slot_t transposeFunctionValue(
+    ::Function *function, camel::core::context::Context &ctx,
+    const camel::core::RuleFamily &family);
+
+/// The rule set the transpose builds its members from, as one value: the family the transpose host
+/// was registered with (`reinterp_operator.h#ruleFamilyOfCall`). A transpose a pass makes for
+/// itself carries no rule set value -- `split`'s pullback, the jvp lift of a transposed function --
+/// and asks here instead of naming the module.
+camel::core::RuleFamily transposeRuleFamily();
 
 /// The operator groups this module adds to `transforms:transpose`.
 const std::vector<oper_group_ptr_t> &transposeOperatorGroups();

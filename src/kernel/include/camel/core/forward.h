@@ -33,9 +33,12 @@
  * declaration. So a caller here never touches the syntax tree, and never asks a second question of
  * the index: `RuleMatch::rule` is the answer.
  *
- * The family names themselves live in this header's implementation and only there: a transform does
- * not name the family it reads -- `vmapRuleOf` is the batching family's answer by construction --
- * because "which module a rule is written in" is the question this file answers.
+ * **A transform reads a family, and the family is an object it was handed.** `RuleFamily` below is
+ * that object: the module a transform's laws are declared in, which answers the questions a walk
+ * asks of it (`ruleOf`, `rulesOf`, `ruleByHead`). Which family a walk holds is decided where the
+ * rule set is -- the type of the rule set value a call carries names the module, and the walk keeps
+ * that answer (`reinterp_operator.h`, `ruleFamilyOfCall`) -- so this header names no module at all,
+ * and a question asked here is always asked of the family the caller meant.
  */
 
 #pragma once
@@ -47,6 +50,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace camel::core {
@@ -76,6 +80,51 @@ std::span<const RuleKeyException> ruleKeyExceptions();
 /// One line per exception: `uri -> head/arity because why`. What the `std::rulesets` pass prints.
 std::vector<std::string> ruleKeyExceptionLines();
 
+/// A ruleset module, as the family of laws a transform asks its questions of.
+///
+/// The name is the module the laws are declared in (`rulesets.jvp`), which is the name the index
+/// files them under. A family built from an empty name answers `NoSuchFamily` to every question --
+/// the answer an unloaded ruleset module gives -- so a walk handed no rule set refuses the way a
+/// walk whose module is missing does.
+class RuleFamily {
+  public:
+    explicit RuleFamily(std::string name) : name_(std::move(name)) {}
+
+    /// The module's name, as the index files it (`rulesets.jvp`).
+    const std::string &name() const { return name_; }
+
+    /// What `uri`'s rule is right now, read from this family's index at this moment. `nullopt`
+    /// when the operator has no key at all (which is not the same as a family that lacks the rule:
+    /// the two are `NoRuleForPrimitive` and `NoSuchFamily` in the answer).
+    ///
+    /// `operandCount` is the operand count of the node the rule is asked for (`ruleKeyOf`): an
+    /// operator whose spelling depends on how many operands it has gives a different key at each
+    /// count, so a caller that knows the count asks with it. A caller that does not asks without it
+    /// and gets the key the name alone settles.
+    std::optional<RuleMatch>
+    ruleOf(const std::string &uri, std::optional<size_t> operandCount = std::nullopt) const;
+
+    /// Every rule `uri` could answer by in this family, in the order the family filed them: empty
+    /// when the operator has no key or the family holds none.
+    ///
+    /// A key can hold several rules, because one spelling can name several operators (`float(x:
+    /// float)` and `float(x: int)` are both `float` at one operand) and the *type* is what tells
+    /// their laws apart. The index does not encode the type; this answers the candidates and the
+    /// caller lets the engine decide -- it instantiates a rule at the operand's own type, and a
+    /// rule whose condition does not hold there gives a named refusal instead of an answer.
+    std::vector<RuleMatch>
+    rulesOf(const std::string &uri, std::optional<size_t> operandCount = std::nullopt) const;
+
+    /// `ruleOf`, for a *head* rather than an operator: a call's callee is a name the graph holds,
+    /// not an operator with a URI, and a family files a rule for such a name like any other head
+    /// (`func f(x)`, then `rule vmap_f(bx: RowsOf<T>)`). The answer is the same kind of object a
+    /// URI is answered with.
+    RuleMatch ruleByHead(const std::string &head, uint32_t arity) const;
+
+  private:
+    std::string name_;
+};
+
 /// The key the operator `uri`'s rule is filed under in `family`, derived from the operator itself:
 /// nullopt when the operator's name says nothing about the rule's spelling (an operator that is not
 /// written with a call or a token at all, and is not one of the exceptions).
@@ -93,60 +142,5 @@ std::vector<std::string> ruleKeyExceptionLines();
 std::optional<RuleKey> ruleKeyOf(
     const std::string &family, const std::string &uri,
     std::optional<size_t> operandCount = std::nullopt);
-
-/// What `uri`'s forward rule is right now, read from `rulesets.jvp`'s index at this moment.
-/// `nullopt` when the operator has no key at all (which is not the same as a family that lacks the
-/// rule: the two are `NoRuleForPrimitive` and `NoSuchFamily` in the answer).
-///
-/// `operandCount` is the operand count of the node the rule is asked for (`ruleKeyOf`): an operator
-/// whose spelling depends on how many operands it has gives a different key at each count, so a
-/// caller that knows the count asks with it. A caller that does not asks without it and gets the
-/// key the name alone settles.
-std::optional<RuleMatch> forwardRuleOf(const std::string &uri, std::optional<size_t> operandCount);
-std::optional<RuleMatch> forwardRuleOf(const std::string &uri);
-
-/// Every forward rule `uri` could answer by, in the order the family filed them: empty when the
-/// operator has no key or the family holds none.
-///
-/// A key can hold several rules, because one spelling can name several operators (`float(x: float)`
-/// and `float(x: int)` are both `float` at one operand) and the *type* is what tells their laws
-/// apart. The index does not encode the type; this answers the candidates and the caller lets the
-/// engine decide -- it instantiates a rule at the operand's own type, and a rule whose condition
-/// does not hold there gives a named refusal instead of an answer.
-std::vector<RuleMatch> forwardRulesOf(const std::string &uri, std::optional<size_t> operandCount);
-std::vector<RuleMatch> forwardRulesOf(const std::string &uri);
-
-/// Every rule the forward family files, in filing order: what a reading of the transform's sources
-/// prints, one line per rule. A caller that walks the family asks here rather than naming
-/// `rulesets.jvp` itself.
-std::vector<RuleObject> forwardRules();
-
-/// `forwardRuleOf`, for the family a linear function's pullback is written in.
-std::optional<RuleMatch>
-transposeRuleOf(const std::string &uri, std::optional<size_t> operandCount);
-std::optional<RuleMatch> transposeRuleOf(const std::string &uri);
-
-/// Every rule `uri` could answer by in the transpose family, in filing order: what a caller that can
-/// see the operands' types asks, so that two laws of one key are told apart by the values they meet
-/// rather than by the order they were filed in. Empty when the operator has no key or the family
-/// holds none there -- `transposeRuleOf` still tells those two apart (`NoSuchFamily`,
-/// `NoRuleForPrimitive`).
-std::vector<RuleMatch> transposeRulesOf(const std::string &uri, std::optional<size_t> operandCount);
-std::vector<RuleMatch> transposeRulesOf(const std::string &uri);
-
-/// `forwardRuleOf`, for the family a batching transform asks (`rulesets.vmap`).
-std::optional<RuleMatch> vmapRuleOf(const std::string &uri, std::optional<size_t> operandCount);
-std::optional<RuleMatch> vmapRuleOf(const std::string &uri);
-
-/// Every rule `uri` could answer by in the batching family, in filing order: `transposeRulesOf`'s
-/// question asked of `rulesets.vmap`.
-std::vector<RuleMatch> vmapRulesOf(const std::string &uri, std::optional<size_t> operandCount);
-std::vector<RuleMatch> vmapRulesOf(const std::string &uri);
-
-/// `vmapRuleOf`, for a *head* rather than an operator: a call's callee is a name the graph holds,
-/// not an operator with a URI, and the batching family files a rule for such a name like any other
-/// head (`func f(x)`, then `rule vmap_f(bx: RowsOf<T>)`). The answer is the same kind of object a
-/// URI is answered with, and the family is still this file's to name.
-RuleMatch vmapRuleByHead(const std::string &head, uint32_t arity);
 
 } // namespace camel::core

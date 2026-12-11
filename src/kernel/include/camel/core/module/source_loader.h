@@ -119,11 +119,11 @@ class SourceModuleLoader {
 /// host that starts with its install entry.
 bool kernelInstalled();
 
-/// The provider a host hands over at `camel::boot()`: a function that publishes the compiler's
-/// service. The kernel calls it, under the load lock, the first time a loader is wanted and there
-/// is no service. A host that hands none -- a closed program, a host that installs only the
-/// kernel -- keeps loading the modules written in C++, and every module written in Camel reports
-/// that this process has no compiler.
+/// The provider a host hands over (`camel_install_compiler_provider`): a function that publishes
+/// the compiler's service. The kernel calls it, under the load lock, the first time a loader is
+/// wanted and there is no service. A host that hands none -- a closed program, a host that installs
+/// only the kernel -- keeps loading the modules written in C++, and every module written in Camel
+/// reports that this process has no compiler.
 void setCompilerProvider(void (*provider)());
 
 /// Publishes the compiler's service when a provider was handed and there is no service yet. True

@@ -58,6 +58,7 @@ int main(int argc, char *argv[]) {
     // The analysis this server runs builds a context and compiles modules, so it is a host: the
     // runtime's entry is called here, once, before the first analysis.
     camel::boot();
+    camel_install_compiler_provider();
 
 #ifdef _WIN32
     // LSP framing requires exact CRLF bytes; Windows text mode would translate

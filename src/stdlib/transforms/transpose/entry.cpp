@@ -32,7 +32,8 @@ using camel::runtime::gc_node_ref_t;
 
 TransposeGraph buildTransposeGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, bool promisedToTheOperator) {
+    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
+    bool promisedToTheOperator) {
     if (program == nullptr || function == nullptr) {
         return TransposeGraph{};
     }
@@ -41,7 +42,7 @@ TransposeGraph buildTransposeGraph(
         "transpose_of_" + std::string(function->name()),
         "transpose_of_" + std::string(function->name()),
         function->nameComesFromSource());
-    TransposeState state{group, program, {}, context};
+    TransposeState state{group, program, {}, context, family};
     // What the member takes and what it answers is the signature's (`transposeSignature`, which
     // reads the lift law), and this entrance adds nothing to it: the ports are the value places the
     // reading names and the answer is the cotangents of the places a cotangent is answered for. A

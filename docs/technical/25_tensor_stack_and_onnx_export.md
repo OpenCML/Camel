@@ -27,9 +27,9 @@ Camel's own kernels are from a production BLAS-backed stack.
 The shape this page replaces: four unrelated places answering questions about
 one tensor operator. One record now carries them all -- the type rule, the
 kernel, the reverse rule, the traits, the core semantics and the index
-semantics -- `OpDef`, `src/stdlib/tensor/ops/op_def.h:152`; the ONNX mapping and
+semantics -- `OpDef`, `src/stdlib/tensor/ops/op_def.h#OpDef`; the ONNX mapping and
 the higher-order derivative rules remain outside it
-(`src/stdlib/onnx/lowering.cpp:335`, `src/stdlib/rulesets/jvp.cml`).
+(`src/stdlib/onnx/lowering.cpp#lowerLinear`, `src/stdlib/rulesets/jvp.cml`).
 
 1. `getTensorOperatorGroups()` declares type resolvers. Most operators appear
    twice (symbol group `__add__` and named group `add`) with copy-pasted lambdas.

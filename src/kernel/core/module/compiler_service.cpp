@@ -31,8 +31,9 @@ void publishCompilerService(CompilerService service) {
 }
 
 const char *noCompilerSentence() {
-    return "this process has no compiler: nothing written in Camel can be compiled here, and "
-           "`camel::boot()` is what installs the compiler this build carries";
+    return "this process has no compiler: nothing written in Camel can be compiled here; "
+           "`camel::boot()` installs the standard library, and a host hands the compiler this "
+           "build carries over with `camel_install_compiler_provider()`";
 }
 
 void reportNoCompiler(camel::core::error::Diagnostics &diagnostics) {

@@ -210,7 +210,8 @@ slot_t transposeMemberValue(
 /// transpose(f) at run time: the new graph, as a function value. Nothing of `f` is changed, and the
 /// value keeps `f`'s closure. A graph version whose member was built already is answered with that
 /// member; `TransposeMember` says why that is the same answer.
-slot_t transposeFunction(::Function *function, Context &ctx) {
+slot_t
+transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFamily &family) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -239,6 +240,7 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
         function->program(),
         function->graph(),
         why,
+        family,
         /*promisedToTheOperator=*/true);
     // The walk is a reading, and the run has to ask for it; the sentence of a *refused* build is
     // not, because a reader who never heard of `readings=true` still has to be able to read why
@@ -394,14 +396,27 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
 }
 
 slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    (void)with;
-    return transposeFunction(norm.get<::Function *>(0), ctx);
+    // Which rules the member is transposed by is the call's own answer: the rule set value
+    // `reinterp` handed in names the module in its type (`ruleFamilyOfCall`). A call of the
+    // `transpose` operator carries no rule set value of its own, so it takes the family the
+    // registration below filed the host under -- one answer for both spellings, which is why the
+    // two build the same graph.
+    const camel::core::RuleFamily family =
+        ruleFamilyOfCall(with.size() == 1 ? with.type(0) : nullptr, &transposeKernel);
+    return transposeFunction(norm.get<::Function *>(0), ctx, family);
 }
 
 } // namespace
 
-slot_t transposeFunctionValue(::Function *function, Context &ctx) {
-    return transposeFunction(function, ctx);
+slot_t
+transposeFunctionValue(::Function *function, Context &ctx, const camel::core::RuleFamily &family) {
+    return transposeFunction(function, ctx, family);
+}
+
+camel::core::RuleFamily transposeRuleFamily() {
+    // The host is this file's kernel, so the answer is the registration's own `family`, read by
+    // the one function that knows how a host's family is found.
+    return ruleFamilyOfCall(nullptr, &transposeKernel);
 }
 
 const std::vector<oper_group_ptr_t> &transposeOperatorGroups() {

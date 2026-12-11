@@ -34,9 +34,9 @@ struct CompilationDebugOptions {
                               // (optimized vreg MIR) and return.
     bool enableDebugTrace = false; // DebugTrace MIR is disabled in normal runtime; enable it only
                                    // in dump / diagnostic mode.
-    // MIR-readable printing: address/constant -> symbol name (for example trampolineFunc, static
-    // slot -1); disp -> slot name (for example "n"). When mirOut is non-null, backend may write
-    // static-slot comments into mirSymbolNames (caller passes a non-const pointer).
+    // MIR-readable printing: address/constant -> symbol name (for example a helper of framed code,
+    // static slot -1); disp -> slot name (for example "n"). When mirOut is non-null, backend may
+    // write static-slot comments into mirSymbolNames (caller passes a non-const pointer).
     std::unordered_map<uint64_t, std::string> *mirSymbolNames = nullptr;
     const std::unordered_map<int, std::string> *mirSlotNames  = nullptr;
 };
@@ -46,13 +46,7 @@ struct CompilationUnit {
     std::span<const Bytecode> bytecodes;
     size_t entryPc = 0;
     size_t graphLength                   = 0;
-    void *trampolineFunc                 = nullptr; // FUNC trampoline
-    void *trampolineTail                 = nullptr; // TAIL trampoline
-    void *trampolineOper                 = nullptr; // OPER trampoline
-    void *trampolineCast                 = nullptr; // CAST trampoline
-    void *trampolineBytecode             = nullptr; // slow-path bytecode trampoline
     void *poolTopAddr                    = nullptr; // &FramePool::top_ for inline frame mgmt
-    void *directSelfFuncInvokeAddr       = nullptr; // slow path fallback
     // The byte that is not zero while the collector waits for a safepoint: framed code polls
     // it where the interpreter polls (a self tail call, which is a jump in compiled code).
     const void *safepointFlagAddr = nullptr;
@@ -102,7 +96,6 @@ class IJitBackend {
     /// Every construct of the unit that needs the runtime, in bytecode order. With none the
     /// unit is compiled as frameless code, otherwise as framed code (x64::JitExitKind).
     virtual std::vector<JitBlocker> runtimeConstructs(const CompilationUnit &unit) const = 0;
-    virtual void registerTrampoline(const char *name, void *addr)              = 0;
     virtual JitEntryFn load(std::unique_ptr<CompiledCode> code)                = 0;
     virtual void unload(JitEntryFn fn)                                         = 0;
 };

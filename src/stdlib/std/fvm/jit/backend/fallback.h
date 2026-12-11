@@ -21,7 +21,6 @@ class FallbackBackend : public IJitBackend {
     std::vector<JitBlocker> runtimeConstructs(const CompilationUnit &) const override {
         return {};
     }
-    void registerTrampoline(const char *, void *) override {}
     JitEntryFn load(std::unique_ptr<CompiledCode>) override { return nullptr; }
     void unload(JitEntryFn) override {}
 };

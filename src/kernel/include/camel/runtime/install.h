@@ -9,7 +9,9 @@
 // One entry per block, not one for the library: an entry that registers everything references
 // everything, so a static link keeps every translation unit the entry named, including the ones a
 // closed program never calls. `camel_install_kernel` is what a closed program calls; a host that
-// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel.
+// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel, and
+// then hands the compiler's provider over (`camel_install_compiler_provider`) -- the one step that
+// names the compiler, and the host's to take, so `std` stays loadable where the compiler is not.
 //
 // Every entry is idempotent: the second call registers nothing further and does not fail.
 // Registration is single-threaded by design (it happens at a block's or a module's load phase), so
@@ -46,9 +48,16 @@ void camel_install_builtin();
 void camel_install_kernel_analysis();
 
 /// Installs the compiler: the registrations the compile layer contributes to the kernel.
-/// Called by `camel::boot()`, and through the provider the kernel holds, by anything that wants a
-/// module written in Camel loaded.
+/// Called through the provider the kernel holds -- by `camel_install_compiler_provider`'s slot, on
+/// the first thing that needs a module written in Camel compiled -- and directly by a host that
+/// wants the compiler installed before anything asks.
 void camel_install_compiler();
+
+/// Hands the compiler's provider to the kernel, without installing anything: the compiler is
+/// installed the first time something needs it, and a host that never compiles never pays for it.
+/// Defined by the compiler's block, so this is the one place a host names the compiler; the
+/// standard library and `camel::boot()` do not.
+void camel_install_compiler_provider();
 
 } // extern "C"
 

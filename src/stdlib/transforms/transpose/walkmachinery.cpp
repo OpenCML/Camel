@@ -550,8 +550,7 @@ void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t 
             uri          = stepUriOf(ctx.function, step);
             operandCount = ctx.function->normInputsOf(step).size();
         }
-        if (uri.empty() ||
-            camel::core::transposeRulesOf(std::string(uri), operandCount).empty()) {
+        if (uri.empty() || ctx.state.family.rulesOf(std::string(uri), operandCount).empty()) {
             refuseMember(ctx, TransposeRefusalCause::Rule);
             ctx.state.refusal.node   = target;
             ctx.state.refusal.uri    = std::string(uri);
@@ -1290,8 +1289,9 @@ std::optional<size_t> unstatedParameterOfAnyInput(
     return std::nullopt;
 }
 
-bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
-    const auto laws = camel::core::transposeRulesOf(std::string(uri), operandCount);
+bool lawsTakeStatedExtents(
+    const camel::core::RuleFamily &family, std::string_view uri, size_t operandCount) {
+    const auto laws = family.rulesOf(std::string(uri), operandCount);
     if (laws.empty()) {
         return false;
     }
@@ -1320,7 +1320,7 @@ bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount) {
 std::optional<size_t> unstatedParameterForExtentsLaw(
     const WalkContext &ctx, std::string_view uri, std::span<const gc_node_ref_t> operands,
     const std::vector<size_t> &portParameter) {
-    if (!lawsTakeStatedExtents(uri, operands.size())) {
+    if (!lawsTakeStatedExtents(ctx.state.family, uri, operands.size())) {
         return std::nullopt;
     }
     bool open = false;
