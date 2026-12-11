@@ -4254,12 +4254,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // construct the outer walk skips has no array to fill (design/release streams 2.4).
     //
     // The value the program reads is the states after the rounds, in round order (design/release
-    // reference `repetition` 2.1): a declared state's every round is a position of that value, so
-    // the collection above -- which served the append shape alone -- now serves the delivery too,
-    // one array per declared state. A head that declares several states keeps the final state
-    // until the tuple form is written; one declared state is what the reference's examples read,
-    // and what every library function below reads.
-    const size_t sequenceStates = (!deliversStream && declaredStates == 1) ? 1 : 0;
+    // reference `repetition` 2.1), delivered in the form the position it stands in asks for
+    // (design/release streams 1.1: the delivery follows the space and the loop's form). A position
+    // that declares `T[]` asks for one state per round, so the collection above -- which served the
+    // append shape alone -- serves the delivery too: the rounds fill the slot, and the value the
+    // program reads is the array beside the state. A position that asks for the state itself -- a
+    // `return` of the scalar, a destructuring, an array literal holding the loop beside elements --
+    // reads the final state, the loop's own value, and collects nothing. Several declared states
+    // and a struct state keep the final-state value until the tuple form is written.
+    const bool sequenceDelivery =
+        !deliversStream && !splitApplied && declaredStates == 1 && expectedValueType_ != nullptr &&
+        expectedValueType_->code() == camel::core::type::TypeCode::Array &&
+        static_cast<ArrayType *>(expectedValueType_)->elemType() == stateType;
+    const size_t sequenceStates = sequenceDelivery ? 1 : 0;
     std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream
                                               ? std::vector<Type *>()

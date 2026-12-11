@@ -1807,7 +1807,7 @@ export rule transpose_t::<T>(x: T[...]) when is_float::<T>() { transpose(x) => f
 /// Where `value` sits in a permutation, or the length of the list when it is not there.
 func permute_position(perm: int[], value: int) => int {
     let n = len(perm)
-    let at = last_or(loop i = 0 while i < n && perm[i] != value do i + 1, 0)
+    let at = loop i = 0 while i < n && perm[i] != value do i + 1
     return at
 }
 

@@ -72,10 +72,7 @@ export func enumerate::<T>(xs: T[]) => (int, T)[] {
 /// @example [[1, 2], [3]]->flatten    // [1, 2, 3]
 export func flatten::<T>(xss: T[][]) => T[] {
     let none: T[] = []
-    // The loop's value is the states after its rounds (repetition 2.1), so the array it ends with
-    // is its last position, and no round is the first value.
-    let seq = loop flat = none for xs in xss do concat(flat, xs)
-    return if len(seq) == 0 then none else last(seq)
+    return loop flat = none for xs in xss do concat(flat, xs)
 }
 
 /// The elements of an array of any rank, in row-major order, as an array of one dimension.
@@ -91,8 +88,7 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
-    let seq = loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>
-    return if len(seq) == 0 then none else last(seq)
+    return loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>
 }
 
 // ---- searching ----
@@ -102,7 +98,7 @@ export func unique::<T>(xs: T[]) => T[] {
 /// @example [3, 9, 2]->find_index<func (x) { x > 4 }> ?? -1    // 1
 with <pred: (x: T) => bool>
 export func find_index::<T>(xs: T[]) => int? {
-    let i = last_or(loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1, 0)
+    let i = loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1
     return if i < len(xs) then i else null
 }
 
@@ -143,7 +139,7 @@ export func all::<T>(xs: T[]) => bool {
 /// @example [3, 9, 2]->count<func (x) { x > 2 }>    // 2
 with <pred: (x: T) => bool>
 export func count::<T>(xs: T[]) => int {
-    return last_or(loop n = 0 for x in xs do if pred(x) then n + 1 else n, 0)
+    return loop n = 0 for x in xs do if pred(x) then n + 1 else n
 }
 
 // ---- reducing ----
@@ -215,8 +211,7 @@ export func max::<T>(xs: T[...]) => T when is_ordered::<T>() {
 /// @example [3, 9, 2, 9]->argmax    // 1
 export func argmax::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let es = some_elements(xs)
-    let seq = loop best = 0 for i in 1 .. len(es) do if precedes(es[best], es[i]) then i else best
-    return if len(seq) == 0 then 0 else last(seq)
+    return loop best = 0 for i in 1 .. len(es) do if precedes(es[best], es[i]) then i else best
 }
 
 /// The row-major position of the smallest element: the first NaN if there is one, -0 below +0,
@@ -228,9 +223,7 @@ export func argmin::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let nan_at = es->find_index<func (x) {
         x != x
     }>
-    let seq = loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best
-    let at = if len(seq) == 0 then 0 else last(seq)
-    return if nan_at != null then nan_at else at
+    return if nan_at != null then nan_at else loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best
 }
 
 // a is strictly before b in the order of `argsort`.
