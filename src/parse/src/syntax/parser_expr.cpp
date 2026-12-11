@@ -1341,13 +1341,17 @@ void ParserImpl::parseStaticLoop() {
     for (;;) {
         const size_t sm = mark();
         parseIdentDef();
+        if (!panic_ && eat(TK::Colon)) {
+            parseType();
+        }
         if (panic_ || !expect(TK::Assign)) {
             close(sm, NK::LoopState);
             return close(m, NK::StaticLoopExpr);
         }
         parseLogicalOr();
         close(sm, NK::LoopState);
-        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign && !panic_) {
+        if (cur_ == TK::Comma && peek(1) == TK::Identifier &&
+            (peek(2) == TK::Assign || peek(2) == TK::Colon) && !panic_) {
             bump();
             continue;
         }
@@ -1599,7 +1603,7 @@ void ParserImpl::parseEnumStructPattern() {
 
 /// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
 ///          | 'loop' loopFor 'do' blockExpr
-/// loopState : identDef '=' logicalOrExpr
+/// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' identDef 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
 /// A loop is an expression with a state (design principles 3.10): each
@@ -1627,14 +1631,17 @@ void ParserImpl::parseLoop() {
         for (;;) {
             const size_t sm = mark();
             parseIdentDef();
+            if (!panic_ && eat(TK::Colon)) {
+                parseType();
+            }
             if (panic_ || !expect(TK::Assign)) {
                 close(sm, NK::LoopState);
                 return close(m, NK::LoopExpr);
             }
             parseLogicalOr();
             close(sm, NK::LoopState);
-            if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::Assign &&
-                !panic_) {
+            if (cur_ == TK::Comma && peek(1) == TK::Identifier &&
+                (peek(2) == TK::Assign || peek(2) == TK::Colon) && !panic_) {
                 bump();
                 continue;
             }
