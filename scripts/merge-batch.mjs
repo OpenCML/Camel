@@ -2341,7 +2341,13 @@ function main() {
         }
         // The mirror the repository's tip reaches the bench through moves in this same step: the batch
         // is on integration, so the staging is brought to it before this run reports a push.
-        if (pushed) mirrorProblem = mirrorIntegration(seat, head())
+        // A re-merge makes a commit above the one the batch built, and that commit is what was pushed:
+        // from here on `tip` names it, so the log line, the summary and the result line say one value.
+        if (pushed) {
+            tip = head()
+            process.stdout.write(`merge-batch: pushed ${tip} to ${args.integration}\n`)
+            mirrorProblem = mirrorIntegration(seat, tip)
+        }
     }
 
     const total = (Date.now() - startedAt) / 1000

@@ -167,6 +167,20 @@ check('the file list is in the output instead', clean.out.includes(`generated ${
 const range = spawnSync(process.execPath, [checkerFile, '--root', clean.seat, '--range', `${clean.arrived}..${git(clean.remote, ['rev-parse', 'integration'])}`], { encoding: 'utf8' })
 check('the process-trace checker finds no trace in those messages', !/process traces in commit messages/.test(range.stdout), range.stdout)
 
+// After a re-merge the commit that was pushed is not the one the batch built. The log line, the
+// summary and the result line all name the pushed one, which is what integration holds afterwards.
+const tipsReported = (out) => {
+    const resultLine = out.split('\n').find((one) => one.startsWith('MERGE_BATCH_RESULT '))
+    return {
+        log: (out.match(/^merge-batch: pushed ([0-9a-f]{40}) to /m) ?? [])[1] ?? '',
+        summary: (out.match(/^ {2}tip {7}([0-9a-f]{40})$/m) ?? [])[1] ?? '',
+        result: resultLine ? JSON.parse(resultLine.slice('MERGE_BATCH_RESULT '.length)).tip : '',
+    }
+}
+const reported = tipsReported(clean.out)
+check('after a re-merge the logged pushed sha, the summary tip and the result tip are one value', reported.log !== '' && reported.log === reported.summary && reported.log === reported.result, JSON.stringify(reported) + '\n' + clean.out)
+check('after a re-merge that value is what integration holds after the push', reported.result === git(clean.remote, ['rev-parse', 'integration']), JSON.stringify(reported) + '\n' + clean.out)
+
 const bare = scenario('no-fetch-head', 'docs/arrival.md', false, 0, true)
 check(
     'a tree where FETCH_HEAD cannot be written: the push refused as a moved tip is healed and lands',
