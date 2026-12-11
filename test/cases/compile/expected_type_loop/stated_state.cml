@@ -1,0 +1,38 @@
+/**
+ * A loop's head may state the type of its states: `loop acc: int[] = []`. The type written is the
+ * state's type -- the loop's value has it, and the first value and the body's next value are read
+ * against it (design principles 5.1). A state whose first value has no type of its own, the empty
+ * array and `null`, takes it from the head, so the loop stands where nothing tells it what type to
+ * be; a state whose first value has one has to be held by the stated type.
+ *
+ * The same head without a type keeps the old rule: the state has the type of its first value, and
+ * the loop's own position is what types the empty array.
+ */
+
+func first_above(xs: int[], floor: int) => bool {
+    let best: int? = loop b: int? = null for x in xs while b == null do if x > floor then x else b
+    return best != null
+}
+
+func count_to(n: int) => int {
+    let t = loop s: int = 0, i: int = 0 while i < n do (s + i, i + 1)
+    return t.0
+}
+
+func halves() => bool {
+    let s: f32 = loop s: f32 = 8.0 while s > 1.0 do s / 2.0
+    return s == 1.0
+}
+
+func sum_positions(t: (int, int, int)) => int {
+    return static loop acc: int = 0 for j in indices t do acc + t.[j]
+}
+
+func main() sync {
+    let squares = loop acc: int[] = [] for i in 0 .. 5 do acc->append<i * i>
+    println(squares)
+    println(first_above([1, 5, 9], 4), first_above([1, 2, 3], 4))
+    println(count_to(4))
+    println(halves())
+    println(sum_positions((1, 2, 3)))
+}
