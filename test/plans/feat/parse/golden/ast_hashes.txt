@@ -745,7 +745,7 @@ fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 73854fae91c5b154 ok src/stdlib/std.cml
 e3b1be24496ce6e2 ok src/stdlib/str.cml
-8bd99911bc88bd63 ok src/stdlib/stream.cml
+4fcc8e3decdd08ec ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 12dfeb6e8adb0c01 ok src/stdlib/test_support.cml
@@ -2161,7 +2161,7 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 1134b6783d2c77b4 ok test/cases/compile/stream/step_value_signature.cml
 971561c200227afb ok test/cases/compile/stream/stream_of_sequence.cml
 d04434516b9b3619 ok test/cases/compile/stream/take_short_stream.cml
-d4de29c61c9cba11 ok test/cases/compile/stream/take_terminates.cml
+e62a71f5e7c4730e ok test/cases/compile/stream/take_terminates.cml
 721a1f1d8eb26583 ok test/cases/compile/stream/tuple_stream.cml
 13207dc3a7e9d749 ok test/cases/compile/stream/two_loops_consume.cml
 d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
