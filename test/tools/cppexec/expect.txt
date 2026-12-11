@@ -68,7 +68,7 @@ test/cases/trans/cpp/narrow_div_zero.cml
 test/cases/consistency/values/tail_deep.cml
 test/cases/linear/nvm/mutual_tail.cml
 
-# Operators of runtime modules (the program links libcamel).
+# Operators of runtime modules (the program links the core's libraries).
 test/cases/compile/diag_render/runtime_regex.cml
 
 # Composite values, function values, T? and T!, var variables.
@@ -407,7 +407,7 @@ test/cases/modules/stdlib/abs_smallest_int.cml
 # `rt::intShr`), the logarithms (`std::log` and its three neighbours), the case mappings (the
 # tables the generator writes for both the runtime and the standalone header), and the calendar
 # (`rt::formatTime` over the C library's `strftime`). Each answers the text the interpreter
-# answers, and each is a program the artifact check reads for a link line without libcamel.
+# answers, and each is a program the artifact check reads for a link line without the core's libraries.
 test/cases/trans/cpp/bit_ops.cml
 test/cases/trans/cpp/math_logarithms.cml
 test/cases/trans/cpp/str_case.cml

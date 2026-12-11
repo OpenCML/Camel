@@ -606,6 +606,16 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 
 } // namespace camel::core::module::detail
 
+// The compiler's name in the kernel's compiler slot. Handing it over installs nothing: the kernel
+// keeps the pointer and calls it the first time something needs a module written in Camel compiled,
+// so a host that links this block and never compiles never pays for it. The entry below is what the
+// slot calls; it registers nothing itself, because the service it publishes is what answers whether
+// a compiler is installed, and a host that installs the compiler directly leaves the slot as it
+// found it.
+extern "C" void camel_install_compiler_provider() {
+    camel::core::module::setCompilerProvider(&camel_install_compiler);
+}
+
 // The compiler's installation entry: loading the library registers nothing by itself, and the two
 // things the kernel needs from this block are published when a host asks for them, once. A host
 // that never asks has no compiler, and every module written in Camel reports that.
@@ -629,6 +639,11 @@ extern "C" void camel_install_compiler() {
         service.loader = &camel::core::module::detail::theSourceModuleLoader;
         service.reader = &camel::execute::detail::thePassSourceReader();
         camel::core::module::publishCompilerService(service);
+        // Nothing registers the slot here. This entry is reached two ways -- called by the kernel's
+        // slot, which is the ordinary one, or called directly by a host -- and registering from
+        // inside it writes the slot that called it: the kernel's install holds the lock across the
+        // call, so a registration here waits on itself. The published service is what says the
+        // compiler is installed, and the kernel reads that before it wants a provider at all.
     });
 }
 

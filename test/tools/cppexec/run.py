@@ -36,11 +36,11 @@ listed several times with different arguments (or none: the report of the missin
 
 --have-compiler exits 0 when a C++ compiler is found (the plan's precondition), 1 otherwise.
 
-A bridged program is linked with the standard library libcamel.so was built with: the
-`libstdc++.so.6` the install ships beside libcamel.so when there is one, else the directory of
-`libstdc++.so` that the compiler itself reports, on the link line and in the program's rpath.
-The host's default search order (and a compiler older than the build's) can find an older
-libstdc++ than the one libcamel.so was built with, and the link then fails with `undefined
+A bridged program is linked with the core's libraries and with the standard library those were
+built with: the `libstdc++.so.6` the install ships beside them when there is one, else the
+directory of `libstdc++.so` that the compiler itself reports, on the link line and in the
+program's rpath. The host's default search order (and a compiler older than the build's) can find
+an older libstdc++ than the one they were built with, and the link then fails with `undefined
 reference to std::__detail::__wait_impl(...)@GLIBCXX_3.4.35`. When neither is there (MSVC,
 libc++, a driver that prints the name back), the link line is the one it was.
 
@@ -53,7 +53,8 @@ line its generated code asks for -- and checks the opposite of the same thing: t
 name no operator of the bridge (camel/standalone/bridge.h) and its built executable must need no
 Camel library, which `ldd` answers. "Standalone" is therefore a claim about the artifact, not
 about the writer's intentions: a value the bridge cannot carry (a bf16, an f16) that is emitted
-as a bridged call is caught here, and the link line that names libcamel is printed with it.
+as a bridged call is caught here, and the link line that names the core's libraries is printed
+with it.
 
 A program that never reaches the link line did not answer the question, and which way it fell
 short is a finding of its own: `not a program` (the front end refused it), `did not translate`
@@ -142,41 +143,60 @@ def find_compiler():
     return None, False
 
 
+def core_library_names():
+    """The libraries the core is built as: `libcamel_<component>` for every component the table
+    names. Read from `cmake/components.json`, so a component added there is on a bridged program's
+    link line without an edit here -- the same statement `collect-out` makes for the install."""
+    with open(os.path.join(ROOT, "cmake", "components.json"), encoding="utf-8") as table_file:
+        table = json.load(table_file)
+    return ["libcamel_" + component["name"] for component in table["components"]]
+
+
+def core_libraries(lib, msvc=False):
+    """The link arguments that name the core's libraries in an install's `libs`: the `.lib` files
+    MSVC links, else the `-l` names -- the linker's flag takes the name without its `lib` prefix."""
+    names = core_library_names()
+    if msvc:
+        return [os.path.join(lib, name + ".lib") for name in names]
+    return ["-l" + name[len("lib"):] for name in names]
+
+
 def build_command(compiler, msvc, source, target, bridged, camel_home, pch=None):
-    """A program that uses operators of runtime modules (bridged) links libcamel. `pch` is a
-    precompiled camel/standalone/runtime.h (clang only): most of a compilation is spent in
+    """A program that uses operators of runtime modules (bridged) links the core's libraries. `pch`
+    is a precompiled camel/standalone/runtime.h (clang only): most of a compilation is spent in
     the standard library's headers it includes."""
     lib = os.path.join(camel_home, "libs")
     if msvc:
         cmd = [compiler, "/nologo", "/std:c++20", "/O2", "/EHsc"] + include_flags(True) + [
             source, "/Fe" + target]
-        return cmd + ([os.path.join(lib, "libcamel.lib")] if bridged else [])
+        return cmd + (core_libraries(lib, True) if bridged else [])
     cmd = [compiler, "-std=c++20", "-O2", "-ffp-contract=off", "-w"] + include_flags() +         (["-include-pch", pch] if pch else []) + [source, "-o", target]
     if not bridged:
         return cmd
     if os.name == "nt":
-        return cmd + [os.path.join(lib, "libcamel.lib")]
-    # The standard library libcamel.so needs, ahead of the linker's defaults: libcamel.so can be
+        return cmd + core_libraries(lib, True)
+    # The standard library the core's libraries need, ahead of the linker's defaults: they can be
     # built with a newer libstdc++ than the one a host's default search order finds (measured:
     # GLIBCXX_3.4.35 and 3.4.36), and the link then fails with "undefined reference to
-    # std::__detail::__wait_impl(...)@GLIBCXX_3.4.35". The library it needs is the one it was
-    # built with: when the install ships it beside libcamel.so, that file is named on the link
-    # line (it is a newer libstdc++.so.6 than the compiler's, and has every symbol the compiler's
-    # headers ask for) and the install's directory comes first in the rpath. Otherwise the
-    # compiler's own is, which is the library libcamel.so was built with on a host whose build
-    # used that compiler. The rpath makes the program start with the library it was linked
-    # against, whatever LD_LIBRARY_PATH holds at run time.
+    # std::__detail::__wait_impl(...)@GLIBCXX_3.4.35". The library they need is the one they were
+    # built with: when the install ships it beside them, that file is named on the link line (it is
+    # a newer libstdc++.so.6 than the compiler's, and has every symbol the compiler's headers ask
+    # for) and the install's directory comes first in the rpath. Otherwise the compiler's own is,
+    # which is the library they were built with on a host whose build used that compiler. The rpath
+    # makes the program start with the library it was linked against, whatever LD_LIBRARY_PATH
+    # holds at run time.
     shipped = shipped_stdlib(lib)
+    core = core_libraries(lib)
     if shipped:
-        return cmd + [shipped, "-L" + lib, "-lcamel", "-Wl,-rpath," + lib]
+        return cmd + [shipped, "-L" + lib] + core + ["-Wl,-rpath," + lib]
     stdlib = stdlib_dir(compiler)
     if stdlib:
         cmd += ["-L" + stdlib, "-Wl,-rpath," + stdlib]
-    return cmd + ["-L" + lib, "-lcamel", "-Wl,-rpath," + lib]
+    return cmd + ["-L" + lib] + core + ["-Wl,-rpath," + lib]
 
 
 def shipped_stdlib(lib):
-    """The libstdc++ the install ships beside libcamel.so, or None."""
+    """The libstdc++ the install ships beside the core's libraries, or None."""
     path = os.path.join(lib, "libstdc++.so.6")
     return path if os.path.exists(path) else None
 
@@ -218,7 +238,7 @@ def stdlib_dir(compiler):
 
 def check_link_line(compiler, msvc):
     """The command a bridged program is linked with, printed and checked: it must name the
-    standard library libcamel.so needs -- the one the install ships beside it, else the
+    standard library the core's libraries need -- the one the install ships beside them, else the
     compiler's. Deleting either from build_command turns this red (the plan's case
     link_line_keeps_the_compilers_stdlib)."""
     camel_home = os.path.join(ROOT, "out", "latest")
@@ -230,9 +250,9 @@ def check_link_line(compiler, msvc):
     shipped = shipped_stdlib(os.path.join(camel_home, "libs"))
     if shipped:
         if shipped not in cmd:
-            print("FAIL: the libstdc++ the install ships beside libcamel (%s) is not on the link line" % shipped)
+            print("FAIL: the libstdc++ the install ships beside the core's libraries (%s) is not on the link line" % shipped)
             return 1
-        print("PASS: the link line names the libstdc++ the install ships beside libcamel (%s)" % shipped)
+        print("PASS: the link line names the libstdc++ the install ships beside the core's libraries (%s)" % shipped)
         return 0
     stdlib = stdlib_dir(compiler)
     print("stdlib: " + (stdlib or "none"))
@@ -424,7 +444,7 @@ def check_artifact_names(paths, args):
 # The reasons that answer the baseline's question: the built artifact still needs the runtime.
 # Every other reason means the program never got as far as the link line, so it says nothing about
 # the runtime and is counted on its own.
-RUNTIME_REASONS = ("needs the Camel runtime", "the link line names libcamel")
+RUNTIME_REASONS = ("needs the Camel runtime", "the link line names the Camel libraries")
 
 
 def check_standalone(paths, args):
@@ -488,15 +508,17 @@ def check_standalone(paths, args):
             rec["reason"] = "does not build"
             return rec
         needs = needs_of(target, env)
+        names = core_library_names()
         if needs is None:
-            named = "libcamel" in rec["link"]
+            named = any(name in rec["link"] for name in names)
             rec["ok"] = not named
-            rec["lines"] = (["  FAIL: the link line names libcamel"] if named else
+            rec["lines"] = (["  FAIL: the link line names the Camel libraries"] if named else
                             ["  PASS: no library tool on this platform; the link line names no "
                              "Camel library"])
-            rec["reason"] = "the link line names libcamel" if named else ""
+            rec["reason"] = "the link line names the Camel libraries" if named else ""
             return rec
-        camel = sorted({l.strip() for l in needs.splitlines() if "libcamel" in l})
+        camel = sorted({l.strip() for l in needs.splitlines()
+                        if any(name in l for name in names)})
         if camel:
             rec["lines"] = ["  FAIL: the built program needs the Camel runtime:"] + \
                            ["    " + line for line in camel]
@@ -610,7 +632,7 @@ def check(entry, workdir, args):
     env = dict(os.environ)
     env.setdefault("CAMEL_HOME", os.path.join(ROOT, "out", "latest"))
     if os.name == "nt":
-        # A bridged executable imports libcamel.dll before its main function can run.
+        # A bridged executable loads the core's libraries before its main function can run.
         env["PATH"] = os.path.join(env["CAMEL_HOME"], "libs") + os.pathsep + env.get("PATH", "")
 
     code, out, err, _ = run([CAMEL, rel] + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
