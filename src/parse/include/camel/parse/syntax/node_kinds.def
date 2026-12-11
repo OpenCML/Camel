@@ -50,7 +50,7 @@ CAMEL_NODE(FactClause, Other)          // IDENTIFIER dataExpr
 CAMEL_NODE(DataDecl, Other)            // ('let' | 'var') carrier (':' typeList)? '=' dataList
 CAMEL_NODE(TypeDecl, Other)            // 'type' identRef ('=' | '<' typeParam (',' typeParam)* ','? ('>' '=' | '>=')) (typeExpr | STRING), with the tag uses before it
 CAMEL_NODE(TypeParam, Other)           // identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
-CAMEL_NODE(RetStmt, Other)             // ('return' | 'yield') dataList
+CAMEL_NODE(RetStmt, Other)             // 'return' dataList
 CAMEL_NODE(Modifiers, Other)           // 'sync'+
 CAMEL_NODE(ParentIdents, Other)        // '(' identList? ','? ')'
 CAMEL_NODE(BracedIdents, Other)        // '{' identList? ','? '}'
@@ -86,6 +86,7 @@ CAMEL_NODE(TypeList, Other)            // typeExpr (',' typeExpr)*
 CAMEL_NODE(IdentDef, Other)            // IDENTIFIER
 CAMEL_NODE(IdentRef, Other)            // (IDENTIFIER '::')* IDENTIFIER, where a name is required
 
+CAMEL_NODE(YieldExpr, Expr)            // 'yield' dataList
 CAMEL_NODE(RestValue, Expr)            // '..' dataExpr (a rest argument, expanded at the call; also a `when` condition written over every member)
 CAMEL_NODE(IfExpr, Expr)               // 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 CAMEL_NODE(MatchExpr, Expr)            // 'match' logicalOrExpr '{' matchCase+ '}'

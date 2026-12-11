@@ -138,7 +138,8 @@ typeDecl           : frontMatter? 'type' identRef
 typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
-retStmt            : ('return' | 'yield') dataList
+retStmt            : 'return' dataList
+yieldExpr          : 'yield' dataList
 modifiers          : 'sync'+
 identDef           : IDENTIFIER
 identRef           : (IDENTIFIER '::')* IDENTIFIER
@@ -154,7 +155,7 @@ keyParamPair       : ('var' | 'const')? identDef (':' typeExpr ('=' dataExpr)?)?
 pairedParams       : keyParamPair (',' keyParamPair)*
 parentParams       : '(' pairedParams? ','? ')'
 angledParams       : '<' pairedParams? ','? '>'
-dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
+dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
