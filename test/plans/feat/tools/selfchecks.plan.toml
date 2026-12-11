@@ -1551,3 +1551,20 @@ expect_exit = 0
 expect_stdout_contains = ["plan-kind-fields: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+# A read of one `src` unit is this file's own price: only two units of the tree hold the stored-kind
+# switch in their include closure, each takes about half a minute to dump, and the file reads nine of
+# them across its cache, `--no-cache`, prefilter and changed-tool cases. That is minutes, and a layer
+# that runs every batch pays for it every batch, so the entry is in the slow layer.
+[[tests]]
+name = "selfchecks.node_kind_spellings"
+tier = "slow"
+desc = "`test/tools/node-kind-switch.test.mjs`: every spelling of the stored kind -- bare, qualified, through an alias, through `using enum` -- names the same four arms, a switch outside the kinds' home is a crossing `--enforce` refuses, the ownership table refuses a row naming a file the tree does not have, the prefilter skips only a unit whose include graph proves no kind is named, the second read of a unit is answered from the cache, and a change to the tool makes that answer a miss."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/node-kind-switch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 900000
