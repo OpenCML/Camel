@@ -370,16 +370,16 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     }
     // The block's value is the type the position outside gives it (design `2`, `15.1`): the block
     // is where the declaration is written, so the closure's result is `G`, the expectation's
-    // payload, and `attempt` hands out `G!`. Without a position the result stays open and the
-    // commit's `F!` is the value -- the page's fallback. The payload must be a function type: a
+    // payload, and the fault boundary hands out `G!`. Without a position the result stays open and
+    // the commit's `F!` is the value -- the page's fallback. The payload must be a function type: a
     // block is a function either way, and an expectation of any other kind is not one the block
     // can take.
     Type *declaredResult = nullptr;
     if (expected != nullptr) {
         // The expectation itself, not its payload: an edit block's body ends with the commit, whose
-        // value is `F!`, and `attempt` adds no second `!` -- so declaring the closure's result `G!`
-        // is what makes the block's value `G!`. A view block's value is its body's, and its
-        // expectation is that body's type; both are the type the position wrote.
+        // value is `F!`, and the fault boundary adds no second `!` -- so declaring the closure's
+        // result `G!` is what makes the block's value `G!`. A view block's value is its body's,
+        // and its expectation is that body's type; both are the type the position wrote.
         Type *payload = determinedByPosition(expected);
         // An edit block's position states the function it yields; a view block's states the value
         // its body gives, at whatever type that is. So only an edit's payload is asked to be a
@@ -412,8 +412,8 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     // An edit block's changes are all in or not at all (design 6, 15.1): the block's value is the
     // function those changes make of the one the head named, or the error that stopped them, and
     // never the fault itself. The steps therefore run inside a fault boundary, and what the block
-    // hands on is the value of that boundary -- `attempt`'s transform of the closure, called at
-    // the place the block stands, which is `T!` of the closure's result. A `view` block reads and
+    // hands on is the value of that boundary -- the closure called at the place the block stands,
+    // which is `T!` of the closure's result. A `view` block reads and
     // changes nothing, so it keeps the plain call: a fault in a view is the program's, not a value.
     // The block closure's one parameter is the block's root: the handle the compiler gives the
     // body, which no source name reaches (design `docs/design/graph-editing/README.cn.md` 64). It

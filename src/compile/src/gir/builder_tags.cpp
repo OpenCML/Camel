@@ -622,7 +622,7 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
         args.push_back(arg->data());
     }
     if (decl.names) {
-        // The arguments are names, not values (`#reads(reassociate, contract)`): the fact is
+        // The arguments are names, not values (`#impl(f)`): the fact is
         // the tuple of them, one item per argument, always a tuple however many there are.
         std::vector<camel::core::attr::AttrValueId> items;
         items.reserve(args.size());
@@ -865,9 +865,6 @@ void Builder::addTagFacts(
     if (nodes) {
         mergeFact(facts.nodes);
     }
-    // The pipeline can tell the programmer when nothing reads the tag: the declaration names
-    // the passes, and a Camel pass names the tags it reads with `#reads(...)`. The use is where
-    // the tag was written.
 }
 
 Builder::TagFacts
