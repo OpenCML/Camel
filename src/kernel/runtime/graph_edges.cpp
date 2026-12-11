@@ -22,6 +22,7 @@
 
 #include "camel/facts/arrangeable.h"
 #include "runtime/graph_build.h"
+#include "runtime/graph_validate.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/func.h"
@@ -144,7 +145,7 @@ class EdgeChecker {
      * and encoded there would be two answers.
      */
     void checkBranchBackReferences() {
-        for (const std::string &violation : camel::runtime::checkGraphCrossReferences(graph_)) {
+        for (const std::string &violation : camel::runtime::crossReferenceViolations(graph_)) {
             violations_.push_back(violation);
         }
     }

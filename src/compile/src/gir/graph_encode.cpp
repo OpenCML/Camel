@@ -38,6 +38,7 @@
 #include "camel/utils/log.h"
 #include "graph/consistency.h"
 #include "runtime/graph_build.h"
+#include "runtime/graph_validate.h"
 
 #include <cstdio>
 #include <cstring>
@@ -93,7 +94,7 @@ bool canEncodeRuntimeStaticSlotType(Type *type) {
 /// except for a value a value-level transform answered while the graph was built: that graph is in
 /// the transform's own program (StaticProgramFunction, compile/gir/static_function.h), already
 /// encoded there, and the call goes through the value's program rather than this program's table --
-/// which is why validateRuntimeGraphCalls asks the value's program before it asks the table
+/// which is why the Structure tier asks the value's program before it asks the table
 /// (src/runtime/graph.cpp).
 void collectCompileStaticGraphRefsRecursive(
     std::vector<graph_ptr_t> &refs, slot_t slot, Type *type,
@@ -255,7 +256,10 @@ class EncodeSession {
                 prepared.constructed = true;
             }
             for (auto &prepared : prepared_) {
-                camel::runtime::validateRuntimeGraphCalls(program_, prepared.runtime);
+                camel::runtime::validateGraphForEdit(
+                    program_,
+                    prepared.runtime,
+                    camel::runtime::GraphValidationTier::Structure);
             }
             // One graph, read twice through the view (kernel/graph/graph_view.h) -- once as the
             // draft it was built as and once as the frozen graph it was encoded to -- and the two
@@ -865,7 +869,10 @@ class EncodeSession {
             "GIREncode",
             "Constructed runtime graph '{}', validating payload.",
             source->name());
-        validateRuntimeGraphPayload(program_, prepared.runtime);
+        camel::runtime::validateGraphForEdit(
+            program_,
+            prepared.runtime,
+            camel::runtime::GraphValidationTier::Values);
     }
 
     graph_ptr_t rootGraph_;
