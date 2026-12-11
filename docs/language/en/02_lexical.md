@@ -101,10 +101,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Tag position names | `param` | after the `on` of a tag declaration: the tag holds for a function parameter |
 | Expression positions | `range` | a slice with a step: a whole dimension of a subscript written `range(a, b, s)`, whose three arguments are the start, the end and the step (`xs[range(0, n, 2)]`) |
 | Expression positions | `edit` | the head of an edit block: `edit` followed by a name, `=` and the function the block is over, then the block (`edit d = f { … }`, whose value is the changed function) |
-| Expression positions | `view` | the head of a view block: `view` followed by a name, `=` and the function the block reads, then the block (`view d = f { … }`, whose value is the body's) |
 | Expression positions | `each` | the head of a repetition whose rounds have no order against each other: `each` directly followed by `for` (`each for x in xs if c do e`, whose value is the values of the rounds by position) |
-| Expression positions | `find` | the head of a repetition that stops at the first hit: `find` directly followed by `for` (`find for x in xs if c do e`, whose value is the first hit by index, of type `T?`) |
-| Expression positions | `race` | the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to finish without a fault, of type `T?`) |
 
 <!-- context-keywords:end -->
 
