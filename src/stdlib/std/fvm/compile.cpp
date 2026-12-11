@@ -18,6 +18,7 @@
 #include "camel/runtime/reachable.h"
 #include "inline_operators_registry.h"
 #include "runtime/graph_build.h"
+#include "runtime/graph_validate.h"
 #include "version_state.h"
 #include <algorithm>
 #include <iostream>
@@ -834,7 +835,10 @@ LinkedBytecodeResult compileAndLinkGraphs(
         if (runtimeGraph->view().nodeSlotCount() == 0) {
             continue;
         }
-        camel::runtime::validateRuntimeGraphPayload(program, runtimeGraph);
+        camel::runtime::validateGraphForEdit(
+            program,
+            runtimeGraph,
+            camel::runtime::GraphValidationTier::Values);
         size_t start = baseOffset + linked.size();
         std::unordered_map<size_t, camel::source::origin_id_t> localPcOrigins;
         std::vector<LoopPc> localLoopPcs;

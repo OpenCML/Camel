@@ -10,8 +10,8 @@
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/registration.h"
 
-#include "camel/core/type/array_type_selftest.h"
-#include "camel/core/type/type_identity_selftest.h"
+#include "array_type_selftest.h"
+#include "type_identity_selftest.h"
 
 #include <ostream>
 

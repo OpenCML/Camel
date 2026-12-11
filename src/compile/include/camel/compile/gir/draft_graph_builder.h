@@ -15,11 +15,11 @@
 #pragma once
 
 #include "camel/compile/gir/arena.h"
+#include "camel/compile/gir/exstore.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/data.h"
 #include "camel/core/operator.h"
 #include "camel/runtime/graph_txn.h"
-#include "camel/utils/exstore.h"
 
 #include <cstddef>
 #include <memory>
