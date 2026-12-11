@@ -2,7 +2,7 @@
 
 English | [中文](../07_statements.md)
 
-A block is made up of statements. A statement is: an expression, a `let`/`var` declaration, `return`/`yield`, a nested block, or a declaration of a function or a type.
+A block is made up of statements. A statement is: an expression, a `let`/`var` declaration, `return`, a nested block, or a declaration of a function or a type.
 
 ---
 
@@ -87,14 +87,13 @@ func main() sync {
 error InvalidAge: age is negative
 ```
 
-### 7.3.1 `yield`
+### 7.3.1 A stream comes from repetition
 
-- `yield e` hands out **one element** of a stream. A function, `loop` or `each` that writes `yield` has as its exit a sequence of values arriving over time ([7.3.2](#732-streams)).
-- A `yield` goes to the innermost construct whose exit is a stream: a function whose return type is written as the stream type `T..`, or a `loop` or `each` expression used as a stream; an inner loop written only as a statement does not take it. A **generator** is an ordinary function whose exit is a stream, and its head must write the return type as a stream type (`func pairs(n: int) => (int, int).. { … yield (i, j) … }`, design principles 5.4); a simple generator can use the library function `unfold`.
-- A round may `yield` several times, and a `yield` may stand at any depth of nesting, in a `match` arm and in a `sync` block. The `yield`s of one round hand out in the order written; a `yield` in a branch arm hands out conditionally. There is no delegation: handing an inner stream out is written `loop for x in inner do yield x`.
-- Statements after a `yield` run only when the consumer has dealt with that element and asks for the next one; if it never asks again, they do not run. A generator function may be called several times, and each call gives a stream. The stream ends when the body finishes; a stream that hands out no element at all is a legal empty stream. `return` means what it means everywhere else: it gives the value of the block it is in and does not end the stream from an inner block. To stop after handing out a failed element, put the condition in the loop head's `while`.
+- **A stream comes from repetition**: an iteration space that is a stream, a range without an end, or a `loop` whose head writes `while` and no `for` -- what that construct hands out is a stream, and the value of a round is **one element** of it.
+- **A round has one value**, the body's: the elements come out in round order, at whatever depth the repetition is written, and no round hands out through an enclosing one ([6.8.6](06_expressions.md#686-loop)). There is no delegation: the inner stream comes from the inner repetition, and the outer one reads it as an input beside its element.
+- A **generator** is an ordinary function whose exit is a stream, and its head must write the return type as a stream type (`func pairs(n: int) => (int, int).. { loop for i in 0..n do (i, i) }`, design principles 5.4); a simple generator can use the library function `unfold`. A generator function may be called several times, and each call gives a stream; the stream ends when the body finishes, and a stream that hands out nothing is a legal empty stream.
+- **The body's value is both the element this round hands out and the next state** (design principles 3.10): `loop i = 0 while i < n do i + 1` moves on every round and hands out that round's `i`; a body that gives no next state is `SemanticDiag::LoopBodyNeedsNextState`.
 - When the producer faults in its round k, the stream ends at position k with that fault, and the consumer's round that reads that position gets the fault by dependency; elements already handed out are unaffected.
-- **As in every `loop`, the body's value is the next state** (design principles 3.10): `loop i = 0 while i < n do { yield i; i + 1 }` moves on every round; a body of only `yield i` gives no next state, which is `SemanticDiag::LoopBodyNeedsNextState`.
 - The initial value of that `loop` is evaluated where the loop stands, once, before the first condition, so it may be a literal, a value held in a local, or the result of a call: `loop i = start while i < n do ...` starts from whatever `start` holds when the run reaches the loop.
 
 ### 7.3.2 Streams
@@ -104,14 +103,14 @@ error InvalidAge: age is negative
 <!-- camel-snippet: fragment: a generator and two consumers; read_lines and f come from the surrounding program -->
 
 ```cml
-func squares(n: int) => int.. { loop for i in 0..n do yield i * i }
+func squares(n: int) => int.. { loop for i in 0..n do i * i }
 
 let total = loop acc = 0 for x in squares(4) do acc + x          // 0 + 1 + 4 + 9
 let lines = loop n = 0 for line in read_lines(f) while n < 10 do n + 1   // reads 10 lines at most
 ```
 
-- **A stream is the exit of a region**: a region has one exit, and its type may be `T..`. `yield e` is a write to a local resource of the region; that local resource is the region's exit, and the value of the exit is the sequence written into it in turn. On the graph `yield` is an ordinary operator node, and an edge from a stream exit is an ordinary data edge of type `T..`, which differs from other data edges in how it runs (values arrive one by one). A final value at the end of a stream is computed from the stream by another consumer.
-- **Consuming**: `for x in s` reads one element per round, and the loop ends when the stream ends; the iteration space of a `loop` and of an `each` may be a stream ([6.8.6](06_expressions.md#686-loop)). The consumer's round k reads the k-th `yield`, and the producer's (k+1)-th `yield` waits until that read is done, so producing and consuming take turns. Every round **judges its condition first and takes its element afterwards**, the order an array takes: `for line in read_lines(f) while n < 10` does not read line 11. An empty stream runs no round, and the loop's value is the initial state.
+- **A stream is the exit of a region**: a region has one exit, and its type may be `T..`. What hands the elements out is the repetition itself ([7.3.1](#731-a-stream-comes-from-repetition)); an edge from a stream exit is an ordinary data edge of type `T..`, which differs from other data edges in how it runs (values arrive one by one). A final value at the end of a stream is computed from the stream by another consumer.
+- **Consuming**: `for x in s` reads one element per round, and the loop ends when the stream ends; the iteration space of a `loop` and of an `each` may be a stream ([6.8.6](06_expressions.md#686-loop)). The consumer's round k reads the producer's k-th value, and the producer's (k+1)-th round waits until that read is done, so producing and consuming take turns. Every round **judges its condition first and takes its element afterwards**, the order an array takes: `for line in read_lines(f) while n < 10` does not read line 11. An empty stream runs no round, and the loop's value is the initial state.
 - **The meaning is that of the fused loop**: put the body of the consuming loop where the producer hands out a value, and carry its state along the producer's loop; the result is an ordinary loop, and its meaning is the stream's meaning, so the result is determinate (apart from the nondeterminism `each` declares). The producer goes on only when the consumer asks for the next element; when the consumer wants no more, the producer's later rounds are never asked for and never happen, so an infinite stream is legal.
 - **Execution may go faster, only where nobody can see it**: an executor may go round by round, may fuse producer and consumer into one loop, or may keep the stages resident and run them as a pipeline. Only rounds that can be placed freely (pure, reading no resource this program writes, unable to fault, known to terminate) may run ahead, be pipelined or be buffered; a round with effects runs only when it is asked for. So when a consumer stops early, the extra rounds that ran cannot be observed.
 - **Effects happen where it is consumed**: defining a stream (`let s = read_lines(p)`) runs no effect. The resources of a stream are part of its type (`T.. uses fs`; with no clause it is generic in its resources and settled by the instantiation), and its effects happen where it is consumed, ordered against other effects as written -- as the effects of a function value happen where it is called.

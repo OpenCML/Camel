@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The walk that reads a branch commit by commit, against the one range it replaces.
+ * The walk that reads a branch in two layers, against the reading it replaces.
  *
- * The case that matters is the one a net diff cannot see: a commit carries a trace and the next one
- * rewrites the line, so `base..tip` adds nothing the checker refuses while the branch still published
- * the step it recorded on the way. The first test builds exactly that shape and asks both readers -- the
- * checker over the whole range, and this walk -- so the difference between them is the file's subject.
+ * A commit message is read per commit and the lines are read once over the segment, so the two
+ * readings part company on a branch that writes a trace in one commit and takes it back in the next:
+ * read commit by commit, that branch is refused for a step it recorded and removed; read as a
+ * segment, nothing it adds carries a trace. The first test builds exactly that shape and asks both
+ * readers -- one checker call per commit, and this walk -- so the difference between them is the
+ * file's subject. The second edge is the one the segment cannot see: a trace in a message stays a
+ * trace after the line is gone, so the messages are still read one commit at a time.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,17 +86,19 @@ function tracedBranch() {
     return { dir, base, offender };
 }
 
-test('a trace a later commit rewrites leaves the range clean and the commit traced', () => {
+test('a trace a later commit rewrites leaves the segment clean and the walk passing', () => {
     const { dir, base, offender } = tracedBranch();
-    // The reading this walk exists to replace: one range over the branch, which sees the net diff.
-    const asOneRange = run(checker, ['--root', dir, '--range', `${base}..HEAD`]);
-    assert.equal(asOneRange.status, 0, asOneRange.out);
-    // The walk finds the commit that wrote it, and names that commit.
+    // The reading that refuses a recorded-and-removed step: one checker call per commit, which sees
+    // the line in the commit that wrote it.
+    const perCommit = run(checker, ['--root', dir, '--range', `${offender}^..${offender}`]);
+    assert.equal(perCommit.status, 1, perCommit.out);
+    assert.match(perCommit.out, /src[\\/]kernel[\\/]ops[\\/]note\.h/);
+    // The segment: the lines the branch adds are the tip's, and the tip drops the line, so nothing
+    // the branch publishes carries a trace.
     const walked = run(walker, ['--root', dir, '--base', base]);
-    assert.equal(walked.status, 1, walked.out);
-    assert.match(walked.out, new RegExp(`\\[traced\\] ${offender.slice(0, 12)} name the record`));
-    // The checker prints the path the way the host spells it, so either separator is the same file.
-    assert.match(walked.out, /src[\\/]kernel[\\/]ops[\\/]note\.h/);
+    assert.equal(walked.status, 0, walked.out);
+    assert.match(walked.out, /0 with traces/);
+    assert.match(walked.out, /0 trace\(s\) in the lines the segment adds/);
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -110,7 +115,9 @@ test('a branch whose commits write no trace passes, one line per commit', () => 
 });
 
 test('--list takes the same walk and asks for no verdict', () => {
-    const { dir, base, offender } = tracedBranch();
+    const { dir, base } = fixture();
+    write(dir, 'src/kernel/ops/note.h', '// The note the record is read from.\n');
+    const offender = commit(dir, DATED);
     const listed = run(walker, ['--root', dir, '--base', base, '--list']);
     assert.equal(listed.status, 0, listed.out);
     assert.match(listed.out, new RegExp(`\\[traced\\] ${offender.slice(0, 12)}`));

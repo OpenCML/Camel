@@ -72,7 +72,9 @@ new_ref_base() {
 # gained in the meantime, and a base at the remote's tip reads every one of them as an entry this
 # batch removed. The remote's tip is the right base only when the pushed tip descends from it, and
 # there the merge base is that tip. A ref no remote holds yet -- git writes all zeros for the ref it
-# is creating -- has no tip to meet and is read from `new_ref_base`.
+# is creating -- has no tip to meet and is read from `new_ref_base`. The traces read the segment
+# `<this base>..<pushed tip>` once, so what a push adds is read from the same answer the entry check
+# reads, and a lane that merged integration in is not read against the remote's tip.
 judge_base() {
     jb_local=${1:-}
     jb_remote=${2:-}
@@ -106,54 +108,6 @@ if [ "${1:-}" = '--relaxed' ]; then
     relaxed_check "${2:-}"
     exit $?
 fi
-
-# What a push adds, as the ranges `scripts/check-process-traces.mjs` reads: one `<parent>..<commit>`
-# line for every non-merge commit the pushed tip holds that neither a remote-tracking ref nor the
-# value the remote reported for the target ref holds.
-#
-# A push is judged on the lines it adds, and a line already on a remote was read when it became
-# public. Two things make a single `<base>..<tip>` diff say otherwise. A remote-tracking ref can be
-# older than the remote (`$held`, the value git read from the remote for this very push, is always
-# on it), so it is excluded too. And when the fresh commits stand on more than one boundary commit
-# (a lane that merged integration in), a diff from one boundary reads everything the others brought
-# as written again. Each commit is therefore read against its own first parent, so the lines are
-# exactly the ones that commit wrote. A merge commit is not read: its sides are commits of their own,
-# fresh ones are listed here and the rest were read when they became public.
-#
-# Prints the ranges and answers 0 when there is something to judge; answers 1 when there is
-# nothing, which the caller says on its own line because a check that did not run must not read
-# like one that passed; answers 2 when the tip or its history could not be read, which is a refusal
-# rather than an empty range.
-judge_range() {
-    tip="${1:-}"
-    held="${2:-}"
-    [ -n "$tip" ] || return 2
-    case "$held" in
-        '' | *[!0]*) : ;;
-        *) held='' ;;
-    esac
-    if [ -n "$held" ] && ! git cat-file -e "$held^{commit}" 2>/dev/null; then
-        held=''
-    fi
-    # shellcheck disable=SC2086
-    fresh=$(git rev-list --reverse --parents "$tip" --not --remotes $held 2>/dev/null) || return 2
-    ranges=$(printf '%s\n' "$fresh" | while IFS=' ' read -r commit first rest; do
-        [ -n "$commit" ] || continue
-        [ -z "$rest" ] || continue
-        [ -n "$first" ] || first='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-        printf '%s..%s\n' "$first" "$commit"
-    done)
-    [ -n "$ranges" ] || return 1
-    printf '%s\n' "$ranges"
-    return 0
-}
-if [ "${1:-}" = '--judge-range' ]; then
-    judge_range "${2:-}" "${3:-}"
-    exit $?
-fi
-
-
-
 target_ref='refs/heads/develop'
 integration_ref='refs/heads/integration'
 
@@ -816,16 +770,21 @@ fi
 # only changed directory looks like every line of it written again, and an old comment in it refuses
 # a push that touched no line of it. The checker reads with rename detection on (`-M`) and scans only
 # the lines a move really changed; that reading lives in `check-process-traces.mjs`, one place, and
-# this function passes it the ranges.
+# this function hands it one segment.
 #
-# A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
-# refused for the traces it writes and not for the ones the tree already held. Which commits
-# those are is decided by `--judge-range` above, and the checker is given exactly those commits,
-# one range each: read from the tip the remote held, a release merge that fast-forwards a branch
-# over a long-lived line of work would refuse the push for comments that have been public for
-# weeks. A push that adds no commit says `nothing judged` on its own line, because a check that
-# did not run must not read like one that passed. A push that only deletes refs sends no commit
-# and has nothing to read.
+# A push is judged on the traces it publishes, in the two layers a branch is read in
+# (`scripts/lib/process-traces.mjs`, the file the merge batch asks about a lane before it merges it).
+# The commit messages are read one commit at a time: a message cannot be repaired once it is public,
+# so a trace in one is published for good, and the ledger exempts a message that was already public.
+# The lines are read once, over the segment the push brings (`--judge-base`, then `<base>..<tip>`): a
+# line one commit writes and a later commit takes back does not arrive, so a push is refused for the
+# traces it publishes and not for the ones it recorded and removed on the way.
+#
+# The reading itself is `scripts/check-process-traces-commits.mjs`, the walk a hand-back runs, so a
+# merge and a push cannot disagree about one branch. Its findings are the checker's own lines, and
+# the relaxed switch prints them and keeps them on a list for the deadline's cleanup. A push that
+# could not be read at all still refuses -- that is not a finding, it is a reading that did not
+# happen -- and a push that adds no commit says `nothing judged` on its own line.
 check_process_traces() {
     traces_status=0
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
@@ -839,42 +798,40 @@ check_process_traces() {
             echo "process-traces: $local_ref adds no commit; nothing judged" >&2
             continue
         fi
-        # `set -e` is what these hooks run under, so the status of the range is read where it is
-        # produced: an assignment that fails would end the push with no line saying why.
-        if ranges=$(sh "$traces_top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
-            # One range per commit the push brings, each read against its own first parent.
-            while IFS= read -r range; do
-                [ -n "$range" ] || continue
-                if node "$traces_top/scripts/check-process-traces.mjs" --root "$traces_top" --range "$range" 1>&2; then
-                    continue
-                fi
-                # The relaxed switch: a finding is printed and kept on a list for the deadline's
-                # cleanup, and the push goes on. A commit whose traces could not be read at all still
-                # refuses -- that is not a finding, it is a reading that did not happen.
-                if sh "$traces_top/scripts/hooks/pre-push" --relaxed process-traces </dev/null; then
-                    list="$traces_top/scripts/hooks/relaxed-traces.list"
-                    node "$traces_top/scripts/check-process-traces.mjs" --root "$traces_top" --range "$range" 2>/dev/null |
-                        while IFS= read -r finding; do
-                            [ -n "$finding" ] || continue
-                            printf '%s\t%s\n' "$local_sha" "$finding" >>"$list"
-                        done
-                    echo "pre-push: warning: process traces in $range (process-traces is relaxed tonight); recorded in scripts/hooks/relaxed-traces.list" >&2
-                else
-                    traces_status=1
-                fi
-            done <<EOR
-$ranges
-EOR
+        # `set -e` is what these hooks run under, so the status of the base is read where it is
+        # produced: an assignment that fails would end the push with no line saying why. An answer
+        # that is empty is two refs with no common commit, which is not a segment to read.
+        base=$(sh "$traces_top/scripts/hooks/pre-push" --judge-base "$local_sha" "${remote_sha:-}") || base='?'
+        if [ "$base" = '?' ]; then
+            echo "process-traces: $local_ref refused: its commits could not be read" >&2
+            traces_status=1
             continue
-        else
-            judged=$?
         fi
-        if [ "$judged" -eq 1 ]; then
+        if [ -z "$base" ]; then
+            echo "process-traces: $local_ref refused: it shares no commit with the remote, so what it adds cannot be read" >&2
+            traces_status=1
+            continue
+        fi
+        if [ "$base" = "$local_sha" ]; then
             echo "process-traces: $local_ref adds no non-merge commit no remote holds; nothing judged" >&2
             continue
         fi
-        echo "process-traces: $local_ref refused: its commits could not be read" >&2
-        traces_status=1
+        if node "$traces_top/scripts/check-process-traces-commits.mjs" --root "$traces_top" --base "$base" --tip "$local_sha" 1>&2; then
+            continue
+        fi
+        # The relaxed switch: a finding is printed and kept on a list for the deadline's cleanup,
+        # and the push goes on.
+        if sh "$traces_top/scripts/hooks/pre-push" --relaxed process-traces </dev/null; then
+            list="$traces_top/scripts/hooks/relaxed-traces.list"
+            node "$traces_top/scripts/check-process-traces-commits.mjs" --root "$traces_top" --base "$base" --tip "$local_sha" 2>/dev/null |
+                while IFS= read -r finding; do
+                    [ -n "$finding" ] || continue
+                    printf '%s\t%s\n' "$local_sha" "$finding" >>"$list"
+                done
+            echo "pre-push: warning: process traces in the commits $local_sha brings (process-traces is relaxed tonight); recorded in scripts/hooks/relaxed-traces.list" >&2
+        else
+            traces_status=1
+        fi
     done <<EOT
 $refs
 EOT
