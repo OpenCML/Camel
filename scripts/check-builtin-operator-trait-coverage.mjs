@@ -25,6 +25,7 @@
  *
  *   node scripts/check-builtin-operator-trait-coverage.mjs [--root <dir>] [--list-all]
  *   node scripts/check-builtin-operator-trait-coverage.mjs --explain <uri>
+ *   node scripts/check-builtin-operator-trait-coverage.mjs --selftest
  *
  * The key set is read from the code, never written here: the operators the built-in executor
  * implements (`makeOpsImplMap`'s own rows plus the conversions `kConversions` contributes) are the
@@ -42,7 +43,9 @@
  * The reading is "0 missing, 0 new twice". A known entry does not fail the run: it is a statement
  * about the tree that the tree still matches, and the way an entry leaves the table is the way it
  * enters it -- by hand, with the line it names gone. A known entry whose line is gone is reported
- * as `stale` so the next reader drops it instead of carrying it.
+ * as `stale` so the next reader drops it instead of carrying it. The table holds only entries a
+ * card or a design note explains, and every entry names the one that explains it; an entry is
+ * never added to make a run green, because **adding one is opening a card**.
  *
  * The rule behind both lists is one sentence, and it is why this check reads statements rather than
  * names: **a row in the pure list states the record's `uses` clause**, and `stateUsesInRecord`
@@ -51,10 +54,13 @@
  * it never reaches the record. `op/set_index_in_place` is exactly that shape today.
  *
  * `--explain <uri>` prints where one operator is written -- each list and statement that names it,
- * with its `file:line` -- and what the classification above makes of it. It changes no reading and
- * exits 0 whatever it finds. `--root` reads another checkout. `--list-all` prints every line of
- * each class; by default the first few are printed, because the counts are the reading and the list
- * is for whoever fixes one.
+ * with its `file:line` -- and what the classification above makes of it. It prints at most five of
+ * those places and says how many more there are, so the answer fits one screen however many
+ * statements an operator has; `--list-all` prints every one. It changes no reading and exits 0
+ * whatever it finds. `--root` reads another checkout. `--list-all` prints every line of each class
+ * in the reading; by default the first few are printed, because the counts are the reading and the
+ * list is for whoever fixes one. `--selftest` runs the three cases for the card rule above and
+ * exits without reading the tree.
  *
  * This is a reading, not a gate: nothing calls it, `scripts/guards-baseline.json` holds no number
  * for it, and it prints no `guard-count:` line (design rule 17: a new gauge runs on request).
@@ -77,6 +83,12 @@ const STORES_INTO_CELL = /name\.starts_with\(\s*"([^"]+)"\s*\)/
 /**
  * The twice entries the tree is allowed to have, each with the reason it is allowed. A known entry
  * that the tree no longer shows is reported as stale; a twice entry that is not here is a finding.
+ *
+ * The table holds entries a card or a design note explains, and every entry names the one that
+ * explains it (the script refuses to run with an entry that names none). An entry is never added to
+ * make a run green: **adding one is opening a card**. This is the difference between a known
+ * failure and a suppressed one -- the entry has to stand up on its own, which is what the stale
+ * reading is for.
  */
 const KNOWN_TWICE = new Map([
     [
@@ -86,6 +98,74 @@ const KNOWN_TWICE = new Map([
             'facts layer reads ReadModifyWrite)'
     ]
 ])
+
+/**
+ * The known entries that name no card. Adding a known entry is opening a card, so the reason it
+ * carries is where the number belongs; an entry without one is a suppression, and this says so.
+ */
+function knownEntriesWithoutCard(table) {
+    const bare = []
+    for (const [uri, reason] of table) {
+        if (!/[A-Z]-\d{4}-\d{3,4}/.test(reason)) {
+            bare.push(uri)
+        }
+    }
+    return bare
+}
+
+const wantsSelftest = process.argv.includes('--selftest')
+const bareKnown = knownEntriesWithoutCard(KNOWN_TWICE)
+if (bareKnown.length > 0 && !wantsSelftest) {
+    for (const uri of bareKnown) {
+        console.error(
+            `[${NAME}] known entry ${uri} names no card (C-YYYY-NNN): adding a known entry is ` +
+                'opening a card, so the reason carries its number'
+        )
+    }
+    process.exit(2)
+}
+
+/**
+ * The cases for the reading this file makes of itself. They are here because a rule about the
+ * table has to be checkable without editing the table: a copy of this script with the card number
+ * removed is what proved the rule by hand, and that proof does not survive in the tree.
+ */
+if (wantsSelftest) {
+    const cases = [
+        {
+            what: 'an entry whose reason names no card is refused',
+            got: knownEntriesWithoutCard(new Map([['op/x', 'it was always like this']])),
+            want: ['op/x']
+        },
+        {
+            what: 'an entry whose reason names its card passes',
+            got: knownEntriesWithoutCard(new Map([['op/x', 'the record speaks first (C-1210-1007)']])),
+            want: []
+        },
+        {
+            what: 'every entry in this file names a card',
+            got: knownEntriesWithoutCard(KNOWN_TWICE),
+            want: []
+        }
+    ]
+    let failed = 0
+    for (const item of cases) {
+        const same = JSON.stringify(item.got) === JSON.stringify(item.want)
+        if (!same) {
+            failed += 1
+            console.log(
+                `[${NAME}] selftest FAILED: ${item.what}: got ${JSON.stringify(item.got)}, ` +
+                    `want ${JSON.stringify(item.want)}`
+            )
+        }
+    }
+    if (failed > 0) {
+        console.log(`[${NAME}] selftest: ${failed} of ${cases.length} case(s) failed`)
+        process.exit(1)
+    }
+    console.log(`[${NAME}] selftest: ${cases.length} of ${cases.length} case(s) pass`)
+    process.exit(0)
+}
 
 const argv = process.argv.slice(2)
 let rootArg = HERE
@@ -105,7 +185,10 @@ for (let i = 0; i < argv.length; i += 1) {
             process.exit(2)
         }
     } else if (argv[i] === '--help' || argv[i] === '-h') {
-        console.log(`usage: node scripts/${NAME}.mjs [--root <dir>] [--list-all] [--explain <uri>]`)
+        console.log(
+            `usage: node scripts/${NAME}.mjs [--root <dir>] [--list-all] ` +
+                '[--explain <uri>] [--selftest]'
+        )
         process.exit(0)
     } else {
         console.error(`[${NAME}] unknown argument: ${argv[i]}`)
@@ -417,10 +500,17 @@ function explain(uri) {
     if (hits.length === 0) {
         console.log(`[${NAME}]   no source line names it`)
     } else {
-        console.log(`[${NAME}]   written at:`)
-        for (const hit of hits) {
+        // Five is what leaves the reading on one screen beside the counts above; an operator with
+        // twenty statements is a question, and the tail of its list is what `--list-all` is for.
+        const shown = listAll ? hits : hits.slice(0, 5)
+        console.log(`[${NAME}]   written at: ${hits.length} line(s)`)
+        for (const hit of shown) {
             const text = hit.text.length > 110 ? `${hit.text.slice(0, 107)}...` : hit.text
             console.log(`[${NAME}]     ${hit.at}  [${hit.label}]  ${text}`)
+        }
+        if (shown.length < hits.length) {
+            const more = hits.length - shown.length
+            console.log(`[${NAME}]     (${more} more, --list-all for every one)`)
         }
     }
     process.exit(0)
