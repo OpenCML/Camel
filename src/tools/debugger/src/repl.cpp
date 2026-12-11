@@ -13,7 +13,7 @@
  * startServer/loadSource/configure/launch，使初始化也走命令模式并回显，状态可追溯。
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 // nlohmann/json uses the C macro EOF: keep it above any header that defines or undefines it.
 #include "nlohmann/json.hpp"

@@ -13,7 +13,7 @@
 
 #include "timeit.h"
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 #include "nlohmann/json.hpp"
 
 #include "camel/core/context/context.h"

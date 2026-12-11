@@ -15,7 +15,7 @@
  * Ctrl+C ends the wait, not the program.
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 // nlohmann/json uses the C macro EOF: keep it above any header that defines or undefines it.
 #include "nlohmann/json.hpp"

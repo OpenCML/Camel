@@ -10,7 +10,7 @@
  * not guess, refuses.
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 #include "camel/service/semantic/model.h"
 

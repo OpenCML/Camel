@@ -9,7 +9,7 @@
  * that, and a construct that is incomplete contributes what it has.
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 #include "camel/service/semantic/syntax_index.h"
 
