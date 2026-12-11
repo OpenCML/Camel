@@ -52,7 +52,7 @@ function writeItem(root, id, fields, history) {
         `since = "${fields.since}"`,
         `branches = ${JSON.stringify(fields.branches ?? [])}`,
         'criteria = []',
-        'links = []',
+        `links = ${JSON.stringify(fields.links ?? [])}`,
         '',
     ].join('\n')
     fs.writeFileSync(path.join(dir, 'item.toml'), toml)
@@ -242,4 +242,77 @@ test('new creates both files, then refuses the same id and malformed ids', () =>
     assert.equal(fs.existsSync(path.join(root, 'internal', 'work', 'Bad_Id')), false)
     const listed = JSON.parse(run(root, ['--json']).out).rows.find((r) => r.id === 'fresh-one')
     assert.equal(listed.stage, '讨论')
+})
+
+// ---- `--check`: the item files, the paths they link to, the branches they name -------------------
+
+// A tree of its own: the item below links to what is there (a file, a directory written with a
+// trailing slash, and its own history file), names a branch that exists, names a path in the archived
+// submission repository, and carries a sentence with no path in it. One of each kind, so a case that
+// changes one of them cannot be read as a change in another.
+function checkFixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-check-'))
+    git(root, ['init', '-q', '-b', 'main'])
+    fs.mkdirSync(path.join(root, 'docs', 'dir'), { recursive: true })
+    commit(root, 'docs/a.md', 'a\n', hoursBefore(10), 'a doc')
+    commit(root, 'docs/dir/b.md', 'b\n', hoursBefore(9), 'a doc in a directory')
+    git(root, ['branch', 'lane/ok'])
+    // A neighbour item and a file beside this one: the two ways a link is written relative to the items.
+    writeItem(root, 'neighbour', { stage: '开发', since: stampBefore(1) })
+    fs.mkdirSync(path.join(root, 'internal', 'work', 'good', 'notes'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'internal', 'work', 'good', 'notes', 'log.md'), 'log\n')
+    writeItem(root, 'good', {
+        stage: '开发',
+        since: stampBefore(1),
+        branches: ['lane/ok'],
+        links: ['docs/a.md', 'docs/dir/', 'notes/log.md', 'neighbour/history.md', 'CC2027/submission', '设计依据：原则 3.3（有限区间是计数形式）'],
+    })
+    return root
+}
+
+const checkRoot = checkFixture()
+const itemFile = (id) => path.join(checkRoot, 'internal', 'work', id)
+const dropItem = (id) => fs.rmSync(itemFile(id), { recursive: true, force: true })
+
+test('--check passes a tree whose links and branch names are real, and says what it did not judge', () => {
+    const { status, out } = run(checkRoot, ['--check'])
+    assert.equal(status, 0, out)
+    // Four path-shaped links (a file, a directory, one beside the item, one beside the items), one
+    // external, one prose.
+    assert.match(out, /^links: 4 path-shaped, judged$/m)
+    assert.match(out, /^external: 1$/m)
+    assert.match(out, /^prose: 1 \(not a path\), not judged$/m)
+    assert.match(out, /^branches: 1 named$/m)
+    assert.match(out, /^work: 2 item\(s\) read$/m)
+})
+
+test('--check refuses a link whose path is not in the tree, and names the item file and the line', () => {
+    writeItem(checkRoot, 'broken-link', { stage: '开发', since: stampBefore(1), links: ['docs/nothere.md'] })
+    const { status, out } = run(checkRoot, ['--check'])
+    assert.equal(status, 1, out)
+    assert.match(out, /internal\/work\/broken-link\/item\.toml:7: docs\/nothere\.md -- no such path/)
+    dropItem('broken-link')
+    assert.equal(run(checkRoot, ['--check']).status, 0)
+})
+
+test('--check does not judge a path in the other repository, and reports how many it passed over', () => {
+    writeItem(checkRoot, 'other-repo', { stage: '开发', since: stampBefore(1), links: ['CC2027/whatever/x.sh'] })
+    const { status, out } = run(checkRoot, ['--check'])
+    assert.equal(status, 0, out)
+    assert.match(out, /^external: 2$/m)
+    dropItem('other-repo')
+})
+
+test('--check refuses a branch that is not a local ref, and one named twice', () => {
+    writeItem(checkRoot, 'gone', { stage: '开发', since: stampBefore(1), branches: ['lane/not-there'] })
+    let reading = run(checkRoot, ['--check'])
+    assert.equal(reading.status, 1, reading.out)
+    assert.match(reading.out, /internal\/work\/gone\/item\.toml:5: lane\/not-there -- no such branch/)
+    dropItem('gone')
+    writeItem(checkRoot, 'twice', { stage: '开发', since: stampBefore(1), branches: ['lane/ok', 'lane/ok'] })
+    reading = run(checkRoot, ['--check'])
+    assert.equal(reading.status, 1, reading.out)
+    assert.match(reading.out, /lane\/ok -- named twice/)
+    dropItem('twice')
+    assert.equal(run(checkRoot, ['--check']).status, 0)
 })

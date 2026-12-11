@@ -7,8 +7,10 @@
  *   node scripts/work.mjs                      one line per open item, stalled ones marked `!`
  *   node scripts/work.mjs show <id>            item.toml, the computed branch states, the history
  *   node scripts/work.mjs new <id> "<title>" --owner <party> [--stage <stage>]
- *   node scripts/work.mjs --check              asks only whether every item.toml reads, and exits 1 if one
- *                                              does not (the gate's question; it prints no table)
+ *   node scripts/work.mjs --check              asks whether every item.toml reads, whether every path it
+ *                                              links to is in the tree, and whether every branch it names
+ *                                              is a local ref; exits 1 when one is not (the gate's
+ *                                              question; it prints no table)
  *
  * Options: `--json` prints the same content as structured data; `--no-fetch` skips refreshing
  * `gh/integration` and `gh/develop`; `--root <dir>` reads another checkout; `--ref <ref>` reads the
@@ -145,22 +147,60 @@ async function load(options) {
     return { git, source, now: clock(options), channel: channelRows(options) }
 }
 
-// `--check` is the one question a gate asks of this directory: can every item file be read? It prints no
-// table -- a file that reads is not news -- and names each file that does not as `file:line:column`, the
-// shape the reader's error carries, so a refusal says where to look. The exit is 1 when any file cannot be
-// read and 0 otherwise. The channel's log is not read here, because a torn log is not a broken item file.
+// A link is one of three things, and only the first is judged. A path: the whole link names a location
+// in this repository (`docs/a.md`, `docs/design/graph-model/`), written with or without backticks. A
+// path in the archived submission repositories (the roots named by `OTHER_REPOSITORIES` below): those
+// are outside this tree, so asking whether they exist here asks the wrong question -- the one
+// exemption this gate has, and the count is printed. Anything else is prose -- a sentence that may
+// mention a path but is not one -- and it is counted and printed too, never dropped in silence: a gate
+// that ignored a link without saying so could not be told from one that judged it.
+const PATH_LINK = /^[A-Za-z0-9_.\-]+(?:\/[A-Za-z0-9_.\-]+)+\/?$/
+const OTHER_REPOSITORIES = ['CC2027', 'ECOOP2027']
+
+// The line a link sits on, found in the item file's own text: the reader keeps the file, so the refusal
+// can point at the line a person has to edit. `null` when the text is not there verbatim (an escaped
+// string, say), and then the file is named without a line.
+function lineOf(raw, needle) {
+    const at = needle ? raw.indexOf(needle) : -1
+    return at < 0 ? null : raw.slice(0, at).split('\n').length
+}
+
+// `--check` is the one question a gate asks of this directory: does every item file read, does every path
+// it links to exist, and is every branch it names real? It prints no table -- a file that reads is not
+// news -- and names each refusal as `file:line: what`, so it says where to look. The exit is 1 when one
+// is refused and 0 otherwise. The channel's log is not read here, because a torn log is not a broken item
+// file, and neither integration nor develop is asked: those questions made this gate a wait of minutes,
+// while a local `refs/heads` and the tree in front of us answer in one pass.
 async function runCheck(options) {
     const sync = gitRunner(options.root)
     if (options.fetch) refreshRemote(sync)
     const git = async (args) => sync(args)
     const source = options.ref ? gitSource(git, options.ref) : fsSource(options.root)
-    // Only the files are parsed: whether an item's branches exist, lag or landed is the table's question,
-    // not this one, and asking it of every branch of every item made this gate a wait of minutes.
     const ids = await source.ids()
     const broken = []
+    const wrong = []
+    const links = { path: 0, external: 0, prose: 0 }
+    let names = 0
+    // Whether a path is in the tree the items were read from: a file or a directory, either way (`exists`
+    // of `docs/design/graph-model/` is a yes). A link may be written from the repository root or from the
+    // item's own directory -- `history.md` beside `item.toml`, `core-editblocks/history.md` beside the
+    // other items -- so the three places it can stand are tried in that order.
+    const exists = options.ref
+        ? async (p) => (await git(['ls-tree', '--name-only', options.ref, '--', p])).trim() !== ''
+        : async (p) => fs.existsSync(path.join(options.root, p))
+    // The names `refs/heads/<name>` resolves to, read in one pass: the same question
+    // `git rev-parse --verify refs/heads/<name>` asks, asked once for all of them.
+    let local = new Set()
+    try {
+        const out = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'])
+        local = new Set(out.split('\n').map((one) => one.trim()).filter(Boolean))
+    } catch {
+        // Not a repository, or no refs: every name is then missing, which is said rather than hidden.
+    }
     for (const id of ids) {
+        let item
         try {
-            await readItem(source, id)
+            item = await readItem(source, id)
         } catch (error) {
             broken.push({
                 file: `internal/work/${id}/item.toml`,
@@ -168,13 +208,49 @@ async function runCheck(options) {
                 column: error && error.column ? error.column : null,
                 problem: String((error && error.message) || error),
             })
+            continue
+        }
+        if (!item) continue
+        const file = `internal/work/${id}/item.toml`
+        for (const link of item.links ?? []) {
+            const text = String(link)
+            const bare = text.replace(/`/g, '').trim()
+            const first = bare.split('/')[0]
+            if (OTHER_REPOSITORIES.includes(first)) {
+                links.external++
+                continue
+            }
+            if (!PATH_LINK.test(bare)) {
+                links.prose++
+                continue
+            }
+            links.path++
+            const clean = bare.replace(/\/+$/, '')
+            const besideItem = ['internal', 'work', id, ...clean.split('/')].join('/')
+            const besideItems = ['internal', 'work', ...clean.split('/')].join('/')
+            if ((await exists(clean)) || (await exists(besideItem)) || (await exists(besideItems))) continue
+            wrong.push({ at: `${file}:${lineOf(item.raw, text) ?? ''}`, problem: `${clean} -- no such path` })
+        }
+        const seen = new Set()
+        for (const name of item.branches ?? []) {
+            names++
+            if (seen.has(name)) wrong.push({ at: `${file}:${lineOf(item.raw, `"${name}"`) ?? ''}`, problem: `${name} -- named twice` })
+            seen.add(name)
+            if (!local.has(name)) wrong.push({ at: `${file}:${lineOf(item.raw, `"${name}"`) ?? ''}`, problem: `${name} -- no such branch` })
         }
     }
     for (const one of broken) {
         const at = one.line ? `${one.file}:${one.line}:${one.column}` : one.file
         console.log(`${at}: ${one.problem}`)
     }
-    if (broken.length > 0) {
+    for (const one of wrong) console.log(`${one.at}: ${one.problem}`)
+    // What was read and what was left alone, always printed: the counts are the difference between a
+    // reading that judged a link and one that passed over it.
+    console.log(`links: ${links.path} path-shaped, judged`)
+    console.log(`external: ${links.external}`)
+    console.log(`prose: ${links.prose} (not a path), not judged`)
+    console.log(`branches: ${names} named`)
+    if (broken.length > 0 || wrong.length > 0) {
         process.exitCode = 1
         return
     }
