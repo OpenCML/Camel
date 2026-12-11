@@ -145,7 +145,7 @@
 
 ## 量行数：`Measure-Object -Line` 跳过空行（12-09 实测）
 
-`Get-Content <file> | Measure-Object -Line` 数的是**有内容的行**，空行不算：`internal/archive/board-items.md` 用它是 **5032**，用 `(Get-Content <file>).Count` 是 **6722**，差 1690（正好是空行数）。字节数一样（`git cat-file -s` 566320），所以"字节对得上"**不能**排除行数错。
+`Get-Content <file> | Measure-Object -Line` 数的是**有内容的行**，空行不算：一次实测里同一个文件用它数出 **5032**、用 `(Get-Content <file>).Count` 数出 **6722**，差 1690（正好是空行数）。字节数一样（`git cat-file -s` 566320），所以"字节对得上"**不能**排除行数错。
 
 **判据**：报行数时**两种数法都报并注明**（`(Get-Content …).Count` = 含空行；`Measure-Object -Line` = 非空行）。要跟别人的数对账，先问对方用的是哪种。
 
