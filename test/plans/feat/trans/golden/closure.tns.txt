@@ -1,0 +1,45 @@
+FUNC: __root__
+    [N00] NODE: kind=0 slot=-1
+    [N01] CALL: <indirect> slot=1, wargs=[N00]
+RETN: N01
+
+FUNC: main
+    [N02] NODE: kind=0 slot=-4
+    [N03] NODE: kind=0 slot=-1
+    [N04] BIND: captures=[N03]
+    [N05] CALL: <indirect> slot=3, nargs=[N02], wargs=[N04]
+    [N06] NODE: kind=0 slot=-5
+    [N07] NODE: kind=0 slot=-2
+    [N08] CALL: <indirect> slot=4, nargs=[N06], wargs=[N07]
+    [N09] NODE: kind=0 slot=-6
+    [N0A] NODE: kind=0 slot=-3
+    [N0B] CALL: make_adder slot=2, nargs=[N0A]
+    [N0C] CALL: <indirect> slot=5, nargs=[N09], wargs=[N0B]
+    [N0D] CALL: <std:io/println> slot=6, nargs=[N05, N08, N0C]
+    [N0E] NODE: kind=13 slot=6
+RETN: N0E
+
+FUNC: make_adder, N0F
+    [N0F] NODE: kind=1 slot=1
+    [N10] BIND: captures=[N0F]
+RETN: N10
+
+FUNC: __g_64__, N11, N12
+    [N11] NODE: kind=1 slot=1
+    [N12] NODE: kind=1 slot=2
+    [N13] CALL: <std:op/add_l> slot=3, nargs=[N11, N12]
+RETN: N13
+
+FUNC: __g_65__, N14
+    [N14] NODE: kind=1 slot=1
+    [N15] NODE: kind=0 slot=-1
+    [N16] CALL: <std:op/mul_l> slot=2, nargs=[N14, N15]
+RETN: N16
+
+FUNC: __g_63__, N17, N18
+    [N17] NODE: kind=1 slot=1
+    [N18] NODE: kind=1 slot=2
+    [N19] CALL: <std:op/add_l> slot=3, nargs=[N17, N18]
+RETN: N19
+
+CALL: __root__

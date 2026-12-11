@@ -7,6 +7,7 @@
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/passes/trans/graph_walk.h"
 
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
@@ -719,30 +720,26 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // node reads, so a node that an edge reads has to be drawn too; a port of a region -- a loop's
     // state, the value an arm hands on -- is one of those, and it is not one of the graph's own
     // ports (those are printed above, and `graphPorts` keeps them out of here).
-    for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        const auto nodeRef = it.ref();
-        const auto *node   = *it;
-        if (!node || node->kind == camel::runtime::GCNodeKind::Port) {
-            continue;
+    camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
+        if (nodeView.kind == camel::graph::NodeKind::Port) {
+            return;
         }
-        if (classOf(nodeRef) != nullptr) {
-            continue; // written in the cluster of its class, above
+        if (classOf(nodeView.ref) != nullptr) {
+            return; // written in the cluster of its class, above
         }
-        emitNode(nodeRef, node);
-    }
+        emitNode(nodeView.ref, graph->node(nodeView.ref));
+    });
     // The ports of a region come after them: an identifier is handed out where a node is first
     // written, so drawing the region ports here leaves the identifiers of every other node as they
     // were and gives the new lines the numbers past them (`pointerToIdent`).
-    for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        const auto nodeRef = it.ref();
-        const auto *node   = *it;
-        if (!node || node->kind != camel::runtime::GCNodeKind::Port) {
-            continue;
+    camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
+        if (nodeView.kind != camel::graph::NodeKind::Port) {
+            return;
         }
-        if (std::find(graphPorts.begin(), graphPorts.end(), nodeRef) == graphPorts.end()) {
-            emitPort(nodeRef, "PORT");
+        if (std::find(graphPorts.begin(), graphPorts.end(), nodeView.ref) == graphPorts.end()) {
+            emitPort(nodeView.ref, "PORT");
         }
-    }
+    });
 
     for (size_t i = 0; i < graph->withPorts().size(); ++i) {
         const auto *port = lookupRecord(graph, graph->withPorts()[i]);

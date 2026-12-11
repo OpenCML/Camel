@@ -13,6 +13,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/passes/trans/graph_walk.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/node_roles.h"
@@ -25,6 +26,8 @@
 #include <stdexcept>
 #include <unordered_map>
 using nlohmann::json;
+
+namespace walk = camel::passes::trans::walk;
 
 namespace {
 
@@ -99,7 +102,7 @@ std::string egraphClassId(const std::string &graphId, gc_node_ref_t root) {
 /// library's judgement and the kernel has no cost of its own to report.
 std::string dumpEgraphRuntimeGraph(
     const Program &program, GCGraph *root, const camel::core::context::context_ptr_t &ctx) {
-    const auto graphs = collectReachableGraphs(program, root);
+    const auto graphs = walk::reachableGraphs(program, root);
     std::unordered_map<const GCGraph *, std::string> ids;
     std::unordered_map<const GCGraph *, GraphWritings> classes;
     for (size_t i = 0; i < graphs.size(); ++i) {
@@ -116,24 +119,21 @@ std::string dumpEgraphRuntimeGraph(
     json nodes = json::object();
     json roots = json::array();
     for (auto *g : graphs) {
-        for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            const auto ref   = it.ref();
-            const auto *node = *it;
-            if (node == nullptr) {
-                continue;
+        walk::forEachNode(*g, [&](const walk::NodeView &nodeView) {
+            const gc_node_ref_t ref = nodeView.ref;
+            json children           = json::array();
+            for (gc_node_ref_t input : nodeView.normInputs) {
+                children.push_back(classId(g, input));
             }
-            json children = json::array();
-            for (auto list : {g->normInputsOf(ref), g->withInputsOf(ref)}) {
-                for (gc_node_ref_t input : list) {
-                    children.push_back(classId(g, input));
-                }
+            for (gc_node_ref_t input : nodeView.withInputs) {
+                children.push_back(classId(g, input));
             }
             json entry{
-                {"op", recordLabel(program, g, ref, *node)},
+                {"op", recordLabel(program, g, ref, *g->node(ref))},
                 {"children", std::move(children)},
                 {"eclass", classId(g, ref)}};
             nodes[std::format("{}n{}", ids.at(g), ref)] = std::move(entry);
-        }
+        });
         // A graph hands one value to its caller: that value's class is a root of the term graph.
         if (const gc_node_ref_t exit = g->exitNodeRef(); exit != kInvalidNodeRef) {
             roots.push_back(classId(g, exit));
@@ -169,7 +169,7 @@ std::string dumpJsonRuntimeGraph(
         return dumpEgraphRuntimeGraph(program, root, ctx);
     if (options.canonical)
         return dumpCanonicalRuntimeGraph(program, root);
-    const auto graphs = collectReachableGraphs(program, root);
+    const auto graphs = walk::reachableGraphs(program, root);
     std::unordered_map<const GCGraph *, std::string> ids;
     for (size_t i = 0; i < graphs.size(); ++i)
         ids[graphs[i]] = std::format("g{}", i);
@@ -209,13 +209,12 @@ std::string dumpJsonRuntimeGraph(
     const auto captureRanks = [&](GCGraph *g) {
         std::unordered_map<gc_node_ref_t, uint32_t> rank;
         std::vector<gc_node_ref_t> captures;
-        for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            const gc_node_ref_t ref = it.ref();
-            if (g->node(ref)->kind != GCNodeKind::Port)
-                continue;
-            if (portInfo(g, ref).kind == "capture")
-                captures.push_back(ref);
-        }
+        walk::forEachNode(*g, [&](const walk::NodeView &nodeView) {
+            if (nodeView.kind != camel::graph::NodeKind::Port)
+                return;
+            if (portInfo(g, nodeView.ref).kind == "capture")
+                captures.push_back(nodeView.ref);
+        });
         const auto &place = numbers.at(g);
         std::sort(captures.begin(), captures.end(), [&](gc_node_ref_t a, gc_node_ref_t b) {
             return place[a] < place[b];
