@@ -46,7 +46,7 @@
 - **怎么建**：车道用 `spawn_teammate` 建；`subagent` 只做一次性探针与读数，不写车道枝。续做、换底、按审查改都唤起同一个 teammate，第一句让它重读 `camel-lane` skill。
 - **撞上 16 人上限**：先退已交回、手上没活的成员腾位（核过它的树 `ahead == 0`、`status` 空、不在 `running`，枝与读数记清楚），或把空闲成员改挂成新车道；手上有未交回活的才问。
 - **上下文到底**：原地换活，第一句写明旧活作废、先压缩上下文、只以交接页为准。车道报余量不足，先让它写交接页合进尖，再换活，不留占位。
-- **一棵树一条车道**：同一时刻一棵工作树只归一条车道。派工前在 `git worktree list` 里核它归谁、在哪条枝。池位只经 `internal/tools/new-worktree.ps1` 列（`-Pool <目录>`）、领（`-Reuse '<池位的完整路径>' -Branch <枝> -Base <ref>`）、还（`-Release '<池位的完整路径>'），被持有的不领、不覆盖。**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`，走不到领位那段）；**`-Reuse`/`-Release` 收的是池位的完整路径，不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，而每个 `pwsh -NoProfile` 都是新进程 ⇒ 下一句 `-Release` 会被拒 `STOPPED: the slot '<名>' is not yours to release`）⇒ 取位时带 `-FromCheckout` 让持有者稳定成 `user@machine:<车道树>`，或还位时先 `$env:CAMEL_SLOT_HOLDER='<原 holder>'`。
+- **一棵树一条车道**：同一时刻一棵工作树只归一条车道。派工前在 `git worktree list` 里核它归谁、在哪条枝。池位只经 `internal/tools/new-worktree.ps1` 列（`-Pool <目录>`）、领（`-Reuse '<池位的完整路径>' -Branch <枝> -Base <ref>`）、还（`-Release '<池位的完整路径>'），被持有的不领、不覆盖。**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`，走不到领位那段）；**工作树是复用的：同一棵树先后归不同车道，里面随时可能有别人的未跟踪文件** ⇒ **`git add -A` 一律不要用**（12-11 两次实例：一次把另一条车道的 13 个未跟踪文件一起提交进一笔，靠 `git reset --mixed <起点>` 救回；一次把盘上工具误改的文件收进来）——**只 `git add <这次改过的具体路径>`**；提交前 `git status --porcelain` 里若出现不属于本笔的 `??`/`M`，**先停手核归属，不要顺手带走**。**`-Reuse`/`-Release` 收的是池位的完整路径，不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，而每个 `pwsh -NoProfile` 都是新进程 ⇒ 下一句 `-Release` 会被拒 `STOPPED: the slot '<名>' is not yours to release`）⇒ 取位时带 `-FromCheckout` 让持有者稳定成 `user@machine:<车道树>`，或还位时先 `$env:CAMEL_SLOT_HOLDER='<原 holder>'`。
 - **有人在做就不换手**（铁律 28）。判"某条车道没在干活"要三样一致：`git worktree list` 里它名下的所有树、宿主上有没有它的运行、最后才看 mtime。
 - **交回** = 本地提交在 `lane/<名字>` 上（`git branch --contains <sha>` 有输出）+ 读数原文 + 卡号；改了用例名的在交回里点名（晋级的记录逐名列出缺少的用例）。交回两小时内进合并队列，没进按卡住处理。车道枝只留本地。
 - **换底**到 `origin/integration` 尖：交回前、落后超过 100 笔时、暂停前、恢复时。换底后 `git diff --stat origin/integration..HEAD` 只该有这条枝自己的文件，否则回换底前的尖重做；笔数变少要逐笔说明去向；`--changed` 在换底之后跑。
@@ -514,3 +514,17 @@ runtime.block_body/runtime.block_body.a_body_read_from_the_source_file_is_named_
 按"短名"写（`runtime.block_body/a_body_read_…`）的后果不是"没匹配上就算了"，而是 **整趟 `exit 2`、没有 `[SUMMARY]`**，并且它在空槽上**把 914 个对象重建了一遍**——看起来像"跑了很久的正常输出"，实际一条读数都没取到。
 
 **派工模板加一行**：点名条目时给"完整的 `<plan id>/<entry name>`"，并提醒"名字里本就带计划前缀时不要省"。**判据**：读数头里必须有 `[SUMMARY]`；**只有 `[PASS]` 行而没有 `[SUMMARY]`，说明这一趟不是"跑完了"，是"没点到条目就走掉了"。**
+
+## 一条枝已经在某棵树里时，别想再给它开一棵（12-11 实测两次）
+
+派活时最容易踩的不是"池位不够"，是**这条枝已经被人占着**：
+
+```text
+new-worktree.ps1 -Reuse '<空闲位>' -Branch lane/C-1210-1003-… -Base
+  → STOPPED: the branch '…' already exists (exit 2)        # 工具拒绝对已存在的枝名 -Reuse
+
+git checkout <该枝>（在一棵空闲的树里）
+  → fatal: '…' is already used by worktree at 'D:/Projects/Camel-wt/fault-850'
+```
+
+**口径**：① 拿到一条枝要动之前，先 `git worktree list` 与 `git branch --list '<前缀>*'` 两条并看——**枝在哪棵树上、那棵树还活着吗**；② 枝已被一棵活树占着 ⇒ **就在那棵树里干活**（先核 `git status --porcelain` 为空、`git log -1` 与交回一致），**不另开树、不另建枝**；③ 想开"同题新枝"之前先查旧枝（纪律二十五），查到了就换底复用；④ 这条与"池位用完了"是两件事：**池位空着也开不出来**，因为冲突在枝名与工作树，不在槽位。

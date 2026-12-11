@@ -93,3 +93,22 @@ internal/tools/camel-remote.ps1 -NoBuild -Path <树> -Plan <一个小计划>
 - **今天不补这条检查**：加检查是工具行为，归决策者；
 - **装后若某趟 `camel-remote` 在推 `refs/camel-scratch/*` 时被拒**，先读拒的原话：不是"只拦 integration/develop"那句，就说明钩子被放宽了——那是新事实，不是这个缺口；
 - 要堵就加一条与现有一模一样的放行检查（`refs/camel-scratch/probe`），**加的时候连同本页这五行一起改**。
+## 六、晋级那侧的"三行"与批那侧不是同一句（195 实测）
+
+批（`merge-batch` 的 `mirrorIntegration`）打的是 **`the host staging's integration was <a>; it is <b> now`**；**晋级（`promote.mjs` 走 `camel-remote` 的 `Sync-StagingIntegration`）不打这一句**。晋级侧能用来判"搬镜走成了"的是这五行：
+
+```text
+[camel-remote] staging push phases: gate=… ssh=… receive-pack=… advertisement=… pack-start=… end=… (+8.1 s)
+[camel-remote] staging refs: 2570, removed 0, kept 2569 commit-named
+[camel-remote] waiting for the host checkout's git fetch (<宿主树>, remote origin = the staging repository, ref refs/camel-scratch/<id>)
+[SUMMARY] total: … / pass: … / fail: … / known …
+[known] N case(s) taken in as known: …
+```
+
+**两条口径**：
+- **"三行"是批的说法，晋级的说法是上面这五行**；把批的句子当成晋级也一定有，会在一次真晋级上误判成"搬镜没走成"。
+- **`[SKIP] selfchecks.camel_staging_push_phases` 不是红**：晋级路径上这一项自检被跳过（它自己要推一次裸库，晋级不推）。代价是**"push phases 的读数有没有被正确产出"这件事，在晋级路径上没有自检守着**——所以判它只能靠**原文五行里的 `(+8.1 s)` 与 `end=`** 这种形状，以及"`staging refs:` 那行的三个数"。
+
+## 七、`hostname` 不在晋级日志里（195 实测）
+
+`worker.log` 里 `hostname` **0 行** ⇒ "这趟在哪台宿主上跑的"在晋级日志里**取不到**。报读数时照实写"取不到"，不要用 `tree` 路径反推机器名（路径里有 `.slots/build-N` 但那是槽位，不是主机）。归决策者：这是量具缺口，不是某条车道的错。
