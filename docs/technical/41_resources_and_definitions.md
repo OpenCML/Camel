@@ -46,6 +46,21 @@ An operator that declares nothing is read conservatively (`sem::conservativeReso
 one touches nothing; any other reads and writes every operand, whole and of unknown class, its
 result may be any of them, and it has an external effect when its traits say so.
 
+**How a URI is spelled.** The text of an operator URI is `protocol + ":" + name`, and a module
+declares it by naming both: `OperatorTable::instance().declare("env", {{"get_env", false},
+{"get_cwd", false}})` (`src/stdlib/env/module.cpp:32`) composes `env:get_env` and `env:get_cwd` at
+`src/kernel/core/operator_table.cpp:315-318`, and the unfoldable variant at `:322-325`. The names
+are written out one by one, not assembled from a pattern: `tensor:load_npy_<dtype>` is five
+declarations, `src/stdlib/tensor/ops/utility_ops.cpp:137-141`. The one place a pattern appears is
+the Camel side, where `#op('tensor:load_npy_*')` binds a declared function to a family
+(`src/stdlib/tensor/signatures/tensor.cml:439`; the family form of a declaration,
+`operator_table.cpp:582-585`). A URI that begins with `:` has no module protocol and is the
+built-in family, and an entry's family flags are derived from its text when it is interned
+(`operator_table.cpp:126-138`: a leading `:` is built-in, `:op/assn…` an assignment). Not every
+name after a colon is an operator, though: `fs`, `stdin`, `stdout` and `tiles:driver` are
+**resource** names, declared with `declareResources` above, and the page names them in the same
+column because a row says what one operator touches, not what the resource's own URI is.
+
 ### 1.2 What is declared today
 
 | Operators | Resources |
@@ -141,7 +156,8 @@ function. The tensor module declares, from `lib/tensor_definitions/tensor_defini
    instead of the entry module and without a call of `main`. A library imports modules written in
    C++ only (a module written in Camel it imported would be declared to the program's builder).
 2. The exported function's overload with one ordinary parameter per declared parameter is encoded
-   (`encodeToRuntimeGraph`); the graph and everything it calls are pinned in the context's graph
+   (`encodeToRuntimeProgram`, `src/compile/include/camel/compile/gir/encode.h:29`); the graph and
+   everything it calls are pinned in the context's graph
    manager (`GCGraphManager::pin`): kept and traced for as long as the context, never part of the
    program (a rewrite that uses one encodes a copy).
 3. Checks, each refusing the definition with a reason that names it: the signature (exactly the
