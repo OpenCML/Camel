@@ -2088,6 +2088,11 @@ struct ReverseLoop {
     std::vector<size_t> captureSlot;
     /// The component of the state tuple's tangent a state's gradient is.
     std::vector<size_t> statePart;
+    /// The place of the run of the states in the loop value's tuple. A loop's value is the states,
+    /// then one array per collection, and the run is the first of those arrays (`1042`): a reader
+    /// of the run answers at this place, so the state's gradient is read here and not from the
+    /// state's own place, which no reader writes.
+    size_t runPart = 0;
     /// The array a `for` iterates, when its gradient is carried: the primal type (so the zero
     /// tangent of the array can be taken from it), the component of the reverse state the array's
     /// gradient travels in, its position in the site's tangents, and the position of one round's
@@ -2397,17 +2402,40 @@ void buildReverseClosure(
         .source = camel::transforms::ReverseRoundCount::Source::TapeLength,
         .tape   = tapePorts.front()};
     const gc_node_ref_t firstRound = camel::transforms::reverseFirstRound(transaction, rounds);
+    // The site's cotangent is the loop value's tuple: the states first, then one array per
+    // collection. A state's own gradient is the tuple's first places, so a state is seeded from the
+    // place it holds there -- the adjoint of a reader of one place has zeros at every other place,
+    // filled in where that reader read (`1042`: a loop's value is the run of its states, and the
+    // run is a collection of the value, so the place the run's reader answered is the run's, not
+    // the state's).
+    Type *const stateTangent =
+        loop.stateValueType == nullptr ? nullptr : machineryTangentTypeOf(loop.stateValueType);
+    gc_node_ref_t seed = dy;
+    if (stateTangent != nullptr && typeOf(transaction, dy) != stateTangent &&
+        !loop.collectionTypes.empty()) {
+        // The state a reverse round starts from is the one the last round left, and that state is
+        // the last place of the run: `last`'s adjoint is a write of one place (design
+        // principles 9.9), so the reduction is a read of the run's cotangent at its last place. A
+        // sum or a mean here would send one round's gradient to every round.
+        const gc_node_ref_t run = addAccs(
+            transaction,
+            machineryTangentTypeOf(loop.collectionTypes.front()),
+            dy,
+            loop.runPart);
+        const std::array<gc_node_ref_t, 1> places{run};
+        seed = addOper(transaction, stateTangent, "std:struct/last_arr", places);
+    }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
         }
         initial.push_back(
-            loop.stateTypes.size() == 1 ? dy
+            loop.stateTypes.size() == 1 ? seed
                                         : addAccs(
                                               transaction,
                                               loop.tangentsType->typeAt(*loop.stateTangent[j]),
-                                              dy,
+                                              seed,
                                               loop.statePart[j]));
     }
     for (size_t c = 0; c < loop.captureTypes.size(); ++c) {
@@ -2566,7 +2594,19 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     ASSERT(
         bodyPlan.tapeCollectionTypes.size() == (r == 0 ? 1u : r),
         "autodiff: a loop body's tape slots do not match the values its round collects.");
-    const PullbackPlan site = makePlanTypes(sitePorts, bodyPlan.stateValueType, carriesGradient);
+    // The loop's value becomes (the states..., one array per collection slot): the tape is part of
+    // it, collected in place by the executor. It is also what the site's gradient is about: a
+    // gradient that arrives at the loop arrives as this tuple's cotangent -- a reader of one place
+    // (`->last` reads the first collection) has its adjoint filled in at that place and zeros
+    // elsewhere, so the tuple, not one state, is the site's value (`1042`: a loop's value is the
+    // run of its states, and the run is one of those collections).
+    std::vector<Type *> valueTypes = bodyPlan.stateTypes;
+    valueTypes.insert(
+        valueTypes.end(),
+        bodyPlan.collectionTypes.begin(),
+        bodyPlan.collectionTypes.end());
+    Type *const valueType   = TupleType::create(valueTypes);
+    const PullbackPlan site = makePlanTypes(sitePorts, valueType, carriesGradient);
     // The site's inputs: the values the body reads from around it (the node's captures), then the
     // first values of the state (its Norm inputs), then the iterated array, the order
     // visitCallSite reads them in. The captures are the ones the plan reserved its first ports
@@ -2588,14 +2628,6 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
             "differentiating a 'loop' passes {} values to {} ports of its body's pullback",
             inputs.size(),
             site.portTypes.size()));
-    // The loop's value becomes (the states…, one array per collection slot): the tape is part of
-    // it, collected in place by the executor.
-    std::vector<Type *> valueTypes = bodyPlan.stateTypes;
-    valueTypes.insert(
-        valueTypes.end(),
-        bodyPlan.collectionTypes.begin(),
-        bodyPlan.collectionTypes.end());
-    Type *const valueType = TupleType::create(valueTypes);
     draft().setLoopCollectionCount(loop, static_cast<uint32_t>(bodyPlan.collectionTypes.size()));
     draft().setNodeDataType(loop, valueType);
     draft().setNodeDataIndex(loop, draft().allocateRuntimeSlot(valueType));
@@ -2693,7 +2725,11 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     reverse.residualTypes   = bodyPlan.residualTypes;
     reverse.collectionTypes = bodyPlan.tapeCollectionTypes;
     reverse.stateValueType  = bodyPlan.stateValueType;
-    reverse.dyType          = bodyPlan.dyType;
+    reverse.runPart         = k + existingCollections;
+    // The reverse loop's cotangent is the loop value's own: the tuple the site is about. Its first
+    // place is what seeds a state (see the seed below), not a shrunken declaration here.
+    reverse.dyType =
+        carriesGradient(site.valueType) ? machineryTangentTypeOf(site.valueType) : nullptr;
     reverse.tangentsType    = site.tangentsType;
     reverse.bodyPullback    = bodyPlan.graphs.pullback;
     reverse.origin          = origin;
@@ -2770,7 +2806,11 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     recorded.pullback = pullback;
     recorded.inputs   = std::move(inputs);
     recorded.plan     = site;
-    sites_.emplace(state, std::move(recorded));
+    // The site is keyed by the node that carries the value: the loop itself. A reader of one place
+    // is a member read, and `memberReadVjp` accumulates its adjoint on the read's source, so the
+    // loop is the node the gradient arrives at; keying the site by a projection would leave that
+    // gradient arriving at a node no site answers for.
+    sites_.emplace(loop, std::move(recorded));
 }
 
 std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t call) {
