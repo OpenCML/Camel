@@ -254,7 +254,8 @@ check(
 
 # Each exception's key resolves in the family it names, and asking the index for it by name answers the
 # same rule: the exception is written down in C++ and the rule is written down in the ruleset, so the
-# two halves are checked against each other here rather than one of them being trusted.
+# two halves are checked against each other here rather than one of them being trusted. The exception
+# table holds `index_into/2` alone; the array product's key is asked in QUERIES above (`multiply/2`).
 questions = [f"rulesets.vmap|{head}|{arity}" for _, key in keys for head, _, arity in [key.rpartition("/")]]
 code, answered = run(["std::rulesets", f"query={';'.join(questions)}"])
 check(code == 0, f"the program exits 0 asking the exceptions' keys (got {code}):\n{answered}")
@@ -265,7 +266,6 @@ looked = {
 }
 for want, rule in (
     ("LOOKUP rulesets.vmap index_into/2", "vmap_rule_idx (1 candidates)"),
-    ("LOOKUP rulesets.vmap multiply/2", "vmap_rule_mul_tensor (1 candidates)"),
 ):
     check(
         looked.get(want) == rule,
