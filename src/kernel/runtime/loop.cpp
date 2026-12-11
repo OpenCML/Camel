@@ -11,6 +11,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
@@ -454,6 +455,12 @@ void validateRuntimeLoopInterface(
         Type *sequence = graph->node(norm.front())->dataType();
         const bool intervalIterable =
             graph->loopIterableFormOf(node) == camel::core::LoopIterableForm::Interval;
+        // A stream in a `for` head is a space like an array: the sequence its recipe holds
+        // already has its elements, so a round reads one by position and the element type is the
+        // one the stream's type states (`exec_plan.h`, `ExecLoop::cursorSlot`).
+        const bool streamIterable = sequence != nullptr && sequence->code() == TypeCode::Stream;
+        const char *spaceName =
+            intervalIterable ? "an interval" : (streamIterable ? "a stream" : "an array");
         Type *element = nullptr;
         if (intervalIterable) {
             // The sequence is the pair of the interval's two bounds, not an array of its
@@ -473,10 +480,11 @@ void validateRuntimeLoopInterface(
             }
             element = Type::Int64();
         } else {
-            if (sequence == nullptr || sequence->code() != TypeCode::Array) {
+            if (sequence == nullptr || (!streamIterable && sequence->code() != TypeCode::Array)) {
                 loopFails(graph, node, std::format("it iterates over a '{}'", typeText(sequence)));
             }
-            element = static_cast<ArrayType *>(sequence)->firstDimensionElement();
+            element = streamIterable ? static_cast<StreamType *>(sequence)->elemType()
+                                     : static_cast<ArrayType *>(sequence)->firstDimensionElement();
         }
         Type *port = bodyType(bodyPorts().front());
         if (port == nullptr || element == nullptr || !port->assignableFrom(element)) {
@@ -486,7 +494,7 @@ void validateRuntimeLoopInterface(
                 std::format(
                     "its body takes elements of type '{}' from {} of '{}'",
                     typeText(port),
-                    intervalIterable ? "an interval" : "an array",
+                    spaceName,
                     typeText(element)));
         }
     }

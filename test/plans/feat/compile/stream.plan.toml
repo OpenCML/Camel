@@ -1696,3 +1696,13 @@ assert(loop.conditionRegion !== undefined, `the walk of a stream asks a conditio
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.stream_of_sequence"
+desc = "`stream(xs)` is the stream whose elements are the array's own: a `for` over the call walks the sequence by position (the plan gives the loop a cursor slot and the frame opens the sequence activity, `ExecLoop::cursorSlot` / `SequenceActivity`), so no pull of a step function runs. Two `for`s over two calls each read the sequence from the beginning: 6, then 123, then 0 for the empty one."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_of_sequence.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n123\n0\n"
+timeout_ms = 20000

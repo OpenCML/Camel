@@ -3556,12 +3556,31 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // `for x in s` where `s` is a stream: the rounds are the pulls of the stream's step
         // function, and the graph already has the loop for that (the `while`, with a condition
         // and no iterable), so nothing about the driver or a back end is new.
+        //
+        // One stream is not computed that way. The value `std:op/stream` answers is a recipe that
+        // holds a sequence (`operators/stream.cpp`, `Stream::createSequence`): its elements exist
+        // already, so a round is a position and not a pull. A `for` written over that call is an
+        // ordinary LOOP whose space is the value, and the plan gives it a cursor slot to read the
+        // sequence through (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopTest`).
+        // The two forms share the graph's LOOP because they differ only in where the round's
+        // element comes from, which the plan reads off the space's type -- but the builder has to
+        // know which one it built, and the operator is the only statement of it: a value bound to
+        // a name and a value handed to a function lose that node, and they stay on the pull path
+        // until the two encodings become one.
+        bool streamRecipeSpace = false;
         if (!intervalIterable && sequenceType != nullptr &&
             sequenceType->code() == TypeCode::Stream && k > 0) {
-            LEAVE("LOOP");
-            return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
+            const std::optional<camel::core::OperId> streamOperator =
+                camel::core::OperatorTable::instance().lookup(camel::core::kStreamOperatorUri);
+            if (!streamOperator.has_value() || operIdOf(sequence) != *streamOperator) {
+                LEAVE("LOOP");
+                return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
+            }
+            streamRecipeSpace = true;
+            // A round's `x` is one element of the sequence, and the space's type states it.
+            elementType = static_cast<camel::core::type::StreamType *>(sequenceType)->elemType();
         }
-        if (!intervalIterable) {
+        if (!intervalIterable && !streamRecipeSpace) {
             node_handle_t streamed = nullptr;
             elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
             if (elementType == nullptr) {

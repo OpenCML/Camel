@@ -26,6 +26,7 @@ using namespace camel::core::rtdata;
 #include "../operators/profiler.h"
 #include "../operators/set_value.h"
 #include "../operators/str.h"
+#include "../operators/stream.h"
 #include "../operators/struct.h"
 #include "../operators/tagged.h"
 #include "camel/core/operator_traits.h"
@@ -443,6 +444,10 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"coll/map_items", __coll_map_items__},
         {"coll/set_items", __coll_keys__},
         {"coll/eq", __coll_eq__},
+        // A sequence value in a stream position (`stream` of `lib/std/stream.cml`; streams cut,
+        // note 1.4). Its answer is the recipe that holds the sequence (`operators/stream.cpp`),
+        // and a call of it runs nothing.
+        {"op/stream", __stream__},
         // A second name of a mutable value (`copy` of `lib/std/prelude.cml`; plan 2.3, step 1): the
         // ordinary operator the COPY node kind becomes. Its answer is the one the three backends'
         // COPY arms already give (`operators/copy.cpp`).
@@ -774,6 +779,14 @@ void registerBuiltinOperatorTraits() {
     // The shape of it, which is a copy: the four statements below say what that fact is and why it
     // is written where the operator is registered.
     registry.declareShape("std:op/copy", camel::ops::OperShape::Clone);
+    // A sequence value as a stream value (`operators/stream.cpp`; streams cut, note 1.4): it reads
+    // the sequence the call hands it and answers the recipe that holds it, so it touches nothing
+    // outside the call's own values and runs nothing that could stop the program -- pure, not
+    // elementwise, and it cannot fault. Like the copy above it is outside `kAccessFree` and outside
+    // `kConversions`, so its three answers are written here with the kernel they belong to. It has
+    // no shape: what it answers is a value a loop reads through, not a slot a back end reads by
+    // shape.
+    registry.set("std:op/stream", {.pure = true, .elementwise = false, .mayFault = false});
     // The record's `panic` for `:op/copy` is one entry of the same list
     // (`src/stdlib/std/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
     // where the fault table and the record are stated from one list. The three shapes plan 2.3,

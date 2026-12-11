@@ -159,6 +159,16 @@ inline constexpr std::string_view kFillOperatorUri  = "std:op/fill";
 inline constexpr std::string_view kEnterOperatorUri = "std:op/enter";
 inline constexpr std::string_view kCastOperatorUri  = "std:op/cast";
 
+/// A sequence value as a stream value: the recipe that holds the sequence and the type of its
+/// elements (`rtdata/stream.h`, `Stream::createSequence`). The operator makes no element and runs
+/// nothing -- an element of a stream exists when a consumer asks for it -- so what it answers is
+/// the value a consumer reads through. The declaration is the library's
+/// (`stream::<T>(xs: T[]) => T..`, `stdlib/stream.cml`) and is also the name a program writes; the
+/// builder keeps the URI for the one question the type cannot answer: whether a `for` over this
+/// value walks a sequence by position or pulls a computed stream (`builder_control.cpp`,
+/// visitLoopNode).
+inline constexpr std::string_view kStreamOperatorUri = "std:op/stream";
+
 /// The two member reads the compiler writes when it lowers `t.0`, `t[0]` and `s.x`: the read by
 /// place and the read by name. The member is the call's `with` argument, a constant.
 inline constexpr std::string_view kAccessOperatorUri    = "std:op/access";

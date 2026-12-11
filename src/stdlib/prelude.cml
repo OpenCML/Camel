@@ -962,6 +962,16 @@ export func extent_of::<A>() => int[] when is_array::<A>()
 #op('std:op/copy')
 export func copy::<T>(x: T) => T
 
+/// The elements of `xs` as a stream: the elements already exist, so nothing is computed when a
+/// round asks for one -- the value is the recipe that holds the array and the type of its
+/// elements, and one pull moves the position past one (`lib/std/builtin/operators/stream.cpp`).
+/// An array in a stream position is that same value (design principles 5.4).
+///
+/// @pure
+/// @example loop acc = 0 for x in stream([1, 2, 3]) do acc + x    // 6
+#op('std:op/stream')
+export func stream::<T>(xs: T[]) => T..
+
 /// A conversion is a call of `:op/cast`, an `OPER` node like any other operator call (plan 2.3,
 /// step 2). The target type is the call's own result type and the source type is the operand's, so
 /// a conversion needs no compile-time parameter beside them: the two facts a record keyed by URI
