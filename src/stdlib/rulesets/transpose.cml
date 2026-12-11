@@ -1807,8 +1807,11 @@ export rule transpose_t::<T>(x: T[...]) when is_float::<T>() { transpose(x) => f
 /// Where `value` sits in a permutation, or the length of the list when it is not there.
 func permute_position(perm: int[], value: int) => int {
     let n = len(perm)
-    let at = (loop i = 0 while i < n && perm[i] != value do i + 1)->last
-    return at
+    // A search that makes no round leaves an empty sequence: `value` sits at position zero, or the
+    // permutation has no element. Zero answers both -- the position the value was found at, and the
+    // length of an empty permutation, which is the answer for a value that is not there.
+    let at = loop i = 0 while i < n && perm[i] != value do i + 1
+    return if len(at) == 0 then 0 else at->last
 }
 
 /// The permutation that undoes `perm`: the axis each axis of the permuted array came from.
