@@ -61,7 +61,10 @@
  * self-test check failed.
  */
 
-import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
+// The plugin runs this file as a lone copy out of its hot directory, where no other file of the tree
+// sits beside it, so it imports node's own modules only. Every child it starts names `windowsHide`
+// itself, which is what scripts/lib/child-process.mjs would add.
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
