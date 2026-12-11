@@ -323,18 +323,20 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 
 ## 7. 本轮落地结构
 
-本轮代码已把以下结构引入到 `SourceContext`：
+`SourceContext` 里的语义侧表是这四张（`kernel/include/camel/core/source/manager.h:359-369`）：
 
-- `AstSemanticMap`
-- `GctSemanticMap`
-- `Gir graph semantic map`
-- `Gir node semantic map`
+- AST 的语义锚点：`astSemantic_`（`OriginSemanticMap`，按 origin 索引；写入与读取是 `registerAstSemantic` / `astSemantic`，`:315`、`:324`）
+- GCT lowering 的语义来源：`gctSemantic_`（同样是 `OriginSemanticMap`；`registerGctSemantic` / `gctSemantic`，`:316`、`:325`）
+- GIR 图级语义：`girGraphs_`（按 `GraphId`）与 `unitGirGraphs_`（按「单元下标 + 单元自身的 id」）
+- GIR 节点级语义：`girNodes_`（`EntitySemanticMap`，按封存后的稳定实体 id）与 `girNodeByOrigin_`（`OriginSemanticMap`，按 origin，避开构造函数期的字符串 id）
+
+前两张用的是同一个类 `OriginSemanticMap`（`:249`），它不是"每阶段一个类"，而是一张按 origin 索引的稠密表（`slots_` + `bundles_`，超出 `kDenseLimit` 的进 `sparse_`）；GIR 级别才是按实体 id 的 `EntitySemanticMap`（`:267`）。
 
 统一数据模型为：
 
-- `SemanticRole`
-- `SemanticPart`
-- `SemanticBundle`
+- `SemanticRole`（`:57`）
+- `SemanticPart`（`:121`）
+- `SemanticBundle`（`:131`）
 
 其中：
 
