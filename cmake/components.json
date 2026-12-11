@@ -37,25 +37,6 @@
         "src/kernel/ops/include",
         "src/kernel/graph/include",
         "src/kernel/facts/include"
-      ],
-      "layers": [
-        { "name": "utils", "dirs": ["src/kernel/utils", "src/kernel/include/camel/utils"] },
-        {
-          "name": "core",
-          "dirs": [
-            "src/kernel/core",
-            "src/kernel/abi",
-            "src/kernel/diagnostics",
-            "src/kernel/execute",
-            "src/kernel/profile",
-            "src/kernel/include/camel/core"
-          ]
-        },
-        { "name": "ops", "dirs": ["src/kernel/ops"] },
-        { "name": "graph", "dirs": ["src/kernel/graph"] },
-        { "name": "facts", "dirs": ["src/kernel/facts"] },
-        { "name": "builtin", "dirs": ["src/kernel/builtin"] },
-        { "name": "rest", "dirs": ["src/kernel"] }
       ]
     },
     {
