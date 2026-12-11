@@ -44,7 +44,7 @@ func mc_main(w1: f32[...], b2: f32[...], x3: f32[...]) => f32[...] {
     } else {
         let t28 = sum<0, true>(sum<0>(t5))
         let t29 = tanh(t28)
-        let t30 = y20 - t29
+        let t30 = y20->last - t29
         let t32 = reshape<[1]>([f32(0.5)])
         (t30, t32)
     }

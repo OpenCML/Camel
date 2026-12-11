@@ -96,7 +96,7 @@ func f17(a18: string, a19: float) => int {
         case 10 => false
         case _ => true
     })) do (12, c21 + 1)).0, c23 = 0 while ((c23 < 0) && true) do (s22, c23 + 1)).0
-    let n27 = (loop s25 = 4 for q26 in [n24, n24, 3] do s25) <= (if false then n24 else -2)
+    let n27 = (loop s25 = 4 for q26 in [n24, n24, 3] do s25)->last <= (if false then n24 else -2)
     return 2
 }
 

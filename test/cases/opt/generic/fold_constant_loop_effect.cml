@@ -6,7 +6,7 @@ func counted() => int sync {
         println('round', v)
         v + 1
     }
-    return v
+    return v->last
 }
 
 func main() sync {

@@ -28,18 +28,18 @@ func branch(x: int) => int {
 // Rounds the graph states: i = 0, 3, 6, 9, so four rounds of the body and four of the condition.
 func counted(x: int) => int {
     let n = loop i = 0 while i < 10 do i + 3
-    return n * x
+    return n->last * x
 }
 
 // The same count written with <=: i = 1, 4, 7, 10.
 func counted_le(x: int) => int {
     let n = loop i = 1 while i <= 10 do i + 3
-    return n * x
+    return n->last * x
 }
 
 // A bound the graph does not state: one pass over the body, reported.
 func bounded_by_parameter(n: int) => int {
-    return loop i = 0 while i < n do i + 3
+    return (loop i = 0 while i < n do i + 3)->last
 }
 
 // Two variables: the graph does not say which port of the condition is which variable, so no round
