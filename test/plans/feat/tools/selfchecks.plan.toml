@@ -630,6 +630,23 @@ expect_stdout_contains = ["check-ast-hashes.test: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# The reading a promotion will not take: `scripts/lib/promotion-reading.mjs` is the branch that refuses
+# a `summary.json` measured with another build. The check is a hand-written document read by
+# `readingProblems` -- no binary, no layer, and it runs on every host -- which is also why nothing
+# started it: a check no plan names is one that never runs (`plan-inventory` said so, by name).
+[[tests]]
+name = "selfchecks.promotion_reading"
+tier = "slow"
+desc = "`scripts/promote.test.mjs`: `readingProblems` (`scripts/lib/promotion-reading.mjs`) refuses a reading taken with a build other than release, naming that build and saying the run is neither red nor green, refuses a document that names no build at all, leaves `rows` untouched (so the refusal is neither a red nor a pass), and accepts a release reading."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/promote.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow, not fast: 1.5 s on a quiet host. The merge seat's tool over a throwaway remote with five lanes: two that merge and
 # build, one that could be fast-forwarded, one that conflicts with the tip and one that breaks a stub
 # build. The breaking lane sits between good ones, so a search that drops the wrong lane, or
