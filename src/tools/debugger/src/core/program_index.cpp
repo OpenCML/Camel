@@ -342,6 +342,10 @@ void ProgramIndex::compiled(const camel::graph::GraphView *root) {
         }
     }
     collect(root, initialLines_, initialGraphs_, &initialOrigins_, nullptr);
+    if (const auto *rootImpl = root != nullptr ? pairing::graphOf(ctx_, root) : nullptr;
+        rootImpl != nullptr) {
+        rootGraphId_ = camel::runtime::toText(rootImpl->id());
+    }
     findLiveGraphs(root);
     nameFunctions();
     compiledKnown_ = true;
@@ -353,6 +357,10 @@ void ProgramIndex::running(const camel::graph::GraphView *root) {
     armOwners_.clear();
     inheritedPortNames_.clear();
     graphs_.clear(); // graphs of an earlier run may be gone
+    if (const auto *rootImpl = root != nullptr ? pairing::graphOf(ctx_, root) : nullptr;
+        rootImpl != nullptr) {
+        rootGraphId_ = camel::runtime::toText(rootImpl->id());
+    }
     collect(root, runningLines_, runningGraphs_, nullptr, &armOwners_);
     runningGraphIds_.clear();
     for (auto *g : runningGraphs_) {
@@ -978,14 +986,16 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
     }
 
     // What the user calls the graph. A function is called by its full name. A graph whose name
-    // comes from no source (`GraphView::nameComesFromSource`) is a lambda or the arm of a branch:
-    // it is shown as that, in the named function it was written in, with the line it starts on.
-    // Whether the frame of an arm is shown at all is the stack's business (DebugCore, 5.4): it
-    // folds into the frame of the function unless the user asks for the subgraphs. The name's
-    // shape is not the question -- a source may write `f__g_1__`, and a transform's derived name
-    // may carry the mark.
+    // comes from no source (`GraphView::nameComesFromSource`) is a lambda or the arm of a branch --
+    // except the entry graph: that one graph the compiler names (`__root__`) and the program starts
+    // at, so the source is a function of it, not it of one; it is a graph of the program in its own
+    // right and is shown by its own name. Whether the frame of an arm is shown at all is the
+    // stack's business (DebugCore, 5.4): it folds into the frame of the function unless the user
+    // asks for the subgraphs. The name's shape is not the question -- a source may write
+    // `f__g_1__`, and a transform's derived name may carry the mark.
     info->display = info->name;
-    if (!g->nameComesFromSource()) {
+    const bool entry = !info->graphId.empty() && info->graphId == rootGraphId_;
+    if (!entry && !g->nameComesFromSource()) {
         std::string owner;
         for (auto *outer = programOfGraph->outerOf(*gImpl); outer != nullptr;
              outer          = programOfGraph->outerOf(*outer)) {
