@@ -24,7 +24,13 @@ using StreamValuePull = slot_t (*)(slot_t value);
 /// unit: the reference executor installs its own beside the region opener, and a back end that
 /// cannot run a graph leaves the slot empty, so a loop over such a value is refused where it is
 /// written rather than read as a stream that ended.
+inline StreamValuePull &streamValuePullSlot() {
+    static StreamValuePull pull = nullptr;
+    return pull;
+}
 
+inline void setStreamValuePull(StreamValuePull pull) { streamValuePullSlot() = pull; }
+inline StreamValuePull streamValuePull() { return streamValuePullSlot(); }
 
 /// One consumption of a stream value that is a function value: the value this consumption has not
 /// read yet, and the element its last pull handed out. Two consumers of one value each start at the

@@ -760,7 +760,6 @@ loop_start: {
                 *currPlan,
                 i,
                 *currFrame,
-                &pullStreamValueOnReferenceExecutor,
                 resumedLoop,
                 camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }));
             if (walk.producing != nullptr && i == walk.producing->position) {

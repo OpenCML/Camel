@@ -324,9 +324,7 @@ inline void joinEachRound(
 /// The loop starts: the round count is 0, the state is the first one, the ports of the condition
 /// have it. An EACH starts with its value array instead: no state to hand over, and the array its
 /// rounds fill.
-inline void loopBegin(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
-    camel::execute::StreamValuePull pull) {
+inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         if (!loop.intervalIterates) {
@@ -366,6 +364,7 @@ inline void loopBegin(
             // end's work: the back end that runs this loop installs the puller beside the region
             // opener, and a run that installed none says so where the loop is written instead of
             // pulling nothing (a loop of no round reads exactly like a stream that ended).
+            const camel::execute::StreamValuePull pull = camel::execute::streamValuePull();
             if (pull == nullptr) {
                 throw camel::core::error::RuntimeFault(
                     camel::core::error::RuntimeDiag::RuntimeError,
@@ -735,7 +734,7 @@ inline constexpr uint32_t kNoLoop = UINT32_MAX;
 template <typename RoundDone>
 inline size_t stepLoops(
     const camel::runtime::ExecPlan &plan, size_t at, camel::core::context::Frame &frame,
-    camel::execute::StreamValuePull pull, uint32_t &resumed, RoundDone &&roundDone) {
+    uint32_t &resumed, RoundDone &&roundDone) {
     using camel::runtime::ExecLoopEvent;
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
@@ -757,7 +756,7 @@ inline size_t stepLoops(
         switch (event) {
         case ExecLoopEvent::Begin:
             if (index != resumedHere) {
-                loopBegin(frame, loop, pull);
+                loopBegin(frame, loop);
             }
             break;
         case ExecLoopEvent::Test:

@@ -1397,7 +1397,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 plan,
                 at,
                 *frame,
-                nullptr, // a macro runs no stream: this space is not consumed while it expands
                 resumedLoop,
                 [&](const camel::runtime::ExecLoop &, size_t rounds) {
                     if (rounds >= maxRounds) {

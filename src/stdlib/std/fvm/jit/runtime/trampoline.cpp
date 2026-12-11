@@ -448,7 +448,7 @@ slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
-        camel::execute::loopBegin(*frame, *bc.extra()->loop, nullptr);
+        camel::execute::loopBegin(*frame, *bc.extra()->loop);
         return NullSlot;
     });
 }
