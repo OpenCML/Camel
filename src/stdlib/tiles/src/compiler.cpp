@@ -1484,11 +1484,12 @@ class Compiler {
         // Record an extent-only demand on the physical result, never on an aliased argument
         // or an intermediate introduced by a composite lowering.
         if (out.tensor != SIZE_MAX && out.tensor >= first && graph.returnNodeRef() != id &&
-            graph.withUsersOf(id).empty() &&
+            graph.view().users(id, camel::graph::PortGroup::Context).empty() &&
             graph.view().predecessors(id, camel::graph::EdgeKind::Sync).empty() &&
             graph.view().predecessors(id, camel::graph::EdgeKind::Order).empty() &&
-            graph.syncUsersOf(id).empty() && graph.orderUsersOf(id).empty()) {
-            const auto users = graph.normUsersOf(id);
+            graph.view().successors(id, camel::graph::EdgeKind::Sync).empty() &&
+            graph.view().successors(id, camel::graph::EdgeKind::Order).empty()) {
+            const auto users = graph.view().users(id, camel::graph::PortGroup::Normal);
             program.nodes[out.tensor].extentQueriesOnly =
                 !users.empty() && std::ranges::all_of(users, [&](auto user) {
                     if (graph.node(user)->kind != rt::GCNodeKind::Oper)

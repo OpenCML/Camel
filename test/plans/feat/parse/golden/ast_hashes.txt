@@ -5438,6 +5438,7 @@ d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 912ad6888659d306 ok test/cases/trans/macro/chain.cml
 335efc29654bbd4d ok test/cases/trans/macro/closure_isolation.cml
 65168437d26e685d ok test/cases/trans/macro/closure_runtime_call.cml
+9312297e54e90c6f ok test/cases/trans/macro/constant_behind_a_projection.cml
 eea7bd8257615bef ok test/cases/trans/macro/deep_chain.cml
 80888bdded21688a ok test/cases/trans/macro/failed_depth.cml
 b30e7180f1b3a25d ok test/cases/trans/macro/failed_evaluation.cml
@@ -5454,6 +5455,7 @@ b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
 7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
 02689bef40ccb57d ok test/cases/trans/macro/round_budget.cml
+ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml
 506119d3b7307258 ok test/cases/trans/macro/tag_on_block.cml

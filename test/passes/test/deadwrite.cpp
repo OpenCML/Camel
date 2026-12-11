@@ -15,6 +15,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/effect_liveness.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
@@ -90,10 +91,10 @@ DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 named = named || closure == ref;
             }
             os << "FUNC graph=" << graph->name() << " node=" << ref
-               << " normUsers=" << graph->normUsersOf(ref).size()
-               << " withUsers=" << graph->withUsersOf(ref).size()
-               << " order=" << (graph->orderInputsOf(ref).size() + graph->orderUsersOf(ref).size())
-               << " sync=" << (graph->syncInputsOf(ref).size() + graph->syncUsersOf(ref).size())
+               << " normUsers=" << graph->view().users(ref, camel::graph::PortGroup::Normal).size()
+               << " withUsers=" << graph->view().users(ref, camel::graph::PortGroup::Context).size()
+               << " order=" << (graph->orderInputsOf(ref).size() + graph->view().successors(ref, camel::graph::EdgeKind::Order).size())
+               << " sync=" << (graph->syncInputsOf(ref).size() + graph->view().successors(ref, camel::graph::EdgeKind::Sync).size())
                << " closureNode=" << (named ? 1 : 0)
                << " unreadClosure=" << (camel::runtime::isUnreadClosure(*graph, ref) ? 1 : 0)
                << "\n";

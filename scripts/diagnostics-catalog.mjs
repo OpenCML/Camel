@@ -1698,7 +1698,7 @@ if (mode === '--no-producer' || mode === '--no-producer-check') {
 // P2-19. A code counts only when a plan asserts *it* (`expect_diagnostic_name`,
 // `expect_diagnostic_code`, or the same two inside a `verify_script`); free text is not read, because
 // free text was what could be pressed. A code no test can provoke is a named exception below, with its
-// reason printed. `PINNED_COVERAGE_RECORDED` is the floor this tree stands at.
+// reason printed. `PINNED_COVERAGE_UNASSERTED` names the codes still standing on prose alone.
 const PINNED_COVERAGE_EXCEPTIONS = [
     {
         fullName: 'InternalDiag::UnknownInternalError',
@@ -1725,46 +1725,54 @@ const PINNED_COVERAGE_EXCEPTIONS = [
     },
 ]
 
-// Back to 16, and this time it is a reading rather than the prediction it was two commits ago.
-// `SemanticDiag::ResidualsAreNotVisible` lost the only case that asserted it when
-// `split_residuals_destructured` moved to `SemanticDiag::TypeNotIndexable`, which put
-// the count at 17; the diagnostic itself was then deleted, 307 codes -> 306,
-// and `--pinned-coverage` printed "289 of 306 (1 named exception(s), 16 with no assertion)". The
-// number moved because coverage moved in both directions, not because the gate was relaxed.
+// What this gate records is the set of codes no case asserts by code, one line per code with the
+// reason it has none. The count is the length of this list: a code that arrives with no case is a
+// line to add, and writing the case that was missing is the line to delete, so there is no number
+// here to move by hand. Both directions fail the gate, and it names the code rather than a count --
+// a count cannot say which code arrived, or which line went stale.
 //
-// 19 was the number the night three codes arrived without a case asserting them by code:
-// `SemanticDiag::EachBodyGivesNoValue`, `SemanticDiag::EachFallbackToOrderedLoop` and
-// `RuntimeDiag::PassCalledFromInsideItsOwnRun` each stood only in free text
-// (`expect_output_contains`/`expect_stderr_contains`), which this gate does not read, so
-// `--pinned-coverage` printed "322 of 344 (3 named exception(s), 19 with no assertion)" -- past the
-// 16 recorded here. The three are pinned with `expect_diagnostic_name` in the commit that says so,
-// which puts the reading at "325 of 344 (3 named exception(s), 16 with no assertion)". The record
-// did not move, and it is not raised to 19 to admit the gap: a code that arrives without a case
-// that asserts it is a case to write, not a floor to lower.
-//
-// `SemanticDiag::EachFallbackToOrderedLoop` was later deleted along with the front-end lowering it
-// reported, so the night's three are two.
-//
-// 10 is a reading of a wider surface, not a lowered floor. The counter read the four forms a plan
-// entry writes and nothing else, so a case that asserted a diagnostic some other way was counted as
-// no case: twelve codes were asserted all along -- in a snapshot's golden (`FormatFailed`,
-// `RegexInvalid`, `TimeFormatFailed`, `ImportedModuleHasErrors`), in `expect_output_contains` /
-// `expect_stderr_contains` needles (`ComprehensionSourceRefused`, `FunctionTypeArgumentNotInferred`,
-// `DimensionNameUsedOnce`, `HostArrayAccess`, `MemoryExhausted`), in a `verify_script` string
-// (`OptimizationStoppedShort`, `ExitInUnusedBranch`, `DefunctionalizationIncomplete`) -- three more
-// by a bare name in a case script (`ModuleParseFailed` through
-// `stderr.includes('ModuleParseFailed')`, `CmlBigConstant` through
-// `check_refusal(file, "CmlBigConstant", …)`, `PassNeedsExtraction` through
-// `/PassNeedsExtraction/.test(output)`), and one by the code a JSON needle spells with escaped
-// quotes (`\"code\":\"0x00000002\"`, which is `InternalDiag::KernelHasNoCompiler`). Reading those
-// forms puts the count at 10. Of the ten, three arrived without any case asserting anything
-// (`AtomicEntryNotAResource`, `JitExecHasNoKernel`, `PassAtomicOutsideEachBody`) and seven are named
-// only in prose, in a test pass's own header, or in a needle that matches a message without naming
-// the code (`NativeDeclarationOverlap`, `OperatorSignatureUnresolved`, `PassBoundaryResources`,
-// `FieldNotFound`, `PassExclusiveOutsideAtomic`, `DeclaredSignatureMismatch`,
-// `DeclaredEffectExceeded`): a case to write, or a named exception with its reason, not a number to
-// raise.
-const PINNED_COVERAGE_RECORDED = 10
+// The surface the gate reads is wider than the four forms a plan entry writes: the golden of a
+// snapshot, an `expect_output_contains` / `expect_stderr_contains` needle, a `verify_script`
+// string and a bare name in a case script all assert a diagnostic. What does not count is a code
+// named only in prose -- a `desc`, the header of a test pass, a needle that matches a message
+// without naming the code -- because prose is what could be pressed, and a code that stands only
+// there is a case to write or a line here with the reason none can.
+const PINNED_COVERAGE_UNASSERTED = [
+    {
+        fullName: 'SemanticDiag::NativeDeclarationOverlap',
+        reason:
+            'named in the `desc` of a plan and in no assertion: two declarations of one kernel name'
+            + ' whose conditions exclude each other are overloads, and the case that says so does'
+            + ' not pin the refusal the code names',
+    },
+    {
+        fullName: 'SemanticDiag::OperatorSignatureUnresolved',
+        reason:
+            'named in the `desc` of a plan about the operator a copy of a binding calls, and in no'
+            + ' assertion: the code stands for a name that resolves to no operator signature, and no'
+            + ' case reads that report back by the code',
+    },
+    {
+        fullName: 'RuntimeDiag::PassBoundaryResources',
+        reason:
+            'named in the header of a test pass and mentioned in absence lists'
+            + ' (`expect_output_not_contains`): a case expecting a refusal here would have to give a'
+            + ' pass the wrong boundary resources on purpose, which is what those clauses keep out of'
+            + ' the programs around them',
+    },
+    {
+        fullName: 'RuntimeDiag::FieldNotFound',
+        reason:
+            'raised from the runtime and named in the comments of the emitters; no case asserts the'
+            + ' code, and a program that reads a field a struct does not have is the case to write',
+    },
+    {
+        fullName: 'RuntimeDiag::DeclaredSignatureMismatch',
+        reason:
+            'named in the `desc` of a plan about the block signature written outside the block, and'
+            + ' in no assertion: the case checks the value, not the report',
+    },
+]
 
 if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {
     const entries = catalogEntries(records)
@@ -1808,11 +1816,25 @@ if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {
         console.log('pinned coverage: the run read no registry entry or no assertion, which is not a pass')
         process.exit(1)
     }
-    if (missing.length > PINNED_COVERAGE_RECORDED) {
+    const recorded = new Map(PINNED_COVERAGE_UNASSERTED.map((entry) => [entry.fullName, entry.reason]))
+    const arrived = missing.filter((entry) => !recorded.has(entry.fullName))
+    const stale = PINNED_COVERAGE_UNASSERTED.filter(
+        (entry) => !missing.some((found) => found.fullName === entry.fullName)
+    )
+    if (arrived.length > 0 || stale.length > 0) {
+        for (const entry of arrived)
+            console.log(
+                `pinned coverage: ${hex8(entry.code)}  ${entry.fullName} has no case asserting it and`
+                    + ` no line in the record: write the case, or the line and its reason`
+            )
+        for (const entry of stale)
+            console.log(
+                `pinned coverage: ${entry.fullName} is recorded as unasserted and a case asserts it`
+                    + ` now: drop its line in the commit that wrote the case`
+            )
         console.log(
-            `pinned coverage: ${missing.length} code(s) with no case asserting them, past the`
-                + ` ${PINNED_COVERAGE_RECORDED} this file records. Lower the record only in the commit`
-                + ' that adds the case, and say why the number moved.'
+            `pinned coverage: ${missing.length} code(s) with no case asserting them,`
+                + ` ${PINNED_COVERAGE_UNASSERTED.length} recorded`
         )
         process.exit(1)
     }

@@ -75,6 +75,7 @@
  */
 
 import { spawnSync } from './lib/child-process.mjs'
+import { parseGuardCount } from './lib/guard-count.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -159,8 +160,7 @@ export function capsOf(numbers) {
 
 /** The number on a `guard-count: <name> <n>` line of `output`, or null. */
 export function parseCount(name, output) {
-    const match = new RegExp(`^guard-count: ${name} (\\d+)\\s*$`, 'm').exec(output)
-    return match ? Number(match[1]) : null
+    return parseGuardCount(name, output)
 }
 
 /** How `count` stands against `baseline`: 'new' (above), 'same', 'better' (below), 'unbaselined'. */

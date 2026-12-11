@@ -1,0 +1,19 @@
+// A #macro call whose result is a constant reaches the next call through the projection an arrow
+// writes. The operator between them only takes its input apart: it is pure, one ordinary
+// parameter, and its result is that parameter's payload. So the argument the next call receives is
+// still a constant, and std::macro evaluates that call -- while the operator's name says nothing
+// about constants, and nothing may ride on it.
+
+#macro
+func exact() => int! {
+    return 3
+}
+
+#macro
+func cube(x: int) => int {
+    return x * x * x
+}
+
+func main() sync {
+    println(exact() -> cube)
+}

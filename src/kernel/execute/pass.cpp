@@ -1397,7 +1397,8 @@ GraphOrder orderOfGraph(const GCGraph &graph) {
 /// edge readings, and the answer for a write is the graph's own: `Builder::layRegionWriteEdges` is
 /// the one place that knows a region owes it.
 bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
-    if (!graph.normUsersOf(ref).empty() || !graph.withUsersOf(ref).empty()) {
+    if (!graph.view().users(ref, camel::graph::PortGroup::Normal).empty() ||
+        !graph.view().users(ref, camel::graph::PortGroup::Context).empty()) {
         return true;
     }
     if (graph.exitNodeRef() == ref || graph.outputNodeRef() == ref ||
@@ -1405,7 +1406,7 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
         return true;
     }
     if (!graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty() ||
-        !graph.syncUsersOf(ref).empty()) {
+        !graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty()) {
         return true;
     }
     return false;

@@ -76,6 +76,7 @@ import { refuseInstallNotOfThisTree } from './install-stamp.mjs'
 // The one default for the install a tool measures with no `--camel`: this tree's `out/latest`.
 import { defaultCamel } from '../test/tools/camel-arg.mjs'
 import { loadCompilerTags, refusedOnFunction } from './lib/compiler-tags.mjs'
+import { guardCountLine } from './lib/guard-count.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The library, in any of the three layouts the tree has had. After the move it is
@@ -4622,7 +4623,7 @@ if (mode === '--write' || mode === '--verify-doc') {
         `stdlib-reference: ${debt} problem(s) in all (${problems.length} difference(s) between the ` +
         'declarations and the registered operators, ' +
         `${mismatched.length} exception problem(s) between the run and the exception table)`
-    const countOfDebt = () => `guard-count: stdlib-reference ${debt}`
+    const countOfDebt = () => guardCountLine('stdlib-reference', debt)
     if (problems.length > 0) {
         console.log(debtSentence())
         console.log(countOfDebt())

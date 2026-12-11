@@ -300,8 +300,8 @@ bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref) {
     return !anyOf(
         graph.orderInputsOf(ref),
         graph.syncInputsOf(ref),
-        graph.orderUsersOf(ref),
-        graph.syncUsersOf(ref));
+        graph.view().successors(ref, camel::graph::EdgeKind::Order),
+        graph.view().successors(ref, camel::graph::EdgeKind::Sync));
 }
 
 bool nodeMayFault(const GCGraph &graph, gc_node_ref_t ref) {
@@ -3769,26 +3769,6 @@ std::span<const gc_node_ref_t> GCGraph::normOutputsOf(gc_node_ref_t ref) const {
 
 std::span<const gc_node_ref_t> GCGraph::withOutputsOf(gc_node_ref_t ref) const {
     return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
-}
-
-
-// The draft's five names for the same lists (camel/runtime/draft.h): a frozen graph reads them
-// where the table already is, so a pass asks it the question it asks of its own draft.
-std::span<const gc_node_ref_t> GCGraph::normUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().norm(ref) : std::span<const gc_node_ref_t>();
-}
-
-std::span<const gc_node_ref_t> GCGraph::withUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().with(ref) : std::span<const gc_node_ref_t>();
-}
-
-
-std::span<const gc_node_ref_t> GCGraph::syncUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().sync(ref) : std::span<const gc_node_ref_t>();
-}
-
-std::span<const gc_node_ref_t> GCGraph::orderUsersOf(gc_node_ref_t ref) const {
-    return containsNodeRef(ref) ? uses().order(ref) : std::span<const gc_node_ref_t>();
 }
 
 std::span<const gc_node_ref_t> GCGraph::normPorts() const {
