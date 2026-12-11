@@ -145,7 +145,7 @@ expect_output_contains = ["compiled & cached graph 'quot' as frameless code", "c
 
 [[tests]]
 name = "attempt.library"
-desc = "`attempt` around library functions written in Camel (array: find, any, all, count, flat_map, sort_by, zip_with, all built on map) and around C++ operators that fault (zip, int): the fault of an element function inside a library function is isolated, and the library function works afterwards."
+desc = "`attempt` around library functions written in Camel (array: find, any, all, count, flat_map, sort_by, zip_with, all built on map) and around a C++ operator that faults (int), with `zip_with` of different lengths as the pair that ends with the shorter array: the fault of an element function inside a library function is isolated, and the library function works afterwards."
 case = "../../../cases/consistency/attempt/library.cml"
 golden = "golden/attempt_library.txt"
 # Slow layer: over the 2 s the fast layer allows -- 2.53 s of
