@@ -2324,3 +2324,15 @@ pre-push: build the tip with internal/tools/camel-remote.ps1 on a clean tree (it
 3. **模板形写法**（`Foo<T>`、`std::shared_ptr<DraftGraphBuilder>`）——标识符集合里没有带尖括号的形状。
 
 ⇒ 这类活真判据是三件套：**名字 + 同一句的时态 + 该页自述的范围**（`47` 那页"旧环境名｜现在的位置"两列，名字不在代码里正是它的主题 ⇒ 合法；`05:225` 的现在时清单混了四个不存在的入口 ⇒ 错）。
+### 换底"0 文本冲突"不等于语义还成立：删掉的名字可能在尖上长出了新调用者（12-11，删死码那条枝实测）
+
+一条删死码的枝落后 106 笔，两次 `rebase` 都 `Successfully rebased`、**0 个文本冲突**，然后构建红：
+
+```
+src/stdlib/std/exec/include/camel/execute/loop_frame.h:352:69: error: no member named 'isRegion' in 'Stream'
+src/stdlib/std/exec/include/camel/execute/loop_frame.h:366:21: error: no member named 'isRegion' in 'Stream'
+```
+
+原因：枝删了 `Stream::isRegion()`（`stream.h`，1 行），而**换底后才进来的提交**在 `loop_frame.h` 加了两处调用——**那个文件枝从来没碰过，所以文本上不可能冲突**。
+
+**口径**：① 落后多的枝**在构建前**把"这枝删掉的每个名字"在当前尖上 `git grep -nw` 一遍，**非 0 就把那处恢复、从 diff 里去掉**（取尖侧，不许为了保住改动去恢复别的代码）——一个 `grep` 换一次 196 s 的构建；② **`rebase` 的成功只说明文本能拼上**，删/改名这类改动还要问"它删的东西，尖上还有人在用吗"；③ 交回写清"哪个名字被恢复、尖上几处调用者"，否则读的人不知道这枝为什么少了两文件。
