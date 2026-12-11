@@ -643,3 +643,63 @@ Two identifiers that look like they name something and do not.
 - Count real runs by excluding the runner (`-notmatch 'runner\.js'`) and by parent: a wrapper's parent is the runner, the work's parent is `pwsh`/`cmd`.
 - Quote marks differ between the two (the wrapper carries the script's literal quoting, the tool carries the arguments after the shell has removed it), which is a second way to tell one event from two.
 - The consequence of getting this wrong is expensive in the wrong direction: two "parallel runs" that never existed lead to hunting for a retry that is not there, while the real reading — one run, one result — sits in the log.
+
+## 24. A half-changed tree that compiles is worse than an unchanged one
+
+A pilot edit was applied in two passes with two different write tools: the first (`Set-Content`) wrote three lines, the second (`[System.IO.File]::WriteAllText`) threw *the network path was not found*, so the four old call sites stayed. The result — an adapter constructed, the old calls still there — **compiled**. A compiling half-state proves nothing: it does not exercise the new call sites, and it makes the next window believe the change is half done.
+
+- **One write tool per change**: the edit tool per hunk, or one whole-file write. Never both in the same pass.
+- **Check the line count after every hunk**: `1 file changed, 3 insertions(+)` where four lines were meant to be replaced is a stop sign, not progress.
+- **A half-state is not a hand-over**: finish the hunk, or revert the file (`git checkout -- <path>`) and hand over the verified patch text. What makes the revert safe to hand over is `porcelain 0` plus the old name still counting four.
+
+**A call can hide the type the next line needs.** `auto &draft = transaction.edit();` does not say what `draft` is; the next step is the return type (`graph_txn.h:42`, `GraphDraft &edit()`). Reading only the assignment guesses the constructor, and the guess survives until the compiler refuses it.
+
+## 25. Fewer reds than the card claims is not better news
+
+A pilot read `[SUMMARY] … fail: 18` — three in `runtime`, fifteen in `opt`. The card's baseline said 3 + 17. The lane refused to call the two missing reds a fix, because the file under edit decides `reduceOrderingEdges`, whose order and sync edge reduction **directly decides the node counts** those `opt` reds report: a different count can also mean the output changed shape rather than improved.
+
+- **A red set is compared by name and by failure text**, not by count; "two fewer" owes the two names.
+- When the change touches the mechanism a red measures, **take the baseline on the unchanged tree** first, then compare names and texts.
+- A count that moved in the good direction is still a count that moved.
+
+## 26. A known entry has to stand up on its own
+
+Three properties, all needed, or "known" becomes a drawer where news is filed and never read: **one table** keyed by the thing it names; **each entry carries its reason and a card number**, with the checker refusing to run an entry that has none (adding an entry *is* opening a card); and **an entry the tree no longer shows is reported as stale**, so the next reader drops it.
+
+And the pass line: **known-only readings exit 0**. A checker that stays red over a known entry is red forever, and the next real finding lands inside a red nobody reads. Compare the two caps that have sat against their limits all night (`289/300` files, `84344/85000` lines): nobody can say which crossing is the one that matters.
+
+## 27. Read statements, not lists
+
+The trait-coverage reading counted 306 operators across "three lists" and reported six declaring nothing. The missing kind of declaration is **a statement**: `registry.set` per operator (`builtin.cpp:773,793,800,803,804,805` and others). Reading only the lists produced a finding that was an artefact of the reader.
+
+The same shape one layer down: a row in the pure list (`kAccessFree`, `builtin.cpp:682`) is **not** a dead declaration. It states the record's `uses` clause first, with an empty spec (`operator_table.cpp:264-267` → `:303-305`), and `stateUsesInRecord` (`:208-211`) keeps the first statement it is given, so the `ReadModifyWrite` declared in the resources table never reaches the record. One operator, five writes, three layers of statement: the declaration layer reads "touches nothing", the facts layer `ReadModifyWrite`, the fault layer `{uri, true}`. Deleting the "dead" line would change the record.
+
+## 28. Two batches, one build input: the earlier one builds for nothing
+
+Seat 2 merged a lane whose six files included `src/stdlib/std/cml/cml.cpp`; seat 1 was mid-build on the same tip for a lane that also touches build inputs. When seat 2 pushed, seat 1's batch found `the new commits touch build inputs (…cml.cpp…)` **after** its build and stopped before pushing — twice, `989.2 s` and `78.4 s`.
+
+- **Before starting a batch, ask whether another batch is running and whether it touches build inputs.** The reading is a process list plus each batch's `--base`, and it is the cheap half of the cost.
+- **The sha you queue is the branch tip only if you checked**: `git rev-parse lane/<name>` must equal that sha. One batch merged `71e5fd44bf` after the branch had moved to `a9561f6b28`; the lane believed seven commits had landed when two had not.
+- A batch that dies this way is **not** a failure to repair: it is atomic, it resets its seat, and the next step is to re-base on the new tip.
+
+## 29. "Similar" is not "same": a zero-build judgement names the differing line
+
+Two functions answer the same question — the draft's own `normUsersOf` family and the view adapter's `users`/`successors`. Reading the adapter found the difference in one line: `holdsPlace` (`draft_view.cpp:502-508`) also requires `graph_->alive(source)`, and `pushMapped` drops `kNoNode`, so a released node's users come back empty through the view and non-empty through the old name. The consequence is not cosmetic: `reduceOrderingEdges` decides which order edges are implied, so a shorter list deletes different edges and the graph's node counts move.
+
+- A zero-build judgement is worth having **only** if it ends in "the difference is at `<file>:<line>`, and the consequence is `<this path>`".
+- "I worry they may differ" is not a judgement; it is a reason to build.
+- When the difference is real, the next question is **which behaviour is wanted** — that belongs to the language author, not to the lane and not to the coordinator.
+
+## 30. A card's number counts one thing; the work is counted in another
+
+Three cards tonight carried counts of **name occurrences** while the work is done **per line**:
+
+| the card said | counting | the same set by line |
+|---|---|---|
+| 296 in `src` + 18 in `test` | name occurrences (a line with two names counts twice) | 267 (src 250 + test 17) |
+| 32 output sites | name occurrences | 19 external call sites (26 lines − 5 non-calls − 2 draft-internal) |
+| 26 call sites | borrowed from a sibling card's frozen half | 296 occurrences, about 284 calls |
+
+- **Fix the unit before dispatching**: say whether it is lines or occurrences, and give the command that counts that unit.
+- Keep the reconciliation visible: `98 + 19 + 129 + 4 + 17 = 267` is a reading; `296` alone is a claim.
+- A number copied from another card describes the other card's tree.

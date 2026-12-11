@@ -138,8 +138,6 @@ modules.onnx	refuse_each_string_element	task-83
 # 152-155 it failed at 10.6-10.7 s by exiting (155 at 12.0 s), and from 156 on it is the 120 s timeout.
 # Something that ends early and something that ends never are not the same defect, and one row that
 # says "times out" would hide that.
-consistency.new_values	new_values.container_held.copies	task-85
-consistency.new_values	new_values.value_used.copies	task-85
 # An environment entry, not a card: `env-load-1208` is the host's load on the night of 2026-12-07/08
 # (1m/5m/15m 26.09 45.38 68.76 on a 32-core host), which owns the cases that went red by timing out
 # under it. Twelve cases timed out on the first pass and four of them passed on re-run; the three
