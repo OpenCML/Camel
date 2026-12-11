@@ -2339,6 +2339,11 @@ DraftInlineResult inlineCallableInDraft(
     DraftInlineResult result{.callNode = funcNodeId};
     CAMEL_LOG_INFO_S("DraftInline", "Inline splice begin for draft node {}.", funcNodeId);
     const DraftNodeHeader *funcHeader = draft.header(funcNodeId);
+    // A call's value has the type its declaration states, whatever the body's own node for that
+    // value says: a body that returns a stream value hands back the closure the value is, while the
+    // call declared a stream. The nodes the splice writes for the call's value carry this type, so
+    // the position that reads the call reads the declared type.
+    auto *const callValueType = funcHeader != nullptr ? funcHeader->dataType : nullptr;
     if (!funcHeader || funcHeader->kind != GCNodeKind::Func) {
         CAMEL_LOG_INFO_S(
             "DraftInline",
@@ -2769,7 +2774,8 @@ DraftInlineResult inlineCallableInDraft(
         }
         DraftNodeInit gateInit{
             .dataIndex    = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
-            .dataType     = valueHeader ? valueHeader->dataType : nullptr,
+            .dataType     = callValueType != nullptr ? callValueType
+                                                      : (valueHeader ? valueHeader->dataType : nullptr),
             .kind         = GCNodeKind::Gate,
             .runtimeFlags = 0,
             .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
@@ -2796,7 +2802,8 @@ DraftInlineResult inlineCallableInDraft(
             const DraftNodeHeader *valueHeader = draft.header(result.valueExit);
             DraftNodeInit gateInit{
                 .dataIndex = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
-                .dataType  = valueHeader ? valueHeader->dataType : nullptr,
+                .dataType  = callValueType != nullptr ? callValueType
+                                                  : (valueHeader ? valueHeader->dataType : nullptr),
                 .kind      = GCNodeKind::Gate,
                 .runtimeFlags = 0,
                 .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
@@ -2810,6 +2817,13 @@ DraftInlineResult inlineCallableInDraft(
     }
     if (result.ctrlEntry == kInvalidNodeRef) {
         result.ctrlEntry = result.ctrlExit;
+    }
+    // A body that ends in its own value leaves that value node itself as the call's result, and no
+    // bridge gate is made to carry the declaration's type. The node is the copy this splice made
+    // for the body, so it takes the declaration's type here -- another call of the same function,
+    // typed differently, is spliced into a copy of its own and keeps its own type.
+    if (callValueType != nullptr && draft.alive(result.valueExit)) {
+        draft.setNodeDataType(result.valueExit, callValueType);
     }
     // What the splice added around the body (the gates of the arguments, the bridge gate of the
     // result) is where the body is: in the arm, or where the call was. A gate made beside a value
