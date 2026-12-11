@@ -3080,10 +3080,13 @@ class Builder {
     // across a region is the branch's, not this pair's.
     void orderEffectsOnOneResource();
     void orderEffectsOnOneResourceIn(DraftGraphBuilder *graph);
-    // Then holds each declaration of the current module to the clause it wrote: `uses` is an
-    // upper bound and `pure` promises no write (design principles 3.3: a read is a dependency, not
-    // an effect), so a body that writes past its clause is UsesPromiseViolated at the declaration.
-    // Reported with the other per-module diagnostics, while the bodies are still in hand.
+    // Then holds each declaration of the current module to the clause it wrote: the clause names
+    // what the body's own statements reach, and a body that reaches past it is
+    // UsesPromiseViolated at the declaration (design principles 3.3: a read is a dependency, not an
+    // effect). What a call through a function-typed parameter reaches is the instantiation's, and
+    // the instance's type carries it beside the clause (`instantiateGeneric`), so the clause this
+    // check reads there already names it; a `pure` clause names nothing and takes nothing beside
+    // it. Reported with the other per-module diagnostics, while the bodies are still in hand.
     void checkInferredResources();
     // Records one place where two occurrences of a type variable asked for one type and the two
     // types differed in their resources alone (resource_conflict.h): the type layer asks, while the

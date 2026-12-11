@@ -45,3 +45,26 @@ expect_stdout_matches = ['\[EDIT_RECORD\] kinds=low_level,erase regions=0 notifi
 expect_stdout_not_contains = ["[EDIT_RECORD] MISSING"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+# The rewrite record is the edit interface's, so a pass chain leaves one without asking for it
+# (provenance design 2, "who writes: not the pass"). This entry runs the same witness after
+# `std::opt`, which inlines the call and folds what the inline exposed: the graphs the produced
+# program holds are versions edits made, and the pass prints the moves those edits recorded. The
+# control is in the witness itself: a draft edited without moving a value records none, and the
+# first line prints that count as 0.
+#
+# The chain reading is a count and not a text: which values the optimizer moves is its business, so
+# what this pins is that there are moves and that they name both ends -- a chain whose edits went
+# round the interface prints `graphs_with_moves=0 moves=0`, which is the reading this entry exists
+# to stop being true.
+[[tests]]
+name = "runtime.edit_record.the_chain_that_rewrote_leaves_the_moves_it_made"
+desc = "The witness after `std::opt` on a program whose call the optimizer inlines and folds: the graphs of the produced program carry the values their edits moved, so a reader follows an old value to the node that carries it now. The draft the witness itself edits is the control -- one `replaceAllValueUses` records exactly one move naming both ends, an erase records the move that names no carrier, and a draft edited without moving a value records none."
+kind = "behavior"
+case = "../../../cases/runtime/edit_record/rewrites.cml"
+args = ["${case}", "std::cxx::inline", "std::opt", "test::edit_record"]
+expect_exit = 0
+expect_stdout_matches = ['\[EDIT_RECORD\] value_moves=1 from_is_old=1 to_is_new=1 erase_noted=1 unmoved=0', '\[EDIT_RECORD\] chain graphs=[1-9][0-9]* graphs_with_moves=[1-9][0-9]* moves=[1-9][0-9]*', '\[EDIT_RECORD\] ok']
+expect_stdout_not_contains = ["[EDIT_RECORD] MISSING"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

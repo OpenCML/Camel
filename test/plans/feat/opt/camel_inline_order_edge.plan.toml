@@ -228,14 +228,65 @@ verify_script = '''
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
     const fail = (why) => { throw new Error("std::jgir, instance signature: " + why) }
-    const signatures = (doc.graphs || []).map((g) => g.signature).filter((s) => typeof s === "string" && s.includes("x: int"))
-    const instance = signatures.filter((s) => s.includes("=> int uses var console"))
-    if (instance.length !== 1) {
-        fail("expected exactly one graph whose signature takes an `x: int` and writes console, got " + JSON.stringify(signatures))
+    const signatures = (doc.graphs || []).map((g) => g.signature).filter((s) => typeof s === "string" && s.startsWith("(f: "))
+    if (signatures.length !== 1) {
+        fail("expected exactly one graph whose signature takes the template's parameter `f`, got " + JSON.stringify((doc.graphs || []).map((g) => g.signature)))
     }
+    const instance = signatures
     const signature = instance[0]
     if (!signature.endsWith("=> int uses var console, var fs")) {
         fail("the instance's declared clause does not carry the effect the call brings (read the funcType text): " + signature)
     }
 }
 '''
+
+[[tests]]
+name = "camel_inline.instance_declares_the_effect_the_call_brings"
+desc = "A template writes `uses var console` and runs the function it is given, and the function handed to it prints and reads a file. The clause is read as asking for at least console: it names what the template's own statements reach, and what the call through the parameter reaches is added to the instance's type beside it. So the program is accepted, and the instance's declared signature names both -- `std::jgir` prints the funcType text, and this entry pins that line."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"signature\": \"(f: ((x: int) => int uses var console, var fs), x: int) => int uses var console, var fs\""]
+timeout_ms = 120000
+verify_script = '''
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("std::jgir, instance clause of a written template: " + why) }
+    const signatures = (doc.graphs || []).map((g) => g.signature).filter((s) => typeof s === "string" && s.startsWith("(f: "))
+    if (signatures.length !== 1) {
+        fail("expected exactly one graph whose signature takes the template's parameter `f`, got " + JSON.stringify((doc.graphs || []).map((g) => g.signature)))
+    }
+    const instance = signatures
+    const signature = instance[0]
+    if (!signature.endsWith("=> int uses var console, var fs")) {
+        fail("the instance's declared clause does not carry the effect the call brings: " + signature)
+    }
+}
+'''
+
+[[tests]]
+name = "camel_inline.err_pure_body_writes"
+desc = "`pure` is the clause that promises no write at all, the one form under which an access the body makes is refused instead of added to the instantiation's type. The body prints, which writes console, and the declaration names nothing: the declaration is refused."
+kind = "negative"
+case = "../../../cases/opt/camel_inline/err_pure_body_writes.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["does not keep its resource promise", "'pure' promises no write"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.err_pure_instance_runs_parameter"
+desc = "A `pure` template runs the function it is given, and that function prints. A promise of no write takes no set beside it, so the instance is refused rather than having its clause widened to what the call brings: the declaration is held to the clause it wrote."
+kind = "negative"
+case = "../../../cases/opt/camel_inline/err_pure_instance_runs_parameter.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["does not keep its resource promise"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

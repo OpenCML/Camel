@@ -2268,6 +2268,8 @@ void recordDraftDebugData(
     record->declarationFacts = draft.declarationFacts();
     record->captureNames.assign(draft.captureNames().begin(), draft.captureNames().end());
     record->nodeNames.clear();
+    record->valueMoves.clear();
+    const bool moved = !draft.valueMoves().empty();
     bool named = false;
     for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
         if (draft.alive(ref) && inGraph(ref) && draft.nodeName(ref) != camel::core::kEmptySym) {
@@ -2275,24 +2277,47 @@ void recordDraftDebugData(
         }
     }
 
-    if (named) {
+    if (named || moved) {
         // The names are indexed by runtime node id, not by draft place: the commit drops dead
         // places and may number the rest differently, and a graph built from a part of the
         // draft's nodes has only that part.
         const DraftPayloadPlan plan = planDraftPayload(draft, live);
-        record->nodeNames.assign(plan.nodes.size(), camel::core::kEmptySym);
+        const auto runtimeOf        = [&](gc_node_ref_t id) {
+            return id < plan.runtimeRefsByDraftId.size() ? plan.runtimeRefsByDraftId[id]
+                                                         : kInvalidNodeRef;
+        };
+        if (named) {
+            record->nodeNames.assign(plan.nodes.size(), camel::core::kEmptySym);
 
-        for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
-            if (!draft.alive(ref) || !inGraph(ref) ||
-                draft.nodeName(ref) == camel::core::kEmptySym) {
-                continue;
+            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+                if (!draft.alive(ref) || !inGraph(ref) ||
+                    draft.nodeName(ref) == camel::core::kEmptySym) {
+                    continue;
+                }
+                const gc_node_ref_t runtime = runtimeOf(ref);
+
+                if (runtime != kInvalidNodeRef && runtime < record->nodeNames.size()) {
+                    record->nodeNames[runtime] = draft.nodeName(ref);
+                }
             }
-            const gc_node_ref_t runtime = ref < plan.runtimeRefsByDraftId.size()
-                                              ? plan.runtimeRefsByDraftId[ref]
-                                              : kInvalidNodeRef;
-
-            if (runtime != kInvalidNodeRef && runtime < record->nodeNames.size()) {
-                record->nodeNames[runtime] = draft.nodeName(ref);
+        }
+        if (moved) {
+            // The value that moved is named by the id it had in the draft that made this version,
+            // and the node that carries it now by the id it has here: the old node is exactly what
+            // the edit took out, so it has no place in this graph to be named by. A carrier that is
+            // not in this graph is a move this graph cannot answer for (a graph built from a part
+            // of the draft), so that move is left out rather than told as an erasure.
+            record->valueMoves.reserve(draft.valueMoves().size());
+            for (const ValueMove &move : draft.valueMoves()) {
+                if (move.to != kInvalidNodeRef) {
+                    const gc_node_ref_t to = runtimeOf(move.to);
+                    if (to == kInvalidNodeRef) {
+                        continue;
+                    }
+                    record->valueMoves.emplace_back(move.from, to);
+                } else {
+                    record->valueMoves.emplace_back(move.from, kInvalidNodeRef);
+                }
             }
         }
     }
@@ -2984,6 +3009,11 @@ std::optional<GraphId> GCGraph::declaredRule(std::string_view tagName) const {
 std::span<const camel::core::SymId> GCGraph::captureNames() const {
     return debug_ ? std::span<const camel::core::SymId>(debug_->captureNames)
                   : std::span<const camel::core::SymId>();
+}
+
+std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>> GCGraph::valueMoves() const {
+    return debug_ ? std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>>(debug_->valueMoves)
+                  : std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>>();
 }
 
 std::string_view GCGraph::nodeName(gc_node_ref_t ref) const {

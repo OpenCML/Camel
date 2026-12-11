@@ -234,4 +234,33 @@ GraphDraft::NamedEdit::~NamedEdit() {
     draft_.recordEdit(kind, regions, origin);
 }
 
+void GraphDraft::recordValueMove(gc_node_ref_t from, gc_node_ref_t to) {
+    if (from == kInvalidNodeRef || from == to) {
+        return;
+    }
+    // A rollback replays the journal's tables, which is not an edit of the graph: the record it
+    // takes back is the record it must not extend (`recordEdit` skips for the same reason).
+    if (undoSuspended_) {
+        return;
+    }
+    // One operation can reach here twice for one move (`replaceAllValueUses` replaces the normal
+    // and the `with` uses of one value): the ends are the same, so the move is one move.
+    if (!valueMoves_.empty() && valueMoves_.back().from == from && valueMoves_.back().to == to) {
+        return;
+    }
+    // The erasure of a node whose value the record already says went somewhere is not the answer
+    // "nobody carries it": the value moved first (`extract` collapses a class onto the writing that
+    // stays and then takes the others out), and a reader that stopped at the erasure would be told
+    // the value was dropped. The earlier move is the one that answers.
+    if (to == kInvalidNodeRef) {
+        const bool carried = std::ranges::any_of(valueMoves_, [&](const ValueMove &move) {
+            return move.from == from && move.to != kInvalidNodeRef;
+        });
+        if (carried) {
+            return;
+        }
+    }
+    valueMoves_.push_back(ValueMove{.from = from, .to = to});
+}
+
 } // namespace camel::runtime

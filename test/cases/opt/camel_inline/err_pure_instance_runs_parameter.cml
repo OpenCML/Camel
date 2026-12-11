@@ -1,0 +1,16 @@
+// A `pure` template that runs the function it is given: the call reaches whatever that function
+// reaches, and the declaration promises no write at all -- so the instance is refused instead of
+// having its clause widened to the set the call brings.
+
+func around::<R>(f: ((x: int) => R uses var console), x: int) => R pure sync {
+    return f(x)
+}
+
+func reading(x: int) => int uses var console sync {
+    println(x)
+    return x + 1
+}
+
+func main() sync {
+    return around(reading, 1)
+}
