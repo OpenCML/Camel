@@ -22,6 +22,7 @@
 #pragma once
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
 
@@ -362,6 +363,9 @@ std::string resultCotangentRefusal(const camel::core::type::Type *result);
 /// is read, never changed. `os` receives what was built: which rule every primitive on the path was
 /// transposed by, in the order the walk found them, and why it stopped when it did.
 ///
+/// `family` is the rule set whose laws every primitive of the body is transposed by
+/// (`reinterp_operator.h#ruleFamilyOfCall`): the walk asks it and nothing else.
+///
 /// `promisedToTheOperator` says who the answer is for, and it is the difference between a refusal
 /// and a working member. The `transpose` operator's call site is typed from `transposeSignature`
 /// before any body is read, so the graph it gets has to be the function that type names: a member
@@ -376,6 +380,7 @@ std::string resultCotangentRefusal(const camel::core::type::Type *result);
 /// nothing else does.
 TransposeGraph buildTransposeGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, bool promisedToTheOperator = false);
+    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
+    bool promisedToTheOperator = false);
 
 } // namespace camel::transforms

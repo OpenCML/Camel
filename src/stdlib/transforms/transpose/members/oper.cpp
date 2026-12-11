@@ -112,7 +112,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
            << '\n';
         return false;
     }
-    const auto candidates = camel::core::transposeRulesOf(std::string(uri), operandCount);
+    const auto candidates = state.family.rulesOf(std::string(uri), operandCount);
     if (candidates.empty()) {
         // A step whose own value holds no cotangent is refused here rather than passed
         // over: the family was asked first, so a rule this walk could use has already
@@ -122,7 +122,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // make impossible -- so the word says which of the two facts stopped it, and
         // the sentence names the operator and the place.
         const bool holdsCotangent = hasTangentSpace(ref);
-        const auto rule           = camel::core::transposeRuleOf(std::string(uri), operandCount);
+        const auto rule           = state.family.ruleOf(std::string(uri), operandCount);
         const char *reason        = !holdsCotangent     ? "no-tangent-space"
                                     : !rule.has_value() ? "unbound"
                                     : rule->status == camel::core::RuleLookup::NoSuchFamily
@@ -204,6 +204,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     };
     RuleChoice choice = chooseTransposedRule(
         *state.context,
+        state.family,
         uri,
         inputs,
         normOperands.size(),
@@ -240,6 +241,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             bool widenedFits       = false;
             RuleChoice withExtents = chooseTransposedRule(
                 *state.context,
+                state.family,
                 uri,
                 inputs,
                 normOperands.size(),

@@ -225,7 +225,7 @@ bool buildTransposeMember(
         for (size_t round = 0; round < 8; ++round) {
             const size_t known = found.size();
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
-            TransposeState probe{scratch, state.program, {}, state.context, true};
+            TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
             probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             // A probe is a scratch graph no source names, so its name comes from no source place.
@@ -2245,6 +2245,7 @@ bool buildTransposeMember(
                 };
                 const RuleChoice armChoice = chooseTransposedRule(
                     *state.context,
+                    state.family,
                     body->uri(),
                     inputs,
                     inputs.size(),

@@ -246,10 +246,11 @@ bool isStructuralZeroTangent(
 
 gc_node_ref_t buildRuleTangent(
     camel::core::context::Context &context, camel::runtime::GraphDraftGroup &group,
-    camel::runtime::GraphTransaction &transaction, std::string_view uri,
-    const std::vector<gc_node_ref_t> &values, const std::vector<gc_node_ref_t> &tangents,
-    camel::core::type::Type *elementType, const std::vector<camel::core::type::Type *> &portTypes,
-    size_t dataOperandCount, std::string &ruleName, std::string &why,
+    camel::runtime::GraphTransaction &transaction, const camel::core::RuleFamily &family,
+    std::string_view uri, const std::vector<gc_node_ref_t> &values,
+    const std::vector<gc_node_ref_t> &tangents, camel::core::type::Type *elementType,
+    const std::vector<camel::core::type::Type *> &portTypes, size_t dataOperandCount,
+    std::string &ruleName, std::string &why,
     const std::unordered_set<gc_node_ref_t> *structurallyZero = nullptr,
     std::vector<std::string> *omitted                         = nullptr,
     const std::vector<std::optional<slot_t>> *portValues      = nullptr) {
@@ -266,13 +267,13 @@ gc_node_ref_t buildRuleTangent(
     // apart. It is the node's data operands, not the law's ports: a law may take more ports than
     // the node has operands (the extents a transpose law is handed), and those extra ports are not
     // operands.
-    const auto candidates = camel::core::forwardRulesOf(std::string(uri), dataOperandCount);
+    const auto candidates = family.rulesOf(std::string(uri), dataOperandCount);
     if (candidates.empty()) {
-        const auto match = camel::core::forwardRuleOf(std::string(uri), dataOperandCount);
+        const auto match = family.ruleOf(std::string(uri), dataOperandCount);
         if (!match.has_value()) {
             why = "the operator has no forward rule bound at all";
         } else if (match->status == camel::core::RuleLookup::NoSuchFamily) {
-            why = "no ruleset module is loaded (import rulesets.jvp)";
+            why = std::format("no ruleset module is loaded (import {})", family.name());
         } else {
             why = "the ruleset holds no rule for this operator and operand count";
         }
@@ -576,15 +577,15 @@ FunctionType *liftedOperatorType(FunctionType *function) {
 
 namespace {
 
-/// What a lift hands on to the lifts it starts: the group the members live in, and the callee
-/// graphs already lifted, so that a function called twice is lifted once (key: the original graph's
-/// id).
+/// What a lift hands on to the lifts it starts: the group the members live in, the callee graphs
+/// already lifted, so that a function called twice is lifted once (key: the original graph's id),
+/// and the ruleset family every question of the lift is filed in.
 struct LiftState : WalkState {
     LiftState(
         const camel::core::context::context_ptr_t &contextOf,
         const camel::runtime::Program *programOf, camel::runtime::GraphDraftGroup &groupOf,
-        std::ostream &stream)
-        : WalkState{contextOf, programOf, groupOf, stream, {}, {}, {}} {}
+        std::ostream &stream, const camel::core::RuleFamily &familyOf)
+        : WalkState{contextOf, programOf, groupOf, stream, {}, {}, {}, familyOf} {}
     /// The stub of each function declared with `#vjp(rule)` this build lifted a call of, keyed by
     /// the original graph's id (`reverseStubOf`).
     std::unordered_map<uint32_t, camel::runtime::GraphId> reverseStubs;
@@ -688,12 +689,13 @@ bool liftDeclaredReverse(
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
 /// the draft group's. `program` is the program the callee graphs of a body are looked up in (the
-/// frozen graph's own for a run-time lift, nothing for one of the lift's own), and `group` is where
-/// the lifted graphs are written.
+/// frozen graph's own for a run-time lift, nothing for one of the lift's own), `group` is where the
+/// lifted graphs are written, and `family` is the rule set whose laws the lift asks.
 JvpGraph buildJvpGraphInGroup(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
-    std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures) {
+    std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures,
+    const camel::core::RuleFamily &family) {
     const GraphId member = group.reserve(
         "jvp_of_" + std::string(name),
         "jvp_of_" + std::string(name),
@@ -708,7 +710,7 @@ JvpGraph buildJvpGraphInGroup(
     // run time, where the pass has already turned that body into device blocks.
     const camel::core::attr::AttrSetId bodyTags =
         function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
-    LiftState state(context, program, group, os);
+    LiftState state(context, program, group, os, family);
     JvpGraph refusal;
     // The graph being lifted is the one its own calls name: filed under its key before the body is
     // read, so a call of the function inside it is a call of this member and not a second lift.
@@ -751,7 +753,8 @@ JvpGraph buildJvpGraphInGroup(
 /// The build. The name and the identity are the graph's own: a frozen graph has both.
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, bool movingCaptures) {
+    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
+    bool movingCaptures) {
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
     }
@@ -777,7 +780,8 @@ JvpGraph buildJvpGraph(
         name,
         function->id(),
         os,
-        movingCaptures);
+        movingCaptures,
+        family);
 }
 namespace {
 
@@ -4067,6 +4071,7 @@ std::optional<bool> JvpLift::liftOper(
         *context,
         state.group,
         transaction,
+        state.family,
         uri,
         inputs,
         tangents,

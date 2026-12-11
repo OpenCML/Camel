@@ -225,10 +225,10 @@ size_t genericRuleInstance(
 /// The instance of the rule *named* `name`, at `types` and with the `with` values `with`.
 ///
 /// A transform that reaches a rule through the index has the rule's name, never the id the context
-/// files it under: the index answers a name (`forwardRuleOf`, `transposeRuleOf`), because a name is
+/// files it under: a family answers a name (`camel/core/forward.h#RuleFamily`), because a name is
 /// what a ruleset module writes, and the id is the compiler's own bookkeeping. This is that walk,
-/// in one place, so a transform that runs no rule itself -- `transpose` -- can still read the rule's
-/// instantiated right side instead of writing the law again in C++.
+/// in one place, so a transform that runs no rule itself -- `transpose` -- can still read the
+/// rule's instantiated right side instead of writing the law again in C++.
 ///
 /// Nothing is instantiated twice: the walk only finds the id, and `genericRuleInstance` is what
 /// decides whether the pair is new. That is why this asks it rather than reaching into the entry

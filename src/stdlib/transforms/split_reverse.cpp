@@ -121,7 +121,16 @@ Ref stagePullback(
     auto *linear = source->graph(bound.target);
     if (!linear || !active.insert(bound.target).second)
         return rt::kInvalidNodeRef;
-    auto transposed = buildTransposeGraph(ctx.shared_from_this(), source, linear, readings(), true);
+    // The pullback is a transpose this pass makes for itself and carries no rule set value: the
+    // family is the one the transpose host was registered with, which is the same one a call
+    // written through `reinterp` names by the type of the value it carries.
+    auto transposed = buildTransposeGraph(
+        ctx.shared_from_this(),
+        source,
+        linear,
+        readings(),
+        transposeRuleFamily(),
+        true);
     if (!transposed.graph) {
         active.erase(bound.target);
         if (required)

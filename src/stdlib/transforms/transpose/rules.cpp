@@ -83,8 +83,8 @@ Type *cotangentPortOf(
 /// made. Handing back a bare `why` made the walk re-derive the class from the text, or lose it; the
 /// `showcase_s2` case that pins the difference is the one that fails when it is lost.
 RuleChoice chooseTransposedRule(
-    camel::core::context::Context &context, std::string_view uri,
-    std::span<const gc_node_ref_t> inputs, size_t dataOperandCount,
+    camel::core::context::Context &context, const camel::core::RuleFamily &family,
+    std::string_view uri, std::span<const gc_node_ref_t> inputs, size_t dataOperandCount,
     const std::function<const Type *(gc_node_ref_t)> &typeOf, const Type *cotangentType,
     const std::vector<bool> *answered, const std::vector<Type *> *offeredOperands, bool *lawFits,
     const std::function<std::optional<slot_t>(gc_node_ref_t)> *valueOf) {
@@ -151,7 +151,7 @@ RuleChoice chooseTransposedRule(
     // per shape.
     RuleChoice choice = chooseRuleAmong(
         context,
-        camel::core::transposeRulesOf(std::string(uri), dataOperandCount),
+        family.rulesOf(std::string(uri), dataOperandCount),
         instanceTypes,
         actual,
         dataOperandCount,
@@ -195,7 +195,7 @@ RuleChoice chooseTransposedRule(
         // type.
         choice = chooseRuleAmong(
             context,
-            camel::core::transposeRulesOf(std::string(uri), dataOperandCount),
+            family.rulesOf(std::string(uri), dataOperandCount),
             soleTypes,
             actual,
             dataOperandCount,
@@ -219,7 +219,7 @@ RuleChoice chooseTransposedRule(
         // that wants to ask a second question (the extents a law of the reduction family names)
         // must not read a name handed back for its *message* as an answer.
         const std::vector<camel::core::RuleMatch> filed =
-            camel::core::transposeRulesOf(std::string(uri), dataOperandCount);
+            family.rulesOf(std::string(uri), dataOperandCount);
         if (!filed.empty()) {
             choice.rule = filed.front().rule;
             choice.why.clear();
