@@ -1,0 +1,26 @@
+// A template declares one effect of its own and runs the function it is given: the position that
+// function goes into asks for console output, and the function handed to it prints and reads a file,
+// which is more than the template wrote. A parameter's clause is read at the call, so the instance is
+// one per set of resources the call brings and its body reaches the file read through that position.
+// What a parameter's clause delegates stays the caller's, which is why this shape is accepted on both
+// sides of the union an instance gets from the call: the case locks that green under the optimizer
+// and does not judge whether that union lands.
+//
+// No data file is needed: the program is built and optimized, never run (`std::opt std::nop`).
+
+import { load_npy } from tensor
+
+func around::<R>(f: ((x: int) => R uses var console), x: int) => R {
+    println(0)
+    return f(x)
+}
+
+func reading(x: int) => int uses var console, var fs sync {
+    println(x)
+    let xs = load_npy::<f32>('x.npy')
+    return x + 1
+}
+
+func main() sync {
+    return around(reading, 1)
+}

@@ -206,3 +206,12 @@ case = "../../../cases/opt/camel_inline/effect_beyond_inlined_type.cml"
 args = ["${case}", "std::opt", "std::nop"]
 expect_exit = 0
 timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.instance_declares_its_template_effect"
+desc = "A template runs a function given to it through a position that writes console output, and the function handed to it prints and reads a file. This is a positive lock, not a judgement: what a parameter's clause delegates stays the caller's, so the instance is accepted on both sides of the union an instance gets from the call, and the case keeps that shape green under the optimizer without saying whether the union lands."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/instance_declares_its_template_effect.cml"
+args = ["${case}", "std::opt", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
