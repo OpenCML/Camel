@@ -310,6 +310,23 @@ expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# Slow: the tool is run four times, each invocation stopping at its own refusal -- no host, no ssh,
+# no build. What the entry is for is that the refusal is *run*: the check that reads the tool's text
+# would stay green if the branch the text describes were deleted.
+[[tests]]
+name = "selfchecks.camel_remote_run"
+tier = "slow"
+desc = "`internal/tools/camel-remote-run.test.ps1`: the `-RunCamel` request is split, refused and carried as data (no host, no build), the tool's refusal of a second action beside `-Clean` is run rather than only read -- `-Clean -Build`, `-Clean -Plan` and `-Cancel -Check` each answer exit 2 with the sentence that says the switch is an action of its own, `-CancelCheckout` answers with the sentence naming what `-Cancel` acts on, and the refusal is asserted to stand before the `-Clean` branch."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-run.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Fast: 1.2 s. The block is rendered here and run under this machine's bash against stubs: the two
 # answers a host gives the gpu observation (no device, device busy) are stated, not waited for.
 [[tests]]

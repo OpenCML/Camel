@@ -12,7 +12,11 @@
 #   * the host script and the stage block carry the invocation, its clock (`timeout`) and the markers
 #     the local side reads, and `bash -n` accepts both;
 #   * the tool uses the run it already makes: one run script, the stage after the plan stage and before
-#     the tree probe, the same admission (`$CAMEL_RUN plan`), no second connection, no verdict of its own.
+#     the tree probe, the same admission (`$CAMEL_RUN plan`), no second connection, no verdict of its own;
+#   * the refusals it makes before anything travels are run, not only read: `-Clean`/`-Cancel` beside
+#     another action answer exit 2 with the sentence that says the switch is an action of its own,
+#     `-CancelCheckout` answers with the sentence naming what `-Cancel` acts on, and the refusal stands
+#     before the `-Clean` branch -- a check on the text alone stays green while the branch goes.
 #
 #   powershell -NoProfile -File internal/tools/camel-remote-run.test.ps1
 
@@ -259,6 +263,57 @@ Check 'a reading that did not arrive is exit 2 and an arrived one leaves the cod
         -not ($toolText -match '\$code\s*=\s*\$runExit'))
 Check 'the run script test''s rule holds for the new stage variable: it is assigned in the tool' `
     ($toolText -match '(?m)^\$runStage = if \(\$runRequest\)')
+
+# --- the refusal, run: a check on the text stays green when the branch it describes goes ----------
+# The two lists above are a reading of the file. What the file does with them is refused before
+# anything is sent -- `-Clean` removes the checkout and exits, so a second action given beside it is
+# answered with exit 2 instead of being dropped in silence -- and that is what runs here, against
+# this checkout: no build, and nothing that travels. The settings file is the test's own: it names no
+# host, and the one reading the tool takes before it decides (`the host's load`) is pointed at a
+# program that answers with no load, so the check does not wait for a machine.
+$toolRoot = (git -C $PSScriptRoot rev-parse --show-toplevel 2>$null | Select-Object -First 1)
+if (-not $toolRoot) { $toolRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
+$cfgDir = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-run-check-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
+$noHostConfig = Join-Path $cfgDir 'gate.json'
+[System.IO.File]::WriteAllText($noHostConfig, (@{
+            sshHost  = 'no-host-in-this-check'
+            sshExe   = (Join-Path $env:SystemRoot 'System32\hostname.exe')
+            scpExe   = 'scp'
+            stateDir = $cfgDir
+        } | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+function Invoke-CamelRemoteWords {
+    param([string[]]$Words)
+    $buf = @(& pwsh -NoProfile -File $toolPath -Path $toolRoot -LocalConfig $noHostConfig @Words 2>&1)
+    $code = $LASTEXITCODE
+    [pscustomobject]@{ Code = $code; Out = (($buf | ForEach-Object { "$_" }) -join "`n") }
+}
+$cleanBuild = Invoke-CamelRemoteWords @('-Clean', '-Build', 'release')
+Check '-Clean beside -Build exits 2: a run that removes the checkout reports that, not success' `
+    ($cleanBuild.Code -eq 2) "exit $($cleanBuild.Code)"
+Check '-Clean beside -Build says the switch is an action of its own' `
+    ($cleanBuild.Out.Contains('so it is an action of its own')) $cleanBuild.Out
+Check '-Clean beside -Build names the two steps it needs' `
+    ($cleanBuild.Out.Contains('Run -Clean first, then start a second run that asks for -Build.')) $cleanBuild.Out
+$cleanPlan = Invoke-CamelRemoteWords @('-Clean', '-Plan', 'test/plans/smoke')
+Check '-Clean beside -Plan answers with the same sentence and exit 2' `
+    ($cleanPlan.Code -eq 2 -and $cleanPlan.Out.Contains('so it is an action of its own') -and
+        $cleanPlan.Out.Contains('asks for -Plan.')) "exit $($cleanPlan.Code): $($cleanPlan.Out)"
+$cancelCheck = Invoke-CamelRemoteWords @('-Cancel', '-Check', 'all')
+Check '-Cancel beside -Check answers with the same sentence and exit 2' `
+    ($cancelCheck.Code -eq 2 -and $cancelCheck.Out.Contains('so it is an action of its own') -and
+        $cancelCheck.Out.Contains('asks for -Check.')) "exit $($cancelCheck.Code): $($cancelCheck.Out)"
+# `-CancelCheckout` is refused for a reason of its own and must not be read as this one: it names the
+# checkout `-Cancel` acts on, so the sentence about an action of its own never answers it.
+$cancelCheckout = Invoke-CamelRemoteWords @('-CancelCheckout', 'other', '-Build', 'release')
+Check '-CancelCheckout beside -Build exits 2' ($cancelCheckout.Code -eq 2) "exit $($cancelCheckout.Code)"
+Check '-CancelCheckout is refused for naming what -Cancel acts on, not as a second action' `
+    ($cancelCheckout.Out.Contains('-CancelCheckout names the checkout -Cancel acts on') -and
+        -not $cancelCheckout.Out.Contains('action of its own')) $cancelCheckout.Out
+Check 'the refusal stands before the -Clean branch: no route reaches the clean with a second action' `
+    ($toolText.IndexOf('so it is an action of its own') -gt 0 -and
+        $toolText.IndexOf('so it is an action of its own') -lt $toolText.IndexOf('exit $cleanExit'))
+Remove-Item -LiteralPath $cfgDir -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($script:failed -gt 0) {
     Write-Host ("{0} checks, {1} failed, {2} skipped" -f $script:checked, $script:failed, $script:skipped)
