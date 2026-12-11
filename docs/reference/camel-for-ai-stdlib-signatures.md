@@ -916,8 +916,8 @@ update: (opt: Adam, params: P, grads: G, state: AdamState<P>) => (P, AdamState<P
 
 ```text
 grad: (f: F) => Gradient<F> when is_function::<F>()
-grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
-grad: (f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
 with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
 with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
