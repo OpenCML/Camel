@@ -1280,9 +1280,6 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             droppedByPosition_.insert(gct->at(1));
         }
     }
-    if (name == "__gen_step__") {
-        funcType = withGeneratorSlots(funcType);
-    }
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
     compile_graph_ptr_t graph = enterScope(funcType, name, parameterPortOrigins(context_, gct));
@@ -2424,35 +2421,6 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     }
     LEAVE("EXEC");
     return res;
-}
-
-FunctionType *Builder::withGeneratorSlots(FunctionType *step) {
-    // The state the desugaring declared has one `void` slot per local, after the point; the types
-    // are the ones the typed declarations were met with.
-    std::vector<GeneratorSlot> slots = std::move(generatorSlots_);
-    generatorSlots_.clear();
-    activeSlots_.clear();
-    if (step == nullptr || step->normTypesCount() != 1 || step->normTypeAt(0) == nullptr ||
-        step->normTypeAt(0)->code() != TypeCode::Tuple) {
-        return step;
-    }
-    const auto *state = tt::as_ptr<TupleType>(step->normTypeAt(0));
-    if (state->size() != slots.size() + 1) {
-        return step;
-    }
-    std::vector<Type *> types{state->typeAt(0)};
-    for (const GeneratorSlot &slot : slots) {
-        types.push_back(slot.slot);
-        activeSlots_[slot.name] = slot;
-    }
-    FunctionTypeFactory factory;
-    factory.addNormArg(
-        std::string(step->argNameAt(step->withTypesCount())),
-        TupleType::create(types),
-        false);
-    factory.setExitType(step->exitType());
-    factory.setResources(step->resources());
-    return factory.build();
 }
 
 node_handle_t Builder::slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin) {
