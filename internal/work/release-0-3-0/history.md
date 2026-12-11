@@ -2273,3 +2273,12 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 判断一组内联体能不能挪，**与其读调用图猜，不如一次全挪再构建**：链接器会把不可挪的**名字**直接点出来（`undefined reference to camel::utils::detail::executableDirectoryRaw[abi:cxx11]()`），一次构建就得到"哪些不能挪"的完整名单，比逐个人工追 target 的 link 列表可靠，也不容易漏。
 
 代价与用法：① 这一趟构建**不出读数**（`BUILD_EXIT=1`），但它产出的是**名单**；② 名单出来后再收窄，第二次构建出 A/B 读数；③ 得到名单之后要**在头里写一句"为什么不挪"**（写现在时：那个程序不链运行时库、所以定义必须留在这里），下一个读的人就不用再试一次。
+### L4 的三个失败面（一晚三条车道各撞一个）
+
+"头里能挪"的判定今晚从 L3 走到 L4，**L4 本身也分三种失败**，各有实测名单：
+
+1. **跨产物边界**：`src/tools/camel-cpp` 自带 `main.cpp`、链接行只有 `-ldl`，它读安装目录靠的正是 `install_layout.h` 里那三个函数，所以三个都不可挪（`install_layout.h` 真可挪只剩 `pushUniquePath`、`buildModuleSearchPaths`）。
+2. **跨同树 target**：`src/stdlib/tiles/src/scalar_expr.cpp` 所在的 target 不链接定义 `half.h` 三个函数的 kernel `rtdata` 对象，`unsigned short` 两个 `undefined reference`。**把定义并进已在 kernel 对象里的 `conv.cpp` 也不行**——问题不在"新造了一个 `.cpp`"，在**调用者那个 target 根本没有这条链接边**。
+3. **跨 OBJECT 库**：同一批 `tiles-*-check_objects` 是 OBJECT 目标，`target_link_libraries(… PRIVATE nlohmann_json::nlohmann_json)`，**其中没有任何 kernel 对象**，可执行体也不链 `libcamel`。要挪只能给这些 check 目标补链接边（`cmake/`，不在车道边界内）。
+
+**结论**：`half.h` 的三个函数改判**不可挪**；`node_operator.h` 的三个仍可做，但落点要选**已包含 `camel/runtime/graph.h`、文件作用域没有同名 `Graph`** 的 kernel `.cpp`（选 `resources.cpp` 会把 `Graph` 解析成 `camel::graph::Graph`，编译期就红）。**预核是必要条件、构建才是判据**：今晚四条车道里有三条是"预核说行、构建说不行"。
