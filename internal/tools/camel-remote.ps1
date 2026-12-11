@@ -6146,6 +6146,19 @@ echo '__CAMEL_REMOTE_SYNCED__'
 # with fd 6 closed, and the lock is held by this shell alone.
 ) 6>&- &
 slots_reporter=`$!
+# The core is not one library: the table names the components and the build makes
+# `libcamel_<component>` from each, so the products a run reads and records are the table's. Read as
+# data, so a component added to the table is a product here without an edit, and a name written down
+# a second time cannot drift from it. The platform's suffix is `scripts/common.js`'s own `libName`
+# for the core, so there is one statement of what a library file is called on this platform.
+core_lib_names() {
+    node -e 'const { pathToFileURL } = require("url");
+    import(pathToFileURL(process.argv[1] + "/scripts/common.js").href).then((m) => {
+        const ext = m.libName.slice("libcamel".length);
+        const table = JSON.parse(require("fs").readFileSync(process.argv[1] + "/cmake/components.json", "utf8"));
+        for (const component of table.components) console.log("libcamel_" + component.name + ext);
+    })' "`$R"
+}
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
     # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
@@ -6270,16 +6283,29 @@ if [ '$NoBuild' = 'True' ]; then
     # out belongs to a tree that is not this run's. So the products are read: their own mtime and hash,
     # and whether any source this run sent is newer than them.
     art_bin="`$verify_dir/bin/camel"
-    art_lib="`$verify_dir/libs/libcamel.so"
+    art_products="`$art_bin"
+    for core_lib in `$(core_lib_names); do
+        art_products="`$art_products `$verify_dir/libs/`$core_lib"
+    done
     art_note=''
-    for art in "`$art_bin" "`$art_lib"; do
+    art_missing=''
+    for art in `$art_products; do
         if [ -f "`$art" ]; then
             art_note="`$art_note`$(basename "`$art") mtime=`$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) sha256=`$(sha256sum "`$art" | cut -c1-12); "
         else
             art_note="`$art_note`$(basename "`$art") missing; "
+            art_missing="`$art_missing`$(basename "`$art") "
         fi
     done
     echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
+    if [ -n "`$art_missing" ]; then
+        # A product the table names and the install does not carry is a broken install, not a name
+        # this run may skip: the reading below would belong to a core that is not the one built.
+        echo "[camel-remote] refused: out/$verifyTag does not carry every product a build makes: `$art_missing"
+        echo "[camel-remote]   the table names the core's components and the build makes one library from each; run the same command with -Build, and the install has them"
+        echo '__CAMEL_REMOTE_STALE_BINARY__'
+        exit 4
+    fi
     # The bytes, against the bytes this install's own build recorded. A product can be replaced (a
     # half-copied collect, another tree's build landed on top) or merely touched, and either way its
     # mtime stops answering "is this the product that build made". The record beside the install is
@@ -6291,7 +6317,11 @@ if [ '$NoBuild' = 'True' ]; then
         while read -r rec_name rec_mtime rec_sha; do
             case "`$rec_name" in
                 camel) art="`$art_bin" ;;
-                libcamel.so) art="`$art_lib" ;;
+                # A record written before the core was more than one library names a product the
+                # build no longer makes; it is said, not skipped, so an install that age reads as
+                # what it is.
+                libcamel.so) art_replaced="`$art_replaced`$rec_name recorded for a library this build no longer makes; "; continue ;;
+                libcamel_*.so|libcamel_*.dll) art="`$verify_dir/libs/`$rec_name" ;;
                 *) continue ;;
             esac
             if [ ! -f "`$art" ]; then
@@ -6742,12 +6772,30 @@ build_started_s=`$(date +%s)
     # stops answering that the moment anything touches or replaces it. The hash is what survives a
     # touch and what changes on a replacement, so both are written here, by the run that made them.
     art_record=''
-    for art in "out/$verifyTag/bin/camel" "out/$verifyTag/libs/libcamel.so"; do
+    art_products="out/$verifyTag/bin/camel"
+    for core_lib in `$(core_lib_names); do
+        art_products="`$art_products out/$verifyTag/libs/`$core_lib"
+    done
+    art_note=''
+    art_missing=''
+    for art in `$art_products; do
         if [ -f "`$art" ]; then
             art_record="`$art_record`$(basename "`$art") `$(date -r "`$art" +%s) `$(sha256sum "`$art" | cut -d' ' -f1)
 "
+            art_note="`$art_note`$(basename "`$art") mtime=`$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) sha256=`$(sha256sum "`$art" | cut -c1-12); "
+        else
+            art_note="`$art_note`$(basename "`$art") missing; "
+            art_missing="`$art_missing`$(basename "`$art") "
         fi
     done
+    echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
+    if [ -n "`$art_missing" ]; then
+        # The build reported success and did not leave a product the table makes: the plan below
+        # would read a core that is not the one built, so the run stops here saying which.
+        echo "[camel-remote] refused: the build left out/$verifyTag without a product it makes: `$art_missing"
+        echo '__CAMEL_REMOTE_BUILD_FAILED__'
+        exit 5
+    fi
     if [ -n "`$art_record" ]; then
         printf '%s' "`$art_record" > "out/$verifyTag/.camel-artefacts" 2>/dev/null || true
     fi

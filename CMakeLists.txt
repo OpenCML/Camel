@@ -119,16 +119,24 @@ add_definitions(-DNOMINMAX)
 # fused multiply-adds explicitly.
 add_compile_options(-ffp-contract=off)
 
-# Shared library: Camel core (libcamel).
+# The Camel core. On Unix it is the components of cmake/components.json, built as one shared library
+# each from these objects (cmake/component-libs.cmake); `libcamel` is the name every consumer links
+# and is an interface target naming the three, so no consumer had to learn a new name. On Windows the
+# export list is one list for one library -- a component library there needs its own -- so the core
+# stays a single shared library and the split waits on that (the build there is the shape it had).
 #
-# The sources are compiled into an OBJECT library and the DLL is linked from those objects. That
+# The sources are compiled into OBJECT libraries and the libraries are linked from those objects. That
 # split is how the export list stops being a hand-maintained file without a dependency cycle:
-# compiling a dependent target's sources needs only the headers, so its objects exist before
-# libcamel links, and the undefined symbols in them can be read to decide what libcamel exports
-# (the generation is at the end of this file; cmake/generate_libcamel_exports.mjs does the read).
+# compiling a dependent target's sources needs only the headers, so its objects exist before the
+# libraries link, and the undefined symbols in them can be read to decide what is exported (the
+# generation is at the end of this file; cmake/generate_libcamel_exports.mjs does the read).
 include(${PROJECT_SOURCE_DIR}/cmake/layout-blocks.cmake)
 camel_layout_add_blocks()
-add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})
+if(WIN32)
+    add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})
+else()
+    add_library(libcamel INTERFACE)
+endif()
 
 # Diagnostic codes are assigned in src/kernel/diagnostics/registry.tsv, not written by hand: the
 # headers and message tables under core/error/diagnostics/messages are generated from it, and
@@ -185,26 +193,14 @@ add_custom_target(
     VERBATIM)
 add_dependencies(camel_layout_blocks camel_registrations_check)
 
-# The target name already carries "lib": without this, the Unix prefix produces liblibcamel.so,
-# which the scripts (scripts/common.js: libName) do not find, so out/latest/libs stays empty and
-# the tools only run through the build-tree runpath.
-set_target_properties(libcamel PROPERTIES
-    LINKER_LANGUAGE CXX
-    PREFIX "")
-
-# The library carries the same two entries the tools carry (src/tools/libcamel_tool.cmake): the
-# directory it sits in, and `libs/` below it. A tool finds the collected install through its own
-# rpath, but a consumer that is not one of our tools -- the Python binding, anything that loads the
-# library directly -- has no entry to inherit and would then resolve libcamel's own dependencies,
-# the C++ runtime among them, against the host's libraries. With `$ORIGIN` written here, everything
-# the install puts beside libcamel (scripts/collect-out.js places the toolchain's libstdc++ there)
-# resolves from inside the install for any loader.
-if(UNIX)
-    set_target_properties(libcamel PROPERTIES
-        BUILD_RPATH "$ORIGIN;$ORIGIN/../libs"
-        INSTALL_RPATH "$ORIGIN;$ORIGIN/../libs")
-endif()
-
+# Everything the shared library needs and an interface target cannot carry: the name it is written
+# under (the target name already carries "lib", so the Unix prefix would produce liblibcamel.so),
+# the entries that make it find what the install puts beside it, and the export list. Each one is a
+# property of a component library on Unix instead -- cmake/component-libs.cmake sets the same prefix
+# and the same `$ORIGIN` entries on libcamel_kernel, libcamel_std and libcamel_compiler, which is
+# where a consumer that is not one of our tools (the Python binding, anything that loads the library
+# directly) gets them from now.
+#
 # Windows: explicit exports for camel-cli, the tools and the .cmo modules.
 #
 # WINDOWS_EXPORT_ALL_SYMBOLS is off: a Debug build emits every inline and template function as a
@@ -213,12 +209,17 @@ endif()
 # linked. The list is generated (cmake/generate_libcamel_exports.mjs): for each configuration it is the intersection of the
 # symbols the dependent targets' object files leave undefined and the symbols libcamel's own
 # object files define. A new module, or a module that starts calling a new libcamel symbol, is
-# therefore in the list the next time libcamel links; no list edit is needed.
+# therefore in the list the next time libcamel links; no list edit is needed. One list is one
+# library's, which is why the Windows build is still one library: three lists is the work the split
+# needs there, and nothing on this platform has read it yet.
 #
 # What cannot be derived is kept in cmake/libcamel_exports_manual.def, where each entry says why.
 # The Debug-only exports (the profiler entry points) are no longer a separate list: a Debug
 # library defines them and the Debug tools import them, so the same intersection finds them.
 if(WIN32)
+    set_target_properties(libcamel PROPERTIES
+        LINKER_LANGUAGE CXX
+        PREFIX "")
     set(LIBCAMEL_EXPORTS_MANUAL "${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual.def")
     set(LIBCAMEL_EXPORTS_BUILT "${PROJECT_BINARY_DIR}/libcamel_exports_$<CONFIG>.def")
     set_target_properties(libcamel PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS FALSE)
@@ -249,6 +250,17 @@ endif()
 add_library(camel_options INTERFACE)
 set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
+
+# The Unix build's core: one shared library per component of cmake/components.json, linked from the
+# layout's own objects, with `libcamel` as the interface target naming them, and one install entry
+# per component (its library and the headers it publishes). The Windows build keeps one shared
+# library for the core, because the export list is one list for one library.
+if(NOT WIN32)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-libs.cmake)
+    camel_component_libs()
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-install.cmake)
+    camel_component_install()
+endif()
 
 # The one switch that decides whether a build carries the run-time diagnostics
 # (src/kernel/include/camel/profile/build_mode.h): 1 for the profile configuration (`npm run
@@ -286,27 +298,34 @@ camel_layout_block_options(
     # -ffast-math # Do not enable this; build-mode optimization can make results inaccurate.
 )
 
-# A call from libcamel to a function of its own is bound when it is linked, not looked up in every
+# A call from a library to a function of its own is bound when it is linked, not looked up in every
 # library at the first call: the loader's symbol lookups were a tenth of what a run of the empty
-# program executed. Only functions: the data a module reads through libcamel's symbols stays
-# interposable.
-target_link_options(libcamel PRIVATE
-    $<$<PLATFORM_ID:Linux>:LINKER:-Bsymbolic-functions>
-)
+# program executed. Only functions: the data a module reads through the core's symbols stays
+# interposable. The component libraries carry the same option (cmake/component-libs.cmake).
+if(WIN32)
+    target_link_options(libcamel PRIVATE
+        $<$<PLATFORM_ID:Linux>:LINKER:-Bsymbolic-functions>
+    )
+endif()
 
 camel_layout_block_definitions()
 
 camel_layout_block_includes()
-target_include_directories(libcamel PUBLIC
+target_include_directories(libcamel INTERFACE
     ${PROJECT_SOURCE_DIR}/include
 )
 
-target_link_libraries(libcamel PRIVATE
-    camel_options
-    fmt::fmt
-    nlohmann_json::nlohmann_json
-    Taskflow::Taskflow
-)
+# The packages the core's objects are compiled and linked against. On Unix they are linked to the
+# component libraries (cmake/component-libs.cmake) because those are what a consumer reaches; on
+# Windows the one shared library keeps them.
+if(WIN32)
+    target_link_libraries(libcamel PRIVATE
+        camel_options
+        fmt::fmt
+        nlohmann_json::nlohmann_json
+        Taskflow::Taskflow
+    )
+endif()
 
 # The object library compiles the same sources, so it needs the same usage requirements. Linking
 # it to the interface and header-only packages gives its translation units the definitions

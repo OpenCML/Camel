@@ -201,6 +201,7 @@ static context_ptr_t ensureHost(const std::string &entryDir, const std::vector<s
         // The interpreter is the host here: the runtime's install entry runs before the context is
         // built, so the builtin modules and the kernels are there for the first `load`.
         camel::boot();
+        camel_install_compiler_provider();
         std::string dir = entryDir;
         if (dir.empty()) {
             dir = camel::utils::pathToUtf8(std::filesystem::current_path());
