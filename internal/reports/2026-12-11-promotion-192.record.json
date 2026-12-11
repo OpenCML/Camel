@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 189,
-  "tip": "d2160589e811bcfd55d8af93ab217686da1e0185",
+  "promotion": 192,
+  "tip": "2d2ddad7547713d184c0b40faa77c6a9b34d54e7",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/jit/registrations.gen.h (jit) and 32 more changed)",
+    "why": "all (because src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/hof.h (cpp), src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/gct/builder.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gir/builder_tags.cpp (shared) changed)",
     "note": "1137 entries of the fast layer declare more than one back end (3852 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1137,
     "copies": 3852,
@@ -479,34 +479,44 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 450,
-    "hash": "68362cc02b24925194ce89d84d8769d992cb1e6a0c4a8b14160eedd3f58a00de"
+    "hash": "3bcc2fcf83a4d033b40b87f79dc2dd0cbe5be8cd4de41cb6673a79c55ab33774"
   },
   "jobs": 8,
-  "measured_at": "2026-12-11T01:55:26.771Z",
+  "measured_at": "2026-12-11T05:28:59.777Z",
   "readings": {
-    "total": 8305,
-    "pass": 8170,
-    "fail": 55,
-    "skip": 75,
+    "total": 8320,
+    "pass": 8185,
+    "fail": 54,
+    "skip": 76,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-11-promotion-188-reds.tsv",
+    "against": "2026-12-11-promotion-191-reds.tsv",
     "baseline_note": null,
     "new_reds": 2,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
-      "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm"
+      "parse.frontend grammar.reference_in_step",
+      "tools.selfchecks selfchecks.lib_args"
     ],
     "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-11-promotion-189-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "feat.tools.selftest selftest.hook_checker_contract",
+        "card": "C-1204-262"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "feat.tools.selftest selftest.hook_checker_contract",
+        "card": "C-1204-262"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-11-promotion-192-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -517,52 +527,52 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-11-promotion-189-reds.tsv",
-  "red_table_rows": 55,
-  "durations_file": "internal/reports/2026-12-11-promotion-189-durations.tsv",
-  "durations_on": "record/promotion-189-d2160589e811",
-  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-189-reds.tsv",
+  "red_table": "internal/reports/2026-12-11-promotion-192-reds.tsv",
+  "red_table_rows": 54,
+  "durations_file": "internal/reports/2026-12-11-promotion-192-durations.tsv",
+  "durations_on": "record/promotion-192-2d2ddad75477",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-192-reds.tsv",
   "new_red_names": [
-    "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
-    "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm"
+    "parse.frontend grammar.reference_in_step",
+    "tools.selfchecks selfchecks.lib_args"
   ],
   "merges_in_range": [
-    "d2160589e8 Merge the work item records and reading notes from the docs tree",
-    "7cbb1b6f89 generated files checked and regenerated on the merged tree",
-    "93c4a43726 Merge lane/C-1210-892-debugger-answers-not-found into integration",
-    "499788507d Merge lane/C-1210-893-pc-belongs-to-a-graph into integration",
-    "612b5f1aa6 Merge the batch built at 0c229c1d29c9: lane/C-1210-887-bound-left-out, lane/C-1210-748-one-written-name, lane/C-1210-863-name-comes-from-source",
-    "b57bc930aa Merge the cards this morning opened and what the export mechanism's two entrances taught",
-    "a3eafc5144 generated files checked and regenerated on the merged tree",
-    "ba27f9a343 Merge lane/C-1210-871-frame-bytes-one-place into integration",
-    "dff05a683e Merge lane/C-1210-886-operator-groups-are-importable into integration",
-    "da4ae2dd52 Merge lane/C-1210-775-ruleheads-drain into integration",
-    "39f9746886 Merge lane/C-1210-757-stream-diag-wording into integration",
-    "6558f14a8c Merge the cards the boundary and the debugger work left open into integration",
-    "ace805e885 Merge lane/C-1210-883-boundary-run-one-shape into integration",
-    "c9e489cd3a generated files checked and regenerated on the merged tree",
-    "38a103c5ff Merge lane/C-1210-878-executor-factories-installed into integration",
-    "af97ba54d3 Merge the report of the published promotion and the reading rules it produced into integration",
-    "5622f43731 Merge the batch built at c7dbb9977bf0: lane/C-1210-macro-constant-judged-by-nature",
-    "03743e4c01 Merge record/promotion-188-642d6051fc10 into integration"
+    "2d2ddad754 Merge the batch built at 3642afcc69b5: lane/C-1210-958-gpu-scope-names-the-written-scope",
+    "4a388c940b The cards carry what the scope name must be at runtime, what the tools now close when a regeneration leaves the check red, and the two readings the stream encoding's second slice waits on",
+    "d8f4f7b12a generated files checked and regenerated on the merged tree",
+    "741bd4cba7 Merge lane/C-1210-927-the-tools-self-checks-have-a-plan-on-926 into integration",
+    "c1a40716d4 Merge the batch built at c6108256648e: lane/C-1210-921-one-module-one-family",
+    "98a35f3072 The records carry the debugger's two ways of reading a rewritten operand, the rule that a card row is never built in a double-quoted here-string, and the cards the stream encoding and the tool self-checks opened",
+    "7d01721fc4 Merge lane/C-1210-925-the-entry-graph-is-not-a-lambda into integration",
+    "b011b27896 generated files checked and regenerated on the merged tree",
+    "f15f968d82 Merge lane/C-1210-831-portability-reads-the-standard-headers into integration",
+    "654460f3b4 Merge lane/C-1210-926-the-scripts-self-checks-have-a-plan into integration",
+    "8fa4723bb7 Merge lane/C-1210-938-the-comments-name-what-is-there into integration",
+    "e434281c15 the tree the batch pushes is checked and regenerated",
+    "4e9dcc1652 Merge lane/C-1210-929-the-traces-are-read-once-over-the-segment into integration",
+    "923e5231b0 The release plan's second week carries the module cache loading half, the streams specification settles what each by yields, and the reload script imports its own modules",
+    "a2c8c70d92 The records carry the module cache stage, the language reference target, the hook reading the commit, and the cards the readings opened",
+    "6d33995700 Merge record/promotion-191-1be659ed2bd3 into integration",
+    "a2b064ddb0 generated files checked and regenerated on the merged tree",
+    "0c8a1f0c27 Merge lane/C-1210-928-the-internal-tools-self-checks-have-a-plan into integration"
   ],
-  "cards_read_at": "1653bbc59ff26461ed8bbadc26a88e6b9d8aed7c",
+  "cards_read_at": "8c9eea1f72bc230d79e925345b821bb09cfb2b72",
   "cards_at_publish": {
-    "read_at": "1653bbc59ff26461ed8bbadc26a88e6b9d8aed7c",
+    "read_at": "8c9eea1f72bc230d79e925345b821bb09cfb2b72",
     "known_by_card": [
       {
-        "case": "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
-        "card": "C-1210-916"
+        "case": "parse.frontend grammar.reference_in_step",
+        "card": "C-1210-950"
       },
       {
-        "case": "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm",
-        "card": "C-1210-916"
+        "case": "tools.selfchecks selfchecks.lib_args",
+        "card": "C-1210-966"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "642d6051fc10ae439ab85c14df75fbf02e328304",
-  "pushed_develop_sha": "d2160589e811bcfd55d8af93ab217686da1e0185",
+  "develop_before": "1be659ed2bd3f157c62844796e57a812a76ba24e",
+  "pushed_develop_sha": "2d2ddad7547713d184c0b40faa77c6a9b34d54e7",
   "published_by": "promote.mjs publish, after the measurement"
 }
