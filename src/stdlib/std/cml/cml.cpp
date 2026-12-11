@@ -36,13 +36,13 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
-#include "camel/passes/trans/graph_walk.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/oper_shape.h"
@@ -68,7 +68,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace walk = camel::passes::trans::walk;
+namespace walk = camel::runtime;
 
 namespace {
 
@@ -1232,15 +1232,12 @@ class CmlPrinter {
             }
         }
         buildTopo(planTopo);
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
-                continue;
-            }
-            const std::string name = sourceName(it.ref());
+        walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+            const std::string name = sourceName(nodeView.ref);
             if (!name.empty()) {
                 usedNames_.insert(name);
             }
-        }
+        });
     }
 
     // ---- `var` parameters (FunctionType::loweredExitType) ---------------------------------
@@ -1337,14 +1334,11 @@ class CmlPrinter {
     /// One pass for the calls (a part read names its call, so the calls have to be known first) and
     /// one for the parts.
     void collectPackedCalls(GCGraph *graph) {
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
-                continue;
-            }
-            const gc_node_ref_t ref  = it.ref();
+        walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+            const gc_node_ref_t ref  = nodeView.ref;
             const FunctionType *type = packedSignatureOf(graph, ref);
             if (type == nullptr) {
-                continue;
+                return;
             }
             PackedCall call;
             Type *lowered  = type->loweredExitType();
@@ -1377,12 +1371,12 @@ class CmlPrinter {
                 // `s.f`) is written by the path assignment the builder made for it instead, and
                 // that assignment is not a part of the pack this printer reads back yet.
                 if (sourceNameIt(graph, argument).empty()) {
-                    continue;
+                    return;
                 }
                 varArguments_.insert(argument);
             }
             packedCalls_.emplace(ref, std::move(call));
-        }
+        });
         walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
             if (nodeView.kind != camel::graph::NodeKind::Oper) {
                 return;
@@ -1607,9 +1601,9 @@ class CmlPrinter {
         }
         std::unordered_map<gc_node_ref_t, size_t> order;
         size_t ordinal = 0;
-        for (auto it = graph_->nodes().begin(); it != graph_->nodes().end(); ++it) {
-            order[it.ref()] = ordinal++;
-        }
+        walk::forEachNode(*graph_, [&](const walk::NodeView &nodeView) {
+            order[nodeView.ref] = ordinal++;
+        });
         const std::unordered_set<gc_node_ref_t> present(nodes.begin(), nodes.end());
         std::unordered_map<gc_node_ref_t, size_t> indegree;
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> next;
@@ -2497,9 +2491,9 @@ class CmlPrinter {
                     visitNamedTypes(type->exitType());
                 }
             }
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                visitNamedTypes((*it)->dataType());
-            }
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                visitNamedTypes(graph->node(nodeView.ref)->dataType());
+            });
         }
     }
 

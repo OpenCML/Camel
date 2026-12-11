@@ -7,7 +7,7 @@
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/passes/trans/gir_metadata.h"
-#include "camel/passes/trans/graph_walk.h"
+#include "camel/runtime/graph_walk.h"
 
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
@@ -720,7 +720,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // node reads, so a node that an edge reads has to be drawn too; a port of a region -- a loop's
     // state, the value an arm hands on -- is one of those, and it is not one of the graph's own
     // ports (those are printed above, and `graphPorts` keeps them out of here).
-    camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
+    camel::runtime::forEachNode(*graph, [&](const auto &nodeView) {
         if (nodeView.kind == camel::graph::NodeKind::Port) {
             return;
         }
@@ -732,7 +732,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // The ports of a region come after them: an identifier is handed out where a node is first
     // written, so drawing the region ports here leaves the identifiers of every other node as they
     // were and gives the new lines the numbers past them (`pointerToIdent`).
-    camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
+    camel::runtime::forEachNode(*graph, [&](const auto &nodeView) {
         if (nodeView.kind != camel::graph::NodeKind::Port) {
             return;
         }

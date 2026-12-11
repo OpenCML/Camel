@@ -13,9 +13,9 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
-#include "camel/passes/trans/graph_walk.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
@@ -27,7 +27,7 @@
 #include <unordered_map>
 using nlohmann::json;
 
-namespace walk = camel::passes::trans::walk;
+namespace walk = camel::runtime;
 
 namespace {
 

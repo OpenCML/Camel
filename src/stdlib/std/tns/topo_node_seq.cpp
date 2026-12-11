@@ -5,8 +5,8 @@
 
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
-#include "camel/passes/trans/graph_walk.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
 
@@ -16,7 +16,7 @@
 
 using namespace std;
 using namespace camel::core::context;
-using namespace camel::passes::trans::walk;
+using namespace camel::runtime;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
