@@ -2185,3 +2185,10 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 **`streams` 落尖，195 起跑。** `67c2e009a3..f754680e0a`（`merged 1 / builds 1, 358.9 s / total 646.5 s`、`moved-entries added 2`）；镜像第四次前进读数 `was 67c2e009a376; it is f754680e0a64 now`，没有那三句失败措辞。195 起于 `18:59`，`develop_before = 62d0a3308d`。
 
 **今晚两条"活已经做完"的读数。** `prl-each` 的三件（删回退、删 `eachBodyWrite`、删 `unordered` 位）在尖上早已是 0（`33bc5fdc5a` 是尖的祖先，`resources.cpp:3276-3279` 正面写着规则）；`each` 遍历字符串与 map 早有四条正向条目（字符串的 `__iter__` 答的是数组）。两条车道都是**先读基再报"没有可做的"**⇒ 省下一条枝、一次构建和一张错卡。口径：**派工前先在基上跑判据**（读数纪律 §32）。
+### 晋级 196 发布（12-11 夜）：两条新红有卡、一次崩溃是偶发
+
+- **发布落地**：`develop f754680e0a → 9d63afb3b2`，`tag promotion/196 = 9d63afb3b2`，`[done] no new red`。
+- **两条新红进卡表而不是被修**：`modules.rules` 的 `multiset_reads_a_sum_in_any_brackets` 与 `multiset_carries_the_rest_of_a_sum`，`notrun`（模块 `multiset_counts` 加载失败，`RuleLeftIsNotAnOperator`：规则的左头写成 `AdditiveExpr`，而规则集按左头索引）。两条指向 `C-1210-1011`，卡表 `internal/reports/2026-12-11-promotion-reds-cards.tsv`（两行 + 12-06 表那份的 213 行整份带过来 —— 表只读"最新一份"，不带走旧行会把 55 条旧的读成新的）。
+- **一次 SIGABRT 判偶发**：第一趟 `para.core concurrent_alloc.prl_rounds` 以 `SIGABRT (rc=134, 153.69 ms)` 炸，第二趟同一尖同一份代码 `[PASS] 77.92 ms`；两趟红表逐行 diff 只有那一条消失。树差是纯文档（7 文件、`src/` 0、`test/` 0），改不出崩溃。⇒ **不单独开卡**（记录在此），**若同一用例再现，按回归处理并点名来源提交**。
+- **编号**：`promote` 按 `develop` 的 tag 编号，没发布的那趟不占号 —— 于是第二趟仍记成 196，报告名 `2026-12-11-promotion-196-*`；"197" 这个号下次才用。
+- **记录批与文档批撞了尖**：晋级把 196 的记录推上 integration 时，协调者的文档批先到了（`fd3138bf9e`），工具 `[publish] attempt 1 of 5 … push exited 128` 后自己重试、落到 `7da85323b2`。**代价零** —— 记录批有小步重试，文档批只动 `internal/`，这正是"合并批在飞时文档批照推"那条（`D-1207-771`）涵盖的情形。
