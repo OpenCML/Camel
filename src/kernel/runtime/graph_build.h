@@ -61,6 +61,11 @@ struct GCGraphDebugRecord {
     // follows through the versions (provenance design 2, 3): the record is made by the edit
     // interface as it makes the change and travels with the graph, so a debugger answers "where did
     // this value go" after the run and not only inside the pass.
+    // An edit that copies nodes in from another graph (an inline splice, a clone) names `from` in
+    // that graph's numbering instead: the source node is still there, and the copy is the only way
+    // back to it. The region the copied node lies in names the graph it came from
+    // (GCRegion::inlineOf and inlineName), so the pair itself carries no graph of its own, and a
+    // value copied into two call sites is two entries with one `from`.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> valueMoves;
 };
 
