@@ -475,9 +475,7 @@ slot_t NodeVMSchedPass::call(
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         // A debugger stops here, while every frame of the stack is still alive.
         if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-            observer->faultRaised(
-                fault,
-                faultIsolationDepth() != 0 && isIsolatableFault(fault.diag()));
+            observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
         }
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);

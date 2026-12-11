@@ -630,6 +630,23 @@ expect_stdout_contains = ["check-ast-hashes.test: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# The reading a promotion will not take: `scripts/lib/promotion-reading.mjs` is the branch that refuses
+# a `summary.json` measured with another build. The check is a hand-written document read by
+# `readingProblems` -- no binary, no layer, and it runs on every host -- which is also why nothing
+# started it: a check no plan names is one that never runs (`plan-inventory` said so, by name).
+[[tests]]
+name = "selfchecks.promotion_reading"
+tier = "slow"
+desc = "`scripts/promote.test.mjs`: `readingProblems` (`scripts/lib/promotion-reading.mjs`) refuses a reading taken with a build other than release, naming that build and saying the run is neither red nor green, refuses a document that names no build at all, leaves `rows` untouched (so the refusal is neither a red nor a pass), and accepts a release reading."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/promote.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow, not fast: 1.5 s on a quiet host. The merge seat's tool over a throwaway remote with five lanes: two that merge and
 # build, one that could be fast-forwarded, one that conflicts with the tip and one that breaks a stub
 # build. The breaking lane sits between good ones, so a search that drops the wrong lane, or
@@ -695,7 +712,7 @@ timeout_ms = 120000
 # ends in a timeout prints the check it stopped inside instead of ending in silence.
 [[tests]]
 name = "selfchecks.promote.publish"
-desc = "`test/tools/promote.test.mjs --sections publish`: `scripts/promote.mjs` `--publish` with a new red publishes nothing and with none hands the publish command exactly the measured sha, `publish --job` publishes a finished job on the reading it already has, and `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's."
+desc = "`test/tools/promote.test.mjs --sections publish`: `scripts/promote.mjs` `--publish` with a new red publishes nothing and with none hands the publish command exactly the measured sha, a publish command that answers success without moving the remote's develop is refused with exit 2 and the two commits named (`after the publish ... is X, not the measured Y`), `publish --job` publishes a finished job on the reading it already has, and `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's."
 kind = "behavior"
 tier = "slow"
 tool = "node"
@@ -1551,3 +1568,20 @@ expect_exit = 0
 expect_stdout_contains = ["plan-kind-fields: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+# A read of one `src` unit is this file's own price: only two units of the tree hold the stored-kind
+# switch in their include closure, each takes about half a minute to dump, and the file reads nine of
+# them across its cache, `--no-cache`, prefilter and changed-tool cases. That is minutes, and a layer
+# that runs every batch pays for it every batch, so the entry is in the slow layer.
+[[tests]]
+name = "selfchecks.node_kind_spellings"
+tier = "slow"
+desc = "`test/tools/node-kind-switch.test.mjs`: every spelling of the stored kind -- bare, qualified, through an alias, through `using enum` -- names the same four arms, a switch outside the kinds' home is a crossing `--enforce` refuses, the ownership table refuses a row naming a file the tree does not have, the prefilter skips only a unit whose include graph proves no kind is named, the second read of a unit is answered from the cache, and a change to the tool makes that answer a miss."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/node-kind-switch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 900000

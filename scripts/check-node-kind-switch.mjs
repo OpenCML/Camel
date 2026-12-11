@@ -581,6 +581,11 @@ const SCRIPT_VERSION = (() => {
  * and every file whose text could change the answer -- the unit and the repository headers it
  * includes, by content. A header edited in place changes the key of every unit that reads it, which
  * is the difference between a cache and a guess.
+ *
+ * The runner's own switches are not in it: `--jobs` says how many units are read at once and not
+ * what one unit says, `--all-units` says which units are read, and `--no-cache` bypasses this cache
+ * altogether. The compiler and the flags are in it because those two do change the AST a unit
+ * produces, so two readings taken with different flags are two readings and must not share a key.
  */
 function cacheKeyOf(rel, file, flags) {
     const hash = createHash('sha256')

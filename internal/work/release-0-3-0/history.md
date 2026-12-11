@@ -1434,3 +1434,15 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 
 **`C-1210-923` 开卡**（`D-1207-844`，`lane-prl-each`）：`notcomparable` 不进红表、也不算 skipped，而 `splitBaselineReds:102` 把「读到过」定义成 `status !== 'skip'` ⇒ **基线红这趟读成第三态会被记成 `vanished`（合法消失）**，`twiceExcused` 守卫只出声不拦发布（`promote.mjs:1993-1997` 原话「不拦」）⇒ 一条真回归可以从红表上消失。裁定：`splitBaselineReds` 加 `unjudgeable` 桶（基线红 ∩ 本趟 `notcomparable`），从 `vanished`/`unread` 两边剔除；记录里**逐名**列出、红表那一行保留并沿用既有 `notcomparable` 标记；**不加闸**，`unjudgeable` 只进记录不进判断。三处已改、`node --check` 三过，整文件自测中。
 
+
+## 2026-12-11T11:35+08:00 lead：一张卡的判据没有对象了，而另一族红在尖上
+
+**两条几乎同时到，合起来说明"卡面的改前读数会过期"这件事本身要写成操作顺序。**
+
+**一、`895`（调试器按改写记录读回）的前提在尖上不成立。** 车道在 `110c078a33` 上取改前基线（1 次构建，`-Build release -Tier slow`）：`tools.debugger` 是 `total 11 / pass 7 / fail 4`，而 `dap_session` **只剩 2 条红且不是 `<not evaluated>`**；卡面上那四条（`locals.c`、`evaluate c`、`table`、`later`）与 `int? = 9` 那批**全过**——`892`/`893` 落地把那一族消掉了。于是"四种答法"今天**没有红对象**，判据 ⒋（退回就红）造不出来。处置：**不硬做**（`§四十七`：没人守不许顺手改成"让它守住别的"），卡改记"前提消失·待重新定判据"，并写清若日后要它，判据得先回答"什么情况下它会红"。**车道做的对**：它先报面再问方向，没有为了交活去给一个已经正确的地方加一套没人要读的输出。
+
+**二、真正的红是另一族：入口图被判成 lambda。** `dap_session 2/106`、`dap_stepping 14/178`、`dap_frames 4/102`、`cli_session 2/57`，判词 `expected ["main","__root__"] actual ["main","[lambda at line 10]"]`。根因 `src/tools/debugger/src/core/program_index.cpp#buildGraphInfo` 的 `if (!g->nameComesFromSource())`：**入口图 `__root__` 的名字是编译器给的** ⇒ 为假 ⇒ 被判成 lambda，四处同族，全部来自 `ef9ed67c61`（`93c4a43726` 在 `integration`）。按 `D-1207-301` 这是**尖上的红**，开卡 `C-1210-925` 给同一条车道修，边界写死：分出入口图这一种角色、**不动 `nameComesFromSource()` 语义**（那是 `892` 的规则）、**不把 lambda 判定整段放宽**、反向必红、真 lambda 仍按 lambda 显示。**这族红在慢层**，所以 `190` 那次快层读数的 `new red 0` 本来就不包含它——不是漏读，是层不同。
+
+**三、`D-1207-847` 的第一步读数把前提推翻了一半：`helper` 是 0，不是"相当一部分"。** 50 个既没被计划起跑也没写理由的自检里，**没有一个是别人 import 的库**：全树 `(from|require(|import()` 形状的 `.test.mjs`/`.test.ps1` 命中 **0**；50 个名字逐个反查也 **0**；被 import 的 helper 都在**不被判的名字**下（`test/tools/lib/*.mjs`、`test/tools/selftest/*.mjs`，由被起跑的 `run.mjs`/`selection-cases.mjs` import）。**真起不了也是 0**：11 个 `.test.ps1` 有 `pwsh-selfcheck.mjs` + `skip_unless` 的现成先例，39 个 `.mjs` 只缺计划条目 ⇒ `SELF_CHECK_EXCEPTIONS` 仍应为空。⇒ 工具照改（import 闭包当事实 + 三态文案 + 反向证明），**结果 `64 → 64` 没有落点**，"为什么今天没有 helper"是头等结论：**这本台账的判据面只覆盖测试**。之后按决策者原话逐条开卡补 50 条。
+
+**四、队列与小账**：`915` 换底到 `110c078a33`（`1746110e0d`，4 文件 `49/16`，覆盖表 `--check` rc=0，`42/0` 可搬运——`promote.mjs`/`promote.test.mjs` 与上一版逐字节相同）、`924` 换底到同尖（`e8072a1c31`，1 文件 `17/0`，账本在该树上是 62），两条按 `915`→`924` 进座位 1。`897` 已完成等合（`d877e1826d`，`behind 115`，按批并不另换底）。`923` 在做改前/改后/反向三趟全量。清了 14 条已合入 `integration` 且无工作树的旧枝（`lane/` 11、`docsgen/` 3）。
