@@ -257,3 +257,24 @@ integration 侧已把四行 `lane-grad-form` 换成 `(nested-b)`；老枝的树�
 
 **口径**：`--seat` 的值落在池里的合并位树（`D:\Projects\Camel-wt\merge-seat-*`、`D:\Projects\Camel-wt\merge*`）才算真批；
 **`D:\Temp\…` 一律当夹具**。另：一条 `pwsh`/`runner.js` 包着带 `merge-batch` 字样的检查命令也不算批——**看 `--seat`，不看命令行里出现过的词**。
+## 改宿主运行链路的批：推之前那趟最小运行怎么做（12-11 实测，第一次真做）
+
+改了 `internal/tools/camel-remote.ps1`、`internal/tools/host*`、`scripts/host-*` 的批，**编不编译都看不出它会不会把每一趟运行弄坏**，所以要在这批推之前、在合并树上真跑一次**不带计划**的最小运行。`merge-batch` 内部没有推前打断点（见纪律四十），做法是**在座位自己的树上合一下、跑、再复位**：
+
+```powershell
+# 座位树里
+git fetch origin '+refs/heads/fsh-dev:refs/remotes/origin/fsh-dev'
+git merge --no-ff 11a5da5b14            # rc=0、然后 porcelain 0
+pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <座位树> -Build release -Kind merge `
+  -RunCamel "test/cases/modules/graph_pass/typed_target.cml"
+git reset --hard <原尖>                  # 不留临时合并提交
+```
+
+**三条判据**（缺一条就不推这一批）：
+1. **正常收尾**：`state=read`、`TREE_STATE=clean`（after-build 与 after-plan 两行）、`RUN_EXIT=0`；
+2. **改动的读数真出现**：这一步验的是"宿主侧新印的那一行"——当晚是 `HOST_NAME=tangshan88`，**由宿主自己打、工作站按 `^HOST_NAME=(\S+)$` 读到**；
+3. **真退出码取自取回目录的 `run.exit`，不是 `rc`**（`-RunCamel` 的 `rc` 是工具自己的编码，用例 `exit 1` 时它可能仍是 0）。
+
+**两个坑**：`-RunCamel` 与 `-Plan` 互斥；**`-RunCamel` 的第一个词必须是树里真实存在的路径**——给一个不存在的文件时它 1.1 s 就退（`-RunCamel: this tree has no file '…'; nothing was pushed or transferred`、`rc=2`），**没推、没白等**，但也什么都没验。
+
+**这条只证 `camel-remote` 这一半**：像 `readings.host` 那样进**晋级记录**的字段，只有下一次晋级才看得见，**两半分开报**，别用"最小运行绿了"代替"晋级那半边也验过"。
