@@ -1729,3 +1729,23 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 2. **行号筛子**（同日前一段）：TSV 的行号随基漂移，配对必须按内容锚定。
 
 **后果与排期**：`resolver.h` 非虚只剩 **2** 条（`planned` 从 8 变 2）、`core/type` 组 `planned = 24`；**批 2（`core/mm`）非虚只剩 3 条左右**，可能并入 `core/rtdata` 一批。那 31 条虚函数**另开一笔**（虚函数体移出会移动 vtable 的 key function 所属 TU，属语义级变化），挂批 2 的构建一起验。
+
+## 座位 1 的 C7f 落尖（`95d36b5546`）与一刀两推
+
+`894@b86c0163e8`、`479@3c92d22c3f`、`fsh-dev@8e35efac49` 三条一次构建落尖。**紧接着我推的文档批被 `non-fast-forward` 拒了**（尖在我 merge 之后又前进）——按 `D-1207-771` 的正确处置是**在新尖上重新 merge 再推**，我重做一遍后成了（`9c513290ca`）。**教训**：文档批的 merge 与 push 之间总会有一次竞态，**把这个当成常态**，别以为是被谁拒了。
+
+**`moved-entries` 8199 → 8203（+4）**：我批里说过"479 只加 1 条，不是 +1 就停下报我"，实际 +4 ⇒ 要座位 1 逐条列出这 4 条新增用例、说明分别来自哪一条lane。**"我以为的增量"不是判据，表里的原文才是。**
+
+**一个真冲突**：`docsgen/map-filter-and-a-rounds-elements`（父 `b1982c05d5`，干净合入）与 `docsgen/each-arrived-replaces-find-race`（仍从 `a962707a38` 起）在 `06_expressions.md` 中英**内容冲突**——因为 M3 改动在 `675/700/723-737`，而 `b1982c05d5` 改了 `627/642/698/714` 一带。处置：**docsgen 枝一律换底后再交**（文档支没有构建成本，换底最便宜）；解冲突只按"两边都要"拼，不许为了少冲突改已落尖的措辞。`map`/`filter` 那批（`9686b200f6`）单独合进来了：`map`/`filter` 是 `each` 写成的库函数、删"两个重载"与"并行来自纯度"、`fold` 写成 `(loop …)->last`、`scan` 不含 `init`；M6 把 `07:92/93` 改成"一轮放进去零个、一个或摊开的一串"。
+
+## 那 +4 条用例的归因（`moved-entries 8199 → 8203`）
+
+座位 1 逐条核了：**`894@b86c0163e8` 带 1 条**（`runtime.edit_record.the_chain_that_rewrote_leaves_the_moves_it_made`）、**`479@3c92d22c3f` 带 3 条**（`camel_inline.instance_declares_the_effect_the_call_brings`、`err_pure_body_writes`、`err_pure_instance_runs_parameter`），合计 4，`removed 0 / moved 0`、无重名。⇒ **不是"同一笔合两遍"**。我批里说的"+1"是**按卡片措辞推的**（卡上写"一个测试计划条目"，而 `479` 第二步实际带 3 条用例）——**"按条目数推用例数"是错的**，与"抬数不等于修红"同族：**表里的原文才是判据，卡片的措辞不是**。
+
+## 一条卡面事实的更正：`joining.cn.md` 已改名为 `pick-join/join.cn.md`
+
+我让它"从 integration 读 `joining.cn.md`"，它核出**这个名字在三处树里都已不存在**（`origin/integration`、`origin/fsh-dev@8e35efac49`、合成笔 `95d36b5546`）；`d7fda92119`（在 integration 里）把它 `R094` 移到 **`docs/design/release/pick-join/join.cn.md`**，并新增 `pick-join/pick.cn.md`、`pick-join/README.cn.md`。正文未变味：§3 规则 1 在 `:54`（"一轮放进去零个、一个或一串…"，正是 M6 的依据）、§2 在 `:18-29`、§4 图上在 `:60`。⇒ **设计页会改名/被拆**，引用要按"内容在哪个路径"核，不按记忆里的路径写。
+
+## 清掉 109 条 `tmp-pushNN` 脚手架枝
+
+`D:\Projects\Camel-wt\docs` 里 110 条 `tmp-push*` 只留当前这条（`tmp-push109`），其余 109 条 `branch -D`（都不被任何工作树占用；被占用的枝逐条排除）。这些是**每次推文档批时的一次性脚手架**，内容都已随推送进 integration ⇒ 删的是名字，不是历史。
