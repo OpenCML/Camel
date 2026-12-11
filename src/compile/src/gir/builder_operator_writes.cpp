@@ -442,10 +442,7 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     // writes, so the report of a dropped value never stood on it (storedValueIsRead answered for
     // the cell), and it does not stand on it here. A write a path rebuilds (`x.f = e`) is skipped
     // for the same reason: that rebuild reads `x`.
-    // The assignments a generator's step makes are the machine's own: the state travels in the
-    // tuple, and what a round writes is read by the next pull, not by a statement of the program.
-    const bool reportable = !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain &&
-                            !compilerMadeClosure(currGraph_->name());
+    const bool reportable = !inCompoundAssignment_ && form == GCT::AssignmentForm::Plain;
     if (value != nullptr && reportable) {
         // The write is reported where the operator stands -- the `=` the program wrote -- which is
         // the place the store's own reference carries (storeOperatorOrigin); the value's own origin

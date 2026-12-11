@@ -510,18 +510,6 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // Nothing stands for the name yet: a write gives it its first value, and a read before
         // that is not one the program can write.
         ssa_.declare(nodeScope_, ident, gct, unassignedType);
-        if (unassignedType != nullptr) {
-            Type *payload = variableHeldType(unassignedType, true);
-            Type *slot    = asNullable(payload) != nullptr ? payload : TupleType::nullable(payload);
-            generatorSlots_.push_back({ident, payload, slot});
-            // What an unwritten slot holds: `null` in the slot's type. The desugaring starts the
-            // first pull from it by this name.
-            node_handle_t zero = currGraph_->addStaticDataNode(Data::null());
-            if (node_handle_t entered = checkValue(zero, slot, gct)) {
-                zero = entered;
-            }
-            insertNode("__gen_zero_" + ident, zero);
-        }
         LEAVE("NREF");
         return node;
     }
@@ -530,13 +518,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // a write replaces. The type the entry keeps is the type the cell would have held, which a
         // later write enters its value as.
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
-        const SsaEnv::decl_key_t declared =
-            ssa_.declare(nodeScope_, ident, gct, variableHeldType(held, gct->declaresType()));
-        if (const auto slot = activeSlots_.find(ident); slot != activeSlots_.end() &&
-                                                        currGraph_->name() == "__gen_step__" &&
-                                                        slot->second.slot != slot->second.payload) {
-            ssa_.markSlot(declared, slot->second.payload);
-        }
+        ssa_.declare(nodeScope_, ident, gct, variableHeldType(held, gct->declaresType()));
     }
     if (!success) {
         diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(ident);

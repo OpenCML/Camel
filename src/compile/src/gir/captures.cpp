@@ -125,7 +125,7 @@ node_handle_t Builder::captureInto(
     //   * `graph` -- where the walk stopped, the one with no enclosing graph;
     // and `currGraph_` as well, because when it differs from `capturingGraph` it names the code
     // that asked. The ids are what a graph is looked up by in a build that prints nothing else:
-    // a name repeats (`__gen_step__`, `__sync__`), an id does not.
+    // a name repeats (`__sync__`), an id does not.
     // Every reading is safe here: `nodeGraphOf(origin)` was answered earlier in this call, so the
     // handle names a live draft by the time this line is reached, and the node id lives in the
     // handle rather than in the draft.
@@ -276,26 +276,14 @@ void Builder::linkCaptureSites() {
     }
 }
 
-bool Builder::compilerMadeClosure(const std::string &graphName) {
-    // The generator machine builds one function of its own -- the step function that runs the body
-    // from one `yield` to the next (`__gen_step__`, gct/builder.cpp visitGeneratorBody) -- and that
-    // function writes the cells of the body it was cut from. The program wrote no closure there, so
-    // the rule of design principles 3.5 is not asked about it: `ok_generator_body_is_not_a_program
-    // _closure` pins that this shape keeps working.
-    return graphName.starts_with("__gen_");
-}
-
 bool Builder::decoratedBlockGraph(const compile_graph_ptr_t &graph) const {
     const auto found = graph == nullptr ? graphGctOf_.end() : graphGctOf_.find(graph.get());
     return found != graphGctOf_.end() && found->second != nullptr && found->second->decoratedBlock();
 }
 
 bool Builder::closureCapturedName(node_handle_t node) const {
-    // The compiler's own closures are not the program's (visitGeneratorBody's `__gen_step__` writes
-    // the cells of the body it was cut from), and a decorated block's write is the block's own: the
-    // rule asks about a closure the writer made.
-    if (node == nullptr || (currGraph_ != nullptr && (compilerMadeClosure(currGraph_->name()) ||
-                                                      decoratedBlockGraph(currGraph_)))) {
+    // A decorated block's write is the block's own: the rule asks about a closure the writer made.
+    if (node == nullptr || (currGraph_ != nullptr && decoratedBlockGraph(currGraph_))) {
         return false;
     }
     // A name of the top level of a module is left to the module `var`'s own rule.
@@ -308,8 +296,7 @@ void Builder::requireCapturedNameWritable(
     if (cell == nullptr) {
         return;
     }
-    if (currGraph_ != nullptr &&
-        (compilerMadeClosure(currGraph_->name()) || decoratedBlockGraph(currGraph_))) {
+    if (currGraph_ != nullptr && decoratedBlockGraph(currGraph_)) {
         return;
     }
     // The write stands inside a closure, and the name it writes is one the closure captured from

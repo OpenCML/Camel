@@ -2278,11 +2278,9 @@ node_handle_t Builder::buildBranch(
                 .atOrigin(gct->origin())
                 .commit(
                     "the arms of this branch hand the join a name with no single type. The "
-                    "builder cannot produce this: a declaration has a value before any branch "
-                    "(a type-only declaration only comes from a generator, whose step unpacks "
-                    "every slot before its arms are built), and ssaAssignmentOf enters every "
-                    "written value into the declaration's own type, so every handed value has "
-                    "the type of the value before the branch");
+                    "builder cannot produce this: a declaration has a value before any branch, "
+                    "and ssaAssignmentOf enters every written value into the declaration's own "
+                    "type, so every handed value has the type of the value before the branch");
             throw BuildAbortException();
         }
         if (carry.has_value()) {
@@ -4842,14 +4840,6 @@ node_handle_t Builder::visitAnnoNode(const GCT::node_ptr_t &gct) {
 
 node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     ENTER("EXIT");
-    if (gct->exitType() != ExitType::Return) {
-        diags_->of(InternalDiag::UnknownInternalError)
-            .atOrigin(gct->origin())
-            .commit(
-                "a `yield` reached the translation, so no generator machine claimed it. Nothing in "
-                "the program is wrong: the machine missed a shape it builds");
-        throw BuildAbortException();
-    }
     ExpectedValueScope expectedScope(expectedValueType_, expectedExitTypeHere());
     // `return f`: the function value of a function named here. The name itself is not a
     // value, and left in place it reached the end of compilation as a DREF node.
