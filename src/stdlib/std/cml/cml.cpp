@@ -3924,17 +3924,21 @@ class CmlPrinter {
             camel::transforms::NodeOperator::Cast) {
             return castExpression(ref);
         }
-        switch (node->kind) {
-        case camel::runtime::GCNodeKind::Data:
+        // The kind is the view's answer (`kindOf`), the one a reader asks (`graph_view.h`); the
+        // table pairing it with the stored byte is the graph layer's (`node_kind_table.h`). A place
+        // that holds no node is `kindOfNode`'s nothing, which is where a removed place lands: the
+        // view carries the live kinds and no record of its own.
+        switch (graph_->view().kindOfNode(ref).value_or(kNoNodeKind)) {
+        case camel::graph::NodeKind::Data:
             return dataExpression(ref);
-        case camel::runtime::GCNodeKind::Port: {
+        case camel::graph::NodeKind::Port: {
             auto found = params_.find(ref);
             if (found == params_.end()) {
                 fail(ref, "a port without a source name");
             }
             return {found->second, 100};
         }
-        case camel::runtime::GCNodeKind::Gate: {
+        case camel::graph::NodeKind::Gate: {
             const auto inputs = graph_->normInputsOf(ref);
             if (inputs.empty()) {
                 return {"()", 100};
@@ -3949,24 +3953,22 @@ class CmlPrinter {
             // 56).
             return expression(inputs.front());
         }
-        case camel::runtime::GCNodeKind::Bind:
+        case camel::graph::NodeKind::Bind:
             return bindExpression(ref);
-        case camel::runtime::GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             return operatorExpression(ref);
-        case camel::runtime::GCNodeKind::Func:
-        case camel::runtime::GCNodeKind::Call:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
             return callExpression(ref);
-        case camel::runtime::GCNodeKind::Brch:
+        case camel::graph::NodeKind::Brch:
             return branchExpression(ref);
-        case camel::runtime::GCNodeKind::Loop:
+        case camel::graph::NodeKind::Loop:
             return loopExpression(ref);
-        case camel::runtime::GCNodeKind::Each:
+        case camel::graph::NodeKind::Each:
             return eachExpression(ref);
-        case camel::runtime::GCNodeKind::Dead:
+        default:
             fail(ref, "a dead node");
         }
-        fail(ref, "an unknown node kind");
-        return {};
     }
 
     // ---- EACH ----------------------------------------------------------------------------
