@@ -554,3 +554,30 @@ half that runs silently reads as "not covered" when it is asked, and as
 touches when it passes.
 
 **Before quoting a number: what did it count, by whose rule, on which tree?**
+## 15. A `discarding N change(s)` line is not "someone's work was lost" until three things are checked
+
+The provenance line from a shared slot reads `restored restoring …/<slot> to <sha>: discarding N change(s): <paths>`. Before reporting "a lane's in-flight work was discarded", check:
+
+1. **Is the restore target my branch tip?** In the instance that prompted this entry the target (`2429f86b5f`) was neither the lane's tip nor its "before" snapshot, so nothing of the lane's could be lost.
+2. **Are the files mine and uncommitted?** A lane that measured "before" by checking the old versions back into its worktree has a deliberately dirty tree; those files are the dirty state, not anyone's work.
+3. **Did my own comparison pass create the dirty state?** `tip (dirty: N files)` in a provenance line can be the lane's own scaffolding.
+
+The one real loss that night was a single `resources.cpp` belonging to a different lane, and it was reported as such — to that lane, as "your uncommitted change never entered the build", not as a repository problem.
+
+## 16. "stderr is empty" is a premise, not a reading; compare the diagnostics sequence
+
+The criterion "no extra `reportRuntimeFault` record reached the sink" is often written as "stderr is empty". For a passing entry that premise does not hold *and cannot be checked*: the runner keeps only `meta.json` for passes, so there is no `stderr.txt` to open.
+
+What can be compared is the **diagnostics sequence** under one command — same count, same items, same order, both sides. In the `macro` boundary work that was three diagnostics before and the same three after, with `exit 0` on both sides; "no fourth one appeared" is the fact the criterion needs, and it is stronger than an empty file.
+
+## 17. "The fix is right" and "this fix can move this reading" are two claims
+
+A change can close a real gap and still leave the failing case red. In that instance the instance's declaration was made to carry the effect set the call adopts — a genuine gap — but the case stayed red because (a) that particular call has no adopted set (its callback's signature is still generic when the instance is created) and (b) the coverage test only covers within a class, so a named effect can never cover the `write unknown` the read side produces.
+
+Reporting both claims separately saved three builds. A lane that reports only "still red" invites another version of the same fix; a lane that reports only "fix landed" invites the wrong acceptance.
+
+## 18. "Generated before the thing it should adopt" is a reading, not a fix
+
+When a generated instance is supposed to carry what its call sites contribute, the order matters: the instance can be created before the callback's body is fixed, so the set it should adopt does not exist yet.
+
+Write that down as a one-line reading — **which function, which `file:line`, and whether the body is fixed before or after the instance is created** — before changing anything. If the observable does not move after the obvious fix, this ordering is the remaining explanation, and having the line already on record is what makes the next attempt short.
