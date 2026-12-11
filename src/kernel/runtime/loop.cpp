@@ -432,7 +432,31 @@ void validateRuntimeLoopInterface(
                 s == 0 ? "state" : "next state and collected values",
                 typeText(expected)));
     }
-    if (valueType == nullptr || !valueType->equals(expectedValue)) {
+    if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
+        // A repetition whose own value is a stream delivers the values of its rounds as positions
+        // instead of collecting them (design/release streams 1.1): what a round hands out is the
+        // element type, which is the state this check already compares. Whether a loop may deliver
+        // follows from its form and its space; the builder decides it, and the value type it wrote
+        // is the one statement of the decision -- so this check reads the type instead of asking
+        // for a flag beside it.
+        Type *element = static_cast<const StreamType *>(valueType)->elemType();
+        if (s != 0) {
+            loopFails(
+                graph,
+                node,
+                "it collects values into arrays and hands out a stream, and a repetition's own "
+                "value is one or the other");
+        }
+        if (element == nullptr || !element->equals(expectedValue)) {
+            loopFails(
+                graph,
+                node,
+                std::format(
+                    "its value is a stream of '{}', the state is '{}'",
+                    typeText(element),
+                    typeText(expectedValue)));
+        }
+    } else if (valueType == nullptr || !valueType->equals(expectedValue)) {
         loopFails(
             graph,
             node,
