@@ -650,7 +650,7 @@ c963ddfa59371a4b ok examples/functions/generic_helpers.cml
 cb796ea2b3408a49 ok examples/ml/export_onnx.cml
 c70250f791f133fb ok examples/ml/train_linear.cml
 6f6890f80681d99d ok examples/models/naive-in-expert-out/accuracy.cml
-c5a2d32473477996 ok examples/models/naive-in-expert-out/train_step.cml
+e859ca28cf07ef7c ok examples/models/naive-in-expert-out/train_step.cml
 7de9dcc2522b6cf4 ok examples/numeric/monte_carlo_pi.cml
 ec11fa4a1843f060 ok examples/numeric/ode_euler.cml
 53e36c78fd70f24b ok examples/numeric/random_walk.cml
@@ -1153,7 +1153,7 @@ b3d5b77596d0afeb ok test/cases/compile/escapes/plain.cml
 a935fadb5d532357 ok test/cases/compile/expected_type_loop/err_state_type.cml
 8a34d2292ca81d5a ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
 cd344d6a27ec130f ok test/cases/compile/expected_type_loop/loop_parts.cml
-1ca96b0f6c3af0b1 ok test/cases/compile/expected_type_loop/stated_state.cml
+50cd30d3d649e86e ok test/cases/compile/expected_type_loop/stated_state.cml
 0edc3ad41bf49460 ok test/cases/compile/extents/computed.cml
 9f8da8764df98a99 ok test/cases/compile/extents/computed_call.cml
 0b2889c3ab434e57 ok test/cases/compile/extents/computed_call_mismatch.cml
@@ -1312,8 +1312,8 @@ b26d3c291f087ff1 ok test/cases/compile/literals/context_declared_string_complex.
 edbac2a03ab0c80c ok test/cases/compile/literals/context_declared_string_int.cml
 619650e3584f1e4a ok test/cases/compile/literals/context_fold_out_of_range.cml
 3509b76a21bbb2d2 ok test/cases/compile/literals/context_literal_operand_mismatch.cml
-057f91eec58e4036 ok test/cases/compile/literals/context_loop_state.cml
-805ebe27c505436a ok test/cases/compile/literals/context_loop_state_variable.cml
+1aedb87fb0a792b3 ok test/cases/compile/literals/context_loop_state.cml
+557eeddb8e0ace19 ok test/cases/compile/literals/context_loop_state_variable.cml
 89d828b2c5e129d1 ok test/cases/compile/literals/context_nested_field_text.cml
 5a99ed2bca87ad9b ok test/cases/compile/literals/context_not_a_number.cml
 c84c1cadc82ec20c ok test/cases/compile/literals/context_operand_out_of_range.cml
@@ -1344,7 +1344,7 @@ b0dfe47d79003659 ok test/cases/compile/literals/convert_int_to_i32.cml
 23bc10c0a58d8894 ok test/cases/compile/literals/element_literal_not_representable.cml
 43250bc2dad15444 ok test/cases/compile/literals/element_literal_not_representable_array.cml
 3178f2423eea6146 ok test/cases/compile/literals/element_literal_not_representable_generic.cml
-67de7b6fb30eb888 ok test/cases/compile/literals/empty_array_context.cml
+03857e03c51eb930 ok test/cases/compile/literals/empty_array_context.cml
 4d9625e6849d1c12 ok test/cases/compile/literals/expected_type_declared_tuple.cml
 761baa4b2942df3b ok test/cases/compile/literals/expected_type_parameter_holes.cml
 a90fd7f9497785b6 ok test/cases/compile/literals/expected_type_through_calls.cml
@@ -2606,13 +2606,13 @@ f0acfe515012c464 ok test/cases/compile/unused_values/effect_function_body_sync.c
 347e44ea2a347a36 ok test/cases/compile/unused_values/effect_if_else_sync.cml
 80cf2b7ae0c6acb8 ok test/cases/compile/unused_values/effect_if_then_sync.cml
 7dc5c2dfe51a36d6 no test/cases/compile/unused_values/effect_let_sync_is_not_a_program.cml
-04f7330b9584eef4 ok test/cases/compile/unused_values/effect_loop_body_do_sync.cml
-d494e037bf6ebb22 ok test/cases/compile/unused_values/effect_loop_body_dropped.cml
+7eeafa8b083c173f ok test/cases/compile/unused_values/effect_loop_body_do_sync.cml
+07e69c3b4f72e924 ok test/cases/compile/unused_values/effect_loop_body_dropped.cml
 88597f69446abd69 ok test/cases/compile/unused_values/effect_sync.cml
-95840c7e44e77e57 ok test/cases/compile/unused_values/effect_sync_statement_in_a_loop_body.cml
+6631fe8f8664f213 ok test/cases/compile/unused_values/effect_sync_statement_in_a_loop_body.cml
 eaf4cee0dbc60e64 ok test/cases/compile/unused_values/fallible_body.cml
 08c411da31adfd63 ok test/cases/compile/unused_values/fallible_sync.cml
-43992a53352e2abb ok test/cases/compile/unused_values/loop_statements_used.cml
+33b61760b77f81c5 ok test/cases/compile/unused_values/loop_statements_used.cml
 68c9fce24dfe86a7 ok test/cases/compile/unused_values/pure_body.cml
 0ac176a5008c0d88 ok test/cases/compile/unused_values/pure_sync.cml
 0b0739ffefcf89e4 ok test/cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml
