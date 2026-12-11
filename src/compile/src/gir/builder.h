@@ -793,9 +793,6 @@ class Builder {
     /// reused, its id is not (camel/runtime/graph_id.h) -- and the unit is part of the name,
     /// because a compile per unit names each unit's graphs from that unit's own counter.
     std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs_;
-    // The graphs of decorated blocks: written as blocks, they are not functions a program
-    // declares, and get no ignored-write check of their own.
-    std::unordered_set<const DraftGraphBuilder *> blockGraphs_;
     // Inside a `var` declaration: the names it binds are variables.
     bool declaresVariable_ = false;
 
