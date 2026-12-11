@@ -1184,7 +1184,7 @@ export func foreach::<R>(r: R) => void when is_same::<R, Range>() {
 /// @example (0 .. 5)->count<func (x: int) => bool { x % 2 == 0 }>    // 3
 with <pred: (item: int) => bool>
 export func count(r: Range) => int {
-    return (loop n = 0 for x in r do if pred(x) then n + 1 else n)->last
+    return loop n = 0 for x in r do if pred(x) then n + 1 else n
 }
 
 /// The first integer of r for which pred is true, or null when none is. The calls of pred have
@@ -1202,7 +1202,7 @@ export func find(r: Range) => int? {
 /// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
 with <f: (acc: U, item: int) => U, initial: U>
 export func fold::<U, R>(r: R) => U when is_same::<R, Range>() {
-    return (loop acc = initial for x in r do f(acc, x))->last
+    return loop acc = initial for x in r do f(acc, x)
 }
 
 /// How many integers r names.
