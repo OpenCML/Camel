@@ -54,6 +54,18 @@ const body = source.slice(from, close)
 const bodyLines = body.split('\n')
 const isComment = (line) => line.trimStart().startsWith('#')
 
+// 0. the machine's name: the host prints it, the workstation side reads exactly that line
+{
+    assert.ok(body.includes('echo "HOST_NAME=`$host_name"'), 'the run script does not print the host name')
+    const handler = /if \(\$cleanLine -match '(\^HOST_NAME=[^']+)'\) \{\n\s+\$run\.hostName = \$Matches\[1\]/.exec(source)
+    assert.ok(handler, 'camel-remote.ps1 has no handler that keeps the host name in the run row')
+    const pattern = new RegExp(handler[1])
+    assert.equal(pattern.exec('HOST_NAME=build-host-7')?.[1], 'build-host-7', 'the handler does not read the name off a real line')
+    assert.equal(pattern.exec('HOST_NAME='), null, 'an empty name is read as a name')
+    assert.equal(pattern.exec('HOST_NAMES=x'), null, 'another key is read as the name')
+    console.log('camel-remote host name: the run script prints it and the handler reads it (3 checks)')
+}
+
 // 1a. code lines: the character rules apply where an escape is how the generator is written
 const bad = []
 bodyLines.forEach((line, i) => {

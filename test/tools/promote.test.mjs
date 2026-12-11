@@ -211,6 +211,8 @@ fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild:
 // promotion reads the reading by this name, not by which file was written last.
 const runName = scenario.runName ?? '20261129_000000_1_test'
 if (!scenario.noRunName) console.log('[camel-remote] run name: ' + runName)
+// The host's own name for itself, echoed as the tool echoes it: a run that is not told one prints nothing.
+if (scenario.hostName) console.log('HOST_NAME=' + scenario.hostName)
 // What a layer run prints as it goes: a plan line when it enters a plan, a case line when it starts
 // one. The fixture prints them so a run that is ended in the middle leaves the same shape of log a
 // real one does -- the last line is the case that was running, and the plan line above it is its plan.
@@ -475,6 +477,21 @@ if (want('worker')) {
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('two cases taken in as known are both named in the record, sorted, and the count agrees', JSON.stringify(record.readings?.known_names) === JSON.stringify(['p alpha', 'q zeta']) && record.readings.known === 2, JSON.stringify(record.readings))
+}
+{
+    // The machine the host named is in the record's readings; a run whose host named none says null.
+    const named = scenario({ hostName: 'build-host-7' })
+    promote('start', named.args)
+    const namedEnd = await until(named, ended)
+    const namedFiles = reportsOf(namedEnd.job)
+    const namedRecord = namedFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(namedFiles['promotion-5.record.json'], 'utf8')) : {}
+    check('the host name the run printed is in the readings of the record and in the worker log', namedRecord.readings?.host === 'build-host-7' && fs.readFileSync(path.join(named.state, 'promotion', namedEnd.job.id, 'worker.log'), 'utf8').includes('[layer] host: build-host-7'), JSON.stringify(namedRecord.readings))
+    const silent = scenario({})
+    promote('start', silent.args)
+    const silentEnd = await until(silent, ended)
+    const silentFiles = reportsOf(silentEnd.job)
+    const silentRecord = silentFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(silentFiles['promotion-5.record.json'], 'utf8')) : {}
+    check('a run that printed no host name has host null in the readings', silentRecord.readings && Object.hasOwn(silentRecord.readings, 'host') && silentRecord.readings.host === null, JSON.stringify(silentRecord.readings))
 }
 {
     const s = scenario({})
