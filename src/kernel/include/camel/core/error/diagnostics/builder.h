@@ -12,6 +12,7 @@
 namespace camel::core::error {
 
 struct Diagnostic;
+class DiagnosticArguments;
 class Diagnostics;
 
 // ---- DiagnosticBuilder ----
@@ -49,9 +50,16 @@ class DiagnosticBuilder {
 
     // Message substitution + commit
     template <typename... Args> Diagnostic commit(Args &&...args);
+    /// The same report for a message whose parameters are a list, in the order the message writes
+    /// them (a rejection that states the extents it refused names them where it refuses). Not an
+    /// overload of `commit`: a list argument must not fall into the variadic form above.
+    Diagnostic commitParams(const std::vector<std::string> &params);
 
   private:
     friend class Diagnostics; // Allow Diagnostics to access private members.
+
+    /// The report both commits above make once the message's parameters are in hand.
+    Diagnostic commitWith(DiagnosticArguments arguments);
 
     Diagnostics *diagnostics_ = nullptr;
     SourceRange range_{};

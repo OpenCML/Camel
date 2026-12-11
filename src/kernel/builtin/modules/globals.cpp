@@ -517,6 +517,22 @@ class StaticCheckedResolver final : public FuncTypeResolver {
         return inner_->explainRejection(with, norm, normStatics);
     }
 
+    /// This rule's own refusals are the checks above; every other rejection is the inner rule's,
+    /// with whatever the inner rule says reports it (the parameters of its message included). A
+    /// call that names its type arguments is refused by the generic "no match", as before: this
+    /// rule only explains a rejection where the arguments alone were the question.
+    std::optional<Rejection> explainCallRejection(
+        const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
+        const type_vec_t &norm, static_args_t normStatics) const override {
+        if (!types.empty()) {
+            return std::nullopt;
+        }
+        if (auto reason = check_(norm, normStatics)) {
+            return Rejection{std::move(*reason), std::nullopt, {}};
+        }
+        return inner_->explainCallRejection(types, expectedResult, with, norm, normStatics);
+    }
+
     std::string signature() const override { return inner_->signature(); }
     FunctionType *fixedSignature() const override { return inner_->fixedSignature(); }
     FunctionType *graftedSignature() const override { return inner_->graftedSignature(); }
