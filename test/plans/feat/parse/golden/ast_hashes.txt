@@ -760,11 +760,11 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-ae791f5744020380 ok src/stdlib/rulesets/jvp.cml
+2b1f3c3b94d99a89 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-49409125540ca52e ok src/stdlib/rulesets/transpose.cml
-5dd8c87a24b51c9f ok src/stdlib/rulesets/vmap.cml
+a009628d29f5c29e ok src/stdlib/rulesets/transpose.cml
+82c9da689d3b8081 ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
@@ -5410,6 +5410,7 @@ e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
 491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
 ee58f934efc4e85e ok test/cases/trans/cpp/shuffle_reads_back.cml
+875bd02806f4b37a ok test/cases/trans/cpp/slice_nullable_bound.cml
 ddb21bd0006442b8 ok test/cases/trans/cpp/slice_rank.cml
 7d2c2f1e4532985e ok test/cases/trans/cpp/str_case.cml
 a50dc1d88ee4644b ok test/cases/trans/cpp/sum_axis_rank.cml

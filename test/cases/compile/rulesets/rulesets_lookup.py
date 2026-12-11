@@ -202,12 +202,8 @@ for line in exceptions:
           f"the exception names a head the table files no rule under: {line}")
 keys = [(line.split()[1], line.split()[3]) for line in exceptions]
 check(
-    keys
-    == [
-        ("std:op/idx_arr", "index_into/2"),
-        ("tensor:multiply", "mul_tensor/2"),
-    ],
-    f"the spellings with no token of their own, at the keys their rules are filed under: {keys}",
+    keys == [("std:op/idx_arr", "index_into/2")],
+    f"the spelling with no token of its own, at the key its rule is filed under: {keys}",
 )
 # The six axis reductions are not in this table any more, and that is the fact to check: a reduction
 # over an axis has one name -- the whole reduction's -- with the axis and the flag in `<>`, so its
@@ -224,10 +220,6 @@ check(
 check(
     any("bracket form" in line and "no token" in line for line in exceptions),
     f"the index's reason is that `xs[i]` is a bracket form with no token: {exceptions}",
-)
-check(
-    any("std:op/mul_d" in line and "already" in line for line in exceptions),
-    f"the product's reason is that `*/2` is already the scalar product's key: {exceptions}",
 )
 # Which key each of them derives is the other half of the same fact, asked of the operator itself:
 # a lone word in `query=` is an operator whose key is wanted, not a rule under a key.

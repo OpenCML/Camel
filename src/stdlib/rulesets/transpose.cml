@@ -55,7 +55,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
+import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
 import { is_float, is_same } from types
 
 /// The transpose of `x + c`: the cotangent of the sum, of `x` and of `c`.
@@ -245,10 +245,11 @@ export rule zeros_like_t::<T>(x: T[...]) when is_float::<T>() { zeros_like(x) =>
 
 // ---- the transpose rule of the array product ----
 //
-// `x * w` on two arrays is `tensor:multiply`, the operator whose key cannot be derived from its
-// name -- `*/2` is `:op/mul_d`'s key, and one key holds one rule -- so the core names it in
-// `ruleKeyExceptions()` and the family files the key as the call `mul_tensor(x, w)`, declared here
-// the way `rulesets.jvp` declares its own: a module cannot read another module's private function.
+// `x * w` on two arrays is `tensor:multiply`, and the family writes the law's left side as the call
+// `multiply(x, w)`: the name the tensor module exports for the operator, at the two operands the law
+// takes, so the key is that operator's own name. `*/2` is `:op/mul_d`'s key and one key holds one
+// rule, which is why the left side is the call rather than the token. The function `mul_tensor`
+// declared below is this ruleset's own, and the law's right side calls it.
 //
 // It is the adjoint of `jvp_mul_tensor`: a product is linear in each operand while the other is a
 // known value, so an operand's cotangent is `ct * other`, and the second half of the law is "then
@@ -354,7 +355,7 @@ func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 /// `w`'s own and not `x`'s -- reading the other operand was measured to answer `[6.0]` where the
 /// engine answers a `[2, 2, 2]` tensor, and reading a zero carrier for it answered zeros -- and it
 /// is the difference between a law that names a shape and one that guesses at it.
-export rule mul_tensor_t::<T, X, W>(x: X, w: W) { mul_tensor(x, w) => func (ct: T[...]) {
+export rule mul_tensor_t::<T, X, W>(x: X, w: W) { multiply(x, w) => func (ct: T[...]) {
     (sum_to(ct * w, shape(x)), sum_to(ct * x, shape(w)))
 } }
 
