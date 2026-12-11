@@ -30,12 +30,12 @@ export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
         case head => {
             // The pairs the step answers: the first one, then the one after each state it hands
             // on, and nothing past the answer that has no pair.
-            let pairs = iterate(head, func (p: (T, S)?) => (T, S)? {
+            let pairs = head->iterate<func (p: (T, S)?) => (T, S)? {
                 match p {
                     case null => null
                     case q => step(q.1)
                 }
-            })
+            }>
             let kept = loop for q in pairs while q != null do q
             return each for p in kept do match p {
                 case null => head.0
@@ -99,7 +99,9 @@ export func take::<T>(s: T..) => T.. {
 /// @example from_array([1, 2, 3])->scan<func (acc: int, x: int) { acc + x }, 0>->collect    // [1, 3, 6]
 with <f: (acc: A, x: T) => A, init: A>
 export func scan::<T, A>(s: T..) => A.. {
-    return loop acc = init for x in s do f(acc, x)
+    // The loop hands the sequence of its states, one per element; a stream position takes that
+    // sequence through the conversion, the same one `empty` and `from_array` use.
+    return stream(loop acc = init for x in s do f(acc, x))
 }
 
 // The array with no element of type T: an empty literal states no element type, so it is bound to one.
@@ -133,5 +135,8 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 /// @example from_array([1, 2, 3])->collect    // [1, 2, 3]
 export func collect::<T>(s: T..) => T[] {
     let none: T[] = []
-    return loop out = none for x in s do out->append<x>
+    // The loop hands the sequence of its states, and the collector returns the last one: the
+    // array the rounds grew. `fold` would answer the same state; the sequence named here is the
+    // one the declaration of `loop` gives, and `->last` is the read of its final element.
+    return (loop out = none for x in s do out->append<x>)->last
 }
