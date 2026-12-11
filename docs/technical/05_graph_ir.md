@@ -49,18 +49,19 @@
 
 - **Norm**：普通数据边（主数据流）。
 - **With**：with 参数边（如上下文、配置等命名参数）。
-- **Ctrl**：控制边（保证顺序、分支汇合等）。
 - **Order**：只排序——两端都执行时前者在后者之前，不传递"被用到"（`LinkType::Order`，`compile/include/camel/compile/gir/types.h`；`docs/design/effects/edges.cn.md` 1）。
 - **Sync**：`sync` 块里相邻语句之间的边，既排序又让前一条因此**被用到**（`LinkType::Sync`）；它是边，不是节点，见 §4.5。
 
 节点间通过 `LinkType` 连接：建图期是 `linkNodes(LinkType, from, to)`（`compile/src/gir/builder_support.h`），改写期是 `GraphDraft` 上的 setter（如 `setSyncPredecessor`）。同步边与顺序边不是端口，但与数据边同在节点的输入表里，各占一组（`GCGraph::syncInputsOf` / `orderInputsOf`，`kernel/include/camel/runtime/graph.h`）。
 
-对外只读访问统一使用：
+对外只读访问按**端口组**问（`src/kernel/graph/include/camel/graph/graph_view.h:477-482`）：
 
-- `normInputs()` / `withInputs()` / `ctrlInputs()`
-- `normOutputs()` / `withOutputs()` / `ctrlOutputs()`
+- 入边：`inputs(ref, PortGroup)`
+- 出边：`users(ref, PortGroup)`
 
-这些接口返回 `node_span_t`。在 draft 节点上它们视图到内部 `vector`，在 frozen 节点上它们视图到 arena 中的定长数组。
+`PortGroup` 是 `Normal`（普通实参）/ `Context`（`with` 实参）/ `Captured`（闭包捕获，顺序即捕获顺序）三组（`graph_view.h:199`）；这两个入口就是替掉 `normInputsOf` / `withInputsOf` 与 `normUsersOf` / `withUsersOf` / `normOutputsOf` / `withOutputsOf` 那套名字的（`graph_view.h:477`、`:482`）。**没有控制（`Ctrl`）这一组**：`LinkType` 只有 `Norm` / `With` / `Order` / `Sync`（`compile/include/camel/compile/gir/types.h:24`），控制输入已经不在端口模型里（`graph_view.h:487`），非端口的边按 `DraftEdgeKind`（`Data` / `Sync` / `Order`，`kernel/include/camel/runtime/draft.h:61`）用 `predecessors` / `successors` 问。
+
+这两个入口返回 `std::span<const NodeRef>`（`graph_view.h:477-482`）；建图期读同一张图用 `node_span_t`（`compile/include/camel/compile/gir/types.h:52`，`std::span<const node_handle_t>`）。在 draft 节点上它们视图到内部 `vector`，在 frozen 节点上它们视图到 arena 中的定长数组。
 
 ## 4. 节点类型（`GCNodeKind`）
 
@@ -113,9 +114,9 @@
 
 - **拷贝（`COPY`）**：同样不再是节点种类。一次拷贝是 `:op/copy` 的调用，用于需要打破共享、满足值语义或 ABI 要求的场景（如复合类型按副本传递）。入出以 **`Norm`** 为主。建图期不再为**静态区常量的读**造这个调用：常量读就是那条 `DATA`（`dataIndex < 0`），它在原地写判定里算作被共享（`src/stdlib/std/exec/exec_plan.cpp` 对静态区回答 false），于是要改它的地方只能复制——复制由计划安排，不由前端插入。
 
-- **`FILL`**：在运行时**构造复合值**（如 `struct` / `tuple` / `array` 等）的聚合节点；多个 **`Norm` 入边**对应各字段/元素来源，出边为合成后的单一值。
+- **`FILL`**：不再是节点种类。一次聚合构造是 `:op/fill` 的调用（一个 `OPER` 节点）：模板与各字段/元素的值是它的普通（`Norm`）入参，出边为合成后的单一值（`compile/include/camel/compile/gir/draft_graph_builder.h:161`；`GCNodeKind` 的 4 号是留空编号，`kernel/graph/include/camel/graph/stored_kinds.h:27`）。
 
-- **`ACCS`**：**下标或字段访问**。基对象经 **`Norm` 入边**接入；索引为**非负整数**（元组/数组下标）或**字符串键**（命名字段）——字符串键以 `SymId` 存在 `GCAccsBody::value` 里（见 §5.1）。出边为投影得到的子值类型。
+- **`ACCS`**：不再是节点种类。一次下标或字段访问是 `:op/access`（按位置）或 `:op/access_key`（按字段名）的调用（一个 `OPER` 节点）：被投影的聚合是它的普通（`Norm`）入参，成员（非负整数下标，或字段名的 `String`）是它作为 `with` 参数挂上的 `Context` 入参（`kernel/runtime/draft_construct.cpp:278-303`）；`DraftGraphBuilder::addMemberReadNode` 的两个重载建的就是这两条（`compile/include/camel/compile/gir/draft_graph_builder.h:173-174`）。值是投影得到的子值。
 
 ### 4.4 `BRCH`
 
@@ -259,7 +260,7 @@
 - **取草稿**：`edit(graph)`（取或建）、`tryDraft(graph)`、`rootDraft()`。
 - **提交**：`commit(detached)` 把会话里的草稿编码成新版本、组装成新 `Program`；`commitChecked()` 在冲突时抛 `GraphCommitConflict`，`conflicts()` 列出提交前被别处改过的图。
 - **看见别的图**：`adoptProgram(program)` / `adoptGraph(graph)`；特化用 `findSpecialization` / `rememberSpecialization`。
-- **高层改写操作**（`replaceAllUses`、`eraseNode`、`pruneUnreachable`）不在会话上：今天由各遍在 `GraphDraft` 上自己做，改写态与规则引擎用 `DraftWritings`（`kernel/include/camel/runtime/writings.h#DraftWritings`）。内联仍用 `inlineCallableInDraft` 返回 `DraftInlineResult`（§7.1）。
+- **高层改写操作**（`replaceAllValueUses`、`eraseNode`、`pruneUnreachable`）不在会话上：今天由各遍在 `GraphDraft` 上自己做，改写态与规则引擎用 `DraftWritings`（`kernel/include/camel/runtime/writings.h#DraftWritings`）。内联仍用 `inlineCallableInDraft` 返回 `DraftInlineResult`（§7.1）。
 
 ### 7.5 Inline Pass 的 SCC-DAG 强正确性语义
 
