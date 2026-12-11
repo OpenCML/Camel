@@ -364,12 +364,12 @@ func main() sync {
 
 An operation with `with` arguments has one calling form, the convention of the standard library: the map or set that is worked on is the ordinary argument and the rest goes in angle brackets, `put<k, v>(m)` or, as a pipe, `m->put<k, v>` (the same call); an operation on two operands of equal standing takes both as ordinary arguments (`merge(m1, m2)`, `union(a, b)`). Writing everything as ordinary arguments (`put(m, k, v)`, `get(m, k)`, `has(m, k)`) is the compile-time error `SemanticDiag::NoMatchingFunction`, and the diagnostic names the arguments that belong in angle brackets and gives the call as it should be written; the same holds for the other library functions (`split('a,b', ',')` is written `'a,b'->split<','>`). Two prefix-form calls in one argument list (`f(has<a>(m), has<b>(m))`) are currently parsed as comparisons; use the pipe form there, `f(m->has<a>, m->has<b>)`.
 
-To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). This is what `fold` does ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); `pairwise_fold` is not the tool here: its merge function joins two partial results of the same kind into one, and the two sides of "a table plus a word" are not the same kind of thing.
+To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). Taking the last item (`->last`) is what `fold` does ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); `pairwise_fold` is not the tool here: its merge function joins two partial results of the same kind into one, and the two sides of "a table plus a word" are not the same kind of thing.
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
     let empty = [] as Map<string, int>
-    return loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>
+    return (loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>)->last
 }
 
 func main() sync {
@@ -420,7 +420,7 @@ func main() sync {
 [1, 2, 3, 5] [1, 2, 3, 4]
 ```
 
-**Camel favours data flow.** A `var` is only a name bound again: it is convenient to write, and means the same as the data flow written with `let` (design principles 3.5). State that accumulates across calls flows as values first: carried by a loop (`loop state = init for batch in data do step(state, batch)`), taken as the old state by a function that returns the new one, injected at the call by a `with` context parameter; returning a new value at the last use of the old one is always done in place, so these are as fast as changing the value directly. Only state that really has to be shared and mutable is a `Ref<T>` ([4.4](04_execution_model.md#44-var-and-the-order-of-writes)).
+**Camel favours data flow.** A `var` is only a name bound again: it is convenient to write, and means the same as the data flow written with `let` (design principles 3.5). State that accumulates across calls flows as values first: carried by a loop (`(loop state = init for batch in data do step(state, batch))->last`), taken as the old state by a function that returns the new one, injected at the call by a `with` context parameter; returning a new value at the last use of the old one is always done in place, so these are as fast as changing the value directly. Only state that really has to be shared and mutable is a `Ref<T>` ([4.4](04_execution_model.md#44-var-and-the-order-of-writes)).
 
 **The operators of the standard library return new values and do not change their arguments** (design principles 11.3): `append`, `extend`, `apply`, the `sort` of the `array` module and the others; after `let ys = xs->append<5>`, `xs` is unchanged. To "append to a variable" write `acc = acc->append<5>`, as with `x = x + 1`; there is no separate explicit in-place operator.
 
@@ -429,10 +429,10 @@ func main() sync {
 <!-- camel-snippet: fragment: the merge loop is a fragment, and `na`, `nb`, `lhs`, `rhs` and the function around it are the merge example's -->
 ```cml
 let empty: int[] = []
-let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
+let (i, j, out) = (loop i = 0, j = 0, acc = empty while i < na || j < nb do {
     if j >= nb || (i < na && lhs[i] <= rhs[j]) then (i + 1, j, acc->append<lhs[i]>)
     else (i, j + 1, acc->append<rhs[j]>)
-}
+})->last
 ```
 
 - **An unused result of a pure operation is a compile-time error** (`SemanticDiag::UnusedPureResult`): `xs->append<5>` written as a statement does nothing, and the diagnostic suggests `xs = xs->append<5>` (when `xs` is not a variable, it suggests using the result, or `let _ = ...` to drop it on purpose). "Pure operation" means an operator declared pure in the operator table (the built-in operators and those of C++ modules; `camel inspect --ops` lists the purity) written as a statement whose value nothing takes; calls of the program's own functions are not covered. The last statement of a block is the value of the block: it is not reported when that value is used (returned, bound, passed on); where the block's value is dropped (a body declared `: void`, an element function written in place for `foreach`, the arm of an `if` without `else`, a block written as a statement), its last statement is reported as well.

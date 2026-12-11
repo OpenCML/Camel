@@ -19,7 +19,7 @@ func squares(n: int) => int.. {
 }
 ```
 
-**递归交出流。** 函数里把对自己递归调用的结果摊开（`expressions.cn.md` 第 7.2 节），得到的就是一条流；摊开在最后时执行是常数深度，与一个循环等价（`joining.cn.md` 第 5 节：活动直接换成子活动，与尾调用同理）。
+**递归交出流。** 函数里把对自己递归调用的结果摊开（`expressions.cn.md` 第 7.2 节），得到的就是一条流；摊开在最后时执行是常数深度，与一个循环等价（`pick-join/join.cn.md` 第 5 节：活动直接换成子活动，与尾调用同理）。
 
 ```camel
 func inorder(t: Tree) => int.. {
@@ -32,7 +32,7 @@ func inorder(t: Tree) => int.. {
 func fibs(a: int, b: int) => int.. { [a, ...fibs(b, a + b)] }
 ```
 
-`fibs` 是无限流：`fibs(b, a + b)` 在消费者要第二个元素时才被调用（`joining.cn.md` 第 3 节第 2 条：走到才开始）；`inorder` 的消费者拉到 `v` 之前，左子树已经整个交出。
+`fibs` 是无限流：`fibs(b, a + b)` 在消费者要第二个元素时才被调用（`pick-join/join.cn.md` 第 3 节第 2 条：走到才开始）；`inorder` 的消费者拉到 `v` 之前，左子树已经整个交出。
 
 ## 2. 流与数组的互相进入
 

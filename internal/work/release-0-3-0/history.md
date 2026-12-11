@@ -1749,3 +1749,230 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 ## 清掉 109 条 `tmp-pushNN` 脚手架枝
 
 `D:\Projects\Camel-wt\docs` 里 110 条 `tmp-push*` 只留当前这条（`tmp-push109`），其余 109 条 `branch -D`（都不被任何工作树占用；被占用的枝逐条排除）。这些是**每次推文档批时的一次性脚手架**，内容都已随推送进 integration ⇒ 删的是名字，不是历史。
+
+## 一档 6 组 22 处全部落尖
+
+三批推完，语言参考里"还开着旧模型"的部分清完：`b1982c05d5`（`loop` 的值与例子）、`9c513290ca`（`map`/`filter` 是 `each` 写成的库函数、一轮可放零个/一串）、`112be6368f`（`find`/`race` 退役、`each arrived` 与 `->first` 全篇补写、关键字表删已退役的 `view`/`find`/`race`、执行模型五处）。
+
+**换底的等价性怎么验**（`lane-prl-each-race` 的做法，值得复用）：`range-diff` 里的 `!` 只说明基座换了；判"内容一字未改"要看 `git diff origin/integration...HEAD`——**删除行逐条是旧句、新增行逐条是新句、落尖同位置措辞仍在**（本例三处各 1 处），再加两语 `numstat` 对称。**解冲突顺手丢掉的换行**（`en/06` 末尾）要单独点出来。
+
+**三档裁定的落地**：`unfold` 参考里删净（代码侧卡 `C-1210-984`）、`iterate` 补入、流的 `merge` 补一条、`concat` 名字不退役只补摊开写法。**两件报给决策者定**：`static loop` 的值是否也改成序列、`loop`/`each` 的 `if` 子句与 `scan`/`fold` 细则（设计稿标"开写中"）。
+
+## 第二遍扫描：范围更正（`docs/language` 只有 01–09）与 13 处残留
+
+我派工写"`09`–`12` 各页"是错的：`docs/language` 只有 `01`–`09` 加 `README.md`（`README.md:9-19` 的章表只到第 9 章；正文里的 "11.1/11.3" 是设计原则编号不是章节号）。**派工里的页号也是待核断言**——与行号同族。
+
+扫出**必须改 4 组**：N1 `03:367/372` 的 `return loop …`（声明返回 `Map` 而新模型交出序列，第一轮只扫 06/07 所以漏在 03）；N2 `03:431-435` 的 `let (i,j,out) = loop …`；**N3 `06:837/838` 的 6.10 表仍写"`f` 带效应时效应按元素先后发生"，与同页 `06:863` 互相矛盾（最该先修）**；N4 `06:698/701` 把 `each` 的值一律写成 `T[]`（log 966：交付跟着迭代空间走）。**应改 6 组**：`03:423` 缺 `->last`、`05:47` 内建名单缺 `iterate` 一族、`01:57` 断言已改而示例仍是求和写法、**`07:96`/`07:132`/`06:215` 把"第 k 轮"当"第 k 个位置"（摊开批的余波，必须修）**、`07:103`、`README:16` 未列 `each arrived`。**未覆盖 1 条**：`static loop` 的值（`06:582`、`:606-622`）——设计页没写，登记不动。
+
+**一条方法上的**：三轮扫描里最有价值的不是"又找到 N 处"，而是**每一轮都发现上一轮漏了一整页**（第一轮 06/07/02/04，第二轮 01/03/05/09）与**"改了一半"比"整页旧"更常见**（N3 就在自己刚改过的那一页上）。⇒ **扫完了要按"今天改过的位置前后各 15 行"再通读一遍**，这一条写进文档类的交回要求。
+
+## 晋级 193 失败在"回程"：14 MB 的 `summary.json` 过不了 Base64 通道（`C-1210-985`）
+
+读数**跑出来了、也没丢**：`[SUMMARY] total: 8327, pass: 8195, fail: 53, skip: 74`，`SUMMARY_BYTES=14095243`，宿主 `/home/zjwei/camel-work/.readings/20261211_155253_14292_92i1` 里在（工具自己写的"在 checkout 之外"位置，`-Clean` 没删）。**卡在搬回来**：`camel-remote.ps1` 把整份 summary 用 Base64 塞进命令输出，解码报"非法 Base-64 字符" ⇒ 14 MB 被截断/污染 ⇒ `test/results/fetched/<run>/summary.json` 不存在 ⇒ 晋级按"我不拿别的 run 的读数"拒绝。**这个拒绝是对的**：手工把文件塞进 fetched 目录属于绕过工具的账（造第二份真相），否掉了。
+处置：**重起一趟**（读数与发布都对当前尖，顺带把 C7f 一起送进 develop），**传输层开卡 `C-1210-985`**（元层，报决策者），不在晋级现场解。
+
+**一条口径**：`[camel-remote] readings: this run's reading is kept at …` 那行**已经写明数据没丢**——**失败信息里往往已经写好了损失范围**，交回里要原样引用，不许概括成"失败了"。同族：`[provenance] restored … discarding N change(s)`（丢的是别人的工作，不是读数）。
+
+## 流 S2 的当前位置（图区第 1 笔是"纯加"）
+
+枝 `lane/C-1210-981-streams-s2@879151cc31`，落后尖 48 笔（<100 不换底）。**枝上两笔都不是图区的 add**：`c88ba25afe` 是 `std:op/stream` 算子 + 直接写在 `for` 里的调用分派 + `runtime/loop.cpp` 接受流空间；`879151cc31` 是 `loop_frame.h` 按配方开活动。下一步（已批）**只做"加"**：`visitLoopNode` 的发射段增一支"空间是交付构造"（`addRegionLoopNode` + `linkNodes(Norm, sequence, loopNode)`），端口与旧 `buildStreamLoop` 分支原样，`EACH` 不碰。**验收判据是"六个计数一个都不变 + golden 不变"**——纯增的改动不该动任何既有读数。
+
+## 流 S2 图区第 1 笔：我估成"一个分支"，实际是"一层"（选 A）
+
+`lane-streams` 开工前先摸发射点，摸出三件真事实：① `builder_control.cpp:4222-4243` 今天**已经把空间作为 Normal 输入连进 `LOOP`**（`addRegionLoopNode` + `linkNodes(Norm, sequence, loopNode)`）——"交付形状"在连边上不需要新代码；② 真正缺的是**"这个构造交付"记在图节点的哪个字段**：`GCLoopRef` 只有 `iterableForm`（`Array`/`Interval`）与 collection count，**没有"交付"这一位**；③ 因此这一笔要动 6 个文件、跨图/计划两区（`runtime/graph.h` 字段+视图、`draft_construct.cpp` 初始化、`edit()` setter、`gc_graph_view.cpp` 读出、`exec_plan.cpp` 读进 `ExecLoop::delivers`、`builder_control.cpp` 置位）。⇒ **派工里"这一笔只加一支"是我的误估**。
+
+**选 A**（做全 6 处、纯加；B 只加节点一位会留下没有消费者的死位，审查会问"谁读它"而答不上）。**我补了一条它没提的硬项**：**加字段会不会改图节点的编码/哈希**——若这一位进 `graph_encode`/`ast_hashes`/`jgir` 输出，`golden` 会跟着变，那它就不是"纯加"，必须单独立笔；交回要有 `git status --porcelain test/` 为空与 ast-hashes 尾行。**"死位"质疑的答法**：写者（发射点）与读者（`exec_plan.cpp`）两处 `文件:行` 写进交回。
+
+## `runCommit` 拆分落地的四条判（`0b3a34d6aa`）
+
+`runCommit` **937 → 130 行**（两文件 +416/−257）；同一区间 code 559→623、comments 362→363、blank 16→35（注释+空行 40.3%→39.0%，**注释是搬走不是删**）。四条判：① **18 个函数准**（"一段一动词"，硬合并会把两个动词塞进一个名字；函数个数是结果不是指标），两个超 100 行的（`askCommitChecks` 238、`encodeChangedGraphs` 136）**这一轮不再拆**，卡上记"可再拆一笔"；② 它补的 `close = written || !holdsGraphVersion(graph)` **准，但要按"没人守的数"记**——`[SUMMARY]` 零新红零消失 ⇒ 这条前件在套件里**没有被区分过**（两种行为读数相同），不许写成"已验证"；③ **专门用例准花 1 次构建**，但断言要能区分（旧判据下会红）；④ **①（`validateDraftPorts` 收窄到 `first`）不做**——"改的是谁被拒，不是谁被销毁"，而 `test::add_param` 那类红线就在这套校验上。
+
+## 流 S2 图区不用加位（A′）：`GCLoopRef` 有 11 处逐字段复制，为一个"没有新信息的位"付这个账不划算
+
+`lane-streams` 查了我要求的"这一位进不进编码/哈希"，答案分两半，且比我的估法对：
+- **进编码的是逐字段显式写**：`block_form.cpp:368` 与 `fact_persist.cpp:116` 都是 `h.u64(body->iterableForm)` ⇒ 不加进这两处，编码一个字节不变；`jgir`/`canonical` 打印里没有 loop 字段；`ast_hashes` 是 AST/CST 哈希，不改文法就不变。
+- **真账在复制点**：`GCLoopRef` 是节点体结构，全树 **11 处逐字段复制/构造**（`draft_construct.cpp:421/636`、`draft.cpp:3017`、`draft_clone.cpp:52`、`graph.cpp:1418`、`block_form.cpp:368`、`fact_persist.cpp:116`、`fold_loop.cpp:141`、`tail_loop.cpp:170`、`split_loop_cut.cpp:145/1827`、`transpose/members/loop.cpp:1004`），**漏一处就在 draft↔frozen 往返里丢位，而 `consistency.cpp:287` 正好比对二者 ⇒ 变成一致性错**。
+
+**A′**："以流交付的构造，其值类型本来就是 `T..`"——这是图上已有的事实，**不需要新位**：`exec_plan.cpp` 建 `ExecLoop` 时读构造值类型即可置 `delivers`（**没有写者，所以也没有"谁写它"这一问**）。风险是并存期"值是 `T..` 却由步进闭包产生"会误置 ⇒ 读法要**带"新编码已启用"的收窄**，收尾笔删旧编码后再去掉收窄。
+
+**判**：① **图区 add 记为"不需要"**（空间今天已作为 Normal 输入连进 `LOOP`，`builder_control.cpp:4222-4243`），但这条是**读数，要留痕**，否则下一个人会以为漏了一步；② 下一步直接做**前端**（`gct/builder_func.cpp` 让流循环在生产侧落到新流节点、不再合成步进闭包），这是行为改动 ⇒ 判据换成"每条变了的 golden 都要说出为什么、出现非流相关的 golden 变化就停"；③ `delivers` 读法留到**执行区那一笔**。
+
+## C7g 落尖 `e16adfc951`；C7h 起两条
+
+C7g 两条（`lane/graph-validation-entry@1bf319262d89`、`lane/D-1207-881-move-out-of-kernel@5448fc2449`）：`merged 2 / builds 1 / moved-entries +0 / check-operator-uri-literals 372/372`，`check-internal-lines 83786/85000`。**期间我的文档批把尖推到 `112be6368f`，批按 `D-1207-771` 自己重合、不重编**（推的第一下被拒 `non-fast-forward`，随后 `112be6368f..e16adfc951`），窗口 6 分 55 秒 —— 这是"合并批在飞时文档批照推"的正确形状。
+
+C7h 起两条：`lane/run-commit-holds-one-pass@0c13d9252c3b`（`runCommit` 937→130，已换底、`range-diff` `=`）、`lane/D-1207-881-kernel-dead-and-paired@22c401b3da8a`。预期 `merged 2 / builds 1 / moved-entries +0`，**不是 `+0` 就停**。
+
+## 流 S2 的顺序改了：执行区先、前端后（原顺序作废）
+
+我给的次序是"图 add → 前端 → 执行 → 库"。车道开工前读前端那一处，报出**规模实数**：`gct/builder_func.cpp` 1637 行，`Builder::visitGeneratorBody` 是 `:501`→`:1635`，**1135 行、占全文件 69%**，是整台状态机（四个 `__gen_*` 机器名、cells、按 `yield` 切臂、`stepType` 合成、`streamValue`/`pairValue`）⇒ "改成交付形状"是**重写 1135 行**，不是改一个分支。
+
+**硬理由（我认）**：新形状的**消费者今天不存在**——`Stream::createRegion` 零调用点、`RegionActivity` 不存在、`exec_plan` 的 `delivers` 还没有 ⇒ 先改前端会得到**"能编但不可跑"**的一笔，而"六个数里只有 `buildStreamLoop` 降"这条判据会**形式上满足而不对应任何可运行路径**——正是要拦的那种绿。反过来执行区可以**在没有前端生产者的情况下**用一条"直接造配方"的用例验住。
+⇒ **新次序：执行区（Region 配方 + `RegionActivity` + A′ 的 `delivers` 带收窄）→ 前端（重写 `visitGeneratorBody`）→ 库（`.cml` 全改）→ 收尾笔删**。一句话：**生产者先有跑得起来的容器，生产者自己才验得动。**
+
+**换手**：该会话上下文已到底、在"未动文件"的干净点交回，交接内容就是它的交回原文；工作树与枝（`lane/C-1210-981-streams-s2@879151cc31`）由**换活过来的 `lane-witness` 会话接手**，不重建枝。成员已到上限 16 ⇒ 用换活而不是新开。
+
+## `runCommit` 的专门用例：证成"可区分性不存在"（不写）
+
+原计划给"`edit()` 开草稿、一笔没写就提交 ⇒ 三处收尾仍要跑"配一条能区分的用例。车道造到一半撞上事实：**每张 GCGraph 在冻结时已经收过三处尾**（`graph_encode.cpp:400-413`，注释原话 "The runtime commit already does it (src/runtime/draft_session.cpp, dissolveUnorderedGates); this is the freeze's half"），于是草稿要么解自冻结过的图（三处重跑必返 0）、要么被写过（`mutations()` 涨 ⇒ `close` 真）——**两个象限都没有"该收而没收"的输入**。
+⇒ **这条 gate 是纯开销改动，"新旧读数相同"是正确的读数、不是缺证据**；不写用例，卡上照实记"无可区分断言"，`close` 的两半（`written`、`!holdsGraphVersion`）都按"没人守的数"记，不写成"已验证"。另一条可选钉（读 `mutations()` 的诚信）**不开卡**：一个"写路径漏抬 `mutations()`"的风险今天没有任何读数在响，等它出现再补。**"造不出来"本身就是这条活的结论。**
+
+## 985 的真因：心跳与 base64 写同一个 stdout（不是"14 MB 太大"）
+
+决策者给的根因与修法（`fsh-dev@63088ca905`，1 笔，只动 `internal/tools/camel-remote.ps1`，+54/−41）：构建机的**心跳子 shell 每 10 秒往同一个 stdout 打 `HOST_ALIVE`**，与 base64 同时写、心跳落进 base64 行中间，而工作站的 `^HOST_ALIVE\s*$` 认不出被插进去的那些行 ⇒ **整行当 base64 收进去** ⇒ `FromBase64String` 炸。修法：构建机把 summary 固定成读数目录里的 `plan-summary.sent`，**只回 `SUMMARY_FILE`/`SUMMARY_BYTES`**，跑完 scp 取回、**字节数对上才写 fetched**，不对上明说并退 2。
+
+**这条真因比"容量不足"值钱**：形状是"**两条流写同一个 stdout**"，任何"心跳/进度和数据共用一条 stdout"的通道都可能这样坏；读数里出现怪字符时先想这一条。
+
+**顺序我裁了一处（与决策者"成立就随下一批合"有冲突，已报他）**：验"成立"要有整层读数（只有 14 MB 的 summary 才走得到那条回程），而在一棵 checkout 在 `fsh-dev` 尖上的树上验——那棵树比 integration 旧、**读数不能拿来发 `develop`** ⇒ 等于花一趟全量只换"工具能跑"。⇒ **改成：`fsh-dev` 单独成批先合进尖 → 在新尖上跑整层 193 → 一趟同时验工具与发 `develop`**；风控是"`camel-remote.ps1` 属构建机运行链路，推前在合并树上真跑一次不带计划的最小运行，看到它自己说正常收尾"+"验不成立以新提交撤回"。
+
+## 文档第二遍（13 处 + `static loop`/`if`/`scan`·`fold`/五节点）交回，三条我判的
+
+3 笔、零构建：`804835dd66`（`03` 三处加 `->last`、`01:57` 改述）、`0b02e29649`（`each` 的交付、`static loop` 的值 + 9 个例子、`if` 子句、`scan`/`fold` 两行、摊开余波三处、五种节点）、`afdbfd8732`（内建名单补七个、目录补 `each arrived`）。读数：链接 60 份 rc=0；本笔 14 文件沿革句 `6 (scanned 14 files, 1947→1949 comment lines)` **0 新增**；提交层 `3 commit(s) … 0 with traces`；整树 2154 不变；`git grep 'return static loop'` **0 命中**。
+
+**我判的三条**：① `06:724` 那句"第 k 个位置是第 k 个元素那一轮的值"**要改**（虽是 M3/M4 新文本，但与摊开规则冲突，同 S4 一族，不等下次扫描）；② 设计页 `repetition/repetition.cn.md:12` 的"值"列与 `values.cn.md` 3.1 打架——**`docs/design/` 不归车道**，登记给决策者；③ `static loop` 取末项**就用 `->last`**（理由：同一种构造同一条规则；改成 `.[n-1]` 会把"序列的值"降回数组）。
+
+**一条新的卫生事实**：**尖上有一个名为 `s` 的 1 字节垃圾文件**（`git ls-tree -l <尖> -- s`），`lane/C-1210-729` 那两笔正是删掉它 + 改 `test/tools/selftest/run.mjs` ⇒ 那条枝是**清仓库卫生**，不是"删了正常文件"。
+
+## 排队（C7h 之后）
+
+C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C7j = `729` + `905` + `911` + `912` + `918`（五条全无 `src`，不编不跑）；C7k = `919`（动两个 `src` 文件，单独等读数）。
+
+## 内核死码第二张（`D-1207-881` ②）：`core` 310581 → 310140（−441），三笔、三趟构建
+
+`lane/D-1207-881-kernel-dead-and-paired@22c401b3da8a`（底 `e94994dd79`）：`b05f9e3ec3` 整份删 `common/algo/topo.h`（−88）、`0ff1c16944` 26 文件 +15/−339（−261）、`22c401b3da` 8 文件 +2/−121（−92）。三趟构建全 `BUILD_EXIT=0`，`[SUMMARY] 142/104/3`，**红是底上那三条**（`graph_draft_ledger.never_rises`、`add_param.the_declaration_is_the_other_half`、flaky 的 `range_function_value.element`），**零新红**。
+
+**这份交回最值钱的是一句口径**：**两个零引用口径"在'我删的这批'上不重叠"**。静态可达闭包（内核 6224 个有体定义，从"内核外读者 + 文件作用域表 + 取地址 + 虚声明 + 宏体"往外走）给出 58 个不可达/374 行，剔掉析构、被析构调用的、词形撞名的（`red/green/between/endsWith`）、拼写变体（`StageScope` 实例写作 `stageScope`）后真删 15 名/121 行。链接器那趟（临时 `--gc-sections`，**未提交、量完 `git checkout --`**）丢 74,138 段，但**限内核的 12,902 行/1,036 个去重符号几乎全是 std/fmt 模板实例**——**原因很清楚：零引用的 inline/static 函数根本不会被发射，没有段可丢**。⇒ **链接器读数不能当"上游死码总量"**，静态可达闭包才是这一层的主读数。
+
+**判**：`compatible` 别名改名后 `core` +1（`ColumnLimit 100` 逼出两处折行）⇒ **净值是正的不是瘦身，回退**；`_selftest.cpp` 的 `require` 合成会改"失败怎么报"（记录 vs 中止）⇒ 不动；`accumulateTangent`（虚声明 0 覆盖）**不删——从 vtable 摘一个槽不是瘦身，是改接口**。两处测试注释还写已删的 `elementRead/elementWrite`：**改，但不进这条枝**（枝已在批队列里，加一笔会换 sha），记成独立小活。
+
+**"没做与为什么"**写得可复核：`fatal_lazy/debug_lazy/trace_lazy` 删（第 5 面核过：宏体自己 `ShouldEmit`，不调它们；`info_lazy`/`warn_lazy` 有读者留下）、`SetLogLevel/GetLogLevel` 删、`align.h` 删、`console/memperf/once/sha256/strpt` 五个是活的（附读者行号）。
+
+## 文档第二遍落尖 `7679a5a751`
+
+`e16adfc951..7679a5a751`：`804835dd66`、`0b02e29649`、`afdbfd8732`、`29d661969f` 四笔 + 我那笔 `internal/` 记录。钩子全绿、`moved-entries 8203→8203`。**"参考只教目标语言"这条到此把语言参考清了两遍**：一档 6 组 22 处（`b1982c05d5`）、第二遍 13 处 + 决策者 887 放开的 `static loop` 值/`if` 子句/`scan`·`fold`/五节点，全在尖上。
+
+**一条措辞判据（值得复用）**：`06:751` 原写"节点种类一共五种"，而参考里另有 `OPER`(`03:258`、`07:663`)、`ACCS`、`FILL`，设计原则 2.2 说十一种 ⇒ **把"全域断言"收窄成"按某个分法分，一共五种"，不删句子**。"一共 N 种"这类断言要问一句**是在哪个分法下数的**。
+
+## 流 S2 的接口缺口：谁启 Region 生产者（报决策者定）
+
+车道读出来的事实：`Stream::createRegion` 零调用点、Region 形态访问器零读者；nvm **已经**认 `std:op/yield`（Oper 支 `WalkAnswer::Yielded`）、`call` 已把停住的 walk 包成 `WalkActivity` 并 `streamRuntime_.open(...)`，**但 `open()` 只存不还**、`StreamRuntime::size()` 零读者 ⇒ **"能跑"只差一个"把刚开的活动交出来"的口，不是缺执行器**。
+两个候选（已报决策者）：⒜ 后端装 thread-local `RegionProducerScope`（同 `FunctionCallScope` 形，别的后端不装即明确错）；⒝ 计划侧拿到配方自己 `callGraph`，不新增机制。
+**我的默认（已按此开工）**：**这一笔先不做任何一项**，只交 `RegionActivity` 本体 + `loop_frame` 三支 + `exec_plan` 的 A′ 置位 + 一条**在 C++ 测试里直接构造配方并 `callGraph`** 的用例（先例 `test/passes/test/block_body.cpp`）。理由：**"谁启"是接口约定，写进车道某一笔提交里，下一个人会以为它是既成设计。**
+
+## 内核下一张：两套表示层的读取面收敛（采纳车道的排期判断）
+
+车道答"先动哪一处最划算"：那 14 对谓词**早就是"一个核心谓词 + 薄适配器"**，剩下的重复全在**表示缝**上（`takesNoOrder` 吃 `DraftNodeHeader`、`nodeTakesNoOrder` 吃 `GCGraph`，同一规则两份体；`loopOf` 两个构造器）⇒ **收读取面能被 `core` 量到，且是删掉一整套表示的前置**；而五套校验/`runCommit` 动的是行为，**收益在正确性不在行数**，拿它当瘦身排期"风险换不来读数"。已派：新枝 `lane/D-1207-881-representation-reads`，2 次构建，判据四条（14 对逐个改前改后 + 对数减少数、`core` 前后并**说清是结构收益还是行数收益**、零新红、`porcelain 0`），硬约束"不许改谓词语义"。
+
+## 批的路径又收窄了一条：`merge-batch` 的 `--push` 是选开的
+
+`scripts/merge-batch.mjs:364 push: false`、`:401 else if (name === '--push') out.push = true` ⇒ **不给 `--push` 就不推**。⇒ "改了构建机运行链路的批要推前先真跑一次"这件事**不必走 `-Cancel`**（规则四十说没有推前打断点），而是：
+① `merge-batch ... --lane <枝>`（不带 `--push`）⇒ 座位里留"已合、已编、闸已过"的树；
+② **用那棵树里的** `camel-remote.ps1`（新版本，不是座位自己的旧副本）跑一次**不带计划的最小运行**，看到它自己说结束；
+③ 再推**那条批自己的合并提交**（`git push --quiet <where> <sha>:refs/heads/integration`，与 `merge-batch` 内部同一个动作）。
+**局限要写明**：不带计划的最小运行**没有 summary**，验不到"summary 回程"——那段只能靠之后整层晋级验。
+
+## 空闲车道开始回填
+
+`lane-cmc-readback`（压笔→重跑痕迹判据→换底 `7679a5a751`→构建 #4 `-Build release`，1 次）、`lane-enter-shape`（普通参数上 `constas` + 默认值，**先取基上读数**，2 次）、`lane-slimming`（表示层读取面，2 次）、`lane-witness`（流 S2 执行区，2 次）——构建机这窗口约 7 次构建的账，**够用但不宽裕**，再派要等 C7j/C7i 落地。
+
+## 表示层读取面这一张两次"只核完不落地"，换手
+
+`lane-slimming` 连着两个窗口都只够核完、不够"落全套 + 编一次"，它自己判定"半落会在枝上留中间态，比不落更糟"——**这个判定对**，我按它的话换手给 `lane-ssa-tail`（同一棵树 `D:\Projects\Camel-wt\slimming`，枝不变）。
+
+**已核死的结论（换手不重核）**：`nodeStandsForItsRegion`（`graph_edges.cpp:1261-1281`）判 `ownsControlRegions(node->kind)` + 扫 region owner；`GCRegion::owner` 的注释写死是 "the BRCH, LOOP or EACH node"（`graph.h:576`）、`graph.h:566` 说 owns-control-regions 就是那张 kind 表的一格 ⇒ **草稿侧手写的 `{Brch,Loop,Each}` 三元判断与它是同一判据的两种写法**，四项又是合取、顺序无关 ⇒ **真合一成立**（不是"半个核"）。
+
+**落的形状**：核心 `takesNoOrderFrom<Reads>` 进 `graph_placement.h`（`graph.h` 已 include，不新造头文件）；**草稿独有的 `header==nullptr || kind==Dead` 留在核心之外**（冻结图没有 Dead 节点，挪进去就改语义）；`graph_edges.cpp#nodeTakesNoOrder` 缩成一行转发；**`loopOf` 不动**（两个 1 行重载各吃一种表示，硬合要拆 `LoopView` 的构造）。
+
+**读数预期（车道自己给的，我认）**：**结构收益为主、行数收益很小**——核心模板 + 两个读面会吃掉省下的行。⇒ 交回不许把这个报成行数收益，"14 对减到几"的现实答案大概率是**减 1 对**。
+
+## 一条新踩的坑：车道"读到了别人的 run"（`provenance tip` 不是自己的尖）
+
+`lane-cmc-readback` 的构建读数里 `[provenance] tip 112be6368f…`、`[SUMMARY] total: 8331`、`discarding 1 change(s): test/selection/coverage-table.json`——**那是当时正在跑的整层晋级的输出**，不是它那条枝（`dc3b7ddbdc`）的读数。它的枝只点了 `type/runtime/compile/opt` 四份计划，**几百到两千**的量级；`8331` 是整棵树快层的数。
+
+**三条"这份读数是不是我的"的快速判据**（写进车道派工的标准动作）：
+① **`[provenance] tip <sha>` 是否等于自己的 `git rev-parse HEAD`**；
+② **`[SUMMARY] total` 的量级**是否与点名的计划范围相称（点四份计划却出 8331，一定是别人的）；
+③ **`restored … discarding N change(s)` 里丢的文件是不是自己树上的**。
+
+**配套**：**构建输出先落盘再筛**（`*> file`），只用 `Select-String` 直筛会把"没留档"变成"说不清"。这条车道上一轮就是直筛，自己认了。
+
+## 193 发布：`develop` 现在 `112be6368f`（旧工具，14 MB summary 回程走通了）
+
+`ls-remote` 核过 `develop = 112be6368fbafa…`；记录枝 `record/promotion-193-112be6368fba` 已进 integration（现尖 `1119149559`）。
+
+**这条读数的价值不在"过了"，在"它是概率事件"**：同一条 14 MB summary 的路径，前一次在回程炸、这一次走通 ⇒ **985 不是"14 MB 太大"的必然失败，是"心跳与 base64 撞在一起"的间歇**。⇒ 决策者的修法方向对（不是提高容量，是**不再让两条流共用 stdout / 不再靠 base64 混在输出里**）；也让"下次它过了"不能当成"这坑没了吧"。
+
+## 排队实况
+
+`1119149559` 上：C7j 四条（`729` 删尖上那个 1 字节垃圾文件 `s` + `selftest/run.mjs`、`905`、`911`、`912`，全无 `src`，`builds 0`）；`918` 起批前核出冲突（`selfchecks.plan.toml` 今天被 `926`/`928`/`947` 连着改过）⇒ **退回换底**，派给 `lane-misc`（测试计划正合 `misc` 口径），**不在批里解冲突**；C7i = `origin/fsh-dev@a6a092582c`（相对尖只贡献 `internal/tools/camel-remote.ps1`），路 A 三段（不带 `--push` 起批 → 合并树里的新脚本跑不带计划的最小运行 → 验过推那条批自己的合并提交），**交回写明"最小运行验不到 summary 回程"**。
+
+**"批里不解冲突"连着两次都对**（`run-commit`、`918`）：批里解冲突的代价不是一次构建，是**那条枝的语义被一个不拥有它的人改掉**。
+
+## 搬移头文件体到 `.cpp`：第三类"作用域丢失"（`extent.cpp` 编译红）
+
+`lane/C-1210-982-inline-bodies-to-cpp@dc3b7ddbdc`（压 7→1 笔、`range-diff` `=`、换底 `7679a5a751`）第一次真构建**红在编译阶段、计划一条没跑**（工具原话 `reds: not listed (no plan summary came back)`），`error:` 原文：
+
+```
+../src/kernel/core/type/extent.cpp:6:23: error: unknown type name 'ExtentExpr'; did you mean 'camel::core::type::ExtentExpr'?
+../src/kernel/core/type/extent.cpp:104:1: error: unknown type name 'ExtentForm'; …
+```
+
+**根因**：`ExtentExpr`/`ExtentForm` 是**命名空间级**类名，头里在 `namespace camel::core::type` 内所以解析得了，**搬到 `.cpp` 的全局作用域就解析不了**。⇒ **"搬体出类"有三类作用域丢失**：① 类内嵌套类型（`FreeListAllocator::FreeBlock`）要加**类**限定；② 命名空间级类型要加**命名空间**限定或**把定义放进原命名空间块**；③ 头里没有命名空间的（`common/`、`runtime/` 顶层）原本就得全限定。**采用"有命名空间的头 ⇒ 把搬出的定义放进原命名空间块"**（比逐处加限定稳），**必须整组 7 文件 22 条重生成**——"只修那一处"等于没验，另 6 个这次根本没编到。
+
+**一条读数纪律**：`reds: not listed (no plan summary came back)` + `planJobs=no plan` + `exit 1` = **红在编译阶段**，**没有 `[SUMMARY]` 不等于"没跑"、也不等于"跑红"**。
+
+## `runCommit` 拆成 130 行 + 18 个具名成员（车道交回，记录由我写）
+
+**落点**：`60a3700476`（基 `e16adfc951`）。`runCommit` **937 → 130 行**，`draft_session.cpp` 2979 → 3063（头 +81）；新私有成员 18 个 + `CommitEncoding`（`changed`/`fresh`/`bytes`/`order`/`tableBound`）。同一区间 937 → 1021 行：代码 559→623、**注释 362→363**、空行 16→35 ⇒ **注释是搬走不是删掉**。
+
+**换底时两边都留**：`graph-validation-entry` 把三处校验换成 `validateGraphForEdit(…Values/Structure/Whole)`、`validateDeliveredDraft`、`validateDraftPortsForEncoding`、`crossReferenceViolations`；分步把这三处收进 `validateEncodedGraphs` / `verifyDeliveredGraphs` ⇒ 冲突解成"入口在分步里面"，**没有让步行**。`range-diff` 是 `!`，差异只有基座漂移的调用点 + `clang-format` 折行——**不是靠眼睛说的**：把上次真构建过的那份文件（`0c13d9252c`）与现在这份对比 `58+/54−`，逐段只有这两类。
+
+**读数**（`-Build release`，`feat/runtime` 全目录 + `opt/commit_checks` + `modules/graph`，`-Tier fast -Jobs 8`）：`total: 140, pass: 114, fail: 4, skip: 21, known failures: 1`，binary `sha256 d61b7b1f2715`。四条红与 `2026-12-11-promotion-192-reds.tsv` **同名同断言原文**（`regions_after_inlining`、`graph_draft_ledger.never_rises`、`range_function_value.element`、`add_param.the_declaration_is_the_other_half`）；**总数 139→140 多出的那条是 `edit_record.the_chain_that_rewrote_leaves_the_moves_it_made`（PASS，由 `894@b86c0163e8` 那批带进尖），不是这一笔带进来的**。
+
+**`963` 复跑**（只读、未花构建，跑在 `git archive e16adfc951` 抽出的尖上）：attribution `7 checks / 4 failed → 7 / 0`；remerge `15 / 11 → 15 / 1`（剩的那条 `with the push hook on: the batch lands over the arrival` **改前也红**，日志停在重新生成后第二次 `check … (exit 1)`，即**新规则在这里把它停下**——归推送闸，不归这条车道）；traces `6 红 → 0 红 / 10 ok`（该 fixture 在落地笔里被改写过、旧名换新名）；"到达语义"五条全绿（改前全红）。
+
+**一条批次纪律**：车道交回时第二笔是**只动 `internal/work/` 的记录提交**（卡面 + `history.md`）⇒ **批会拒**（记录提交不进枝）。已让它删掉那一笔，内容由我写进本页与 `audit.cn.md`。**今晚第三次"枝上有不该进批的东西"，三次都是合并位在推之前核出来的。**
+
+## 尖上曾有三处坏引用（我造的，当轮修）
+
+`node scripts/check-doc-links.mjs --root <树> --citations` 在 `1119149559` 上是**红的 3 处**：`docs/design/release/reference/expressions.cn.md:306`、`streams.cn.md:22`、`:35` 引用 `joining.cn.md`，而那个文件早先被改名成 `pick-join/join.cn.md`（`d7fda92119`）——**改名时漏了引用，是我上一批推出去的**。改后：`no unverified citation: 976 of 976 symbol citation(s) verified, 3430 path citation(s) across 9037 file(s)` rc=0；`--all` 537 份 `no broken links` rc=0。
+
+**判据（值得记住）**：`--all` 只查 markdown 链接，`--citations` 还查**注释、`.cml`、计划文件里的 `.md` 路径引用**——**两个模式的结论可以相反**（今晚就是 `--all` 绿、`--citations` 红 3）。⇒ **`git mv` 一个被别处引用的文档之后，必须跑一次 `--citations`**。
+
+## `grad` 的 `has_aux`：判据撞上设计页，改成乙
+
+车道按我的判据①（"`grad(f)` 与 `grad(f, has_aux: false)` 必须同一 URI"）开工前停手：`src/stdlib/autodiff/operators.cpp:59-64` 的注释与原则 5.1 明写"三种写法是同一个名字的三条规则（plain `autodiff:grad`、split `grad_aux`、plain 写出来 `grad_noaux`），**各自 URI**"，注册表也真的分设；`autodiff:grad` 被大量测试钉住、`grad_noaux` 在 test 里 0 次。⇒ **两个 URI 是有意设计**，我那条判据是从"默认值该落成同一个调用"想当然推的。
+**改判乙**：只做声明层（`.cml` 里写成 `constas has_aux: bool = false`），**不动 C++ 注册表、不退役任何 URI、不改任何期望**；判据①改成"两者 kernel 相同、URI 按现状保留"。要"退役 `autodiff:grad`"是另一张卡（动 20–40 处期望、改语义），已报决策者等他点。**判据与设计页相撞时停手报，不是照判据做。**
+
+## `SUMMARY_BYTES` 与落盘文件差 517 KB：不是缺陷，是"重写发生在之后"
+
+`camel-remote.ps1:6773` 那个数是**构建机本次 run 目录里 `plan` 阶段刚写完的原份**的 `wc -c`，印在 `__CAMEL_REMOTE_SUMMARY_BEGIN__` **之前**；落盘那份是工作站 `ConvertFrom-Json` → 加 `checks` → `ConvertTo-Json -Depth 40` **整份重排**之后的（`:8396` + `camel-remote-checkers.ps1:576-577`）。实测同一 run：`SUMMARY_BYTES=14,077,479`（原份）、`bytes_on_disk=14,594,717`（重写后）、紧凑重序列化 `9,752,601` ⇒ 差的 517 KB 全是缩进与 2 条 `checks` 行。
+⇒ **985 的新闸不会被误拒**（它 scp 的是原份、比的是原份）。**约束**：将来谁核字节，必须在 **scp 之后、`Add-CamelCheckEntries` 之前**。
+
+**193 的一条小缺口**：`record.json` 有 `vanished_reds: 1` 但**没有 `vanished_red_names`**（`new_reds`/`unattributed` 都有名字字段）⇒ 只能从"192 红表 56 → 193 红表 55"倒推 1 条消失。工具侧的缺口，归决策者。
+
+## 更正：`911` 被痕迹检查拒的真因是"venue + 年份"，不是过程词
+
+上一条我照合并位的初判写成"`passed over` 这类过程叙述"——**错了**。车道的读数：`scripts/check-process-traces.mjs:328` 有一条 `\b(?:CC|ECOOP|ICPC|MLSys)[ -]?20[0-9]{2}\b`，它判的是"**venue + 年份**"（这句话在说"这份读数量给哪份稿子"，不是关于代码的事实）；**注释走 `build([])` 一条也不豁免、提交消息走 `messagePattern` 也不豁免这一条**。三句原文喂给正则验过：`passed over …` **clean**、含 `CC2027`/`ECOOP2027` 的两句 **REFUSED**。
+
+⇒ **判"痕迹"不要只看过程词**，先想"这句话里有没有**带年份的会议/期刊名**"。**改法（车道给的，比我给的更对）**：名字留在代码里——`scripts/work.mjs:158` 的 `const OTHER_REPOSITORIES = ['CC2027','ECOOP2027']`，注释改成指它（"the roots named by `OTHER_REPOSITORIES` below"）——**把名字收进一处声明，注释指它**，而不是把名字从注释里抹掉。**不放松 `:328`**（量具口径归决策者，且这条本身有意义）。
+`lane/C-1210-911-work-check-looks-at-its-links@6739a37aae`：`check-process-traces-commits` 0 traces、`--range` 0 trace（`scanned 2 files, 37 comment lines`）、`work.test.mjs` 17/17、`porcelain 0`、相对 `a2d525a826` 只 `4 insertions(+), 4 deletions(-)`。
+**我的错处记在这里**：给车道下"归档仓库的名字留在注释里没问题"时，我没查闸门正则就下了结论——**判"某句话会不会被闸门拒"，必须把句子喂给那条正则，不能凭语义判断**。
+
+## 口径更正两条：`builds 0` 不能从"无 `src`"推；`moved-entries +0` 不能从文件清单推
+
+`C7j2` 三条落尖（`1119149559 → 088fe8c7d7`，`merged 3`、`skipped 0`、`pushed yes`，批自己自动重合了一次不重编：`the 4 new commit(s) touch no build input`，窗口 5 分 50 秒），但两处与卡片预期不符，**都是我卡片的口径错**：
+
+- **`builds 1`（不是 0）**：`912` 动的是 `cmake/components.json`——**`cmake/**` 是构建输入**。批自己算的：`compile: 1 of the batch's 5 file(s) reach the build: cmake/components.json (build-input)`。
+- **`moved-entries +1`（不是 +0）**：`905` 自带一条新用例 `modules.install_diag/install_diag.the_three_paths_install_what_they_print`（计划条目 + 11 段断言 + `installcheck/main.cpp`），尖上只出现 1 次 ⇒ **新增用例进表**。
+
+⇒ **口径**：① **要不要编，看批的 `compile:` 行（它按构建闭包算），不看文件在不在 `src/` 下**；② **用例面看 `git diff <merge-base>..<枝尖> -- test/plans` 里有没有新 `[[tests]]`／改名，不按文件清单推**；③ **派工卡片里的"预期 `+0`/`builds 0`"不再作为判据**——它错两次了（`479` 那次同型），**按文件清单推不出闭包**。交回里把两个数**与来源一起报**就合格。
+
+## 队列实况（16:40）：`088fe8c7d7` → `3938bf17de`
+
+- **`C7j2`**：`729`（删尖上那个 1 字节垃圾文件 `s` + `selftest/run.mjs`）、`905`（模块表读者，自带一条新用例）、`912`（`cmake/components.json` 少 19 行）三条落尖 `088fe8c7d7`，`merged 3`、`skipped 0`、`builds 1`（`cmake/**` 是构建输入）、`pushed yes`，**批自己重合一次不重编**（`the 4 new commit(s) touch no build input`），窗口 5 分 50 秒。
+- **`C7j3`**：`918@9beea20c42`（换底后 1 笔 1 文件 +13，新增用例 `selfchecks.node_kind_census`）+ `911@6739a37aae`（改措辞，`work.test.mjs` 17/17）落尖 `3938bf17de`。
+- **读数已齐、待合的**：`lane/run-commit-holds-one-pass@60a3700476`（`runCommit` 937→130 行 + 18 个具名成员）、`lane/D-1207-881-kernel-dead-and-paired@4182eec77b`（3 笔压 1 笔，31 文件 +13/−566，17 红全在 192 表内、新红 0）、`lane/D-1207-881-representation-reads@6b0b87a186`（`takesNoOrder` 两表示合一，`core 310811→310830`，结构收益）、`lane/C-1210-919`（等它自己的读数，`lane-rules-engine` 在跑）、`lane/C-1210-982-inline-bodies-to-cpp@759a0ef5779a`（搬体出类整组重生成，第 3 次构建在跑）。
+- **`C7i`**（`fsh-dev@a6a092582c`）走"路 A 三段"：不带 `--push` 起批 → **在合并树里那份新 `camel-remote.ps1` 上**跑不带计划的最小运行 → 验过推那条批自己的合并提交；交回要写明"最小运行验不到 summary 回程"。
+
+**`discarding 9 change(s)` 又一次出现在槽位里**（`stream_activity.cpp`、`region_opener.h` 一类，属另一条车道未提交的改动，被槽位复原清掉）⇒ 再次印证规则三十九：**未提交的改动不能跨趟依赖，要么提交在枝上，要么同一趟里改完就跑**。

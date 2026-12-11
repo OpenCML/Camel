@@ -364,12 +364,12 @@ func main() sync {
 
 带 `with` 实参的操作只有一种调用写法，与标准库的约定一致：被处理的映射或集合是普通参数，其余写在尖括号里，`put<k, v>(m)`，或用管道写成 `m->put<k, v>`（两者是同一个调用）；两个参数地位对等的操作两个都是普通参数（`merge(m1, m2)`、`union(a, b)`）。把它们全写成普通参数（`put(m, k, v)`、`get(m, k)`、`has(m, k)`）是编译期错误 `SemanticDiag::NoMatchingFunction`，诊断会指出哪些实参应当写在尖括号里并给出改写后的形式；对其他标准库函数也一样（`split('a,b', ',')` 应写作 `'a,b'->split<','>`）。在一个实参表里写两个前缀形式的调用（`f(has<a>(m), has<b>(m))`）目前会被解析成比较，这时用管道形式 `f(m->has<a>, m->has<b>)`。
 
-逐个元素累积出一张映射，把映射写成 `loop` 的状态：每一轮用上一轮的表，按从左到右的顺序（[6.8.6](06_expressions.md#686-loop)）。这正是 `fold` 的写法（[4.8](04_execution_model.md#48-高阶算子的顺序)）；`pairwise_fold` 用不上：它的合并函数把两个同类的部分结果合成一个，而"表加一个词"的两边不是同一种东西。
+逐个元素累积出一张映射，把映射写成 `loop` 的状态：每一轮用上一轮的表，按从左到右的顺序（[6.8.6](06_expressions.md#686-loop)）。取最后一项（`->last`）正是 `fold` 的写法（[4.8](04_execution_model.md#48-高阶算子的顺序)）；`pairwise_fold` 用不上：它的合并函数把两个同类的部分结果合成一个，而"表加一个词"的两边不是同一种东西。
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
     let empty = [] as Map<string, int>
-    return loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>
+    return (loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>)->last
 }
 
 func main() sync {
@@ -420,7 +420,7 @@ func main() sync {
 [1, 2, 3, 5] [1, 2, 3, 4]
 ```
 
-**Camel 崇尚数据流。** `var` 只是名字的重新绑定，写起来方便，语义上与用 `let` 写成的数据流相同（设计原则 3.5）。需要跨调用累积的状态，首选作为值流动：循环携带（`loop state = init for batch in data do step(state, batch)`）、函数接收旧状态并返回新状态、`with` 上下文参数在调用处注入；在旧值的最后一次使用处返回新值一定原地进行，所以这些写法与直接修改一样快。真正需要共享的可变状态才用 `Ref<T>`（[4.4](04_execution_model.md#44-var-与写入的顺序)）。
+**Camel 崇尚数据流。** `var` 只是名字的重新绑定，写起来方便，语义上与用 `let` 写成的数据流相同（设计原则 3.5）。需要跨调用累积的状态，首选作为值流动：循环携带（`(loop state = init for batch in data do step(state, batch))->last`）、函数接收旧状态并返回新状态、`with` 上下文参数在调用处注入；在旧值的最后一次使用处返回新值一定原地进行，所以这些写法与直接修改一样快。真正需要共享的可变状态才用 `Ref<T>`（[4.4](04_execution_model.md#44-var-与写入的顺序)）。
 
 **标准库的算子都返回新值，不修改参数**（设计原则 11.3）：`append`、`extend`、`apply`、`array` 模块的 `sort` 等都是如此，`let ys = xs->append<5>` 之后 `xs` 不变。要"追加到变量上"写 `acc = acc->append<5>`，与 `x = x + 1` 一样；没有另设显式的就地算子。
 
@@ -429,10 +429,10 @@ func main() sync {
 <!-- camel-snippet: fragment: 这个合并循环是片段，`na`、`nb`、`lhs`、`rhs` 与包含它的函数是周围的合并例子 -->
 ```cml
 let empty: int[] = []
-let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
+let (i, j, out) = (loop i = 0, j = 0, acc = empty while i < na || j < nb do {
     if j >= nb || (i < na && lhs[i] <= rhs[j]) then (i + 1, j, acc->append<lhs[i]>)
     else (i, j + 1, acc->append<rhs[j]>)
-}
+})->last
 ```
 
 - **纯运算的结果没有被使用是编译期错误**（`SemanticDiag::UnusedPureResult`）：写成语句的 `xs->append<5>` 什么也不做，诊断提示改写为 `xs = xs->append<5>`（`xs` 不是变量时提示使用结果，或用 `let _ = ...` 有意丢弃）。这里的"纯运算"是算子表中声明为纯的算子（内建算子与 C++ 模块的算子，`camel inspect --ops` 列出纯度）作为一条语句、而这条语句的值没有被使用；用户函数的调用不在此列。块的最后一条语句是块的值：块的值被使用（被返回、绑定、传递）时不报；块的值被丢弃时——声明为 `: void` 的函数体、写在 `foreach` 上的元素函数、没有 `else` 的 `if` 的臂、写成语句的块——它的最后一条语句同样报这个错误。
