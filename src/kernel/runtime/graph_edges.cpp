@@ -1272,16 +1272,21 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref) {
     return false;
 }
 
-bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref) {
-    // A conversion that was ordered when it could fail keeps its place: a pass that refines the
-    // types can make it infallible, and dropping the order is the pass's choice, not a defect.
-    // The question is which operation the node performs, so it is `shapeOfOperation` that answers
-    // it: a conversion is a call of `:op/cast` now, whose kind is `Oper` and whose record says it
-    // may fault (`oper_shape.h`).
-    if (camel::ops::takesItsOperandAsItsType(camel::runtime::shapeOfOperation(graph, ref))) {
-        return false;
+/// The three answers `takesNoOrderFrom` asks of a frozen graph: the operation its node performs,
+/// whether a pass may arrange it freely, and whether it stands for a control region it owns.
+struct FrozenOrderReads {
+    const GCGraph &graph;
+    camel::ops::OperShape shape(gc_node_ref_t ref) const {
+        return camel::runtime::shapeOfOperation(graph, ref);
     }
-    return camel::facts::nodeIsFreelyArrangeable(graph, ref) && !nodeStandsForItsRegion(graph, ref);
+    bool freelyArrangeable(gc_node_ref_t ref) const {
+        return camel::facts::nodeIsFreelyArrangeable(graph, ref);
+    }
+    bool standsForItsRegion(gc_node_ref_t ref) const { return nodeStandsForItsRegion(graph, ref); }
+};
+
+bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref) {
+    return takesNoOrderFrom(FrozenOrderReads{graph}, ref);
 }
 } // namespace camel::runtime
 
