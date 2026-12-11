@@ -59,7 +59,7 @@
  * which transforms answer it is the library's business.
  */
 
-import rulesets.jvp
+import { zero_tangent } from laws
 import rulesets.transpose
 import { first_with_as_param, jvp, split_transpose } from transforms
 import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, ValueAndGradientAndAux, Vjp } from types
@@ -131,7 +131,7 @@ func seed_of::<T>(value: T) => Tangent<T> {
         case f32 => f32(1.0)
         case bf16 => bf16(1.0)
         case f16 => f16(1.0)
-        case _ => jvp::zero_tangent(value)
+        case _ => zero_tangent(value)
     }
 }
 /// The gradient of a function with respect to its first `with` parameter (design principles 9.9):
@@ -244,7 +244,7 @@ export func grad::<F>(f: F, has_aux: bool) => GradientAndAux<F> when is_function
     let forward = split_transpose(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
         let (pair, lin_t) = forward<...ws>(w, ...xs)
-        let cotangents = lin_t((seed_of(pair.0), jvp::zero_tangent(pair.1)))
+        let cotangents = lin_t((seed_of(pair.0), zero_tangent(pair.1)))
         (cotangents.0, pair.1)
     }
 }

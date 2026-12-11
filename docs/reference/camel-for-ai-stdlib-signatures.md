@@ -342,7 +342,7 @@ sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<
 broadcast_like: (t: T, like: S) => S
 ```
 
-**`types`** — import { ... } from types — 16 name(s)
+**`types`** — import { ... } from types — 17 name(s)
 
 ```text
 is_same: () => bool
@@ -361,6 +361,7 @@ is_set: () => bool
 is_string: () => bool
 is_bool: () => bool
 is_plain: () => bool
+lift: (x: T) => RowsOf<T>
 ```
 
 **`array`** — import { ... } from array — 37 name(s)
@@ -921,7 +922,7 @@ with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::
 with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
 ```
 
-**`laws`** — import { ... } from laws — 15 name(s)
+**`laws`** — import { ... } from laws — 24 name(s)
 
 ```text
 add_tangent: (x: T, w: T, dx: T, dw: T) => T when is_float::<T>()
@@ -938,76 +939,22 @@ add_cotangent_c: (ct: T) => T when is_float::<T>()
 sub_cotangent_c: (ct: T) => T when is_float::<T>()
 mul_cotangent_c: (x: T, ct: T) => T when is_float::<T>()
 div_cotangent_c: (x: T, c: T, ct: T) => T when is_float::<T>()
-stop_gradient: (x: T) => T pure
-```
-
-**`rulesets.jvp`** — import { ... } from rulesets.jvp — 25 name(s)
-
-```text
-lift: (x: T) => Lift<T>
 zero_tangent: (x: T) => Tangent<T>
-mul_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-mul_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
-sub_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-sub_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
-div_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-div_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
-reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
-append_tangent: (dxs: T[], dv: T) => T[]
-softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
+lift: (x: T) => (T, Tangent<T>)
 lane_extents: (x: T[...], axis: int) => int[] when is_float::<T>()
 softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()
-layer_norm_tangent: (x: T[...], gamma: T[...], dx: T[...], dgamma: T[...], dbeta: T[...], sg: int[], sx: int[]) => T[...] when is_float::<T>()
-pow_tangent: (x: T, w: T, dx: T, dw: T) => T when is_float::<T>()
-permute_jvp: (dx: T[...], perm: int[]) => T[...] when is_float::<T>()
-conv2d_over: (x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...] when is_float::<T>()
-avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
-avg_pool2d_over: (x: T[...], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
 bn_flat_extents: (x: T[...]) => int[] when is_float::<T>()
 bn_sample_extents: (x: T[...]) => int[] when is_float::<T>()
 bn_channel_extents: (x: T[...]) => int[] when is_float::<T>()
 bn_xhat: (x: T[...], eps: float) => T[...] when is_float::<T>()
 bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
-bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
+stop_gradient: (x: T) => T pure
 ```
 
-**`rulesets.vmap`** — import { ... } from rulesets.vmap — 34 name(s)
+**`rulesets.vmap`** — import { ... } from rulesets.vmap — 1 name(s)
 
 ```text
-lift: (x: T) => Lift<T>
-vmap_add: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-vmap_sub: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-vmap_mul: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-vmap_div: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-vmap_neg: (a: T[]) => T[] when is_numeric::<T>()
-vmap_gt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
 select_choice: (c: bool[], a: T[], b: T[]) => T[]
-vmap_f32: (a: float[]) => f32[]
-vmap_mul_tensor: (a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
-idx_batch: (xs: Lift<T[]>, i: int[]) => Lift<T>
-vmap_matmul: (lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>()
-vmap_sum_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-vmap_mean_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_float::<T>()
-vmap_max_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-vmap_min_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-vmap_argmax_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when is_numeric::<T>()
-vmap_argmin_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when is_numeric::<T>()
-vmap_sum: (xs: T[...]) => T[...] when is_numeric::<T>()
-vmap_mean: (xs: T[...]) => T[...] when is_float::<T>()
-vmap_max: (xs: T[...]) => T[...] when is_numeric::<T>()
-vmap_min: (xs: T[...]) => T[...] when is_numeric::<T>()
-vmap_argmax: (xs: T[...]) => int[...] when is_numeric::<T>()
-vmap_argmin: (xs: T[...]) => int[...] when is_numeric::<T>()
-vmap_reshape: (xs: T[...], dims: int[...]) => T[...] when is_numeric::<T>()
-vmap_unsqueeze: (xs: T[...], axis: int[]) => T[...] when is_numeric::<T>()
-vmap_transpose: (xs: T[...]) => T[...] when is_numeric::<T>()
-vmap_permute: (xs: T[...], perm: int[...]) => T[...] when is_numeric::<T>()
-vmap_concat: (a: T[...], b: T[...], axis: int[]) => T[...] when is_numeric::<T>()
-vmap_dim: (xs: T[...], axis: int[]) => int[] when is_numeric::<T>()
-vmap_where: (cond: bool[...], a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
 ```
 
 **`sim`** — import { ... } from sim — 2 name(s)
