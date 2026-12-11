@@ -4,14 +4,14 @@
 // not stop the loop after one round (that would give 2).
 func counted() => int {
     let v = loop v = 1 for i in 0 .. 4 do v + 1
-    return v
+    return v->last
 }
 
 // The same with a state that is not a loop counter, so nothing about the bound can be taken for
 // the state.
 func summed() => int {
     let s = loop s = 0 for x in [10, 20, 30] do s + x
-    return s
+    return s->last
 }
 
 func main() sync {
