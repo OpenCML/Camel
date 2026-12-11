@@ -4,6 +4,6 @@
  */
 
 func main() sync {
-    let t = loop a: int = 0, b = 0 do (a + b, b)
+    let t = loop a: int = 0, b = 0 while a < 3 do (a + b, b)
     println(t.0)
 }

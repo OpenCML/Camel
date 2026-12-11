@@ -5,6 +5,6 @@
  */
 
 func main() sync {
-    let b: string = loop s: string = 0 do s
+    let b: string = loop s: string = 0 while s == "" do s
     println(b)
 }
