@@ -393,6 +393,31 @@ assert(model.ops.join() === 'Gather,Greater,If,Identity', `unexpected top-level 
 timeout_ms = 10000
 
 [[tests]]
+name = "export_branch_pass_model"
+desc = "The other door of the same branch: a program that is nothing but the function, exported by onnx::export_model with no run of it, must write the same If the operator door writes -- one branch node on top, the arms as subgraphs. pass_export.py compares its model with export_branch_pass_save.cml's; this row is what answers in the fast layer, where the pass is the only door."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_branch_pass.cml"
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_branch_pass.onnx"', "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_branch_pass.onnx"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_branch_pass.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('If') === 1, `the branch must be one If at the top level, got ${model.ops}`)
+assert(count('Gather') === 1 && count('Greater') === 1, `the condition is read out of the input: ${model.ops}`)
+assert(count('Relu') === 0, `the arms' tensor math belongs to the subgraphs, not the top level: ${model.ops}`)
+assert(model.inputs.length === 1 && model.outputs.length === 1, `the function's parameter and result are the model's: ${model.inputs} -> ${model.outputs}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
 name = "export_dynamic_batch"
 desc = "dynamic_axes = [0] keeps the batch symbolic: Shape/Gather/Concat/ConstantOfShape replace the folded shape arithmetic."
 kind = "behavior"
@@ -1741,6 +1766,36 @@ assert(model.outputs.length === 2, `two results: ${model.outputs}`)
 }
 """
 timeout_ms = 8000
+
+[[tests]]
+name = "export_loop_pass_model"
+desc = "The operator door and the pass door of the same two data-dependent tail recursions: this is the form the pass can read the request out of -- the export_model call sits at the top level of main's body -- so onnx::export_model must find it, translate the function it names and write the two Loops, without running the program."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_loop_pass.cml"
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_loop_pass.onnx"', "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_loop_pass.onnx"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const fs = await import('fs')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const file = path.join(input.test_tmp, 'export_loop_pass.onnx')
+const model = readOnnxModel(file)
+// Loops may sit inside an If (the first call is peeled): count every NodeProto op_type
+// (field 4 -> key 0x22, length 4) equal to "Loop" in the file, as the operator-door row does.
+const buf = fs.readFileSync(file)
+const mark = Buffer.from([0x22, 0x04, 0x4c, 0x6f, 0x6f, 0x70])
+let loops = 0, at = 0
+while ((at = buf.indexOf(mark, at)) !== -1) { loops += 1; at += 1 }
+assert(loops === 2, `both recursions must be Loops, got ${loops}; top-level ops ${model.ops}`)
+assert(model.inputs.length === 2 && model.outputs.length === 2, `the request's example decides the model's io: ${model.inputs} -> ${model.outputs}`)
+}
+"""
+timeout_ms = 20000
 
 # Retired: the case asked the old request, which the program
 # no longer contains. Its header says the pass `reads requests from the top level of the entry
