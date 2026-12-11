@@ -488,6 +488,60 @@ if (want('worker')) {
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
+// ---- 1a. a baseline red this reading read as a third state: kept, named, and not a fixed red
+if (want('worker')) {
+{
+    // `p/old_red` is a red of the baseline table (`q/other_old_red` is the copy this reading does not
+    // hold). Here the same copy comes back `notcomparable`: read, and judged neither way.
+    const thirdState = [
+        row('p', 'ok', 'pass'),
+        row('p', 'old_red', 'notcomparable'),
+        row('p', 'known', 'xfail'),
+        row('q', 'skipped', 'skip'),
+        row('q', 'slow', 'pass', { rerun: { first_timed_out: true, status: 'pass' } }),
+    ]
+    const s = scenario({ rows: thirdState })
+    // The publish is asked for, so the reading below is the one a publish gate sees: the third state
+    // has to leave the count of new reds where it was, and the promotion has to publish the record.
+    const begun = promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    const comparison = record.comparison || {}
+    check(
+        'a baseline red this reading read as not comparable is neither vanished nor unread, and its name is in the record',
+        comparison.unjudgeable_reds === 1 &&
+            (comparison.unjudgeable_red_names || []).join() === 'p old_red' &&
+            comparison.vanished_reds === 0 &&
+            comparison.unread_reds === 1,
+        JSON.stringify(comparison),
+    )
+    check(
+        'and it is not a new red: the verdict stays "no new red"',
+        comparison.new_reds === 0 && job.verdict === 'no new red',
+        `${job.phase} ${job.verdict} ${JSON.stringify(comparison.new_reds)} ${job.error ?? ''}`,
+    )
+    const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
+    check(
+        'the red table keeps its row, marked with the verdict the runner gave it',
+        /^p\told_red\tnotcomparable\t/m.test(reds) && /1 left in this table, 1 read as not comparable/.test(reds),
+        JSON.stringify(reds),
+    )
+    // The gate itself, on this one-off fixture: the same promotion that names an unjudgeable red
+    // publishes, with the same exit code a reading without one gets. The list is on the record; it
+    // does not decide anything.
+    check(
+        'an unjudgeable red does not hold the publish: the job ends by publishing, as it does without one',
+        begun.code === 0 &&
+            job.phase === 'done' &&
+            job.verdict === 'no new red' &&
+            fs.existsSync(s.file('published.json')) &&
+            !fs.existsSync(path.join(s.state, 'promotion', 'lock')),
+        `${begun.code} ${job.phase} ${job.verdict} published=${fs.existsSync(s.file('published.json'))} ${job.error ?? ''}`,
+    )
+}
+}
+
 }
 // ---- 1b. the trees come from the tree-maker, with the hooks only where something is pushed from
 if (want('worker')) {
@@ -2081,7 +2135,7 @@ if (want('progress')) {
 // ---- the baseline's reds, split by whether this reading read the same copy
 if (want('compare')) {
 {
-    const { splitBaselineReds } = await import('../../scripts/lib/promotion-compare.mjs')
+    const { judgeReading, splitBaselineReds } = await import('../../scripts/lib/promotion-compare.mjs')
     const k = (plan, test) => `${plan}	${test}`
     // The baseline read every back end; this reading read fvm alone and found one fvm red fixed.
     const baseline = new Set([k('p', 'a.fvm'), k('p', 'a.nvm'), k('p', 'a.jit'), k('p', 'b.fvm'), k('p', 'still.fvm')])
@@ -2096,6 +2150,20 @@ if (want('compare')) {
     // The same back end face on both sides: a green copy is vanished, as before, and nothing is unread.
     const same = splitBaselineReds(new Set([k('p', 'a.fvm'), k('p', 'still.fvm')]), red, rows)
     check('with the same back ends on both sides a red that is green now is vanished and nothing is unread', same.vanished.join(',') === k('p', 'a.fvm') && same.unread.length === 0, JSON.stringify(same))
+    // A third state is not a fixed case: the copy was read, and the reading judged it neither way, so
+    // it is neither vanished (that would read "the red is gone") nor unread (that would read "nobody
+    // looked at it"), and it is named so the record can keep the red in view.
+    const third = splitBaselineReds(new Set([k('p', 'a.fvm'), k('p', 'still.fvm')]), new Set([k('p', 'still.fvm')]), [
+        row('p', 'a.fvm', 'notcomparable'),
+        row('p', 'still.fvm', 'fail'),
+    ])
+    check(
+        'a baseline red this reading read as not comparable is unjudgeable, neither vanished nor unread',
+        third.unjudgeable.join(',') === k('p', 'a.fvm') && third.vanished.length === 0 && third.unread.length === 0,
+        JSON.stringify(third),
+    )
+    const judgedThird = judgeReading([row('p', 'a.fvm', 'notcomparable')], { known: new Set([k('p', 'a.fvm')]), added: new Set(), tierOfCase: () => 'fast' })
+    check('and it is not a new red', judgedThird.newReds.length === 0 && judgedThird.red.size === 0, JSON.stringify(judgedThird))
 }
 }
 

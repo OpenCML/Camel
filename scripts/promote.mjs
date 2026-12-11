@@ -1092,7 +1092,7 @@ function deathOf(row) {
  * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
-function redTableText(rows, red, hostFate = {}) {
+function redTableText(rows, red, hostFate = {}, unjudgeable = []) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
     const passedAlone = hostFate.passed || []
@@ -1100,10 +1100,26 @@ function redTableText(rows, red, hostFate = {}) {
     const unmeasured = hostFate.unmeasured || []
     const taken = passedAlone.length + byWindow.length + unmeasured.length
     const byKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
-    const lines = [...red].sort().map((key) => {
-        const { cls, evidence } = redClass(byKey.get(key))
-        return `${key}\t${cls}\t${evidence}`
-    })
+    // A third state is not a fixed case: the baseline's reds this reading read as not comparable keep
+    // their row, under the class the runner already prints for that verdict, so a red cannot leave the
+    // table by becoming a reading nobody can judge. Nothing here decides anything -- the verdict is the
+    // runner's, and this row is its name on the record.
+    const third = [...new Set(unjudgeable)].filter((key) => !red.has(key)).sort()
+    const lines = [
+        ...[...red].sort().map((key) => {
+            const { cls, evidence } = redClass(byKey.get(key))
+            return { key, cls, evidence }
+        }),
+        ...third.map((key) => ({
+            key,
+            cls: 'notcomparable',
+            evidence: 'the baseline held this as a red; this reading read it as not comparable, so it is neither confirmed nor refuted here',
+        })),
+    ]
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        .map((one) => `${one.key}\t${one.cls}\t${one.evidence}`)
+    const left = red.size + third.length
+    const leftSentence = third.length === 0 ? `${left} left in this table` : `${left} left in this table, ${third.length} read as not comparable`
     // The denominator says what happened to every case that failed, including the ones this table
     // does not hold: the host ended them and the record says which passed once they were alone and
     // which could not be read at all. A denominator that counted only this table would report a
@@ -1111,11 +1127,11 @@ function redTableText(rows, red, hostFate = {}) {
     // nobody can answer for.
     const header = [
         taken === 0
-            ? `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`
+            ? `# ${red.size + known} failed in this layer; ${known} taken in as known; ${leftSentence}`
             : `# ${red.size + known + taken} failed in this layer; ${known} taken in as known; ` +
               `${taken} ended by the host and not reds here (${passedAlone.length} passed once alone, ` +
               `${byWindow.length} read as the window's, ${unmeasured.length} unmeasured); ` +
-              `${red.size} left in this table`,
+              leftSentence,
         '# plan\ttest\tclass\tevidence',
     ]
     return [...header, ...lines].join('\n') + '\n'
@@ -1977,8 +1993,10 @@ async function runWorker(flags) {
         // did. The gpu observation's rows are not in that table any more (they are its own gate's), and
         // a table written before this rule held them without `parseRedTable` reading them as reds.
         // Only a copy this reading read again and found green is vanished; a copy it did not read (a back
-        // end it was not asked for) is unread, listed by name and left out of the comparison.
-        const { vanished, unread: unreadReds } = splitBaselineReds(previous.names, judged.red, rows)
+        // end it was not asked for) is unread, listed by name and left out of the comparison; and a copy
+        // it read as not comparable is unjudgeable -- neither gone nor unread, because a third state is
+        // not a case that got fixed.
+        const { vanished, unread: unreadReds, unjudgeable } = splitBaselineReds(previous.names, judged.red, rows)
         const unreadSentence =
             unreadReds.length === 0
                 ? null
@@ -2127,11 +2145,16 @@ async function runWorker(flags) {
         const recordName = `${prefix}.record.json`
         fs.writeFileSync(
             path.join(out, redsName),
-            redTableText(rows, red, {
-                passed: loadInducedList.filter((one) => one.passed_alone).map((one) => one.case),
-                load_induced: loadInducedList.filter((one) => !one.passed_alone).map((one) => one.case),
-                unmeasured: unmeasured.map((one) => one.case),
-            }),
+            redTableText(
+                rows,
+                red,
+                {
+                    passed: loadInducedList.filter((one) => one.passed_alone).map((one) => one.case),
+                    load_induced: loadInducedList.filter((one) => !one.passed_alone).map((one) => one.case),
+                    unmeasured: unmeasured.map((one) => one.case),
+                },
+                unjudgeable,
+            ),
         )
         const numeric = (value) => (typeof value === 'number' ? value : '')
         fs.writeFileSync(
@@ -2206,6 +2229,12 @@ async function runWorker(flags) {
                 // missing field.
                 unread_red_names: unreadReds.map(display),
                 unread_note: unreadSentence || null,
+                // The baseline's reds whose copy this reading read as not comparable: named here and in
+                // neither `vanished_reds` nor `unread_reds` -- a third state is not a case that got
+                // fixed -- and not in `new_reds` either, since nothing this promotion did made them.
+                // The red table keeps their row, marked with the runner's own word for that verdict.
+                unjudgeable_reds: unjudgeable.length,
+                unjudgeable_red_names: unjudgeable.map(display),
                 // The reds this reading found whose case a card already owns, with that card: neither
                 // known by this table (it did not hold that exact name) nor new (the defect is
                 // answered for).
