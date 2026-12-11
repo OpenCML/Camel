@@ -94,7 +94,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
             }
         };
         auto describeRuntimeNode = [&](const NodeView &nodeView) -> string {
-            const GCNode &node = *nodeView.node;
+            const GCNode &node = *runtimeGraph->node(nodeView.ref);
             // The dispatch is the view's. The fallback line below prints the record's own kind
             // number, which a view kind's number is not, so the record still answers that one
             // question -- a removed place prints 255 there exactly as it did.
@@ -175,8 +175,8 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
         oss << "\n";
 
         forEachNodeInExecutionOrder(*runtimeGraph, [&](const NodeView &nodeView) {
-            oss << "    [" << pointerToIdent(nodeView.node) << "] " << describeRuntimeNode(nodeView)
-                << "\n";
+            oss << "    [" << pointerToIdent(runtimeGraph->node(nodeView.ref)) << "] "
+                << describeRuntimeNode(nodeView) << "\n";
         });
 
         const auto *returnNode = runtimeGraph->returnNode();

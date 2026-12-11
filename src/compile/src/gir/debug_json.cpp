@@ -14,6 +14,7 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/source/manager.h"
+#include "camel/graph/walk.h"
 #include "camel/runtime/oper_shape.h"
 
 #include <cstdio>
@@ -147,29 +148,27 @@ json expandedGraphToJson(const DraftGraphBuilder *graph) {
         j["dependencies"].push_back(graphSummary(dep.get()));
     }
 
-    for (draft_node_ref_t nodeId = 0; nodeId < graph->view().nodeSlotCount(); ++nodeId) {
-        if (!graph->view().alive(nodeId)) {
-            continue;
-        }
+    camel::graph::forEachNode(graph->view(), [&](const camel::graph::NodeView &nodeView) {
+        const auto nodeId = static_cast<draft_node_ref_t>(nodeView.ref);
         j["nodes"].push_back(nodeToJson(graph, nodeId));
 
-        for (size_t i = 0; i < graph->view().normInputsOf(nodeId).size(); ++i) {
+        for (size_t i = 0; i < nodeView.normInputs.size(); ++i) {
             j["edges"].push_back({
-                {"sourceId", graph->view().normInputsOf(nodeId)[i]},
+                {"sourceId", nodeView.normInputs[i]},
                 {"targetId", nodeId},
                 {"linkType", "Norm"},
                 {"targetPortIndex", i},
             });
         }
-        for (size_t i = 0; i < graph->view().withInputsOf(nodeId).size(); ++i) {
+        for (size_t i = 0; i < nodeView.withInputs.size(); ++i) {
             j["edges"].push_back({
-                {"sourceId", graph->view().withInputsOf(nodeId)[i]},
+                {"sourceId", nodeView.withInputs[i]},
                 {"targetId", nodeId},
                 {"linkType", "With"},
                 {"targetPortIndex", i},
             });
         }
-    }
+    });
 
     return j;
 }

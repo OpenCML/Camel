@@ -129,7 +129,7 @@ std::string dumpEgraphRuntimeGraph(
                 children.push_back(classId(g, input));
             }
             json entry{
-                {"op", recordLabel(program, g, ref, *nodeView.node)},
+                {"op", recordLabel(program, g, ref, *g->node(ref))},
                 {"children", std::move(children)},
                 {"eclass", classId(g, ref)}};
             nodes[std::format("{}n{}", ids.at(g), ref)] = std::move(entry);
@@ -210,7 +210,7 @@ std::string dumpJsonRuntimeGraph(
         std::unordered_map<gc_node_ref_t, uint32_t> rank;
         std::vector<gc_node_ref_t> captures;
         walk::forEachNode(*g, [&](const walk::NodeView &nodeView) {
-            if (nodeView.node->kind != GCNodeKind::Port)
+            if (nodeView.kind != camel::graph::NodeKind::Port)
                 return;
             if (portInfo(g, nodeView.ref).kind == "capture")
                 captures.push_back(nodeView.ref);

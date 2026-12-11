@@ -721,19 +721,19 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // state, the value an arm hands on -- is one of those, and it is not one of the graph's own
     // ports (those are printed above, and `graphPorts` keeps them out of here).
     camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
-        if (nodeView.node->kind == camel::runtime::GCNodeKind::Port) {
+        if (nodeView.kind == camel::graph::NodeKind::Port) {
             return;
         }
         if (classOf(nodeView.ref) != nullptr) {
             return; // written in the cluster of its class, above
         }
-        emitNode(nodeView.ref, nodeView.node);
+        emitNode(nodeView.ref, graph->node(nodeView.ref));
     });
     // The ports of a region come after them: an identifier is handed out where a node is first
     // written, so drawing the region ports here leaves the identifiers of every other node as they
     // were and gives the new lines the numbers past them (`pointerToIdent`).
     camel::passes::trans::walk::forEachNode(*graph, [&](const auto &nodeView) {
-        if (nodeView.node->kind != camel::runtime::GCNodeKind::Port) {
+        if (nodeView.kind != camel::graph::NodeKind::Port) {
             return;
         }
         if (std::find(graphPorts.begin(), graphPorts.end(), nodeView.ref) == graphPorts.end()) {
