@@ -2544,7 +2544,7 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 ## 06:00 报点：不改 code 的一夜，把三条根因量到了底
 
-**发布仍停在 199**（`develop = ea0c7835408d`），`integration = 33b0bd2d4f`，中间 **109 笔**。今晚**没有跑晋级**，理由只有一条且是读数：尖上仍有 **4 条 `SIGSEGV`**（`stream.loop_value_stream.{nvm,fvm,jit}`、`stream.delivering_loop_positions`），发布闸"新增崩溃为 0"不成立，跑一趟全快层只会换来一次拒，还要占满构建槽（此刻多条车道在排队）。**这不是"拖"，是把预算花在让那条崩溃消失上。**
+**发布仍停在 199**（`develop = ea0c7835408d`），`integration = 351067728b`（这份报点页自己就是那一笔）、中间 **109 笔**。今晚**没有跑晋级**，理由只有一条且是读数：尖上仍有 **4 条 `SIGSEGV`**（`stream.loop_value_stream.{nvm,fvm,jit}`、`stream.delivering_loop_positions`），发布闸"新增崩溃为 0"不成立，跑一趟全快层只会换来一次拒，还要占满构建槽（此刻多条车道在排队）。**这不是"拖"，是把预算花在让那条崩溃消失上。**
 
 **201 的账单（读数对象 `5fd9c17f3ee3`，一夜没变）**：`total 8287 / pass 7682 / fail 516 / skip 75 / killed 4 / not run 9`，红表 525 行、`new` 468；剥掉后端副本是 **297 个程序**；591 条诊断按原文七族，**92–94.6% 同源**：`1042` 把 loop 的值改成"各轮状态之序列"，而全树读者与用例仍按"交末态"写。
 
@@ -2566,7 +2566,7 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 - `linear` 段 **pass 55/fail 95 → 135/8**（转绿 **80**）；
 - `opt` 段 **808/57 → 821/44**（转绿 **13**）；
-- `modules` 段 **31 文件改动 + 9 行回退 + 2 处订正**，最后一次读数 `pass 1767 / fail 95 / skip 175 / xfail 1 / crashed 28 / notrun 4`；**该读数之后的 8 行未验**（已批一趟收尾）。
+- `modules` 段 **31 文件改动 + 9 行回退 + 2 处订正**，最后一次读数（**对象 `33b0bd2d4f`**，不是现尖；`find_index` 与 `argmin` 两笔在它之后才落尖，所以现尖的库内红只会更少）`pass 1767 / fail 95 / skip 175 / xfail 1 / **crashed 32** / notrun 4`；**收尾那 8 行已验**：`crashed 28 → 32`，多的 4 条是**同一族从编译期红推进到运行期崩**（不是新病），因此**这条枝停在 `C-1210-1062` 之后进队列**——落尖会让闸上的 crash 从 4 变成 32。
 - 回退的 9 行都是"句型对、语义错"：`(x->last)[i]`（`'last' is used as a value here…`）、`q->last.a`（`Type 'void' does not support index access`）、`float(sum(h->last))` 的 `static loop`（`No matching function (f32[4, 4])`）。**这三类都是"按诊断句型机械对齐"会踩的坑**，写在这里给下一次做迁移的人。
 
 ### 我今晚的五处自纠（都记进了规则）
