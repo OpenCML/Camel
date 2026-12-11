@@ -366,7 +366,19 @@ check(
     atScratch.status === 0 && scratchTip === straightIn,
     `${atScratch.stderr ?? ''}${atScratch.stdout ?? ''}`,
 );
+// The other ref the tools push through, and the same shape of check: `camel-remote` carries a checkout in
+// under `refs/camel-scratch/<run>` for every run. A guard narrowed to the wrong names -- or widened to
+// "everything but branches is a push I should stop" -- breaks every run while the two checks above stay
+// green. This is the one that goes red for that.
+const atToolScratch = pushFromProbe('refs/camel-scratch/probe', straightIn);
+const toolScratchTip = (spawnSync('git', ['-C', staging, 'rev-parse', 'refs/camel-scratch/probe'], { encoding: 'utf8' }).stdout || '').trim();
+check(
+    'a push at the ref a tool carries a checkout in under (refs/camel-scratch/*) is let through',
+    atToolScratch.status === 0 && toolScratchTip === straightIn,
+    `${atToolScratch.stderr ?? ''}${atToolScratch.stdout ?? ''}`,
+);
 spawnSync('git', ['-C', staging, 'update-ref', '-d', 'refs/camel-mirror/probe'], { encoding: 'utf8' });
+spawnSync('git', ['-C', staging, 'update-ref', '-d', 'refs/camel-scratch/probe'], { encoding: 'utf8' });
 
 // --- a build that did not run is not a verdict on a lane ----------------------
 fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks' }]));
