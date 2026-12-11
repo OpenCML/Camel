@@ -64,8 +64,8 @@ import { ruleset } from rewrite
 /// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
 ///
 /// Nothing here is called by a program. `transpose`'s rules are asked for by the C++ side of the
-/// transform (`src/kernel/core/forward.cpp#transposeRuleOf`), and this value is the declaration that
-/// the rules below are a family -- the compiler is its only reader.
+/// transform (a family answers a name, `camel/core/forward.h#RuleFamily`), and this value is the
+/// declaration that the rules below are a family -- the compiler is its only reader.
 #ruleset
 type RuleSet = {}
 
@@ -287,7 +287,7 @@ export rule zeros_like_t::<T>(x: T[...]) when is_float::<T>() { zeros_like(x) =>
 //
 // The shapes differ in the operand list, not in the condition, so no wording of the condition
 // lets them share this key; past that the walk asks for one rule per key by name
-// (`camel/core/forward.cpp#transposeRuleOf`). Writing the reduction into the law is what makes the
+// (`camel/core/forward.h#RuleFamily`). Writing the reduction into the law is what makes the
 // one rule correct for both shapes, and the sum is the engine's own reduction for the same operand
 // (`lib/tensor/ops/vjp.cpp#accumulateOperand`: a tensor operand gets `tensor:sum_to`, a float
 // one gets `tensor:sum`) -- read here as one expression rather than as a branch on the type.
