@@ -725,6 +725,12 @@ static const runtime::Program *outlineRegionsAttempt(
         return scopes.covers(graph, id);
     };
     const auto scopeNameOf = [&](auto &graph) {
+        // The message names the scope the source wrote, not the unit a stamp made of a function
+        // only the device calls (design 2.4; `GpuScopes::writtenScopeOf`). A graph in a scope only
+        // by being called carries no body fact of its own, and `scopeOf` already answers its
+        // written scope there.
+        if (const auto *written = scopes.writtenScopeOf(graph); written != nullptr)
+            return std::string(written->name());
         const auto *scope = scopes.scopeOf(graph);
         return std::string((scope == nullptr ? &graph : scope)->name());
     };
@@ -877,8 +883,11 @@ static const runtime::Program *outlineRegionsAttempt(
                      !staticIndexSource(*graph, id))) {
                     // A device answer on the node itself is the operator having no device
                     // implementation; an untagged graph the scope reaches adds this operator to a
-                    // device unit, and the module that provides it has no device program.
-                    const bool own = placementOf(graph->view(), id).onDevice();
+                    // device unit, and the module that provides it has no device program. A body
+                    // fact alone is that unit (`specializePlacementCalls` stamps one on a function
+                    // only the device calls), not the operator's own answer: a fact inherited from
+                    // the body says which unit the node is in, not that the module wrote a program.
+                    const bool own = placementOf(graph->view(), id).scope != PlacementScope::Body;
                     auto &group    = groupOf(*graph);
                     (own ? group.unsupported : group.noProgram)
                         .push_back(
