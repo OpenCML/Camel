@@ -146,6 +146,22 @@ Of any other breakpoint that was not hit nothing is said: why a node was not rea
 of a branch not taken, a call that was not made) is not known from the graph, and the debugger
 does not guess.
 
+The same end of the run sends one more line, the counts of how the run's instructions were mapped
+to nodes of the graph they ran in:
+
+```
+DBG_INDEX {"byOrigin":12,"noOrigin":1,"notFound":0,"otherPc":1,"pcs":13,"valueNode":11}
+```
+
+`byOrigin` is an instruction whose origin names a node of the running graph. `notFound` is one that
+names a place and no node carries it any more, which is the node a pass removed: that is the answer,
+and the frame slot the instruction writes is not evidence of another node, because two nodes of one
+graph can own one slot and the answer would name another node's value, silently. `noOrigin` is an
+instruction that names no place of the source, where there is nothing to look up. `valueNode` is a
+pc that writes the value of the node it is; `otherPc` stops at a node and writes no value of it (a
+branch head, a pc that writes another node's slot), which is not `notFound`. The counts are per
+instruction, so a program gives the same line however many rounds its loops ran.
+
 ### 3.3 Function breakpoints
 
 A function breakpoint is a name: the full name `module::path::name` of a function (the module

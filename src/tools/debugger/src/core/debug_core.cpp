@@ -180,6 +180,7 @@ void DebugCore::beginRun(const std::string &notice) {
     activationBase_.clear();
     handles_.clear();
     instructionCache_.clear();
+    lookups_ = LookupCounts{};
     explainedLines_.clear();
     hitBreakpoints_.clear();
     pending_      = Pending::None;
@@ -207,6 +208,12 @@ void DebugCore::endRun(const std::string &outcome, std::optional<int> exitCode) 
     camel::execute::setExecutionObserver(nullptr);
     if (outcome != "terminated") {
         reportUnhitBreakpoints();
+        // How the run's pcs were mapped to nodes, as one console line a client and a test read
+        // like any other: the counts are per pc, so they are the same for a program however many
+        // rounds its loops ran. A run the user ended has no line: its counts are partial.
+        if (const std::string line = lookupLine(); !line.empty()) {
+            pushEvent(json{{"type", "note"}, {"text", line}});
+        }
     }
     stack_.clear();
     activationBase_.clear();
@@ -228,6 +235,27 @@ void DebugCore::endRun(const std::string &outcome, std::optional<int> exitCode) 
     json event{{"type", "finished"}, {"outcome", outcome}};
     event["exitCode"] = exitCode ? json(*exitCode) : json(nullptr);
     pushEvent(std::move(event));
+}
+
+std::string DebugCore::lookupLine() const {
+    if (lookups_.pcs == 0) {
+        return std::string();
+    }
+    // The counts of the mapping, read apart: `notFound` is "the instruction names a place and no
+    // node of the graph carries it", which is an answer and not "nothing"; `noOrigin` is an
+    // instruction that never named a place; `valueNode` says the pc writes the value of the node
+    // it is, and `otherPc` that it stops at a found node and writes no value of it (a branch
+    // head, a pc that writes another node's slot) -- which is not the same fact as notFound.
+    // One pc is in exactly one bucket: `pcs == byOrigin + notFound + noOrigin` and
+    // `pcs == valueNode + otherPc + notFound + noOrigin`.
+    const json j{
+        {"pcs", lookups_.pcs},
+        {"byOrigin", lookups_.byOrigin},
+        {"notFound", lookups_.notFound},
+        {"noOrigin", lookups_.noOrigin},
+        {"valueNode", lookups_.valueNode},
+        {"otherPc", lookups_.otherPc}};
+    return "DBG_INDEX " + j.dump();
 }
 
 // ---------------------------------------------------------------------------------------
@@ -653,21 +681,48 @@ void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
             arrival.function = index_.functionOf(*arrival.loc);
         }
         if (site.effect != InstructionEffect::Jump && site.effect != InstructionEffect::Return) {
-            arrival.node     = top.info->nodeOfInstruction(site.origin, site.resultSlot);
-            arrival.executes = arrival.node != nullptr || site.origin != 0;
+            const InstructionNode found = top.info->nodeOfInstruction(site.origin, site.resultSlot);
+            arrival.node                = found.node;
+            arrival.lookup              = found.lookup;
+            // An instruction is a node's instruction when it records an origin; whether a node of
+            // the running graph still carries that origin is the lookup's answer, and is reported
+            // as such (the line `endRun` emits). A node is only ever found through an origin, so
+            // `node != nullptr` adds nothing to `origin != 0`.
+            arrival.executes = site.origin != 0;
+            // This pc writes the value of the node it is: the node of its origin owns the slot
+            // the pc writes, and the pc is not a branch head (a branch head makes no value of its
+            // own: the branch is read and written once, at the merge). A pc that writes another
+            // node's slot is not that node's instruction, and names no node of its own.
+            arrival.valueNode = found.node != nullptr && site.resultSlot != 0 &&
+                                found.node->slot == site.resultSlot && !site.branchHead;
+            // Counted once per pc, with the arrival that is cached for it: the same pc always
+            // gets the same answer, so the number of rounds a loop ran does not change the line.
+            ++lookups_.pcs;
+            switch (found.lookup) {
+            case NodeLookup::ByOrigin:
+                ++lookups_.byOrigin;
+                break;
+            case NodeLookup::NotFound:
+                ++lookups_.notFound;
+                break;
+            case NodeLookup::NoOrigin:
+                ++lookups_.noOrigin;
+                break;
+            }
+            if (arrival.valueNode) {
+                ++lookups_.valueNode;
+            } else if (found.node != nullptr) {
+                // A node was found and this pc is not its writer. A pc with no node is counted
+                // by its route (`notFound`, `noOrigin`) and nowhere else, so one pc is in exactly
+                // one bucket.
+                ++lookups_.otherPc;
+            }
         }
         cached = instructionCache_.emplace(site.pc, arrival).first;
     }
     const Arrival &arrival = cached->second;
     ran.pendingNode =
-        arrival.node != nullptr && site.resultSlot != 0 && arrival.node->slot == site.resultSlot
-            ? static_cast<int>(arrival.node - top.info->nodes.data())
-            : -1;
-    if (site.branchHead) {
-        // A branch head makes no value of its own: the branch is read and written once, at the
-        // merge (the instruction of its merge position carries the value).
-        ran.pendingNode = -1;
-    }
+        arrival.valueNode ? static_cast<int>(arrival.node - top.info->nodes.data()) : -1;
     top.lastEffect = site.effect;
     arrive(top, arrival);
 }
