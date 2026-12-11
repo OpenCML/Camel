@@ -2417,3 +2417,12 @@ merge-batch: this batch is atomic: it was not taken apart and no lane was pushed
 1. **报"批被停"必须贴文件名并说明是谁的批**——"我的文档批背锅"与"真有构建输入进来"在日志里是同一句话，**只有文件名能分辨**；贴了名字，读的人三秒就能判，不贴就要重演一次上面的误判。
 2. **树 `HEAD` 回到旧落点 = 复位动作，不是"什么都没发生"**：结论在批日志尾部（`the seat is reset to 6345cbab55fb; nothing was left in it`）与 `MERGE_BATCH_RESULT` 里，**不看那两个文件就下结论，会把"已退"读成"在飞"**（我这次把"已退"先读成了"在飞"，又读成了"卡住"）。
 3. **"一个能解释现象的故事"不是读数**（同 12-08 那条）：我手上有"我刚推了三笔文档"这个事实，于是把"批被停"解释成它的后果——**两步都成立的故事，仍然可能两步都不是真的**。
+### 批失败却没有 `MERGE_BATCH_RESULT`：那是"停在哪一步"的形状，不是工具没落盘（12-11，座位 1 实测）
+
+一条批在推之前被停（撞尖 + 真构建输入），它的目录里**没有 `MERGE_BATCH_RESULT`**。原因不是工具丢了结论：
+
+> `MERGE_BATCH_RESULT` 只在批走到"推成或推拒后的总结"时才印；`stopped before pushing` 的批天然没有它。
+
+同一份日志里该有的东西一样不少：`the tree that is pushed carries every generated file current`、**十四项闸的逐项读数**（`check-internal-lines 78351/85000`、`files 290/300`、`layer-includes 49/49`、`operator-uri-literals 372/372` … `none above the tip it merged onto`）、以及收尾那句 `atomic: the seat is reset to <sha>; nothing was left in it`。
+
+**口径**：① 看到"失败但没结果文件"，**先问"它停在哪一步"**，不要先怀疑工具没落盘；② **"零红"与"没结果"可以同时成立**——本趟编过（`build (2 merge(s)) exit 0`）、闸全绿、树被原子复位，**什么都没坏，只是白编一次**；③ 报这一类失败要带上"白花了多少"（几次构建），因为"重起"的成本读者要能估。
