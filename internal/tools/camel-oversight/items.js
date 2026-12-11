@@ -204,13 +204,18 @@ export async function readItem(source, id) {
 
 // ---- branches ---------------------------------------------------------------------------------
 
-/// Every local and remote branch by short name -> ref; a local one wins over `origin`'s, which wins
-/// over any other remote's.
+/// Every local and remote branch by short name -> ref: the one whose tip was committed last, so a
+/// local branch that fell behind its remote (a tree that has not pulled) is not read as the branch.
+/// On a tie a local one wins over `origin`'s, which wins over any other remote's.
 export async function loadRefs(git) {
     const names = new Map()
     const rank = new Map()
-    const out = await git(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'])
-    for (const ref of out.split('\n').filter(Boolean)) {
+    const when = new Map()
+    const out = await git(['for-each-ref', '--format=%(refname) %(committerdate:unix)', 'refs/heads', 'refs/remotes'])
+    for (const line of out.split('\n').filter(Boolean)) {
+        const space = line.lastIndexOf(' ')
+        const ref = space > 0 ? line.slice(0, space) : line
+        const at = space > 0 ? Number(line.slice(space + 1)) || 0 : 0
         let short
         let score
         if (ref.startsWith('refs/heads/')) {
@@ -223,9 +228,11 @@ export async function loadRefs(git) {
             score = rest.slice(0, slash) === 'origin' ? 1 : 2
             if (short === 'HEAD') continue
         }
-        if (!names.has(short) || score < rank.get(short)) {
+        const newer = !names.has(short) || at > when.get(short) || (at === when.get(short) && score < rank.get(short))
+        if (newer) {
             names.set(short, ref)
             rank.set(short, score)
+            when.set(short, at)
         }
     }
     return names
