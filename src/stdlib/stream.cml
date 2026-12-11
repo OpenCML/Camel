@@ -48,13 +48,13 @@ export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
 /// The stream with no element.
 /// @example loop n = 0 for x in empty::<int>() do n + 1    // 0
 export func empty::<T>() => T.. {
-    return loop for x in no_elements::<T>() do x
+    return stream(no_elements::<T>())
 }
 
 /// The elements of xs, in order.
 /// @example loop acc = 0 for x in from_array([1, 2, 3]) do acc + x    // 6
 export func from_array::<T>(xs: T[]) => T.. {
-    return loop for x in xs do x
+    return stream(xs)
 }
 
 /// x, f(x), f(f(x)), ... without end.
