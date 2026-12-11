@@ -12,13 +12,14 @@
 // `probe_pick_scale` is the function the bad rule names, and it is what a right side would name if it
 // took the batch and nothing else.
 
-import { ruleset } from rewrite
+import { calls_its_callee, ruleset } from rewrite
 
 // The mark that this rule is a rule set's: `#ruleset` is what the compiler reads
 // (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`). The refusal this fixture exists for is a
 // different one, `RuleRightUsesOuterVariable`, and it does not read this mark.
 /// The type of the rule set this module is.
 #ruleset
+#calls_its_callee
 type RuleSet = {}
 
 /// The rule set this module is, as a value: the declaration the compiler reads.
