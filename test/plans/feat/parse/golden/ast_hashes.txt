@@ -738,7 +738,7 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
 b22cff35741c8346 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
-b6fb1b128948307c ok src/stdlib/rewrite.cml
+ddf1789083e95657 ok src/stdlib/rewrite.cml
 e76672982324ed24 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
@@ -761,10 +761,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
 271dcced3c3d4c27 ok src/stdlib/rulesets/jvp.cml
-77add6d15b9550b4 ok src/stdlib/rulesets/probe_batch.cml
+d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
 2b2102722a80a82a ok src/stdlib/rulesets/transpose.cml
-73f26a63330cfe33 ok src/stdlib/rulesets/vmap.cml
+77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
