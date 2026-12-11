@@ -3041,7 +3041,7 @@ bool GCGraph::hasFrameLayout() const { return runtimeDataType() != nullptr; }
 
 size_t GCGraph::frameSize() const {
     ASSERT(hasFrameLayout(), "Runtime graph frame layout is not available.");
-    return sizeof(camel::core::context::Frame) + sizeof(slot_t) * runtimeDataType()->size();
+    return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeDataType()->size());
 }
 
 bool GCGraph::isMacro() const {

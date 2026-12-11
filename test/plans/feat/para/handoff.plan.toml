@@ -485,7 +485,7 @@ assert(said[1] === '16', `the same shape ran again after the catch and was right
 
 [[tests]]
 name = "frame.bytes"
-desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple -- the entry point `adopt` compares its copies against), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the store's expression returning one byte too many, so the number is pinned by comparing it (a `GUARD` in the pass, and the same comparison again over the printed lines) instead of by a program that would be wrong more slowly, or not at all. The two readings it crosses are chosen for that: `frameBytesOf` over the slot count the graph answers with is the same expression `frameSize()` is once the formula has one home, so an assertion between them holds by construction and pins nothing, while `frameBytesOf(layout)` reads the layout's runtime data tuple -- a different source from the graph's own -- so a change to one answer and not the other stops the run."
+desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 40 bytes and a slot is 8, so every printed size must be `40 + 8 * slots`. Changing the frame's header means changing that line deliberately; that is the point of writing it down."
 kind = "behavior"
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["${case}", "test::frame_bytes", "std::nop"]
@@ -497,11 +497,16 @@ const lines = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Bool
 const readings = lines.filter(l => l.startsWith('FRAME_BYTES graph='))
 assert(readings.length >= 1, `one line per graph with a finalized frame layout: ${lines.join(' | ')}`)
 for (const line of readings) {
+    const slots = / slots=(\d+)/.exec(line)
     const size = / size=(\d+)/.exec(line)
     const ofLayout = / frame_bytes_of_layout=(\d+)/.exec(line)
     const cached = / cached=(\d+)/.exec(line)
-    assert(size && ofLayout && cached, `a reading names all three numbers: ${line}`)
+    assert(slots && size && ofLayout && cached, `a reading names the slot count and all three numbers: ${line}`)
     assert(size[1] === ofLayout[1] && size[1] === cached[1], `the three readings are one number: ${line}`)
+    // The absolute reading: the header every frame has, then one slot each. The three readings
+    // above agree by construction because the formula is written once, so this line is what
+    // catches the formula itself being wrong.
+    assert(Number(size[1]) === 40 + 8 * Number(slots[1]), `the frame is a 40-byte header and 8 bytes a slot: ${line}`)
     assert(Number(size[1]) > 0, `a frame has bytes: ${line}`)
 }
 const summary = lines[lines.length - 1]

@@ -3,24 +3,26 @@
 
 /*
  * The bytes a frame occupies, as the answers that must be one number. Three readings of the same
- * fact exist on purpose -- the graph's, the frame store's, and the size the frame layout cached --
- * and a change to one of them that leaves the others behind is exactly the kind that no program
- * notices: the frame pool hands out a frame the layout says is `n` bytes and the next frame starts
- * `n + 1` bytes along, so a program that runs at all still runs, and the reading that would show it
- * is a comparison of the numbers and not a behaviour.
+ * fact are taken on purpose -- the graph's, the frame store's, and the size the frame layout
+ * cached -- and none of them is something a program can read back: the frame pool hands out a frame
+ * the layout says is `n` bytes and the next frame starts `n + 1` bytes along, so a program that runs
+ * at all still runs, and what shows the mistake is a comparison of the numbers, not a behaviour.
  *
- *   1. `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize) -- the graph's own answer, made over
- *      the size of its own runtime data tuple.
- *   2. `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf) -- the store's answer
- *      for the layout this graph finalized, made over that layout's runtime data tuple. This is
- *      the entry point `ActiveFrameStore::adopt` compares its copies against.
+ *   1. `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize) -- the graph's number,
+ *      made over the size of its own runtime data tuple.
+ *   2. `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf)
+ *      -- the store's number for the layout this graph finalized, made over that layout's runtime
+ *      data tuple, which is the table the frame pool hands frames out by.
  *   3. `layout->frameSize` -- the size the layout cached when it was finalized
  *      (kernel/runtime/graph.cpp#GCGraph), which is the field a frame and the frame pool step by.
  *
- * Which two readings the assertion crosses is therefore the whole of what it is worth: the store's
- * answer over the *same* slot count the graph answers with is one expression written twice, so an
- * assertion between them holds by construction; the store's answer over the *layout* reads that
- * record's own runtime data tuple, which is a different source from the graph's.
+ * What the comparisons are worth is the tables they read, not the arithmetic: the formula itself is
+ * written once (`ActiveFrameStore::frameBytesOf`), so all three readings move together when it
+ * changes, and a wrong constant is invisible to them. What they do catch is a graph and a layout
+ * disagreeing about how many slots a frame has (two different tuple types), and a cached size that
+ * is not the one the layout's tuple makes. The value itself is pinned absolutely by the plan entry
+ * that runs this pass -- `handoff.plan.toml`, `frame.bytes` -- which reads the header and the slot
+ * size off the printed numbers.
  *
  * The pass prints one line per graph with a final layout, and the two comparisons are `GUARD`s: a
  * disagreement stops the run and names both numbers, because a plan can only pin a number that

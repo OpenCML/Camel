@@ -546,7 +546,7 @@ class GraphDraft : public camel::graph::Graph {
     camel::core::type::TupleType *closureType() const { return closureType_; }
     size_t frameSize() const {
         ASSERT(hasFrameLayout(), "Runtime draft frame layout is not available.");
-        return sizeof(camel::core::context::Frame) + sizeof(slot_t) * runtimeSlotTypes_.size();
+        return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeSlotTypes_.size());
     }
     bool hasFrameLayout() const { return hasFrameLayout_; }
     /// Whether this graph may be evaluated ahead of time: the `#macro` fact of the declaration it
