@@ -1480,3 +1480,77 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 ## 937 落尖（协调者摘要）
 
 批 `46000a61d6..2413c1d758 HEAD -> integration`，`base ddaef43c07ca`、`tip b0d3bfacd02c`、`merged 1 / skipped 0`、`builds 1, 646.6 s`、`total 962.1 s`，窗口 **16 分 49 秒**（与 944 的 17.2 分钟同档）。`moved-entries 8196 → 8196`（只改注释/措辞，不新增用例，符合预期）。guards 里 `check-internal-files 284 → 285`、`check-internal-lines 83425 → 83467`（+42，上限 85000 仍有余量），`check-ruleset-module-surface 1/1` 照旧 reportOnly、无 `--enforce`。本批跨过了两次文档到达（`fsh-dev` 的 3 笔与文档批）——按 `D-1207-771` 自己重合、**没有重编**（`builds` 仍是 1）。
+
+## 897 的枝存档后删（协调者摘要）
+
+`lane/C-1210-897-callee-is-in-the-program @ d877e1826d`（一笔 `resources.cpp +32/−10`，落后 265 笔、无工作树占用、不在尖上）按"已撤回 ⇒ 存档后删"处置：打标签 `archive/897-callee-declaration-d877e1826d` 后删枝。**理由**：`D-1207-873` 已定"实例声明的类型 = 模板条款 ∪ 被调函数的条款"，而这一笔的做法是"把被调的声明当第二处读"，方向被并集取代；它的措辞那一半已并入 `C-1210-969`/`479` 的卡。`lane/*` 枝 31 → 30。
+
+## 板面核查：7 张旧合并卡的真实状态（协调者摘要）
+
+座位按"枝在不在 / 合批合成的新提交 / 内容标记"三读核了 7 张 `ready` 的合并卡：
+
+- **已落尖 5 张**（枝已删、内容在）：`task-271`（`19e6942e89 Merge lane/release-0-3-0-slot-sync-rebase into integration`，内容标记 `camel-remote.ps1` 的 `.camel-slot-tree` 与 `configuring again`）、`task-281`（`draft.h` 的 `isModuleRoot()`、`writings.h` 的 `Index::RootCandidates`）、`task-365`/`task-357`（同一枝 `s1-2-s1-9` 的两张卡，`54b0835336`/`57b5986154` 两笔合并）、`task-385`（`fcbbf706f6`、`1a9e0ba51b`，S2-b 的 `called:` 措辞在 `registration-tables.mjs:157`）。**5 张全部 `complete`；`task-357` 与 `task-365` 是同一枝的重复卡。**
+- **枝没了、内容没进尖 2 张**：`task-554`（`C-1210-741`，`archive/C-1210-741-forward-operator-names = ee76bcf8d6` 正是 pin；**尖上仍残留 4 处 `:op/`**，枝声称 34→0；`merge-tree` rc=1，冲突 `forward.cpp`/`forward.h`/`jvp.cml`）、`task-555`（`C-1210-737`，`archive/C-1210-737-one-cache-home = 147ab6721b91`；**`settleTheUnitsCache` 在尖上 0 命中**、`rememberUnitInTheCache` 仍是旧的单调用形状，`merge-tree` rc=1 冲突 4 文件）。⇒ **两张卡的工作没做完、枝被删但有存档标签**；重新派时从现尖起，不能拿老枝直合。两张任务已删（pin 是死枝）。
+
+**方法上的收获（比结论值钱）**：**合并批把枝合成一笔新提交 ⇒ 原 sha 必然不是 `origin/integration` 的祖先**，所以 `merge-base --is-ancestor` **不能**用来判"这条枝落没落尖"（今天的批就是这样，用它会得出一整批假"未合"）。判法是：① 枝名带不带 `-rebase` 后缀去 `git log 尖 --grep=<枝名>` 找合并提交；② 找不到就核**该枝独有且语义化**的内容标记（新函数名、诊断原文、新 check 的断言名）。
+
+## 969 改判：并集的判据不在诊断上（协调者摘要）
+
+车道两次构建试形状，结论**把原卡前提证伪**：
+- 模板写窄条款 + 形参不写条款 + 调用处给更宽的具名函数 ⇒ **前端就拒**：`SemanticDiag::UsesPromiseViolated`（`0x030001F1`），位置在模板体 `f(x)`，差集 `any ambient, any foreign, any handle, any object, any variable`；
+- 模板条款 + 形参条款 + 更宽具名函数 ⇒ 同样 `UsesPromiseViolated`（这次引**实例**的签名、位置在实例体）；
+- 模板不写条款（`time::timed` 那样）⇒ 两侧都绿。
+**机制**：`checkInferredResources` 只判**写了条款**的声明（`builder.h:3083-3088`）；不写条款时签名从**已 adopt 的体**推断，体与类型自洽 ⇒ 提交处没有可判的越界。**`PassEffectBeyondType` 只在越界出现在过完前端之后**（pass 拼体，或调用落在**没有函数类型**的值上——尖上 `fs_copies_order` 那条红正是后者：`the function value it runs has no function type, so no clause says what it reaches`）。
+**处置**：① 新用例留作**正向锁**（锁"这个形状今天不该红"，`desc` 改口径）；② **compile 笔撤**（Y 与 X 读数全同 ⇒ 今天无一条用例能判它），打标签 `archive/969-union-compile-8ee1e5d756` 存档，枝指回只含 test 笔的 `e12a693000`；③ 并集改判**结构读**（`C-1210-971`：读实例声明的签名，断言 = 模板条款 ∪ 被调函数条款，不用诊断判）；④ `ast_hashes` 不由车道补，合批生成物步骤统一重录。
+
+## 969 收尾（协调者摘要）
+
+枝 `lane/C-1210-479-effect-beyond-inlined-type` 定在 **`b45b322ee6`**（只 test 面：`instance_declares_its_template_effect.cml` +26、计划条目 +9，无编译源、无 `ast_hashes`），`porcelain 0`、`merge-tree` 到尖 rc=0（树 `c0c3d7b0be`）。用例改成正向锁（`desc` 与文件头都写"两侧都应绿、不判别并集是否生效"），名字未改。编译笔撤出枝、存档 `archive/969-union-compile-8ee1e5d756`（`builder_generics.cpp` +28/−3，作 `C-1210-971` 起点）。X 那趟读数：`total 9 / pass 7 / fail 2`，红是既有的 `two_call_sites.order_edge_and_boundary` 与 `fs_copies_order`，本用例绿。构建 5 次（含 A/B 两次试形状）；`task-719` 已 `complete`，`C-1210-969` 改判、指向 `C-1210-971`（结构读）。
+
+## 967 落尖（协调者摘要）
+
+批 `c03bb9fb4e..4679206754 HEAD -> integration`，`base 2413c1d758`、`tip 992a29379d`、`merged 1 / skipped 0`、`builds 1, 1005.7 s`、`total 1267.1 s`、窗口 **21.1 分钟**。**跨过一次文档到达**（我的卡面/事项批）⇒ 批自己重合、`builds` 仍 1（`D-1207-771` 第三次被证实）。`moved-entries 8196 → 8196`（不变）。guards：`check-internal-files 285/300`、`check-internal-lines 83519/85000`、`check-ruleset-module-surface 1/1`（reportOnly）。批内生成物步骤：无生成器改动 ⇒ 只重算了 `coverage-table`（`--check exit 1 → 复查 exit 0`，40.2 s）与宿主侧重生成（73.6 s）。**`967` 的交付**：内核心 `310505 → 310425`（−80）、`+104/−197`（net −93）。
+
+## 970 / 972 收尾（协调者摘要）
+
+- **970（孤儿泄漏）修复验成**：`fsh-dev 639b3abc90` 在宿主 `tangshan88` 连跑两趟，`ps` 带 `hang.mjs` 都是 **0 行**（原来 10 个孤儿、`PPID=1`、91–97% 单核、最老 22 h），修复自带的两条自检（三进程都起来、无残留）两趟绿；构建 260.4 s / 22.0 s（ccache）。
+- **972（重跑把时限翻倍 vs 期望钉数）**：决策者 `D-1207-878` 定**两处都不钉数**，改成 `/got timeout after \d+ ms/`——用例判的是"超时被说成超时"，不是哪一趟的时限。`fsh-dev 9e54686f57`（在 `639b3abc90` 之上、1 文件 +4/−3）已推，卡结案。
+- **合并**：`fsh-dev@9e54686f57` 与 `956` 同批，赶在下次晋级前（`merge-tree` 到尖 rc=0/树 `0f1b310e4d`、`956` 树 `d427943566`）。
+- 方法账：`100 ms` 那处是**尖上就有的旧钉**（`refs/remotes/origin/integration:test/cases/tools/exit_reporting.mjs` 已是 `100`），所以不必跑 `639b3abc90^` 的对照——"判据不是这笔引入红，是新断言沿用了旧钉的错形状"由代码判掉，省一次构建。
+
+## 973 收摊：参考 7.3.1 早已达标；剩下三处 `yield` 各有归属（协调者摘要）
+
+车道开卡前核了一眼尖，**靶子已被打掉**：`f2336d66fb`（"The statements reference describes streams without a yield statement"，`docs/language/07_statements.md` 中英各 19 行）把 `### 7.3.1 yield` 改成 `### 7.3.1 流由重复产生`，该节 `grep -w yield` **0 命中**、无过渡句，已在 `integration` 尖上。⇒ `C-1210-973` 按"已完成、无交付"结。
+
+**参考里剩的三处 `yield`**：
+- `docs/language/06_expressions.md:713` 的例子 `loop total = 0 for a in amount do { … yield (u, t); t }` 与 `:718` 的散文（英文页同）——在 `each … by` 那一块里，**要改就得先定"`each … by` 的结果容器形状"**，已请决策者给一句能直接抄的原文；默认按"按键的映射、每项是该组的流"，他回之前不动。
+- `docs/language/08_top_level_and_grammar.md:141` 的 `retStmt : ('return' | 'yield') dataList` 是 **`<!-- grammar:begin -->` 生成块**，源在 `src/parse/src/syntax/parser.cpp:1348` 与 `token_kinds.def:51` 的 `CAMEL_KEYWORD(KwYield, …)` ⇒ **归 `C-1210-950`**（删 `KwYield`），文档侧改它就是改歪生成块。
+
+**顺带查出的一条**：`docs/design/release/README.cn.md` 的状态表**没有任何一节写"已审定"**（`principles.cn.md` = 草稿、主题文档组 = 开写中），而 `design/release/streams/README.cn.md:13-58`、`repetition/repetition.cn.md:149` **自己还在教 `yield`**（`loop for x in xs do yield f(x)`），与 12-09 两条裁定相反 ⇒ **主题草稿不能当依据**；这两页要不要跟着改，已问决策者。
+
+**方法账（给以后的卡）**：**卡面的"现状引用"不是事实**——这张卡写"7.3.1 还在教 `yield`"，而尖上 12:43 就改完了。开卡前先 `git log -S`/`git show <尖>:<文件>` 核一眼，能省一整轮；车道这一步做对了（"名字/数字查不到就停"）。
+
+### 973 交回原文要点（车道核出来的"实现还差哪几处"）
+
+1. **解析器还认 `yield` 关键字**：`src/parse/include/camel/parse/syntax/token_kinds.def:51`（`CAMEL_KEYWORD(KwYield, "yield", Control)`）、`src/parse/src/syntax/parser.cpp:1348`/`:330`/`:462`、`src/parse/src/ast/builder.cpp:877`（`retStmt : (RETURN | YIELD)`）、`:885`（`ExitType::Yield`）⇒ 目标语言里 `yield` 应只是普通名字（`docs/design/release/reference/lexical.cn.md:44`）。归 `C-1210-950`。
+2. **参考的 08 文法块随第 1 条生成**：`docs/language/08_top_level_and_grammar.md:141`（+en 同名行），只能解析器改完再 `check-grammar.mjs --write`。
+3. **`docs/language/06_expressions.md:713/718`（+en）仍按 `yield` 教 `each … by` 的值**：等"结果容器形状"的原文。
+4. **`docs/design/release/streams/README.cn.md:13-58` 与 `repetition/repetition.cn.md:149` 的 `yield` 写法未随 12-09 裁定改**（约 12 处：`:13` "生成器、带 `yield` 的循环的出口是流"、`:14` "`yield e` 是对区域局部资源的写"、`:43` `func squares(n: int) => int.. { loop for i in 0..n do yield i * i }`、`:46-49` map/filter 四个重载、`repetition:149` `xs->scan<f, initial>`）——**这是设计组自己的欠账**，不属参考的欠账，但会误导下一个写参考的人。已报决策者。
+
+## 879：`each … by` 的形状定了（协调者摘要）
+
+决策者 `D-1207-879` 给了原文（`streams-core-spec.cn.md` Q6），**推翻我原先的默认**（"按键的映射、每项是该组的流"是两态混说）。原文：**体把一组归约成一个值时，结果是 `Map<K, V>`（键按首次出现的先后插入），输入结束时得到——无限输入上永远不得到，要中途结果就让体逐个产出；体逐个产出（体的值是流）时，结果是一条流，各组产出的元素按到达交错，无限输入上一边来一边出；分组之后体里键以外的名字总是这一组的子流，与输入是数组还是流无关。** 例子用"体是 `loop` 累计 ⇒ 体的值是流 ⇒ 结果是交错的流"。
+
+**派工（`C-1210-973b`，`task-725`）**：① `docs/language/06_expressions.md:713/718` + `en` 按 Q6 **照抄**、去掉 `yield`，只改 `each … by` 这块；② 同枝改两页设计草稿——`docs/design/release/streams/README.cn.md:13-58`（`:13`/`:14`/`:43`/`:46-49`）与 `docs/design/release/repetition/repetition.cn.md:149`（`scan` 的 `yield a; a`）；③ **不动** `08:141` 的生成块与 `KwYield`（归 `C-1210-950`，他已认）。
+
+## 971 结案：并集今天已成立（协调者摘要）
+
+结构读（`std::jgir` 的 `graphs[].signature` = `graphTooltip` → `funcType->toString()`，`src/stdlib/std/gir/json/gir.cpp:267`、`gir_metadata.cpp:110`；树 `47ca22e915`，`-Build release -Jobs 8`）打出：
+```
+"() => int"
+"() => int uses var console, var fs"
+"(x: int) => int uses var fs"
+"(f: ((x: int) => int uses var console, var fs), x: int) => int uses var console, var fs"   ← 实例 around::<int>
+```
+⇒ **实例自己的条款已经是并集**，而存档的并集编译笔**没有落尖**。机理：不写条款的模板，`funcType->resources()` 由 `measureInferredResources`/`inferredSignatures_` 从**体**量出来，实例体里 `f(x)` 走已 adopt 的形参 ⇒ 量出来就是并集；存档笔的 `both({console,fs}, adopted={fs})` 是同一个集合，**在能编译的程序里没有可观测余地**；写了窄条款的形状在前端被 `UsesPromiseViolated` 拒（`969` 已证）。**结论：那笔并集既无判据也无作用面。**
+**处置**：`C-1210-971` 按"无需实现：推断已覆盖"结；`archive/969-union-compile-8ee1e5d756` 只作证据、不落尖；读结构的用例留作**正向锁**（枝 `lane/C-1210-479-effect-beyond-inlined-type @ 381422cc06`，只 test 面 +59，`merge-tree` 到尖 rc=0/树 `dcaeacc4e4`）进下一批。`479` 那张卡是否同样结，已问决策者。
