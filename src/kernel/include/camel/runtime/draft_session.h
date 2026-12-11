@@ -351,6 +351,87 @@ class RuntimeGraphDraftSession {
     /// promises to refuse exactly this shape. Throws, so the pipeline names the pass that made it.
     void validateDraftPorts() const;
     std::vector<GCGraph *> collectCommitClosure() const;
+    /// What a commit encodes: the graphs that get a new version (`fresh`, a graph -> its copy), the
+    /// bytes allocated for each, the order they were allocated in, the graphs it asked for a
+    /// version (`changed`, the closure narrowed to what this commit changed), and the ids its table
+    /// was bound with so that the encoder could resolve them (`tableBound`).
+    struct CommitEncoding {
+        std::vector<GCGraph *> changed;
+        std::unordered_map<GCGraph *, GCGraph *> fresh;
+        std::unordered_map<GCGraph *, size_t> bytes;
+        std::vector<GCGraph *> order;
+        std::vector<uint32_t> tableBound;
+    };
+    /// Re-keys this session onto `current`, the program the context holds now: the drafts and the
+    /// edit record become versions of that program, and the working table is that program.
+    void rekeyOntoProgram(const Program *current);
+    /// The graphs this commit delivers: the closure, then what the program's holders reach beside
+    /// it (`Program::holders`). `rewritten` is the count before the carry -- what this commit
+    /// itself rewrote, which is what the retraction at the end asks about.
+    std::vector<GCGraph *> collectClosureAndCarried(size_t &rewritten);
+    /// Closes what a rewrite left behind in every draft this commit will encode: chain places,
+    /// gates that wait on nothing, and order edges the rewrite moved into another control region.
+    /// A draft nothing was written into, decoded from the version the program holds, was closed by
+    /// the commit that delivered that version.
+    void closeDrafts(const std::vector<GCGraph *> &closure, bool staged);
+    /// The program this commit produces, with the tables the encoder reads: the closure bound, the
+    /// session's whole table bound (so that every id the encoded graphs name resolves), and the
+    /// specializations.
+    Program *bindCommittedTable(
+        const std::vector<GCGraph *> &closure, bool merging, const Program *current,
+        CommitEncoding &encoding);
+    /// The ids of the graphs a program keeps, read through its one list of holders.
+    std::unordered_set<uint32_t> keptGraphIds(const Program *program) const;
+    /// Whether the program this session started from holds this exact version of the graph.
+    bool holdsGraphVersion(const GCGraph *graph) const;
+    /// A version for every graph this commit changed, in the order they were allocated, and for
+    /// every graph that reaches one: a function value names the program it resolves in, which must
+    /// hold that version too.
+    void encodeChangedGraphs(
+        Program *committed, const std::vector<GCGraph *> &closure, CommitEncoding &encoding);
+    /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
+    /// content changed.
+    void inheritDeliveredRevisions(const CommitEncoding &encoding) const;
+    /// The record of the graphs this session made, carried onto the program a commit hands back
+    /// (`Program::madeGraphs`).
+    void recordMadeGraphs(Program &program, const Program *base) const;
+    /// The three questions every encoded graph answers: its payload, its calls, and the port types
+    /// its own signature declares.
+    void validateEncodedGraphs(Program *committed, const CommitEncoding &encoding);
+    /// What the delivery names stays: the table was bound so that the encoder could resolve every
+    /// id, and a graph nothing in the delivery names is not one the program holds.
+    void retainNamedGraphs(
+        Program *committed, std::vector<GCGraph *> &closure, const CommitEncoding &encoding);
+    /// Binds the declarations this commit hands on where the program it started from had them, and
+    /// reads back the ids the program keeps after the commit.
+    std::unordered_set<uint32_t>
+    bindDeclarations(Program *committed, const Program *base, GraphId rootId);
+    /// The draft's delivery read back against the graph the program is about to hold, edge by edge:
+    /// on in a Debug build and in a test that asks for it (`setDraftDeliveryCheckEnabled`).
+    void verifyDeliveredGraphs(Program *committed, const CommitEncoding &encoding) const;
+    /// The effect and order checks of every graph this commit changed, through the one function
+    /// every commit path uses (`commitViolation`).
+    void askCommitChecks(
+        Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+        const CommitEncoding &encoding, const camel::core::type::FunctionType *declaration,
+        bool declarationStated);
+    /// Gives up the graphs this commit rewrote that no holder of the program reaches any more.
+    void retractUnreachedGraphs(
+        Program *committed, std::vector<GCGraph *> &closure, size_t rewritten,
+        const std::unordered_set<uint32_t> &keptBefore,
+        const std::unordered_set<uint32_t> &keptAfter);
+    /// Forgets the specializations the program does not hold: the table is a cache, not an owner.
+    void pruneSpecializations(Program *committed);
+    /// Installs the program with a compare-and-swap, rebasing onto whatever the context holds now
+    /// while this commit's versions win where it has them; a commit that did not install stays a
+    /// private program the caller owns.
+    void publishProgram(
+        Program *&committed, const Program *base, bool installing, const CommitEncoding &encoding);
+    /// Leaves the session over the program the commit produced: the function values of the graphs
+    /// it left as they were are retargeted at it, and the drafts and the edit record are dropped.
+    void resetAfterCommit(
+        const Program *committed, const std::vector<GCGraph *> &closure,
+        const CommitEncoding &encoding);
     /// The graphs the draft of `graph` refers to (visitDraftGraphs), in visiting order. Kept while
     /// the draft's revision is the same, so that asking for the closure of the program again
     /// does not walk the nodes of every draft again.

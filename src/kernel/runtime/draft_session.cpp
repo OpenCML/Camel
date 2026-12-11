@@ -1830,50 +1830,134 @@ const Program *RuntimeGraphDraftSession::runCommit(
         installing && current != nullptr && current != program_ && conflicts().empty();
     const Program *base = merging ? current : program_;
     if (merging) {
-        // The graphs of the session are the versions this session read; every version the
-        // program now holds of them is the same content (that is what no conflict means). The
-        // drafts are edits of this session, so they are kept as they are, and are re-keyed to
-        // the graphs of that program: the graphs this commit decodes from here on (to dissolve
-        // gates, to name a new version in a function value) must be decoded from it, not from
-        // the version the session started with, or the commit would write back the old content
-        // over another session's change.
-        std::unordered_map<GCGraph *, std::unique_ptr<DraftEntry>> drafts;
-        drafts.reserve(drafts_.size());
-        for (auto &[graph, entry] : drafts_) {
-            auto *held = current->graph(graph->id());
-            drafts.emplace(held != nullptr ? held : graph, std::move(entry));
-        }
-        drafts_ = std::move(drafts);
-        std::unordered_set<GCGraph *> edited;
-        edited.reserve(edited_.size());
-        for (auto *graph : edited_) {
-            auto *held = current->graph(graph->id());
-            edited.insert(held != nullptr ? held : graph);
-        }
-        edited_ = std::move(edited);
-        draftRefs_.clear();
-        // The graphs the session holds may be versions the context's program does not have: the
-        // specializations the session made itself (they live in the work table only), and the
-        // graphs of a private program a pass made, which the graphs of this commit refer to.
-        // They come along; for every id the context holds, its version is the one this commit
-        // works on.
-        const std::vector<GCGraph *> own = work_->graphs();
-        // The specializations made so far are keyed by graph identity and content, so they stay
-        // valid over the program that is there now, which holds the same versions (no conflict).
-        RuntimeSpecializationTable ownSpecializations = std::move(work_->specializations());
-        *work_                                        = *current;
-        work_->specializations().adoptMissingFrom(ownSpecializations);
-        for (auto *graph : own) {
-            if (work_->graph(graph->id()) == nullptr) {
-                work_->bind(graph->id(), graph);
-            }
-        }
-        work_->setRoot(current->root());
-        runtimeRoot_        = work_->root();
-        program_            = ProgramHold(*context_, current);
-        closureCache_.valid = false;
+        rekeyOntoProgram(current);
     }
 
+    size_t rewrittenCount          = 0;
+    std::vector<GCGraph *> closure = collectClosureAndCarried(rewrittenCount);
+
+    closeDrafts(closure, staged);
+
+    // The program after the commit holds every graph of the closure: the version it has now, or
+    // the one this commit makes of it. A graph names the others by id, so another graph's new
+    // version needs none of its own. A graph gets one when it was edited, when the program did
+    // not hold it, and when it holds a function value of a graph that got a new version (a
+    // function value names the program it resolves in, which must give that version). A commit
+    // that merges starts from the newest program, so that its graph versions are the ones the
+    // context holds.
+    CommitEncoding encoding;
+    Program *committed = bindCommittedTable(closure, merging, current, encoding);
+
+    // What the program kept before this commit: `Program::keptGraphs`, the one walk
+    // (`Program::reachableFrom`) with the one root set -- the entry and the program's declarations,
+    // `Program::holders` (a body an `#impl` names, a graph a static entry table names, the graph of
+    // a specialization). A declaration is a root: the module declares the function, so its graph is
+    // part of the program whether or not anything calls it, and a rewrite that walks the last
+    // caller out of it has walked no reader out of the declaration itself. What the program keeps
+    // after the commit is read the same way, once the table it publishes is the table it holds.
+    //
+    // `base` is the program this commit started from and the session holds it, so the walk reads a
+    // program that is still there.
+    const std::unordered_set<uint32_t> keptBeforeIds = keptGraphIds(base);
+
+    encodeChangedGraphs(committed, closure, encoding);
+    inheritDeliveredRevisions(encoding);
+
+    if (staged) {
+        // The encode and nothing after it: the program these drafts would publish, before the
+        // checks that judge it and before anything is delivered. A pass that has to state the type
+        // its own edit needs -- `tiles`, whose bodies now hold a device submission and so reach the
+        // ambient `tiles:driver` -- reads the body here, through the same `bodySignature` the
+        // commit's check reads, and states the widened type on the draft before the commit that
+        // judges it ( the pass declares the widened type at
+        // the commit). A staged run delivers nothing and makes no revision: the program of this
+        // session is still the one it was opened over, and only the encode's copies are new.
+        recordMadeGraphs(*committed, base);
+        staged_.reset();
+        staged_ = ProgramHold(*context_, committed);
+        return staged_.get();
+    }
+
+    // The promise a graph makes twice: its ports are the parameters its own signature declares
+    // (`validateRuntimeGraphPortTypes`, src/kernel/runtime/graph_edges.cpp). Asked of every graph
+    // this commit encoded, as the two checks above are, and not only of a graph it edited: a graph
+    // that is wrong from the moment it is made is exactly what a check placed on republished graphs
+    // misses -- which is how the compiler's own specializations carried a shifted port list unseen
+    // until a check was pointed at them.
+    validateEncodedGraphs(committed, encoding);
+
+    retainNamedGraphs(committed, closure, encoding);
+
+    const std::unordered_set<uint32_t> keptAfterIds =
+        bindDeclarations(committed, base, oldRuntimeRoot->id());
+
+    // What the commit delivered, read back against the draft it encoded (`verifyDraftDelivery`,
+    // src/kernel/runtime/graph_build.h): the graph the program is about to hold, edge by edge, both
+    // ways. A commit is the last place that knows both sides, and a graph that does not hold an
+    // edge its draft holds is an edit the caller wrote and will never see -- the shape this
+    // replaces, where a comparison of encodings decided what was delivered and answered "the same
+    // graph" for an edit whose only trace was an edge the comparison did not read. On in a Debug
+    // build, and in a test that asks for it (`setDraftDeliveryCheckEnabled`), because it walks
+    // every edge of every graph the commit encoded; a graph that is not one of those is not one
+    // this commit changed.
+    verifyDeliveredGraphs(committed, encoding);
+
+    askCommitChecks(committed, base, closure, encoding, declaration, declarationStated);
+
+    retractUnreachedGraphs(committed, closure, rewrittenCount, keptBeforeIds, keptAfterIds);
+    pruneSpecializations(committed);
+    publishProgram(committed, base, installing, encoding);
+    recordMadeGraphs(*committed, base);
+    resetAfterCommit(committed, closure, encoding);
+    return program_;
+}
+
+void RuntimeGraphDraftSession::rekeyOntoProgram(const Program *current) {
+    // The graphs of the session are the versions this session read; every version the
+    // program now holds of them is the same content (that is what no conflict means). The
+    // drafts are edits of this session, so they are kept as they are, and are re-keyed to
+    // the graphs of that program: the graphs this commit decodes from here on (to dissolve
+    // gates, to name a new version in a function value) must be decoded from it, not from
+    // the version the session started with, or the commit would write back the old content
+    // over another session's change.
+    std::unordered_map<GCGraph *, std::unique_ptr<DraftEntry>> drafts;
+    drafts.reserve(drafts_.size());
+    for (auto &[graph, entry] : drafts_) {
+        auto *held = current->graph(graph->id());
+        drafts.emplace(held != nullptr ? held : graph, std::move(entry));
+    }
+    drafts_ = std::move(drafts);
+    std::unordered_set<GCGraph *> edited;
+    edited.reserve(edited_.size());
+    for (auto *graph : edited_) {
+        auto *held = current->graph(graph->id());
+        edited.insert(held != nullptr ? held : graph);
+    }
+    edited_ = std::move(edited);
+    draftRefs_.clear();
+    // The graphs the session holds may be versions the context's program does not have: the
+    // specializations the session made itself (they live in the work table only), and the
+    // graphs of a private program a pass made, which the graphs of this commit refer to.
+    // They come along; for every id the context holds, its version is the one this commit
+    // works on.
+    const std::vector<GCGraph *> own = work_->graphs();
+    // The specializations made so far are keyed by graph identity and content, so they stay
+    // valid over the program that is there now, which holds the same versions (no conflict).
+    RuntimeSpecializationTable ownSpecializations = std::move(work_->specializations());
+    *work_                                        = *current;
+    work_->specializations().adoptMissingFrom(ownSpecializations);
+    for (auto *graph : own) {
+        if (work_->graph(graph->id()) == nullptr) {
+            work_->bind(graph->id(), graph);
+        }
+    }
+    work_->setRoot(current->root());
+    runtimeRoot_        = work_->root();
+    program_            = ProgramHold(*context_, current);
+    closureCache_.valid = false;
+}
+
+std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t &rewritten) {
     std::vector<GCGraph *> closure = collectCommitClosure();
     ASSERT(!closure.empty(), "Runtime draft commit received an empty closure.");
     // What this commit rewrote: the graphs the rewrite made, before the carry below adds the ones
@@ -1883,7 +1967,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // is read on demand rather than reached by the walk an ordinary pass takes, so asking a carried
     // graph's neighbours whether the new program still reaches them answers no for graphs that are
     // still read.
-    const size_t rewrittenCount = closure.size();
+    rewritten = closure.size();
     {
         // A commit hands back a program of the graphs its closure named, and a program holds more
         // than the root reaches: the semantic body of an `#impl` function, the graph of a type
@@ -1907,6 +1991,10 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
+    return closure;
+}
+
+void RuntimeGraphDraftSession::closeDrafts(const std::vector<GCGraph *> &closure, bool staged) {
     for (auto *graph : closure) {
         // Rewrites may leave gates that wait on nothing; they are plain forwarding.
         const bool drafted = drafts_.contains(graph);
@@ -1915,7 +2003,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // rewrite of *this* session left behind, and a graph an earlier commit delivered had that
         // done to it then. Decoding it here walked the whole program on every commit for graphs
         // this commit cannot change.
-        if (!drafted && !edited_.contains(graph) && program_->graph(graph->id()) == graph) {
+        if (!drafted && !edited_.contains(graph) && holdsGraphVersion(graph)) {
             continue;
         }
         (void)ensureDraft(graph);
@@ -1930,14 +2018,19 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // this commit made, then read against the draft, is what `verifyDraftDelivery` checks).
         // Measured against the count the last commit left, so a second commit over the same draft
         // is not read as a write of its own closing.
-        const bool written    = draft.mutations() > entry.deliveredMutations;
-        const bool normalized = draft.writings().empty() && draft.normalizeChainPlaces() > 0;
-        const bool dissolved  = draft.dissolveUnorderedGates() > 0;
+        const bool written = draft.mutations() > entry.deliveredMutations;
+        // A draft nothing was written into, decoded from the version the program holds, is the
+        // graph a commit delivered: that commit ran these three closings before it encoded the
+        // version, so there is nothing in it to close now and the three walks would find nothing.
+        const bool close = written || !holdsGraphVersion(graph);
+        const bool normalized =
+            close && draft.writings().empty() && draft.normalizeChainPlaces() > 0;
+        const bool dissolved = close && draft.dissolveUnorderedGates() > 0;
         // An order edge whose two ends a rewrite left in different control regions is written on
         // the node that owns the region the deeper end runs in (docs/design/effects/edges.cn.md
         // 4.6). It is the last thing a commit does to the edges: dissolving gates above splices
         // order edges over the nodes it removes.
-        const bool rehomed = draft.rehomeOrderEdges() > 0;
+        const bool rehomed = close && draft.rehomeOrderEdges() > 0;
         if (written || normalized || dissolved || rehomed) {
             edited_.insert(graph);
         } else {
@@ -1966,14 +2059,11 @@ const Program *RuntimeGraphDraftSession::runCommit(
             entry.deliveredMutations = draft.mutations();
         }
     }
+}
 
-    // The program after the commit holds every graph of the closure: the version it has now, or
-    // the one this commit makes of it. A graph names the others by id, so another graph's new
-    // version needs none of its own. A graph gets one when it was edited, when the program did
-    // not hold it, and when it holds a function value of a graph that got a new version (a
-    // function value names the program it resolves in, which must give that version). A commit
-    // that merges starts from the newest program, so that its graph versions are the ones the
-    // context holds.
+Program *RuntimeGraphDraftSession::bindCommittedTable(
+    const std::vector<GCGraph *> &closure, bool merging, const Program *current,
+    CommitEncoding &encoding) {
     Program *committed = context_->reserveProgram();
     if (merging) {
         *committed = *current;
@@ -1990,36 +2080,30 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // program does not hold cannot be run. So the session table is bound here, whole, and what the
     // delivery turns out to name is kept when the encoding is done (below): the program handed on
     // holds the ids its graphs name and no other.
-    std::vector<uint32_t> tableBound;
     for (GCGraph *graph : work_->graphs()) {
         if (committed->graph(graph->id()) == nullptr) {
             committed->bind(graph->id(), graph);
-            tableBound.push_back(toValue(graph->id()));
+            encoding.tableBound.push_back(toValue(graph->id()));
         }
     }
     committed->specializations() = work_->specializations();
-    // What the program kept before this commit: `Program::keptGraphs`, the one walk
-    // (`Program::reachableFrom`) with the one root set -- the entry and the program's declarations,
-    // `Program::holders` (a body an `#impl` names, a graph a static entry table names, the graph of
-    // a specialization). A declaration is a root: the module declares the function, so its graph is
-    // part of the program whether or not anything calls it, and a rewrite that walks the last
-    // caller out of it has walked no reader out of the declaration itself. What the program keeps
-    // after the commit is read the same way, once the table it publishes is the table it holds.
-    //
-    // `base` is the program this commit started from and the session holds it, so the walk reads a
-    // program that is still there.
-    const std::unordered_set<uint32_t> keptBeforeIds = [&] {
-        std::unordered_set<uint32_t> ids;
-        for (const auto *graph : base->keptGraphs()) {
-            ids.insert(toValue(graph->id()));
-        }
-        return ids;
-    }();
-    std::vector<GCGraph *> keptRoots; // the declarations this commit hands on, read later
-    std::unordered_set<uint32_t> keptAfterIds;
-    std::unordered_map<GCGraph *, GCGraph *> fresh; // a graph -> the commit's encoding of it
-    std::unordered_map<GCGraph *, size_t> allocatedBytes;
-    std::vector<GCGraph *> order; // the graphs encoded, in the order they were allocated
+    return committed;
+}
+
+std::unordered_set<uint32_t> RuntimeGraphDraftSession::keptGraphIds(const Program *program) const {
+    std::unordered_set<uint32_t> ids;
+    for (const auto *graph : program->keptGraphs()) {
+        ids.insert(toValue(graph->id()));
+    }
+    return ids;
+}
+
+bool RuntimeGraphDraftSession::holdsGraphVersion(const GCGraph *graph) const {
+    return program_->graph(graph->id()) == graph;
+}
+
+void RuntimeGraphDraftSession::encodeChangedGraphs(
+    Program *committed, const std::vector<GCGraph *> &closure, CommitEncoding &encoding) {
     // The module root's nested graphs are the module's declarations: a graph nothing calls is kept
     // by the root naming it, so the encoding of the root must not filter them out
     // (`collectDraftSubGraphs`). The draft opened over the root is the one that answers this
@@ -2029,9 +2113,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
         const DraftEntry &entry = *drafts_.at(graph);
         const size_t bytes      = draftGraphBytes(context_, *entry.transaction, graph);
         auto *copy = allocateGraph(context_, entry.identity, *entry.transaction, bytes);
-        fresh.emplace(graph, copy);
-        allocatedBytes.emplace(graph, bytes);
-        order.push_back(graph);
+        encoding.fresh.emplace(graph, copy);
+        encoding.bytes.emplace(graph, bytes);
+        encoding.order.push_back(graph);
         committed->bind(graph->id(), copy);
     };
     const auto encode = [&](GCGraph *graph) {
@@ -2042,24 +2126,20 @@ const Program *RuntimeGraphDraftSession::runCommit(
             entry.identity,
             *entry.transaction,
             committed,
-            fresh.at(graph),
-            allocatedBytes.at(graph));
-    };
-    const auto heldBefore = [&](const GCGraph *graph) {
-        return program_->graph(graph->id()) == graph;
+            encoding.fresh.at(graph),
+            encoding.bytes.at(graph));
     };
 
-    std::vector<GCGraph *> first;
     for (auto *graph : closure) {
         // `edited_` is what the draft said: a rewrite wrote into it, or the commit's own closing of
         // it did (the loop above). A graph the draft holds as the graph it was decoded from is not
         // one of them, and keeps the version it has.
-        if (!heldBefore(graph) || edited_.contains(graph)) {
-            first.push_back(graph);
+        if (!holdsGraphVersion(graph) || edited_.contains(graph)) {
+            encoding.changed.push_back(graph);
             allocate(graph);
         }
     }
-    for (auto it = first.rbegin(); it != first.rend(); ++it) {
+    for (auto it = encoding.changed.rbegin(); it != encoding.changed.rend(); ++it) {
         encode(*it);
     }
 
@@ -2073,8 +2153,8 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // `sameContent` still answers the other question -- whether the version needs a new revision
     // (`changed`, below) -- and `verifyDraftDelivery` checks the encoding against the draft itself.
     std::vector<GCGraph *> replaced;
-    for (auto *graph : first) {
-        if (!heldBefore(graph)) {
+    for (auto *graph : encoding.changed) {
+        if (!holdsGraphVersion(graph)) {
             continue;
         }
         replaced.push_back(graph);
@@ -2116,12 +2196,12 @@ const Program *RuntimeGraphDraftSession::runCommit(
         }
         callers.resize(first.back());
         std::vector<uint32_t> fill(first.begin(), first.end() - 1);
-        for (size_t from = 0; from < closure.size(); ++from) {
+        for (uint32_t from = 0; from < closure.size(); ++from) {
             const auto *graph = closure[from];
             for (size_t r = 0; r < graph->refs().size(); ++r) {
                 if (graph->refRoles(r) & kRoles) {
                     if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
-                        callers[fill[to]++] = static_cast<uint32_t>(from);
+                        callers[fill[to]++] = from;
                     }
                 }
             }
@@ -2146,7 +2226,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
         for (auto *holder : closure) {
-            if (fresh.contains(holder)) {
+            if (encoding.fresh.contains(holder)) {
                 continue;
             }
             const uint32_t at = indexOfId(holder->id());
@@ -2157,7 +2237,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
             encode(holder);
         }
     }
+}
 
+void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &encoding) const {
     // The copy is the same graph to the fact store; a new revision only for a graph that was
     // edited and not encoded back to the same content (what a graph refers to is the fact
     // engine's business: closureRevision). This is all `sameContent` decides: a revision is a
@@ -2169,49 +2251,36 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // later round with the footprint of a body it no longer has -- the same key, a different body.
     // This is another defect met on the way and fixed here; it is not the cause of the two red
     // cases this branch follows: the staged measurement of the same program still reproduces them.
-    for (const auto &[graph, copy] : fresh) {
+    for (const auto &[graph, copy] : encoding.fresh) {
         const bool changed = edited_.contains(graph) && !sameContent(*graph, *copy);
         GCGraphBuildAccess::inheritRevision(copy, graph, changed);
     }
+}
 
+void RuntimeGraphDraftSession::recordMadeGraphs(Program &program, const Program *base) const {
     // The graphs this commit made are recorded on the program it hands back, and the record of
     // the program it rewrote is carried: a pass that makes a graph in one commit and hands the
     // program on in another must not lose it. The pass boundary reads `given ∪ made`, and `made`
     // is this record and not a difference of tables -- `produced - given` would make the check
     // true by construction (Program::madeGraphs, pass.cpp#introducedGraphsViolation).
-    const auto recordMade = [&](Program &program) {
-        std::unordered_set<uint32_t> made = base->hasMadeGraphs()
-                                                ? base->madeGraphs()
-                                                : std::unordered_set<uint32_t>{};
-        made.insert(madeIds_.begin(), madeIds_.end());
-        program.setMadeGraphs(std::move(made));
-    };
+    std::unordered_set<uint32_t> made =
+        base->hasMadeGraphs() ? base->madeGraphs() : std::unordered_set<uint32_t>{};
+    made.insert(madeIds_.begin(), madeIds_.end());
+    program.setMadeGraphs(std::move(made));
+}
 
-    if (staged) {
-        // The encode and nothing after it: the program these drafts would publish, before the
-        // checks that judge it and before anything is delivered. A pass that has to state the type
-        // its own edit needs -- `tiles`, whose bodies now hold a device submission and so reach the
-        // ambient `tiles:driver` -- reads the body here, through the same `bodySignature` the
-        // commit's check reads, and states the widened type on the draft before the commit that
-        // judges it ( the pass declares the widened type at
-        // the commit). A staged run delivers nothing and makes no revision: the program of this
-        // session is still the one it was opened over, and only the encode's copies are new.
-        recordMade(*committed);
-        staged_.reset();
-        staged_ = ProgramHold(*context_, committed);
-        return staged_.get();
-    }
-
-    for (auto *graph : order) {
-        if (auto it = fresh.find(graph); it != fresh.end()) {
+void RuntimeGraphDraftSession::validateEncodedGraphs(
+    Program *committed, const CommitEncoding &encoding) {
+    for (auto *graph : encoding.order) {
+        if (auto it = encoding.fresh.find(graph); it != encoding.fresh.end()) {
             camel::runtime::validateGraphForEdit(
                 *committed,
                 it->second,
                 camel::runtime::GraphValidationTier::Values);
         }
     }
-    for (auto *graph : order) {
-        if (auto it = fresh.find(graph); it != fresh.end()) {
+    for (auto *graph : encoding.order) {
+        if (auto it = encoding.fresh.find(graph); it != encoding.fresh.end()) {
             camel::runtime::validateGraphForEdit(
                 *committed,
                 it->second,
@@ -2219,14 +2288,8 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 graphState_);
         }
     }
-    // The promise a graph makes twice: its ports are the parameters its own signature declares
-    // (`validateRuntimeGraphPortTypes`, src/kernel/runtime/graph_edges.cpp). Asked of every graph this
-    // commit encoded, as the two checks above are, and not only of a graph it edited: a graph that
-    // is wrong from the moment it is made is exactly what a check placed on republished graphs
-    // misses -- which is how the compiler's own specializations carried a shifted port list unseen
-    // until a check was pointed at them.
-    for (auto *graph : order) {
-        if (auto it = fresh.find(graph); it != fresh.end()) {
+    for (auto *graph : encoding.order) {
+        if (auto it = encoding.fresh.find(graph); it != encoding.fresh.end()) {
             camel::runtime::validateGraphForEdit(
                 *committed,
                 it->second,
@@ -2234,61 +2297,67 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 graphState_);
         }
     }
+}
+
+void RuntimeGraphDraftSession::retainNamedGraphs(
+    Program *committed, std::vector<GCGraph *> &closure, const CommitEncoding &encoding) {
     // Only what the delivery names stays: the table above was bound so that the encoding could
     // resolve every id, and a graph nothing in the delivery names is not one the program holds. The
     // walk is a fixpoint over the ids the encoded graphs carry -- reflections through `refs()` and
     // through a FUNC node's callee -- and it reads the version this commit encodes where there is
     // one.
-    {
-        std::unordered_set<uint32_t> named;
-        std::vector<GCGraph *> worklist;
-        const auto name = [&](GraphId id) {
-            if (isValid(id) && named.insert(toValue(id)).second &&
-                committed->graph(id) != nullptr) {
-                worklist.push_back(committed->graph(id));
-            }
-        };
-        for (GCGraph *graph : closure) {
-            if (graph == nullptr) {
-                continue;
-            }
-            const auto at = fresh.find(graph);
-            worklist.push_back(at != fresh.end() ? at->second : graph);
-            named.insert(toValue(graph->id()));
+    std::unordered_set<uint32_t> named;
+    std::vector<GCGraph *> worklist;
+    const auto name = [&](GraphId id) {
+        if (isValid(id) && named.insert(toValue(id)).second && committed->graph(id) != nullptr) {
+            worklist.push_back(committed->graph(id));
         }
-        for (size_t head = 0; head < worklist.size(); ++head) {
-            GCGraph *graph = worklist[head];
-            if (graph == nullptr || !graph->hasNodePayload()) {
-                continue;
-            }
-            for (const GraphId id : graph->refs()) {
-                name(id);
-            }
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                if (const auto *node = graph->node(it.ref());
-                    node != nullptr && node->kind == GCNodeKind::Func) {
-                    name(graph->calleeIdOf(it.ref()));
-                }
-            }
+    };
+    for (GCGraph *graph : closure) {
+        if (graph == nullptr) {
+            continue;
         }
-        for (const uint32_t id : tableBound) {
-            if (named.contains(id)) {
-                continue;
+        const auto at = encoding.fresh.find(graph);
+        worklist.push_back(at != encoding.fresh.end() ? at->second : graph);
+        named.insert(toValue(graph->id()));
+    }
+    for (size_t head = 0; head < worklist.size(); ++head) {
+        GCGraph *graph = worklist[head];
+        if (graph == nullptr || !graph->hasNodePayload()) {
+            continue;
+        }
+        for (const GraphId id : graph->refs()) {
+            name(id);
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            if (const auto *node = graph->node(it.ref());
+                node != nullptr && node->kind == GCNodeKind::Func) {
+                name(graph->calleeIdOf(it.ref()));
             }
-            // A graph the delivery does not name was bound so the encoding could resolve it. It is
-            // not what this commit publishes: the table it hands on holds what this commit
-            // delivered, and the declarations it keeps are bound below, from the program it started
-            // from. What the rewrite left without a reader is the retraction block's question, not
-            // this one's.
-            committed->bind(static_cast<GraphId>(id), nullptr);
         }
     }
-    committed->setRoot(committed->graph(oldRuntimeRoot->id()));
+    for (const uint32_t id : encoding.tableBound) {
+        if (named.contains(id)) {
+            continue;
+        }
+        // A graph the delivery does not name was bound so the encoding could resolve it. It is
+        // not what this commit publishes: the table it hands on holds what this commit
+        // delivered, and the declarations it keeps are bound below, from the program it started
+        // from. What the rewrite left without a reader is the retraction block's question, not
+        // this one's.
+        committed->bind(static_cast<GraphId>(id), nullptr);
+    }
+}
+
+std::unordered_set<uint32_t> RuntimeGraphDraftSession::bindDeclarations(
+    Program *committed, const Program *base, GraphId rootId) {
+    committed->setRoot(committed->graph(rootId));
     // The declarations of the program this commit started from are roots of what the program keeps
     // (`Program::holders`), and a commit publishes them: a function the module declares is part of
     // the program whether or not anything calls it, so the version the program held is bound into
     // the table this commit hands on, where it was. Only deleting the declaration takes it away,
     // and a rewrite is not a deletion.
+    std::vector<GCGraph *> keptRoots;
     for (GCGraph *root : base->holders()) {
         if (committed->graph(root->id()) == nullptr) {
             committed->bind(root->id(), root);
@@ -2300,42 +2369,45 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // What the program keeps now: the same walk, over the table this commit publishes (`keptGraphs`
     // asks this question of a program, and this is that question asked of a program still being
     // built -- the roots above, and every graph they reach among the graphs it holds).
+    std::unordered_set<uint32_t> keptAfterIds;
     for (const auto *graph : committed->reachableFrom(keptRoots)) {
         keptAfterIds.insert(toValue(graph->id()));
     }
+    return keptAfterIds;
+}
 
-    // What the commit delivered, read back against the draft it encoded (`verifyDraftDelivery`,
-    // src/kernel/runtime/graph_build.h): the graph the program is about to hold, edge by edge, both ways.
-    // A commit is the last place that knows both sides, and a graph that does not hold an edge its
-    // draft holds is an edit the caller wrote and will never see -- the shape this replaces, where
-    // a comparison of encodings decided what was delivered and answered "the same graph" for an
-    // edit whose only trace was an edge the comparison did not read. On in a Debug build, and in a
-    // test that asks for it (`setDraftDeliveryCheckEnabled`), because it walks every edge of every
-    // graph the commit encoded; a graph that is not one of those is not one this commit changed.
-    if (draftDeliveryCheckEnabled()) {
-        std::vector<GCGraph *> delivered(first);
-        std::unordered_set<GCGraph *> seen(first.begin(), first.end());
-        for (auto *graph : order) {
-            if (seen.insert(graph).second) {
-                delivered.push_back(graph);
-            }
-        }
-        for (auto *graph : delivered) {
-            const auto draft = drafts_.find(graph);
-            if (draft == drafts_.end() || draft->second->transaction == nullptr) {
-                continue;
-            }
-            const auto *installed = committed->graph(graph->id());
-            if (installed == nullptr) {
-                continue;
-            }
-            camel::runtime::validateDeliveredDraft(
-                *draft->second->transaction,
-                *installed,
-                draft->second->identity.name);
+void RuntimeGraphDraftSession::verifyDeliveredGraphs(
+    Program *committed, const CommitEncoding &encoding) const {
+    if (!draftDeliveryCheckEnabled()) {
+        return;
+    }
+    std::vector<GCGraph *> delivered(encoding.changed);
+    std::unordered_set<GCGraph *> seen(encoding.changed.begin(), encoding.changed.end());
+    for (auto *graph : encoding.order) {
+        if (seen.insert(graph).second) {
+            delivered.push_back(graph);
         }
     }
+    for (auto *graph : delivered) {
+        const auto draft = drafts_.find(graph);
+        if (draft == drafts_.end() || draft->second->transaction == nullptr) {
+            continue;
+        }
+        const auto *installed = committed->graph(graph->id());
+        if (installed == nullptr) {
+            continue;
+        }
+        camel::runtime::validateDeliveredDraft(
+            *draft->second->transaction,
+            *installed,
+            draft->second->identity.name);
+    }
+}
 
+void RuntimeGraphDraftSession::askCommitChecks(
+    Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+    const CommitEncoding &encoding, const camel::core::type::FunctionType *declaration,
+    bool declarationStated) {
     // The commit checks of the effect analysis and of the calculus
     // (docs/design/effects/analysis.cn.md 4.1), asked of every graph this commit changed, through
     // the one function every commit path uses (`camel::runtime::commitViolation`): a pass written
@@ -2361,7 +2433,9 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // The graph a commit left as it was is read as a graph made whole (`owned`): it has nothing to
     // be compared against and no draft that says what was edited in it.
     const bool checkAll = context_->commitChecksAll();
-    std::vector<std::pair<GCGraph *, const GCGraph *>> asked(fresh.begin(), fresh.end());
+    std::vector<std::pair<GCGraph *, const GCGraph *>> asked(
+        encoding.fresh.begin(),
+        encoding.fresh.end());
     // A commit that edits nothing still publishes a function, and a block that states a type
     // answers for it (`graph-editing` design 2 and 8: the declaration is a claim about what the
     // block publishes, not about what the edit did). The graphs above are the ones the draft's
@@ -2401,7 +2475,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if (wholeWanted && committed->graphs().size() < base->graphs().size()) {
         whole  = ProgramHold(*context_, context_->reserveProgram());
         *whole = *base;
-        for (const auto &[graph, copy] : fresh) {
+        for (const auto &[graph, copy] : encoding.fresh) {
             whole->bind(graph->id(), copy);
         }
         if (const GCGraph *root = committed->root(); root != nullptr) {
@@ -2411,7 +2485,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     }
     if (checkAll) {
         std::unordered_set<const GCGraph *> encoded;
-        for (const auto &entry : fresh) {
+        for (const auto &entry : encoding.fresh) {
             encoded.insert(entry.second);
         }
         for (const GCGraph *held : checked->graphs()) {
@@ -2450,7 +2524,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
                 checkAll ? "all" : "tiered",
                 checked->graphs().size(),
                 before != nullptr ? before->graphs().size() : 0,
-                fresh.size(),
+                encoding.fresh.size(),
                 asked.size());
         }
     }
@@ -2468,7 +2542,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // is what the checks answer for. `owned` is that reading. Leaving these graphs out asked
         // nothing about the one shape nobody had vouched for yet, and a new graph is exactly where
         // two conflicting writes can stand in one region with nothing explaining their order.
-        const bool owned = graph == nullptr || !heldBefore(graph);
+        const bool owned = graph == nullptr || !holdsGraphVersion(graph);
         if (!checkAll && !owned && !edited_.contains(graph)) {
             continue;
         }
@@ -2536,7 +2610,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         std::span<const gc_node_ref_t> derivedNodes;
         if (owned && copy != nullptr) {
             if (const GCGraph *source = derivationSourceOf(copy->id());
-                source != nullptr && heldBefore(source)) {
+                source != nullptr && holdsGraphVersion(source)) {
                 derivedFrom  = source;
                 derivedNodes = derivationNodesOf(copy->id());
             }
@@ -2567,7 +2641,11 @@ const Program *RuntimeGraphDraftSession::runCommit(
             throw GraphCommitRefused(*violation);
         }
     }
+}
 
+void RuntimeGraphDraftSession::retractUnreachedGraphs(
+    Program *committed, std::vector<GCGraph *> &closure, size_t rewritten,
+    const std::unordered_set<uint32_t> &keptBefore, const std::unordered_set<uint32_t> &keptAfter) {
     // The graphs this session's closure claimed and no holder of the encoded program reaches are
     // retracted: a rewrite that removed the last reader of a graph leaves the graph in the
     // session's table with nothing referring to it, and the declarations a program carries are the
@@ -2581,8 +2659,8 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // was refused for removing a resource this program no longer touched. Retracting what nothing
     // reaches is what keeps a program's declarations equal to the program.
     //
-    // Reachable from the root is not reachable at all: the walk from the root skips a graph only a
-    // nested reference leads to (design principles 10.4), and a program that holds such a graph
+    // Reachable from the root is not reachable at all: the walk from the root skips a graph only
+    // a nested reference leads to (design principles 10.4), and a program that holds such a graph
     // still reads it on demand. So what is asked of each claimed graph is whether the program keeps
     // it, and the program is asked through the one list of its holders (`Program::holders`: the
     // root, the semantic body of each `#impl` function, the graph of each type specialization, the
@@ -2591,53 +2669,53 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // A graph is claimed when this commit rewrote it -- the closure before the carry -- and not
     // because the program holds it: the carry widens the program's own table, and a graph that
     // came out of that table is not one of this commit's to take.
-    {
-        std::unordered_set<uint32_t> claimed;
-        claimed.reserve(rewrittenCount);
-        for (size_t i = 0; i < rewrittenCount; ++i) {
-            claimed.insert(toValue(closure[i]->id()));
+    std::unordered_set<uint32_t> claimed;
+    claimed.reserve(rewritten);
+    for (size_t i = 0; i < rewritten; ++i) {
+        claimed.insert(toValue(closure[i]->id()));
+    }
+    // What the program keeps after this commit, read the way the before set was read
+    // (`keptAfterIds`: the walk from the entry and the program's declarations, over the table
+    // this commit publishes). A graph a rewrite leaves with no reader is one the program kept
+    // before and does not keep now, and only those are this commit's to give up.
+    //
+    // A declaration is a root in both sets -- the module declares the function, so nothing has
+    // to call it for the program to hold it -- so the commit does not take it, and a pass that
+    // walked it before the commit finds it after (`test::rules` reports such a function). A
+    // graph the program never kept is not one a rewrite left without a reader: it was not there
+    // before.
+    std::vector<uint32_t> candidates;
+    for (const uint32_t id : claimed) {
+        if (keptAfter.contains(id) || !keptBefore.contains(id)) {
+            continue;
         }
-        // What the program keeps after this commit, read the way the before set was read
-        // (`keptAfterIds`: the walk from the entry and the program's declarations, over the table
-        // this commit publishes). A graph a rewrite leaves with no reader is one the program kept
-        // before and does not keep now, and only those are this commit's to give up.
-        //
-        // A declaration is a root in both sets -- the module declares the function, so nothing has
-        // to call it for the program to hold it -- so the commit does not take it, and a pass that
-        // walked it before the commit finds it after (`test::rules` reports such a function). A
-        // graph the program never kept is not one a rewrite left without a reader: it was not there
-        // before.
-        std::vector<uint32_t> candidates;
-        for (const uint32_t id : claimed) {
-            if (keptAfterIds.contains(id) || !keptBeforeIds.contains(id)) {
-                continue;
-            }
-            if (committed->graph(static_cast<GraphId>(id)) != nullptr) {
-                candidates.push_back(id);
-            }
-        }
-        // The program gives up the graph: a table that holds a version of it with nothing
-        // referring to it is the shape a commit exists to end. Binding nothing is how the table
-        // loses an entry (Program::bind, `graphs()` skips what is not bound).
-        std::vector<uint32_t> retracted;
-        for (const uint32_t id : candidates) {
-            if (keptAfterIds.contains(id)) {
-                continue;
-            }
-            committed->bind(static_cast<GraphId>(id), nullptr);
-            retracted.push_back(id);
-        }
-        if (!retracted.empty()) {
-            // A function value names the program it resolves in, which must hold the graph it
-            // names: a graph this commit gave up is not a callee of anything the program holds, and
-            // a value in it that named a graph still held is retargeted below, on the graphs the
-            // program keeps.
-            std::erase_if(closure, [&](GCGraph *graph) {
-                return std::ranges::find(retracted, toValue(graph->id())) != retracted.end();
-            });
+        if (committed->graph(static_cast<GraphId>(id)) != nullptr) {
+            candidates.push_back(id);
         }
     }
+    // The program gives up the graph: a table that holds a version of it with nothing
+    // referring to it is the shape a commit exists to end. Binding nothing is how the table
+    // loses an entry (Program::bind, `graphs()` skips what is not bound).
+    std::vector<uint32_t> retracted;
+    for (const uint32_t id : candidates) {
+        if (keptAfter.contains(id)) {
+            continue;
+        }
+        committed->bind(static_cast<GraphId>(id), nullptr);
+        retracted.push_back(id);
+    }
+    if (!retracted.empty()) {
+        // A function value names the program it resolves in, which must hold the graph it
+        // names: a graph this commit gave up is not a callee of anything the program holds, and
+        // a value in it that named a graph still held is retargeted below, on the graphs the
+        // program keeps.
+        std::erase_if(closure, [&](GCGraph *graph) {
+            return std::ranges::find(retracted, toValue(graph->id())) != retracted.end();
+        });
+    }
+}
 
+void RuntimeGraphDraftSession::pruneSpecializations(Program *committed) {
     // The table is a cache, not an owner (specializations.h): an entry whose specialization the
     // program does not hold names a graph the snapshot collected, and an entry whose callee got a
     // new version names one this program no longer has. Neither resolves in a later session, so
@@ -2652,7 +2730,10 @@ const Program *RuntimeGraphDraftSession::runCommit(
         const auto *base = committed->graph(key.baseGraph);
         return base != nullptr && base->revision() == key.baseRevision;
     });
+}
 
+void RuntimeGraphDraftSession::publishProgram(
+    Program *&committed, const Program *base, bool installing, const CommitEncoding &encoding) {
     // Publishing is a compare-and-swap against the program the commit was made on top of: the
     // graphs are encoded for that program, and the table replaces it only while it is still the
     // context's (design 4.3.1). A merge that lost the race to another commit remakes its table
@@ -2675,7 +2756,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             *rebased         = *now;
             // Only the versions this commit made are its own: every other graph of the program
             // is the one that is there now, which another commit may have given a new version.
-            for (const auto &[graph, copy] : fresh) {
+            for (const auto &[graph, copy] : encoding.fresh) {
                 rebased->bind(graph->id(), copy);
             }
             // What this commit delivered is its own too, and the table it publishes has to hold it:
@@ -2702,13 +2783,15 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // context's root until something installs it.
         context_->trackDetachedRuntimeProgram(committed);
     }
-    // The installing commit may have rebased onto the program the context holds now, and a rebased
-    // program is a new object (`*rebased = *now`): the record is set on the one handed back.
-    recordMade(*committed);
+}
+
+void RuntimeGraphDraftSession::resetAfterCommit(
+    const Program *committed, const std::vector<GCGraph *> &closure,
+    const CommitEncoding &encoding) {
     // A graph left as it was names, in its function values, the program before: they name the
     // program this commit produced, which holds the same versions of everything they reach.
     for (auto *graph : closure) {
-        if (!fresh.contains(graph) && graph->hasStaticGraphRefs()) {
+        if (!encoding.fresh.contains(graph) && graph->hasStaticGraphRefs()) {
             retargetFunctions(graph, *committed);
         }
     }
@@ -2727,7 +2810,6 @@ const Program *RuntimeGraphDraftSession::runCommit(
     draftedIds_.clear();
     draftRefs_.clear();
     edited_.clear();
-    return program_;
 }
 
 bool judgeImplBodyEffects(const Program &program, const core::context::context_ptr_t &ctx) {
