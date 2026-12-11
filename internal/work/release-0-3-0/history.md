@@ -2541,3 +2541,51 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **两条我记下的口径**：
 ① **`libraryReds 0` 不等于"每个泛型实例化都对"**——`preflightLibraries` 只 `import` 不调用（做法页五十三），所以 `argmin<int>` 那种只在实例化时才检查的泛型它看不见；`array_whole` 那条既有红（`argmin` 漏 `->last`）就是反例。**据此撤回"`src/stdlib` 不用补 `->last`"那句。**
 ② **把 sha 交给合并队列时，若那条车道还在枝上干活，交给他的那一刻它就过期了**——同一晚三次同型（`1042` 的 `@60a6afeac3`、`stdlib` 枝的 `e444a1883f` 交出去时枝尖已到第 5 笔）。⇒ 交枝给队列要么等车道交回，要么明写"枝尖以你 `rev-parse` 为准"，**合并位一律自己核枝尖再落**。
+
+## 06:00 报点：不改 code 的一夜，把三条根因量到了底
+
+**发布仍停在 199**（`develop = ea0c7835408d`），`integration = 33b0bd2d4f`，中间 **109 笔**。今晚**没有跑晋级**，理由只有一条且是读数：尖上仍有 **4 条 `SIGSEGV`**（`stream.loop_value_stream.{nvm,fvm,jit}`、`stream.delivering_loop_positions`），发布闸"新增崩溃为 0"不成立，跑一趟全快层只会换来一次拒，还要占满构建槽（此刻多条车道在排队）。**这不是"拖"，是把预算花在让那条崩溃消失上。**
+
+**201 的账单（读数对象 `5fd9c17f3ee3`，一夜没变）**：`total 8287 / pass 7682 / fail 516 / skip 75 / killed 4 / not run 9`，红表 525 行、`new` 468；剥掉后端副本是 **297 个程序**；591 条诊断按原文七族，**92–94.6% 同源**：`1042` 把 loop 的值改成"各轮状态之序列"，而全树读者与用例仍按"交末态"写。
+
+**今晚落尖六批**（含一次文档批）：`stdlib` 零轮那一族、`array_whole`、`last_arr` 的 jvp 与 VJP 两条规则、用例迁移三段、`find_index` 与 `argmin` 两笔库修。合并位每批都贴 `base`/`tip` 实读、`--numstat`、hunk 起点与反向核清单，**反向核一次没省**。
+
+### 三条根因（每条都有读数，不是推断）
+
+**一、零轮族：`loop` 交空序列，任何 `->last` 都要求至少一轮。** `find_index` 改成"每元素至多问一次"的单问形状（`let i = loop … while … && !pred(xs[i])`，`len(i) == 0` 时取 0）；`argmin` 补 `len(es) <= 1` 守卫（照 `argmax` 形状），`[5]->argmin` 从 `Index -1` 崩变成 `0`，`[]->argmin` 与 `[]->argmax` 的 stderr **逐字相同**（`InvalidArgument: a reduction over no elements`）⇒ 空数组是文档化的 fault，不是崩。**同族还有六处无守卫、无用例实例化**（`transpose.cml:1810` 的 `permute_position`、`rules.cml` 的 `seq/first/repeat/until/alternate`），已开卡。
+
+**二、`last_arr` 的求导链，一层一层剥出来的。**
+- 先核名字：**全树只有单冒号一种拼法**（`#op('std:struct/last_arr')`、`prelude.cml:1292`），`intern/lookup` 不归一化，**双冒号若存在就是另一个算子，但它不存在** ⇒ 那条"名字对不上"的怀疑**被读数否掉**。
+- 再核反向图：插桩拿到 `[PROBE-ACCS] access node=10 src=18 readType=float[] srcType=float kind=0 place=1 origin=9554` ⇒ **一个成员读要取 `(float, float[])` 对的第 1 位，而源是标量**。前向 `16.0` 正确（`f(x)=x^4`）。
+- 口径（我裁）：**反向里 loop 的值就是"各轮状态之序列"，与正向同一个值**；`->last` 的 VJP 就是**末位放梯度、其余位为零**——这不是妥协，这就是 `last` 的转置。
+- **严重性被用例迁移抬到闸上**：迁移把 `->last` 补上之后，`modules` 的 autodiff 族 **28 条从编译错变成运行时 crash**（`SIGSEGV rc=139`/`SIGABRT rc=134`）。⇒ 这张卡（`C-1210-1062`）现在是**发布闸的敌人**，不只是红。
+
+**三、`delivering loop` 的 region 消费路径从未实现（4 条崩溃的全部原因）。** 4 行复现：`let s: int.. = loop i = 0 while i < 3 do i + 1; println(s->stream::collect)`——三后端全崩、不消费则 PASS。`nodevm.cpp` 里 `stepLoops(...)` **只在 `walk.producing == nullptr` 时调用**，而 region walk 的 producing 必非空 ⇒ 从 `begin` 到 `position` **一轮都没跑**，`:703-711` 直接把从未写过的 `stateSlot` 当元素交出。四个 GUARD、`frameLayout`、`captures` 判空全拦不住——**它们不查"这一轮该不该跑"**。车道交回一笔**中性改动**（构造输入槽进配方 + `loop_start` 只在 producing 为空时清 `resumedLoop`）：16 红同名、66 pass 不动，即**没解释这次的崩**；它把两个候选（配方根本没造 vs producing 的 `run()` 里崩）**如实报成"未分"**，下一步是两行打印的探针。**`delivering_loop_not_run` 一直 PASS 恰好掩盖了它**——今晚第三个"绿着但坏着"。
+
+### 用例迁移：93 条已验转绿，第三段是"改了未验"
+
+- `linear` 段 **pass 55/fail 95 → 135/8**（转绿 **80**）；
+- `opt` 段 **808/57 → 821/44**（转绿 **13**）；
+- `modules` 段 **31 文件改动 + 9 行回退 + 2 处订正**，最后一次读数 `pass 1767 / fail 95 / skip 175 / xfail 1 / crashed 28 / notrun 4`；**该读数之后的 8 行未验**（已批一趟收尾）。
+- 回退的 9 行都是"句型对、语义错"：`(x->last)[i]`（`'last' is used as a value here…`）、`q->last.a`（`Type 'void' does not support index access`）、`float(sum(h->last))` 的 `static loop`（`No matching function (f32[4, 4])`）。**这三类都是"按诊断句型机械对齐"会踩的坑**，写在这里给下一次做迁移的人。
+
+### 我今晚的五处自纠（都记进了规则）
+
+1. **把车道自己那棵旧树上的读数当成尖上的量**（"28 条 opt 红"在现尖早绿、`find_index` 本来就带守卫）⇒ 派了一条重复活。规则三十一条加补：**这条也适用于"一条车道的读数"**，转派前先问"这个形状在现尖上还在不在"。
+2. **`createRegion` 的 `nullptr` captures 当凶手**，被 `:1367`/`:1368` 两行推翻（槽数取自 `graph->frameLayout()`，`captures == nullptr` 是显式合法的零捕获分支）。
+3. **`ast_hashes` 口径错**：我说"这批没用例改动 ⇒ 不该动"，漏了它**也收录 `src/stdlib/*.cml`** ⇒ 新规则六十六（三类分法）。
+4. **`edit` 整文件重写会把行尾差异算进 diff**（10 行追加报成 96 行改动）⇒ 新规则六十七（只追加用 `AppendAllText`）。
+5. **同一晚四次"读数绑定旧树"**：车道枝基早于修复提交（`a16171832b` 早于 `92d0a4dee6`）⇒ 报"没有 `last_arr` 求导规则"；合并位把 `ast_hashes` 的正常变化当异常（它反而查对了）。⇒ **派工里给的 sha 先 `rev-parse`**，别把"我记住的尖"当现尖。
+
+### 卫生与工具（报给决策者，不自行改）
+
+- **主检出 `D:\Projects\Camel` 有 3 处未提交改动**（`src/stdlib/stream.cml`、`test/cases/compile/expected_type_loop/loop_parts.cml`、未跟踪 `scripts/check-builtin-operator-trait-coverage.mjs`）——负责人树，**我一概不碰**，形迹像某条车道把它当工作树用了。
+- **共享构建槽里残留 `src/stdlib/std/fvm/compile.cpp` + `test/cases/probe/`**：害得下一条车道 `-NoBuild` 连拒三次（句子是"这棵树没有可读安装"，真因是槽脏），也说明 `reset --hard` **不清共享槽与宿主检出**。规则三十九加补。
+- **控制台末行印 `check-doc-links exit 1` 而当趟读数是 `exit 0`**：显示缺陷，元层。
+- **`node scripts/work.mjs` 在主检出（落后 1153 笔）里跑**，于是事项告警报出 40 多条"不见"的枝名，而现尖的 `item.toml` 里 **24 条一个不见**；`tools` 事项告警据此改判（元层，owner 是决策者）。
+
+### 卡
+
+`C-1210-1053`–`1064`（新增 1061 快照类旧读数、1062 求导腿两层、1063 零轮六处、1064 tiles 不认 `->last`）。`1060` 从"崩溃"更正为"迁移型编译错"。
+
+**今晚的判词**：**这一夜没有一条修复是靠猜落地的**——四条崩溃从一个 4 行复现收窄到"消费路径从未实现"，求导链从"名字不对"收窄到"反向把 loop 的值当对来拆的第 1 位"，零轮族从 17 处收窄到 12 处该补、5 处判否。**代价是 6 批才落 93 条用例与 3 笔库修，而闸上仍站着 4 个 crash。**
