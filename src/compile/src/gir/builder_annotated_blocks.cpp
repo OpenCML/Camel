@@ -187,7 +187,6 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
         func->at(0)->setDataType(factory.buildOpen());
     }
     compile_graph_ptr_t graph = visitFuncNode(func);
-    blockGraphs_.insert(graph.get());
     node_handle_t value = createFuncDataNode(graph, true, false);
     for (auto it = decorators.rbegin(); it != decorators.rend(); ++it) {
         value = applyDecoratorAnno(*it, value);

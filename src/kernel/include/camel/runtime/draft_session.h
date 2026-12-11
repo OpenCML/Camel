@@ -491,9 +491,6 @@ class RuntimeGraphDraftSession {
     /// carries to the program it hands back. Mutable because `adoptGraph` is a const operation on
     /// the work table and this is the book it keeps of it.
     mutable std::unordered_set<uint32_t> madeIds_;
-    /// The bodies whose effects were already judged at a commit of this session, by the operator
-    /// they implement and their own name: one refusal per body, however many commits a pass makes.
-    std::unordered_set<std::string> implBodyEffectsJudged_;
     struct DraftRefs {
         uint64_t revision = 0;
         bool valid        = false;
