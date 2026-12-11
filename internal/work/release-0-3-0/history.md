@@ -2513,3 +2513,19 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **第二条尖上缺陷**：`stream::empty<T>()` 显式实例化被判 `BodyGivesNoValue`（`stream.cml:51`），而 `stream.plan` 85 条全绿 ⇒ 尖上没有任何用例调用 `empty()`。`ssa-tail` 那趟 62 条红又给出扩面：**13 条**（9 条 `:51` + 4 条 `:57` 的 `from_array`）同族 ⇒ 卡 `C-1210-1051` 的范围从"`empty` 一处"扩到"`stream` 库里以 `return loop` 结尾的泛型在实例化时被判 body 无值"，**因为 `libraryReds` 的探针只 `import` 不调用**（做法页五十三），所以"绿着但坏着"。
 
 **事项 `tools` 超停留上限的处置（改判，不派车）**：它的 `owner = decision-maker`、`branches = ["fsh-dev"]`，是**元层事项**（合并/测试吞吐、事项层、注释痕迹、断言），按铁律 33 与 18 **不由协调者派车道**；它的进度只能由 `fsh-dev` 的提交与决策者自己的量具反映。⇒ 记为"不是卡住的活，是别人的活"，并把它判据里唯一一件**代码侧**的（`-DENABLE_FASTVM_JIT=OFF` 整树编不过，`fastvm.h:595` 的 `JitRefusal`）报给决策者：要不要派车由他定，我这边不擅自开枝。
+
+## 03:40 收尾：`prelude` 的真因、`1051` 的落点、B 的判决
+
+**今晚的真因不是流、是 Range 空间交末态**：`prelude` 编不过的那一行拆开是两处——`prelude.cml:1187` 的 `count` 与 `:1205` 的 `Range` 版 `fold`，两处体里都还留着 `->last`，而 Range 空间的循环交的是状态、不是各轮状态的序列 ⇒ `->last` 取到下一层。修法就是删掉那两处 `->last`，落点 `0f5385b3cc`（在 `5fd9c17f3ee3` 批里）。读数对象：现尖 `5fd9c17f3ee3` 的 `src/stdlib/prelude.cml`。⇒ `prelude` 一行编不过 ⇒ 全树零可跑 ⇒ 晋级停，这一条是今晚所有"局部红看不见"的上游。
+
+**`1051` 的第一笔落尖**：`stream.cml:136` 的 `collect` 去 `->last`（`3e1c8cd363`，随 `5fd9c17f3ee3`）。判据是状态端口的用户数：`out` 只被 `append` 读 ⇒ 单用户 ⇒ append 形状 ⇒ 交最终状态、没有序列可取末位。读数：`stream.loop_value_stream.{nvm,fvm,jit}` 三条的 `ReturnTypeMismatch`（`collect<int>`）消失，红换成运行时 `SIGSEGV rc=139` ⇒ 编译侧对了、红落到 `C-1210-1052`。
+
+**`unique` 那一笔撤了**：`8bb12ed1d0` 把 `array.cml:91` 的 `->last` 去掉，随即 `libraryReds` 冒出 `array: Return type 'Graph[][]' … declared 'Graph[]'` ⇒ `kept` 有两个用户（`contains` 与 `append`）⇒ 收集形状 ⇒ 值本来就是序列 ⇒ `->last` 必须留。撤单与落批交叉，尖上 `bc95857a15` 一度少了那行，由 `de83eeb500` 补回。⇒ 判据从"体里有没有 `append`"改成"**状态端口有几个用户**"（`builder_control.cpp:5398-5435` 第四条 `normUsers + withUsers == 1`）。
+
+**`1050` 仍待判**：`opt.regions :: regions.owner_refused` 要的形状（loop 直接坐在臂里、其 body 在草稿里结束于空）两次尝试都没产出——臂里直接放 loop 得 `REGIONS owner_refused=none`，流类型臂直承 loop 撞 `1051` 的编译错。⇒ 待判"加一条专用用例"还是"该断言失去前提"，不许回改 `loop_parts.cml` 去凑形状。
+
+**B 的判决**：`append` 交序列那条路，第一道门落成后 `prelude` 仍报 `float` 与 `float[]` 不符，且多出一条代价红 `loop_over_interval_is_counted`（`int[][]` vs `int[]`）⇒ B 不在解锁发布的因果链上。⇒ 判"实现不变、库侧按 A 修"，B 要落地是三处改动（`collect`、`unique` 两条读者 + 交付侧每轮复制）加库/用例迁移；勘察枝 `c3752ffe0a` 留证不落，占 `queue-stack`、`porcelain` 空。
+
+**`1052` 是今晚最重的一条**：`empty`/`from_array` 改成 `->stream` 后能编过、一跑 `SIGSEGV rc=139`（`stream.empty_and_from_array_qualified`/`…_imported`/`stream.delivering_loop_positions` 三条，读数 run `20261212_024919_62832_6bmd`）。⇒ 崩溃来自两种流编码并存（`T..` 同时按"拉取"与"交付"读），关灯条件是设计侧选定一种；先在一棵 `libraryReds 0` 的树上复现再判编码。
+
+**两处判断错，记在这里**：① 我把 `fold` 的"两种实例化要求相反"当过结论，被 `stream.cml:136` 的探针推翻（append 形状本就不收集）；② 我把 `collect` 与 `unique` 归成"同一错法"，被 `array: Graph[][]` 那条红推翻——**同源的错按一条修，要先核它们真的同源**。另：`1049` 两半落在 `f44d050c43` 与合并笔 `41eff4f584a7`，判据由该车道自交，本节只记落点。
