@@ -59,7 +59,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 259
+**Semantic — errors** (`SemanticDiag`) — 257
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -281,8 +281,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `FactCaseBindsNoVariable` | This case of the fact '{0}' names no variable. |
 | `TypeFunctionNotApplicable` | The type function '{0}' is not applicable: {1}. |
 | `StatementAfterReturn` | This statement cannot run: the 'return' written before it gives the value of this block, so nothing after it in the block is reached. |
-| `YieldRequiresStreamHead` | A function whose body writes 'yield' hands out a stream, and this function's head does not write one. |
-| `LoopBodyNeedsNextState` | A loop body ends with the next value of its state, and this one ends without writing one: the round after this one has nowhere to go on from. |
 | `RuleLeftIsNotAnOperator` | The rule '{0}' has a left side that is not one operator; it is written as '{1}', and a ruleset indexes its rules by the head of the left side. |
 | `DuplicateRuleForOperator` | The rule '{0}' and the rule '{1}' both have '{2}' with {3} operand(s) as the head of their left side and write the same parameter types, and one ruleset holds one rule per operator and parameter-type list. |
 | `RuleRightUsesOuterVariable` | The rule '{0}' reads '{1}' on its right side, and '{1}' is a name its left side binds: in this ruleset the right side names the function the transform calls, and the pattern's names are never bound. |
