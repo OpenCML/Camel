@@ -1,9 +1,9 @@
 /**
  * The rule moves a literal, never a variable (design principles 5.1): the position of a loop's
  * value types the literal written as the state's first value, and nothing else. A state whose
- * first value is a name keeps that name's type — the loop's value is the sequence of the state's
- * type — so a `float` value under a position of `f32[]` is refused at the state, as
- * `let n: f32 = f` is.
+ * first value is a name keeps that name's type — the loop's value is the sequence of that type —
+ * so the loop is a `float[]` and cannot stand where `f32[]` is declared, as `let n: f32 = f`
+ * cannot.
  */
 
 func floatValue() => float {
