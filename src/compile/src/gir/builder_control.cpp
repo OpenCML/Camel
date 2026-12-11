@@ -2513,6 +2513,43 @@ node_handle_t Builder::attachVisibleLoopState(
     return value;
 }
 
+node_handle_t Builder::attachVisibleLoopSequence(
+    node_handle_t loopNode, const std::vector<Type *> &states, uint32_t firstCollection,
+    const GCT::node_ptr_t &gct) {
+    // The value is the states after the rounds, in round order: one array per declared state, and
+    // a tuple of arrays when the head declares several. The arrays are the loop's collection slots,
+    // which sit after every state in the LOOP's With inputs; the state the last round left is still
+    // there, in front of them, for the `var`s the body wrote and for autodiff, and the program's
+    // value no longer reads it (design/release reference `repetition` 2.1).
+    const size_t count = states.size();
+    std::vector<Type *> sequenceTypes;
+    sequenceTypes.reserve(count);
+    for (Type *state : states) {
+        sequenceTypes.push_back(ArrayType::create(state));
+    }
+    node_handle_t value = nullptr;
+    if (count == 1) {
+        value = memberReadNodeOf(loopNode, sequenceTypes.front(), firstCollection);
+    } else {
+        Type *valueType = static_cast<Type *>(TupleType::create(sequenceTypes));
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+        const auto emptyNode = currGraph_->edit().materializeStaticValue(empty, valueType);
+        node_handle_t source = currGraph_->view().ref(emptyNode);
+        std::vector<node_handle_t> parts;
+        parts.reserve(count);
+        for (size_t j = 0; j < count; ++j) {
+            parts.push_back(memberReadNodeOf(
+                loopNode,
+                sequenceTypes[j],
+                static_cast<uint32_t>(firstCollection + j)));
+        }
+        value = fillNodeOf(source, valueType, parts);
+    }
+    registerNodeOrigin(context_, value, gct, "gir.loop.value");
+    return value;
+}
+
 void Builder::handCarriedStatesOut(
     node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
     const std::vector<Type *> &states, size_t firstState, uint32_t firstMember, bool wrapped,
@@ -4215,6 +4252,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // internal, and the FILL below hides it from the loop's users.
     // A delivering loop collects nothing: its positions are handed out one at a time, and the
     // construct the outer walk skips has no array to fill (design/release streams 2.4).
+    //
+    // The value the program reads is the states after the rounds, in round order (design/release
+    // reference `repetition` 2.1): a declared state's every round is a position of that value, so
+    // the collection above -- which served the append shape alone -- now serves the delivery too,
+    // one array per declared state. A head that declares several states keeps the final state
+    // until the tuple form is written; one declared state is what the reference's examples read,
+    // and what every library function below reads.
+    const size_t sequenceStates = (!deliversStream && declaredStates == 1) ? 1 : 0;
+    std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream
                                               ? std::vector<Type *>()
                                               : collectLoopAppends(
@@ -4222,7 +4268,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     camel::core::loopHasIterable(gct->loopKind()),
                                                     gct->loopBody(),
                                                     stateTypes,
-                                                    emptyInitial);
+                                                    emptyInitial,
+                                                    sequenceStates,
+                                                    &sequenceCollected);
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
@@ -4275,6 +4323,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
+    } else if (declaredStates == 1 && sequenceCollected.size() == 1 && sequenceCollected.front()) {
+        // The value is the sequence of the states after the rounds, read out of the collection
+        // slot that sits after every state (attachVisibleLoopSequence).
+        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
+        loopValue = attachVisibleLoopSequence(
+            loopNode,
+            visible,
+            static_cast<uint32_t>(stateTypes.size()),
+            gct);
     } else if (!collected.empty() || !carried.empty()) {
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
@@ -5285,7 +5342,8 @@ bool Builder::inferLoopStateFromAppend(
 
 std::vector<Type *> Builder::collectLoopAppends(
     const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
-    const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial) {
+    const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
+    size_t forceStates, std::vector<bool> *sequenceFlags) {
     const size_t stateCount = stateTypes.size();
     if (stateCount == 0 || emptyInitial.size() != stateCount || body->returned) {
         return {};
@@ -5321,46 +5379,74 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     std::vector<Type *> collected;
     std::vector<node_handle_t> values;
-    for (size_t j = 0; j < stateCount; ++j) {
+    std::vector<bool> sequence;
+    // The append shape of one state: it starts empty, the body's next value for it is
+    // `state->append<v>`, the append reads the state's own port and nothing else reads it, and `v`
+    // is the element the collection then holds. Anything else is not this shape.
+    const auto appendedShape = [&](size_t j, Type *&element, node_handle_t &value) -> bool {
         if (!emptyInitial[j] || next[j] == nullptr ||
             !nodeIsKind(next[j], runtime::GCNodeKind::Oper)) {
-            continue;
+            return false;
         }
         // The operator is read the way a draft node holds it: as the record of the call the builder
         // resolved, which is what a `->append<v>` writes and what the repetition's own append now
         // writes too. A name is not what a shape is read from.
         const oper_idx_ptr_t *op = nodeGraphOf(next[j])->operTarget(next[j]);
         if (op == nullptr) {
-            continue;
+            return false;
         }
         if ((*op)->oper() != appendArrayOper() && (*op)->oper() != camel::core::oper::AppendOwned) {
-            continue;
+            return false;
         }
         const auto normIns = normInputsOf(next[j]);
         if (normIns.size() != 1) {
-            continue;
+            return false;
         }
         node_handle_t port = nodeDraftOf(next[j])->ref(normIns.front());
         if (port == nullptr || portBase + j >= body->ports.size() ||
             body->ports[portBase + j] != port) {
-            continue;
+            return false;
         }
         if (normUsersOf(port).size() + withUsersOf(port).size() != 1) {
-            continue;
+            return false;
         }
         const auto withIns = withInputsOf(next[j]);
         if (withIns.size() != 1) {
-            continue;
+            return false;
         }
-        Type *element = nodeTypeOf(nodeDraftOf(next[j])->ref(withIns.front()));
+        element = nodeTypeOf(nodeDraftOf(next[j])->ref(withIns.front()));
         if (element == nullptr) {
+            return false;
+        }
+        value = nodeDraftOf(next[j])->ref(withIns.front());
+        return true;
+    };
+    for (size_t j = 0; j < stateCount; ++j) {
+        Type *element       = nullptr;
+        node_handle_t value = nullptr;
+        if (appendedShape(j, element, value)) {
+            collected.push_back(element);
+            values.push_back(value);
+            sequence.push_back(false);
             continue;
         }
-        collected.push_back(element);
-        values.push_back(nodeDraftOf(next[j])->ref(withIns.front()));
+        // A state the program reads as a sequence is one collection slot of its own: the value the
+        // body handed on this round is one position of the sequence, whatever the state's shape is.
+        // The state itself stays in front of the collections (the final state the `var`s and
+        // autodiff read), and the arrays are what the program sees
+        // (attachVisibleLoopSequence). `forceStates` is the number of declared states the delivery
+        // reads, and a state past it -- a `var` the body wrote -- is not a position of any value.
+        if (j < forceStates && next[j] != nullptr) {
+            collected.push_back(stateTypes[j]);
+            values.push_back(next[j]);
+            sequence.push_back(true);
+        }
     }
     if (collected.empty()) {
         return {};
+    }
+    if (sequenceFlags != nullptr) {
+        *sequenceFlags = sequence;
     }
     // The body's next state values, in state order, then one appended element per collection.
     // They are the values the body computed this round; reading them back through an ACCS of

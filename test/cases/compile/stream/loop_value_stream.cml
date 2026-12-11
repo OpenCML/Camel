@@ -1,0 +1,13 @@
+/**
+ * A `loop` that only a `while` guards delivers a stream when the position it stands in asks for one
+ * (design/release streams 1.1, the delivery follows the space and the loop's form): its positions
+ * are the states after the rounds, so collecting it reads the same 1, 2, 3 the array form reads,
+ * with the initial state left out and no round left out.
+ */
+
+import stream
+
+func main() {
+    let counting: int.. = loop i = 0 while i < 3 do i + 1
+    println(counting->stream::collect)
+}

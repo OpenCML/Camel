@@ -106,7 +106,7 @@ func normal_array_kernel::<T>(k: Key) => T[...] when is_float::<T>()
 #impl(uniform_array_kernel)
 with <shape: int[]>
 export func uniform::<T>(k: Key) => T[...] when is_float::<T>() {
-    let n = loop product = 1 for extent in shape do product * extent
+    let n = last_or(loop product = 1 for extent in shape do product * extent, 1)
     // A comprehension walks what `for` walks, so the integers of the range are the source as
     // they are: each element function is applied to one of them, and the array is the shape the
     // caller asked for.
@@ -140,7 +140,7 @@ func below(k: Key, span: int) => int {
 #impl(normal_array_kernel)
 with <shape: int[]>
 export func normal::<T>(k: Key) => T[...] when is_float::<T>() {
-    let n = loop product = 1 for extent in shape do product * extent
+    let n = last_or(loop product = 1 for extent in shape do product * extent, 1)
     return reshape<shape>([normal::<T>(fold(k, i)) for i in 0 .. n])
 }
 

@@ -3591,6 +3591,15 @@ class Builder {
     node_handle_t attachVisibleLoopState(
         node_handle_t loopNode, const std::vector<camel::core::type::Type *> &states,
         uint32_t firstState, const GCT::node_ptr_t &gct);
+    /// The value a delivering LOOP hands the program once its rounds are collected: the states
+    /// after the rounds, in round order, one array per declared state -- not the state the last
+    /// round left (visitLoopNode, collectLoopAppends). `states` are the declared states' types in
+    /// order and `firstCollection` is where the first of their arrays sits among the LOOP's With
+    /// inputs (after every state, the carried `var`s included). One state is its own array; several
+    /// are a tuple of arrays.
+    node_handle_t attachVisibleLoopSequence(
+        node_handle_t loopNode, const std::vector<camel::core::type::Type *> &states,
+        uint32_t firstCollection, const GCT::node_ptr_t &gct);
     /// The value a loop leaves each carried `var` with, once the loop is built: the component of
     /// the loop's value at the state's position among the loop's states (visitLoopNode,
     /// buildStreamLoop). `states` are the loop's state types in order, so `firstState` is the index
@@ -3657,7 +3666,8 @@ class Builder {
     /// an `each`-family node -- can give, so the recogniser has one caller shape, not two.
     std::vector<Type *> collectLoopAppends(
         const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
-        const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial);
+        const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
+        size_t forceStates = 0, std::vector<bool> *sequenceFlags = nullptr);
     /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
     /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
     /// the value appended), in the ports of the condition (when given) and of the body. Returns

@@ -1,7 +1,9 @@
 # The value of a `loop` is the states after its rounds, in round order (design/release reference
 # `repetition` 2.1): the k-th position is the state the k-th round left, the state the loop was
 # written with is not a position, and no rounds are an empty sequence. Read on each back end, so a
-# back end that keeps the old "final state" answer cannot pass beside one that does not.
+# back end that keeps the old "final state" answer cannot pass beside one that does not. The stream
+# form is a case of its own: a `while`-only loop in a position that asks for a stream delivers one,
+# and collecting it reads the same positions.
 id = "compile.loop_value_states"
 order = 337
 tier = "fast"
@@ -13,13 +15,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loop_value_states.nvm"
-desc = "A three-round `while` loop reads 1, 2, 3; a loop with no rounds reads as an empty sequence of length zero; and the running sums of `[1, 2, 3]` read 1, 3, 6 -- one position per element, which the final state alone cannot be."
+desc = "The running sums of `[1, 2, 3]` are 1, 3, 6 -- one position per element, which the final state alone cannot be; a three-round `while` loop reads 1, 2, 3; and a loop with no rounds reads as an empty sequence of length zero."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_states.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n0\n[1, 3, 6]\n"
+expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3]\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
@@ -30,7 +32,7 @@ case = "../../../cases/compile/stream/loop_value_states.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm"]
 expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n0\n[1, 3, 6]\n"
+expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3]\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
@@ -42,5 +44,39 @@ args = ["${case}", "${backend}"]
 backends = ["jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n0\n[1, 3, 6]\n"
+expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3]\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stream.nvm"
+desc = "A `while`-only loop in a position that asks for a stream delivers one, and collecting it reads the states after the rounds: 1, 2, 3."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stream.fvm"
+desc = "The same stream reading on the fast VM."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stream.jit"
+desc = "The same stream reading on the JIT back end."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
