@@ -2,6 +2,6 @@ title = "Debug 层的 127 条红：7 个断言根、32 条无站点，以及每�
 owner = "coordinator"
 stage = "验收"
 since = "2026-12-02T10:45+08:00"
-branches = ["lane/C-1210-895-the-debugger-reads-through-the-rewrites"]
+branches = []
 criteria = ["7 个根逐个判定：断言该改 / 缺陷该修，各带读法与依据", "判定顺序按 #1 → #3 → #5/#4 → #6/#7（面最大与类型安全优先）", "改完后 `-Tier fast -Build debug` 的红集与 127 条逐名比，只有被判为“修掉”的消失", "32 条无站点单独结：21 条 stdlib.fault 是程序诊断（不算缺陷）"]
 links = []
