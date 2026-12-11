@@ -105,9 +105,6 @@ struct Decl {
     /// An alias group (`tag finite_math = [no_nans, ...]`): the member tags, qualified. A use
     /// of the group is a use of each member. Empty for an ordinary tag.
     std::vector<Reference> aliases;
-    /// The passes that read it, as written (`std::opt`, `tensor::fuse`); empty when the tag
-    /// says nothing. The pipeline warns when a tag written in the program names no pass that
-    /// is in it: the tag then has no effect.
     /// The attribute key of the tag, named as it is qualified (attr::kNoKey for a group). On
     /// nodes it is where the facts are stored; on a declaration it names the fact in the set the
     /// module keeps. Grouped facts combine by the key's rules.
@@ -117,13 +114,13 @@ struct Decl {
     /// function or a block grants the permission to the code written there. `finite_math` is a
     /// group of the four assumptions and has 0 here; its members carry their bits.
     sem::PermissionMask permission = 0;
-    /// The tag's arguments are names, not values (`#reads(reassociate, contract)`): the AST
-    /// builder reads each as a symbol instead of an expression. Used by the standard tag
-    /// `reads`, whose value is the tuple of the names.
+    /// The tag's arguments are names, not values (`#impl(f)` names the function `f`): the AST
+    /// builder reads each as a symbol instead of an expression, and the value is the tuple of
+    /// the names.
     bool names = false;
-    /// A name of a `names` tag is itself a tag name, so a name no tag declares is a typo
-    /// (`#reads(reassocate)`). False when the names are plain names of the program: `#impl(f)`
-    /// carries the name of a body-less declaration, which is not a tag.
+    /// A name of a `names` tag is itself a tag name, so a name no tag declares is a typo. False
+    /// when the names are plain names of the program: `#impl(f)` carries the name of a
+    /// body-less declaration, which is not a tag.
     bool namesAreTags = true;
     /// The number of arguments is not the number of parameters: any number, at least one. The
     /// value is always a tuple (one argument still makes a one-item tuple), so a key of kind
@@ -152,8 +149,7 @@ std::optional<TagId> find(std::string_view module, std::string_view ident);
 
 /// Declares the tags the language itself names, once per process: the numeric permissions of
 /// design principles 7.2 (`reassociate`, `contract`, `approx_math`, `change_precision`,
-/// `nondeterministic`, the four finite-math assumptions and their group `finite_math`), and
-/// `reads`, the declaration tag with which a Camel pass names the tags it reads, and the
+/// `nondeterministic`, the four finite-math assumptions and their group `finite_math`), and the
 /// placement labels `gpu` and `cpu`, which both write the `tiles.placement` fact. They are names
 /// of the core, so a program writes them without importing anything. Idempotent.
 void declareStandardTags();
@@ -163,14 +159,6 @@ void declareStandardTags();
 /// The numeric permission the tag `name` grants, resolving the core's standard tags and the
 /// group `finite_math`; 0 when `name` is not a permission tag (including an undeclared name).
 sem::PermissionMask permissionOfName(std::string_view name);
-
-/// The `read_by` passes of the tags in `tags`, sorted and without repeats. An empty list when no
-/// tag in the set names a reader.
-
-// ---- Readers ------------------------------------------------------------------------------
-
-/// Registers `pass` as a pass that reads tag facts (`std::opt`, `tensor::fuse`, ...). Registering
-/// the same name twice is harmless.
 
 /// `func`, `type`, `field`, `nodes`, `param`; empty for none or several.
 std::string_view positionName(Position position);
@@ -195,9 +183,8 @@ TagId declareNodeTag(std::string_view qualifiedName, Positions positions, NodeTa
 // ---- Declaration tags --------------------------------------------------------------------
 
 /// The facts of a declaration or a node, read through one query (design principles 6.2, 7.5):
-/// the tags written on it, the numeric permissions it grants, and the passes its tags name as
-/// readers. A pass or a C++ module reads all three here instead of reaching for the attribute
-/// set and the permission column separately.
+/// the tags written on it and the numeric permissions it grants. A pass or a C++ module reads
+/// both here instead of reaching for the attribute set and the permission column separately.
 struct Facts {
     /// The tags written on the declaration (or the node attributes), as an attribute set.
     attr::AttrSetId tags = attr::kNoAttrs;
@@ -208,7 +195,6 @@ struct Facts {
     /// default grants of 7.3 (7.4). A consumer that decides by permissions asks
     /// `effectivePermissions`, which takes this into account.
     bool strict = false;
-    /// The `read_by` passes of the tags present, sorted and without repeats.
 };
 
 /// The facts of the declaration `name` of `module`, over every overload of that name.

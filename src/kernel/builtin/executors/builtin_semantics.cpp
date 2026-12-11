@@ -178,9 +178,9 @@ NumericSemantics rounded(const NumericType &t, PermissionMask sensitiveTo, std::
 
 /**
  * How the higher-order operator calls its function (design principles 3.6), the one place a
- * scheduler or a code generator learns it from. `attempt` calls its function once and keeps its
- * faults; the library's `map`, `filter`, `fold` and `foreach` are written in Camel and are not
- * operators.
+ * scheduler or a code generator learns it from. The fault boundary's marked call runs its
+ * function once and keeps its faults; the library's `map`, `filter`, `fold` and `foreach` are
+ * written in Camel and are not operators.
  */
 void declareElementCalls() {
     constexpr std::string_view uri = "std:mark/isolate";
@@ -675,10 +675,10 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function
     // values it never calls.
-    // The marked call of `attempt(f)` gives what the callee gave, which may be an object the callee
-    // holds: nothing is known about the result, and the accesses are the function's. Its function
-    // is the first ordinary operand (operator_semantics.h, `ElementCalls`, and the resolver of the
-    // marked call in tagged.cpp).
+    // The marked call a fault boundary makes gives what the callee gave, which may be an object
+    // the callee holds: nothing is known about the result, and the accesses are the function's.
+    // Its function is the first ordinary operand (operator_semantics.h, `ElementCalls`, and the
+    // resolver of the marked call in tagged.cpp).
     table.declareResources(
         "std:mark/isolate",
         ResourceSpec{

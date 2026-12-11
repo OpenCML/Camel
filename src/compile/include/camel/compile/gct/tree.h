@@ -128,7 +128,7 @@ class Tree {
     /// handles may do (a handle does not leave the block; an edit operator wants an edit block).
     void setBlockKind(const Node *func, int kind);
     int blockKindOf(const Node *func) const;
-    /// Says that `value` is the value a headed block hands out (`LINK(0)[attempt(closure)]`, or the
+    /// Says that `value` is the value a headed block hands out (`LINK(0)[FUNC[TYPE, EXEC]]`, or the
     /// view's call): the block is where the type the position outside gives it is declared
     /// (`docs/design/graph-editing/README.cn.md` sections 2, 15.1), so a position that knows its
     /// type states it on this node instead of converting the value to it. A fact of the compiler,
