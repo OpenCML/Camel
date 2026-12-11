@@ -98,16 +98,9 @@ void UserDefinedModule::reportWithoutLoader() {
     if (!diagnostics_ || diagnostics_->hasErrors()) {
         return;
     }
-    diagnostics_->of(InternalDiag::KernelHasNoCompiler)
-        .commit(
-            std::format(
-                "the module '{}' is written in Camel and this build has no compiler for it: no "
-                "source "
-                "module loader is registered, so only modules written in C++ can be loaded here "
-                "(the "
-                "file is '{}')",
-                name_.empty() ? std::string("<entry>") : name_,
-                path_.empty() ? std::string("<in-memory>") : path_));
+    // The same sentence every other caller gets: what a module written in Camel is owed is that
+    // this process has no compiler, not a second version of it with this file's name in it.
+    reportNoCompiler(*diagnostics_);
 }
 
 bool UserDefinedModule::compile(CompileStage till) {
@@ -358,11 +351,6 @@ std::mutex compilerProviderMutex;
 void (*compilerProvider)() = nullptr;
 
 } // namespace
-
-SourceModuleLoader *sourceModuleLoader() {
-    const CompilerService *service = compilerService();
-    return service == nullptr ? nullptr : service->loader;
-}
 
 void setCompilerProvider(void (*provider)()) {
     std::lock_guard<std::mutex> lock(compilerProviderMutex);

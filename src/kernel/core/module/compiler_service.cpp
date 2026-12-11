@@ -30,11 +30,14 @@ void publishCompilerService(CompilerService service) {
     published.store(&storage, std::memory_order_release);
 }
 
+const char *noCompilerSentence() {
+    return "this process has no compiler: nothing written in Camel can be compiled here, and "
+           "`camel::boot()` is what installs the compiler this build carries";
+}
+
 void reportNoCompiler(camel::core::error::Diagnostics &diagnostics) {
     diagnostics.of(camel::core::error::InternalDiag::KernelHasNoCompiler)
-        .commit(
-            "this process has no compiler: nothing written in Camel can be compiled here, and "
-            "`camel::boot()` is what installs the compiler this build carries");
+        .commit(noCompilerSentence());
 }
 
 } // namespace camel::core::module

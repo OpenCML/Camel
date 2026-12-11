@@ -351,10 +351,13 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
     // Encoding a compiled graph into a runtime program is the compiler's, and the kernel reaches
     // it through the compiler service: this file names no compile graph.
     const camel::core::module::CompilerService *service = camel::core::module::compilerService();
-    camel::core::module::SourceModuleLoader *loader =
-        service == nullptr ? nullptr : service->loader;
-    GUARD(loader != nullptr, "No source module loader is registered to encode a library.");
-    loader->encodeProgram(rootGraph, *module, *program, true);
+    if (service == nullptr || service->loader == nullptr) {
+        // The one sentence, from the one place.
+        camel::core::module::reportNoCompiler(*context_.rtmDiags());
+        problem.clear();
+        return remember(std::nullopt, false, std::nullopt, what);
+    }
+    service->loader->encodeProgram(rootGraph, *module, *program, true);
     context_.pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
@@ -416,8 +419,13 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     }
     const camel::core::module::CompilerService *definitionService =
         camel::core::module::compilerService();
-    camel::core::module::SourceModuleLoader *definitionLoader =
-        definitionService == nullptr ? nullptr : definitionService->loader;
+    if (definitionService == nullptr || definitionService->loader == nullptr) {
+        // The one sentence, from the one place. Asked before a program is reserved: there is
+        // nothing to encode it with.
+        camel::core::module::reportNoCompiler(*context_.rtmDiags());
+        return refuse(problem);
+    }
+    camel::core::module::SourceModuleLoader *definitionLoader = definitionService->loader;
     const std::shared_ptr<void> function =
         definitionLoader != nullptr
             ? definitionLoader->definitionGraph(module, Reference(d.function), d.params.size())
@@ -433,7 +441,6 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     // Kept for as long as the context, refused or not: nothing else owns them.
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());
-    GUARD(definitionLoader != nullptr, "No source module loader is registered to encode a graph.");
     definitionLoader->encodeProgram(function, *module, *program, true);
     context_.pinRuntimeProgram(program);
     auto *graph = program->root();

@@ -1160,10 +1160,13 @@ const camel::runtime::Program *Context::materializeRuntimeProgram() {
         camel::core::module::detail::UserDefinedModuleAccess::programGraph(*rootModule);
     GUARD(graph != nullptr, "The entry module has no program graph to encode.");
     const camel::core::module::CompilerService *service = camel::core::module::compilerService();
-    camel::core::module::SourceModuleLoader *loader =
-        service == nullptr ? nullptr : service->loader;
-    GUARD(loader != nullptr, "No source module loader is registered to encode the program.");
-    loader->encodeProgram(graph, *rootModule, *program, false);
+    if (service == nullptr || service->loader == nullptr) {
+        // The one sentence, from the one place: a process that never installed a compiler answers
+        // the same way whoever asks first.
+        camel::core::module::reportNoCompiler(*rtmDiags());
+        return nullptr;
+    }
+    service->loader->encodeProgram(graph, *rootModule, *program, false);
     runtimeGraphMgr_->adoptRoot(program);
     return program;
 }

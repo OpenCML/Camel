@@ -36,8 +36,7 @@ namespace camel::core::module {
 
 /// The steps of loading a module written in Camel, and the few questions the kernel asks of its
 /// front end once they have run. Implemented beside the compiler and published in the compiler
-/// service (`camel/core/module/compiler_service.h`); the kernel calls it through
-/// `sourceModuleLoader()`.
+/// service (`camel/core/module/compiler_service.h`); the kernel asks the service for it.
 class SourceModuleLoader {
   public:
     virtual ~SourceModuleLoader() = default;
@@ -113,11 +112,6 @@ class SourceModuleLoader {
     virtual std::shared_ptr<void> definitionGraph(
         const module_ptr_t &module, const Reference &name, size_t params) = 0;
 };
-
-/// The loader this process's compiler service holds, or null: a process with no compiler has no
-/// service and no loader. Not const: a step of loading hands the module's own state to the loader,
-/// which fills it in.
-SourceModuleLoader *sourceModuleLoader();
 
 /// Whether the kernel's registrations are in place: true only after the kernel's table has been
 /// walked, so a reader that sees true sees a filled registry. A host that installed nothing sees

@@ -84,11 +84,6 @@ struct PassSourceReader {
 /// not install itself while the program loads.
 const PassSourceReader &thePassSourceReader();
 
-/// The reader the compiler service holds, or null when this process has no compiler. A caller that
-/// finds none reports it through `camel::core::module::reportNoCompiler`: the declarations of every
-/// module are unreadable, which is exactly true.
-const PassSourceReader *passSourceReader();
-
 /// Reads a pass specification through the installed reader. Before the parse layer has loaded
 /// (never in a program) the specification is refused as a syntax problem that says so.
 std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out);

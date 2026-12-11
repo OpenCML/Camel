@@ -52,4 +52,9 @@ void publishCompilerService(CompilerService service);
 /// the same way whoever asks first.
 void reportNoCompiler(camel::core::error::Diagnostics &diagnostics);
 
+/// The sentence `reportNoCompiler` commits, for a caller whose own answer is a string rather than a
+/// diagnostic -- a refusal it hands back, a problem it returns. It is the same sentence: a path
+/// does not get a second wording of the same fact.
+const char *noCompilerSentence();
+
 } // namespace camel::core::module
