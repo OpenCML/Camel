@@ -1,0 +1,26 @@
+id = "trans.topo_node_seq"
+order = 346
+tier = "fast"
+tags = ["feat", "trans", "dump"]
+
+# The topo dump is the printer that reads the *execution* order: a program's graphs in the order the
+# plan gives them, a graph's nodes in its topological sequence, and a node's two input lists by their
+# own indices. Nothing else printed it, so a change to how it walks a graph had no reading to fail.
+#
+# The case prints six graphs: the program's own, the function that builds an adder, the closure it
+# returns, and one graph per lambda in `main`. Two of them hold a `BIND` whose with inputs are the
+# values it captured, and `main` calls through a value rather than a name, so a golden here shows the
+# cross-graph references and the with-capture lists the walk has to reach, in one small document.
+
+[[tests]]
+name = "closure.tns"
+desc = "std::topo_node_seq prints a program's graphs in plan order, each graph's nodes in its topological sequence, with the with-captures of a closure's binder beside the call that reads them."
+kind = "snapshot"
+case = "../../../cases/trans/cml/closure.cml"
+args = ["${case}", "std::topo_node_seq", "std::nop"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/closure.tns.txt"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
+timeout_ms = 10000

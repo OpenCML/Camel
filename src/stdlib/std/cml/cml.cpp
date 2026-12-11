@@ -42,6 +42,7 @@
 #include "camel/runtime/effects.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/oper_shape.h"
@@ -66,6 +67,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+namespace walk = camel::runtime;
 
 namespace {
 
@@ -406,7 +409,7 @@ class CmlPrinter {
         if (root == nullptr) {
             return;
         }
-        graphs_ = camel::runtime::collectReachableGraphs(program_, root);
+        graphs_ = walk::reachableGraphs(program_, root);
         classifyLambdas();
         assignFunctionNames();
         collectTopLevelNames(root);
@@ -779,23 +782,23 @@ class CmlPrinter {
             }
         }
         for (auto *graph : graphs_) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                const camel::runtime::GCNode *node = *it;
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                const camel::runtime::GCNode *node = graph->node(nodeView.ref);
                 if (node->kind == camel::runtime::GCNodeKind::Data) {
-                    Function *function = functionConstantOf(graph, it.ref());
+                    Function *function = functionConstantOf(graph, nodeView.ref);
                     if (function != nullptr && function->graph() != nullptr &&
                         lambdaGraphs_.contains(function->graph())) {
                         ++lambdaDataCount_[function->graph()];
-                        lambdaSite_.try_emplace(function->graph(), it.ref());
+                        lambdaSite_.try_emplace(function->graph(), nodeView.ref);
                     }
                 } else if (node->kind == camel::runtime::GCNodeKind::Bind) {
-                    GCGraph *target = program_.calleeOf(*graph, it.ref());
+                    GCGraph *target = program_.calleeOf(*graph, nodeView.ref);
                     if (target != nullptr && lambdaGraphs_.contains(target)) {
                         ++lambdaClosureCount_[target];
-                        lambdaSite_.try_emplace(target, it.ref());
+                        lambdaSite_.try_emplace(target, nodeView.ref);
                     }
                 }
-            }
+            });
         }
     }
 
@@ -1229,15 +1232,12 @@ class CmlPrinter {
             }
         }
         buildTopo(planTopo);
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
-                continue;
-            }
-            const std::string name = sourceName(it.ref());
+        walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+            const std::string name = sourceName(nodeView.ref);
             if (!name.empty()) {
                 usedNames_.insert(name);
             }
-        }
+        });
     }
 
     // ---- `var` parameters (FunctionType::loweredExitType) ---------------------------------
@@ -1334,14 +1334,11 @@ class CmlPrinter {
     /// One pass for the calls (a part read names its call, so the calls have to be known first) and
     /// one for the parts.
     void collectPackedCalls(GCGraph *graph) {
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind == camel::runtime::GCNodeKind::Dead) {
-                continue;
-            }
-            const gc_node_ref_t ref  = it.ref();
+        walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+            const gc_node_ref_t ref  = nodeView.ref;
             const FunctionType *type = packedSignatureOf(graph, ref);
             if (type == nullptr) {
-                continue;
+                return;
             }
             PackedCall call;
             Type *lowered  = type->loweredExitType();
@@ -1374,37 +1371,37 @@ class CmlPrinter {
                 // `s.f`) is written by the path assignment the builder made for it instead, and
                 // that assignment is not a part of the pack this printer reads back yet.
                 if (sourceNameIt(graph, argument).empty()) {
-                    continue;
+                    return;
                 }
                 varArguments_.insert(argument);
             }
             packedCalls_.emplace(ref, std::move(call));
-        }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind != camel::runtime::GCNodeKind::Oper) {
-                continue;
+        });
+        walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+            if (nodeView.kind != camel::graph::NodeKind::Oper) {
+                return;
             }
-            const gc_node_ref_t ref = it.ref();
+            const gc_node_ref_t ref = nodeView.ref;
             if (camel::transforms::nodeOperatorOf(*graph, ref) !=
                 camel::transforms::NodeOperator::Access) {
-                continue;
+                return;
             }
             const auto with   = graph->withInputsOf(ref);
             const auto inputs = graph->normInputsOf(ref);
             if (with.size() != 1 || inputs.size() != 1) {
-                continue;
+                return;
             }
             if (!packedCalls_.contains(inputs.front())) {
-                continue;
+                return;
             }
             const std::optional<int64_t> part = constantIntOf(with.front());
             if (!part.has_value() || *part < 0) {
-                continue;
+                return;
             }
             const uint32_t index = static_cast<uint32_t>(*part);
             packedParts_.emplace(ref, std::make_pair(inputs.front(), index));
             packedCallParts_[inputs.front()].emplace_back(index, ref);
-        }
+        });
     }
 
     /// Whether a node's text stands after the one this order walks: `readAfter` answers whether a
@@ -1604,9 +1601,9 @@ class CmlPrinter {
         }
         std::unordered_map<gc_node_ref_t, size_t> order;
         size_t ordinal = 0;
-        for (auto it = graph_->nodes().begin(); it != graph_->nodes().end(); ++it) {
-            order[it.ref()] = ordinal++;
-        }
+        walk::forEachNode(*graph_, [&](const walk::NodeView &nodeView) {
+            order[nodeView.ref] = ordinal++;
+        });
         const std::unordered_set<gc_node_ref_t> present(nodes.begin(), nodes.end());
         std::unordered_map<gc_node_ref_t, size_t> indegree;
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> next;
@@ -2270,18 +2267,18 @@ class CmlPrinter {
     /// sign imports the module, and one written as a call imports only the name.
     void collectImports() {
         for (const auto *graph : graphs_) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                if ((*it)->kind != camel::runtime::GCNodeKind::Oper) {
-                    continue;
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                if (nodeView.kind != camel::graph::NodeKind::Oper) {
+                    return;
                 }
-                const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
+                const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(nodeView.ref);
                 if (body == nullptr) {
-                    continue;
+                    return;
                 }
                 const std::string_view uri = body->uri();
                 const std::string module   = moduleNameOf(uri);
                 if (module.empty()) {
-                    continue;
+                    return;
                 }
                 // What the printed file writes for a module operator is `module::name`, the
                 // qualified call (`tensor::sum([1.0])` compiles to `tensor:sum`, measured), and the
@@ -2298,7 +2295,7 @@ class CmlPrinter {
                 // qualified name does not depend on which clauses were collected, so the variable
                 // is gone rather than fixed.
                 moduleImports_.insert(module);
-            }
+            });
         }
     }
 
@@ -2494,9 +2491,9 @@ class CmlPrinter {
                     visitNamedTypes(type->exitType());
                 }
             }
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                visitNamedTypes((*it)->dataType());
-            }
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                visitNamedTypes(graph->node(nodeView.ref)->dataType());
+            });
         }
     }
 
@@ -2504,14 +2501,14 @@ class CmlPrinter {
     /// be written for one of them, because the pattern position has to be the literal itself.
     void collectMatchPatterns() {
         for (const auto *graph : graphs_) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                if ((*it)->kind != camel::runtime::GCNodeKind::Brch) {
-                    continue;
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                if (nodeView.kind != camel::graph::NodeKind::Brch) {
+                    return;
                 }
-                for (const gc_node_ref_t pattern : graph->withInputsOf(it.ref())) {
+                for (const gc_node_ref_t pattern : nodeView.withInputs) {
                     patternRefs_.insert(pattern);
                 }
-            }
+            });
         }
     }
 
@@ -3924,17 +3921,21 @@ class CmlPrinter {
             camel::transforms::NodeOperator::Cast) {
             return castExpression(ref);
         }
-        switch (node->kind) {
-        case camel::runtime::GCNodeKind::Data:
+        // The kind is the view's answer (`kindOf`), the one a reader asks (`graph_view.h`); the
+        // table pairing it with the stored byte is the graph layer's (`node_kind_table.h`). A place
+        // that holds no node is `kindOfNode`'s nothing, which is where a removed place lands: the
+        // view carries the live kinds and no record of its own.
+        switch (graph_->view().kindOfNode(ref).value_or(kNoNodeKind)) {
+        case camel::graph::NodeKind::Data:
             return dataExpression(ref);
-        case camel::runtime::GCNodeKind::Port: {
+        case camel::graph::NodeKind::Port: {
             auto found = params_.find(ref);
             if (found == params_.end()) {
                 fail(ref, "a port without a source name");
             }
             return {found->second, 100};
         }
-        case camel::runtime::GCNodeKind::Gate: {
+        case camel::graph::NodeKind::Gate: {
             const auto inputs = graph_->normInputsOf(ref);
             if (inputs.empty()) {
                 return {"()", 100};
@@ -3949,24 +3950,22 @@ class CmlPrinter {
             // 56).
             return expression(inputs.front());
         }
-        case camel::runtime::GCNodeKind::Bind:
+        case camel::graph::NodeKind::Bind:
             return bindExpression(ref);
-        case camel::runtime::GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             return operatorExpression(ref);
-        case camel::runtime::GCNodeKind::Func:
-        case camel::runtime::GCNodeKind::Call:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
             return callExpression(ref);
-        case camel::runtime::GCNodeKind::Brch:
+        case camel::graph::NodeKind::Brch:
             return branchExpression(ref);
-        case camel::runtime::GCNodeKind::Loop:
+        case camel::graph::NodeKind::Loop:
             return loopExpression(ref);
-        case camel::runtime::GCNodeKind::Each:
+        case camel::graph::NodeKind::Each:
             return eachExpression(ref);
-        case camel::runtime::GCNodeKind::Dead:
+        default:
             fail(ref, "a dead node");
         }
-        fail(ref, "an unknown node kind");
-        return {};
     }
 
     // ---- EACH ----------------------------------------------------------------------------

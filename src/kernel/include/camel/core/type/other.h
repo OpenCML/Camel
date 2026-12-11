@@ -37,33 +37,9 @@ struct TypeArgument {
 
 class OtherTypeRegistry {
   public:
-    static TypeCode registerType(const std::string &typeName, TypeFlag flags) {
-        std::lock_guard<std::mutex> lock(mtx);
+    static TypeCode registerType(const std::string &typeName, TypeFlag flags);
 
-        auto it = registry.find(typeName);
-        if (it != registry.end()) {
-            return it->second;
-        }
-
-        uint32_t id = counter.fetch_add(1);
-        if (id >= 0x0FFFFFFF) {
-            throw std::runtime_error("Too many Other types registered!");
-        }
-
-        TypeCode newCode   = static_cast<TypeCode>(makeTypeCode(TypeFlag::OtherType | flags, id));
-        registry[typeName] = newCode;
-        reverseRegistry[newCode] = typeName;
-        return newCode;
-    }
-
-    static std::string getTypeName(TypeCode code) {
-        std::lock_guard<std::mutex> lock(mtx);
-        auto it = reverseRegistry.find(code);
-        if (it != reverseRegistry.end()) {
-            return it->second;
-        }
-        throw std::runtime_error("TypeCode not registered!");
-    }
+    static std::string getTypeName(TypeCode code);
 
   private:
     static std::unordered_map<std::string, TypeCode> registry;

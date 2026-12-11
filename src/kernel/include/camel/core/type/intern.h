@@ -182,13 +182,7 @@ class TypeTable {
 
     /// The object `canonicalId(type)` names, which is `type` itself unless its key names
     /// something. A type the table does not hold is its own canonical form. Lock-free.
-    Type *canonical(const Type *type) const {
-        if (type == nullptr) {
-            return nullptr;
-        }
-        const TypeId id = type->canonicalId_;
-        return holds(id) ? byId_[id] : const_cast<Type *>(type);
-    }
+    Type *canonical(const Type *type) const;
 
     /// The canonical id of the type `id` names: what the graph's invariants, its content hashes
     /// and the e-graph's expression classes compare. kNoTypeId for an id the table does not hold.

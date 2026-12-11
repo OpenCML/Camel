@@ -5,6 +5,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"
 
 #include <algorithm>
@@ -82,8 +83,7 @@ void dumpPredecessors(
     using camel::execute::ExecutionPredecessor;
     using camel::runtime::gc_node_ref_t;
     os << "# predecessors: what each node that runs waits for, and the edge that says so\n";
-    for (auto *graph :
-         camel::runtime::collectReachableGraphs(programs.of(root), root)) {
+    for (auto *graph : camel::runtime::reachableGraphs(programs.of(root), root)) {
         std::vector<gc_node_ref_t> nodes(
             graph->execPlan().topo.begin(), graph->execPlan().topo.end());
         std::sort(nodes.begin(), nodes.end());
@@ -119,7 +119,7 @@ void TaskflowExecSchedPass::buildAndDump(
     camel::execute::RunScope runScope(programs_, *context_, program);
 
     os << "digraph Taskflow {\n";
-    for (auto *runtimeGraph : camel::runtime::collectReachableGraphs(programs_.of(graph), graph)) {
+    for (auto *runtimeGraph : camel::runtime::reachableGraphs(programs_.of(graph), graph)) {
         ctx::Frame *frame = framePool_.acquire(runtimeGraph->frameLayout());
         try {
             mainFlow_.clear();

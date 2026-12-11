@@ -2916,7 +2916,12 @@ class RefEvaluator {
 
     RefValue evalUncached(camel::runtime::gc_node_ref_t ref) {
         const camel::runtime::GCNode *node = graph_.node(ref);
-        if (node == nullptr || node->kind == camel::runtime::GCNodeKind::Dead) {
+        // Whether there is a node here at all, and which writing it is, are the view's answers: the
+        // nothing `kindOfNode` answers is both a place the graph holds no record at and a place a
+        // removal landed on (`graph_view.h`), and the kind is what a reader asks. The table pairing
+        // that kind with the stored byte is the graph layer's (`node_kind_table.h`).
+        const std::optional<camel::graph::NodeKind> kind = graph_.view().kindOfNode(ref);
+        if (!kind) {
             throw std::runtime_error("the reference reads a node that is not there");
         }
         // A conversion and a copy evaluate to what they were given: asked of the operation, because
@@ -2938,12 +2943,12 @@ class RefEvaluator {
         default:
             break;
         }
-        switch (node->kind) {
-        case camel::runtime::GCNodeKind::Data:
+        switch (*kind) {
+        case camel::graph::NodeKind::Data:
             return constant(*node);
-        case camel::runtime::GCNodeKind::Port:
+        case camel::graph::NodeKind::Port:
             return argument(ref);
-        case camel::runtime::GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             return operate(ref);
         default:
             throw std::runtime_error("the reference cannot evaluate this kind of node");
