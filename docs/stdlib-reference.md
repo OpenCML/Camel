@@ -10083,15 +10083,15 @@ product at whatever rank the row had, and its right side multiplies the whole ba
 primitive applied to the batch instead of to each row, which is the same operator and so the same
 bits.
 
-The key is `mul_tensor`, a call, because the array product has no infix spelling a rule's left side
-could be written with -- `r * r` resolves to the operator, but the operator is not a token. A call
-is a key like any other (`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this
-one where the operator is declared: `lib/tensor/module.cpp`, `bindVmapRule` -- the batching
-table, which is what a batching transform reads. An operator with no binding is an operator no rule
-is reachable for, and the transform says so by name at the primitive. The right side names a
-*different* function than the left side does, which the index requires: a name the left side binds
-is a pattern variable to the right side, and this family's transform reads the callee's name and
-calls it with the batch -- it never binds the pattern.
+The left side is `multiply(x, w)`, the name the tensor module exports for the operator, so the key
+is the operator's own name at the two operands the law takes. A call is a key like any other
+(`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this one where the operator is
+declared: `src/stdlib/tensor/module.cpp`, `bindVmapRule` -- the batching table, which is what a
+batching transform reads. An operator with no binding is an operator no rule is reachable for, and
+the transform says so by name at the primitive. The right side names a *different* function than
+the left side does, which the index requires: a name the left side binds is a pattern variable to
+the right side, and this family's transform reads the callee's name and calls it with the batch --
+it never binds the pattern.
 
 #### `vmap_mul_tensor`
 
