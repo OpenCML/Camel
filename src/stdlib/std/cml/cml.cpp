@@ -1778,7 +1778,8 @@ class CmlPrinter {
     /// round trip read `9 0 1 2` against the origin's `9 1 2 0 1` (design principles 3.4: a
     /// computation that may fault, and an effect, stay where the source wrote them).
     bool sitsInAGateSlotWithNoText(gc_node_ref_t ref) const {
-        const auto users = graph_->normOutputsOf(ref);
+        const std::span<const camel::graph::NodeRef> users =
+            graph_->view().users(ref, camel::graph::PortGroup::Normal);
         if (users.size() != 1) {
             return false;
         }
@@ -1798,7 +1799,8 @@ class CmlPrinter {
         gc_node_ref_t current = ref;
         for (int guard = 0; guard < 16; ++guard) {
             std::vector<gc_node_ref_t> users;
-            for (const gc_node_ref_t user : graph_->normOutputsOf(current)) {
+            for (const camel::graph::NodeRef user :
+                 graph_->view().users(current, camel::graph::PortGroup::Normal)) {
                 if (!skip_.contains(user)) {
                     users.push_back(user);
                 }
@@ -1877,12 +1879,14 @@ class CmlPrinter {
 
     size_t valueUsers(gc_node_ref_t ref) const {
         size_t count = 0;
-        for (const gc_node_ref_t user : graph_->normOutputsOf(ref)) {
+        for (const camel::graph::NodeRef user :
+             graph_->view().users(ref, camel::graph::PortGroup::Normal)) {
             if (!skip_.contains(user)) {
                 ++count;
             }
         }
-        for (const gc_node_ref_t user : graph_->withOutputsOf(ref)) {
+        for (const camel::graph::NodeRef user :
+             graph_->view().users(ref, camel::graph::PortGroup::Context)) {
             if (!skip_.contains(user)) {
                 ++count;
             }
@@ -1936,7 +1940,8 @@ class CmlPrinter {
         gc_node_ref_t user                 = ref;
         const camel::runtime::GCNode *node = nullptr;
         for (;;) {
-            const auto users = graph_->normOutputsOf(user);
+            const std::span<const camel::graph::NodeRef> users =
+                graph_->view().users(user, camel::graph::PortGroup::Normal);
             if (users.size() != 1) {
                 return false;
             }
@@ -2177,28 +2182,26 @@ class CmlPrinter {
     /// open-rank element is `[]` (`DimensionMismatch` at that position).
     void collectConstructionTemplates() {
         for (auto *graph : graphs_) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                const camel::runtime::GCNode *node = *it;
-                (void)node;
-                const auto body = camel::runtime::fillPayloadOf(*graph, it.ref());
+            walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
+                const auto body = camel::runtime::fillPayloadOf(*graph, nodeView.ref);
                 if (!body || body->fillKind != camel::runtime::GCFillKind::Array ||
                     body->tmpl == camel::runtime::kInvalidNodeRef) {
-                    continue;
+                    return;
                 }
                 const gc_node_ref_t templ              = body->tmpl;
                 const camel::runtime::GCNode *constant = graph->node(templ);
                 if (constant == nullptr || constant->kind != camel::runtime::GCNodeKind::Data ||
                     constant->dataIndex >= 0 || !sourceNameIt(graph, templ).empty()) {
-                    continue;
+                    return;
                 }
                 if (constant->dataType() == nullptr ||
                     constant->dataType()->code() != TypeCode::Array) {
-                    continue;
+                    return;
                 }
                 const auto *value =
                     fromSlot<Array *>(graph->staticArea()->get<slot_t>(-constant->dataIndex));
                 if (value == nullptr || value->size() == 0 || body->slots.size() < value->size()) {
-                    continue;
+                    return;
                 }
                 bool emptyShape = true;
                 for (size_t i = 0; i < value->size(); ++i) {
@@ -2208,7 +2211,7 @@ class CmlPrinter {
                     }
                 }
                 if (!emptyShape) {
-                    continue;
+                    return;
                 }
                 // A construction that is itself an input of another construction is part of that
                 // one's shape, not a literal the program wrote: the array a closure captures is
@@ -2216,7 +2219,8 @@ class CmlPrinter {
                 // orphaned the values the closure body still names (`trans/port_fill_metadata.cml`
                 // lost `let make` and left `count` unresolved).
                 bool partOfAnotherConstruction = false;
-                for (const gc_node_ref_t user : graph->normOutputsOf(it.ref())) {
+                for (const camel::graph::NodeRef user :
+                     graph->view().users(nodeView.ref, camel::graph::PortGroup::Normal)) {
                     const camel::runtime::GCNode *userNode = graph->node(user);
                     if (userNode != nullptr && camel::runtime::nodeOperatorOf(*graph, user) ==
                                                    camel::runtime::NodeOperator::Fill) {
@@ -2225,27 +2229,31 @@ class CmlPrinter {
                     }
                 }
                 if (!partOfAnotherConstruction) {
-                    for (const gc_node_ref_t user : graph->normOutputsOf(it.ref())) {
-                        for (const gc_node_ref_t with : graph->withInputsOf(user)) {
-                            if (with == it.ref()) {
+                    for (const camel::graph::NodeRef user :
+                         graph->view().users(nodeView.ref, camel::graph::PortGroup::Normal)) {
+                        for (const camel::graph::NodeRef with :
+                             graph->view().inputs(user, camel::graph::PortGroup::Context)) {
+                            if (with == nodeView.ref) {
                                 partOfAnotherConstruction = true;
                             }
                         }
                     }
                 }
                 if (partOfAnotherConstruction) {
-                    continue;
+                    return;
                 }
                 // A template anything else reads is a value of the program, not only a shape.
                 bool onlyTheConstruction = true;
-                for (const gc_node_ref_t user : graph->normOutputsOf(templ)) {
-                    if (user != it.ref()) {
+                for (const camel::graph::NodeRef user :
+                     graph->view().users(templ, camel::graph::PortGroup::Normal)) {
+                    if (user != nodeView.ref) {
                         onlyTheConstruction = false;
                         break;
                     }
                 }
-                for (const gc_node_ref_t user : graph->withOutputsOf(templ)) {
-                    if (user != it.ref()) {
+                for (const camel::graph::NodeRef user :
+                     graph->view().users(templ, camel::graph::PortGroup::Context)) {
+                    if (user != nodeView.ref) {
                         onlyTheConstruction = false;
                         break;
                     }
@@ -2253,7 +2261,7 @@ class CmlPrinter {
                 if (onlyTheConstruction) {
                     constructionTemplates_[graph].insert(templ);
                 }
-            }
+            });
         }
     }
 
