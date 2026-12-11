@@ -26,6 +26,7 @@
 #include "../../compile/src/gir/builder_support.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
@@ -327,11 +328,11 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     compile_graph_ptr_t moved  = make();
     auto &movedDraft           = moved->edit();
     const node_handle_t oldValue =
-        moved->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const node_handle_t newValue =
-        moved->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const node_handle_t valueUser =
-        moved->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const camel::runtime::gc_node_ref_t oldValueId = nodeIdOf(oldValue);
     const camel::runtime::gc_node_ref_t newValueId = nodeIdOf(newValue);
     const camel::runtime::gc_node_ref_t valueUserId = nodeIdOf(valueUser);
@@ -349,7 +350,7 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
                                    afterErase[1].to == camel::runtime::kInvalidNodeRef;
     compile_graph_ptr_t unmoved = make();
     const node_handle_t loneNode =
-        unmoved->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        unmoved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const camel::runtime::gc_node_ref_t loneId = nodeIdOf(loneNode);
     const camel::runtime::gc_node_ref_t readsLone[1] = {loneId};
     unmoved->edit().setNormInputs(loneId, readsLone);
