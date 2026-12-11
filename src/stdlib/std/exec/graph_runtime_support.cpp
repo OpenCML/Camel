@@ -933,7 +933,8 @@ bool runtimeNodeOutputsContain(
     auto contains = [targetRef](std::span<const gc_node_ref_t> refs) {
         return std::find(refs.begin(), refs.end(), targetRef) != refs.end();
     };
-    return contains(graph->normOutputsOf(nodeRef)) || contains(graph->withOutputsOf(nodeRef));
+    return contains(graph->view().users(nodeRef, camel::graph::PortGroup::Normal)) ||
+           contains(graph->view().users(nodeRef, camel::graph::PortGroup::Context));
 }
 
 bool runtimeArmEndsWithValue(
