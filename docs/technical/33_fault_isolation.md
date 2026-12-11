@@ -366,7 +366,8 @@ fault and for one that ends the run alike:
   preemption; they may still print and write `var`s);
 - tasks that have not started do not start: a scope skips its remaining chains
   (`FlowInstance::failed`), and an unordered operator skips the elements after the smallest
-  faulting index it knows (`ElementFaults`);
+  faulting index it knows
+  (`src/stdlib/std/prl/taskflow.cpp#TaskflowExecSchedPass::runEachInBlocks`);
 - whoever started the flow waits for all that started, so nothing of a boundary runs after
   the boundary is left.
 

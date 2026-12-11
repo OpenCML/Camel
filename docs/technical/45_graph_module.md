@@ -74,7 +74,7 @@
 
 上表之外，两个遍各自还有几处"只有 C++ 侧有"的分支：
 
-- `opt::cse` 只合并 `int`、`i32`、`bool` 的常量（`bitEqualType`）：Camel 读不到一个标量的位（`bytes` 编解码的是数组与张量，`math` 没有 `signbit`），`0.0` 与 `-0.0` 用 `==` 相等却是图里两个值，按 `==` 合并会改程序，所以任何浮点常量都不合并。合并节点时它也不合并属性：`tags(n)` 只把属性读成文本、没有写的出口，属性文本不同的两个节点因此不合并，而 C++ 遍会把被合并节点的属性并到一起。
+- `opt::cse` 只合并 `int`、`i32`、`bool` 的常量（`comparable_constant`，`src/stdlib/opt.cml`）：Camel 读不到一个标量的位（`bytes` 编解码的是数组与张量，`math` 没有 `signbit`），`0.0` 与 `-0.0` 用 `==` 相等却是图里两个值，按 `==` 合并会改程序，所以任何浮点常量都不合并。合并节点时它也不合并属性：`tags(n)` 只把属性读成文本、没有写的出口，属性文本不同的两个节点因此不合并，而 C++ 遍会把被合并节点的属性并到一起。
 - `opt::fold` 只折叠**算子**（`NodeKind::Oper`）上的常量：转换、拷贝、访问与填充在 C++ 侧各有一个分支（`isFoldable`），而 `eval(t, n)` 要的是"在值上求值一个算子"，这四种不是算子；按操作数类型就能定出结果的算子（C++ 的 `typeFolder`）也没有出口，`graph` 模块求值的是拿在手里的值。
 - `opt::fold` 不折**分支**上的常量：判定是常量时 C++ 遍会挑一条臂并把结构折掉，而在值上求值一个算子不是折它外层的分支结构。
 - `opt::fold` 不折**返回位置**的常量表达式：C++ 遍的 `isFoldable` 在 return 节点没有控制输入时放行它，`replaceFoldResult` 再把图的 exit、output 与 return 锚点搬到折出来的值上；事务没有搬锚点的操作（`replace` 自带"替换锚点"的拒绝），所以这里只求值、只为必然出故障时报出警告，然后原样留下。`opt::fold` 与 `opt::order` 的其余差别见上表（`opt::order` 要删一条控制边，是事务没有的边手术）。
@@ -103,7 +103,7 @@
 
 计划里说的"`opt::cse` 与 `std::cxx::cse` 互换"今天只在结果上成立（同构，四个后端一致）：两个名字仍是两条实现。把 `opt::cse` 的 Camel 定义用 `#impl(cse_native)` 接到 C++ 实现落不下来——`#impl` 的内核需要一个既声明算子又持有函数体的模块，而 `tensor:log_softmax`、`nn:adam` 这类算子没有这样的位置；这已记为问题并**已有定论**（设计原则 10.4）：声明模块可以有函数体、泛型函数可以带 `#impl`，这条从此不再是障碍，`#impl(cse_native)` 的实现尚未做。
 
-**一页结论**。行数按各自的语言量：`opt::cse` 的定义与它用到的比较（`lib/opt/opt.cml` 的 `bitEqualType` 到 `cse`）126 行，对 C++ 的 `cseDraft`（`lib/std/cxx/opt/generic/generic.cpp`）130 行；`opt::dce`（同一文件的 `valueOnly` 到 `dce`）26 行，对 `dceDraft` 38 行。这是"同一件工作在同一抽象层上的长度"，不是等价的工作量：草稿、使用者索引与提交在 C++ 侧要自己维护，在 Camel 侧交给了 `graph` 模块。同构率：三个语料（`cse_subject`、`written_variable` 的 cse、`dce_subject` 的 dce）全部同构，四个后端上的结果逐字一致。速度不在本项作门槛，这里也没有计时——计时会把 NodeVM 跑一个 Camel 遍的固定成本与遍本身混在一起，而本项回答的是"写得出来吗"。
+**一页结论**。行数按各自的语言量：`opt::cse` 的定义与它用到的比较（`lib/opt/opt.cml` 的 `comparable_constant` 到 `cse`）126 行，对 C++ 的 `cseDraft`（`lib/std/cxx/opt/generic/generic.cpp`）130 行；`opt::dce`（同一文件的 `valueOnly` 到 `dce`）26 行，对 `dceDraft` 38 行。这是"同一件工作在同一抽象层上的长度"，不是等价的工作量：草稿、使用者索引与提交在 C++ 侧要自己维护，在 Camel 侧交给了 `graph` 模块。同构率：三个语料（`cse_subject`、`written_variable` 的 cse、`dce_subject` 的 dce）全部同构，四个后端上的结果逐字一致。速度不在本项作门槛，这里也没有计时——计时会把 NodeVM 跑一个 Camel 遍的固定成本与遍本身混在一起，而本项回答的是"写得出来吗"。
 
 ## 一次编译问的是哪些模块
 

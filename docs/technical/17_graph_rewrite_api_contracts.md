@@ -97,7 +97,8 @@
 ### 3.3 入口：调用的控制前驱交给谁
 
 被调图的每个节点在调用方里都必须排在“原调用所排在其后的那些东西”之后：原调用的控制输入（它前面的语句、
-它所在臂的 `BRCH`），以及仅凭实参把原调用放进某条臂的那些实参（`armPlacingArguments`）。
+它所在臂的 `BRCH`）。原调用在哪条臂里由区域决定（`insideBranchArm`，`src/kernel/runtime/draft_inline.cpp`），
+不再靠实参把它放进臂里；内联加进来的节点放进它所替换的那个节点的区域。
 
 1. **入口根**：被调图里出口可达、不是值载体（`DATA` / `PORT`）、且输入全是 `DATA` / `PORT` 的节点
    （`collectExecutableEntryRoots`；`SYNC`、`GATE` 也算）。被调图的其余可执行节点都在某个入口根之后。
