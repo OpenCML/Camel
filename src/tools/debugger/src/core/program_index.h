@@ -336,6 +336,10 @@ class ProgramIndex {
     std::vector<const camel::graph::GraphView *> runningGraphs_;
     std::unordered_set<std::string> runningGraphIds_;
     std::unordered_set<std::string> armGraphIds_;
+    /// The id of the graph the program was handed: the entry graph (`__root__`), the one graph
+    /// whose name the compiler gives rather than the source. It is not a lambda and not the arm of
+    /// a branch, so it is shown by its own name (see `graph`).
+    std::string rootGraphId_;
     /// The arms of the branches of the running program, with the graphs that branch to them.
     ArmOwners armOwners_;
     /// The module of each file of the program (by file index); "" for the entry module.
