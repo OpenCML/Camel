@@ -136,7 +136,7 @@
 - 推导式合回链：前两笔已进批；第三笔等 C-1207-524（task-785）。
 - prl 一条路径：P0 现在可开，P1、P2 第 2 周，P3 起第 3 周；P3 之前不动 prl 的执行路径。
 - 拆库按三块加模块（负责人已定，`docs/design-principles-log.cn.md` 末条）：小内核（含内建算子，单独一块）、一个粗粒度的 `std`（执行器、共用件与标准的遍）、单独的 `compiler`，领域库照模块走；三块写在 `cmake/components.json`，模块的依赖留在各自的 `LINK_MODULES`；每块与每个模块自己的登记表与安装入口；部署静态链接只带被调用的对象，宿主启动装内核与 `std`，`compiler` 第一次用到时装，模块 `import` 时装。设计稿 `libcamel-split-design.cn.md` 已按此写好，审过后按它第 5 节派；S2（55 处转宏、按块与模块生成登记表）照做；"两个库"的 CMake 拆分不开工。
-- `internal/` 超了行数上限（守卫读数 90,644 行，上限 85,000）：按 `internal/collab/dead-tree-criteria.md` 清理（完成的待办行留 7 天、按日期的报告留 14 天、晋级记录留最近 3 次），不抬上限。
+- **`internal/` 接近上限（守卫读数 84,546 行 / 290 文件，上限 85,000 / 300；**文件先见底**）：到顶时按 `internal/collab/dead-tree-criteria.md` 的留存规则清（完成的待办行留 7 天、按日期的报告留 14 天、晋级记录留最近 3 次），不抬上限。**12-07 记的"90,644 行、超了上限"是那一天的读数**（`internal/reports/2026-12-07-libcamel-pass-kernels.cn.md:242` 自己写着加页前 90644、加页后 90890），今天不超：行余 454、文件余 10，`check-internal-size.mjs` 判绿。**引这条一律引 `guard-count:` 那两行**（`check-internal-files` / `check-internal-lines`），不引 `Get-ChildItem -Recurse` 的数——两把尺子差在"守卫只数 `git ls-files -- internal`"。
 - 规格：`streams-core-spec.cn.md`、`value-repr.cn.md`、`prl-single-path-spec.cn.md`、`libcamel-split-design.cn.md`，都在本目录。
 
 ### 读数纪律：痕迹计数连着文件数与树状态一起报（12-08，`D-1207-282` ③）
