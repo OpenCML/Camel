@@ -128,13 +128,6 @@ class SsaEnv {
     /// as (null when the region binds a name to a port of its own). Answers the declaration's key.
     decl_key_t declare(
         const node_scope_ptr_t &region, const std::string &name, const GCT::Node *decl, Type *type);
-    /// The declaration `key` is a generator local: its type is the slot it travels in, and
-    /// `payload` is what it holds.
-    void markSlot(decl_key_t key, Type *payload) {
-        if (Entry *entry = entryOf(key)) {
-            entry->slotPayload = payload;
-        }
-    }
     /// A loop body's declaration of the name of a `var` the head carries as a value: the region
     /// binds the name to the port, and a write of it is the round's next state of that port.
     void declarePort(

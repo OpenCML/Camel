@@ -59,8 +59,7 @@ void SsaEnv::declarePort(
     // not the one this region means: the name is this region's, and the head's port is the value
     // the region binds it to. The write the head hands on is recorded against the port, which is
     // why the port is kept on the entry and not only as its value: the value moves with every write
-    // of the body. A generator local keeps being one inside the loop that carries it: the port
-    // holds the same slot the enclosing declaration does.
+    // of the body.
     const Entry *enclosing =
         region != nullptr && region->outer() != nullptr ? find(region->outer(), name) : nullptr;
     Type *slotPayload                  = enclosing != nullptr ? enclosing->slotPayload : nullptr;

@@ -866,11 +866,6 @@ class Builder {
     // The construction node of each graph (the FUNC node it was written as), so that a capture can
     // ask whether the program wrote that block or the compiler made it for a body of its own.
     std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
-    // Whether the graph's name is one the compiler made for a body of its own (the generator
-    // machine's step function, `__gen_step__`): the rule of design principles 3.5 is about a
-    // closure the PROGRAM writes, and the compiler's own closures are not asked about (the case
-    // `ok_generator_body_is_not_a_program_closure` keeps that mark visible).
-    static bool compilerMadeClosure(const std::string &graphName);
     // Whether this graph is a block the program decorated rather than a closure it wrote: a
     // decorated block is the block as a function of no parameters, passed to its decorators and
     // called where it is written (language reference 7.6), so the write inside it is the block's
@@ -3272,20 +3267,6 @@ class Builder {
     /// tuple), null otherwise. What a function with `var` parameters hands on from a call it
     /// makes in tail position is then the call, not a copy of its parts.
     node_handle_t wholeOfParts(Type *type, const std::vector<node_handle_t> &members);
-    /// A local of a generator body that lives across a `yield` travels in the stream's state, in a
-    /// slot that holds `null` until the local is written. The generator's desugaring declares the
-    /// locals with only their types (`var x: typeof ...`); where each is met its slot is recorded
-    /// here, and the step function's state is typed from them where the step is built.
-    struct GeneratorSlot {
-        std::string name;
-        Type *payload = nullptr; // what the local holds
-        Type *slot    = nullptr; // what the state holds for it: the payload, or its nullable form
-    };
-    std::vector<GeneratorSlot> generatorSlots_;
-    /// The slots of the step being built, by the name of the local.
-    std::unordered_map<std::string, GeneratorSlot> activeSlots_;
-    /// `step` with its state parameter typed from the locals recorded since the last step.
-    FunctionType *withGeneratorSlots(FunctionType *step);
     /// The value a slot holds, for a read of the local it stands for.
     node_handle_t slotValueOf(node_handle_t slot, const GCT::node_ptr_t &origin);
     /// A name declared with only its type, read before anything is written: a generator's local is
