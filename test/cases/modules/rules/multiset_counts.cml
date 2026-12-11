@@ -13,8 +13,8 @@ import { nodes as sizeCost } from rules
 rule add_zero(x: int) { x + 0 => x }
 rule fold_add(x: int, const c1: int, const c2: int) { (x + c1) + c2 => x + (c1 + c2) }
 rule combine(x: int, const c1: int, const c2: int) { x * c1 + x * c2 => x * (c1 + c2) }
-rule combine_rest(x: int, const c1: int, const c2: int, r: int) { x * c1 + x * c2 + r => x * (c1 + c2) + r }
-rule combine_rest_f(x: float, const c1: float, const c2: float, r: float) { x * c1 + x * c2 + r => x * (c1 + c2) + r }
+rule combine_rest(x: int, const c1: int, const c2: int, r: int) { (x * c1 + x * c2) + r => x * (c1 + c2) + r }
+rule combine_rest_f(x: float, const c1: float, const c2: float, r: float) { (x * c1 + x * c2) + r => x * (c1 + c2) + r }
 rule mul_zero(x: int) { x * 0 => 0 }
 rule add_minus_zero(x: float) { x + -0.0 => x }
 
