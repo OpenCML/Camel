@@ -173,7 +173,6 @@ SemanticDiag::KnownNotNull	test/cases/compile/tagged/err_plain_left.cml
 SemanticDiag::LambdaParameterWithoutType	test/cases/compile/lambda_inference/no_expected.cml
 SemanticDiag::LiteralNotRepresentable	test/cases/compile/generics/err_literal.cml
 SemanticDiag::LogicalOperandNotBool	test/cases/compile/tagged/err_optional_operand.cml
-SemanticDiag::LoopBodyNeedsNextState	test/cases/compile/stream/generators_loop_body_without_next_state.cml
 SemanticDiag::LoopBodyTypeMismatch	test/cases/compile/static_expansion/static_loop_body_type.cml
 SemanticDiag::LoopConditionNotBool	test/cases/linear/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
@@ -328,7 +327,6 @@ SemanticDiag::WithDefaultNotConstant	test/cases/compile/with_defaults/default_no
 SemanticDiag::WithDefaultWrongType	test/cases/compile/with_defaults/default_wrong_type.cml
 SemanticDiag::WithPackArgumentType	test/cases/compile/rest_params/with_pack_wrong_element.cml
 SemanticDiag::WithParameterAfterDefault	test/cases/compile/with_defaults/after_default.cml
-SemanticDiag::YieldRequiresStreamHead	test/cases/compile/stream/yield_head_no_stream.cml
 SyntaxDiag::AngleCloseAfterSpace	test/cases/parse/syntax/angle_close_after_space.cml
 SyntaxDiag::AsRightSideIsType	test/cases/parse/rulings/stream_type_as_interval.cml
 SyntaxDiag::AssignmentInCondition	test/cases/parse/syntax/assignment_in_condition.cml
@@ -338,7 +336,7 @@ SyntaxDiag::EmptyInterpolation	test/cases/compile/fstring/empty_interpolation.cm
 SyntaxDiag::ExtraSemicolon	test/cases/parse/syntax/extra_semicolon.cml
 SyntaxDiag::FuncTypeNeedsNames	test/cases/parse/rulings/function_type_needs_names.cml
 SyntaxDiag::IntervalHasNoOpenForm	test/cases/parse/rulings/open_range.cml
-SyntaxDiag::KeywordAsIdentifier	test/cases/compile/stream/yield_keyword.cml
+SyntaxDiag::KeywordAsIdentifier	test/cases/parse/syntax/try_is_not_a_name.cml
 SyntaxDiag::LambdaParametersNeedParentheses	test/cases/parse/rulings/lambda_without_parentheses.cml
 SyntaxDiag::LineStartsWithOperator	test/cases/parse/syntax/line_starts_with_operator.cml
 SyntaxDiag::MissingClosingDelimiter	test/cases/parse/syntax/ident_list_open.cml
