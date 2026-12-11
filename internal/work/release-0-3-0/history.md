@@ -1958,3 +1958,21 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 ⇒ **判"痕迹"不要只看过程词**，先想"这句话里有没有**带年份的会议/期刊名**"。**改法（车道给的，比我给的更对）**：名字留在代码里——`scripts/work.mjs:158` 的 `const OTHER_REPOSITORIES = ['CC2027','ECOOP2027']`，注释改成指它（"the roots named by `OTHER_REPOSITORIES` below"）——**把名字收进一处声明，注释指它**，而不是把名字从注释里抹掉。**不放松 `:328`**（量具口径归决策者，且这条本身有意义）。
 `lane/C-1210-911-work-check-looks-at-its-links@6739a37aae`：`check-process-traces-commits` 0 traces、`--range` 0 trace（`scanned 2 files, 37 comment lines`）、`work.test.mjs` 17/17、`porcelain 0`、相对 `a2d525a826` 只 `4 insertions(+), 4 deletions(-)`。
 **我的错处记在这里**：给车道下"归档仓库的名字留在注释里没问题"时，我没查闸门正则就下了结论——**判"某句话会不会被闸门拒"，必须把句子喂给那条正则，不能凭语义判断**。
+
+## 口径更正两条：`builds 0` 不能从"无 `src`"推；`moved-entries +0` 不能从文件清单推
+
+`C7j2` 三条落尖（`1119149559 → 088fe8c7d7`，`merged 3`、`skipped 0`、`pushed yes`，批自己自动重合了一次不重编：`the 4 new commit(s) touch no build input`，窗口 5 分 50 秒），但两处与卡片预期不符，**都是我卡片的口径错**：
+
+- **`builds 1`（不是 0）**：`912` 动的是 `cmake/components.json`——**`cmake/**` 是构建输入**。批自己算的：`compile: 1 of the batch's 5 file(s) reach the build: cmake/components.json (build-input)`。
+- **`moved-entries +1`（不是 +0）**：`905` 自带一条新用例 `modules.install_diag/install_diag.the_three_paths_install_what_they_print`（计划条目 + 11 段断言 + `installcheck/main.cpp`），尖上只出现 1 次 ⇒ **新增用例进表**。
+
+⇒ **口径**：① **要不要编，看批的 `compile:` 行（它按构建闭包算），不看文件在不在 `src/` 下**；② **用例面看 `git diff <merge-base>..<枝尖> -- test/plans` 里有没有新 `[[tests]]`／改名，不按文件清单推**；③ **派工卡片里的"预期 `+0`/`builds 0`"不再作为判据**——它错两次了（`479` 那次同型），**按文件清单推不出闭包**。交回里把两个数**与来源一起报**就合格。
+
+## 队列实况（16:40）：`088fe8c7d7` → `3938bf17de`
+
+- **`C7j2`**：`729`（删尖上那个 1 字节垃圾文件 `s` + `selftest/run.mjs`）、`905`（模块表读者，自带一条新用例）、`912`（`cmake/components.json` 少 19 行）三条落尖 `088fe8c7d7`，`merged 3`、`skipped 0`、`builds 1`（`cmake/**` 是构建输入）、`pushed yes`，**批自己重合一次不重编**（`the 4 new commit(s) touch no build input`），窗口 5 分 50 秒。
+- **`C7j3`**：`918@9beea20c42`（换底后 1 笔 1 文件 +13，新增用例 `selfchecks.node_kind_census`）+ `911@6739a37aae`（改措辞，`work.test.mjs` 17/17）落尖 `3938bf17de`。
+- **读数已齐、待合的**：`lane/run-commit-holds-one-pass@60a3700476`（`runCommit` 937→130 行 + 18 个具名成员）、`lane/D-1207-881-kernel-dead-and-paired@4182eec77b`（3 笔压 1 笔，31 文件 +13/−566，17 红全在 192 表内、新红 0）、`lane/D-1207-881-representation-reads@6b0b87a186`（`takesNoOrder` 两表示合一，`core 310811→310830`，结构收益）、`lane/C-1210-919`（等它自己的读数，`lane-rules-engine` 在跑）、`lane/C-1210-982-inline-bodies-to-cpp@759a0ef5779a`（搬体出类整组重生成，第 3 次构建在跑）。
+- **`C7i`**（`fsh-dev@a6a092582c`）走"路 A 三段"：不带 `--push` 起批 → **在合并树里那份新 `camel-remote.ps1` 上**跑不带计划的最小运行 → 验过推那条批自己的合并提交；交回要写明"最小运行验不到 summary 回程"。
+
+**`discarding 9 change(s)` 又一次出现在槽位里**（`stream_activity.cpp`、`region_opener.h` 一类，属另一条车道未提交的改动，被槽位复原清掉）⇒ 再次印证规则三十九：**未提交的改动不能跨趟依赖，要么提交在枝上，要么同一趟里改完就跑**。
