@@ -4262,11 +4262,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // `return` of the scalar, a destructuring, an array literal holding the loop beside elements --
     // reads the final state, the loop's own value, and collects nothing. Several declared states
     // and a struct state keep the final-state value until the tuple form is written.
-    const bool sequenceDelivery =
-        !deliversStream && !splitApplied && declaredStates == 1 && !inOperandScope_ &&
-        expectedValueType_ != nullptr &&
-        expectedValueType_->code() == camel::core::type::TypeCode::Array &&
-        static_cast<ArrayType *>(expectedValueType_)->elemType() == stateType;
+    // The value a loop hands the program is the sequence of the states after its rounds, wherever
+    // the loop is written: the position decides only how that value is delivered -- the stream
+    // above, or the array here (design/release reference `repetition` 2.1).
+    const bool sequenceDelivery = !deliversStream && !splitApplied && declaredStates == 1;
     const size_t sequenceStates = sequenceDelivery ? 1 : 0;
     std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream
@@ -4279,6 +4278,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     emptyInitial,
                                                     sequenceStates,
                                                     &sequenceCollected);
+    // The collection slot the value is delivered from: the one the collection marked, and the
+    // decision above reads a loop as a sequence only when exactly one slot is marked.
+    size_t deliveryCount = 0;
+    size_t deliverySlot  = sequenceCollected.size();
+    for (size_t i = 0; i < sequenceCollected.size(); ++i) {
+        if (sequenceCollected[i]) {
+            ++deliveryCount;
+            deliverySlot = i;
+        }
+    }
+    if (deliveryCount != 1) {
+        deliverySlot = sequenceCollected.size();
+    }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
@@ -4331,14 +4343,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
-    } else if (declaredStates == 1 && sequenceCollected.size() == 1 && sequenceCollected.front()) {
-        // The value is the sequence of the states after the rounds, read out of the collection
-        // slot that sits after every state (attachVisibleLoopSequence).
+    } else if (declaredStates == 1 && deliverySlot < sequenceCollected.size()) {
+        // The value is the sequence of the states after the rounds. Which of the collections is
+        // that sequence is a question the collection answered (deliverySlot); the slots before it
+        // are the wiring the body grows through, and the slot the sequence sits in comes after the
+        // states (attachVisibleLoopSequence).
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopSequence(
             loopNode,
             visible,
-            static_cast<uint32_t>(stateTypes.size()),
+            static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
     } else if (!collected.empty() || !carried.empty()) {
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
@@ -5433,6 +5447,10 @@ std::vector<Type *> Builder::collectLoopAppends(
         Type *element       = nullptr;
         node_handle_t value = nullptr;
         if (appendedShape(j, element, value)) {
+            // The append is the collection: the slot holds the elements the body appended, and the
+            // state the rounds grew is the array those elements make. A copy of the state per round
+            // is what a sequence of that state would need, and the round hands on the state itself,
+            // so this shape delivers the state and marks no delivery slot.
             collected.push_back(element);
             values.push_back(value);
             sequence.push_back(false);
