@@ -2384,3 +2384,19 @@ S2 要删 `yield` 与 1135 行的生成器状态机（`builder_func.cpp:501-1635
 - **默认值也已成立**：`param_defaults/constas_default.cml` 的 `12/20/12` 与 `constas_default_after.cml` 的 `ParamAfterDefault`。
 
 ⇒ **"要加一条位置允许规则"这类活，先问"这个允许是不是本来就由 per-index 标志保证的"**。若是，写规则只会造出第二份真相；该做的是**补用例**（证明覆盖），不是改判定。
+### 发布步"慢"不是网络也不是凭据，是四次 push 各跑一遍 `pre-push`（12-11，`D-1207-934` 要的读数）
+
+197 的发布步从 21:56:44.9 起、22:00:26.8 收，**3m42s**。读 `publish.trace`（722 行）与 `publish.exits`（四笔全 `code 0`）看到的是**四次顺序 push**，每次前面都跑一遍 `.husky/_/pre-push`：
+
+| 推的目标 | 钩子 | 网络推送 |
+|---|---|---|
+| `6345cbab55:refs/heads/develop` | **2m13s** | ~2 s |
+| `record/promotion-197-…` | 26 s | ~2 s |
+| `refs/tags/promotion/197` | 4 s | ~1 s |
+| `ec7ad0628a:refs/heads/integration`（记录页） | 13 s | ~2 s |
+
+⇒ **2m56s 花在钩子上，网络合计 ~7 s。** 凭据助手也不是卡点：`git credential-manager get` 21:56:48.141 起、**0.17 s** 后返回，`store` 0.4 s，全程无弹窗。所以给发布步加 `GIT_TERMINAL_PROMPT=0` / `GCM_INTERACTIVE=never` 是对的**保险**，但对这一次的耗时**没有可见影响**。
+
+**两条口径**：
+1. **判"某一步卡住"要读它自己的 trace 与 mtime**，不能只看 worker 日志有没有新行——本次 `worker.log` 停在 21:56:44 那句 `[publish] git -C … push origin …`，而 `publish.trace` 的 mtime 是 22:00:24；**"日志没有新行"与"进程没有前进"是两件事**，我按前者判了后者，错了。
+2. **"钩子每次 push 跑一遍"是成本结构，不是 bug**：要省只能改工具（钩子按目标分级、或合成一次多 refspec 的推送），那是元层的取舍，不进车道。
