@@ -19,6 +19,21 @@ func squares(n: int) => int.. {
 }
 ```
 
+**递归交出流。** 函数里把对自己递归调用的结果摊开（`expressions.cn.md` 第 7.2 节），得到的就是一条流；摊开在最后时执行是常数深度，与一个循环等价（`joining.cn.md` 第 5 节：活动直接换成子活动，与尾调用同理）。
+
+```camel
+func inorder(t: Tree) => int.. {
+    match t {
+        Leaf          => []
+        Node(l, v, r) => [...inorder(l), v, ...inorder(r)]
+    }
+}
+
+func fibs(a: int, b: int) => int.. { [a, ...fibs(b, a + b)] }
+```
+
+`fibs` 是无限流：`fibs(b, a + b)` 在消费者要第二个元素时才被调用（`joining.cn.md` 第 3 节第 2 条：走到才开始）；`inorder` 的消费者拉到 `v` 之前，左子树已经整个交出。
+
 ## 2. 流与数组的互相进入
 
 - **数组与范围可以进入流的位置，自动接受**：数组是算好的值，遍历它不执行计算、没有效应，遍历几次都只是读；流形参在图上只是迭代空间，接数组照样遍历。
