@@ -26,7 +26,7 @@
 
 - `FUNC`、`BIND`：`GCFuncRef`，被调图在图的引用表里的下标；
 - `OPER`：`GCOperBody`，算子编号 `OperId`、选中的签名类型、调度器解析出的实现（一个缓存，不属于节点的身份）；
-- `BRCH`：`GCBrchBody`，臂数；
+- `PICK`：`GCBrchBody`，臂数；
 - `LOOP`：`GCLoopRef`，循环的形式、可迭代对象的形式、收集槽数；
 - `EACH`：`GCEachRef`，各轮结果的汇合方式 `EachJoin`（`collect`、`keep`、`first`、`fastest`）与迭代空间的形式；
 - `CALL`：`GCCallBody`。
@@ -43,14 +43,14 @@
 
 存下来的种类是 `GCNodeKind`（`src/kernel/graph/include/camel/graph/stored_kinds.h`），数值是图格式的一个字节，从不改号，也不复用：已经删掉的种类留着空号并写明去处。读图的人看到的是十种节点 `NodeKind`（`graph_view.h`：`Data`、`Port`、`Oper`、`Func`、`Call`、`Bind`、`Brch`、`Loop`、`Gate`、`Each`），两者的对应在 `src/kernel/graph/node_kind_table.h#kStoredKinds` 写一次，`nodekind.cpp` 把它暴露成 Camel 的枚举 `NodeKind`。
 
-端口组只在 `node_kind_table.h#kindInfo` 里声明一次。一个种类按"普通"与"上下文"两段输入各列出它的组：组名、个数（定数或"其余全部"）、是否带条件。例如 `CALL` 的普通段是 `Args`、上下文段先是被调的函数值 `Callee`（一个）再是 `ContextArgs`；`BRCH` 的普通段是选择子 `Selector` 与每臂一个结果 `ArmResults`；`LOOP` 依循环形式有 `Iterable`、`InitialState`、`BodyResult`、`CondResult`、`RoundPort`；`EACH` 是 `Spaces` 与 `RoundResults`；`GATE` 是值 `Value` 与区域的写 `RegionWrites`。读者用组名取（`portsOf(view, node, PortGroupId::Callee)`），不数位置。两条规则让组的起点是常数偏移：定数的组排在"其余全部"的组之前；有条件的组由一个 `PortShape` 一次决定。表里还写每个种类拥有哪些区域（`ownsRegions`、`regions`），`GraphDraft::eraseNode` 等据此在节点离开时带走它的区域（`ownsControlRegions`）。加一个种类或端口组，编译会在所有按种类分支的 `switch` 处停下，那些 `switch` 就是要补的地方。
+端口组只在 `node_kind_table.h#kindInfo` 里声明一次。一个种类按"普通"与"上下文"两段输入各列出它的组：组名、个数（定数或"其余全部"）、是否带条件。例如 `CALL` 的普通段是 `Args`、上下文段先是被调的函数值 `Callee`（一个）再是 `ContextArgs`；`PICK` 的普通段是选择子 `Selector` 与每臂一个结果 `ArmResults`；`LOOP` 依循环形式有 `Iterable`、`InitialState`、`BodyResult`、`CondResult`、`RoundPort`；`EACH` 是 `Spaces` 与 `RoundResults`；`GATE` 是值 `Value` 与区域的写 `RegionWrites`。读者用组名取（`portsOf(view, node, PortGroupId::Callee)`），不数位置。两条规则让组的起点是常数偏移：定数的组排在"其余全部"的组之前；有条件的组由一个 `PortShape` 一次决定。表里还写每个种类拥有哪些区域（`ownsRegions`、`regions`），`GraphDraft::eraseNode` 等据此在节点离开时带走它的区域（`ownsControlRegions`）。加一个种类或端口组，编译会在所有按种类分支的 `switch` 处停下，那些 `switch` 就是要补的地方。
 
 ## 4. 区域
 
 区域是同一张图里的一块，与外层共用帧。存的记录是 `GCRegion`（定长，无填充字节，按字节比较与散列），含：
 
 - `kind`（`GCRegionKind`）与 `parent`；区域 0 是函数体；
-- 控制区域有 `owner`（拥有它的 `BRCH`、`LOOP`、`EACH` 节点）与 `index`（第几条臂）；
+- 控制区域有 `owner`（拥有它的 `PICK`、`LOOP`、`EACH` 节点）与 `index`（第几条臂）；
 - `result`：区域交出的值所在的节点；
 - 形参端口的起点与个数（`regionPorts`），与形参的名字和类型 `params`；
 - 标签集合 `attrs`、源码位置 `origin`；
