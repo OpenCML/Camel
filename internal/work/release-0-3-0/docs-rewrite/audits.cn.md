@@ -174,7 +174,7 @@
 17. **`bench::timeit` 在 `perf` 模块里**（`src/stdlib/perf.cml:40`）；`src/stdlib/time.cml:41` 的注释写"module `bench`"。
 18. **"可自由安排"第四项按算子表判，不按程序值判**：`arrangeable.h` 的 `noAccessToWrittenResource` 注释写"a read of a resource some operator writes ... does not"（`src/kernel/facts/include/camel/facts/arrangeable.h:69-75`）；本组文档按"这个程序值里有没有写者"判。
 19. **"握着什么，类型就提到什么"在造闭包的节点上的检查没有找到**（足迹里有捕获绑定 `Capture`，`src/kernel/include/camel/core/resource_semantics.h:94`；未找到在 `BIND` 处核对类型提到所握句柄的代码）。置信度中等。
-20. **`each` 体里给外面的 `var` 赋值**：没有找到专门的诊断（`semantic.cpp` 里 `Each*` 只有 `EachBodyGivesNoValue`、`EachFallbackToOrderedLoop`）。置信度中等。
+20. **`each` 体里给外面的 `var` 赋值**：没有找到专门的诊断（`semantic.cpp` 里 `Each*` 只有 `EachBodyGivesNoValue`，`:433-435`）；写一个体自己没声明的名字由 `builder_control.cpp:3071` 的 `reportEachRoundsWritingOutside` 报。置信度中等。
 21. **过时的注释**：`src/compile/src/gir/builder_diagnostics.cpp:378-386`、`703-705` 说区域 `GATE` 把写当作普通输入收下，实际是同步前驱（`src/kernel/runtime/region_roots.cpp:241-249`，`setSyncInputs(gate, carried)`）；`src/compile/src/gir/builder_resources.cpp:1541-1544` 还在讲 `var` 单元与 `recordWrite`、`collapseNonEscapingVariableReads`（均已不存在）。
 22. **经调用进入另一个 `atomic` 块**只在运行时拒绝（`src/kernel/include/camel/execute/atomic_locks.h:15-17`）；文档写成"编译期已知的被调函数报编译错误"，前端没有这一条。
 
@@ -365,8 +365,8 @@ concurrency/README.cn.md：
 #### 前端与图
 
 1. **推导式仍可建成 `EACH`**。`src/compile/src/gct/builder_data.cpp:363-401` 把 `[e for x in xs if c]` 建成 COMPREHENSION 节点；`src/compile/src/gir/builder_control.cpp:2536-2553`（`eachJoinOf`）给它一个不带 `unordered` 的 `EACH`，只在 `eachRoundsConflict` 判出冲突时（`builder_control.cpp:2762-2795`）降成 `LOOP`。设计：前端一律建 `LOOP`，并行由优化遍的改写得到（repetition 第 5、7 节）。
-2. **程序写的 `each`/`find`/`race`，轮里有写就被降成有序 `LOOP`**。`builder_control.cpp:2740-2795` 与 `buildCollectedLoop`（`builder_control.cpp#buildCollectedLoop`）；足迹说不出名字时还报警告 `EachFallbackToOrderedLoop`（`src/kernel/diagnostics/registry.tsv:442`）。设计：不降级，节点带"不定先后"。
-3. **提交检查一律拒绝 `EACH` 体与条件里的写，不看 `unordered` 位**。`src/kernel/runtime/resources.cpp:2771-2830`（`eachBodyWrite`），在 `resources.cpp:3311` 调用。设计：带这一位的不要求轮间先后；不带的才要求轮间不冲突（现行做法对不带这一位的 `EACH` 方向是对的，`roundConflictsWithItself` 也看了修饰词）。`exclusive` 的检查已按这一位区分（`resources.cpp:3003-3017`，`nodeInUnorderedEachBody`）。另：设计里"给冲突的 `EACH` 置位、或新造带位而冲突的 `EACH` 被拒、照搬不算"这条，代码里只有"只查本次提交造的与改的"与派生来源两条近似机制（`resources.cpp:2636-2705`），没有针对这一位的检查。
+2. **程序写的 `each`/`find`/`race` 一律是 `EACH`，轮间不带先后**。`builder_control.cpp:2858` 只对非推导式问"轮里写的名字是不是体自己声明的"（`reportEachRoundsWritingOutside`）；`buildCollectedLoop`（定义 `:4912`）只由推导式在 `:3094` 调到；`EachFallbackToOrderedLoop` 在 `registry.tsv` 与 `src/` 均 0 命中。
+3. **`EACH` 体与条件里的写不被提交检查拒绝**。`src/kernel/runtime/resources.cpp:3276-3279` 的注释写明"写在 `EACH` 体里不在这里拒：轮间没有先后，写就是程序自己说每轮都做"；`exclusive` 仍由 `exclusiveUse`（`:3273`，`nodeInEachFamilyBody`）按"节点在不在 each 一族体里"判，`roundConflictsWithItself` 看修饰词。
 4. **体的值是 `void` 的 `each` 被拒**。`builder_control.cpp:2729-2738` 报 `EachBodyGivesNoValue`（`registry.tsv:125`），说明文字把 `each` 叫作 list comprehension，并建议改写成有序的 `loop for`。设计：值是 `void`（repetition 第 2 节）。`src/stdlib/para.cml:17-23` 的 `call_for_effect` 每轮造一个 0 就是绕这一条。
 5. **几个迭代空间被建成一次 `zip` 调用、物化成元组数组**（`src/compile/src/gct/builder_expr.cpp:1880-1893`），区间作空间时也就被物化。设计：几个空间是 `EACH` 的几个输入，区间按下标迭代。节点种类表允许多个空间（`src/kernel/graph/node_kind_table.h:176-179`），前端没用。
 6. **有序降级时区间被物化**：`buildCollectedLoop` 把区间换成 `to_array`（`builder_control.cpp#buildCollectedLoop`）。随第 1、2 条一起消失；新的推导式 `LOOP` 要用 `LOOP` 自己的区间形式（`src/kernel/include/camel/runtime/graph.h:383-389`，`iterableForm`）。

@@ -386,13 +386,11 @@ These two come from the sources the compiler itself reads, so they cannot drift 
 | Group | Words |
 |---|---|
 | Declaration | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |
-| Control | `if` `then` `else` `match` `case` `return` `sync` `atomic` `try` `loop` `while` `do` `for` `in` `static` |
+| Control | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `try` `loop` `while` `do` `for` `in` `static` |
 | Type and conversion | `as` `const` `constas` `enum` `typeof` |
 | Literal | `null` `true` `false` |
 
 **Operators and separators** (54): `;` `,` `:` `::` `.` `..` `...` `(` `)` `[` `]` `{` `}` `<` `<` `>` `<>` `<=` `<=>` `>=` `==` `!=` `===` `!==` `=` `+=` `-=` `*=` `/=` `%=` `^=` `@=` `&=` `|=` `+` `-` `*` `/` `%` `^` `@` `#` `&` `|` `&&` `||` `!` `!!` `~` `?` `??` `->` `=>` `_`
-
-The token table declares `yield`, which §2.4 does not list.
 <!-- camel-for-ai end: lexical -->
 
 ### Precedence (generated)
@@ -424,7 +422,7 @@ The production of each level, as `src/parse/src/syntax/parser_expr.cpp` writes i
 function that parses it:
 
 ```text
-dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
+dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 assignExpr         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOrExpr)?
 logicalOrExpr      : logicalAndExpr ('||' logicalAndExpr)*

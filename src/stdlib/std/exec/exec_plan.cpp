@@ -364,6 +364,16 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.valueType = static_cast<const camel::core::type::TupleType *>(view.typeOf(ref));
         }
         loop.origin = view.originOf(ref);
+        // What the construct hands the program says how it hands it over: a repetition whose own
+        // value is a stream delivers its sequence a round at a time as the rounds make it, and one
+        // whose value is an array collects the rounds before answering (`streams note 1.1`). The
+        // reading is structural -- the type of the node -- so the record carries it and the graph
+        // stores nothing.
+        {
+            const camel::core::type::Type *valueType = view.typeOf(ref);
+            loop.delivers =
+                valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream;
+        }
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
             if (!each) {
@@ -996,6 +1006,16 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
         const camel::core::type::TypeCode code = answered->code();
         return code == camel::core::type::TypeCode::Stream ||
                code == camel::core::type::TypeCode::Function;
+    }
+    // A repetition that delivers its sequence as a stream holds the values its construct captured:
+    // the recipe outlives the walk that made it and reads them again at every pull, so their
+    // references come back where the stream dies, not at the construct (design/release streams
+    // 2.4). The delivery is the node's own value type -- a repetition that collects answers an
+    // array or nothing -- so nothing here asks a field.
+    if (graph.view().kindOf(at) == camel::graph::NodeKind::Loop ||
+        graph.view().kindOf(at) == camel::graph::NodeKind::Each) {
+        const camel::core::type::Type *made = node->dataType();
+        return made != nullptr && made->code() == camel::core::type::TypeCode::Stream;
     }
     if (graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
         return false;

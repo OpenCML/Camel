@@ -67,6 +67,12 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// position is its first node; a walk a round stopped in the middle of has, and the round
         /// after it goes on from `position` instead of running the graph again from its start.
         bool started = false;
+        /// The construct this walk runs, when it runs one: a consumption of a region recipe walks
+        /// the segment of the plan its construct occupies (`ExecLoop::begin` to
+        /// `ExecLoop::position`), stops where a round ends and hands that round's value out
+        /// (design/release streams 2.3). A walk of a whole graph has none, and there a repetition
+        /// that delivers a stream is skipped rather than run, its recipe handed on (2.4).
+        const camel::runtime::ExecLoop *producing = nullptr;
         /// The innermost branch the walk is inside: where its arms start and end, and where a taken
         /// arm's end skips to. `kNoPosition` when the walk is in none.
         size_t tillPos = kNoPosition, skipPos = kNoPosition, mergePos = kNoPosition;
@@ -186,6 +192,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         std::span<const slot_t> arguments, std::span<const slot_t> withArguments = {},
         std::span<const slot_t> closure = {});
+
+    /// Opens one consumption of a region recipe (`camel/core/rtdata/stream.h`, `Form::Region`): a
+    /// walk over the graph the recipe names, the frames it runs in held by the activity, and the
+    /// values the recipe captured bound into its closure nodes. The walk stops where a `yield`
+    /// hands an element out and goes on from there at the next pull, so the activity keeps this
+    /// pass: what a producer has done so far is the walk's, and only the pass can run it on.
+    /// `owner` is this pass, kept by the activity so that resuming a suspended producer is one call
+    /// and not a second run.
+    std::unique_ptr<camel::core::exec::StreamActivity>
+    openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner);
 
   private:
     /// The activities this pass has opened and still holds: one per walk that stopped with work

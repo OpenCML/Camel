@@ -1696,3 +1696,25 @@ assert(loop.conditionRegion !== undefined, `the walk of a stream asks a conditio
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.stream_of_sequence"
+desc = "`stream(xs)` is the stream whose elements are the array's own: a `for` over the call walks the sequence by position (the plan gives the loop a cursor slot and the frame opens the sequence activity, `ExecLoop::cursorSlot` / `SequenceActivity`), so no pull of a step function runs. Two `for`s over two calls each read the sequence from the beginning: 6, then 123, then 0 for the empty one."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_of_sequence.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n123\n0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.delivering_loop_not_run"
+desc = "A repetition whose value is a stream is a recipe: no round of it runs where it is written, so the `println` in its body prints nothing and the program prints only what stands after it (design/release streams 2.1, 2.4). A `0 1 2` in the output would mean the rounds ran where the repetition stands."
+kind = "behavior"
+case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "7\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

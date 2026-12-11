@@ -1,0 +1,14 @@
+// `stream(xs)` is a stream whose elements are the sequence's own: the value is the recipe that
+// holds the array, so nothing is computed when a round asks for an element -- one pull moves the
+// position past one. A `for` over that value walks the sequence by position, and a second `for`
+// over the same call walks its own positions from the beginning (a value is a recipe; each
+// consumption reads the sequence again).
+
+func main() {
+    let a = loop acc = 0 for x in stream([1, 2, 3]) do acc + x
+    let b = loop acc = 0 for x in stream([1, 2, 3]) do acc * 10 + x
+    let n = loop k = 0 for x in stream::<int>([]) do k + 1
+    println(a)
+    println(b)
+    println(n)
+}

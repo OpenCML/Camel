@@ -1,0 +1,15 @@
+/**
+ * A repetition whose value is a stream is a recipe (design/release streams 2.1, 2.4): meeting it
+ * runs no round, so the effect its body carries happens only where a consumer pulls. Nothing pulls
+ * this one, and the program prints only what stands after it -- a `0 1 2` in the output would mean
+ * the rounds ran where the repetition is written.
+ */
+
+func main() sync {
+    let n = 3;
+    let s: int.. = loop i = 0 while i < n do {
+        println(i);
+        i + 1
+    };
+    println(7);
+}

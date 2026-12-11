@@ -281,6 +281,7 @@ class ParserImpl {
     /// condition written with `...` holds for every member of the pack its body names (5.6).
     void parseWhenClause();
     void parseRetStmt();
+    void parseYieldExpr();
 
     void parseModifiers();
     void parseIdentDef();

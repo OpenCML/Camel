@@ -703,3 +703,30 @@ Three cards tonight carried counts of **name occurrences** while the work is don
 - **Fix the unit before dispatching**: say whether it is lines or occurrences, and give the command that counts that unit.
 - Keep the reconciliation visible: `98 + 19 + 129 + 4 + 17 = 267` is a reading; `296` alone is a claim.
 - A number copied from another card describes the other card's tree.
+
+## 31. Two hosts read while a batch is moving the mirror differ by one commit, and that is not a drift
+
+A lane read `origin/integration = 67c2e009a3` and the host staging's `integration = 3c0c99f5ca`: one commit behind, and reported it as "the mirror is behind". The same batch's own record says `the host staging's integration was 3c0c99f5ca8e; it is 67c2e009a376 now` — the two shas are the two ends of one mirror step, and the read was taken between them.
+
+- **A position read across two hosts is comparable only when no batch is moving the mirror.** During the mirror step, "GitHub has one more commit" is *in progress*, not *failed*.
+- **The reading that says the step failed is the batch's own sentence** `could not be brought to …` / `could not be fast-forwarded` / `the scratch ref … was left on the host staging`. Four forward readings tonight, none of those lines.
+- So report both shas only alongside the batch state; two unequal shas alone are not evidence of anything.
+
+## 32. A judgement that already holds on the base is a reading, not a task
+
+Two dispatches tonight were written from a card whose premise had already landed. Both lanes read the base first and came back with "nothing to do":
+
+- `EachFallbackToOrderedLoop`, `eachBodyWrite` and `GCEachBody.unordered` are at **0 in `src/`, `test/`, `scripts/`**; the commit that removed them (`33bc5fdc5a`, 25 files) is an ancestor of the tip; the positive rule behind it is written in `resources.cpp:3276-3279` ("a write in an EACH body is not refused here…"), and `GCEachRef`'s bit is already `reserved1` with a comment saying the record carries no such byte.
+- `each` over strings and maps already has four positive plan entries (`comprehension.plan.toml:635/649/663/677`), because a string's `__iter__` answers an *array*; only spaces answering `T..` produce a stream.
+
+- **Before dispatching, run the criterion on the base.** A criterion that already holds is not work: it is either "find out why it is already 0" or a different criterion.
+- **The lane's honest answer costs one message and saves a branch, a build and a wrong card.**
+- The one thing such a reading must not do is **hard-code the negative**: `registry.tsv`'s two `unordered` hits are resource-modifier diagnostics (`UnorderedOverwritingResource`, `ExclusiveUnorderedResource`), not the EACH bit — a sweep by name would have deleted them.
+## 33. Compiling is not the same as being equivalent (`lane-slimming`, the sixth build on the draft-view card)
+
+一条迁移改动的**编译全绿**只说明**类型对上了**，不说明语义对上。实例：把 42 个文件里的用户集读取换成视图（`draft --stat` 24 文件 `+151/−127`，看着干净），`BUILD_EXIT=0`、两次 `TREE_STATE=clean`，而同一对点名计划的读数是 **`fail 18 → 62`**——**净增 44 条红，全在 `opt`**（`opt.screens` 16、`opt.generic` 8、其余按计划分摊）。
+
+- **原因不在拼写，在两处闸**：`DraftView::users()` 的 `holdsPlace`（`draft_view.cpp:502-508` 的 `graph_->alive(source)`）——死节点/已放掉的槽位旧代码照样给用户集、视图给空；`successors()` 的 `pushMapped`（`:168` 同族）——`kNoNode` 项被丢掉。在这批读者里这两条不是防护，**它们算出来的图不同**。
+- **判"一次迁移等价"的方法是同一批点名读数改前/改后逐名比**，不是"编过了"；**编译绿与读数绿是两件事**，中间隔着语义。
+- **推论（这一条比数字重要）**：**"在 stdlib 里"不等于"在图外面"。** 真正的分界是**"读用户集是为了改草稿的边，还是为了把已定的图写成外部形态"**——前者是草稿记帐的一部分（该保留直接调用），后者才是视图的目标读者。
+- 记账：第 6 次构建不是白跑——它证明"编译已全绿、红来自语义"，这是整笔改动最有用的产出。

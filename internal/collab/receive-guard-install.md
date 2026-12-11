@@ -61,3 +61,35 @@ git ls-remote <host>:/tmp/probe.git refs/heads/integration            # 应等�
 今晚的漂移**不是"没共用"**，而是**两处都不知道对方改了钩子的语义**（一处改了推法，另一处照旧推 `refs/heads/integration`）。
 ⇒ 共用的真价值是**"钩子的名字、临时引用的形状只有一处定义"**，省代码只是附带。要不要共用由工具面的负责人拍，
 但**这条取舍连同它的理由要写在卡面上**，将来谁拍都有依据。
+## 四、安装的判据里"两次前进"不是两次 `-NoBuild`
+
+真宿主裸库上的**"前进"读数由批记提供**，不由 `-NoBuild` 提供：批每趟自己搬镜并留下三行
+（`the host staging's integration was <a>; it is <b> now` / `staging push phases: …` / `staging refs: N, removed 0, kept N commit-named`）。
+一条 `-NoBuild` 只有在**两支不相等**时才会前进；相等时它走"相等即返回"，**打印的是"不假装动"**——那是另一条分支的读数，不是前进。
+
+⇒ **安装前后各跑的那一次 `-NoBuild` 对齐的是"同一条命令、两种分支各一次"**：装前那次通常落到"相等"（证明没有可移动的东西时它不假装动），
+装后那次才是"有新东西时它真的动"。**把两次都说成"前进"是记串**。
+
+**装后那一趟的命令与六行回执**：
+
+```powershell
+internal/tools/camel-remote.ps1 -NoBuild -Path <树> -Plan <一个小计划>
+```
+
+回执照这六行贴，任一条不成立就写"没走成"，不补话：
+`waited N s for the staging sync`、`bringing the mirror forward…`（或"相等、不推"）、
+`the staging now has <sha> at refs/heads/integration (it had <sha>)`、`state=`、`exit`、`hostname`。
+
+**安装的时点**：**先让一趟带发布的晋级用今天这套跑通、拿到它的镜像三行**，再装。
+装早了的风险是固定的：晋级自己那次搬镜若被"老三步的树副本"推成的形状拒掉，
+"第一次真晋级读数"就变成"护栏第一次误拒"。
+
+## 五、这份自检没有覆盖的一个形状（已知缺口，不在本页修）
+
+三条新检查只探 `refs/heads/integration`、`refs/heads/develop` 与一个临时引用 `refs/camel-mirror/probe`。
+若有人把钩子改成**额外拦 `refs/camel-scratch/*`**（`camel-remote` 推的是这个前缀），这份自检**仍是绿的**——
+那条只有真裸库上跑一次 `camel-remote` 才看得见。
+
+- **今天不补这条检查**：加检查是工具行为，归决策者；
+- **装后若某趟 `camel-remote` 在推 `refs/camel-scratch/*` 时被拒**，先读拒的原话：不是"只拦 integration/develop"那句，就说明钩子被放宽了——那是新事实，不是这个缺口；
+- 要堵就加一条与现有一模一样的放行检查（`refs/camel-scratch/probe`），**加的时候连同本页这五行一起改**。

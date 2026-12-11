@@ -1043,9 +1043,17 @@ any Formatter::visitTypeParam(cst::TypeParam context) {
 }
 
 /*
-retStmt    : (RETURN | YIELD) dataList ;
+retStmt    : 'return' dataList ;
 */
 any Formatter::visitRetStmt(cst::RetStmt context) {
+    return context->child(0)->text() + " " +
+           any_cast<string>(visitDataList(context->get<cst::DataList>()));
+}
+
+/*
+yieldExpr  : 'yield' dataList ;
+*/
+any Formatter::visitYieldExpr(cst::YieldExpr context) {
     return context->child(0)->text() + " " +
            any_cast<string>(visitDataList(context->get<cst::DataList>()));
 }
@@ -2356,6 +2364,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(TypeDecl)
         CAMEL_FORMAT(TypeParam)
         CAMEL_FORMAT(RetStmt)
+        CAMEL_FORMAT(YieldExpr)
         CAMEL_FORMAT(Modifiers)
         CAMEL_FORMAT(ParentIdents)
         CAMEL_FORMAT(BracedIdents)

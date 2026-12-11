@@ -732,7 +732,7 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-cbde0af7d8a7d866 ok src/stdlib/prelude.cml
+39f1e529313f235e ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
@@ -2114,6 +2114,7 @@ c90cd9046c60a9ed ok test/cases/compile/stream/comp_operand_not_unary.cml
 4f172e81add7873c ok test/cases/compile/stream/comprehension_over_interval.cml
 2f1761af26229faf ok test/cases/compile/stream/consumed_in_loop.cml
 9aab31ae7bc9d5ee ok test/cases/compile/stream/consumed_twice.cml
+d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 115b12b890e91726 ok test/cases/compile/stream/fanout_effects.cml
 303f252924315c96 ok test/cases/compile/stream/fanout_tuple.cml
 c844bb6b1fbe586e ok test/cases/compile/stream/for_consumes.cml
@@ -2172,6 +2173,7 @@ f3c7a82a89e0e7c0 ok test/cases/compile/stream/range_step_zero.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6cb5a4c6702d3de3 ok test/cases/compile/stream/step_value.cml
 1134b6783d2c77b4 ok test/cases/compile/stream/step_value_signature.cml
+971561c200227afb ok test/cases/compile/stream/stream_of_sequence.cml
 721a1f1d8eb26583 ok test/cases/compile/stream/tuple_stream.cml
 13207dc3a7e9d749 ok test/cases/compile/stream/two_loops_consume.cml
 d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
@@ -2187,7 +2189,7 @@ b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
 13126b08ff70f889 ok test/cases/compile/stream/yield_formatting.cml
 b548396c669cd261 ok test/cases/compile/stream/yield_head_nested_no_stream.cml
 dc43af6c7cd69fff ok test/cases/compile/stream/yield_head_no_stream.cml
-46039a583aa1d4ac no test/cases/compile/stream/yield_keyword.cml
+1c736ed104762af8 no test/cases/compile/stream/yield_keyword.cml
 2f9ee5f54c984c61 ok test/cases/compile/stream/yield_multi_value.cml
 d12de98473930a80 ok test/cases/compile/stream/yield_statement.cml
 71c01ece81b2cf19 ok test/cases/compile/struct_entry/concrete_into_open.cml
