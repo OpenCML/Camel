@@ -54,4 +54,4 @@ Hello, Camel!
 | [8 程序与文法](08_top_level_and_grammar.md) | 顶层结构、入口、文法概要 |
 | [9 规则与事实](09_rules_and_facts.md) | `rule` 与条件、类型参数与 `with` 参数、规则集、`fact`、检查与解释 |
 
-**循环。** `loop` 是带状态的表达式：状态写在循环头上，循环体的值是下一轮的状态，**循环的值是各轮之后的状态按轮次排成的序列**（不含初始状态；要最终状态用 `fold`）。`loop acc = 0 for x in xs do acc + x` 每轮按顺序取序列的一个元素；`loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)` 在条件成立时继续；两种写在一起时每轮先看条件、再取元素。只为效应而遍历时状态可以不写，值就是 `void`：`loop for x in xs do println(x)`。没有 `break` 与 `continue`：提前结束写成 `while` 条件，跳过一轮的其余部分写成 `if`。循环不占调用深度，任意多轮都可以。精确规则见 [6.8.6](06_expressions.md#686-loop)。
+**循环。** `loop` 是带状态的表达式：状态写在循环头上，循环体的值是下一轮的状态，**循环的值是各轮之后的状态按轮次排成的序列**（不含初始状态；要最终状态用 `fold`）。`loop acc = 0 for x in xs do acc + x` 每轮按顺序取序列的一个元素，交出的序列是逐轮的部分和（要总和就写 `(…)->last`）；`loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)` 在条件成立时继续；两种写在一起时每轮先看条件、再取元素。只为效应而遍历时状态可以不写，值就是 `void`：`loop for x in xs do println(x)`。没有 `break` 与 `continue`：提前结束写成 `while` 条件，跳过一轮的其余部分写成 `if`。循环不占调用深度，任意多轮都可以。精确规则见 [6.8.6](06_expressions.md#686-loop)。
