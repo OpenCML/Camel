@@ -1,15 +1,16 @@
-// The case of `test::edit_record` when the pass chain before it rewrote the program: the optimizer
-// folds the constant call and merges the equal values, so the graphs of the program this pass reads
-// are versions an edit made -- and the record of those edits is what the pass prints. A chain whose
-// edits went round the edit interface leaves no record, which is the reading before the record
-// became the interface's (provenance design 2).
-func plus(a: int, b: int) => int {
-    return a + b
+// The case of `test::edit_record` when the pass chain before it rewrote the program: the inliner
+// puts the callee's body at the call site, so the same sum stands twice, and the optimizer folds it
+// and merges the two equal writings into one. The graphs of the program this pass reads are then
+// versions an edit made, and the record of those edits is what the pass prints. A chain whose edits
+// went round the edit interface leaves no record, which is the reading this case exists to show
+// before the record became the interface's (provenance design 2).
+func inc(v: int) => int {
+    return v + 1
 }
 
 func main() => int sync {
-    let one = plus(1, 2)
-    let two = plus(1, 2)
-    println(one + two)
+    let first  = inc(7)
+    let second = inc(7)
+    println(first + second)
     return 0
 }
