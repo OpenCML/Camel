@@ -2527,10 +2527,10 @@ std::optional<bool> JvpLift::liftAccs(
     // a keyed access by the number the payload carries would project another member.
     const std::optional<MemberRead> read = memberReadOf(function, ref);
     const auto inputs                    = function.normInputsOf(ref);
-    // The projection's aggregate is its first normal input. A `Accs` node has exactly
-    // one; an access written as an operator (`:op/access`) also carries the member
-    // template as a second one, and reading the aggregate off `back()` would project
-    // the template instead.
+    // The projection's aggregate is its first normal input: a member read is a call of
+    // `:op/access` (by place) or `:op/access_key` (by name), whose only normal input is the
+    // aggregate -- the member travels as that call's `with` argument -- so `front()` is the
+    // aggregate, and there is no second normal input for it to be mistaken for.
     if (!read.has_value() || inputs.empty() || inputs.front() >= function.nodeCount() ||
         !copied[inputs.front()]) {
         return std::nullopt;
