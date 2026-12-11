@@ -291,6 +291,33 @@ const rule = (id) => RULES.find((r) => r.id === id)
     fs.rmSync(sandbox, { recursive: true, force: true })
 }
 
+// ---- a local branch that fell behind its remote is not read as the branch ----------------------
+// A tree that has not pulled keeps an old local copy of a branch the remote has moved on; reading the
+// local one made a lane that landed three batches today look idle for a day.
+{
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-refs-'))
+    const run = (args, when) => {
+        const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+        if (when) env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE = when
+        const out = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env })
+        if (out.status !== 0) throw new Error(`git ${args.join(' ')}: ${out.stderr}`)
+        return out.stdout.trim()
+    }
+    run(['init', '--quiet', '--initial-branch=main'])
+    run(['commit', '--quiet', '--allow-empty', '-m', 'old'], '2026-12-10T20:00:00+00:00')
+    const old = run(['rev-parse', 'HEAD'])
+    run(['commit', '--quiet', '--allow-empty', '-m', 'new'], '2026-12-11T20:00:00+00:00')
+    const fresh = run(['rev-parse', 'HEAD'])
+    run(['branch', 'lane-stale', old])
+    run(['update-ref', 'refs/remotes/origin/lane-stale', fresh])
+    run(['branch', 'lane-ahead', fresh])
+    run(['update-ref', 'refs/remotes/origin/lane-ahead', old])
+    const refs = await items.loadRefs(async (args) => run(args))
+    check('a local branch behind its remote reads the remote', refs.get('lane-stale') === 'refs/remotes/origin/lane-stale', String(refs.get('lane-stale')))
+    check('a local branch ahead of its remote reads the local one', refs.get('lane-ahead') === 'refs/heads/lane-ahead', String(refs.get('lane-ahead')))
+    fs.rmSync(repo, { recursive: true, force: true })
+}
+
 // ---- the three hot-loaded files import only Node built-ins -------------------------------------
 // The plugin writes each of rules.js, measure.js and items.js into its hot directory as a single
 // `<name>-<blob>.mjs` and imports it from there (index.js, `reloadHot`), so a neighbour is not under a

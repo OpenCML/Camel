@@ -337,19 +337,7 @@ const ::slot_t *constantOf(const Graph &graph, runtime::gc_node_ref_t ref) {
 
 /// Which construction a value of this type is: the kind a call's operands do not state and a FILL
 /// body does.
-inline runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) noexcept {
-    if (type == nullptr) {
-        return runtime::GCFillKind::Tuple;
-    }
-    switch (type->code()) {
-    case camel::core::type::TypeCode::Struct:
-        return runtime::GCFillKind::Struct;
-    case camel::core::type::TypeCode::Array:
-        return runtime::GCFillKind::Array;
-    default:
-        return runtime::GCFillKind::Tuple;
-    }
-}
+runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) noexcept;
 
 } // namespace payload_detail
 

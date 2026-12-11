@@ -4105,3 +4105,21 @@ orderInputsStorage(const camel::runtime::GCGraph &graph, camel::runtime::gc_node
 }
 
 } // namespace camel::graph
+
+namespace camel::runtime::payload_detail {
+
+runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) noexcept {
+    if (type == nullptr) {
+        return runtime::GCFillKind::Tuple;
+    }
+    switch (type->code()) {
+    case camel::core::type::TypeCode::Struct:
+        return runtime::GCFillKind::Struct;
+    case camel::core::type::TypeCode::Array:
+        return runtime::GCFillKind::Array;
+    default:
+        return runtime::GCFillKind::Tuple;
+    }
+}
+
+} // namespace camel::runtime::payload_detail
