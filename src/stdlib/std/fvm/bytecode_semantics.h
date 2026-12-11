@@ -1,0 +1,140 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The work of one bytecode, done on a frame, written once.
+ *
+ * Two loops run bytecodes: the interpreter's dispatch (gotovm.cpp) and the helper framed code calls
+ * when an instruction is left out of machine code (jit/runtime/trampoline.cpp). The instructions
+ * below stood twice, once in each loop and with the same body in both; they stand here once and
+ * both loops read them.
+ *
+ * A function here computes the value the instruction makes and nothing else. It does not write the
+ * result slot, does not count the instruction and does not apply the plan's rows at its position:
+ * those belong to the loop that runs the instruction, and each loop keeps its own. `where` names
+ * the loop in the message a defect raises, so the report still says which dispatch reached it.
+ */
+
+#pragma once
+
+#include "bytecode.h"
+
+#include "camel/core/context/frame.h"
+#include "camel/core/rtdata.h"
+#include "camel/core/rtdata/fill.h"
+#include "camel/execute/graph_runtime_support.h"
+#include "camel/execute/operator_call.h"
+
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace camel::fvm {
+
+// The vocabulary the bytecodes are written in. The two loops that run them (gotovm.cpp and
+// jit/runtime/trampoline.cpp) both open these namespaces; a body moved here reads as it did where
+// it stood.
+using namespace camel::core;
+using namespace camel::core::context;
+using namespace camel::core::rtdata;
+using namespace camel::core::type;
+
+namespace detail {
+
+/// The message a dispatch gives a case it has no handler for: the defect is the compiler's, so it
+/// is reported where it is met, naming the loop that met it.
+inline std::runtime_error noHandler(std::string_view where, const char *what) {
+    return std::runtime_error(
+        std::string(what) + " in " + std::string(where) +
+        ".: the dispatch reached a case no handler covers");
+}
+
+} // namespace detail
+
+/// CAST: the value in the source slot, read as its source type and made into the target type.
+inline slot_t castOf(camel::core::context::Frame &frame, const Bytecode &bc) {
+    Type *targetType        = bc.extra()->pType;
+    const data_idx_t srcIdx = bc.fastop[0];
+    Type *srcType           = frame.typeAt<Type>(srcIdx);
+    return targetType->castSlotFrom(frame.get<slot_t>(srcIdx), srcType);
+}
+
+/// COPY: a value a reader may write separately. A traced value is cloned; anything else is a slot
+/// copy, because a copy of an untraced value cannot be told from the value.
+inline slot_t copyOf(camel::core::context::Frame &frame, const Bytecode &bc) {
+    const data_idx_t srcIdx = bc.fastop[0];
+    if (camel::core::type::isGCTraced(frame.codeAt(srcIdx))) {
+        Object *source = frame.get<Object *>(srcIdx);
+        return reinterpret_cast<slot_t>(
+            source->clone(camel::core::mm::autoSpace(), frame.typeAt<Type>(srcIdx), false));
+    }
+    return frame.get<slot_t>(srcIdx);
+}
+
+/// LEN: the length of an array, in the operator's own encoding (an Int64 through `toSlot`). A
+/// negative operand is a static-area slot, where an array does not stand in the frame.
+inline slot_t lenOf(camel::core::context::Frame &frame, const Bytecode &bc, const char *where) {
+    const data_idx_t srcIdx = bc.fastop[0];
+    Array *arr              = nullptr;
+    if (srcIdx < 0) {
+        const auto *graph = frame.graph();
+        if (graph == nullptr || graph->staticArea() == nullptr) {
+            throw detail::noHandler(where, "LEN opcode on a static operand without a static area");
+        }
+        arr = reinterpret_cast<Array *>(graph->staticArea()->data()[static_cast<size_t>(-srcIdx)]);
+    } else {
+        arr = frame.get<Array *>(srcIdx);
+    }
+    return rtdata::toSlot(static_cast<Int64>(arr->size()));
+}
+
+/// ACCS: the member of a tuple or a struct at the instruction's position.
+inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, const char *where) {
+    const TypeCode srcCode = frame.codeAt(bc.fastop[0]);
+    const auto index       = static_cast<size_t>(bc.fastop[1]);
+    if (srcCode == TypeCode::Tuple) {
+        Tuple *tuple = frame.get<Tuple *>(bc.fastop[0]);
+        GUARD(index < tuple->size(), "Tuple access index out of range.");
+        return tuple->get<slot_t>(index);
+    }
+    if (srcCode == TypeCode::Struct) {
+        Struct *structure = frame.get<Struct *>(bc.fastop[0]);
+        GUARD(index < structure->size(), "Struct access index out of range.");
+        return structure->get<slot_t>(index);
+    }
+    throw detail::noHandler(where, "ACCS opcode unsupported source type");
+}
+
+/// CONSTRUCT: a bound function value when the instruction names no operands (a bind: the function
+/// of a graph closed over the values the plan carries), or a copy of the source object with the
+/// values the plan's fill slots name written into it.
+inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc) {
+    const data_arr_t nargs = bc.nargs();
+    if (nargs.empty()) {
+        const auto *bindTarget =
+            *reinterpret_cast<const camel::execute::BindTarget *const *>(bc.extra2());
+        std::vector<slot_t> captured;
+        captured.reserve(bc.withCnt());
+        for (const data_idx_t arg : bc.wargs()) {
+            captured.push_back(frame.get<slot_t>(arg));
+        }
+        return reinterpret_cast<slot_t>(camel::execute::makeBoundFunction(*bindTarget, captured));
+    }
+    Type *type = bc.extra()->pType;
+    auto *fillSlots =
+        *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(bc.extra2());
+    Object *source = frame.get<Object *>(nargs[0]);
+    GUARD(source != nullptr, "CONSTRUCT source object is null.");
+    Object *target = source->clone(camel::core::mm::autoSpace(), type, false);
+    GUARD(target != nullptr, "CONSTRUCT target data is null.");
+    std::vector<slot_t> fillValues;
+    fillValues.reserve(bc.withCnt());
+    for (const data_idx_t arg : bc.wargs()) {
+        fillValues.push_back(frame.get<slot_t>(arg));
+    }
+    camel::core::rtdata::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
+    return reinterpret_cast<slot_t>(target);
+}
+
+} // namespace camel::fvm

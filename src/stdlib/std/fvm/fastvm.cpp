@@ -1765,13 +1765,7 @@ CompilationUnit FastVMSchedPass::jitUnitFor(
         .bytecodes                = std::span<const Bytecode>(bytecodes_.data(), bytecodes_.size()),
         .entryPc                  = entryPc,
         .graphLength              = fastVmGraphLengthOf(graph).value_or(0),
-        .trampolineFunc           = reinterpret_cast<void *>(&trampolineFunc),
-        .trampolineTail           = reinterpret_cast<void *>(&trampolineTail),
-        .trampolineOper           = reinterpret_cast<void *>(&trampolineOper),
-        .trampolineCast           = reinterpret_cast<void *>(&trampolineCast),
-        .trampolineBytecode       = reinterpret_cast<void *>(&trampolineBytecode),
         .poolTopAddr              = const_cast<ctx::FramePool &>(framePool_).topAddr(),
-        .directSelfFuncInvokeAddr = reinterpret_cast<void *>(&directSelfFuncInvoke),
         .safepointFlagAddr        = &camel::core::mm::detail::autoSpaceSafepointSlowPath,
         .debug                    = debug,
     };

@@ -658,8 +658,6 @@ int X64Backend::slotDisp(int idx) const {
     return static_cast<int>(frameBaseOffset_ + static_cast<size_t>(idx) * sizeof(slot_t));
 }
 
-void X64Backend::registerTrampoline(const char *name, void *addr) { trampolines_[name] = addr; }
-
 std::vector<JitBlocker> X64Backend::blockers(const CompilationUnit &unit) const {
     return collectBlockers(unit, false);
 }

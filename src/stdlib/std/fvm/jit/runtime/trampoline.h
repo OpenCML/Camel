@@ -52,24 +52,6 @@ static_assert(offsetof(JitContext, faultPc) == x64::kJitCtxFaultPcOffset);
 
 } // namespace camel::jit
 
-// C linkage for JIT call from machine code
-//
-// Calling convention: callerSlots/slots point to the dynamic-area base; slot[0] always stores
-// Frame* (see the trampoline.cpp header comment).
-// trampolineFunc/TrampolineTail: callerSlots[0] = caller Frame, used by get(operand).
-// Supports the static area (negative indices). trampolineOper: slots[0] = current Frame, uses
-// FrameArgsView directly, no Graph copy required.
-extern "C" slot_t trampolineFunc(slot_t *callerSlots, void *ctx, size_t pc);
-extern "C" slot_t trampolineTail(slot_t *callerSlots, void *ctx, size_t pc);
-extern "C" slot_t trampolineOper(slot_t *slots, void *ctx, size_t pc);
-extern "C" slot_t trampolineCast(slot_t *slots, void *ctx, size_t pc);
-extern "C" slot_t trampolineBytecode(slot_t *slots, void *ctx, size_t pc);
-extern "C" slot_t *prepareDirectJitCall(slot_t *callerSlots, void *ctx, const Bytecode *bc);
-extern "C" slot_t *prepareDirectJitTailCall(slot_t *callerSlots, void *ctx, const Bytecode *bc);
-extern "C" slot_t finishDirectJitCall(slot_t result, slot_t *calleeSlots, void *ctx);
-extern "C" slot_t finishDirectJitCallFast(slot_t *calleeSlots, void *ctx, slot_t result);
-extern "C" slot_t directSelfFuncInvoke(slot_t *callerSlots, void *ctx, const Bytecode *bc);
-
 // Helpers framed code calls (MirOp::CallHelper). `slots` is the slot base of the activation's
 // pool frame, slots[0] its Frame*. None of them throws: an exception is stored in
 // JitContext::pending with faultKind = PendingException, and the code that called leaves through
