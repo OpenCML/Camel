@@ -60,7 +60,7 @@ let nats = loop i = 0 while true do i + 1                     // 没有终点：
 ## 3. `each`
 
 ```
-eachExpr : 'each' eachFor (',' eachFor)* eachIf? eachBy? ('do' (eachAtomicBody | blockExpr))?
+eachExpr : 'each' eachFor eachIf? eachBy? ('do' (eachAtomicBody | blockExpr))?
 eachFor  : 'for'? pattern 'in' logicalOrExpr
 eachIf   : 'if' logicalOrExpr
 eachBy   : 'by' ('arrival' | keyExpr)
@@ -71,13 +71,12 @@ let ys     = each for x in xs do f(x)                // 按位置的映射
 let kept   = each for x in xs if p(x) do x           // 筛选；只有一个循环变量时 do x 可省：each for x in xs if p(x)
 each for p in pages do save(p.path, render(p))       // 并发做一批有效应的事，值是 void
 let grid   = each for i in 0 .. n do each for j in 0 .. m do f(i, j)   // T[][]
-let sums   = each for x in xs, y in ys do x + y      // 几个迭代空间按位置配对
+let sums   = each for (x, y) in (xs, ys) do x + y    // 元组作迭代空间：同步各取一个
 ```
 
 - **`each` 没有状态**，各轮不定先后；它的值是各轮的值按位置排成的序列（`map`）。第 k 位是第 k 轮的值，写了 `if` 时条件不成立的轮不占位置（`filter`）。体的值是 `T` 时序列元素是 `T`；体是元组时是元组的序列，要拆成几个数组用库函数 `unzip`。
 - **体的值是 `void`** 时，`each` 的值是 `void`，只为效应而遍历（`loop for x in xs do f(x)` 的无序版本）。
 - **迭代空间**：凡是 `for` 能遍历的（第 2.2 节），`each` 都能遍历：数组、范围（按下标迭代，不建数组）、字符串与映射（按 `for` 的顺序编下标）、流（元素每到一个开一轮，下标是元素在流里的位置）、声明了 `operator for` 的命名类型。缺终点的范围：编译期知道时是编译错误，否则是故障；用于流的位置时没有终点是合法的。
-- **几个迭代空间**（`for x in xs, y in ys`）按位置配对，长度不等是故障，与 `zip` 相同。要笛卡尔积就嵌套，拍平显式写。
 - **只有一个循环变量时 `do x` 可以省略**；几个循环变量时必须写 `do`。
 - **一轮之内**与普通块一样排序：同一资源上的冲突访问按书写顺序，`sync` 照常。
 - **不同轮之间**不规定先后：对同一资源的访问可以交错，每一次访问本身原子。程序写下 `each` 就接受由此而来的不确定。体是纯的、或各轮的访问互不冲突时，结果仍确定。一致性工具见 `evaluation.cn.md` 第 9 节。

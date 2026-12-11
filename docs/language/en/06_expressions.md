@@ -677,7 +677,7 @@ On the graph a loop is one `LOOP` node in the graph it is written in; the condit
 Each round of a `loop` uses the previous round's result, so its rounds are in order. Many repetitions do not need that order: each round computes on its own, whichever comes first, and a parallel scheduler could split them into chunks and compute them at once. Only the program can say so, so there is an expression symmetric to `loop`, `each`, which is the program's declaration that **the rounds have no order among them**:
 
 ```
-each for name in sequence (if condition)? do expression
+each (for)? name in sequence (, (for)? name in sequence)* (if condition)? (by key)? (do (expression | atomic block))?
 ```
 
 ```cml
@@ -733,12 +733,12 @@ let replies = each arrived for m in models do ask(m, q)    // whoever answers fi
 - This is the only spelling whose result varies with the schedule, so it is written on the head of the construct, where it is seen at a glance; `by` and `arrived` are two different modifiers and can be written together.
 - The library function `merge` is `each arrived` over several streams: whichever stream arrives first comes first, and every input is walked as a stream.
 
-**Taking the first: `->first`.** Picking a round is not a construct of its own; it is taking the first element of a sequence: `->first` gives the first element, and `null` when the sequence is empty, of type `T?`. By position it is the round at the lowest index; taken from the result of `each arrived` it is the round that finishes first. The library's `find`, `any`, `all` and `first_of` are written this way:
+**Taking the first: `->first`.** Picking a round is not a construct of its own; it is taking the first element of a sequence: `->first` gives the first element, and `null` when the sequence is empty, of type `T?`. By position it is the round at the lowest index; taken from the result of `each arrived` it is the round that finishes first. The library's `find`, `any`, `all` and `first_of` are written this way: `any` and `all` are sugar derived from `find` (`any` is a `find` that finds something, `all` is a `find` that finds no counterexample).
 
 <!-- camel-snippet: fragment: xs, models, ask and q are the surrounding program's values -->
 
 ```cml
-let hit  = (each for x in xs if x > 9 do x)->first              // the hit at the lowest index
+let hit  = (each for x in xs->stream if x > 9 do x)->first       // the hit at the lowest index
 let fast = (each arrived for m in models do ask(m, q))->first   // the first round to finish
 ```
 
