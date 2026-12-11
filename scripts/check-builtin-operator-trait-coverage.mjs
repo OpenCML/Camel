@@ -51,7 +51,7 @@
  * names: **a row in the pure list states the record's `uses` clause**, and `stateUsesInRecord`
  * keeps the first clause written (`operator_table.cpp`, "A record that already states a clause
  * keeps it"). So a line that looks dead can be the line that speaks first, and the statement below
- * it never reaches the record. `op/set_index_in_place` is exactly that shape today.
+ * it never reaches the record; what makes the statement below land is the line's absence.
  *
  * `--explain <uri>` prints where one operator is written -- each list and statement that names it,
  * with its `file:line` -- and what the classification above makes of it. It prints at most five of
@@ -90,14 +90,7 @@ const STORES_INTO_CELL = /name\.starts_with\(\s*"([^"]+)"\s*\)/
  * failure and a suppressed one -- the entry has to stand up on its own, which is what the stale
  * reading is for.
  */
-const KNOWN_TWICE = new Map([
-    [
-        'op/set_index_in_place',
-        'the pure list states the record\'s uses clause first, so the RMW statement below never ' +
-            'reaches the record (C-1210-1007: the declaration layer reads "touches nothing", the ' +
-            'facts layer reads ReadModifyWrite)'
-    ]
-])
+const KNOWN_TWICE = new Map([])
 
 /**
  * The known entries that name no card. Adding a known entry is opening a card, so the reason it
