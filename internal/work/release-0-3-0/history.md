@@ -2192,3 +2192,9 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 - **一次 SIGABRT 判偶发**：第一趟 `para.core concurrent_alloc.prl_rounds` 以 `SIGABRT (rc=134, 153.69 ms)` 炸，第二趟同一尖同一份代码 `[PASS] 77.92 ms`；两趟红表逐行 diff 只有那一条消失。树差是纯文档（7 文件、`src/` 0、`test/` 0），改不出崩溃。⇒ **不单独开卡**（记录在此），**若同一用例再现，按回归处理并点名来源提交**。
 - **编号**：`promote` 按 `develop` 的 tag 编号，没发布的那趟不占号 —— 于是第二趟仍记成 196，报告名 `2026-12-11-promotion-196-*`；"197" 这个号下次才用。
 - **记录批与文档批撞了尖**：晋级把 196 的记录推上 integration 时，协调者的文档批先到了（`fd3138bf9e`），工具 `[publish] attempt 1 of 5 … push exited 128` 后自己重试、落到 `7da85323b2`。**代价零** —— 记录批有小步重试，文档批只动 `internal/`，这正是"合并批在飞时文档批照推"那条（`D-1207-771`）涵盖的情形。
+### 批在飞时尖前进：一条批重合成功，工具的"自报落点"停在重合前那一格
+
+- **落批**：队尾第一条（`cml` 读图面）落在 `d85303e1ad`，`merged 1 / skipped 0 / builds 1, 45.4 s`，`HOST_NAME=tangshan88` 在；镜像行 `the host staging's integration was 98ac2db9532c; it is d85303e1adbc now`（前进方向）。
+- **重合经过（这是 `D-1207-771` 的第一次实战）**：推送撞 `non-fast-forward` ⇒ 工具自报 `the tip moved from 1e022e2b8099 to 98ac2db9532c, the 6 new commit(s) touch no build input`，于是 `checkout --detach` 到新尖、把**已编好的那棵树**再合一次再推 ⇒ **`builds` 仍是 1，没有重编**。那 6 笔正是当天的 `fsh-dev` 文档批，只碰 `docs/` 与 `internal/`。
+- **一条工具缺陷（已开卡）**：`summary.tip` 与 `MERGE_BATCH_RESULT.tip` 停在**重合前**建的合并提交 `d42e312bed`（父 `1e022e2b80` 与 `a5146fb348`），真正推上去的是 `d85303e1ad`（父 `98ac2db953` 与 `d42e312bed`）。⇒ **批自报的落点比真落点旧一格**。座位 2 没有按自报数报落点，而是按远端 `ls-remote` 现核的 `d85303e1ad` 报 —— 这是对的。**卡：`C-1210-1017`**；工具改动归决策者，协调者只开卡。
+- **一条读法**：`D-1207-771` 让"重合"变成合法路径之后，**"批自报的落点"与"远端现核的落点"不再是同一个数**；核落点一律以远端 `ls-remote` 为准，自报值只当"它以为推了什么"。
