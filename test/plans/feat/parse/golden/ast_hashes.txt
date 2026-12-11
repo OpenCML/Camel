@@ -753,7 +753,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 3beedce471f19989 ok src/stdlib/tiles.cml
 fd80e1546ea4c275 ok src/stdlib/time.cml
 42693e1b3b1d3003 ok src/stdlib/transforms.cml
-2a6699962125b9b7 ok src/stdlib/tree.cml
+ab4d52a751c95e25 ok src/stdlib/tree.cml
 3a2038fc50bd40bd ok src/stdlib/types.cml
 8ceb1608737bfcc2 ok src/stdlib/vjp.cml
 6c9ba88075a1107e ok src/stdlib/autodiff/signatures/autodiff.cml
@@ -3543,9 +3543,9 @@ e4b8add8ff8f56a9 ok test/cases/modules/graph_kinds.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
 a7841f04252f4d76 ok test/cases/modules/tree_leaf_tag.cml
 2ef1fcd476951da3 ok test/cases/modules/tree_library.cml
-bff99b83ccf0ecf5 ok test/cases/modules/tree_operations.cml
+1cd7fc544686dd23 ok test/cases/modules/tree_operations.cml
 4e9fa08498bfea77 ok test/cases/modules/tree_shape_error.cml
-597bd739eea52eba ok test/cases/modules/tree_training.cml
+16a31d5889a29b7f ok test/cases/modules/tree_training.cml
 5159ea9fa729fa95 ok test/cases/modules/array_kernels/argsort.cml
 08c9c0f4723a741f ok test/cases/modules/array_kernels/axis.cml
 11b3a81256cd0498 ok test/cases/modules/array_kernels/enumerate.cml
