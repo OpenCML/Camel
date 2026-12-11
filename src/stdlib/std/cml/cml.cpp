@@ -36,13 +36,13 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
-#include "camel/passes/trans/graph_walk.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/oper_shape.h"
@@ -68,7 +68,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace walk = camel::passes::trans::walk;
+namespace walk = camel::runtime;
 
 namespace {
 

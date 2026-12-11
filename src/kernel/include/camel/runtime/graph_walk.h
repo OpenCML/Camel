@@ -8,9 +8,10 @@
 /// graph face's (`camel/graph/walk.h`), which a draft answers as well as a frozen graph; what is
 /// added here is the two questions only a runtime program can answer.
 ///
-/// `dot`, `tns`, the JSON export and the taskflow dump each carried their own loop over
-/// `collectReachableGraphs`, so a change to what is printed had to be made in several places and
-/// could be made in one of them only.
+/// It lives beside `reachable.h` and `exec_plan.h` because both questions are theirs: the step from
+/// a program to its graphs, and the order a graph's nodes run in. A printer reaching a graph face
+/// is a printer reading a graph; a printer reaching a *pass* would be a printer depending on a
+/// pass, and which graph a program prints is not a pass's decision.
 
 #include "camel/graph/walk.h"
 #include "camel/runtime/exec_plan.h"
@@ -19,19 +20,16 @@
 
 #include <vector>
 
-namespace camel::passes::trans::walk {
+namespace camel::runtime {
 
 using camel::graph::forEachNode;
 using camel::graph::NodeView;
-using camel::runtime::gc_node_ref_t;
-using camel::runtime::GCGraph;
-using camel::runtime::Program;
 
 /// Every graph reachable from `root`, in the order the program's graphs are printed. The step from
 /// a runtime program to its graphs is the runtime's (`runtime/reachable.h`), and this is where a
 /// printer asks it.
 inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *root) {
-    return camel::runtime::collectReachableGraphs(program, root);
+    return collectReachableGraphs(program, root);
 }
 
 /// Visit a graph's nodes in the execution order the plan gave it. A unit that prints what runs
@@ -52,4 +50,4 @@ template <class Visit> void forEachNodeInExecutionOrder(GCGraph &graph, Visit &&
     }
 }
 
-} // namespace camel::passes::trans::walk
+} // namespace camel::runtime
