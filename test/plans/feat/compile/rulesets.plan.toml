@@ -755,6 +755,35 @@ args = ["${case}", "test::rule_heads_twice", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=127"]
+expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=421"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# A module's exported operator group is a name another module can write. `tensor` exports `multiply`
+# -- the operator group the sign `*` stands for, declared under the word the definition carries --
+# and this program imports that word and calls it, so the two lines it prints are the two writings of
+# one operator: `multiply(x, w)` and `x * w`. The second entry is the same mechanism where a law is
+# what reads the name: a rule's left side written as the call is filed under the group's URI
+# (`tensor:multiply/2`) as well as under the word as written, which is what an operator's law needs
+# when the operator has no token a left side could be written with.
+[[tests]]
+name = "exported_group_name_is_callable_from_another_module"
+desc = "`import { multiply } from tensor` makes the exported group a callable name in this program: `multiply(x, w)` on two `f32[3]` answers `[3.0, 8.0, 15.0]`, the same bytes `x * w` answers -- `tensor:multiply` is the array product, exported under the word `multiply` beside the sign it is declared with, and the name is a call like any other."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/exported_group_name_is_callable.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[3.0, 8.0, 15.0]\n[3.0, 8.0, 15.0]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "exported_group_name_heads_a_law"
+desc = "A rule's left side written as the call of the imported name is filed under the operator the group is: `std::rulesets` prints `RULESET rulesets.exported_group_name tensor:multiply/2 -> product_law` and `RULESET rulesets.exported_group_name multiply/2 -> product_law` -- the group's URI, and the word as written. `tensor_control_law` is the same file's control, filed under the scalar product's rows (`std:op/mul_f/2` and its siblings), so the reading says this module's rules reach the index at all."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/rulesets.exported_group_name.cml"
+args = ["${case}", "std::rulesets"]
+expect_exit = 0
+expect_output_contains = ["RULESET rulesets.exported_group_name tensor:multiply/2 -> product_law", "RULESET rulesets.exported_group_name multiply/2 -> product_law", "RULESET rulesets.exported_group_name std:op/mul_f/2 -> tensor_control_law"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

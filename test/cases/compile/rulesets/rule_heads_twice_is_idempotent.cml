@@ -1,7 +1,9 @@
 /**
  * The test-only pass `test::rule_heads_twice` needs a program to run on, and this one is the real
  * ruleset whose table the pass prints beside its own two reads: importing `rulesets.jvp` is what
- * makes that count 127, so the reading shows the double filing left the table's size alone.
+ * makes that table the real one the reading counts, and its size is one filing per operator key a
+ * rule's head fits -- more filings than the module has `export rule` declarations -- so the reading
+ * shows the double filing left the table's size alone.
  */
 import rulesets.jvp
 

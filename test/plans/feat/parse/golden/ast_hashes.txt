@@ -1937,13 +1937,15 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 323a42bf4edb546a ok test/cases/compile/return_type/nested_return.cml
 1cf31a310df8c93c ok test/cases/compile/return_type/string_as_int.cml
 96b8c6f6ffe53c22 ok test/cases/compile/return_type/tensor_shape.cml
+6782c032d95ef726 ok test/cases/compile/rulesets/exported_group_name_is_callable.cml
 67e102a4fa162e80 ok test/cases/compile/rulesets/jvp_lift.cml
-5e761f46c9018f54 ok test/cases/compile/rulesets/rule_heads_twice_is_idempotent.cml
+32a7172259256645 ok test/cases/compile/rulesets/rule_heads_twice_is_idempotent.cml
 84d5ad926e677cac ok test/cases/compile/rulesets/ruleset_index_bodies.cml
 3cdd87a9af38dc5d ok test/cases/compile/rulesets/ruleset_index_only.cml
 5aac6ff8fe8304e1 ok test/cases/compile/rulesets/rulesets.err_duplicate_head.cml
 d1b7297140212e26 ok test/cases/compile/rulesets/rulesets.err_duplicate_two_spellings.cml
 83d2b555e88408b1 ok test/cases/compile/rulesets/rulesets.err_left_not_operator.cml
+e9d9a62005c51f94 ok test/cases/compile/rulesets/rulesets.exported_group_name.cml
 1e8a356516cb2438 ok test/cases/compile/rulesets/rulesets.probe_arity.cml
 501c98aed275f573 ok test/cases/compile/rulesets/rulesets.probe_call_arity.cml
 7a8052da1a0b4ebf ok test/cases/compile/rulesets/rulesets.probe_rule_heads.cml
