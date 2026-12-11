@@ -684,7 +684,6 @@ void registerBuiltinOperatorTraits() {
         "op/refine_extent",
         "op/set_field",
         "op/set_index",
-        "op/set_index_in_place",
         "op/slice_bytes",
         "op/slice_str",
         "op/slice_sub",
