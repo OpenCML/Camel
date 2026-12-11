@@ -1,0 +1,23 @@
+/**
+ * The value of a `loop` is the states after its rounds, in round order -- the sequence `scan` names
+ * (design/release reference `repetition` 2.1): the k-th position is the state the k-th round left,
+ * and the state the loop was written with is not a position. Three rounds from zero by one are
+ * therefore 1, 2, 3 and not 3, and no rounds are an empty sequence and not the initial state. The
+ * running sums of a `for` space are 1, 3, 6 -- one per element, which is what tells the sequence
+ * apart from the final state 6 on its own. The position states what the value is, so the arrays
+ * below are the delivery a `for` space and a `while` form both make (design/release streams 1.1).
+ */
+
+func main() {
+    // A `for` space with an array expected: the running sums, one per element.
+    let running: int[] = loop acc = 0 for x in [1, 2, 3] do acc + x
+    println(running)
+
+    // Three rounds: 1, 2, 3.
+    let counting: int[] = loop i = 0 while i < 3 do i + 1
+    println(counting)
+
+    // No rounds: an empty sequence, whose length is zero.
+    let none: int[] = loop i = 0 while i < 0 do i + 1
+    println(len(none))
+}
