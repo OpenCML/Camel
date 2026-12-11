@@ -859,3 +859,10 @@ BUILD_EXIT=1
 **七十一之补二（同一夜第三次伪阳性）：判"有没有批在跑"还要排除"Dsh 自己的 subprocess runner"。** 按"只看 `node.exe`、命令行含 `scripts/merge-batch.mjs` 与 `--lane`"去数，**起批前读到 1、起批后仍读到 1**，而真批只有一条：**DSH 的 subprocess runner 本身是 `node.exe`**（路径含 `node_modules/@deepseek-ai/dsh-subprocess`），它的命令行**原样带着那次工具调用的命令文本**——于是它含 `merge-batch.mjs` 与 `--lane` ⇒ 照镜子。
 
 **口径**：判"有没有批在跑"要同时满足**三条**：① 进程名 `node.exe`；② 命令行含 `scripts/merge-batch.mjs` **与** `--lane`；③ **命令行不含 `dsh-subprocess` 或 `@deepseek-ai`**（排除观测者自己的 runner）。**一般化**：任何"按命令行文本筛进程"的读数，都要先问"**这个筛法会不会把我自己那次调用的记录也算进去**"——`pwsh.exe` 的命令行、编辑器/终端窗口标题、agent 的子进程 runner，都会带着同一串文本。**"计数=1"既可能是别人在跑，也可能是我在照镜子。**
+### 七十七、`camel-remote` 的三条"便宜得离谱"的读数纪律（12-12 一条车道一晚踩齐三条，每条白跑一趟）
+
+**之一：`-Entry` 必须写全 `plan/name`，多后端再带 `.backend`。** 只写条目名会得到 `[PLAN ERROR] --entry matched no entry`——**构建已经花掉了**（本实例 transfer 13.0 s + build 21.9 s），而 `plan 2.9 s` 后没有任何读数；工具自己还补一句 "a build alone is not one"。
+**之二：后端副本只有 `-Backends all` 才枚举出来。** 默认只跑树里的 default backend，于是 `.jit`/`.nvm`/`.prl` 那几条**看起来"不存在"**；而红表里带后缀的副本**正是靠 `-Backends all` 才被读到**（12-12 整层读数：`backends: (fvm,inline_fvm,…,prl,prl_no_bytecode)`）。
+**之三：`-NoBuild` 省的是编译，不是副作用。** 一次 `1.7 s` 的 no-op 检查看起来"免费"，它**撤掉了本树 `out/latest` 的符号链接** ⇒ 下一次读数**必须重新构建**。⇒ 这与规则四十六（共享槽位上 `-NoBuild` 不可靠）是同一族的两面：**那边说"别人进场会把你的构建换掉"，这边说"它自己也留下副作用"**。
+
+**口径**：① 点名条目先写全 id（`plan/name`、多后端 `plan/name.backend`），**不写半截名字**；② 要读多后端，**显式 `-Backends all`**，别把"没有副本"当成"这条用例只有一个后端"；③ 报成本时**把 transfer / build / plan 三段分开写**，并写清"这一趟产出了什么读数"——**"花了 38 s 没产出读数"本身是读数**，比"我跑了两次"有用。
