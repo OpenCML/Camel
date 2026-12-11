@@ -228,9 +228,41 @@ void readFunction(
     request.graph       = fn ? fn->graph() : nullptr;
 }
 
+/// What the pass itself says about every export it makes: its own parameters, read once. Whether
+/// a value comes from here or from the program is decided in one place, `mergeOptions`.
+struct PassOptions {
+    std::string out;    // the parameter `out`; empty: not given
+    std::string target; // the parameter `target`; empty: not given
+    /// The parameters `trace`, `dump` and `prep_stats`: what the pass prints beyond the file.
+    bool trace     = false;
+    bool dump      = false;
+    bool prepStats = false;
+};
+
+/// The options one export runs with: the pass's word is the frame, and what it leaves unsaid is
+/// the program's (the call's arguments, read into `fromTheProgram`). Both shapes of the export --
+/// a request in the entry graph and the entry graph itself -- read `out`, `dynamic_axes` and
+/// `target` through this function, so the defaulting and the precedence are stated once.
+///
+/// `target` empty is "not given", and "not given" must leave the export's own default alone: that
+/// default is the runtime the operator form writes for, and the target decides more than the
+/// capability check -- an f64 transposed product is written as Gemm/Einsum for
+/// `onnxruntime-cpu` and as MatMul beside a Transpose for no target, which that runtime fuses into
+/// an operator only float has a kernel for. Assigning it unconditionally also discarded the
+/// `target` a request named. `target=none` is how the check is switched off.
+ExportOptions mergeOptions(const PassOptions &pass, ExportOptions fromTheProgram) {
+    fromTheProgram.trace     = pass.trace;
+    fromTheProgram.dump      = pass.dump;
+    fromTheProgram.prepStats = pass.prepStats;
+    if (!pass.target.empty()) {
+        fromTheProgram.target = pass.target;
+    }
+    return fromTheProgram;
+}
+
 Request readRequest(
     const core::context::Context &ctx, const GCGraph *g, gc_node_ref_t node,
-    const std::string &out) {
+    const PassOptions &pass) {
     Request request;
     request.origin  = originNear(g->view(), node);
     const auto with = g->withInputsOf(node);
@@ -253,8 +285,8 @@ Request readRequest(
         }
     }
 
-    if (!out.empty()) {
-        request.path = out;
+    if (!pass.out.empty()) {
+        request.path = pass.out;
     } else if (with.empty()) {
         throw Refusal{
             originNear(g->view(), node),
@@ -281,6 +313,7 @@ Request readRequest(
         const Example target   = constantWithArg(g, node, 2, "target argument");
         request.options.target = rtdata::fromSlot<::String *>(target.value)->toString();
     }
+    request.options = mergeOptions(pass, std::move(request.options));
     return request;
 }
 
@@ -332,13 +365,13 @@ std::string locationOf(const core::context::Context &ctx, uint64_t origin) {
 /// request cannot be read either (its own target or an argument is not constant), the two
 /// reasons are reported together, the branch one first.
 Request readEntryRequest(
-    const core::context::Context &ctx, GCGraph *g, gc_node_ref_t node, const std::string &out) {
+    const core::context::Context &ctx, GCGraph *g, gc_node_ref_t node, const PassOptions &pass) {
     // The request may be unreadable for its own reason; that reason is kept and joined with the
     // branch one when the request also sits in a runtime arm.
     std::optional<Refusal> unreadable;
     std::optional<Request> request;
     try {
-        request = readRequest(ctx, g, node, out);
+        request = readRequest(ctx, g, node, pass);
     } catch (const Refusal &refusal) {
         unreadable = refusal;
     }
@@ -637,7 +670,7 @@ explainCallLeft(const core::context::Context &ctx, const GCGraph *root, gc_node_
 /// does make a request, in a function its entry graph still calls (nothing was inlined), shows
 /// none here: that is a missing simplification.
 std::vector<Request>
-collectRequests(const core::context::Context &ctx, GCGraph *root, const std::string &out) {
+collectRequests(const core::context::Context &ctx, GCGraph *root, const PassOptions &pass) {
     std::vector<Request> requests;
     std::optional<gc_node_ref_t> firstCall;
     for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
@@ -646,7 +679,7 @@ collectRequests(const core::context::Context &ctx, GCGraph *root, const std::str
             continue;
         }
         if (isRequest(root->view(), it.ref())) {
-            requests.push_back(readEntryRequest(ctx, root, it.ref(), out));
+            requests.push_back(readEntryRequest(ctx, root, it.ref(), pass));
         } else if ((n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call) && !firstCall) {
             firstCall = it.ref();
         }
@@ -731,8 +764,12 @@ Model translate(core::context::Context &ctx, const Request &request) {
 /// The export of a program that makes no request: the computation of `main` is the model.
 void exportEntry(
     core::context::Context &ctx, const camel::runtime::Program *program, std::ostream &os,
-    const std::string &out, const ExportOptions &options) {
-    auto *root = program->root();
+    const PassOptions &pass) {
+    // The entry graph names no file and no axes: what is left is the pass's own word, read through
+    // the same function the requests read it through.
+    const std::string &out      = pass.out;
+    const ExportOptions options = mergeOptions(pass, ExportOptions{});
+    auto *root                  = program->root();
     if (out.empty()) {
         throw Refusal{
             camel::source::kInvalidOriginId,
@@ -794,38 +831,22 @@ const camel::runtime::Program *
 OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     try {
-        // What the pass prints is what its parameters asked for, on every request it translates.
-        const auto asked = [&](ExportOptions options) {
-            options.trace     = trace_;
-            options.dump      = dump_;
-            options.prepStats = prepStats_;
-            // `target` empty is the declaration's "not given", and "not given" must leave the
-            // export's own default alone: that default is the runtime the operator form writes
-            // for, and the target decides more than the capability check -- an f64 transposed
-            // product is written as Gemm/Einsum for `onnxruntime-cpu` and as MatMul beside a
-            // Transpose for no target, which that runtime fuses into an operator only float has a
-            // kernel for. Assigning it unconditionally also discarded the `target` a request
-            // named. `target=none` is how the check is switched off.
-            if (!target_.empty()) {
-                options.target = target_;
-            }
-            return options;
-        };
+        // What the pass itself says, read once: every request below weighs it against the program's
+        // own words (mergeOptions), so no export can read the parameters one way and another
+        // another.
+        const PassOptions pass{out_, target_, trace_, dump_, prepStats_};
         // What is exported is declared in the program, by the export_model call itself, and the
         // pass looks for that call in the entry graph first. A program that declares nothing is
         // the other way to export: its `main` is the model, and only then does the
         // whole-translation path run, with its own check that `main` does nothing but compute.
         // Asking that check first would refuse the very call that declares the export, so the
         // search comes first.
-        std::vector<Request> requests = collectRequests(*context_, graph, out_);
-        for (Request &request : requests) {
-            request.options = asked(std::move(request.options));
-        }
+        std::vector<Request> requests = collectRequests(*context_, graph, pass);
         if (requests.empty()) {
-            exportEntry(*context_, program, os, out_, asked(ExportOptions{}));
+            exportEntry(*context_, program, os, pass);
             return program;
         }
-        if (requests.size() > 1 && !out_.empty()) {
+        if (requests.size() > 1 && !pass.out.empty()) {
             // Reported at the second call: the first one is what the file name stands for.
             throw Refusal{
                 requests[1].origin,
