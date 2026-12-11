@@ -633,3 +633,45 @@ Type *StructType::widened() const {
     }
     return changed ? factory.build() : const_cast<StructType *>(this);
 }
+
+namespace camel::core::type {
+
+StructTypeLayout::DataPtrs StructTypeLayout::ptrs(uint8_t *data) const {
+    size_t off = 0;
+    Type **t   = reinterpret_cast<Type **>(data + off);
+    off += alignedTypesSize;
+    TypeCode *tc = reinterpret_cast<TypeCode *>(data + off);
+    off += alignedTypeCodesSize;
+    size_t *no = reinterpret_cast<size_t *>(data + off);
+    off += alignedNameOffsetsSize;
+    size_t *r = reinterpret_cast<size_t *>(data + off);
+    off += alignedRefsSize;
+    char *fn = reinterpret_cast<char *>(data + off);
+    return {t, tc, no, r, fn};
+}
+
+bool StructTypeFactory::add(const std::string &name, Type *type) {
+    if (has(name)) {
+        return false;
+    }
+    fields_.emplace_back(name, type);
+    if (type && type->code() == TypeCode::Ref) {
+        refs_.push_back(name);
+    }
+    return true;
+}
+
+std::string_view StructType::fieldNameAt(size_t index) const {
+    size_t offset = nameOffsetsPtr_[index];
+    if (index + 1 < size_) {
+        // Subtract the current offset from the next field offset, then subtract 1 to remove the
+        // null terminator.
+        size_t length = nameOffsetsPtr_[index + 1] - offset - 1;
+        return std::string_view(fieldNamesBasePtr_ + offset, length);
+    } else {
+        // Last field: from the offset to the end of the string.
+        return std::string_view(fieldNamesBasePtr_ + offset);
+    }
+}
+
+} // namespace camel::core::type

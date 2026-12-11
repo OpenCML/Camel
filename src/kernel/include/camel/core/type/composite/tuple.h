@@ -29,13 +29,7 @@ struct TupleTypeLayout {
         TypeCode *typeCodes;
         size_t *refs;
     };
-    DataPtrs ptrs(uint8_t *data) const {
-        return {
-            reinterpret_cast<Type **>(data),
-            reinterpret_cast<TypeCode *>(data + alignedTypesSize),
-            reinterpret_cast<size_t *>(data + alignedTypesSize + alignedTypeCodesSize),
-        };
-    }
+    DataPtrs ptrs(uint8_t *data) const;
 };
 
 // Factory for constructing TupleType (may use STL).

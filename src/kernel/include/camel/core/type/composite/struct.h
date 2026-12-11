@@ -69,19 +69,7 @@ struct StructTypeLayout {
         size_t *refs;
         char *fieldNamesBase;
     };
-    DataPtrs ptrs(uint8_t *data) const {
-        size_t off = 0;
-        Type **t   = reinterpret_cast<Type **>(data + off);
-        off += alignedTypesSize;
-        TypeCode *tc = reinterpret_cast<TypeCode *>(data + off);
-        off += alignedTypeCodesSize;
-        size_t *no = reinterpret_cast<size_t *>(data + off);
-        off += alignedNameOffsetsSize;
-        size_t *r = reinterpret_cast<size_t *>(data + off);
-        off += alignedRefsSize;
-        char *fn = reinterpret_cast<char *>(data + off);
-        return {t, tc, no, r, fn};
-    }
+    DataPtrs ptrs(uint8_t *data) const;
 };
 // Factory: collect fields and build Type and StructData once to avoid recomputing Type.
 // Factory for constructing StructType (may use STL).
@@ -91,16 +79,7 @@ class StructTypeFactory {
   public:
     StructTypeFactory() = default;
 
-    bool add(const std::string &name, Type *type) {
-        if (has(name)) {
-            return false;
-        }
-        fields_.emplace_back(name, type);
-        if (type && type->code() == TypeCode::Ref) {
-            refs_.push_back(name);
-        }
-        return true;
-    }
+    bool add(const std::string &name, Type *type);
 
     bool has(const std::string &name) const {
         return std::any_of(fields_.begin(), fields_.end(), [&](const auto &p) {
@@ -332,18 +311,7 @@ class StructType : public CompositeType {
     const size_t *refsPtr() const { return refsPtr_; }
     const char *fieldNamesBasePtr() const { return fieldNamesBasePtr_; }
     // Resolve a field name via its offset.
-    std::string_view fieldNameAt(size_t index) const {
-        size_t offset = nameOffsetsPtr_[index];
-        if (index + 1 < size_) {
-            // Subtract the current offset from the next field offset, then subtract 1 to remove the
-            // null terminator.
-            size_t length = nameOffsetsPtr_[index + 1] - offset - 1;
-            return std::string_view(fieldNamesBasePtr_ + offset, length);
-        } else {
-            // Last field: from the offset to the end of the string.
-            return std::string_view(fieldNamesBasePtr_ + offset);
-        }
-    }
+    std::string_view fieldNameAt(size_t index) const;
 };
 
 } // namespace camel::core::type

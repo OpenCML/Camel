@@ -666,3 +666,15 @@ Type *camel::core::type::joinTypes(Type *a, Type *b) {
     }
     return nullptr;
 }
+
+namespace camel::core::type {
+
+TupleTypeLayout::DataPtrs TupleTypeLayout::ptrs(uint8_t *data) const {
+    return {
+        reinterpret_cast<Type **>(data),
+        reinterpret_cast<TypeCode *>(data + alignedTypesSize),
+        reinterpret_cast<size_t *>(data + alignedTypesSize + alignedTypeCodesSize),
+    };
+}
+
+} // namespace camel::core::type

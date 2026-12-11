@@ -143,3 +143,15 @@ const std::string *TypeTable::internText(std::string_view text) {
 }
 
 } // namespace camel::core::type
+
+namespace camel::core::type {
+
+Type *TypeTable::canonical(const Type *type) const {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    const TypeId id = type->canonicalId_;
+    return holds(id) ? byId_[id] : const_cast<Type *>(type);
+}
+
+} // namespace camel::core::type
