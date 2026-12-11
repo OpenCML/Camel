@@ -1976,3 +1976,75 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 - **`C7i`**（`fsh-dev@a6a092582c`）走"路 A 三段"：不带 `--push` 起批 → **在合并树里那份新 `camel-remote.ps1` 上**跑不带计划的最小运行 → 验过推那条批自己的合并提交；交回要写明"最小运行验不到 summary 回程"。
 
 **`discarding 9 change(s)` 又一次出现在槽位里**（`stream_activity.cpp`、`region_opener.h` 一类，属另一条车道未提交的改动，被槽位复原清掉）⇒ 再次印证规则三十九：**未提交的改动不能跨趟依赖，要么提交在枝上，要么同一趟里改完就跑**。
+
+## `C-1210-982` 绿了（搬体出类，第三类作用域丢失修好）
+
+枝 `lane/C-1210-982-inline-bodies-to-cpp@759a0ef5779a`：14 文件 `+433/−354`（`extent.cpp`/`typevalue.cpp` 新建），压成 1 笔。读数：`[SUMMARY] total 4248 / pass 2825 / fail 25 / skip 1398`，**25 红全在 `2026-12-11-promotion-192-reds.tsv` 内、新红 0**；`[provenance] tip` 与 HEAD 逐字相符、**无 `discarding` 行**；`[SPLIT] build 514.7 s`；过程痕迹 0。唯一"少一条红"的 `vjp_loop_escape.reads_outer.nvm` 是 **`[SKIP] back end not selected`，不是转绿**。
+
+**修法**：转换器按**三类作用域**分开处置——头有命名空间 ⇒ 定义包进 `namespace <ns>`、定义名只留 `类::函数`；头无命名空间 ⇒ 全限定 + 文件作用域；类内嵌套 ⇒ 类限定。**整组 7 文件 22 条重生成**（`func 2 / struct 3 / tuple 1 / extent 11 / intern 1 / other 2 / typevalue 2`），`--only=virtual` 第二遍 `planned=0`（探针）。`+433` 里的 **25 行是命名空间包裹**，不是新行为。
+**一个盲点记下来**：转换器的 `MISMATCH planned≠applied` 在**写之前**退（`L264`/`L265`，`L273` 还要 `problems.length === 0`）⇒ 盘上零改动；但它拒的是"**两个数不等**"，若 tsv 少一行、mover 也恰好少认一条，**两边一起变小就不触发**。将来若开卡，判据应是"表与 mover 各自独立地从头文件文本重新数、任一侧缺定义单独报"，不是再加一道相等检查。
+
+## `C-1210-919` 撞墙：索引键从"规则集"换成"模块"，两个标准库编不过（等决策者裁）
+
+枝 `lane/C-1210-919-a-ruleset-is-what-writes-rules@0efebc2836ca`（换底到 `088fe8c7d7b4`，冲突按"两边都留"解，`rulesets.plan.toml` 46 条 tests、markers 0）。读数（10 份计划点名，`-Build release`）：
+```
+[SUMMARY] total: 267, pass: 124, fail: 6, skip: 72, back end not selected: 72 (jit,nvm,prl),
+          library: 2 not compiling (opt, rules), not run: 65
+[LIBRARY] opt does not compile: error[SemanticDiag::ImportedModuleHasErrors]: Cannot import module 'opt': it has errors
+```
+5 条新红全在 `modules.rules`（`check_accepts_rules_that_hold`、`check_bound_follows_the_permission`、`a_reassociate_rule_is_compared_in_the_higher_precision`、`tensor_guards_hold`、`tensor_guards_are_real`），stderr 32 处同一句 `DuplicateRuleForOperator`——"`mul_one` 与 `wrong` 都以 `*` 两个操作数为左头、写同样的参数类型，**而一个规则集**每个算子与类型清单只放一条规则"。
+
+**机理**：这一枝把索引键从"**规则集**"换成"**模块**"（`compile: a module's rules are indexed by what it declares`）⇒ 任何写下规则的模块都被当成一个规则集，于是"**故意写两条同头同类型规则、用来测检查器**"的用例模块在**编译库**这一步就被拒。**这是语义后果，不是读数问题。**
+
+**处置（未合并）**：不开名字白名单、不改那些用例（后者会掏空它们要测的判据）；车道停在"换底好、`porcelain 0`、读数在手"。**已问决策者：那条约束的主体是"一个规则集"（`Rule[]` 的值，`rewrite<规则集>` 的实参）还是"一个模块"**；若裁定按规则集，则 919 的键选错，另起一笔改键、按新预算取读数。
+**另**：三条新 `.cml` 缺 AST 记录 **不由车道补**——`ast_hashes.txt` 是生成物，批的生成物步骤统一重录；枝上"只改生成物"的提交会被批拒。
+
+## 919 的裁定落不了地：**编译期没有"族"这个身份**（三条原文证据）
+
+决策者 `D-1207-891` 裁定"约束的主体是规则集（`Rule[]` 值／`rewrite<规则集>` 的族），不是模块"，并要 919 改键。车道查完后停手报：**改键这条路今天没有落点**。
+
+1. **索引本身就是按模块名建的**：`src/kernel/core/rule_index.cpp#indexRule` 第一行 `std::string indexRule(const std::string &family, const RuleObject &rule)`，`family` 来源只有 `unit->module->name()`（`program.cpp:1417` 一带）；`rule_index.h` 自述 "The index is keyed by module, never by an ambient 'current module'"。
+2. **编译期"族"只是硬编码名字表**：`program.cpp#familyCallsOnlyItsCallee` = `family == "rulesets.vmap" || family == "rulesets.probe_batch"`；内核侧 `forward.cpp` 的 `kForwardFamily`/`kTransposeFamily`/`kVmapFamily` 写死 `"rulesets.jvp"` 等。**族没有类型、没有声明、没有值。**
+3. **交给变换的 `Rule[]` 没有身份**：`src/stdlib/rewrite/module.cpp#rewriteKernel` → `engineRules(…)` 返回裸 `std::vector<runtime::Rule>`（三处调用）；唯一有族身份的是 `reinterp` 的**运行期**宿主表（`registerInterpHost`，键 `RuleSet` 类型），编译期索引看不见。而 `DuplicateRuleForOperator` 是**带行号的编译期诊断**（正对照 `rulesets.err_duplicate_head.cml`，`expect_diagnostic_line = 7`）。
+
+**三种做法都被排除**：回退 `rulesets.` 前缀＝名字特例（禁）；把模块当族＝现状（红）；在 `engineRules` 里判重＝诊断掉到运行期、行号不成立 ⇒ **正对照失效**。
+
+**⇒ 919 押住不合并**（`0efebc2836ca`、`porcelain 0`、读数在手），另立新卡补"编译期的族身份"，形状二选一：**(A) 声明处具名族**（模块导出具名族值，索引按键它）或 **(B) 变换调用处认族**（编译器看见"交给变换的 `Rule[]`"这条边，在那里判重）。两条都要动 AST/类型/索引里至少两层；车道在量代价（要动哪些文件、几层、几处调用点），量完交决策者点。
+
+**一条读数纪律**：`library: 2 not compiling (opt, rules)` 会让 **65 条用例根本没跑**（`not run: 65`）——**"红只有 6 条"不能读成"只有 6 条坏了"**；被库拖住的 65 条不是绿。今晚若没人先跑这一趟，那 5 条新红会以"新红 5"的形式混进队列，而真相是两个标准库整个编不过。
+
+## 现尖的 `--citations` 又红了：`911` 的注释例子被当成真引用（本次是我把它合进来的）
+
+`C7i` 的最小运行在座位停下（没推、没撤座位），红的不是脚本而是检查：
+```
+[camel-remote]   check-doc-links exit 1
+[camel-remote]     scripts/work.mjs:151: 'docs/a.md': no such file
+[camel-remote]     scripts/work.mjs:186: 'history.md': no such file
+[camel-remote]     scripts/work.mjs:186: 'core-editblocks/history.md': no such file
+[camel-remote]     3 unverified citation(s)
+```
+**归因（座位核了三端）**：现树本地 `--citations` rc=1 同三行；`1119149559`（`911` 之前的尖）rc=1 但红的是另外三处 `joining.cn.md`（我在 `51e2e45fc7` 修的）；`git grep -c -F 'docs/a.md'` 在 `1119149559` **无**、在 `6739a37aae`（`911` 的尖）**有** ⇒ **`911` 新写的那段注释（`work.mjs:150-187`）把三个例子写成真路径，`--citations` 去核它们。**
+
+**判据**：`--citations` 会把注释里的 `.md` 路径**当引用**核；`--all` 不会 ⇒ **两个模式结论可以相反**（今晚第二次踩）。**修**：例子抽象掉（不出现字面 `.md` 文件名），从现尖起一条不编的小枝。
+**同时定了 `C7i` 的判法**：最小运行要验的是"**新脚本会不会把每趟运行弄坏**"——`waited 26 s for the host run's output`、取回读数、`waited 0 s for the removal of the scratch ref`、退出码正常 ⇒ **机械上通了**，可以推；**"检查的结论红"单独记**（它有主、有修）。
+
+## `C-1210-981`（流 S2 执行区）落地：`9725f9100d`，9 文件 `+262/−29`
+
+`RegionOpener` 安装口（与 `graphCaller` 同形：一个函数指针槽 + `setRegionOpener/regionOpener`，`install.cpp` 装一次，**无 thread-local、无 scope**）+ nvm 参考恢复（自己的 `ActiveFrameStore` 帧、自己的走法，`yield` 处停下、下次从同一 `position` 续）+ `ExecLoop::delivers`（读值类型一句）+ `loopBegin` 三支与 `loopTest` 拉取、`End` 关闭。读数：**六个数全不变**（`buildStreamLoop` 13、`ExitType::Yield` 8、`visitGeneratorBody` 5、`YieldRequiresStreamHead` 6、`stepType` 25、`std:op/yield` 4，`src` 全量、含注释）；`stream.plan.toml -Tier all` 为 `total 161 / pass 115 / fail 1 / skip 45`，唯一红 `stream.interval_loop_cml` 与 `-Check ast-hashes` 两行**都归父笔**（`c88ba25afe` 改 `prelude` + 加用例未重录）。
+
+**判据 ④①（能跑的用例）今天做不到，是读数不是欠账**：`Stream::createRegion` 全树 **0 调用点**（只有定义与声明）、`std:op/yield` **无人登记**（只有拼写与 `lookup`）、前端还不造以流交付的构造 ⇒ **这条路径零调用者**；要真跑只能手搭一张带 `yield` 的图（`test/passes/test/block_body.cpp` 826 行那种量级）。⇒ **④① 移到"前端重写那一笔"判**：前端落地后它会有第一个真实调用者。
+**收窄**：不加具名常量（那句 `valueType->code() == TypeCode::Stream` 读的是"构造值是配方"的事实）；**末笔删旧编码时再判一次**，结论写进提交消息 ⇒ `D-1207-863` 的"合时只剩一种编码"由整条链一起满足。
+
+## 16:57–17:05 这一段：五件落定、一件违规
+
+**一、现尖 `--citations` 的红修好了（小枝 `8b5793f6c8`）**：三处注释例子抽象成"`docs/` 下的一页"、"`item.toml` 旁边那张 `history` 页"，不再出现可被核的 `.md` 文件名；真目录 `docs/design/graph-model/` 保留（它确实解析得到，正好是"目录也算在树里"的实证）。读数：`--citations` **976/976、3430 条路径引用跨 9037 文件、rc=0**；`--all` **537 份 `no broken links`**；痕迹 `0 with traces`；`work.test.mjs` **17/17**；0 构建。
+
+**二、`C-1210-881` 的 `has_aux` 声明层做完了（`乙`，`8463a05c8a` + 生成物一笔）**：`grad::<F>(f: F, constas has_aux: bool = false)`。三条读数：`grad(f)` → **`autodiff:grad`**；`grad(f, has_aux: false)` 与 `grad(f, false)` → **`autodiff:grad_noaux`**，两者 `value_type` 完全相同、`grad_noaux` 的 kernel 就是 plain kernel ⇒ **两条 URI 各带各的、语义同一条 plain 变换**（按裁定）。`has_aux: true` 仍走 `autodiff:grad_aux`/`with_grad_aux`。`stdlib_registry` 那批 **14 条红在基上就有**（`14 problem(s)` 两次一致，无一条提到 grad），不是新增。**一处元层顺手改**：`scripts/stdlib-reference.mjs` 的参数读取器加了 `constas` 前缀剥离（否则 `--verify-ops` 把 `constas has_aux` 算成无名字参数）——一行级、改法唯一，已报决策者。
+
+**三、`919` 定形状：走 (C)**（见上一条记录的两张表）。逐行预案：判据用 `ProgramExports::forEachExportedEntity` → `Entity::isValue()` → `TypeCode::Struct` → `StructDecl::module()`（**模块身份不是名字**）+ `params().empty()` + `fields().empty()`；门 3 行（只把 `indexRule` + `DuplicateRuleForOperator` 包进 `if (family)`，另两个诊断不动）；`indexRule` 签名与"键=模块名"都不动 ⇒ `forward.cpp` 三常量一行不改。规模 **13 文件 / ~25 行 / 0 构建**（对比 (A) 23 处/10 文件且要动解析器）。两句进卡：(C) 是代理（真身份在运行期 host 表与 C++ 常量里）；"导出空具名结构值 = 族"这条约定要进 `transforms.cn.md` 族键那段。
+
+**四、第 2 周不依 S2 的两件派出去了**：**图打印器共用遍历骨架**（`lane/release-0-3-0-graph-printer-skeleton`，六份打印器一套走法，判据是 golden **逐字节不变**、生成的提交里 `test/plans/**/golden/**` 一行都不许有）、**优化器一个入口**（`lane/release-0-3-0-one-optimizer-entry`，先出"两套各有哪些入口/各被谁调/遍清单在哪"的现状表，再动手；红线是不改优化结果）。**任务板满了**（`team_task_create` 报 `Team task limit 256 reached`）⇒ 这两条只能口头派、板上没有行，已报决策者。
+
+**五、`C-1210-981` 前端怎么切（`lane-witness` 只读清点）**：1135 行分八块（头/两个值/cell 机制/声明扫描/状态类型/切臂 656 行/步进函数/轮循环），它造的不是图、是"机器的图"。**切两笔**：笔一 = 算子登记 + 造配方 + 循环消费**一次落**（值层 31 条带 `yield` 用例必须逐字不变，④① 的用例在这一笔判），笔二 = 删机器（答案不许变、三个 0 命中所在地、`delivers` 收窄的去留在这一笔的消息里给结论）。**我原来说的"造配方一笔、消费一笔"是错的**：中间那笔 31 条当场全红，为了让中间态绿就得让消费者同时认两种编码，等于把双编码窗口放在批里最贵的一笔上。
+
+**六、违规：`C-1210-983` 的改动留在主检出 `D:\Projects\Camel` 里**（`M gc_passes.cpp`、`M selftest_passes.cpp` + 4 个 `?? *_selftest.cpp`，mtime 全 `15:35:22`）。主检出归负责人、只读，只在它干净地停在 `develop` 上时快进。已让车主（`lane-libcamel-s2`）**先把内容搬进自己的枝、确认进枝，再把主检出恢复干净**（`checkout --` 两个 M、删四个 `??`），顺序不许反。**另有一棵树的归属清了**：`Camel-wt/slimming` 现在是 `lane-ssa-tail` 的（它刚交回 `4182eec77b`），`lane-slimming` 换到 `one-written-name` 那棵空树起枝——**同一棵树被两条车道认领之前要先核 reflog**。
