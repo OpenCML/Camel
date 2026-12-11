@@ -25,6 +25,7 @@
 
 #include "../../compile/src/gir/builder_support.h"
 
+#include "camel/core/source/manager.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/type/base.h"
@@ -41,6 +42,14 @@
 using namespace camel::compile::gir;
 
 namespace {
+
+/// The record of where an origin comes from, for a test that builds graphs of its own: a test
+/// compiles nothing, so the record it needs is one it keeps itself.
+camel::source::SourceContext &testSources() {
+    static camel::source::SourceContext sources;
+    return sources;
+}
+
 
 void say(std::ostream &os, std::string_view line) { os << "[EDIT_RECORD] " << line << "\n"; }
 
@@ -94,7 +103,7 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     const auto make = []() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
             static_cast<camel::runtime::GraphId>(1),
-            camel::core::type::FunctionType::create()));
+            camel::core::type::FunctionType::create()), testSources());
     };
 
     // ---- both entries on one draft -----------------------------------------------------------
@@ -447,6 +456,9 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
 }
 
 namespace {
+
+
+
 
 using camel::execute::makePass;
 using camel::execute::PassKernel;

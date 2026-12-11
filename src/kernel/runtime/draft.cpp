@@ -1189,6 +1189,21 @@ uint64_t GraphDraft::nodeOrigin(gc_node_ref_t id) const {
     return h ? h->origin : 0;
 }
 
+uint64_t GraphDraft::boundNodeOrigin(gc_node_ref_t id) const {
+    const auto it = boundNodeOrigins_.find(id);
+    return it == boundNodeOrigins_.end() ? 0 : it->second;
+}
+
+void GraphDraft::setBoundNodeOrigin(gc_node_ref_t id, uint64_t origin) {
+    if (origin == 0) {
+        boundNodeOrigins_.erase(id);
+        return;
+    }
+    boundNodeOrigins_[id] = origin;
+}
+
+std::size_t GraphDraft::boundNodeOriginCount() const { return boundNodeOrigins_.size(); }
+
 uint64_t GraphDraft::firstNodeOrigin() const {
     for (gc_node_ref_t id = 0; id < nodesById_.size(); ++id) {
         if (const DraftNodeHeader *h = header(id); h && h->origin != 0) {

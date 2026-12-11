@@ -23,6 +23,7 @@
 
 #include "../../compile/src/gir/builder_support.h"
 
+#include "camel/core/source/manager.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
@@ -36,6 +37,14 @@
 using namespace camel::compile::gir;
 
 namespace {
+
+/// The record of where an origin comes from, for a test that builds graphs of its own: a test
+/// compiles nothing, so the record it needs is one it keeps itself.
+camel::source::SourceContext &testSources() {
+    static camel::source::SourceContext sources;
+    return sources;
+}
+
 
 /// The reading of one step, printed so the plan can assert it: a line a person can read in the log
 /// is worth more than a boolean nobody prints.
@@ -58,7 +67,7 @@ const camel::runtime::Program *
 DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const auto make = []() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
-            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()));
+            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()), testSources());
     };
 
     compile_graph_ptr_t builder = make();
@@ -135,6 +144,9 @@ DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ost
 }
 
 namespace {
+
+
+
 
 using camel::execute::makePass;
 using camel::execute::PassKernel;

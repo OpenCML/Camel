@@ -21,8 +21,6 @@
 
 namespace camel::source {
 
-using gir_draft_node_key_t = uintptr_t;
-
 /// Mark which compilation stage an origin came from, for diagnostics and debugger traces.
 enum class OriginStage : uint8_t {
     Parser,
@@ -330,22 +328,11 @@ class SourceContext {
     const SemanticBundle *girNodeSemantic(const std::string &entityId) const;
 
     void cloneGirGraphDebugInfo(camel::runtime::GraphId from, camel::runtime::GraphId to);
-    /// Copy debug bindings during GIR clone / inline; the source node may be draft or already
-    /// sealed.
-    void cloneGirNodeDebugBinding(
-        gir_draft_node_key_t fromKey, const std::string &fromEntityId, gir_draft_node_key_t toKey);
 
-    /// Draft-stage binding: do not write string keys into DebugMap before sealing.
-    void bindGirNodeDraftDebug(
-        gir_draft_node_key_t draftNodeKey, origin_id_t origin, SemanticBundle bundle);
-
-    /// After rearrange, bind the draft origin to `entityId` in both DebugMap and the sealed
-    /// semantic table.
-    void sealPromoteGirNodeDebug(gir_draft_node_key_t draftNodeKey, std::string entityId);
-
-    origin_id_t girNodeDraftOrigin(gir_draft_node_key_t draftNodeKey) const;
-    origin_id_t
-    resolveGirNodeOrigin(gir_draft_node_key_t draftNodeKey, const std::string &entityId = "") const;
+    /// The semantic bundle of a draft node's origin, keyed by the origin: the draft keeps the
+    /// binding of a node to its origin, and this is where the bundle that goes with it is kept for
+    /// the sealed side, which reads bundles under the entity id it is handed.
+    void registerGirNodeOriginBundle(origin_id_t origin, SemanticBundle bundle);
 
     void setCurrentRuntimeOrigin(origin_id_t origin);
     origin_id_t currentRuntimeOrigin() const;
@@ -363,10 +350,9 @@ class SourceContext {
         unitGirGraphs_; // GIR graph-level semantic, keyed (unit index, the unit's own id)
     EntitySemanticMap
         girNodes_; // GIR node-level semantic source side table (stable ID after sealing).
-    /// GIR node semantics indexed by origin, matching the draft-node-key mapping to avoid
+    /// GIR node semantics indexed by origin, matching the draft-node mapping to avoid
     /// depending on constructor-time string IDs.
     OriginSemanticMap girNodeByOrigin_;
-    std::unordered_map<gir_draft_node_key_t, origin_id_t> girDraftNodeOrigins_;
 
     mutable std::mutex runtimeOriginMutex_;
     origin_id_t currentRuntimeOrigin_ =
