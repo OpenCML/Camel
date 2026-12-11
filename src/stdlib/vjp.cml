@@ -137,7 +137,7 @@ func seed_of::<T>(value: T) => Tangent<T> {
 /// The gradient of a function with respect to its first `with` parameter (design principles 9.9):
 /// `grad(f)` answers the weight's cotangent, and it is called the way `f` is -- the weight in the
 /// angle brackets, `f`'s own parameters after it -- `grad(weighted)<3.0>(2.0)` for
-/// `with <x: float> func weighted(y) = { x*y + x }`.
+/// `with <x: float> func weighted(y) => float { return x*y + x }`.
 ///
 /// It is a composition and not a second transform: `vjp` read at the seed 1, its first cotangent
 /// taken. The weight is moved onto the ordinary list *inside this body*, because that is the list
