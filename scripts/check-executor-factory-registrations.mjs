@@ -3,21 +3,23 @@
 
 // Executor factories, counted at their call sites.
 //
-// An executor factory was a call in the entry that loads a unit: `context_->registerExecutorFactory(
-// "env", ...)` inside `env`'s `load`, and once inside `GlobalsBuiltinModule::load` for the standard
-// library's two protocols. That registration happens when the module loads, which is right, but
-// nothing ties the call to a table: a reader cannot enumerate what a unit contributes, and a review
-// that misses one call cannot tell. The macro `CAMEL_EXECUTOR_FACTORY` makes the fact one place, the
-// generated `registrations.gen.*` table hands the facts over, and the unit's entry walks the table.
+// A unit registers an executor factory with the macro `CAMEL_EXECUTOR_FACTORY`: the macro generates
+// the function, `scripts/gen-registrations.mjs` collects every use of it into the unit's
+// `registrations.gen.*` table, and the unit's entry walks that table. A call that names its protocol
+// where it is written -- `setInstalledExecutorFactory("env", ...)` -- files a factory no table a
+// reader can enumerate carries: a static link can then drop the object file that would have
+// registered it, and the protocol has no executor at all -- no error, no entry, a call that fails
+// somewhere else.
 //
 // This check is that state as a number: the calls that name their protocol at the call site, which
 // are the registrations the macro replaces. The reading is 0, and `scripts/guards-baseline.json`
 // holds 0 for it, so one call that comes back is a new finding.
 //
-// The macro's own body is `ctx->registerExecutorFactory(protocol, ...)` and is not a hit: its first
-// argument is the macro's parameter, not a literal. A forwarding call such as
-// `exeMgr_->registerExecutorFactory(name, fact)` is not a hit either, for the same reason -- it names
-// no protocol, so it is not a place a unit decided anything.
+// The macro's own body is `setInstalledExecutorFactory(protocol, ...)` and is not a hit: its first
+// argument is the macro's parameter, not a literal. The runtime's own registration is not a hit
+// either: the standard library's entry installs the `std` protocol's executor, and that call is
+// named in `RUNTIME_OWN` below, because it is the one entry that registers a protocol no module
+// owns.
 //
 //   node scripts/check-executor-factory-registrations.mjs [--root <dir>] [--enforce] [--list-all]
 //
@@ -57,11 +59,18 @@ const ROOT = rootArg ? path.resolve(rootArg) : HERE
 const BASELINE = path.join(HERE, 'scripts', 'guards-baseline.json')
 
 /**
- * A registration that names its protocol where it is written: `->registerExecutorFactory("...")`,
- * with the type spelled as a call through a pointer. Comments are stripped before this runs, so a
- * comment that shows the shape is not a hit.
+ * A registration that names its protocol where it is written:
+ * `setInstalledExecutorFactory("...")`. Comments are stripped before this runs, so a comment that
+ * shows the shape is not a hit.
  */
-const CALL = /->\s*registerExecutorFactory\s*\(\s*"/g
+const CALL = /setInstalledExecutorFactory\s*\(\s*"/g
+
+/**
+ * The one registration that is the runtime's own: the standard library's entry installs the `std`
+ * protocol's executor, and that protocol belongs to no module whose table could carry it. Every
+ * other call that names a protocol at the call site belongs to a unit and has a table to be in.
+ */
+const RUNTIME_OWN = new Set(['src/stdlib/std/exec/pass_call_operator.cpp'])
 
 /** Every `.cpp`, `.h` and `.inl` under `dir`, in a stable order. */
 function sources(dir, out) {
@@ -118,6 +127,7 @@ const srcDir = path.join(ROOT, 'src')
 if (fs.existsSync(srcDir)) {
     for (const file of sources(srcDir, [])) {
         const rel = path.relative(ROOT, file).split(path.sep).join('/')
+        if (RUNTIME_OWN.has(rel)) continue
         const text = withoutComments(fs.readFileSync(file, 'utf8'))
         CALL.lastIndex = 0
         let match

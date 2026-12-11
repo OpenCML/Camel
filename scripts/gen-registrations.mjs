@@ -106,8 +106,8 @@ ${callers.map((c) => `::camel::execute::detail::GraphCaller camelGraphCaller_${c
             ? ''
             : `namespace camel::executor_factories {
 
-// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
-// context it is handed.
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol for the
+// process, naming the module whose load is running as the owner of the registration.
 ${factories.map((f) => `void camelExecutorFactory_${f.name}(::camel::core::context::context_ptr_t ctx); // ${f.file}`).join('\n')}
 
 } // namespace camel::executor_factories
@@ -167,9 +167,11 @@ constexpr ::std::size_t graphCallerCount() { return ${callers.length}; }
             : `/// The number of executor factories this table carries.
 constexpr ::std::size_t executorFactoryCount() { return ${factories.length}; }
 
-/// Registers, on \`ctx\`, every executor factory this table carries, and returns how many that was.
+/// Registers, for the process, every executor factory this table carries, and returns how many that
+/// was. \`ctx\` is the context whose load is installing them, and it only names the registration's
+/// owner: an install entry with no context to hand over leaves it empty (the runtime's own).
 /// Called from ${unit.called}; nothing here registers while the library loads.
-::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx = {});
 
 `
 

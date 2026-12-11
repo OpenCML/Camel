@@ -934,3 +934,8 @@ BasicBuiltinExecutor::BasicBuiltinExecutor(context_ptr_t ctx) : Executor(ctx, ge
 executor_ptr_t BasicBuiltinExecutor::create(context_ptr_t ctx) {
     return std::make_shared<BasicBuiltinExecutor>(ctx);
 }
+
+// The built-in operators' protocol that names no module: the executor answering it is this table,
+// and the kernel's built-in entry registers it at install, so a host that installs the kernel and
+// loads no module still has the core's operators. Nothing here runs while the library loads.
+CAMEL_EXECUTOR_FACTORY(core, "", BasicBuiltinExecutor::create);

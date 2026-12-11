@@ -11,6 +11,10 @@
  *                                  not a null module and not a crash
  *   camel-installcheck --install   the entry is called first, and the same steps pass: the
  *                                  context is made and its builtin module is there
+ *   camel-installcheck --kernel-only
+ *                                  the kernel's entries and nothing else: a context is made, and
+ *                                  the two protocols the built-in entry registers answer without a
+ *                                  module being imported
  *   camel-installcheck --load-module <path>
  *                                  the loader is asked about one `.cmo`: the report says which
  *                                  entry that file provides
@@ -46,6 +50,7 @@
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/execute/compiler_service.h"
+#include "camel/execute/executor.h"
 #include "camel/init.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
@@ -278,6 +283,10 @@ int askFactKind(bool withAnalysis) {
 /// this is the smallest use of the runtime a context can be made in. `Context::create` imports the
 /// built-in module the empty name stands for, and that factory is the built-in entry's, so the
 /// kernel's entry alone is not enough for one.
+///
+/// The two protocols the built-in entry registers are then asked of the context without importing
+/// anything: `findWithoutImport` reads the registration table and never imports the module a
+/// protocol names, so a line that says `found` is the registry's answer and not a module's load.
 int useKernelOnly() {
     camel_install_kernel();
     std::cout << "kernel: installed\n";
@@ -287,7 +296,18 @@ int useKernelOnly() {
         auto context = camel::core::context::Context::create(
             camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
         std::cout << "context: created\n";
-        return context ? 0 : 1;
+        // The core operators' protocol is the empty one: `op/itol` is one of the core's operators.
+        const bool core  = context->execMgr().findWithoutImport(":op/itol").has_value();
+        // The built-in operators' `array` protocol: `shape` is one of its operators.
+        const bool array = context->execMgr().findWithoutImport("array:shape").has_value();
+        std::cout << "protocol \"\": " << (core ? "found" : "missing") << "\n";
+        std::cout << "protocol array: " << (array ? "found" : "missing") << "\n";
+        // The control, in the same run: `std` is the standard library's protocol and no kernel
+        // entry installs it, so the same question about it answers `missing`. A registry that
+        // answered `found` for anything it was asked would make the two lines above meaningless.
+        const bool stdProtocol = context->execMgr().findWithoutImport("std:op/add_i").has_value();
+        std::cout << "protocol std: " << (stdProtocol ? "found" : "missing") << "\n";
+        return context && core && array && !stdProtocol ? 0 : 1;
     } catch (camel::core::error::Diagnostic &d) {
         std::cerr << d.toText() << std::endl;
         return 1;

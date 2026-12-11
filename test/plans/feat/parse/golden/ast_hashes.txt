@@ -3523,7 +3523,7 @@ ea676c43f41e23ee ok test/cases/mm/writings/saturate_draw.cml
 b9346aca9e36f775 ok test/cases/modules/bytes_text_reject.cml
 44ddba0260ba52a4 ok test/cases/modules/bytes_values.cml
 34a6e3e1768435e9 ok test/cases/modules/coll_predicates.cml
-099d0364d4c10c82 ok test/cases/modules/dup_protocol.cml
+accd7ac5f4065ed0 ok test/cases/modules/dup_protocol.cml
 8b2adc64e712789c ok test/cases/modules/fs_binary_roundtrip.cml
 57a055d848fee750 ok test/cases/modules/graph_facts.cml
 280dfb073fc34047 ok test/cases/modules/graph_function.cml

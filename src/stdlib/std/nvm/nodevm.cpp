@@ -859,12 +859,15 @@ loop_start: {
                                      : camel::execute::exitValueType(*funcRuntimeGraph);
                 slot_t callResult = NullSlot;
                 if (isolatedCall) {
-                    callResult = camel::execute::callAcrossFaultBoundary(
-                        framePool_,
+                    // The frame is acquired above the pool's floor and outside the boundary's
+                    // scope (camel/execute/fault_isolation.h, `runAcrossBoundary`).
+                    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+                    camel::core::context::Frame *calleeFrame =
+                        framePool_.acquire(funcRuntimeGraph->frameLayout());
+                    callResult = camel::execute::runAcrossBoundary(
                         exitType,
                         currPlan->resultIsStoredAt(i),
-                        [&] { return framePool_.acquire(funcRuntimeGraph->frameLayout()); },
-                        [&](camel::core::context::Frame *calleeFrame) {
+                        [&] {
                             camel::execute::fillFrameForIndirectCall(
                                 currFrame,
                                 calleeFrame,
@@ -966,13 +969,16 @@ loop_start: {
                 if (isolatedCall) {
                     // Not reachable for a tail call: that arm above rebinds this activation and
                     // goes on, so the call always gets an activation of its own here, which is
-                    // what a boundary needs to have something to unwind.
-                    callResult = camel::execute::callAcrossFaultBoundary(
-                        framePool_,
+                    // what a boundary needs to have something to unwind. The frame is acquired
+                    // above the pool's floor and outside the boundary's scope
+                    // (camel/execute/fault_isolation.h, `runAcrossBoundary`).
+                    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+                    camel::core::context::Frame *calleeFrame =
+                        framePool_.acquire(runtimeTarget->frameLayout());
+                    callResult = camel::execute::runAcrossBoundary(
                         exitType,
                         currPlan->resultIsStoredAt(i),
-                        [&] { return framePool_.acquire(runtimeTarget->frameLayout()); },
-                        [&](camel::core::context::Frame *calleeFrame) {
+                        [&] {
                             bindDirectCallFrameSlots(
                                 currFrame,
                                 calleeFrame,

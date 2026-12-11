@@ -189,16 +189,18 @@ timeout_ms = 30000
 # The kernel's two entries are the whole of what a closed program's host calls. Installing them and
 # making a context is the kernel's own path, and the standard library's entry is not called at any
 # point of it: the case below the entries above is the one this plan did not have, and the host it
-# runs is the same tool.
+# runs is the same tool. The context then answers the built-in operators' two protocols -- the empty
+# name and `array` -- with no module imported: `findWithoutImport` reads the registration table and
+# never imports the module a protocol names, so the two lines are the registry's answer.
 
 [[tests]]
 name = "install_diag.the_kernel_entries_alone_make_a_context"
-desc = "A host calls `camel_install_kernel()` and `camel_install_builtin()`, then builds a context: every step succeeds and the process exits 0. No standard library entry ran, so the kernel and its built-in modules are enough for the smallest use of the runtime a closed program's host makes."
+desc = "A host calls `camel_install_kernel()` and `camel_install_builtin()`, then builds a context: every step succeeds and the process exits 0. No standard library entry ran, so the kernel and its built-in modules are enough for the smallest use of the runtime a closed program's host makes, and the built-in operators' two protocols, `\"\"` and `array`, answer without a module being imported."
 kind = "behavior"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--kernel-only"]
 expect_exit = 0
-expect_stdout_contains = ["kernel: installed", "builtin: installed", "context: created"]
+expect_stdout_contains = ["kernel: installed", "builtin: installed", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000

@@ -17,8 +17,8 @@
 
 namespace camel::executor_factories {
 
-// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
-// context it is handed.
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol for the
+// process, naming the module whose load is running as the owner of the registration.
 void camelExecutorFactory_nn(::camel::core::context::context_ptr_t ctx); // src/stdlib/nn/module.cpp
 
 } // namespace camel::executor_factories
@@ -28,8 +28,10 @@ namespace camel::registrations::nn {
 /// The number of executor factories this table carries.
 constexpr ::std::size_t executorFactoryCount() { return 1; }
 
-/// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
+/// Registers, for the process, every executor factory this table carries, and returns how many that
+/// was. `ctx` is the context whose load is installing them, and it only names the registration's
+/// owner: an install entry with no context to hand over leaves it empty (the runtime's own).
 /// Called from the nn module's load entry (camel_module_create_nn()); nothing here registers while the library loads.
-::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx = {});
 
 } // namespace camel::registrations::nn
