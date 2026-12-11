@@ -964,3 +964,12 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 
 - 事项 `tools` 连续两小时没有新提交，但**没有卡住的活**：`C-1210-966`（`selfchecks.lib_args` 首跑红的定性）按 `D-1207-869` **归决策者在 `fsh-dev` 一侧落**，协调者不派车道；`C-1210-963` 的 963 三条夹具核验**等 `fsh-dev` 落地**才能起（`lane-oper-shape-guard` 已备好，待触发）。
 - 因此本轮不催办、不加车道：它的墙不在我们这一侧。`fsh-dev` 落进 integration 后，`963` 的核验当轮派。
+
+## 2026-12-11 19:0x 停留超限的第二次判读（协调者）
+
+事项 `tools` 距上次提交 22h39m，但**墙已经拆了**：上次判读（14:1x）写的两件"等 `fsh-dev` 落地"——`C-1210-963` 的三条夹具核验（`attribution`/`remerge`/`traces`）——现在**触发条件成立**（插件读数 `fshDev.notLanded = 0`，`fsh-dev` 尖 `5298b0109` 已全部在 `integration` 上）。已派 `lane-witness` 在空闲池位 `try-exit-check` 上**只读串行跑那三条**，判据是"一次跑全绿即验收"（卡面写明协调者不碰 `merge-batch.mjs` 与 `test/tools/**`）。
+
+另两件按现状记，不派：
+
+- **护栏安装**：三步的读数已齐（`merge-batch.test.mjs` 三条新检查：装钩子后 60 条绿；把钩子临时移走再跑，恰好那两条反面转红），但**安装时点推到 195 晋级出账之后**——装早了，某条工具副本仍是老三步时可能把晋级自己的搬镜拒掉，"第一次真晋级读数"会变成"护栏第一次误拒"。
+- **一个已知缺口，今天不补**：三条新检查只探 `refs/heads/integration`、`refs/heads/develop` 与一个临时引用；若钩子被改成额外拦 `refs/camel-scratch/*`（`camel-remote` 推的正是这个前缀），这份自检仍绿。加检查是工具行为，等决策者。
