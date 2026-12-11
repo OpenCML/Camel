@@ -1476,3 +1476,7 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 ## 969 形状交给另一条车道（协调者摘要）
 
 `C-1210-969` 的第一位车道两趟都栽在用例语法（`when` 与签名条款 `sync` 的位置），构建 3 次全废、读数无效，`task-719` 转给 `lane-prl-each-race`。**但它捡到一条关键读数**：尖上既有红 `two_call_sites.order_edge_and_boundary` 的 `stderr` 是 `stdlib/time.cml:80:17: 'std::opt' committed a graph that reaches past the effect its own type declares: node 3 of graph 'time::timed<int, Net>'` ⇒ **`PassEffectBeyondType` 今天确实在 `time::timed<int, Net>` 这个实例图上抛**（链 `draft_session.cpp:2561` → `resources.cpp:2341` Effect → `:3304`）。⇒ 形状可触发，照 `time::timed` 那个实例造即可；旧用例 `effect_beyond_inlined_type` 仍 PASS，属"同机制、不同形状"，保留不删。
+
+## 937 落尖（协调者摘要）
+
+批 `46000a61d6..2413c1d758 HEAD -> integration`，`base ddaef43c07ca`、`tip b0d3bfacd02c`、`merged 1 / skipped 0`、`builds 1, 646.6 s`、`total 962.1 s`，窗口 **16 分 49 秒**（与 944 的 17.2 分钟同档）。`moved-entries 8196 → 8196`（只改注释/措辞，不新增用例，符合预期）。guards 里 `check-internal-files 284 → 285`、`check-internal-lines 83425 → 83467`（+42，上限 85000 仍有余量），`check-ruleset-module-surface 1/1` 照旧 reportOnly、无 `--enforce`。本批跨过了两次文档到达（`fsh-dev` 的 3 笔与文档批）——按 `D-1207-771` 自己重合、**没有重编**（`builds` 仍是 1）。
