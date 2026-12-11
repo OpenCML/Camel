@@ -38,10 +38,12 @@ exception is never silent -- and this case pins both the lines and the rules the
 Nothing in this file counts rules. The two halves of the same fact are checked against each other: the
 index a module builds, and the keys the operators derive.
 
-Query the array primitives' keys like any other: `rulesets.vmap` at `mul_tensor` with two operands is
-`vmap_rule_mul_tensor`, and at `index_into` with two is `vmap_rule_idx`. A call is a key (`f(a, b)` is
-`f` at two operands), which is how an operator with no token of its own -- the product of two arrays,
-the element of a row -- is written down.
+Query the array primitives' keys like any other: `rulesets.vmap` at `multiply` with two operands is
+`vmap_rule_mul_tensor` (the key is the name the law's left side is written with, the rule keeps its
+own name), and at `index_into` with two is `vmap_rule_idx`. A call is a key (`f(a, b)` is `f` at two
+operands), which is how an operator with no token of its own -- the product of two arrays, the
+element of a row -- is written down. Every answer also says how many rules the key holds, so "one
+rule" and "no rule at all" differ by that number and not only by the word after the arrow.
 
 Usage: python rulesets_lookup.py [--camel PATH]
 """
@@ -63,27 +65,32 @@ PROGRAM = HERE / "rulesets_lookup.cml"
 CAMEL, ARGV = camel_from_argv(REPO_ROOT)
 
 QUERIES = [
-    # The five scalar primitives, asked by the operator's URI: the word a transform holds.
-    ("rulesets.jvp|std:op/neg_d|1", "LOOKUP rulesets.jvp std:op/neg_d/1 -> jvp_neg"),
-    ("rulesets.jvp|std:op/sub_d|2", "LOOKUP rulesets.jvp std:op/sub_d/2 -> jvp_sub"),
-    ("rulesets.jvp|std:op/add_d|2", "LOOKUP rulesets.jvp std:op/add_d/2 -> jvp_add"),
-    ("rulesets.jvp|std:op/mul_d|2", "LOOKUP rulesets.jvp std:op/mul_d/2 -> jvp_mul"),
-    ("rulesets.jvp|std:op/div_d|2", "LOOKUP rulesets.jvp std:op/div_d/2 -> jvp_div"),
-    # A count nothing is filed under: the family is there, the answer is "no rule".
-    ("rulesets.jvp|std:op/neg_d|3", "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule"),
-    ("rulesets.nope|std:op/neg_d|1", "LOOKUP rulesets.nope std:op/neg_d/1 -> no such family"),
+    # The five scalar primitives, asked by the operator's URI: the word a transform holds. Every
+    # answer carries the number of rules the key holds, which is what the engine chooses among, so
+    # a key with one rule and a key with none are told apart by that number and not only by the word.
+    ("rulesets.jvp|std:op/neg_d|1", "LOOKUP rulesets.jvp std:op/neg_d/1 -> jvp_neg (1 candidates)"),
+    ("rulesets.jvp|std:op/sub_d|2", "LOOKUP rulesets.jvp std:op/sub_d/2 -> jvp_sub (1 candidates)"),
+    ("rulesets.jvp|std:op/add_d|2", "LOOKUP rulesets.jvp std:op/add_d/2 -> jvp_add (1 candidates)"),
+    ("rulesets.jvp|std:op/mul_d|2", "LOOKUP rulesets.jvp std:op/mul_d/2 -> jvp_mul (1 candidates)"),
+    ("rulesets.jvp|std:op/div_d|2", "LOOKUP rulesets.jvp std:op/div_d/2 -> jvp_div (1 candidates)"),
+    # A count nothing is filed under: the family is there, the answer is "no rule", and the key
+    # holds no rule for the engine to choose between.
+    ("rulesets.jvp|std:op/neg_d|3", "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule (0 candidates)"),
+    ("rulesets.nope|std:op/neg_d|1", "LOOKUP rulesets.nope std:op/neg_d/1 -> no such family (0 candidates)"),
     # The transposes of the same five primitives, filed under the same five keys.
-    ("rulesets.transpose|std:op/neg_d|1", "LOOKUP rulesets.transpose std:op/neg_d/1 -> neg_t"),
-    ("rulesets.transpose|std:op/sub_d|2", "LOOKUP rulesets.transpose std:op/sub_d/2 -> sub_t"),
-    ("rulesets.transpose|std:op/add_d|2", "LOOKUP rulesets.transpose std:op/add_d/2 -> add_t"),
-    ("rulesets.transpose|std:op/mul_d|2", "LOOKUP rulesets.transpose std:op/mul_d/2 -> mul_t"),
-    ("rulesets.transpose|std:op/div_d|2", "LOOKUP rulesets.transpose std:op/div_d/2 -> div_t"),
-    # The array product, filed under the call it is written as because the operator has no token of
-    # its own; the count it is filed at is the only one that answers.
-    ("rulesets.vmap|mul_tensor|2", "LOOKUP rulesets.vmap mul_tensor/2 -> vmap_rule_mul_tensor"),
-    ("rulesets.vmap|mul_tensor|3", "LOOKUP rulesets.vmap mul_tensor/3 -> no rule"),
+    ("rulesets.transpose|std:op/neg_d|1", "LOOKUP rulesets.transpose std:op/neg_d/1 -> neg_t (1 candidates)"),
+    ("rulesets.transpose|std:op/sub_d|2", "LOOKUP rulesets.transpose std:op/sub_d/2 -> sub_t (1 candidates)"),
+    ("rulesets.transpose|std:op/add_d|2", "LOOKUP rulesets.transpose std:op/add_d/2 -> add_t (1 candidates)"),
+    ("rulesets.transpose|std:op/mul_d|2", "LOOKUP rulesets.transpose std:op/mul_d/2 -> mul_t (1 candidates)"),
+    ("rulesets.transpose|std:op/div_d|2", "LOOKUP rulesets.transpose std:op/div_d/2 -> div_t (1 candidates)"),
+    # The array product, filed under the call the law's left side is written as -- `multiply(x, w)`,
+    # the name the tensor module exports, because the operator has no token of its own -- while the
+    # rule it lands on is still `vmap_rule_mul_tensor`. The count it is filed at is the only one that
+    # answers.
+    ("rulesets.vmap|multiply|2", "LOOKUP rulesets.vmap multiply/2 -> vmap_rule_mul_tensor (1 candidates)"),
+    ("rulesets.vmap|multiply|3", "LOOKUP rulesets.vmap multiply/3 -> no rule (0 candidates)"),
     # And the array index, likewise: `xs[i]` is a bracket form, which is none of the three shapes.
-    ("rulesets.vmap|index_into|2", "LOOKUP rulesets.vmap index_into/2 -> vmap_rule_idx"),
+    ("rulesets.vmap|index_into|2", "LOOKUP rulesets.vmap index_into/2 -> vmap_rule_idx (1 candidates)"),
 ]
 
 failures: list[str] = []
@@ -142,19 +149,20 @@ check("1.0" in asked, f"the pass hands the program on unchanged:\n{asked}")
 
 # The reason is part of the answer: "no rule" and "no such family" are different repairs, so they
 # are never collapsed into one "none". Two answers say the family has no such rule, and each is asked
-# on purpose: `std:op/neg_d` at three operands (a count nothing is filed under) and `mul_tensor` at
-# three (a head that is filed, at another count).
-no_rule = [line for line in lines if line.endswith("-> no rule")]
+# on purpose: `std:op/neg_d` at three operands (a count nothing is filed under) and `multiply` at
+# three (a head that is filed, at another count). Both name the answer and the count of rules the key
+# holds, which is zero for both.
+no_rule = [line for line in lines if " -> no rule (" in line]
 check(
     no_rule
     == [
-        "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule",
-        "LOOKUP rulesets.vmap mul_tensor/3 -> no rule",
+        "LOOKUP rulesets.jvp std:op/neg_d/3 -> no rule (0 candidates)",
+        "LOOKUP rulesets.vmap multiply/3 -> no rule (0 candidates)",
     ],
     f"two answers say the family has no such rule: {lines}",
 )
 check(
-    sum(1 for line in lines if line.endswith("-> no such family")) == 1,
+    sum(1 for line in lines if line.endswith("-> no such family (0 candidates)")) == 1,
     f"exactly one answer says the family is unknown: {lines}",
 )
 
