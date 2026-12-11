@@ -960,3 +960,7 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 **一处结卡**：`C-1210-855-857-misc-literals` **不是落后枝，是已被尖完全吸收**——换底后 `origin/integration..枝` = 0 笔、`is-ancestor` rc=0，4 笔的等价提交在尖上以自己的 sha 存在（`scripts/lib/guard-count.mjs` 的 `0c6016158c`、`1b45fd81e7`；`scripts/diagnostics-catalog.mjs` 的 `2a87516922`）。合并闸拒的原话 `would revert 5 file(s): … -- the lane is behind the tree` 是"全合 + 落后"的症状：**掉出合并队，不重放**（`--reapply-cherry-picks` 会造同样内容的重放笔，把"枝有东西可合"的假象带回来）。
 
 **另记两条工具面的事实**：⒈ 工作站 `origin` 已按负责人同意的方便做法切到 `https://github.com/OpenCML/Camel.git`（主检出与各工作树共用同一份仓库配置），`git ls-remote origin` 一次 `rc=0`、1.6 s、355 行；SSH 那条不稳仍在只读排查中（`D-1207-852`），查清留档。⒉ **`merge-tree rc=0` 不等于能合**：合并闸还核"合进去会不会把尖上的新内容改回旧内容"，起批前要看 `git diff --stat <尖>...<枝>` 的回退方向。
+## 2026-12-11 14:1x 停留超限的判读（协调者）
+
+- 事项 `tools` 连续两小时没有新提交，但**没有卡住的活**：`C-1210-966`（`selfchecks.lib_args` 首跑红的定性）按 `D-1207-869` **归决策者在 `fsh-dev` 一侧落**，协调者不派车道；`C-1210-963` 的 963 三条夹具核验**等 `fsh-dev` 落地**才能起（`lane-oper-shape-guard` 已备好，待触发）。
+- 因此本轮不催办、不加车道：它的墙不在我们这一侧。`fsh-dev` 落进 integration 后，`963` 的核验当轮派。
