@@ -3776,6 +3776,21 @@ so, and a struct or tuple is asked field by field.
 - Example: `is_plain::<string>()` gives `false`
 - Example: `is_plain::<int[]>()` gives `false`
 
+#### `lift`
+
+```camel
+lift: (x: T) => RowsOf<T>
+```
+
+A value lifted into its batch: one row of `T` in front, so a batched function takes the value it
+applies to as the batch of one row. The construction belongs beside the type it builds
+(`RowsOf<T>`), and the batching family names it -- a constant or a captured value becomes a batch
+of one row, which every rule broadcasts over the batch it meets.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `lift(3.0)` gives `[3.0]`
+- Example: `is_same::<lift::<f32[3]>, f32[?, 3]>()` gives `true`
+
 <a id="array"></a>
 
 ## `array`: arrays, sorting and higher-order functions
@@ -9158,8 +9173,11 @@ the cotangent of `c` in `x - c` is `-ct`.
 The rules that attach these statements to a primitive live in the ruleset modules --
 `rulesets.jvp` for the forward rules and `rulesets.transpose` for the transposes -- because a
 transform reads those. What is here is arithmetic alone: every function but one below is a
-Camel body over `is_float` types with no operator of its own, so a rule written anywhere in the
-tree can name it, and the module outlives any one engine that uses it.
+Camel body with no operator of its own, so a rule written anywhere in the tree can name it, and
+the module outlives any one engine that uses it. The arithmetic includes the tangent space of a
+type and the value lifted into it (`zero_tangent`, `lift`), and the batch statistics a rule
+weights its tangent by -- the ruleset module holds the pattern that files a rule under a
+primitive, and the mathematics the rule states, and nothing else.
 
 The exception is `stop_gradient`, at the end of the file: a value no derivative flows through
 cannot be written as an arithmetic expression, so its body is a kernel (`stdlib/laws/`, module
@@ -9358,53 +9376,7 @@ The cotangent of `c` in `x / c`: `-(ct * x / (c * c))`.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `div_cotangent_c(6.0, 4.0, 2.0)` gives `-0.75`
 
-### The one name a program calls through this module
-
-#### `stop_gradient`
-
-```camel
-stop_gradient: (x: T) => T pure
-```
-
-Gives its argument unchanged and cuts the gradient at this point: a value passed through
-`stop_gradient` is a constant to `grad`. Any value is accepted, and the result has the
-argument's own type.
-
-- A native operator of this module: an opaque node, pure.
-- Example: `stop_gradient(3.0)` gives `3.0`
-
-<a id="rulesets.jvp"></a>
-
-## `rulesets.jvp`: how a forward transform lifts a value
-
-The `jvp` ruleset: how a forward transform lifts a value (design principles 9.9, program
-transforms).
-
-    let (y, dy) = lift(3.0);   // 3.0 and its zero tangent
-
-`Lift<T>` is a value and the tangent of that value, and `lift(x)` is the value plus the zero
-tangent of its type. A constant and a captured value are lifted this way, so a straight-line
-program is lifted node by node and a call hands its parameters on in the same shape.
-
-Every rule here is `export`ed: the caller that attaches one to an operator lives in another
-module, and a rule that is not exported is refused where it is imported.
-
-Adding a rule changes docs/stdlib-reference.md; regenerate it with
-`node scripts/stdlib-reference.mjs --write`.
-
-#### `lift`
-
-```camel
-lift: (x: T) => Lift<T>
-```
-
-`x` lifted: the value, and the zero tangent of its type -- the zero of a number or a `bool`
-(which are their own tangent space), a tensor of zeros for a tensor, and each member's own zero
-for a tuple or a struct whose members all have one. A `string` and a function have no tangent
-space, and the empty tuple stands for it: a value that carries no data and that a rule ignores.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `lift(3.0)` gives `(3.0, 0.0)`
+### The tangent space of a type, and the value lifted into it
 
 #### `zero_tangent`
 
@@ -9418,138 +9390,23 @@ computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits 
 that lifts one, and a type the arms below do not cover is refused where the types meet.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `zero_tangent(1.0)`
+- Example: `zero_tangent(1.0)` gives `0.0`
 
-#### `mul_jvp`
-
-```camel
-mul_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-```
-
-The forward rule of `*` on two 32-bit floats: the product rule, `x*dy + y*dx`.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `mul_jvp(f32(2.0), f32(3.0), (f32(0.5), f32(0.25)))` gives `(6.0, 3.0)`
-
-#### `mul_jvp`
+#### `lift`
 
 ```camel
-mul_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
+lift: (x: T) => (T, Tangent<T>)
 ```
 
-The forward rule of `*` on two 64-bit floats.
+`x` lifted: the value, and the zero tangent of its type -- the zero of a number or a `bool`
+(which are their own tangent space), a tensor of zeros for a tensor, and each member's own zero
+for a tuple or a struct whose members all have one. A `string` and a function have no tangent
+space, and the empty tuple stands for it: a value that carries no data and that a rule ignores.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `mul_jvp(2.0, 3.0, (0.5, 0.25))` gives `(6.0, 3.0)`
+- Example: `lift(3.0)` gives `(3.0, 0.0)`
 
-#### `sub_jvp`
-
-```camel
-sub_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-```
-
-The forward rule of `-` on two 32-bit floats: the tangents subtract the same way.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `sub_jvp(f32(5.0), f32(3.0), (f32(0.5), f32(0.25)))` gives `(2.0, 0.25)`
-
-#### `sub_jvp`
-
-```camel
-sub_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
-```
-
-The forward rule of `-` on two 64-bit floats.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `sub_jvp(5.0, 3.0, (0.5, 0.25))` gives `(2.0, 0.25)`
-
-#### `div_jvp`
-
-```camel
-div_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
-```
-
-The forward rule of `/` on two 32-bit floats: the quotient rule, `(y*dx - x*dy) / (y*y)`.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `div_jvp(f32(6.0), f32(2.0), (f32(1.0), f32(0.25)))` gives `(3.0, 0.125)`
-
-#### `div_jvp`
-
-```camel
-div_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
-```
-
-The forward rule of `/` on two 64-bit floats.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `div_jvp(6.0, 2.0, (1.0, 0.25))` gives `(3.0, 0.125)`
-
-### The axis reductions written with the axis alone
-
-`sum<0>(xs)` leaves `keepdims` out and the call carries one `<>` port, not two: the operator's own
-default (false) is applied where the kernel runs, not written into the node. A law that names three
-ports cannot be filled from a node that has two, so without the laws below the node was taken by
-the whole-tensor law of the same name (`jvp_sum`), which answers a scalar's tangent for an array's
-value and read memory that was never written. Each law below is the three-port law with the flag
-written as the default the operator applies, so `sum<0>(xs)` and `sum<0, false>(xs)` have the
-one tangent.
-
-#### `reshape_jvp`
-
-```camel
-reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
-```
-
-`d(reshape(x)) = reshape(dx)`: a reshape moves no element, so the tangent moves with the value.
-
-`dims` is the operator's second port, and this law names it, so the call's own `<>` value reaches
-the right side as an ordinary value (the protocol stated over `jvp_sum`, and the one
-`vmap_rule_reshape` already uses). It is not written for one constant -- `reshape<[2, 2]>` --
-which would put the *law's* shape on the tangent of every reshape: `reshape<[8, 2, 8]>` would answer
-`reshape<[2, 2]>` of a 128-element tangent, which is the `DimensionMismatch` read at
-`showcase/c3-char-transformer/probes/06_layout.cml` and the reason `attention` could not be
-lifted at all.
-
-The right side cannot write `reshape<dims>(dx)` itself. A rule's right side is a closure over
-the values its left side bound, and a `<>` position written there asks for something the closure
-does not carry -- it is refused by name: "jvp has no forward rule for
-`tensor:reshape` (the rule's right side passes a context argument it does not carry)". So `dims`
-is handed to a function that writes the reshape, which is the arrangement `rulesets.vmap`'s
-`vmap_reshape` already uses for the same argument.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `reshape_jvp([1.0, 2.0, 3.0, 4.0] as float[], [2, 2])` gives `[[1.0, 2.0], [3.0, 4.0]]`
-
-#### `append_tangent`
-
-```camel
-append_tangent: (dxs: T[], dv: T) => T[]
-```
-
-The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
-function and not in place because a rule's right side cannot carry the `<>` position the operator
-takes its value in; the call is transposed through its body, whose `append` has a law of its own.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `append_tangent([0.5, 0.25] as float[], 1.0)` gives `[0.5, 0.25, 1.0]`
-
-### The forward rules of `softmax` and `log_softmax`
-
-Two laws and the two tangents they write, indexed by the axis the call names.
-
-#### `softmax_of`
-
-```camel
-softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
-```
-
-`softmax<axis>(x)` with the axis handed over as an ordinary value: the primal `y` the tangent of
-`jvp_softmax` multiplies.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `softmax_of([0.0, 0.0] as float[], 0)` gives `[0.5, 0.5]`
+### The batch statistics a rule weights its tangent by
 
 #### `lane_extents`
 
@@ -9574,219 +9431,6 @@ softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `softmax_probabilities([1.0, 2.0] as float[], 0)` gives `[0.2689414213699951, 0.7310585786300049]`
-
-### The forward rule of `layer_norm`
-
-`layer_norm` normalizes each lane of `gamma`'s element count -- the trailing block `gamma` and
-`beta` cover -- so its tangent is not the operator applied to the tangents, and it is not an
-arithmetic this ruleset can write either: the lane is a block of axes and every reduction the
-library declares (`mean_axis`, `sum_axis`, the stated forms beside them) takes **one** axis. A
-law written over `mean<axis>` would answer one rank and call that the operator, which is the
-defect `jvp_reshape` records one section up.
-
-So the tangent is written as the normalization's own derivative, over the lane read as a row of a
-matrix (`layer_norm_tangent` below): the input is reshaped to `rows` lanes of `numel(gamma)`
-elements, where the reductions take one axis, and
-
-  * `y = gamma * xhat + beta` with `xhat = (x - mean) * inv`, so, per element,
-    `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`;
-  * `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane, the product of the symmetric
-    jacobian `J = inv * (I - e eT / n - xhat xhatT / n)` with `dx`.
-
-Every operator on the tangent is a stated operator with a transposed law, so the linear half
-transposes without a law for `layer_norm_grad`: that operator is a call with the tangent among its
-float operands, and a law for it would owe the cotangents of the other two, the second derivative
-of the normalization. The engine's reverse rule calls it (`layerNormVjp`) because it is first order.
-
-`eps` is the operator's fourth parameter and this law does not write it. The law names the three
-ports `layer_norm(x, gamma, beta)` carries, both of its calls inherit the declaration's own
-default, and no constant of the operator's appears anywhere here -- which is the point: a law
-that wrote `1e-5` would be a second writing of the declaration and could drift from it. A call
-that *states* the eps (`layer_norm(x, gamma, beta, eps)`) is a four-port node, and a law names
-the ports it names, so that spelling is refused at the port count rather than answered with a
-default it does not carry. That refusal is what keeps this law safe: a three-port law that also
-matched a four-port node would answer it with `1e-5` while the node stated another eps, which is
-a wrong number and not a missing one. `jvp_softmax` above records the same trade from the other
-side, where the spelling that leaves the axis out is the one refused; the difference is that
-`softmax`'s axis is a `<>` port, so a law there *can* answer a node that states no axis, while
-`layer_norm`'s eps is a data operand, so a node that states none has one port fewer and no law
-of three ports can describe a node of four. One arity per operator is also what
-`scripts/vjp-parity.mjs` requires when it reads the two derivative tables against each other
-("`the rulesets file 'layer_norm' at 3 and 4 operand(s)`"), so a second law for the eps
-spelling would be a second writing of this key and not a second reading of it.
-
-#### `layer_norm_tangent`
-
-```camel
-layer_norm_tangent: (x: T[...], gamma: T[...], dx: T[...], dgamma: T[...], dbeta: T[...], sg: int[], sx: int[]) => T[...] when is_float::<T>()
-```
-
-The three terms of `d(layer_norm)`: `gamma * (J dx) + dgamma * xhat + dbeta`.
-
-`jx` is computed here from `dx` and not handed in: a tangent a call is handed is one of the rule's own
-parameters, and the call is transposed at the arguments the rule marked as tangents, so an
-intermediate tangent passed as an argument would be a value the transposed call does not carry.
-
-The jacobian is written out over the lane, with every product and difference the stated operator:
-the input is read as `rows` lanes of `numel(gamma)` elements, `xhat` is each lane normalized,
-and `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane -- the arithmetic
-`layer_norm_grad` runs with `gamma` replaced by ones. It is not that operator because the operator
-is a call with the tangent among its float operands, and a law for it would owe the cotangents of
-the other two (the second derivative of the normalization). `sg` is the extents of `gamma` (and of
-`dgamma` and `dbeta`), `sx` those of the input; the tangent arguments state no extents, and the
-law that transposes each operator reduces its cotangent to the shape its operand had.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `layer_norm_tangent([1.0, 2.0] as float[2], [1.0, 1.0] as float[2], [1.0, 0.0] as float[2], [0.0, 0.0] as float[2], [0.0, 0.0] as float[2], [2], [2])` gives `[0.0, 0.0]`
-
-### The forward rule of `^` (a power)
-
-#### `pow_tangent`
-
-```camel
-pow_tangent: (x: T, w: T, dx: T, dw: T) => T when is_float::<T>()
-```
-
-The tangent of `x ^ w` along `(dx, dw)`: `w * x^(w-1) * dx + x^w * log(x) * dw`.
-
-The two terms answer two different questions, and keeping them apart is what makes the negative
-base honest. The first term is the derivative with respect to the **base**, and it is defined
-wherever `x ^ w` is. The second is the derivative with respect to the **exponent**, and it is
-`x^w * log(x)`: for `x <= 0` that has no real value, because a real power of a negative number
-exists only for integer exponents and has no derivative in the exponent there.
-
-**No branch on a tangent's value.** This helper carries no
-`if dw == T(0)` guard: the zero of a constant's tangent is
-**structurally known** -- a constant has no tangent -- and not a value a law computes and
-compares. What replaces it happens before anything runs: the rule's right side is expanded with
-the structurally-zero tangents named, and the product one of them multiplies is omitted rather
-than computed (`lib/transforms/rule_expand.cpp#expandRuleRightSide`). So `(-3.0) ^ 2.0`
-still answers `-6.0` and `log(-3.0)` is never asked for its `NaN`, while a law with no branch
-is a law the backward walk can turn around: `^`'s pullback answers the same number as `pow`'s
-(`test/cases/compile/transforms/pow_gradient_through_the_library.cml` against
-`pow_gradient_of_a_caret_through_the_library.cml`).
-
-A program that calls this helper itself hands it a real `dw`, and then the second term is a real
-term: at a negative base it answers `NaN`, because the derivative in the exponent does not exist
-there. The omission is the rule expander's, not this function's -- there is nothing here that
-could omit it, which is why the law below is written out rather than called.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `pow_tangent(2.0, 3.0, 0.0, 1.0)` gives `5.545177444479562`
-- Example: `pow_tangent(-3.0, 2.0, 1.0, 0.0)` gives `nan`
-
-### The forward rules of the second tranche
-
-Eight operators the engine could already differentiate and neither half of the library could. Each
-law below is one straight line whose right side names only registered operators: a *function* of
-this module on a rule's right side becomes a call in the graph the linear half has to transpose,
-and the walk refuses a call it has no transpose for (`skip=call-no-transpose`, measured on
-`pow_tangent`, which is why `jvp_pow` writes the same law out instead of calling it). The two
-`erf`-family laws are written in the engine's own grouping because the
-two legs of one `grad` are compared bit for bit; the knot each one is tied to is written where it
-sits.
-
-#### `permute_jvp`
-
-```camel
-permute_jvp: (dx: T[...], perm: int[]) => T[...] when is_float::<T>()
-```
-
-`d(permute<perm>(x)) = permute<perm>(dx)`: a permutation moves elements and combines none, so the
-tangent is the same permutation of the tangents, and one law holds for every permutation.
-
-`perm` is the operator's second port, and this law names it, so the call's own `<>` value reaches
-the right side as an ordinary value -- the protocol the expansion states over `jvp_sum` (a rule's
-parameters are the operator's ports in port order, the normal ones then the `<>` ones) and the one
-`vmap_rule_permute` already relies on (`lib/rulesets/vmap.cml`). It is written as a call to
-`permute_jvp` rather than as `permute<perm>(dx)`: the right side hands the value on where a call
-states an ordinary argument, which is the shape that needs no context argument of its own.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `permute_jvp([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1, 0])` gives `[[1.0, 3.0], [2.0, 4.0]]`
-
-### The `nn` module's primitives
-
-The operators of `nn` the engine's table answered and this library did not: `conv2d`,
-`max_pool2d`, `avg_pool2d`, `embedding`, `softmax_cross_entropy` and its label form. Their
-pullbacks are `nn/tensor_ops.cpp#setVjp`, and every rule below answers with the operator *that*
-pullback calls -- `conv2d_input_grad` and its two siblings, `*_pool2d_grad`,
-`embedding_table_grad`, `softmax_cross_entropy_grad` -- so the two legs are one arithmetic
-written twice, not two arithmetics that agree today.
-
-A law is filed under its operator's name and its operand count (`ruleKeyOf`), and the transform
-hands a forward rule the tangents of the operands and nothing of what they are tangents of. Each
-rule here is therefore "the same operator over the tangents" wherever the operator is linear in
-an operand, which is what these five are by construction; the loss is not, and its law is the
-inner product of the engine's own gradient with the logits' tangent.
-
-Every law here is written at the operator's **minimal** port count, the trade
-`jvp_layer_norm` above records: a node that states `stride`/`padding` (or `momentum`/`eps`)
-carries one port more, and a law of three ports describes a node of three. What that costs is
-that the library answers the default spelling and refuses the stated one by port count, which is
-a refusal and not a wrong number.
-
-#### `conv2d_over`
-
-```camel
-conv2d_over: (x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...] when is_float::<T>()
-```
-
-`conv2d<stride, padding>(x, w, b)` with the window handed over as ordinary values: what the
-convolution of the law below is written with. A rule's right side cannot write a `<>` position
-itself -- the matched node's own context argument is not a constant of the rule's graph
-(`transforms/rule_expand.cpp`) -- so the window is passed to a function that writes the call, the
-arrangement `softmax_of` and `reshape_jvp` use for their axis and shape.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `conv2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], [[[[1.0]]]] as f32[1, 1, 1, 1], [0.0] as f32[1], 1, 0)` gives `the input scaled by 1`
-
-#### `avg_pool2d_stated_over`
-
-```camel
-avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
-```
-
-`avg_pool2d_stated<kernel, stride, padding>(x, extents)` with the window handed over as ordinary values,
-for the reason `avg_pool2d_over` gives.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `avg_pool2d_stated_over([1.0, 2.0, 3.0, 4.0], [1, 1, 2, 2], 2, 2, 0)`
-
-#### `avg_pool2d_over`
-
-```camel
-avg_pool2d_over: (x: T[...], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
-```
-
-`avg_pool2d<kernel, stride, padding>(x)` with the window handed over as ordinary values, for the reason
-`conv2d_over` gives: a rule's right side cannot write the `<>` positions itself.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `avg_pool2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], 2, 2, 0)` gives `[[[[2.5]]]]`
-
-### The forward rule of `batch_norm_train`
-
-`batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
-`(y, new_running_mean, new_running_var)`, where `y = gamma * xhat + beta` and `xhat` is `x`
-normalized with the batch's own per-channel statistics over the batch and every trailing dimension
-of an input laid out `[N, C, ...]`. Only `y` carries a tangent: the running statistics are the
-previous statistics blended with the batch's, and the engine does not differentiate the blend
-(`nn/tensor_ops.cpp#batchNormTrainVjp` reads the gradient of the first result alone), so the tangents
-of the two other results are zeros of their shapes.
-
-The tangent of `y` is the batch-normalization Jacobian applied to the three tangents:
-
-    dy = dgamma * xhat + dbeta + gamma * invstd * (dx - mean(dx) - xhat * mean(dx * xhat))
-
-with the means taken over the batch and the trailing dimensions per channel -- the very expression the
-engine's gradient operator transposes (`batch_norm_train_grad`), here in the direction of the tangent.
-
-It is written with the stated operators over the input laid flat as `[N, C, M]`, so the reverse half
-reads every extent as a value of the primal and never a tangent's type. The per-channel mean is two
-means with the axis kept (over `M`, then over `N`), which equals the mean over `N * M` because every
-row holds the same `M` elements. What depends on the primal alone -- `xhat`, `gamma * invstd`, the
-three extents -- is computed by the helpers below and reaches the right side as values of the primal.
 
 #### `bn_flat_extents`
 
@@ -9844,17 +9488,42 @@ bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `bn_scale([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [1.0, 1.0, 1.0], 0.001)`
 
-#### `bn_tangents`
+### The one name a program calls through this module
+
+#### `stop_gradient`
 
 ```camel
-bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
+stop_gradient: (x: T) => T pure
 ```
 
-The three results' tangents as the tuple the operator answers: a rule's right side is a straight line
-of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
+Gives its argument unchanged and cuts the gradient at this point: a value passed through
+`stop_gradient` is a constant to `grad`. Any value is accepted, and the result has the
+argument's own type.
 
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `bn_tangents([1.0], [2.0], [3.0])`
+- A native operator of this module: an opaque node, pure.
+- Example: `stop_gradient(3.0)` gives `3.0`
+
+<a id="rulesets.jvp"></a>
+
+## `rulesets.jvp`: how a forward transform lifts a value
+
+The `jvp` ruleset: how a forward transform lifts a value (design principles 9.9, program
+transforms).
+
+    let (y, dy) = lift(3.0);   // 3.0 and its zero tangent
+
+`Lift<T>` is a value and the tangent of that value, and the lift itself is `laws`' (`lift(x)` is
+the value plus the zero tangent of its type, `laws.cml`): a constant and a captured value are
+lifted this way, so a straight-line program is lifted node by node and a call hands its parameters
+on in the same shape. This module is a ruleset and nothing else -- the pattern that files a rule
+under a primitive -- so what it exports is `Lift`, `RuleSet` and the value `rules`; the mathematics
+the rules state, and the helpers the rules are written with, live in `laws` and stay private here.
+
+Every rule here is `export`ed: the caller that attaches one to an operator lives in another
+module, and a rule that is not exported is refused where it is imported.
+
+Adding a rule changes docs/stdlib-reference.md; regenerate it with
+`node scripts/stdlib-reference.mjs --write`.
 
 <a id="rulesets.vmap"></a>
 
@@ -9873,7 +9542,11 @@ front, and an elementwise primitive needs no new arithmetic for it: `bx + bw` is
 element by element, which is the row-by-row application `map` writes out.
 
 Every rule here is `export`ed: the transform that reads this family is in another module, and a
-rule that is not exported is refused where it is imported.
+rule that is not exported is refused where it is imported. What the module exports besides its
+rules is `Lift`, `RuleSet`, the value `rules`, and `select_choice`, the head a batched branch is
+filed under. The batched arithmetic the rules name is private: a rule's right side names it, the
+batching transform calls it by that name, and a program does not call it. The lift the sketch above
+writes is `types`' `lift`, which is one row (`[x]`) of the type it builds.
 
 A rule's right side takes the *lifted* operands and answers the *lifted* result. For `jvp` that is
 "the tangents in, the tangent out"; for `vmap` it is "the batches in, the batch out". The
@@ -9897,19 +9570,6 @@ axis, and `argmax` along that axis counts them -- see the section below `vmap_ru
 Adding a rule changes docs/stdlib-reference.md; regenerate it with
 `node scripts/stdlib-reference.mjs --write`.
 
-#### `lift`
-
-```camel
-lift: (x: T) => Lift<T>
-```
-
-`x` lifted: a constant or a captured value becomes a batch of one row, which every rule
-broadcasts over the batch it meets (the elementwise operators of `tensor` take a value beside an
-array as that value at every element).
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `lift(3.0)` gives `[3.0]`
-
 ### The elementwise tier
 
 A rule is filed in its ruleset module under the head of its left side -- an operator's token, or
@@ -9928,109 +9588,6 @@ Five keys cover the scalar arithmetic: `+`, `-`, `*`, `/` at two operands and `-
 `x - w` are two primitives that share one token, which is why the operand count is part of the
 key (lib/rulesets/jvp.cml files the same five).
 
-#### `vmap_add`
-
-```camel
-vmap_add: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-```
-
-`x + w` of one row, batched: the same addition, element by element.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_add([1.0, 2.0], [3.0, 4.0])` gives `[4.0, 6.0]`
-
-#### `vmap_sub`
-
-```camel
-vmap_sub: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-```
-
-`x - w` of one row, batched.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_sub([3.0, 4.0], [1.0, 2.0])` gives `[2.0, 2.0]`
-
-#### `vmap_mul`
-
-```camel
-vmap_mul: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-```
-
-`x * w` of one row, batched.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_mul([1.0, 2.0], [3.0, 4.0])` gives `[3.0, 8.0]`
-
-#### `vmap_div`
-
-```camel
-vmap_div: (a: T[], b: T[]) => T[] when is_numeric::<T>()
-```
-
-`x / w` of one row, batched.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_div([3.0, 8.0], [3.0, 4.0])` gives `[1.0, 2.0]`
-
-#### `vmap_neg`
-
-```camel
-vmap_neg: (a: T[]) => T[] when is_numeric::<T>()
-```
-
-`-x` of one row, batched. The key is `-` at one operand, not `-` at two.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_neg([1.0, -2.0])` gives `[-1.0, 2.0]`
-
-#### `vmap_gt`
-
-```camel
-vmap_gt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-```
-
-Comparisons are elementwise as well: the answer is a batch of `bool`, one per row, which is
-what a branch whose condition is a batch chooses between its arms with.
-The comparison of two batches: the same ordering, one row at a time, so the right side of the
-rule above has a name to call -- a rule whose right side is a bare lambda has no callee for the
-transform to instantiate (`RuleMatch::rule.rhsCallee`), which is why every rule here calls one.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_gt([1.0, 4.0], [2.0, 2.0])` gives `[false, true]`
-
-#### `vmap_ge`
-
-```camel
-vmap_ge: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-```
-
-`x >= y` batched: the same ordering, one row at a time.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_ge([1.0, 2.0], [2.0, 2.0])` gives `[false, true]`
-
-#### `vmap_lt`
-
-```camel
-vmap_lt: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-```
-
-`x < y` batched: the same ordering, one row at a time.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_lt([1.0, 4.0], [2.0, 2.0])` gives `[true, false]`
-
-#### `vmap_le`
-
-```camel
-vmap_le: (a: T[], b: T[]) => bool[] when is_numeric::<T>()
-```
-
-`x <= y` batched: the same ordering, one row at a time.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_le([1.0, 2.0], [2.0, 2.0])` gives `[true, true]`
-
 #### `select_choice`
 
 ```camel
@@ -10043,430 +9600,6 @@ itself -- the two arrays under a mask -- and the rule below is what batches it.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `select_choice([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
-
-### The conversions
-
-A conversion is one spelling per *destination* type, whatever the source is (`f32(x: float)` and
-`f32(x: int)` are both `f32` at one operand), and the key is read from the operator's registration
-rather than from the letters of its URI (`camel/core/forward.h#ruleKeyOf`). So one rule per
-destination answers every source: the engine instantiates it at the operand's own type and the
-condition refuses the sources it does not admit, which is the same question the operator asks.
-
-A batched conversion is the conversion of each element and nothing else: the batch keeps its rank
-and its length, and only the element type moves. `f32` is the destination this tree's corpus
-needs -- the `std:op/dtof` of a `float` constant -- and every other destination is a rule of its own
-with the same shape.
-
-#### `vmap_f32`
-
-```camel
-vmap_f32: (a: float[]) => f32[]
-```
-
-`f32(x)` of one row, batched: the same conversion, element by element.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_f32([1.5, -2.25] as float[])` gives `[1.5, -2.25]`
-
-### The product of two arrays
-
-The five keys above are the *scalar* arithmetic: `x * w` on two `f32` is `:op/mul_d`. On two
-arrays the same spelling resolves to another primitive, `tensor:multiply`, and the two are one law
-at two ranks -- the product, element by element -- but they are not one rule, because a rule is
-instantiated at its primitive's *element* type (`ruleElementTypeOf`, lib/transforms/vmap.cpp):
-`f32` here, the same `T` the scalar rule gets, while the two operators are different primitives and
-a key holds one rule each.
-
-So the operand is written as the open rank `T[...]`: the batch of a row is that row's element type at
-any rank, and the operator walks all of the ranks it is given. `mul_tensor(x, w)` is the same
-product at whatever rank the row had, and its right side multiplies the whole batch at once -- the
-primitive applied to the batch instead of to each row, which is the same operator and so the same
-bits.
-
-The left side is `multiply(x, w)`, the name the tensor module exports for the operator, so the key
-is the operator's own name at the two operands the law takes. A call is a key like any other
-(`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this one where the operator is
-declared: `src/stdlib/tensor/module.cpp`, `bindVmapRule` -- the batching table, which is what a
-batching transform reads. An operator with no binding is an operator no rule is reachable for, and
-the transform says so by name at the primitive. The right side names a *different* function than
-the left side does, which the index requires: a name the left side binds is a pattern variable to
-the right side, and this family's transform reads the callee's name and calls it with the batch --
-it never binds the pattern.
-
-#### `vmap_mul_tensor`
-
-```camel
-vmap_mul_tensor: (a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
-```
-
-The product of two batches: the whole batch multiplied at once, which for an elementwise product is
-the batch of the row-by-row products. The parameters are the open rank for the reason `vmap_matmul`
-gives below: a lifted type does not name the element to a call's inference.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_mul_tensor([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [[10.0, 10.0], [10.0, 10.0]] as f32[2, 2])` gives `[[10.0, 20.0], [30.0, 40.0]]`
-
-### The element of a row
-
-`r[0]` on a row is `:op/idx_arr`, and batching it gathers one element per row. This is the one rank
-where the rule's type parameter is not the type the operand has: a rule is instantiated at its
-primitive's *result* type (`lib/transforms/vmap.cpp`, `elementType = node->dataType()`), which
-for an index is the element (`f32`) while the value being indexed is the row (`f32[3]`). So the row
-is spelled from the element -- `T[]`, an array of `T` -- and the batch of rows is one dimension in
-front of that, `Lift<T[]>`, which for a row of `f32` is `f32[?, ?]`. The index is a batch as well
-(a constant in the body lifts to a batch of one row), so the gather reads it through `at`, the
-one-row broadcast every helper here uses.
-
-#### `idx_batch`
-
-```camel
-idx_batch: (xs: Lift<T[]>, i: int[]) => Lift<T>
-```
-
-One element per row: row `j` of the batch contributes `xs[j][i[j]]`, and the results are the batch
-`Lift<T>`. Cost is one strided read per row -- `len(xs)` of them, no copy of any row.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `idx_batch::<f32>([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3], [2, 1])` gives `[3.0, 5.0]`
-
-### Matmul
-
-A batched matrix product adds the batch axis in front of both operands (`[b, m, k] x [b, k, n]`),
-and those are exactly the axes `matmul` already walks as its batch axes (its last two are the
-product's). So the rule is the operator over the lifted operands and nothing else: no row loop, no
-reshape. An operand that is a constant of the body is the batch of one row (`lift`), and one row
-broadcasts over a batch of many -- the operator's own broadcasting, which is the same rule the
-operator states, not a second one of ours.
-
-#### `vmap_matmul`
-
-```camel
-vmap_matmul: (lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`matmul(lhs, rhs)` batched: the product of each row of `lhs` with the row the batch of `rhs` gives
-it. A batch of one row is that row at every index.
-
-The parameters are the open rank `T[...]` rather than `Lift<T[...]>` even though the batch is what
-they are given: the transform passes the lifted operands, and a parameter written `Lift<T[...]>`
-says nothing about `T` to a call's inference (the element is one layer down a type computation),
-so the rule's right side could not call this function without naming the type again -- and a
-right side that names a type argument is a right side no transform can read the callee from
-(`rhsCalleeOf`, parse/include/camel/parse/ast/rule_head.h). An open rank takes the batch all the same:
-it is the type that states nothing about the extents, and the batch's own extents are the value's.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_matmul([[1.0, 2.0]] as float[1, 2], [[3.0], [4.0]] as float[2, 1])` gives `[[11.0]]`
-
-### The reductions along an axis
-
-A reduction keeps the axis it reduces -- as an extent of one with `keepdims`, as nothing without
-it -- and the batch adds one axis in front. So the rule is written in terms of the operator's own
-axis argument, and the only thing to translate is that argument: the row's axis `a` is the axis
-one place further in the lifted value, and an axis counted from the last (`-1`) stays what it was,
-because the last axis of the lifted value is the last axis of the row. Nothing is reshaped: the
-batch is an axis these operators already walk.
-
-#### `vmap_sum_axis`
-
-```camel
-vmap_sum_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-```
-
-`sum<axis, keepdims>(xs)` batched: each row's sum along the axis it was given. The parameters
-are the open rank for the reason `vmap_matmul` gives: a lifted type does not name the element to a
-call's inference, and a right side may not name it either.
-
-The axis argument is the *row's*, so the example below reduces the row's axis 1 -- the sum of each
-row of the value -- and not its axis 0: the batch is one axis in front of the one the row counts
-from (`batched_axis`).
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_sum_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [0], [false])` gives `[3.0, 7.0]`
-
-#### `vmap_mean_axis`
-
-```camel
-vmap_mean_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_float::<T>()
-```
-
-`mean<axis, keepdims>(xs)` batched: each row's mean along the axis it was given.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_mean_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [0], [false])` gives `[1.5, 3.5]`
-
-#### `vmap_max_axis`
-
-```camel
-vmap_max_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-```
-
-`max<axis, keepdims>(xs)` batched: each row's largest element along the axis it was given.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_max_axis([[1.0, 5.0], [3.0, 4.0]] as float[2, 2], [0], [false])` gives `[5.0, 4.0]`
-
-#### `vmap_min_axis`
-
-```camel
-vmap_min_axis: (xs: T[...], axis: int[], keepdims: bool[]) => T[...] when is_numeric::<T>()
-```
-
-`min<axis, keepdims>(xs)` batched: each row's smallest element along the axis it was given.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_min_axis([[1.0, 5.0], [3.0, 4.0]] as float[2, 2], [0], [false])` gives `[1.0, 3.0]`
-
-### The positions along an axis
-
-The axis `argmax` and the axis `argmin` are the reductions whose *result* element is not the
-operand's:
-they take any numeric tensor and answer `int` positions (the operator's own signature spells that
-type `int64`). That is why their rules are the ones that show what a batching rule is generic in
--- the element the operands are made of, read from an operand, never from the type of the node the
-result is (`lib/transforms/vmap.cpp`'s `firstOperandTypeOf`). A rule instantiated at the
-result's element type would be a rule about `int` arrays applied to floats.
-
-#### `vmap_argmax_axis`
-
-```camel
-vmap_argmax_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when is_numeric::<T>()
-```
-
-`argmax<axis, keepdims>(xs)` batched: each row's position of its largest element along the
-axis it was given. The positions are `int` whatever the operand's element is, so the type this
-function is generic in is the operand's (`T`), not its result's.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[1, 2]`
-
-#### `vmap_argmin_axis`
-
-```camel
-vmap_argmin_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when is_numeric::<T>()
-```
-
-`argmin<axis, keepdims>(xs)` batched: each row's position of its smallest element along the
-axis it was given, with the earlier position on a tie.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[0, 0]`
-
-### The reductions over every axis
-
-`sum(xs)` and `mean(xs)` take no axis at all, so there is none of the operator's to move one place
-in. What they do to a batch is keep the batch axis in front and fold away the axes the row had
-after it: a batch of rows arrives as one number per row, which is the shape the batch axis
-already is. The fold is written over the value's own rank (`shape`), because the rank is a fact
-about the value and not about the type -- `T[...]` says a tensor, never how many axes.
-
-#### `vmap_sum`
-
-```camel
-vmap_sum: (xs: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`sum(xs)` batched: one sum per row. The batch axis stays in front; each of the row's axes is
-folded away in turn, so a batch of `float[3]` rows answers one number per row.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_sum([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])` gives `[6.0, 15.0]`
-
-#### `vmap_mean`
-
-```camel
-vmap_mean: (xs: T[...]) => T[...] when is_float::<T>()
-```
-
-`mean(xs)` batched: one mean per row, folded the same way `sum` is. A mean is of a float: an
-integer row's mean is `f32`, which is not the element the rule would be written in.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_mean([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])` gives `[2.0, 5.0]`
-
-#### `vmap_max`
-
-```camel
-vmap_max: (xs: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`max(xs)` batched: one maximum per row. The row's axes are flattened into one (`shape(xs)[0]`
-is the batch extent, `-1` the rest) and the maximum is taken over that axis in one pass: IEEE
-754-2019 maximum carries an element and is exactly associative and commutative (design
-principles 7.7), so the axes of a row may be folded away in any order -- or in one pass over
-the flattened row -- and the bits are the same: -0 below +0, a NaN anywhere beyond every
-number, in either shape.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_max([[1.0, 5.0, 2.0], [4.0, 0.0, 3.0]] as float[2, 3])` gives `[5.0, 4.0]`
-
-#### `vmap_min`
-
-```camel
-vmap_min: (xs: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`min(xs)` batched: the same one-pass minimum over the flattened row, with the IEEE 754-2019
-`minimum`. -0 is below +0 and a NaN is beyond every number, so the answer is the one the
-whole-tensor form gives.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_min([[1.0, 5.0, 2.0], [4.0, 0.0, 3.0]] as float[2, 3])` gives `[1.0, 0.0]`
-
-### The positions over every axis
-
-`argmax(xs)` and `argmin(xs)` answer one position over the whole row, counted in row-major order,
-and no fold of axis positions produces that number: folding a row's axes hands back a position per
-axis (`argmax` of a `float[2, 3]` row is 5, not `[1, 2]`). What produces it is the shape the row's
-own elements form as one line. `reshape<[shape(xs)[0], -1]>(xs)` is the batch read as
-`[rows, -1]`, which lays the rows' elements end to end, so its *last* axis counts exactly one
-row's elements and a position along it is the position over that row.
-
-The shape `reshape` takes is written in angle brackets and may hold a value (`shape(xs)[0]`), not
-only a constant: it is checked where the shape is known, so `-1` stands for the extent the value
-itself states (design principles 5.4).
-
-#### `vmap_argmax`
-
-```camel
-vmap_argmax: (xs: T[...]) => int[...] when is_numeric::<T>()
-```
-
-`argmax(xs)` batched: one row-major position per row, read as a reshape of the batch to
-`[rows, -1]` and a reduction of its last axis -- which is one row's elements.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmax([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])` gives `[1, 2]`
-
-#### `vmap_argmin`
-
-```camel
-vmap_argmin: (xs: T[...]) => int[...] when is_numeric::<T>()
-```
-
-`argmin(xs)` batched: the same reading of the batch as `[rows, -1]`, with the earlier position on
-a tie.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmin([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])` gives `[0, 0]`
-
-### Reshape
-
-`reshape<dims>(x)` is the batching rule whose answer is a *shape*: a row's elements are already in
-row-major order and a batch's rows are contiguous, so the batched reshape is the same elements
-with the batch's axis written in front of the row's target.
-
-The target is the operator's second argument, in `with` position (`OpDef::params` is `t` then
-`shape`, `withAfterNorm`), and a `with` argument reaches a rule like any other: lifted to the batch
-of one row. One row of a batch is contiguous, so its flat reading *is* the target's extents in
-order -- that is the whole trick, and it is why the shape position takes a runtime value: the
-written extents are a value, not something this rule's text could spell. `reshape<...>` takes an
-`int[]` computed at runtime (it already takes `shape(xs)[0]` in the reductions above), so the
-batched shape is `[the batch's rows, the written extents...]`.
-
-#### `vmap_reshape`
-
-```camel
-vmap_reshape: (xs: T[...], dims: int[...]) => T[...] when is_numeric::<T>()
-```
-
-`reshape<dims>(xs)` batched: each row laid out in the shape the call wrote, the batch's axis in
-front of it.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_reshape([[1.0, 2.0, 3.0, 4.0]] as float[1, 4], [2, 2])` gives `[[[1.0, 2.0], [3.0, 4.0]]]`
-
-### Unsqueeze
-
-`unsqueeze<axis>(x)` adds an axis of extent one *inside* the row, so the batch's axis is in front
-of it: the written axis moves one place in, exactly as a reduction's axis does (`batched_axis`).
-
-#### `vmap_unsqueeze`
-
-```camel
-vmap_unsqueeze: (xs: T[...], axis: int[]) => T[...] when is_numeric::<T>()
-```
-
-`unsqueeze<axis>(xs)` batched: the row's axis of extent one, one place further in.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_unsqueeze([[1.0, 2.0]] as float[1, 2], [0])` gives `[[[1.0, 2.0]]]`
-
-### Transpose, permute, concat and dim
-
-The rest of the layout tier whose axis or permutation is written in angle brackets: each is a
-`with` argument, so each arrives as the batch of one row and the rule shifts it the same way a
-reduction's axis is shifted. `transpose` writes no axis at all -- the operator swaps the last two
-axes of whatever it is given, and a batch's last two axes are the row's -- so its rule is the
-operator over the batch and nothing else.
-
-#### `vmap_transpose`
-
-```camel
-vmap_transpose: (xs: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`transpose(xs)` batched: the operator swaps the last two axes, and a batch's last two axes are the
-row's last two.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_transpose([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2])` gives `[[[1.0, 3.0], [2.0, 4.0]]]`
-
-#### `vmap_permute`
-
-```camel
-vmap_permute: (xs: T[...], perm: int[...]) => T[...] when is_numeric::<T>()
-```
-
-`permute<perm>(xs)` batched: the row's axes in the written order, the batch's axis in front.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_permute([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2], [1, 0])` gives `[[[1.0, 3.0], [2.0, 4.0]]]`
-
-#### `vmap_concat`
-
-```camel
-vmap_concat: (a: T[...], b: T[...], axis: int[]) => T[...] when is_numeric::<T>()
-```
-
-`concat<axis>(xs, ys)` batched: the axis the row joins along is one place further in, and the two
-operands are the batch's rows, so the join is along the row's axis of the batch.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_concat([[1.0]] as float[1, 1], [[2.0]] as float[1, 1], [0])` gives `[[[1.0], [2.0]]]`
-
-#### `vmap_dim`
-
-```camel
-vmap_dim: (xs: T[...], axis: int[]) => int[] when is_numeric::<T>()
-```
-
-`dim<axis>(xs)` batched: one extent per row, each being the batch's extent one place further in.
-The answer of a batched `dim` is a *batch of extents* (an `int[]`), not one `int`: every row has
-the same extent, because the batch's axis adds nothing to the row's.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_dim([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2], [1])` gives `[2]`
-
-### Where
-
-`where(cond, a, b)` is elementwise on three arrays of the row's shape, and the condition is one of
-them: the batch's axis is in front of all three, and a condition that is a constant of the row's
-shape is lifted to a batch of one row, which broadcasts against the batch. The rule is the
-operator over the batch, and it is instantiated on the element of the *arms* -- a condition is a
-`bool` and the answer is the arms' element, so the transform reads the first port that is not a
-condition to name the rule's `T`.
-
-#### `vmap_where`
-
-```camel
-vmap_where: (cond: bool[...], a: T[...], b: T[...]) => T[...] when is_numeric::<T>()
-```
-
-`where(cond, a, b)` batched: the operator over the batch, all three operands one axis in front.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_where([[true, false, true]] as bool[1, 3], [[1.0, 2.0, 3.0]] as float[1, 3], [[4.0, 5.0, 6.0]] as float[1, 3])` gives `[[1.0, 5.0, 3.0]]`
 
 <a id="sim"></a>
 
