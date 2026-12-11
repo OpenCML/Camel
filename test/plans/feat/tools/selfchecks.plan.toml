@@ -695,7 +695,7 @@ timeout_ms = 120000
 # ends in a timeout prints the check it stopped inside instead of ending in silence.
 [[tests]]
 name = "selfchecks.promote.publish"
-desc = "`test/tools/promote.test.mjs --sections publish`: `scripts/promote.mjs` `--publish` with a new red publishes nothing and with none hands the publish command exactly the measured sha, `publish --job` publishes a finished job on the reading it already has, and `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's."
+desc = "`test/tools/promote.test.mjs --sections publish`: `scripts/promote.mjs` `--publish` with a new red publishes nothing and with none hands the publish command exactly the measured sha, a publish command that answers success without moving the remote's develop is refused with exit 2 and the two commits named (`after the publish ... is X, not the measured Y`), `publish --job` publishes a finished job on the reading it already has, and `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's."
 kind = "behavior"
 tier = "slow"
 tool = "node"

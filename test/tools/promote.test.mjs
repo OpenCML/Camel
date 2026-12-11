@@ -270,6 +270,9 @@ if (fs.existsSync(file + '.down')) {
     process.exit(128)
 }
 fs.writeFileSync(file, JSON.stringify({ sha, worktree }))
+// A publish that answers success without pushing: the record says the publish happened while the
+// remote's develop is left where it was, and the read-back after the publish is what notices.
+if (fs.existsSync(file + '.stay')) process.exit(0)
 // What a publish leaves behind on its remote: develop moved to the commit it published. The
 // promotion reads it back and compares it with the commit it measured. Pushed from the worktree,
 // which is a checkout of that commit and so holds the object the ref has to name.
@@ -1330,6 +1333,39 @@ if (want('publish')) {
         fs.rmSync(s.file('published.json'))
         const again = publishJob(s, after)
         check('and publishing it again is refused as already published', refusedWith(again, /already published/) && !fs.existsSync(s.file('published.json')), `${again.code} ${again.err}`)
+    }
+    {
+        // A publish command that answers success but does not move the remote's develop. The record
+        // would say a promotion was published and the remote would say otherwise, so the publish is
+        // refused at the read-back and the job stays unpublished. The remote is put where the measured
+        // commit is not first: a develop that happened to be at the tip would let a publish that never
+        // pushed through, and the check would be measuring the fixture rather than the tool.
+        const s = scenario()
+        git(originRemote, ['update-ref', 'refs/heads/develop', first])
+        promote('start', s.args)
+        const { job } = await until(s, ended)
+        write(s.file('published.json.stay'), '')
+        const refused = publishJob(s, job)
+        const stayed = git(repo, ['ls-remote', 'origin', 'refs/heads/develop']).split(/\s+/)[0]
+        check(
+            'a publish that answers success without moving develop is refused, exit 2, naming the branch and the commit it measured',
+            refused.code === 2 && /after the publish \S+\/\S+ is [0-9a-f]{40}, not the measured [0-9a-f]{40}/.test(refused.err) && stayed === first,
+            `${refused.code} ${refused.err} remote=${stayed} first=${first}`,
+        )
+        const stopped = status(s)
+        check(
+            'and the job stays unpublished with that reason, so a later attempt may still publish it',
+            stopped.phase === 'done' && !stopped.published && /after the publish /.test(stopped.publishError?.message || ''),
+            JSON.stringify({ phase: stopped.phase, published: stopped.published ?? null, publishError: stopped.publishError ?? null }),
+        )
+        fs.rmSync(s.file('published.json.stay'))
+        const run = publishJob(s, job)
+        const after = status(s)
+        check(
+            'and once the publish moves develop, the same job publishes: the refusal was the read-back',
+            run.code === 0 && after.phase === 'done' && after.published?.sha === tip && !after.publishError,
+            `${run.code} ${run.out}${run.err} ${JSON.stringify(after.published ?? null)}`,
+        )
     }
     {
         // A job recorded the old way (failed in the publish, no publishError) is accepted too.

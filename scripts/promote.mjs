@@ -35,7 +35,7 @@
  *   node scripts/promote.mjs start [--tip <ref>] [--publish] [options]
  *   node scripts/promote.mjs status [<id>] [--lines <n>] [--json]
  *   node scripts/promote.mjs cancel [<id>]
- *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>] [--no-verify-publish]
+ *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>]
  *   node scripts/promote.mjs tag --job <id> [--state-dir <dir>]
  *   node scripts/promote.mjs tag --promotion <n> [--repo <path>] [--remote <name>]
  *   node scripts/promote.mjs run --job <id> --state-dir <dir>        (what `start` launches)
@@ -96,7 +96,6 @@
  *   --heartbeat-limit <s>   a worker silent for longer than this is dead (default 180)
  *   --heartbeat-interval <s>  how often the worker beats (default 20)
  *   --no-fetch              do not fetch develop before publishing
- *   --no-verify-publish     do not read the remote's develop back after the publish command
  *
  * `summary.json` is the plan runner's own file: `test_timings[]` rows with `plan`, `plan_path`,
  * `test`, `status` (the case's final verdict), `red_reason` (one word for why it is red, and
@@ -296,7 +295,7 @@ function parseArgs(argv) {
         'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
         'reread-command', 'rerun-alone-command', 'promotion',
     ])
-    const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
+    const bare = new Set(['publish', 'no-fetch', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
         const word = argv[i]
         if (!word.startsWith('--')) {
@@ -797,7 +796,6 @@ function doStart(flags) {
             heartbeatLimit: Number(flags['heartbeat-limit'] || 180),
             heartbeatInterval: Number(flags['heartbeat-interval'] || 20),
             fetch: flags['no-fetch'] !== true,
-            verifyPublish: flags['no-verify-publish'] !== true,
             // A sentence the record carries instead of the reading's counts: the run measured, and the
             // owner has not read it, so the record says that rather than four numbers nobody checked.
             unread: typeof flags.unread === 'string' ? flags.unread : null,
@@ -2376,7 +2374,7 @@ function notFastForward(config, repo, developBefore, tip) {
  * publish tree and what is pushed is the tip itself, not that commit. `developBefore` is the remote
  * develop the push is a fast-forward of. `how` is added to the `published` entry of the job.
  */
-async function publish({ config, repo, tip, dir, out, names, promotion, recordBranch, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
+async function publish({ config, repo, tip, dir, out, names, promotion, recordBranch, children, values, setPhase, developBefore, how = {} }) {
     const refused = notFastForward(config, repo, developBefore, tip)
     if (refused) throw new Error(refused)
     const tree = publishTreeOf(config, repo, dir)
@@ -2513,17 +2511,17 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
                 `\n  the worker's environment is in ${environmentPath}`,
         )
     }
-    // The develop the push actually left behind, read from the remote rather than assumed: the record
-    // says which commit was measured and this says where the branch now is, and a promotion whose job
-    // did not say it left the next reader comparing logs with the remote by eye. Read even when the
-    // check is off -- it is one `ls-remote` -- and left out when the answer cannot be had: an empty or
-    // unreadable answer is not a develop tip, and writing a guess here is worse than writing nothing.
+    // The develop the push actually left behind, read from the remote and compared with the measured
+    // commit: the record says which commit was measured and this says where the branch now is, and a
+    // publish command that answers success without moving develop is not a publish. There is no switch
+    // that asks for the comparison to be skipped -- a promotion judged against a develop that is not
+    // the commit it measured is the next reader's wrong table -- and the answer is left out of the
+    // record only when it cannot be had: an empty or unreadable answer is not a develop tip, and
+    // writing a guess here is worse than writing nothing.
     const developListed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
     const developTip = developListed.split(/\s+/)[0] || ''
     const pushedDevelop = /^[0-9a-f]{40}$/.test(developTip) ? developTip : null
-    if (verify) {
-        if (developTip !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${developTip || 'unreadable'}, not the measured ${tip}`)
-    }
+    if (developTip !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${developTip || 'unreadable'}, not the measured ${tip}`)
     if (pushedDevelop) appendLog(dir, `[publish] ${config.remote}/${config.develop} is ${pushedDevelop}`)
     // Past this point develop has moved and nothing below can undo that, so nothing below may throw the
     // publish away: a step that runs past its limit (where `children.run` rejects) is a failed step,
@@ -2807,7 +2805,6 @@ async function publishLater(flags) {
                 await publish({
                     config, repo, tip, dir, out, names, promotion: record.promotion, recordBranch: `record/promotion-${record.promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore,
                     how: { later: true, by: 'promote.mjs publish' },
-                    verify: config.verifyPublish && flags['no-verify-publish'] !== true,
                 })
                 const layerExit = loggedLayerExit(dir)
                 if (layerExit !== null && layerExit !== 0) {
