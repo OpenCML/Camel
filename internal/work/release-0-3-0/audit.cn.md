@@ -16,7 +16,7 @@
 |---|---|---|---|---|
 | 变换骨架 | 23.4 | 6–8 | 4–6 | "走一遍图"写了多份；转置是 6k 行的单函数；循环与分支在三处各处理一遍 |
 | 编译前端 | 52.4 | 15–20 | 12–17 | `gir::Builder` 约 510 个成员函数；24 条诊断两层各报；三套编译期求值；名字特例 20 多处 |
-| 内核 | 93.0 | 30–40 | 去重 6–8，换设计 10–14，搬出 12–15 | 冻结图与草稿 14 对同名谓词；五套图校验；`runCommit` 875 行；整张解码的草稿；函数值仍绑定 `Program` |
+| 内核 | 93.0 | 30–40 | 去重 6–8，换设计 10–14，搬出 12–15 | 冻结图与草稿 14 对同名谓词；五套图校验；`runCommit` 130 行（拆分前 937，卡上原写 875 是 11-30 的读数）；整张解码的草稿；函数值仍绑定 `Program` |
 | 后端 | 53.8 | 30–35 | 删 1–3，口径约 12 | 语义层 `std/exec` 4.4k 与打印导出 7.3k 计在后端；JIT 约 0.5k 死代码；尾调用 4 份、`isolate` 5 份 |
 | 库 | 65.7 | 30–35 | 6–7 | 去掉可选的 tiles/onnx/ckpt（32.6k）后其余 33.1k 已在区间；两套优化器；onnx 导出器自带一套执行语义；测试遍放在库里 |
 | 事实与效应 | 横跨 | — | 约 1 | 故障节点级与图级不同源；建图器资源走查约 900 行重复 |
@@ -130,7 +130,7 @@ runtime 一块约 32k（src 26.7k + include 5.3k），最大也最该动。超�
 - 统一读接口 `GraphView` 只覆盖一小半：用它的 82 个文件，直接用 `GCGraph` 243 个、`GraphDraft` 86 个；两个适配器 `draft_view.cpp`、`gc_graph_view.cpp` 注明随两种表示一起删。
 - 重复辅助函数：`shouldTraverseStaticSlotType`（graph.cpp:539、draft_session.cpp:73 逐字相同）、`remapNodeRef`（draft_clone.cpp:28、draft_inline.cpp:174）、`typesCompatible`（graph_edges.cpp:1103）与 resources.cpp 的 `compatible`。
 - 一张冻结图五套校验：`validateRuntimeGraphPayloadImpl`（graph.cpp:618–870）、`graph_edges.cpp` 的 EdgeChecker、`checkGraphCrossReferences`、`verifyDraftDelivery`（graph_build.h:252）、`validateDraftPorts`（draft_session.cpp:1728）。
-- `RuntimeGraphDraftSession::runCommit`（draft_session.cpp:1785–2660）约 875 行，冲突检测、闭包收集、编码、校验、特化表携带、比较并交换都在里面。
+- `RuntimeGraphDraftSession::runCommit` 曾是一个函数：冲突检测、闭包收集、编码、校验、特化表携带、比较并交换都在里面，拆分前 937 行（`draft_session.cpp:1805–2741`；卡上原写"约 875 行"是 11-30 的读数）。今天拆成 130 行的入口加 18 个具名成员（`draft_session.cpp:1805` 起），每一步一句话说得清；`askCommitChecks`（238 行）的 tier 判定可再拆一笔，留待下一轮。
 - 整张解码再整张编码的草稿（`cloneRuntimeGraphWhole` draft_clone.cpp:467、`planDraftPayload`/`emitDraftPayload` graph.cpp:981–1300）；草稿一族约 10.6k + draft.h 1936；克隆、内联（3108 行）、外提各带节点映射；遍历一张图至少四种实现。
 - `core/data`（编译期值）与 `core/rtdata` 并行；selftest 四份约 1.5k 在内核；Context 上 `adoptRuntimeProgram`、`clearRuntimeGraphs`、`releaseRuntimeGraph` 无调用者。
 - 头文件约 22.8k 代码行中内联体约 9k（39%）；可挪回 .cpp 的约 3–3.5k（`number_text.h`、`token.h`、`install_layout.h`、`escape.h`、`utf8.h`、`node_operator.h`、`graph.h`、`draft.h`、`program.h`、`branch_draft.h`），热路径头（array.h、frame.h、free_list.h 等）不动。
