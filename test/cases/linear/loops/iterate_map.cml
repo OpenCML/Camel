@@ -14,5 +14,5 @@ func main() sync {
     let empty = loop n = 9 for kv in ([] as Map<int, int>) do n + kv.0
     let count = (loop c = 0 for kv in m do c + 1)->last
     let two = loop n = 0, acc = '' for kv in m while n < 2 do (n + 1, acc + kv.1)
-    println(seen.0, seen.1, seen.2, total, sk, empty, count, two.1)
+    println(seen.0, seen.1, seen.2, total, sk, len(empty), count, two.1)
 }

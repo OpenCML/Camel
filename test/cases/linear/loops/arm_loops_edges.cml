@@ -77,8 +77,13 @@ func feeds_condition(flag: bool, xs: int[]) => int {
     if s > 3 then s * 2 else s
 }
 
+// The loop in this arm runs no round over an empty array, so its value is the empty run sequence.
+func runs(xs: int[]) => int {
+    return len(loop acc = 0 for x in xs do acc + x)
+}
+
 func main() sync {
-    println('empty', then_for(true, []))
+    println('empty', runs([]))
     println('for-while', for_while(true, [1, 2, 3, 4]), for_while(true, [1, 2]))
     println('nested', nested_arm_loop(true))
     println('nested-loops', nested_loops(true), nested_loops(false))

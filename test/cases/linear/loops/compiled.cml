@@ -22,8 +22,8 @@ func until_above(xs: int[], limit: int) => int {
 }
 
 func over_empty(xs: int[]) => int {
-    let n = (loop n = 7 for x in xs do n + x)->last
-    return n
+    let n = loop n = 7 for x in xs do n + x
+    return len(n)
 }
 
 func nested() => int {

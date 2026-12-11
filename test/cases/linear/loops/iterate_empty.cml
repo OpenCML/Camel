@@ -1,6 +1,6 @@
-// A loop with no round keeps its first state: an empty string, an empty map, a tensor whose
-// first extent is 0, an empty array; and `for ... while` whose condition is false at once
-// takes no element.
+// A loop's value is the sequence of its rounds, so a loop with no round has an empty one: an
+// empty string, an empty map, a tensor whose first extent is 0, an empty array, and `for ...
+// while` whose condition is false at once takes no element. Each length below is 0.
 
 import { zeros } from tensor
 
@@ -11,5 +11,5 @@ func main() sync {
     let t = loop n = 3 for row in zeros::<f32>([0, 2]) do n + 1
     let a = loop n = 4 for x in none do n + 1
     let c = loop n = 5 for x in [1, 2] while n < 5 do n + x
-    println(s, m, t, a, c)
+    println(len(s), len(m), len(t), len(a), len(c))
 }
