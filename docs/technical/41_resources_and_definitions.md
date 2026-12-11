@@ -20,7 +20,7 @@ value: the file system, the console, a module's random generator. An operator's
 
 | Part | Values |
 |---|---|
-| resource | `Variable`, `Object`, `Foreign` (with a name: `tiles:device`), `Ambient` (with a name: `fs`, `stdout`, `stderr`, `stdin`, `rng`, `tensor:generator`); `Unknown` only in the conservative reading |
+| resource | `Variable`, `Object`, `Foreign` (with a name: `tiles:device`), `Ambient` (with a name: `fs`, `stdout`, `stderr`, `stdin`, `rng`); `Unknown` only in the conservative reading |
 | binding | the ordinary or with operand that names it; none for an ambient resource (`Capture` appears in graph footprints only) |
 | region | `Whole`; `Mapped` (the elements an access or the write map of the node's index instance reaches); `Unknown` (read as whole) |
 | mode | `Read`, `Write`, `ReadModifyWrite` |
@@ -71,7 +71,7 @@ column because a row says what one operator touches, not what the resource's own
 | `array:*_in_place` | read-modify-write of an object (operand 0); the result is that object |
 | `:io/print`, `:io/println`, `tensor:show` | write `stdout`, external |
 | `:io/eprintln` | write `stderr`, external |
-| `:io/input`, `io:get_char(s)`, `io:clear_input_buffer` | read-modify-write `stdin`, external |
+| `:io/input`, `io:get_chars`, `io:clear_input_buffer` | read-modify-write `stdin`, external |
 | `io:has_input` | read `stdin`, external |
 | `io:set_terminal_raw_mode` | write `stdin`, external; the one resource of the terminal, so raw mode and a read order each other |
 | `fs:*`, `nn:save_params`, `tensor:save_npy`, `ckpt:save_tree` | read or read-modify-write `fs`, external |
@@ -81,11 +81,12 @@ column because a row says what one operator touches, not what the resource's own
 | `time:now`, `time:until` | write `clock`, external; the clock moves on without the program, so taking a moment from it and waiting for one are writes (design principles 3.3) |
 | `time:strftime`, `time:strptime`, `env:get_env`, `env:get_cwd`, `process:user_name`, `process:cpu_count` | read `env`, external |
 | `process:exit` | read-modify-write `process`, external |
+| `test_support:thread_count`, `test_support:cpu_seconds` | read `process:process`, external |
 | `:profiler/*`, `test_support:rendezvous`, `tensor:(set_)num_threads` | their ambient state, external |
+| `test_support:device_array`, `with_probe`, `with_probe_array`, `arity_two` | nothing: each is pure, so it declares no access |
 | `tiles:upload` | allocates `tiles:device`; read-modify-write `tiles:driver`, external |
-| `tiles:download`, `tiles:run_preferred_resident`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
-| `tiles:run_preferred_resident` (resident form) | allocates `tiles:device`, the result may alias operand 0 |
-| `tiles:source`, `inspect`, `available`, `device` | `tiles:driver`, external |
+| `tiles:download`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
+| `tiles:source`, `inspect`, `available`, `memory_stats`, `synchronize`, `device` | `tiles:driver`, external |
 
 The higher-order `:mark/` operators (they run the functions they are given), `python`, `pyplot`,
 `onnx` and `autodiff` declare nothing and are read conservatively, as they are ordered today.
