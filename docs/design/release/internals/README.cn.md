@@ -22,6 +22,7 @@
 | [loops.cn.md](loops.cn.md) | 重复的执行：`LOOP`、`EACH` 在计划里的记录、三个事件、各后端怎样接 |
 | [prl.cn.md](prl.cn.md) | 并行调度：一份镜像、分叉点与分叉指令、记号与拿走、汇合、故障与早停、内存与计数 |
 | [faults.cn.md](faults.cn.md) | 故障与同步的执行：失败值沿依赖传播、故障向外传、`try` 块的边界、递归上限 |
+| [provenance.cn.md](provenance.cn.md) | 改写之后值在哪：每次改写由编辑接口记下新旧节点的对应与遍的身份，调试器与诊断沿记录读回 |
 | [tail-calls.cn.md](tail-calls.cn.md) | 尾调用：判据只在计划里写一遍，各后端怎样兑现 |
 | [macro.cn.md](macro.cn.md) | 宏求值器：三层、一轮的次序、求值怎样执行、上限 |
 | [streams.cn.md](streams.cn.md) | 流的运行时：配方与活动、拉取协议、暂停与恢复、驻留执行 |
