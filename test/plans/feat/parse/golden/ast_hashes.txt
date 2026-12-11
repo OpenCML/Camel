@@ -711,7 +711,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 9e0597ace561f311 ok showcase/s1-stream-fib/fib.cml
 a54bc00d62724d8e ok src/stdlib/analysis.cml
-7f42099de3029729 ok src/stdlib/array.cml
+08a971220f413db8 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
@@ -745,7 +745,7 @@ fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 73854fae91c5b154 ok src/stdlib/std.cml
 ceb32ff55b9fcc09 ok src/stdlib/str.cml
-adf5997fdceebf0c ok src/stdlib/stream.cml
+8bd99911bc88bd63 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 12dfeb6e8adb0c01 ok src/stdlib/test_support.cml
