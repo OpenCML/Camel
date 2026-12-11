@@ -2542,7 +2542,7 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 ① **`libraryReds 0` 不等于"每个泛型实例化都对"**——`preflightLibraries` 只 `import` 不调用（做法页五十三），所以 `argmin<int>` 那种只在实例化时才检查的泛型它看不见；`array_whole` 那条既有红（`argmin` 漏 `->last`）就是反例。**据此撤回"`src/stdlib` 不用补 `->last`"那句。**
 ② **把 sha 交给合并队列时，若那条车道还在枝上干活，交给他的那一刻它就过期了**——同一晚三次同型（`1042` 的 `@60a6afeac3`、`stdlib` 枝的 `e444a1883f` 交出去时枝尖已到第 5 笔）。⇒ 交枝给队列要么等车道交回，要么明写"枝尖以你 `rev-parse` 为准"，**合并位一律自己核枝尖再落**。
 
-## 06:00 报点：不改 code 的一夜，把三条根因量到了底
+## 报点（06 班次，05:1x 落笔）：不改 code 的一夜，把三条根因量到了底
 
 **发布仍停在 199**（`develop = ea0c7835408d`），`integration = 351067728b`（这份报点页自己就是那一笔）、中间 **109 笔**。今晚**没有跑晋级**，理由只有一条且是读数：尖上仍有 **4 条 `SIGSEGV`**（`stream.loop_value_stream.{nvm,fvm,jit}`、`stream.delivering_loop_positions`），发布闸"新增崩溃为 0"不成立，跑一趟全快层只会换来一次拒，还要占满构建槽（此刻多条车道在排队）。**这不是"拖"，是把预算花在让那条崩溃消失上。**
 
@@ -2587,5 +2587,9 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 ### 卡
 
 `C-1210-1053`–`1064`（新增 1061 快照类旧读数、1062 求导腿两层、1063 零轮六处、1064 tiles 不认 `->last`）。`1060` 从"崩溃"更正为"迁移型编译错"。
+
+**闸上数（落笔后补，绑对象与时刻）**：现尖 `f664121453` 上的 `compile.stream` 快层读数 `total 88 / pass 66 / fail 16 / skip 6 / back end not selected 6 / killed by a signal 4`，四条崩溃仍是 `stream.delivering_loop_positions` 与 `stream.loop_value_stream.{nvm,fvm,jit}`（`SIGSEGV rc=139`），构建时刻 `05:04:45`、`artefact camel sha256 0c9361036b09`、`tier fast`、`jobs 8`。与旧尖 `b76e94dbbb` 时**同一组名字、同一组数量**——六批落定后闸的形状没动，这正是"今晚不做晋级"的依据。
+
+**同一次读数顺手证实两件事**：① 那 4 条崩溃**不是一个生产方**——`loop_value_stream.{nvm,fvm,jit}` 走 nodevm 的 region 路（探针打出 `dataIndex=5 stateSlot=5 begin=4 position=8`、槽里是有效 `Stream*`），而 `delivering_loop_positions` 的 `args` 不带后端（默认 fvm）、**一行 `PROBE-CREATE` 都没有** ⇒ 它走 fvm 自己那条，**修 nodevm 不会顺带修它**；② 探针把"配方没造出来"与"崩在 producing 的 `run()` 里"两个候选**都否掉了**，崩点被夹在"外层 walk 写完配方槽（`tillPos = position + 1`）"与"被调方 `loopBegin`"之间，现存主假设是**跳过整个构造 ⇒ 它从不跑 `loopEnd` ⇒ plan 里"循环出口归还引用"对它一次没执行**。
 
 **今晚的判词**：**这一夜没有一条修复是靠猜落地的**——四条崩溃从一个 4 行复现收窄到"消费路径从未实现"，求导链从"名字不对"收窄到"反向把 loop 的值当对来拆的第 1 位"，零轮族从 17 处收窄到 12 处该补、5 处判否。**代价是 6 批才落 93 条用例与 3 笔库修，而闸上仍站着 4 个 crash。**
