@@ -17,22 +17,22 @@ import { jvp } from transforms
 
 with <xs: float[]>
 func total() => float {
-    return loop acc = 0.0 for x in xs do acc + x * x
+    return (loop acc = 0.0 for x in xs do acc + x * x)->last
 }
 
 func total_of(xs: float[]) => float {
-    return loop acc = 0.0 for x in xs do acc + x * x
+    return (loop acc = 0.0 for x in xs do acc + x * x)->last
 }
 
 with <xs: float[]>
 func weighted() => float {
-    return loop acc = 1.0 for x in xs do acc * (1.0 + x)
+    return (loop acc = 1.0 for x in xs do acc * (1.0 + x))->last
 }
 
 with <w: float>
 func scaled() => float {
     let xs = [w, w * 2.0, w * w]
-    return loop acc = 0.0 for x in xs do acc + x * x * 0.5
+    return (loop acc = 0.0 for x in xs do acc + x * x * 0.5)->last
 }
 
 func main() sync {

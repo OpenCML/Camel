@@ -15,7 +15,7 @@ type Block = { w: f32[4, 4], b: f32[4] }
 with <blocks: Block[]>
 func loss_array(x: f32[4, 4]) => float {
     let h = loop h = x for block in blocks do h @ block.w + block.b
-    return float(sum(h))
+    return float(sum(h->last))
 }
 
 with <blocks: (Block, Block)>

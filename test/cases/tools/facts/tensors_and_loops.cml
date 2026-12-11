@@ -13,11 +13,11 @@ func total(x: f32[2, 4]) => float {
 }
 
 func twice(a: f32[...]) => f32[...] {
-    return loop y = a for k in [1, 2] do y + a
+    return (loop y = a for k in [1, 2] do y + a)->last
 }
 
 func count(n: int) => int {
-    return loop i = 0 while i < n do i + 1
+    return (loop i = 0 while i < n do i + 1)->last
 }
 
 // Recursive and printing, so no pass inlines or folds it away: the facts have a graph that stays.

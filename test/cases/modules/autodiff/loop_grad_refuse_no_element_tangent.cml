@@ -11,7 +11,7 @@ import { grad } from autodiff
 with <w: float>
 func f() => float {
     let xs = ['w={}'->format<w>]
-    return loop acc = 0.0 for s in xs do acc + float(len(s))
+    return (loop acc = 0.0 for s in xs do acc + float(len(s)))->last
 }
 
 func main() sync {

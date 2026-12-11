@@ -23,7 +23,7 @@ with <w: float>
 func counted(x: float) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('loop body')
-    return loop s = x for i in [1.0, 2.0] do s * w + i
+    return (loop s = x for i in [1.0, 2.0] do s * w + i)->last
 }
 
 with <w: float>

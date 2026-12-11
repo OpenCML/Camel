@@ -20,7 +20,7 @@ func scale(w: f32[...], a: f32) => float {
 /// the body is compiled, so the operator has to read the round as the element type the enclosing
 /// tensor declares - a value, not a tensor of its own.
 func loss(w: f32[...], x: f32[...]) => float {
-    return loop s = 0.0 for v in x do s + float(sum(v * w + 0.5))
+    return (loop s = 0.0 for v in x do s + float(sum(v * w + 0.5)))->last
 }
 
 func main() sync {
