@@ -445,19 +445,18 @@ Value lowerConcat(const LowerContext &ctx) {
 }
 
 /**
- * Whether argument `index` of a slice node is a bound the source left out: the bounds are `int?`,
- * and the one the program did not write is null -- the value an ONNX graph has no index for, so
- * the lowerings below spell what it stands for. Whether the word is null is a question about the
- * type first: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word holding
- * the number 0 is a bound of zero and not a bound left out.
+ * Whether argument `index` of a slice node is a bound the source left out -- the null
+ * `boundIsLeftOut` answers for. What this reader adds is where it asks: an ONNX graph has no index
+ * for that null, so the lowerings below spell what it stands for, and a bound the run computes is
+ * one the source wrote (a left-out bound is always the null the lowering writes, so it is always a
+ * constant).
  */
 bool boundLeftOut(const LowerContext &ctx, size_t index) {
     const Value &bound = ctx.arg(index);
     if (!bound.isConstant() || bound.ty == nullptr) {
         return false;
     }
-    const bool maybeNull = bound.ty->code() == TypeCode::Void || asNullable(bound.ty) != nullptr;
-    return maybeNull && rtdata::isNullValue(bound.slot);
+    return rtdata::boundIsLeftOut(bound.ty, bound.slot);
 }
 
 /**
