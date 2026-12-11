@@ -2455,6 +2455,10 @@ const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
 const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_vjp.onnx'))
 assert(model.outputs.length === 3, `loss and two updated parameters: ${model.outputs}`)
 assert(model.inputs.join() === 'w,b,input1', `unexpected inputs ${model.inputs}`)
+// `hard_sign` does not call itself, so its value is computed in place; a Loop here would mean the
+// recursion question was answered for the graph that merely appears (the closure that counts its
+// roots) rather than for a call chain that returns.
+assert(!model.ops.includes('Loop'), `a function that does not call itself is not a loop: ${model.ops}`)
 }
 """
 timeout_ms = 8000

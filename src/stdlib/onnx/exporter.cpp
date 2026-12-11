@@ -1109,7 +1109,12 @@ Value Evaluator::evalCast(Activation &act, gc_node_ref_t ref, Value src) {
 
 namespace {
 
-/// Whether a direct call chain leads from `from` to `to` (`from` itself included).
+/// Whether a call chain leads from `from` to `to`. The walk starts at `from` and compares the
+/// callee of every FUNC node it meets with `to`, so `from` itself is never an answer: `to` being
+/// `from` asks whether a chain of calls comes back to it, not whether it exists. "Reachable" here
+/// means "a call leads to it", which is why this is not the program's own closure:
+/// `Program::reachableFrom` answers what the program *keeps*, counts its roots as answers (a graph
+/// reaches itself trivially there), and walks refs and rule graphs as well as callees.
 bool callReaches(const camel::runtime::Program &program, const GCGraph *from, const GCGraph *to) {
     std::unordered_set<const GCGraph *> seen;
     std::vector<const GCGraph *> work{from};
@@ -6560,6 +6565,5 @@ Model exportFunction(
 }
 
 } // namespace camel::onnx
-
 
 
