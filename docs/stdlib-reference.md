@@ -1723,7 +1723,7 @@ written `#leaf` (`tag leaf on type`, design principles 6.2) is a leaf as a whole
 is made of: the tag is how a program says that a value of the type is one thing to walk, and
 not a place where its fields live.
 
-`tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are written here, with `match type`,
+`tree_paths`, `tree_map`, `tree_fold` and `tree_unzip` are written here, with `match type`,
 `static for`/`static loop`, `fields`, `indices`, `typeof` and rest parameters: the walk is
 expanded at each call into ordinary access and fill nodes, with no function of its own per
 leaf type. Each exported function recurses itself. `unzip_at` stays: it is not a hand-off but
@@ -1765,16 +1765,16 @@ is that of the first tree.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_map<func (x: int) => int { x + 1 }>({ a: 1, b: (2, 3) })` gives `{ a: 2, b: (3, 4) }`
 
-#### `tree_reduce`
+#### `tree_fold`
 
 ```camel
-tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
+tree_fold: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 ```
 
 Folds the leaves from the first to the last with f, starting from init.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `tree_reduce<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)` gives `6`
+- Example: `tree_fold<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)` gives `6`
 
 #### `tree_unzip`
 

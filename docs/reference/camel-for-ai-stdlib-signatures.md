@@ -222,7 +222,7 @@ print: (x: T, place: string = '') => T panic
 ```text
 tree_paths: (t: T, here: string = '') => ?
 tree_map: <f: F> (t: T, ...ts) => ?
-tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
+tree_fold: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 

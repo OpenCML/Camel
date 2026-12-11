@@ -8,7 +8,7 @@
  * is made of: the tag is how a program says that a value of the type is one thing to walk, and
  * not a place where its fields live.
  *
- * `tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are written here, with `match type`,
+ * `tree_paths`, `tree_map`, `tree_fold` and `tree_unzip` are written here, with `match type`,
  * `static for`/`static loop`, `fields`, `indices`, `typeof` and rest parameters: the walk is
  * expanded at each call into ordinary access and fill nodes, with no function of its own per
  * leaf type. Each exported function recurses itself. `unzip_at` stays: it is not a hand-off but
@@ -64,12 +64,12 @@ export func tree_map::<T, F>(t: T, ...ts) {
 }
 
 /// Folds the leaves from the first to the last with f, starting from init.
-/// @example tree_reduce<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)    // 6
+/// @example tree_fold<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)    // 6
 with <f: (acc: R, leaf: A) => R>
-export func tree_reduce::<T, R, A>(t: T, init: R) => R {
+export func tree_fold::<T, R, A>(t: T, init: R) => R {
     return match type T {
         case #leaf => f(init, t)
-        case struct | tuple => static loop a = init for n, _ in fields T do tree_reduce<f>(t.[n], a)
+        case struct | tuple => static loop a = init for n, _ in fields T do tree_fold<f>(t.[n], a)
         case _ => f(init, t)
     }
 }
