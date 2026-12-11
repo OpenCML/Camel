@@ -1,0 +1,10 @@
+import { sum } from tensor
+
+// The product's name belongs to the module that exports it, not to the language: with no import of
+// it the name is nothing this program declares, and the call is refused where it is written. `*`
+// is the spelling every program has, which is why the two are not the same fact.
+func main() sync {
+    let x: f32[3] = [1.0, 2.0, 3.0]
+    let w: f32[3] = [4.0, 5.0, 6.0]
+    println(sum(multiply(x, w)))
+}
