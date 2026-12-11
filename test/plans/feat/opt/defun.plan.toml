@@ -442,7 +442,7 @@ expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.includes('DEFUNCTIONALIZE types=2 values=2 calls=2 refused=0'), 'every family is lowered and the pull is counted: ' + input.normalized.stdout)
-const family = /^DEFUNCTIONALIZE type='[(][)] => [(]int, int[.][.][)][?]' variant='__g_[0-9]+__' values=1 calls=1$/
+const family = /^DEFUNCTIONALIZE type='[(][)] => [(]int, int[.][.][)][?] pure' variant='__g_[0-9]+__' values=1 calls=1$/
 assert(lines.some((line) => family.test(line)), 'the stream step family is the one the pull counts against: ' + input.normalized.stdout)
 assert(input.normalized.stderr === '', 'nothing is left as written: ' + input.normalized.stderr)
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
