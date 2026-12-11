@@ -507,10 +507,10 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
 
 namespace {
 
-/// Whether a value of this type is one a module defined (`Device<...>`, a graph handle, a
-/// transaction). Such a value holds data under a meaning the language does not number: a zero of it
-/// is not the zero of a discrete type, and a cotangent at it is a derivative the program asked for.
-/// Discrete scalars, and the aggregates built of them, are not this.
+/// Whether a value of this type is one a module defined (a value that stays on the backend, a
+/// graph handle, a transaction). Such a value holds data under a meaning the language does not
+/// number: a zero of it is not the zero of a discrete type, and a cotangent at it is a derivative
+/// the program asked for. Discrete scalars, and the aggregates built of them, are not this.
 bool isModuleTypeValue(const Type *type) {
     return dynamic_cast<const camel::core::type::OtherType *>(type) != nullptr;
 }
@@ -533,14 +533,14 @@ void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t 
     }
     const camel::runtime::GCNode *node = ctx.function->node(target);
     const Type *type                   = node != nullptr ? node->dataType() : nullptr;
-    // A module type is not a discrete value: `Device<...>` holds the same numbers as the host
-    // value it was made from, so the cotangent at it is a derivative the program asked for. The
-    // step that answered it is named here, with the port and the node it produced, and the walk
-    // refuses -- recording the zero instead would hand back a number where a derivative was asked
-    // for (design principles 9.9), and the reason would not even be true: `download(upload(x))`
-    // reads `x`. Discrete values are untouched: an `int` or a `bool` has no derivative to lose, and
-    // its zero stays the zero of its own type (the reading `transpose_no_tangent.bool_condition`
-    // pins).
+    // A module type is not a discrete value: a value that stays on the backend holds the same
+    // numbers as the host value it was made from, so the cotangent at it is a derivative the
+    // program asked for. The step that answered it is named here, with the port and the node it
+    // produced, and the walk refuses -- recording the zero instead would hand back a number where
+    // a derivative was asked for (design principles 9.9), and the reason would not even be true:
+    // `download(upload(x))` reads `x`. Discrete values are untouched: an `int` or a `bool` has no
+    // derivative to lose, and its zero stays the zero of its own type (the reading
+    // `transpose_no_tangent.bool_condition` pins).
     if (isModuleTypeValue(type)) {
         gc_node_ref_t step      = target;
         std::string_view uri    = stepUriOf(ctx.function, step);

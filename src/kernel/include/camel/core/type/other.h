@@ -90,8 +90,9 @@ class OtherType : public Type {
         return params_ ? std::span<Type *const>(params_, paramCount_) : std::span<Type *const>();
     }
 
-    // A module type constructor may normalize to an ordinary structural type.
-    // Device<{a: A}> is {a: Device<A>}, rather than an opaque wrapper.
+    // A module type constructor may normalize to an ordinary structural type: a module's wrapper
+    // over a tree stays a tree, each leaf wrapped in that module's own leaf type, rather than
+    // becoming an opaque wrapper.
     virtual Type *cloneWithParams(std::span<Type *const> params) const = 0;
     /// The type `Name<args...>` denotes, arguments in source order. A type that gives its
     /// constant arguments a meaning overrides this; the default accepts type arguments only

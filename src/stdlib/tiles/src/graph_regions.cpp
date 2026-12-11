@@ -284,13 +284,14 @@ gpuRefusal(const rt::GCGraph &graph, const SegmentAnalysis &analysis, rt::gc_nod
 }
 // The reading the residency conclusion is fed with: the graph's placements, and the blocks its
 // signature declares. A parameter is the caller's value, and the signature says which value that
-// is: `Device<T>` asserts one that lives on the device already, an ordinary declaration asserts the
-// host's -- the runtime enforces the declaration when it checks the call, and a resident kernel
-// reads the value it is given by that type. The graph's own value is what its exit type declares,
-// in the same way: an ordinary exit type hands the caller an ordinary value, a `Device<T>` one
-// leaves the value on the device. A `#gpu` scope is not a declaration of its signature: the
-// operators of its body are declared over ordinary values, so its parameters arrive as the caller's
-// ordinary values and its value leaves as one, whatever block the body works in.
+// is: a resident parameter type asserts one that lives on the backend already, an ordinary
+// declaration asserts the host's -- the runtime enforces the declaration when it checks the call,
+// and a resident kernel reads the value it is given by that type. The graph's own value is what its
+// exit type declares, in the same way: an ordinary exit type hands the caller an ordinary value, a
+// resident exit type leaves the value on the backend. A `#gpu` scope is not a declaration of its
+// signature: the operators of its body are declared over ordinary values, so its parameters
+// arrive as the caller's ordinary values and its value leaves as one, whatever block the body
+// works in.
 //
 // A call that hands a value to an ordinary parameter is therefore a host boundary: the call writes
 // the value back, and the callee writes it to the device at its own entry. A call whose callee
@@ -322,8 +323,8 @@ bool passesOrdinaryArgument(
 }
 
 /// Whether the host observes what the graph returns: its exit type declares an ordinary value, and
-/// the graph hands the caller one. A `Device<T>` exit type hands it a value that stays on the
-/// device.
+/// the graph hands the caller one. A resident exit type hands it a value that stays on the
+/// backend.
 bool returnsToHost(const camel::graph::GraphView &g) {
     const auto *type = g.funcType();
     return type == nullptr || !type->hasExitType() || asDeviceType(type->exitType()) == nullptr;
