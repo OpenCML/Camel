@@ -33,4 +33,14 @@ namespace camel::nn {
 const std::vector<oper_group_ptr_t> &optimizerOperatorGroups();
 std::unordered_map<std::string, operator_t> optimizerKernels();
 
+/// The URIs of the module's optimizers over parameter trees: `nn:` and the kernel key, in the order
+/// the kernels are written. A caller that has to name them asks here rather than writing the list a
+/// second time: the kernel key and the URI are one fact, and `save_params` (declared in
+/// `stdlib/nn.cml`, and a file write) is not one of them.
+std::vector<std::string> optimizerUris();
+
+/// The subset of `optimizerUris` whose answer is the tree it is handed, so the memory plan counts
+/// the call as an update of that operand (design principles 10.5).
+std::vector<std::string> optimizerReusingUris();
+
 } // namespace camel::nn
