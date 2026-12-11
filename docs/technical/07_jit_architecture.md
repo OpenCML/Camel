@@ -104,7 +104,7 @@ struct CompilationUnit {
 };
 ```
 
-这七个字段与 `src/stdlib/std/fvm/jit/backend/backend.h:44` 的 `CompilationUnit` 一致（那里的图是 `camel::runtime::GCGraph *runtimeGraph`，另有 `graphLength`、`safepointFlagAddr`、`debug`）；`fastvm.cpp:1768-1772` 把 `trampolineFunc/Tail/Oper/Cast/Bytecode` 的地址填进去，而编码器给调用类字节码发的是 `CallHelper`（`jitHelper*`，第 8 节）。
+这七个字段与 `src/stdlib/std/fvm/jit/backend/backend.h#CompilationUnit` 的 `CompilationUnit` 一致（那里的图是 `camel::runtime::GCGraph *runtimeGraph`，另有 `graphLength`、`safepointFlagAddr`、`debug`）；`fastvm.cpp#FastVMSchedPass::jitUnitFor` 把 `trampolineFunc/Tail/Oper/Cast/Bytecode` 的地址填进去，而编码器给调用类字节码发的是 `CallHelper`（`jitHelper*`，第 8 节）。
 
 ### 2.3 各阶段详解
 
@@ -406,7 +406,7 @@ extra 字段布局如下：
 
 ## 8. `trampoline.cpp` 里的桥接函数（编译出的代码不引用，待清）
 
-`trampoline.cpp` 里有 `trampolineFunc`、`trampolineTail`、`trampolineOper`、`trampolineCast`、`trampolineBytecode`、`directSelfFuncInvoke` 六个桥接函数，`fastvm.cpp:1768-1773` 把前五个的地址填进 `CompilationUnit` 的字段（第 2.2 节）。**编译出的代码不引用它们**：它们会抛 C++ 异常，并且在 C++ 里嵌套地调用被调函数。有帧代码用的是同一文件里的 `jitHelperOper`（`trampoline.cpp:671`）、`jitHelperDirectCall`（`:755`）、`jitHelperBytecode`、`jitHelperBranchArm`（不抛异常、不调用 Camel 函数），调用则交给驱动循环，见第 17 节；编码器给这些字节码发的是 `MirOp::CallHelper`（`mir_encode.cpp:632`）。
+`trampoline.cpp` 里有 `trampolineFunc`、`trampolineTail`、`trampolineOper`、`trampolineCast`、`trampolineBytecode`、`directSelfFuncInvoke` 六个桥接函数，`fastvm.cpp#FastVMSchedPass::jitUnitFor` 把前五个的地址填进 `CompilationUnit` 的字段（第 2.2 节）。**编译出的代码不引用它们**：它们会抛 C++ 异常，并且在 C++ 里嵌套地调用被调函数。有帧代码用的是同一文件里的 `jitHelperOper`（`trampoline.cpp#jitHelperOper`）、`jitHelperDirectCall`（`trampoline.cpp#jitHelperDirectCall`）、`jitHelperBytecode`、`jitHelperBranchArm`（不抛异常、不调用 Camel 函数），调用则交给驱动循环，见第 17 节；编码器给这些字节码发的是 `MirOp::CallHelper`（`mir_encode.cpp#encodeMirBuffer`）。
 
 这六个函数按"**待清**"记：`trampoline.cpp` 与 `jit/runtime/` 的那几个名字不再被编码器引用，删它们只动 `trampoline.cpp`、`fastvm.cpp` 的填充与 `backend.h` 的字段，不触编码器与 MIR 层。
 
