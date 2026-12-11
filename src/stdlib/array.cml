@@ -72,7 +72,7 @@ export func enumerate::<T>(xs: T[]) => (int, T)[] {
 /// @example [[1, 2], [3]]->flatten    // [1, 2, 3]
 export func flatten::<T>(xss: T[][]) => T[] {
     let none: T[] = []
-    return (loop flat = none for xs in xss do concat(flat, xs))->last
+    return if len(xss) == 0 then none else (loop flat = none for xs in xss do concat(flat, xs))->last
 }
 
 /// The elements of an array of any rank, in row-major order, as an array of one dimension.
@@ -98,7 +98,7 @@ export func unique::<T>(xs: T[]) => T[] {
 /// @example [3, 9, 2]->find_index<func (x) { x > 4 }> ?? -1    // 1
 with <pred: (x: T) => bool>
 export func find_index::<T>(xs: T[]) => int? {
-    let i = (loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1)->last
+    let i = if len(xs) == 0 || pred(xs[0]) then 0 else (loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1)->last
     return if i < len(xs) then i else null
 }
 

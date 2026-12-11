@@ -157,7 +157,7 @@ func is_space(c: string) => bool {
 /// feed) at its start.
 /// @example trim_start('  hi  ')    // 'hi  '
 export func trim_start(s: string) => string {
-    let i = (loop i = 0 while i < len(s) && is_space(s[i]) do i + 1)->last
+    let i = if len(s) == 0 || !is_space(s[0]) then 0 else (loop i = 0 while i < len(s) && is_space(s[i]) do i + 1)->last
     return s[i..]
 }
 
