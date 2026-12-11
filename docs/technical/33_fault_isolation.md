@@ -22,8 +22,10 @@ The call a boundary is entered by reaches the operator registered as `std:mark/i
 whose internal name is `__isolate__`. No program writes that operator and no pass builds a node of
 it: schedulers recognise a boundary by the callee graph's exit behaviour, and the shape the
 operator declares is one no graph holds (`ElementShape::Isolate`; `std::prl` refuses a node of it
-outright, `src/stdlib/std/prl/taskflow.cpp`). The name `attempt` is the label of the questions in
-section 9 and the name of the plan and the case directory that pin this behaviour
+outright, `src/stdlib/std/prl/taskflow.cpp`). The name `attempt` no longer names anything a program
+writes: the transform that carried it is gone, so a fault boundary is written as a `try` block and
+the block's own body graph is the boundary. The name is the label of the questions in section 9 and
+the name of the plan and the case directory that pin this behaviour
 (`test/plans/feat/consistency/attempt.plan.toml`, `test/cases/consistency/attempt/`); this note
 describes the mechanism as what a program writes, the boundary of a `try` block.
 
