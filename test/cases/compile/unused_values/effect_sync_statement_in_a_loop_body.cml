@@ -15,5 +15,6 @@ func main() sync {
         }
         i + 1
     }
-    'total={}'->format<total>->println
+    let last = total->last
+    'total={}'->format<last>->println
 }

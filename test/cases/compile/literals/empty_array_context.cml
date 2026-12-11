@@ -2,8 +2,10 @@
  * The empty array literal `[]` takes its type from the position it is written in (design
  * principles 5.1, 5.2): a cast, a declaration, the type of a loop's value. Nothing is written
  * in it, so the position is the only thing that decides its element type. A loop of one state
- * has the state's type, so the loop's own position types `loop acc = []`; where that position is
- * open, the binding names the type, because an empty array has no type of its own (5.1).
+ * gives the sequence of its rounds, so the loop's own position is `int[][]` for a state of
+ * `int[]`: that position's element types `loop acc = []`; where the position is open, the
+ * appended value gives the state its element type, because an empty array has no type of its own
+ * (5.1).
  */
 
 type Box = { xs: int[] }
@@ -13,19 +15,21 @@ func takes(xs: float[]) => int {
 }
 
 func squares(n: int) => int[] sync {
-    // The function's declared return type is the loop's position: `acc` is an `int[]`.
-    loop acc = [] for i in 0 .. n do acc->append<i * i>
+    // The function's declared return type is where the loop's value goes: a loop of one state
+    // gives the sequence of its rounds, so the position is `int[][]` and its element types `[]`.
+    let rounds: int[][] = loop acc = [] for i in 0 .. n do acc->append<i * i>
+    return rounds->last
 }
 
 func halves() => float[] sync {
-    let out: float[] = loop acc = [] for x in [1.0, 2.0, 3.0] do acc->append<x / 2.0>
-    return out
+    let rounds: float[][] = loop acc = [] for x in [1.0, 2.0, 3.0] do acc->append<x / 2.0>
+    return rounds->last
 }
 
 func inferred(n: int) => int[] sync {
-    // No expected type here: the binding names it, and the loop's state takes it.
-    let squares: int[] = loop acc = [] for i in 0 .. n do acc->append<i * i>
-    return squares
+    // No expected type here: the binding names the sequence, and the loop's state takes its element.
+    let rounds: int[][] = loop acc = [] for i in 0 .. n do acc->append<i * i>
+    return rounds->last
 }
 
 func main() sync {

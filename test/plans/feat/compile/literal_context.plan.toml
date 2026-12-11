@@ -43,7 +43,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.empty_array"
-desc = "`[]` in a position of type `T[]` is that type: a cast (`[] as int[]`), a declaration, an array of arrays, a struct field, a parameter, and the value of a loop (`loop acc = []` whose loop gives an `int[]`, in a function and under an annotated `let`). When the loop's position is open too, the appended value gives the state its element type. A cast of `[]` used to be refused."
+desc = "`[]` in a position of type `T[]` is that type: a cast (`[] as int[]`), a declaration, an array of arrays, a struct field, a parameter, and the state of a loop (`loop acc = []` under a position of `int[][]`, since a loop of one state gives the sequence of its rounds, in a function and under an annotated `let`; the last round is the `int[]` read). When the loop's position is open too, the appended value gives the state its element type."
 kind = "behavior"
 case = "../../../cases/compile/literals/empty_array_context.cml"
 args = ["${case}", "${backend}"]
@@ -183,7 +183,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.loop_state"
-desc = "The state's first value takes the loop's own position: a declaration and a declared return type make `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes one type per element of the tuple position. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array). Before this each of these was a `DeclaredTypeMismatch`/`ReturnTypeMismatch` for `float` where `f32` was declared."
+desc = "The state's first value takes the loop's own position: a loop of one state gives the sequence of its rounds, so a declaration and a declared return type state that sequence (`f32[]`) and its element makes `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes one type per element of the tuple position. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array)."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_loop_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -439,15 +439,15 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.loop_state_variable"
-desc = "The position of a loop's value moves a literal, never a variable (the neighbour of context.variable_declaration above): a state whose first value is a name keeps that name's type, so a `float` value where an `f32` is declared is a `DeclaredTypeMismatch` at the declaration, as `let n: f32 = f` is."
+desc = "The position of a loop's value moves a literal, never a variable (the neighbour of context.variable_declaration above): a state whose first value is a name keeps that name's type, so the loop is a `float[]` and is a `DeclaredTypeMismatch` where `f32[]` is declared, as `let n: f32 = f` is."
 kind = "negative"
 case = "../../../cases/compile/literals/context_loop_state_variable.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
-expect_diagnostic_line = 13
+expect_diagnostic_line = 14
 expect_diagnostic_column = 5
-expect_output_contains = ["This value has type 'float', which is not the declared type 'f32'"]
+expect_output_contains = ["This value has type 'float[]', which is not the declared type 'f32[]'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 

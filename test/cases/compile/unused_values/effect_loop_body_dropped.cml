@@ -2,8 +2,8 @@
  * The position a `loop` gives an effect: a call written as a statement of the loop body, where the
  * body is not a sync block. The loop's value is used, so the loop runs, so the write its body holds
  * runs in every round (design principles 3.1: "循环每一轮都执行") -- the three `i=` lines and then
- * the value `3`. Nothing is reported: the write is a root of the region it is written in, and is
- * not an effect nobody runs.
+ * the last round `3` of the sequence the loop gives. Nothing is reported: the write is a root of
+ * the region it is written in, and is not an effect nobody runs.
  *
  * The rule this case pins is the general one: a write in a running region runs, and a loop body that
  * runs is a running region, so a statement written there needs no `sync` to run.
@@ -14,5 +14,6 @@ func main() sync {
         println(i)
         i + 1
     }
-    'total={}'->format<total>->println
+    let last = total->last
+    'total={}'->format<last>->println
 }
