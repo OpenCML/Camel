@@ -64,6 +64,24 @@ class CamelPassApplier final : public GraphIRPass {
 
     const Program *apply(const Program *program, std::ostream &os) override {
         (void)os;
+        // The graphs this pass builds run on the reference executor, and the standard library's
+        // install entry is what registers it. A process without it has nowhere to run them, so the
+        // report is made before the pass is built from its module: without this, what the build
+        // reaches first is the type relation the missing declarations leave inconsistent, and the
+        // process is told about that instead of about the executor nobody installed.
+        const camel::execute::detail::GraphCaller caller = camel::execute::detail::graphCaller();
+        if (caller == nullptr) {
+            failWithErrorValue(
+                camel::core::rtdata::makeError(
+                    "NoReferenceExecutor",
+                    "this process has no reference executor installed: a pass written in Camel "
+                    "runs "
+                    "the graphs it builds on one, and the standard library's install entry "
+                    "registers "
+                    "it",
+                    "<" + module_ + "::" + function_ + ">"));
+            return nullptr;
+        }
         std::string problem;
         // A pass is generic in the function (`(f: F) => F!`): the program is offered to it as its
         // root function, and the instance for that function's type is the one that runs. The
@@ -194,7 +212,7 @@ class CamelPassApplier final : public GraphIRPass {
         // The reference executor opens its own run inside this one -- the window is the holder's,
         // and the back end that runs the graph is not this file's business.
         camel::runtime::ProgramRunScope runScope(*context_, tool->program);
-        const slot_t result = camel::execute::detail::graphCaller()(
+        const slot_t result = caller(
             context_,
             tool->program,
             tool->graph,
