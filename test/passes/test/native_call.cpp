@@ -36,18 +36,9 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
         camel::core::sem::ResourceSpec{
             .functionOperand = camel::core::sem::ResourceBinding{
                 .kind = camel::core::sem::ResourceBinding::Kind::Norm}});
-    // Schedulers resolve the URI through the executor manager, independently of
-    // the function pointer retained in the graph payload. The registry is the process's, so the
-    // factory is handed the context it builds for, and asking first keeps a second pass over the
-    // same program from registering the protocol again.
-    if (!context_->execMgr().findWithoutImport(uri))
-        ::setInstalledExecutorFactory(
-            "test", [](camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
-                return std::make_shared<Executor>(
-                    ctx,
-                    std::unordered_map<std::string, operator_t>{
-                        {"native_callback", &invokeOriginal}});
-            });
+    // Schedulers resolve the URI through the executor manager, independently of the function
+    // pointer retained in the graph payload; the protocol's factory is this module's table's
+    // (`CAMEL_EXECUTOR_FACTORY` at the end of this file), installed when the module loads.
     rt::RuntimeGraphDraftSession session(context_, program);
     bool changed = false;
     for (auto *owner : session.collectReachableRuntimeGraphs()) {
@@ -95,4 +86,16 @@ using camel::execute::PassKernel;
 
 } // namespace
 CAMEL_PASS_KERNEL(nativeCallbackKernel, kNativeCallbackTestPass, camel::execute::makePass<NativeCallbackTestPass>());
+
+// The executor factory of this pass's protocol: the operator the pass replaces calls through, and
+// the context the executor is built for. The table generated from this macro registers it when the
+// module loads.
+CAMEL_EXECUTOR_FACTORY(
+    native_callback,
+    "test",
+    [](::camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
+        return std::make_shared<Executor>(
+            std::move(ctx),
+            std::unordered_map<std::string, operator_t>{{"native_callback", &invokeOriginal}});
+    });
 
