@@ -2,7 +2,7 @@ id = "compile.expected_type_loop"
 order = 941
 tier = "fast"
 tags = ["feat", "compile", "loop", "expected-type"]
-desc = "The type a position expects reaches a loop through its value only: not through the sequence after `for`, the condition after `while`, or the condition and scrutinee of an `if` or `match`"
+desc = "The type a loop's state has: the type the head states for it (`loop acc: int[] = []`), and otherwise the type of its first value, which the position around the loop types. The type a position expects reaches a loop through its value only: not through the sequence after `for`, the condition after `while`, or the condition and scrutinee of an `if` or `match`"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -18,3 +18,34 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "[3, 1]\n5\n[6, 5]\n[5] [0]\n[2]\n[1, 4] [0, 4]\n"
+
+[[tests]]
+name = "expected_type_loop.stated_state"
+desc = "A head that states the type of its states gives the loop that type: the empty array and `null` take it from the head, an annotated state of `f32` is a loop of `f32`, several states are stated one by one, and a `static loop` states its state too."
+kind = "behavior"
+case = "../../../cases/compile/expected_type_loop/stated_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 4, 9, 16]\ntrue false\n6\ntrue\n6\n"
+
+[[tests]]
+name = "expected_type_loop.err_stated_state"
+desc = "The first value of a state is not held by the type the head states for it: `loop s: string = 0`."
+kind = "negative"
+case = "../../../cases/compile/expected_type_loop/err_state_type.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopStateTypeMismatch"
+expect_diagnostic_line = 8
+
+[[tests]]
+name = "expected_type_loop.err_stated_state_partial"
+desc = "A head states the type of one state and not of the next: a loop states the type of every state or of none."
+kind = "negative"
+case = "../../../cases/compile/expected_type_loop/err_state_types_partial.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopStateTypesPartial"
+expect_diagnostic_line = 7

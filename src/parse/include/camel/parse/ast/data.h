@@ -314,13 +314,17 @@ class StaticLoopLoad : public DataLoad {
     StaticLoopLoad(
         std::vector<Reference> state, std::string valueName, std::string typeName,
         std::string tagsName = {}, bool byIndices = false, bool bySequence = false,
-        size_t nameCount = 0)
+        size_t nameCount = 0, std::vector<node_ptr_t> stateTypes = {})
         : DataLoad(DataType::StaticLoop), state_(std::move(state)),
           valueName_(std::move(valueName)), typeName_(std::move(typeName)),
           tagsName_(std::move(tagsName)), byIndices_(byIndices), bySequence_(bySequence),
-          nameCount_(nameCount) {}
+          nameCount_(nameCount), stateTypes_(std::move(stateTypes)) {}
 
     const std::vector<Reference> &state() const { return state_; }
+    /// The type written for each state of the head, in the order `state()` gives it; the entry is
+    /// empty where that state writes none (which the semantic stage refuses: a head states the
+    /// type of all its states or of none).
+    const std::vector<node_ptr_t> &stateTypes() const { return stateTypes_; }
     const std::string &valueName() const { return valueName_; }
     const std::string &typeName() const { return typeName_; }
     /// The third name of `(n, F, tags)`: see `StaticForLoad::tagsName`.
@@ -342,6 +346,7 @@ class StaticLoopLoad : public DataLoad {
     bool byIndices_   = false;
     bool bySequence_  = false;
     size_t nameCount_ = 0;
+    std::vector<node_ptr_t> stateTypes_;
 };
 
 /// `t.[key]`: children [0] the target, [1] the key expression. The key must be a compile-time
@@ -391,10 +396,15 @@ class MatchCaseLoad : public DataLoad {
 /// condition holds and there is an element left.
 class LoopExprLoad : public DataLoad {
   public:
-    LoopExprLoad(std::vector<Reference> state, Reference binder)
-        : DataLoad(DataType::LoopExpr), state_(std::move(state)), binder_(std::move(binder)) {}
+    LoopExprLoad(
+        std::vector<Reference> state, Reference binder, std::vector<node_ptr_t> stateTypes = {})
+        : DataLoad(DataType::LoopExpr), state_(std::move(state)), binder_(std::move(binder)),
+          stateTypes_(std::move(stateTypes)) {}
 
     const std::vector<Reference> &state() const { return state_; }
+    /// The type written for each state, in the order `state()` gives it; the entry is empty where
+    /// that state writes none, which is every state of a head that writes no type at all.
+    const std::vector<node_ptr_t> &stateTypes() const { return stateTypes_; }
     /// The state has several names: the body gives, and the loop is, a tuple.
     bool isTuple() const { return state_.size() > 1; }
     bool hasFor() const { return !binder_.empty(); }
@@ -405,6 +415,7 @@ class LoopExprLoad : public DataLoad {
   private:
     std::vector<Reference> state_;
     Reference binder_;
+    std::vector<node_ptr_t> stateTypes_;
 };
 
 /// each for X1 in SPACE1, ..., Xn in SPACEn (if CONDITION)? (do BODY)?

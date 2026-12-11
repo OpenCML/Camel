@@ -215,10 +215,15 @@ parentheses `static for` still has.
 Value Builder::visitStaticLoopExpr(cst::StaticLoopExpr context) {
     ENTER("StaticLoopExpr");
     std::vector<Reference> state;
+    std::vector<node_ptr_t> stateTypes;
     node_ptr_t inits = createNodeAs<RepeatedLoad>("Data");
     setNodeTokenRangeByContext(inits, context);
     for (const auto entry : context->all<cst::LoopState>()) {
         state.emplace_back(entry->get<cst::IdentDef>()->text());
+        // A head may write the type of a state; it is read in the order the states are written,
+        // and stays empty for every state of a head that writes none.
+        const auto written = entry->type();
+        stateTypes.push_back(written ? any2node(visitType(written)) : nullptr);
         *inits << any2node(visitExpr(entry->expr()));
     }
     const auto bindings = context->all<cst::IdentDef>();
@@ -242,7 +247,8 @@ Value Builder::visitStaticLoopExpr(cst::StaticLoopExpr context) {
         tagsName,
         byIndices,
         bySequence,
-        bindings.size());
+        bindings.size(),
+        stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
     node_ptr_t shapeNode = byIndices || bySequence ? any2node(visitExpr(context->expr()))
@@ -1556,15 +1562,20 @@ Value Builder::visitEnumPattern(cst::Pattern context, cst::IdentRef ref) {
 
 /*
 loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr ;
-loopState : identDef '=' logicalOrExpr ;
+loopState : identDef (':' typeExpr)? '=' logicalOrExpr ;
 The children of the node are described at LoopExprLoad.
 */
 Value Builder::visitLoopExpr(cst::LoopExpr context) {
     std::vector<Reference> state;
+    std::vector<node_ptr_t> stateTypes;
     node_ptr_t inits = createNodeAs<RepeatedLoad>("Data");
     setNodeTokenRangeByContext(inits, context);
     for (const auto entry : context->all<cst::LoopState>()) {
         state.emplace_back(entry->get<cst::IdentDef>()->text());
+        // A head may write the type of a state (`loop acc: int[] = []`): it is read in the order
+        // the states are written, and stays empty for every state of a head that writes none.
+        const auto written = entry->type();
+        stateTypes.push_back(written ? any2node(visitType(written)) : nullptr);
         *inits << any2node(visitExpr(entry->expr()));
     }
     const auto forClause   = context->get<cst::LoopFor>();
@@ -1573,7 +1584,7 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     if (forClause) {
         binder = Reference(forClause->get<cst::IdentDef>()->text());
     }
-    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binder);
+    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binder, stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
     node_ptr_t sequence = createNodeAs<OptionalLoad>("Data");

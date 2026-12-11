@@ -138,7 +138,7 @@ typeDecl           : frontMatter? 'type' identRef
 typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
-retStmt            : 'return' dataList
+retStmt            : ('return' | 'yield') dataList
 modifiers          : 'sync'+
 identDef           : IDENTIFIER
 identRef           : (IDENTIFIER '::')* IDENTIFIER
@@ -224,7 +224,7 @@ enumTuplePattern   : '(' (fieldPattern (',' fieldPattern)*)? ','? ')'
 enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'
 loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
                      | 'loop' loopFor 'do' blockExpr
-loopState          : identDef '=' logicalOrExpr
+loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
 eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?

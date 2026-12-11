@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-359 diagnostics: 337 errors, 22 warnings. 15 carry a machine-applicable edit, 344 say why they carry none.
+361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -306,6 +306,8 @@ prints one entry.
 | `0x03000236` | [SemanticDiag::ValueWhereTypeRequired](#valuewheretyperequired) | Error | no |
 | `0x03000237` | [SemanticDiag::NondeterministicImplementationNotGranted](#nondeterministicimplementationnotgranted) | Error | no |
 | `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
+| `0x0300023B` | [SemanticDiag::LoopStateTypesPartial](#loopstatetypespartial) | Error | no |
+| `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9976,6 +9978,64 @@ func main() sync {
         }
     }
     println(total)
+}
+```
+
+### LoopStateTypesPartial
+
+`0x0300023B` · Error · `SemanticDiag::LoopStateTypesPartial`
+
+**Fix**
+
+None: choice: which state's type to write, or to write none, is the writer's
+
+**Message**
+
+```text
+The head of this loop states the type of {0} of its {1} states.
+```
+
+**Help**
+
+```text
+A loop's value is the type of its states -- the tuple of them when it has several -- and the first value of each state and the body's next value are read against that type, so a head states the type of every state or of none. Write the states that give no type, or take the types out.
+```
+
+**Example** (`test/cases/compile/expected_type_loop/err_state_types_partial.cml`, run as `camel --diag-format short test/cases/compile/expected_type_loop/err_state_types_partial.cml`)
+
+```camel
+func main() sync {
+    let t = loop a: int = 0, b = 0 do (a + b, b)
+    println(t.0)
+}
+```
+
+### LoopStateTypeMismatch
+
+`0x0300023C` · Error · `SemanticDiag::LoopStateTypeMismatch`
+
+**Fix**
+
+None: choice: which of the two to change is the writer's
+
+**Message**
+
+```text
+The first value of the loop state '{0}' has type '{1}'; the head states '{2}'.
+```
+
+**Help**
+
+```text
+The type written for a state is the state's type, and the state starts with its first value: the first value has to be held by the type the head states. Write a first value of the stated type, or state the type the value has.
+```
+
+**Example** (`test/cases/compile/expected_type_loop/err_state_type.cml`, run as `camel --diag-format short test/cases/compile/expected_type_loop/err_state_type.cml`)
+
+```camel
+func main() sync {
+    let b: string = loop s: string = 0 do s
+    println(b)
 }
 ```
 

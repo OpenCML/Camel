@@ -290,6 +290,8 @@ class Node {
     /// LOOP: `loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? do b` (design principles
     /// 3.10). The children, in order: the k first values a1 ... ak; with `for`, the
     /// sequence xs; with `while`, an EXEC holding the condition c; last, the EXEC of the body b.
+    /// A head that writes the type of its states (`loop s: int[] = []`) adds one TYPE child for
+    /// each state after the body, in the order the states are written.
     /// The first values and the sequence are evaluated once, where the loop is; the condition
     /// sees the state names, the body the state names and the element.
     camel::core::LoopKind loopKind() const {
@@ -316,12 +318,28 @@ class Node {
     node_ptr_t loopSequence() const {
         return camel::core::loopHasIterable(loopKind()) ? at(loopStateCount()) : nullptr;
     }
+    /// LOOP: how many types the head writes for its states. They stand after the body, in the order
+    /// the states are written, and a head that writes none has none.
+    size_t loopStateTypeCount() const {
+        check(NodeKind::LOOP);
+        const size_t base = loopStateCount() + (camel::core::loopHasIterable(loopKind()) ? 1 : 0) +
+                            (camel::core::loopHasCondition(loopKind()) ? 1 : 0) + 1;
+        return size() > base ? size() - base : 0;
+    }
+    /// LOOP: the TYPE child written for the j-th state of the head: `loop s: int[] = []`. A head
+    /// writes the type of every state or of none, and a head that writes some is refused before the
+    /// types are read; asked where nothing stands for the state, this answers empty.
+    node_ptr_t loopStateType(size_t j) const {
+        const size_t written = loopStateTypeCount();
+        return j < written ? at(size() - written + j) : nullptr;
+    }
     node_ptr_t loopCondition() const {
-        return camel::core::loopHasCondition(loopKind()) ? at(size() - 2) : nullptr;
+        return camel::core::loopHasCondition(loopKind()) ? at(size() - 2 - loopStateTypeCount())
+                                                         : nullptr;
     }
     node_ptr_t loopBody() const {
         check(NodeKind::LOOP);
-        return back();
+        return at(size() - 1 - loopStateTypeCount());
     }
 
     /// EACH: a repetition whose rounds have no order against each other. The children, in order:
@@ -549,7 +567,9 @@ class Node {
         return at(1);
     }
 
-    /// SLOOP: the number of names of the state (k).
+    /// SLOOP: the number of names of the state (k). The children are the walked shape, the k first
+    /// values, then the body; a head that writes the type of its states adds one TYPE child for
+    /// each state after the body, in the order the states are written.
     size_t staticLoopStateCount() const {
         check(NodeKind::SLOOP);
         return payload_.names->count - 3;
@@ -607,10 +627,23 @@ class Node {
         check(NodeKind::SLOOP);
         return at(0);
     }
+    /// SLOOP: how many types the head writes for its states. They stand after the body, in the
+    /// order the states are written, and a head that writes none has none.
+    size_t staticLoopStateTypeCount() const {
+        check(NodeKind::SLOOP);
+        const size_t base = 1 + staticLoopStateCount() + 1;
+        return size() > base ? size() - base : 0;
+    }
+    /// SLOOP: the TYPE child written for the j-th state of the head. A head writes the type of
+    /// every state or of none; asked where nothing stands for the state, this answers empty.
+    node_ptr_t staticLoopStateType(size_t j) const {
+        const size_t written = staticLoopStateTypeCount();
+        return j < written ? at(size() - written + j) : nullptr;
+    }
     /// SLOOP: the body, entered once per field (the last child).
     node_ptr_t staticLoopBody() const {
         check(NodeKind::SLOOP);
-        return back();
+        return at(size() - 1 - staticLoopStateTypeCount());
     }
 
     /// CAST: the target type.
