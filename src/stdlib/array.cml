@@ -88,7 +88,7 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
-    return loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>
+    return (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last
 }
 
 // ---- searching ----
