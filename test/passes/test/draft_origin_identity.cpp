@@ -24,6 +24,7 @@
 #include "../../compile/src/gir/builder_support.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
@@ -84,8 +85,8 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     // not, which is the whole question.
     compile_graph_ptr_t draftA = makeDraft();
     compile_graph_ptr_t draftB = makeDraft();
-    const node_handle_t nodeA = draftA->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
-    const node_handle_t nodeB = draftB->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+    const node_handle_t nodeA = draftA->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
+    const node_handle_t nodeB = draftB->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     if (!nodeA || !nodeB) {
         say(os, "MISSING: a draft handed out no node.");
         return program;
@@ -128,7 +129,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
         return program;
     }
     const node_handle_t nodeLanded =
-        landed->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        landed->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     testSources().bindGirNodeDraftDebug(nodeLanded, kBeta, bundleOf(kBeta));
     const unsigned long long landedOrigin = originOf(nodeLanded);
     say(
@@ -150,7 +151,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     constexpr int kDrafts = 4;
     for (int i = 0; i < kDrafts; ++i) {
         compile_graph_ptr_t draft = makeDraft();
-        const node_handle_t node = draft->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+        const node_handle_t node = draft->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
         testSources().bindGirNodeDraftDebug(node, kAlpha, bundleOf(kAlpha));
     }
     const std::size_t after = testSources().girDraftNodeOriginCount();
