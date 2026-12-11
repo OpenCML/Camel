@@ -10,7 +10,7 @@
  *   camel-ls --time <file>        print how long building the model of a file takes
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 #include "server.h"
 
 #include "camel/core/mm.h"

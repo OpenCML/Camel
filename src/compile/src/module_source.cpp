@@ -22,7 +22,7 @@
 
 #include <sstream>
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"

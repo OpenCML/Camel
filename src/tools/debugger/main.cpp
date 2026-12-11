@@ -13,11 +13,11 @@
  * - atexit + Job Object（spawn 内）确保主进程退出时子进程被系统回收，避免孤儿进程。
  */
 
+#include "camel/compile/windows_parser_guard.h"
 #include "camel/init.h"
 #include "camel/runtime/install.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/log.h"
-#include "camel/utils/windows_parser_guard.h"
 #include "command/commands.h"
 #include "command/dispatcher.h"
 #include "compile.h"
