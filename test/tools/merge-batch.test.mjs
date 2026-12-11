@@ -106,6 +106,20 @@ execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration'
 // behind is a bench that measures a tree the repository does not have.
 const staging = path.join(root, 'staging.git');
 execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', staging]);
+// The staging carries the guard every host staging carries (`internal/tools/host-bare-guard/pre-receive.sh`):
+// a push at `refs/heads/integration` or `refs/heads/develop` is refused there, and every other ref is let
+// through, because the mirror moves by carrying the commit in under a scratch ref and then moving the
+// branch inside the bare with `update-ref`. The guard's own file is copied, never restated: a test with
+// its own version of the rule would test that version, not the one the host runs.
+const guardSource = path.resolve(here, '..', '..', 'internal', 'tools', 'host-bare-guard', 'pre-receive.sh');
+fs.mkdirSync(path.join(staging, 'hooks'), { recursive: true });
+fs.copyFileSync(guardSource, path.join(staging, 'hooks', 'pre-receive'));
+// A push run from a repository of its own: the seat carries the repository's pre-push hook, and a
+// refusal by the client would say nothing about the staging's guard.
+const probe = path.join(root, 'guard-probe');
+execFileSync('git', ['init', '--quiet', '--initial-branch=integration', probe]);
+identity(probe);
+const pushFromProbe = (ref, sha) => spawnSync('git', ['-C', probe, 'push', staging, `${sha}:${ref}`], { encoding: 'utf8' });
 execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker]);
 identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
@@ -313,6 +327,46 @@ check(
         ? `${(mirrored.stdout || mirrored.stderr || '').trim()} vs ${landed}\n${second.out}`
         : `nothing was pushed, so there is no mirror to check (the check above owns that): ${(mirrored.stdout || mirrored.stderr || '').trim() || 'the staging has no integration'}`,
 );
+
+// --- the guard on the staging: the mirror step moves, a push at the name does not -----
+// The check above ran with the guard installed: a mirror step that the guard refused would have failed
+// it. What the guard is held to here is the other half -- a push straight at `integration` or `develop`
+// is refused in words that say where to push instead, and a ref that is not one of those two is let
+// through. Both halves matter together: a guard that stops the mirror breaks every batch, and one that
+// lets a straight push by is not a guard. If the scratch-ref shape and the guard's rule ever drift
+// apart, these are the checks that go red.
+const stagingTip = () => (spawnSync('git', ['-C', staging, 'rev-parse', 'integration'], { encoding: 'utf8' }).stdout || '').trim();
+const tipBeforeProbe = stagingTip();
+execFileSync('git', ['-C', probe, 'fetch', '--quiet', staging, 'integration'], { encoding: 'utf8' });
+git(probe, ['reset', '--quiet', '--hard', 'FETCH_HEAD']);
+write(probe, 'straight-in.txt', 'a commit pushed at the name itself\n');
+const straightIn = commit(probe, 'a commit pushed straight at the staging');
+const atIntegration = pushFromProbe('refs/heads/integration', straightIn);
+const integrationSaid = `${atIntegration.stderr ?? ''}${atIntegration.stdout ?? ''}`;
+check(
+    "a push at the staging's integration is refused, in the words that say where to push instead, and it does not land",
+    atIntegration.status !== 0 &&
+        integrationSaid.includes('this is the staging mirror: integration and develop follow GitHub, push to origin') &&
+        stagingTip() === tipBeforeProbe,
+    integrationSaid,
+);
+const atDevelop = pushFromProbe('refs/heads/develop', straightIn);
+const developSaid = `${atDevelop.stderr ?? ''}${atDevelop.stdout ?? ''}`;
+check(
+    "a push at the staging's develop is refused by the same rule, and it does not land",
+    atDevelop.status !== 0 &&
+        developSaid.includes('this is the staging mirror: integration and develop follow GitHub, push to origin') &&
+        spawnSync('git', ['-C', staging, 'rev-parse', '--verify', '--quiet', 'refs/heads/develop'], { encoding: 'utf8' }).status !== 0,
+    developSaid,
+);
+const atScratch = pushFromProbe('refs/camel-mirror/probe', straightIn);
+const scratchTip = (spawnSync('git', ['-C', staging, 'rev-parse', 'refs/camel-mirror/probe'], { encoding: 'utf8' }).stdout || '').trim();
+check(
+    'a ref that is not one of the two names is let through: the mirror carries the commit in under a scratch ref',
+    atScratch.status === 0 && scratchTip === straightIn,
+    `${atScratch.stderr ?? ''}${atScratch.stdout ?? ''}`,
+);
+spawnSync('git', ['-C', staging, 'update-ref', '-d', 'refs/camel-mirror/probe'], { encoding: 'utf8' });
 
 // --- a build that did not run is not a verdict on a lane ----------------------
 fs.writeFileSync(path.join(root, 'infra.lanes.json'), JSON.stringify([{ branch: 'lane/breaks' }]));
