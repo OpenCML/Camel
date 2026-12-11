@@ -84,15 +84,18 @@ void collectRuleHead(
     collected[module].push_back(std::move(object));
 }
 
-std::vector<RuleObject> takeRuleHeads(const std::string &module) {
+std::vector<RuleObject> ruleHeads(const std::string &module) {
     std::lock_guard<std::mutex> lock(registryMutex);
-    std::vector<RuleObject> rules;
+    // Read, not emptied: a module built a second time in one process -- a pass's program, a library
+    // beside a program -- asks once more and must be handed the rules it collected, or it would
+    // file nothing and read as a ruleset whose every law is missing. `indexRule` answers the empty
+    // string for a name it already holds, so the second filing leaves the index as the first one
+    // wrote it. What the pool costs is one `RuleObject` per rule of a module this process read.
     const auto at = collected.find(module);
-    if (at != collected.end()) {
-        rules = std::move(at->second);
-        collected.erase(at);
+    if (at == collected.end()) {
+        return {};
     }
-    return rules;
+    return at->second;
 }
 
 std::string indexRule(const std::string &family, const RuleObject &rule) {

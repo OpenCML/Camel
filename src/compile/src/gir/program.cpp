@@ -1408,12 +1408,14 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         // of the rule's left side. The heads were read while the module's declarations were read
         // (a rule's `__lhs` has no body at that stage, so nothing here could read them); they are
         // indexed here, where the module and its diagnostics are in hand: one index per ruleset,
-        // taken once, and a second rule under one head is refused rather than chosen by order.
+        // read from the module's own pool, and a second rule under one head is refused rather than
+        // chosen by order. The pool is read and not emptied, so a module built a second time in
+        // this process files the same rules again rather than none.
         if (!unit->failed && unit->module && unit->module->name().rfind("rulesets.", 0) == 0) {
             const std::string ruleset                  = unit->module->name();
-            std::vector<camel::core::RuleObject> rules = camel::core::takeRuleHeads(ruleset);
+            std::vector<camel::core::RuleObject> rules = camel::core::ruleHeads(ruleset);
             if (rules.empty()) {
-                rules = camel::core::takeRuleHeads(unit->diags->moduleName());
+                rules = camel::core::ruleHeads(unit->diags->moduleName());
             }
             // What each rule's left side names, resolved here: this is the phase where the
             // module's names are in scope and its operator groups exist, and the answer is a fact

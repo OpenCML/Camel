@@ -153,9 +153,11 @@ void collectRuleHead(
     std::string shape, std::string variables, std::string outerUses, uint32_t arity,
     uint32_t tokenStart, uint32_t tokenEnd);
 
-/// The rules collected for `module`, removed by the read: one registry per ruleset module, taken
-/// once where the module is built.
-std::vector<RuleObject> takeRuleHeads(const std::string &module);
+/// The rules collected for `module`, read and not removed: the same module answers the same batch
+/// every time it is asked, so a module built a second time in one process files its rules again
+/// rather than nothing. Filing the same rule twice is not a duplicate -- `indexRule` answers the
+/// empty string for a name the family already holds.
+std::vector<RuleObject> ruleHeads(const std::string &module);
 
 /// Files `rule` in `family`'s index under each operator its head resolved to
 /// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that resolved to

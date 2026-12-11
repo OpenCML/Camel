@@ -745,3 +745,16 @@ assert(read.length >= 20, `only ${read.length} component(s) read`)
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "rulesets_rule_heads_twice_is_idempotent"
+desc = "Reading one ruleset module's collected heads twice in one process answers the same batch both times (`first=1 second=1 same=yes`), and filing that batch twice leaves one rule under the key (`indexed=1 duplicates=0`): a module built a second time in the same process must see its heads rather than an emptied pool, and the index already ignores the same name filed again. The real table the program imports is printed beside it and must stay at its own size."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/rule_heads_twice_is_idempotent.cml"
+args = ["${case}", "test::rule_heads_twice", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=127"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

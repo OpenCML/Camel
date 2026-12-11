@@ -126,6 +126,7 @@ void camelRegisterPass_resourceTransitionKernel(); // test/passes/test/resource_
 void camelRegisterPass_resourcesKernel(); // test/passes/test/resources.cpp
 void camelRegisterPass_retypeEnumKernel(); // test/passes/test/retype.cpp
 void camelRegisterPass_retypeTrivialKernel(); // test/passes/test/retype.cpp
+void camelRegisterPass_ruleHeadsTwiceKernel(); // test/passes/test/rule_heads_twice.cpp
 void camelRegisterPass_rulesGreedyKernel(); // test/passes/test/rules.cpp
 void camelRegisterPass_rulesKernel(); // test/passes/test/rules.cpp
 void camelRegisterPass_saturateOneRoundKernel(); // test/passes/test/saturate.cpp
