@@ -75,9 +75,6 @@ struct RuleObject {
     /// answered. Empty for a head that names neither -- a call of the ruleset's own function, whose
     /// body is the operator: such a rule states no operator and the index cannot place it.
     std::vector<std::string> lhsOperatorUris;
-    /// The group the head resolved to when it resolved to one (`__mul__` for `*`): what a reading
-    /// of the rule names, and empty when the head named one operator or none.
-    std::string lhsOperatorGroup;
     /// How many operands that head takes: 2 for `a + b`, 1 for `-a`, the argument count for a call.
     uint32_t arity = 0;
     /// The function the rule's right side calls (`add_tangent`, `neg_tangent`, ...), empty when the

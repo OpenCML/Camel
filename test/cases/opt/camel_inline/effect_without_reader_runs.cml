@@ -1,0 +1,25 @@
+/**
+ * A `timed` call whose span nobody keeps, in a program that runs.
+ *
+ * `let (xs, _) = timed(f, u)` reads the value out of the span and drops the seconds: the
+ * subtraction that would have made the seconds is a value nobody reads, and the two clock reads
+ * under it lose their only reader when that value goes. The clock is the effect here -- whether it
+ * runs has nothing to do with whether anyone reads what it read -- so the optimizer keeps the read
+ * that says it runs and the program runs the body once.
+ *
+ * What it prints is the count: one `body` line for the one call, then the value the caller kept.
+ */
+import { timed } from time
+import { println } from io
+
+func add_one(u: int) => int sync {
+    let (xs, _) = timed(func (x: int) {
+        println('body')
+        return x + 1
+    }, u)
+    return xs
+}
+
+func main() sync {
+    println(add_one(41))
+}

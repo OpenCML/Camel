@@ -1,4 +1,4 @@
-# 58 failed in this layer; 5 taken in as known; 53 left in this table
+# 56 failed in this layer; 5 taken in as known; 51 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
@@ -13,8 +13,6 @@ consistency.entry	entry.error_json.fvm	assertion	verification exited 1
 consistency.entry	entry.error_json.jit	assertion	verification exited 1
 consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
-defun	defun.family_shape.by_structure	assertion	verification exited 1
-defun	defun.stream.pull_lowered	assertion	verification exited 1
 modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does not contain 'Two declarations of 'sum_kernel' both apply to the type 'int''
 modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
