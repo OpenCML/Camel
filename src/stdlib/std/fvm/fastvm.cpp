@@ -538,7 +538,11 @@ void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
     const camel::profile::PhaseScope timed("fvm:bytecode");
-    auto linked = compileAndLink(context_, program, runtimeRoot, kFastVmCompileStrategy);
+    auto linked = compileAndLink(context_, program, runtimeRoot, ([this] {
+                                     CompileStrategy s = kFastVmCompileStrategy;
+                                     s.passName        = config_.passName;
+                                     return s;
+                                 }()));
     codeSpace_  = std::make_shared<CodeSpace>();
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
@@ -582,7 +586,11 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
             context_,
             programs_.of(graph),
             graph,
-            kFastVmCompileStrategy,
+            ([this] {
+                CompileStrategy s = kFastVmCompileStrategy;
+                s.passName        = config_.passName;
+                return s;
+            }()),
             fastVmEntryPcOf,
             at,
             /*registerOrigins=*/false);
@@ -595,7 +603,11 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         context_,
         programs_.of(graph),
         graph,
-        kFastVmCompileStrategy,
+        ([this] {
+            CompileStrategy s = kFastVmCompileStrategy;
+            s.passName        = config_.passName;
+            return s;
+        }()),
         fastVmEntryPcOf,
         at);
     if (inGap) {
@@ -2100,6 +2112,7 @@ CAMEL_PASS_KERNEL(
         // `counts=true` asks for the plan-reach reading on stderr; the command line asks for it,
         // so the environment does not (design principles 9.3).
         camel::execute::askExecPlanCounts(args.getBool("counts"));
+        config.passName = "std::fvm";
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
@@ -2113,5 +2126,6 @@ CAMEL_PASS_KERNEL(
         config.jitHotThreshold  = threshold < 0 ? 0 : static_cast<size_t>(threshold);
         // The same reading `std::fvm` gives, asked for the same way: on the command line.
         camel::execute::askExecPlanCounts(args.getBool("counts"));
+        config.passName = "std::jit";
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });

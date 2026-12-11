@@ -109,7 +109,26 @@ static bytecode_vec_t compileRuntimeGraph(
         std::format("Runtime graph '{}' has no node payload.", graph->name()));
 
     const auto &plan = graph->execPlan();
-    // The position-to-node side table: while --gc-check asks for the counted blocks, one row per
+    // A loop that delivers its product as a stream hands out a value whose elements are made by
+    // opening a consumption of it, and this back end opens none: the opener that does is the
+    // reference executor's. A run that met one of these loops would hand the consumer a space with
+    // no elements, so it is said here, at the loop that asks for one, with the wording the loop
+    // frame already uses for the same missing producer.
+    for (const camel::runtime::ExecLoop &loop : plan.loops) {
+        if (!loop.delivers) {
+            continue;
+        }
+        auto diag = ctx->rtmDiags()->of(camel::core::error::RuntimeDiag::TranslationRefused);
+        if (loop.origin != 0) {
+            diag.atOrigin(static_cast<camel::source::origin_id_t>(loop.origin));
+        }
+        diag.commit(
+            opt.passName.empty() ? std::string_view{"std::fvm"} : opt.passName,
+            "a stream loop over a delivered loop product has no producer in this run: its "
+            "elements are made by opening a consumption of the loop's own product, and this back "
+            "end opens none");
+        return {};
+    } // The position-to-node side table: while --gc-check asks for the counted blocks, one row per
     // instruction that belongs to a node is written here, with what the plan says that node does to
     // the count, and the table is kept with the version's own state (fvm/version_state.h) -- not
     // in the plan, which is an immutable fact of the graph -- because the run reads it after this

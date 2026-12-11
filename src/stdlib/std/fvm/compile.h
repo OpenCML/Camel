@@ -1,3 +1,4 @@
+#include <string_view>
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
@@ -20,6 +21,9 @@ struct CompileStrategy {
 
     // optimization strategies to apply
     OptimizationStrategyCode optimizationStrategies = OptimizationStrategyCode::None;
+    /// The pass this compile is done for, so a refusal it raises says who refused: a refusal that
+    /// names another pass is a reading that sends the next person to the wrong file.
+    std::string_view passName;
 };
 
 struct BytecodeIndex {
