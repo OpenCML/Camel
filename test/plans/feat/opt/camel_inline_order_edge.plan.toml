@@ -197,3 +197,45 @@ verify_script = '''
 '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.effect_beyond_inlined_type"
+desc = "Two call sites of one helper that times a file-reading body: the inliner copies the helper twice, and both copies' calls name one `time::timed` instance. A pass that splices a body into that instance owes the instance's own declared type what the body reaches, so the optimizer has to accept the program: the boundary must not refuse the commit with `PassEffectBeyondType`."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/effect_beyond_inlined_type.cml"
+args = ["${case}", "std::opt", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.instance_declares_its_template_effect"
+desc = "A template runs a function given to it through a position that writes console output, and the function handed to it prints and reads a file. This is a positive lock, not a judgement: what a parameter's clause delegates stays the caller's, so the instance is accepted on both sides of the union an instance gets from the call, and the case keeps that shape green under the optimizer without saying whether the union lands."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/instance_declares_its_template_effect.cml"
+args = ["${case}", "std::opt", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "camel_inline.instance_signature_holds_template_and_call"
+desc = "The instance an ordinary parameter's clause is read at carries, on its own declared signature, the set its template writes and the set the call brings. `std::jgir` prints each graph's `signature` as the text of its funcType; this entry reads the instance graph's line and asserts it names both -- console output from the template's own body and the file read the function handed to it brings. It is a positive lock: the union is what a clause-less template's inferred signature already carries on the tip that measures it, so the entry keeps that reading green and is not a judgement of where the union is written."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/instance_signature_holds_template_and_call.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
+verify_script = '''
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("std::jgir, instance signature: " + why) }
+    const signatures = (doc.graphs || []).map((g) => g.signature).filter((s) => typeof s === "string" && s.includes("x: int"))
+    const instance = signatures.filter((s) => s.includes("=> int uses var console"))
+    if (instance.length !== 1) {
+        fail("expected exactly one graph whose signature takes an `x: int` and writes console, got " + JSON.stringify(signatures))
+    }
+    const signature = instance[0]
+    if (!signature.endsWith("=> int uses var console, var fs")) {
+        fail("the instance's declared clause does not carry the effect the call brings (read the funcType text): " + signature)
+    }
+}
+'''

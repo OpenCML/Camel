@@ -4890,8 +4890,11 @@ c1d74c314024a7a5 ok test/cases/opt/algebra_rules/measure.cml
 d95ae124fb94e30a ok test/cases/opt/analysis/hot_profile_file.cml
 1ae5146a7da064f6 ok test/cases/opt/analysis/parallelism_counts.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
+a826b6c2a0e5d27f ok test/cases/opt/camel_inline/effect_beyond_inlined_type.cml
 0b212941f3d4f854 ok test/cases/opt/camel_inline/effect_without_reader_runs.cml
 aea30dda111dd6a7 ok test/cases/opt/camel_inline/fs_copies_order.cml
+d514519a0541c11a ok test/cases/opt/camel_inline/instance_declares_its_template_effect.cml
+2b66b1ef1785fbb0 ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
 d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml

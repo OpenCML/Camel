@@ -430,14 +430,17 @@ Outcome run(const std::vector<std::string> &arguments, long long timeoutMs, int 
         return outcome;
     }
     if (pid == 0) {
-        // A group of its own: the timeout kills the tree with one signal, and a signal aimed at
-        // this process's group by whoever started it does not reach the case.
-        setpgid(0, 0);
+        // With a bound of its own the command gets a group of its own: the bound kills the tree
+        // with one signal aimed at that group. Without one the command stays in the group this
+        // process was started in, so whoever ends that group -- the runner ends a timed-out case by
+        // signalling the group of the process it started -- ends the command and what it started
+        // too; a command in a group of its own would outlive its wrapper.
+        if (timeoutMs > 0) setpgid(0, 0);
         execvp(argv[0], argv.data());
         _exit(127);
     }
     // The child sets its own group as well; the parent's call covers the window before it runs.
-    setpgid(pid, pid);
+    if (timeoutMs > 0) setpgid(pid, pid);
     int status     = 0;
     bool reaped    = false;
     if (timeoutMs > 0) {

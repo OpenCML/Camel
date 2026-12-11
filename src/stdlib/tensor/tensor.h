@@ -20,8 +20,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace camel::tensor {
@@ -41,6 +44,15 @@ using Shape = std::vector<int64_t>;
 class ShapeError : public std::invalid_argument {
   public:
     using std::invalid_argument::invalid_argument;
+
+    /// The two extents a broadcast could not align, when this conflict is one. The static
+    /// inference reports a broadcast conflict as `SemanticDiag::DimensionMismatch`, whose message
+    /// names both extents, and a sentence cannot be read back into them.
+    ShapeError(std::string text, int64_t firstExtent, int64_t secondExtent)
+        : std::invalid_argument(std::move(text)),
+          broadcastExtents(std::in_place, firstExtent, secondExtent) {}
+
+    std::optional<std::pair<int64_t, int64_t>> broadcastExtents;
 };
 
 /// Product of all extents; 1 for a scalar (rank-0) shape.

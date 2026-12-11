@@ -2311,36 +2311,47 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // An overload whose parameter kinds fit may know the precise reason (e.g. a
                 // static tensor shape conflict); report that instead of "no match". A rule may
                 // also name its own diagnostic for the rejection, when the generic one would not
-                // say the right thing (grad's NotDifferentiable, 9.9).
+                // say the right thing (grad's NotDifferentiable, 9.9), and that diagnostic's
+                // message may take the extent the rule refused beside the reason.
                 std::vector<std::string> reasons;
                 std::optional<SemanticDiag> dedicated;
+                std::vector<std::string> dedicatedParams;
                 bool mixedDiagnostics = false;
                 for (const auto &[uri, resolver] : ops->resolvers()) {
-                    if (auto reason = resolver->explainCallRejection(
+                    if (auto rejection = resolver->explainCallRejection(
                             resolutionInputs.explicitTypes,
                             expectedResult,
                             withInputTypes,
                             normInputTypes,
                             resolutionInputs.statics)) {
-                        if (std::ranges::find(reasons, *reason) == reasons.end()) {
-                            if (auto diag = resolver->rejectionDiag()) {
+                        if (std::ranges::find(reasons, rejection->reason) == reasons.end()) {
+                            const std::optional<SemanticDiag> diag =
+                                rejection->diag ? rejection->diag : resolver->rejectionDiag();
+                            if (diag) {
                                 if (dedicated.has_value() && *dedicated != *diag) {
                                     mixedDiagnostics = true;
                                 } else {
-                                    dedicated = diag;
+                                    dedicated       = diag;
+                                    dedicatedParams = std::move(rejection->params);
                                 }
                             } else {
                                 mixedDiagnostics = true;
                             }
-                            reasons.push_back(std::move(*reason));
+                            reasons.push_back(std::move(rejection->reason));
                         }
                     }
                 }
                 if (!reasons.empty()) {
                     if (dedicated.has_value() && !mixedDiagnostics) {
-                        diags_->of(*dedicated)
-                            .atOrigin(gct->origin())
-                            .commit(strutil::join(reasons, "; "));
+                        if (dedicatedParams.empty()) {
+                            diags_->of(*dedicated)
+                                .atOrigin(gct->origin())
+                                .commit(strutil::join(reasons, "; "));
+                        } else {
+                            diags_->of(*dedicated)
+                                .atOrigin(gct->origin())
+                                .commitParams(dedicatedParams);
+                        }
                     } else {
                         diags_->of(SemanticDiag::ArgumentsRejected)
                             .atOrigin(gct->origin())

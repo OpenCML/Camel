@@ -183,12 +183,32 @@ class FuncTypeResolver {
      * Why resolveWith() rejects these arguments, when the resolver can tell something more
      * precise than "no match": for example, the argument kinds fit but statically known tensor
      * shapes conflict. Returns nullopt when the arguments simply do not fit this overload.
+     *
+     * The rejection says which diagnostic reports it (`diag`), and -- when that diagnostic's
+     * message takes more than the reason sentence -- the parameters it takes, in the order the
+     * message writes them. A rule that names one diagnostic for every rejection writes the name
+     * on the rule (`rejectionDiag`) and leaves `diag` empty here; a rejection that is not the one
+     * the rule's own diagnostic describes (a dtype conflict where the diagnostic is about
+     * extents) names its diagnostic here, on that rejection alone. `params` empty means the
+     * reason is the message's only parameter.
      */
-    virtual std::optional<std::string> explainCallRejection(
+    struct Rejection {
+        std::string reason;
+        std::optional<camel::core::error::SemanticDiag> diag;
+        std::vector<std::string> params;
+    };
+
+    virtual std::optional<Rejection> explainCallRejection(
         const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
         const type_vec_t &norm, static_args_t normStatics) const {
         (void)expectedResult;
-        return types.empty() ? explainRejection(with, norm, normStatics) : std::nullopt;
+        if (!types.empty()) {
+            return std::nullopt;
+        }
+        if (auto reason = explainRejection(with, norm, normStatics)) {
+            return Rejection{std::move(*reason), std::nullopt, {}};
+        }
+        return std::nullopt;
     }
 
     virtual std::optional<std::string> explainRejection(

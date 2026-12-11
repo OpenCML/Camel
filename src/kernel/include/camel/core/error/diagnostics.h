@@ -324,6 +324,23 @@ DiagnosticBuilder DiagnosticBuilder::of(DiagEnum err, Diagnostics *diag) {
 }
 
 template <typename... Args> Diagnostic DiagnosticBuilder::commit(Args &&...args) {
+    DiagnosticArguments arguments;
+    (arguments.add(std::forward<Args>(args)), ...);
+    return commitWith(std::move(arguments));
+}
+
+/// The same report for a message whose parameters are a list, in the order the message writes
+/// them: a rule that refuses a call can state the extent it refused where it made the refusal,
+/// and the list it names there is what its message is filled with.
+inline Diagnostic DiagnosticBuilder::commitParams(const std::vector<std::string> &params) {
+    DiagnosticArguments arguments;
+    for (const std::string &param : params) {
+        arguments.add(param);
+    }
+    return commitWith(std::move(arguments));
+}
+
+inline Diagnostic DiagnosticBuilder::commitWith(DiagnosticArguments arguments) {
     Diagnostic d;
     d.range    = range_;
     d.severity = severity_;
@@ -334,8 +351,6 @@ template <typename... Args> Diagnostic DiagnosticBuilder::commit(Args &&...args)
     d.related  = std::move(related_);
     d.notes    = std::move(notes_);
     d.fixes    = std::move(fixes_);
-    DiagnosticArguments arguments;
-    (arguments.add(std::forward<Args>(args)), ...);
     d.message    = formatDiagnosticMessage(rawMessage_, arguments);
     d.suggestion = formatDiagnosticMessage(rawSuggestion_, arguments);
     d.moduleName = moduleName_;
