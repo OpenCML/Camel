@@ -146,7 +146,7 @@ loop for x in xs do println(x)                                  // 值是 void
 | `xs->map<f>` | `each for x in xs do f(x)` | `EACH[collect]`，带"不定先后" |
 | `xs->filter<p>` | `each for x in xs if p(x)` | `EACH[keep]`，带"不定先后" |
 | `xs->fold<f, initial>` | `loop acc = initial for x in xs do f(acc, x)` | `LOOP`，从左到右，交出最终结果 |
-| `xs->scan<f, initial>` | `loop acc = initial for x in xs do { let a = f(acc, x); yield a; a }`，数组版在出口处 `->collect` | `LOOP`，从左到右，交出每一步的结果 |
+| `xs->scan<f, initial>` | `loop acc = initial for x in xs do f(acc, x)`（`loop` 的值就是各轮之后状态排成的序列），数组版在出口处 `->collect` | `LOOP`，从左到右，交出每一步的结果 |
 | `xs->foreach<f>` | `loop for x in xs do f(x)` | `LOOP`，按下标执行效应；各轮互不冲突时改写成 `EACH` |
 | `xs->find<p>` | `find for x in xs if p(x)` | `EACH[first]` |
 | `xs->any<p>` | `(find for x in xs if p(x) do true) != null` | `EACH[first]` |

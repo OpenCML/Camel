@@ -10,22 +10,22 @@
 
 ## 2. 图上的形状
 
-- **一个区域只有一个出口，出口的类型可以是流 `T..`。** 普通函数、普通循环的出口是值；生成器、带 `yield` 的循环的出口是流。要流结束时的最终值，由另一个消费者从这条流算出来。
-- **`yield e` 是对区域局部资源的写。** 区域自带局部资源（`sync` 块那条匿名时间线，原则 3.4）；**这个局部资源可以作为区域的出口**，出口的值就是它上面依次写入的那一串。
-- **`yield` 是普通的算子节点，流出口的边是普通的数据边。** `yield` 写这个局部资源；连着流类型出口的边类型是 `T..`，它与别的数据边的区别在执行（值逐个到来）。
+- **一个区域只有一个出口，出口的类型可以是流 `T..`。** 普通函数、普通循环的出口是值；迭代空间是流、没有终点的范围，或者只有 `while` 没有 `for` 的 `loop`，出口是流。要流结束时的最终值，由另一个消费者从这条流算出来。
+- **流由重复产生，没有 `yield` 语句，也没有专门的生成器语法。** 重复的值按轮的先后交出；迭代空间是流、没有终点的范围，或者只有 `while` 没有 `for` 的 `loop` 时，这个序列就以流交付。生成器写成 `loop`。
+- **流出口的边是普通的数据边。** 图上不为流设新的节点种类与边的种类：连着流类型出口的边类型是 `T..`，它与别的数据边的区别在执行（值逐个到来）。
 - **迭代空间可以是流**：`LOOP`、`EACH` 的迭代空间是区域的一个输入端口，它的类型可以是流。`LOOP` 一轮读一个元素；`EACH` 元素每到一个开一轮，下标是元素在流里的位置（原则 3.6：凡是 `for` 能遍历的，`each` 都能遍历）。
 - **生成器就是出口类型为流的普通区域。**
 
 ### 2.1 先后全部由现有规则给出
 
-`yield` 是写、消费者的一轮是读，于是：
+重复交出一个值、消费者的一轮读它，于是：
 
-- 一轮里的几次 `yield` 按书写顺序（同一资源上的写按书写顺序）；
+- 一轮只有一个值，就是体的值，各轮的值按轮的先后排列；
 - `LOOP` 各轮有序，交出的值有序；`EACH` 各轮不定先后，交出的值按到达交错；
-- 写在分支臂里的 `yield` 是有条件的交出；
-- 消费者的第 k 轮读到第 k 次写，生产者的第 k+1 次写要等这次读完成——这正是原则 3.3"读之后的写要等这次读完成"用在流的各个元素位置上，于是生产与消费按轮流走。
+- 写在循环头 `if` 子句里的条件是这一轮交不交的条件；
+- 消费者的第 k 轮读到第 k 个值，生产者的第 k+1 轮要等这次读完成——这正是原则 3.3"读之后的写要等这次读完成"用在流的各个元素位置上，于是生产与消费按轮流走。
 
-`yield` 交给哪个区域：最内层"出口是流"的那个构造（出口类型写成流的函数，或被当作流使用的 `loop`/`each` 表达式）；只作语句的内层循环不截住它。
+交出的值属于它所在的那个构造：出口类型写成流的函数，或被当作流使用的 `loop`/`each` 表达式交出流；只作语句的内层循环不截住它。
 
 ## 3. 语义
 
@@ -39,23 +39,21 @@
 ## 4. 库与常用写法
 
 ```camel
-// 生成器
-func squares(n: int) => int.. { loop for i in 0..n do yield i * i }
+// 生成器：出口类型写成流的普通函数，体是一条重复
+func squares(n: int) => int.. { loop for i in 0..n do i * i }
 
-// map / filter：有序的 loop 加 yield；输出跟着输入走，各有两个重载：流进流出，数组进数组出
-func map::<T, U>(xs: T.., with f: (x: T) => U) => U.. { loop for x in xs do yield f(x) }
-func map::<T, U>(xs: T[], with f: (x: T) => U) => U[] { (loop for x in xs do yield f(x))->collect }
-func filter::<T>(xs: T.., with p: (x: T) => bool) => T.. { loop for x in xs do if p(x) then yield x }
-func filter::<T>(xs: T[], with p: (x: T) => bool) => T[] { (loop for x in xs do if p(x) then yield x)->collect }
+// map / filter：有序的 loop；输出跟着输入走，各有两个重载：流进流出，数组进数组出
+func map::<T, U>(xs: T.., with f: (x: T) => U) => U.. { loop for x in xs do f(x) }
+func map::<T, U>(xs: T[], with f: (x: T) => U) => U[] { (loop for x in xs do f(x))->collect }
+func filter::<T>(xs: T.., with p: (x: T) => bool) => T.. { loop for x in xs if p(x) do x }
+func filter::<T>(xs: T[], with p: (x: T) => bool) => T[] { (loop for x in xs if p(x) do x)->collect }
 
-// fold / scan：从左到右、带初值；fold 交出最终结果，scan 交出每一步的结果（数组版在出口处 ->collect）
-func fold::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A { loop acc = init for x in xs do f(acc, x) }
-func scan::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A.. {
-    loop acc = init for x in xs do { let a = f(acc, x); yield a; a }
-}
+// fold / scan：从左到右、带初值；重复的值是各轮之后状态排成的序列，scan 就是它，fold 取最后一项（数组版在出口处 ->collect）
+func fold::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A { (loop acc = init for x in xs do f(acc, x))->last }
+func scan::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A.. { loop acc = init for x in xs do f(acc, x) }
 
 // 对数组走惰性的流处理：前面 ->stream，要值时后面 ->collect
-func stream::<T>(xs: T[]) => T.. { loop for x in xs do yield x }
+func stream::<T>(xs: T[]) => T.. { loop for x in xs do x }
 
 let ys = xs->map<f>                       // xs 是数组：选数组版，ys 是数组
 let s = xs->map<f>->filter<p>->sum        // 一路选数组版；融合后是一个循环，中间数组被消掉
@@ -64,17 +62,17 @@ let ws = lines->map<f>->collect           // lines 是流：结果要当值用�
 
 // merge：库函数；each 的两轮各转发一条源流，出口是流，按到达交错
 func merge::<T>(a: T.., b: T..) => T.. {
-    each for i in 0..2 do if i == 0 then loop for x in a do yield x else loop for x in b do yield x
+    each for i in 0..2 do if i == 0 then loop for x in a do x else loop for x in b do x
 }
 
 // zip：几条序列写成元组作迭代空间，不带 by 就是同步各取一个，任一边结束就结束
-let pairs = loop for (x, y) in (a, b) do yield (x, y)
+let pairs = loop for (x, y) in (a, b) do (x, y)
 
 // 时间窗口：库函数 segments 把相邻且键相同的元素收成一段（一段有限，收成数组），交出 (键, 数组)
-let summaries = loop for (w, xs) in readings->segments<window_of> do yield summarize(w, xs)
+let summaries = loop for (w, xs) in readings->segments<window_of> do summarize(w, xs)
 ```
 
-- **`map`、`filter` 是流的实现**：体只写一份 `loop` 加 `yield`；链式调用融合后不产生中间数组；体是纯的、各轮无状态传递时满足"可自由安排"，执行器照样并行算、按原顺序交出，GPU 也认得出这种循环。`fold`、`scan` 是带初值、从左到右的 `loop`，流与数组都能用；`pairwise_fold`、`pairwise_scan` 只用于数组，按层用 `loop`、层内用 `each`（`repetition/` 第 8 节）。
+- **`map`、`filter` 是流的实现**：体只写一份 `loop`；链式调用融合后不产生中间数组；体是纯的、各轮无状态传递时满足"可自由安排"，执行器照样并行算、按原顺序交出，GPU 也认得出这种循环。`fold`、`scan` 是带初值、从左到右的 `loop`，流与数组都能用；`pairwise_fold`、`pairwise_scan` 只用于数组，按层用 `loop`、层内用 `each`（`repetition/` 第 8 节）。
 - **输出跟着输入走**：对序列的库函数各有两个重载，数组进数组出（数组版在出口处显式 `->collect`），流进流出，传数组时选数组版；链式调用一路选数组版，中间数组由融合消掉。两条路的结果只在 `f` 带效应或提前结束（如 `take`）时不同，数组版就是"对每个元素做 `f`"的字面意思。
 - **数组可以进入流的位置，流不能进入值的位置**：数组与范围放在要流的位置时自动接受，单向安全——数组是算好的值，遍历它不执行计算、没有效应，遍历几次都只是读；图上流形参只是迭代空间，接数组照样遍历。流进入值的位置（包括类型参数 `T` 与各种值类型）是编译错误，诊断提示写 `->collect` 或用 `loop`。收集要显式写：每一处消费都驱动一遍生产者（第 3 节"扇出"），收集写出来，消费、效应与重复执行才看得见。
 - **前 `stream`、后 `collect`**：对数组要惰性的流处理，前面写 `->stream`，之后一路选流版；要值时后面写 `->collect`。只收流的函数（如 `segments`）出现在链中间时，数组在那里被接受为流，之后是流。
@@ -90,8 +88,8 @@ let summaries = loop for (w, xs) in readings->segments<window_of> do yield summa
 ```camel
 // events 的元素是 (user, amount)
 each for (u, amount) in events by u do
-    loop total = 0 for a in amount do { let t = total + a; yield (u, t); t }
-// 体里：u: string 是键，amount: int.. 是这个人的金额流
+    loop total = 0 for a in amount do total + a
+// 体里：u: string 是键，amount: int.. 是这个人的金额流；体的值是流，所以结果是一条流，各组按到达交错
 
 // 键要算出来时当场定义，表达式只用模式里的名字
 each for { ts, value } in readings by w = window_of(ts) do …
@@ -101,7 +99,7 @@ each for x in tokens by e = route(x) do …       // 体里 x 是分给专家 e 
 
 - 键在归组时就地算出，按什么分组直接摆在图上。
 - 归组是 `each` 的一部分：它要交出"一串键、每个键一条子流"，而子流放不进动态集合。
-- 体里写了 `yield`：`each` 的出口是流，各键之间按到达交错；没写：按键收成映射（与 `each` 按下标收成数组是同一条规则在分组上的对应）。
+- 体把一组归约成一个值时，结果按键收成映射 `Map<K, V>`（键按首次出现的先后插入），输入结束时得到——输入是无限流时永远不得到，要中途的结果就让体逐个产出；体逐个产出（体的值是流）时，结果是一条流，各组产出的元素按到达交错，无限输入上也一边来一边出。分组之后体里键以外的名字总是这一组的子流，与输入是数组还是流无关。
 - **两条流按键关联（co-group / join）**：元组作迭代空间再加 `by`，两边模式里用同一个名字表示关联键（按共享变量关联）：
 
   ```camel
@@ -115,8 +113,8 @@ each for x in tokens by e = route(x) do …       // 体里 x 是分给专家 e 
 
 ## 6. 执行
 
-- **基线机制：可暂停的区域帧。** 出口为流的区域在 `yield` 处暂停、被要求时接着走（字节码后端保存程序计数器与寄存器；按节点走的后端保存走到哪、循环状态）。它处理一切形状，包括一个消费者独立地从几条流里取、递归的生成器。
-- **融合遍（优化）：** 把"生产者 + 单路消费（含扇出）"改写成普通循环（消费者的体放到 `yield` 处，状态随生产者传递）。融合后线性后端看到的是普通循环。
+- **基线机制：可暂停的区域帧。** 出口为流的区域在交出一个元素处暂停、被要求时接着走（字节码后端保存程序计数器与寄存器；按节点走的后端保存走到哪、循环状态）。它处理一切形状，包括一个消费者独立地从几条流里取、递归的生成器。
+- **融合遍（优化）：** 把"生产者 + 单路消费（含扇出）"改写成普通循环（消费者的体放到生产者交出元素的位置，状态随生产者传递）。融合后线性后端看到的是普通循环。
 - **并行调度器：** 连着流的边就是段与段之间的有界队列；可自由安排的段流水起来，带效应的段按要求走。这就是驻留执行。
 - **多机（随 `#shard` 在 0.4.0）：** 段的放置是事实（与 `#on` 同类），跨机器的那条边由遍编成网络队列。流水线并行训练就是"微批次的流流过放在不同机器上的各段"。分布不改变含义：程序照单机语义写，放置与切分写成事实，通信由遍插入。
 

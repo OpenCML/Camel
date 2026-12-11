@@ -710,12 +710,14 @@ func main() sync {
 
 ```cml
 each for (u, amount) in events by u do
-    loop total = 0 for a in amount do { let t = total + a; yield (u, t); t }
-// in the body: u is the key, amount is this user's stream of amounts; the exit is a stream of running totals
+    loop total = 0 for a in amount do total + a
+// in the body: u is the key, amount is this user's stream of amounts; the body's value is a stream
+// (a `loop` hands out the sequence of its per-round states), so the result is a stream, the running
+// totals of the groups interleaved as they arrive
 ```
 
 - A key that has to be computed is defined on the spot, from the names of the pattern only: in `each for x in tokens by e = route(x) do …`, `e` is the expert the router chose and `x` is the stream of the elements sent to it. The key is computed in place while grouping, and what the grouping is by stands on the graph as written.
-- A body that writes no `yield` collects by key into a map (the same rule by which `each` collects by index into an array, applied to groups); a body that writes one makes the exit of the `each` a stream, the keys interleaved in the order they arrive.
+- When the body reduces a group to one value, the result collects by key into a map `Map<K, V>` (keys inserted in the order they first appear), and it is obtained when the input ends -- on an infinite stream it is never obtained, so a halfway result is produced by the body element by element; when the body produces elements one by one (the body's value is a stream), the result is a stream, the elements the groups produce interleaved as they arrive, and on an infinite input it comes out as it goes. After grouping, the names in the body other than the key are always that group's substreams, whether the input is an array or a stream.
 - **Joining by key**: a tuple as the iteration space with `by` joins, and the two patterns name the joining key with one shared name: in `each for ({ id: k, amount: a }, { order_id: k, paid: p }) in (orders, payments) by k do …`, `k` is the order number and `a` and `p` are the streams of this order's amounts and payments; when one side has no element with that key, its substream is empty. A tuple without `by` takes one from each in step ([6.8.6](#686-loop)).
 - **`by` goes with `each` only**: with one order over the whole stream no grouping is needed -- one `loop` walks the whole stream with a map from key to state in its state. On an infinite stream the groups never end, which suits handing out one result per element (a running total per key), not a summary once a group is over; for that use the library function `segments`, which collects the adjacent elements with the same key into one segment (each finite, collected into an array) and hands out `(key, array)`.
 
