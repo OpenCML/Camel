@@ -467,6 +467,16 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
 // ---- 1. a run whose only new red is a timeout that passes alone
 if (want('worker')) {
 {
+    // Two cases taken in as known, listed out of order: the record names both, sorted.
+    const twoKnown = [row('q', 'zeta', 'xfail'), row('p', 'ok', 'pass'), row('p', 'old_red', 'fail'), row('p', 'alpha', 'xfail'), row('q', 'skipped', 'skip'), row('q', 'slow', 'pass')]
+    const s = scenario({ rows: twoKnown })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    check('two cases taken in as known are both named in the record, sorted, and the count agrees', JSON.stringify(record.readings?.known_names) === JSON.stringify(['p alpha', 'q zeta']) && record.readings.known === 2, JSON.stringify(record.readings))
+}
+{
     const s = scenario({})
     const begun = promote('start', s.args)
     check('start prints the job id and the status command', /promotion job \S+ started/.test(begun.out) && /promote\.mjs status \S+/.test(begun.out), begun.out)

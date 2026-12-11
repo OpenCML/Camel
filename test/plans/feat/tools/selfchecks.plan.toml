@@ -193,6 +193,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.camel_remote_summary_lines"
+tier = "slow"
+desc = "The two patterns the workstation reads the host's SUMMARY_FILE and SUMMARY_BYTES lines with are taken out of camel-remote.ps1 and run on real lines: a copy that lost its backslashes still parses but matches nothing, and the summary is then never fetched."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-summary-lines.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.red_table_context"
 tier = "slow"
 desc = "The red table's header round trip, the changed-not-removed case for a name with spaces, fixed-versus-removed with and without a `--cases` inventory, and the two refusals (different `jobs`, quiet-versus-loaded host), CLI wiring included."
