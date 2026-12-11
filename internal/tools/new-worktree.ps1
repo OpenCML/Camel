@@ -352,7 +352,13 @@ function Get-HolderName {
         $lane = [System.IO.Path]::GetFullPath($FromCheckout).TrimEnd('\', '/')
         return ("{0}@{1}:{2}" -f [Environment]::UserName, [Environment]::MachineName, $lane)
     }
-    return ("{0}@{1}#{2}" -f [Environment]::UserName, [Environment]::MachineName, $PID)
+    # A lane runs every command from its own tree, so the tree it stands in names it the same way on
+    # the call that claims a slot and on the later call that releases it. A process id would not:
+    # each call is a new process, and a holder no later call can match is a lease only expiry ends.
+    $here = (& git -C (Get-Location).Path rev-parse --show-toplevel 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $here) { $here = (Get-Location).Path }
+    $lane = [System.IO.Path]::GetFullPath("$here".Trim()).TrimEnd('\', '/')
+    return ("{0}@{1}:{2}" -f [Environment]::UserName, [Environment]::MachineName, $lane)
 }
 function Get-LeaseExpiry {
     return (Get-Date).ToUniversalTime().AddMinutes($LeaseMinutes).ToString('o')
