@@ -38,6 +38,7 @@
  */
 
 #include "pass_kernels.test.generated.h"
+#include "registrations.gen.h"
 #include "camel/core/context/context.h"
 #include "camel/core/module/builtin.h"
 
@@ -59,6 +60,10 @@ class TestPassesModule final : public BuiltinModule {
         // The passes moved so far are registered by the table generated from the macros in this
         // directory, walked here: nothing registers while the library loads.
         ::camel::pass_kernels::test::installAll();
+        // The executor factories this module's passes answer protocols with, from the table the
+        // macros in this directory generate: a protocol appears when this module is installed, and
+        // the registration names this module as its owner.
+        ::camel::registrations::test::installExecutorFactories(context_);
         loaded_ = true;
         return true;
     }
