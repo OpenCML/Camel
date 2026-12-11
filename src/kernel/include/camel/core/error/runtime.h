@@ -241,6 +241,12 @@ bool isIsolatableFault(RuntimeDiag diag);
 /// reportRuntimeFault inside a boundary, so never recorded, and of an isolatable kind.
 bool isIsolatedFault(const Diagnostic &d);
 
+/// Whether an open fault boundary catches this fault, which is what makes it a value the program
+/// can read rather than a report: a boundary is open on the calling thread and the fault is of a
+/// kind one turns into an error value. A back end that hands a fault to the run's observer asks
+/// this, so the answer to "does a boundary take it" is made here and not once per back end.
+bool faultIsCaughtByBoundary(const RuntimeFault &fault);
+
 /// Number of fault-isolation boundaries open around what the calling thread is running.
 uint32_t faultIsolationDepth();
 

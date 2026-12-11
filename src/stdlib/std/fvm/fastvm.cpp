@@ -730,7 +730,7 @@ void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
 
 void FastVMSchedPass::observeFault(const camel::core::error::RuntimeFault &fault) {
     if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-        observer->faultRaised(fault, faultIsolationDepth() != 0 && isIsolatableFault(fault.diag()));
+        observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
     }
 }
 
