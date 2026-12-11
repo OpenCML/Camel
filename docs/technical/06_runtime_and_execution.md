@@ -136,8 +136,8 @@ element, everything runs on the calling thread. The decision depends on time, so
 ran an element and how many task graphs a run started can differ between two runs of a program
 with a light `map`; the result does not. The fault rule is unchanged (design principles 3.6):
 elements that started run to their end, elements after the smallest faulting index known do not
-start, the fault of the smallest index is reported (`ElementFaults`); within a chunk the elements
-run in index order.
+start, the fault of the smallest index is reported (`src/stdlib/std/prl/taskflow.cpp:3050`); within a
+chunk the elements run in index order.
 
 **Where the time went before** (stack samples of the trunk build, `stack_sample.sh`):
 
