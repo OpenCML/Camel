@@ -581,3 +581,29 @@ Reporting both claims separately saved three builds. A lane that reports only "s
 When a generated instance is supposed to carry what its call sites contribute, the order matters: the instance can be created before the callback's body is fixed, so the set it should adopt does not exist yet.
 
 Write that down as a one-line reading — **which function, which `file:line`, and whether the body is fixed before or after the instance is created** — before changing anything. If the observable does not move after the obvious fix, this ordering is the remaining explanation, and having the line already on record is what makes the next attempt short.
+## 19. The binary on the workstation is not the tree you are reading
+
+`out/latest/bin/camel.exe` on the workstation is whatever the last local build produced; it carries no relation to the commit you are looking at. In the instance that wrote this entry it was **370 commits behind**, and the reading it produced looked like a defect in the current code: the generated C++ had an older call shape and rejected an input the current tree accepts.
+
+Two habits, in order:
+
+1. **Ask where the binary came from before trusting an output** — `build-info` prints the commit it was built from. A binary whose commit is not the one under discussion cannot serve as a reading for that commit, no matter how ordinary the output looks.
+2. **Take generated artifacts through the build host** (`camel-remote -RunCamel`), which builds the tree it reads, rather than through a local `camel.exe`. When the point *is* the generated source, the source has to come from a build of the tree whose behaviour you are claiming.
+
+The failure has the shape the earlier sections warn about: an output that looks completely normal and answers a question about a different commit. It is a third kind of false green — after "the reading object is in a failed state" (§4) and "the command itself cannot report" (§6): **the tool is fine, the tree it measured is not the tree you named**.
+
+## 20. Two entrances that look alike are not one mechanism
+
+A card said an operation had "two roads to the same thing" and asked for them to be merged into one. Reading the code showed three entrances, and the two under discussion differed in *when* they act, not in how they are implemented:
+
+- one runs at translation time: it scans the entry graph for a request, insists the request's arguments are constants, refuses with a diagnostic, and hands its function to a pass;
+- the other runs at run time: its kernel reads the operator's slots, accepts any value (`get_env('ONNX_OUT')` is a real use), and folds through the optimizer on its own;
+- and the pass found its requests *by the operator URI of the second entrance*. The pass name and that URI differ by one character (`onnx::export_model` vs `onnx:export_model`, written on consecutive lines), which is exactly why the two looked like one road.
+
+Three readings that settle "one mechanism or two" before any merge is planned:
+
+1. **When do the two read their arguments?** Translation-time constants and run-time slots are different inputs, so they cannot be the same function. Changing a constant-reading site into a slot-reading site changes which programs are accepted.
+2. **Who decides what gets exported?** If one side scans a graph for a request and the other decides at the call, "merging" means taking one of those decisions away, and the cases that hold the removed decision are the price. Measure that price by counting the cases (`git grep -l` the call form) rather than by reading the diff size.
+3. **Is the "duplication" in the entrance or in the interpretation?** Here the duplicated part was argument interpretation (`out`, `dynamic_axes`, `target` read twice), not the export itself. A card that says "two roads" may be asking for the smaller of the two jobs.
+
+The general shape: **a near-identical name is not evidence of a duplicate implementation** — check what is read, when, and by whom. And when the merge would delete the input protocol of the surviving entrance, the first step is to give that entrance an input of its own, not to delete the other road.
