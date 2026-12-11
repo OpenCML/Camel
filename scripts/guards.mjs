@@ -137,6 +137,15 @@ export const GUARDS = [
         'check-prl-item-disposition',
         'item kinds of `runItems` that do not say what they do about the GC region',
     ],
+    // A ruleset module is one family: the pattern a transform reads and the value it is handed,
+    // and not the arithmetic the rules state (docs/design/program-transforms/README.cn.md:60,
+    // docs/design/release/internals/transforms.cn.md:16). The number is the exported names that are
+    // neither a rule nor one of `rules`, `RuleSet` and `Lift`, so the one recorded is debt and
+    // an arrival is a new finding.
+    [
+        'check-ruleset-module-surface',
+        'names a ruleset module exports that are not a rule and not its contract',
+    ],
     // The two counts of the internal tree, from one measurement (`check-internal-size`): the third
     // element names the script when it is not the guard's own name. These two are caps, not
     // baselines: `_caps` in the numbers file names them (see the doc above).

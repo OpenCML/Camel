@@ -15,7 +15,11 @@
  * element by element, which is the row-by-row application `map` writes out.
  *
  * Every rule here is `export`ed: the transform that reads this family is in another module, and a
- * rule that is not exported is refused where it is imported.
+ * rule that is not exported is refused where it is imported. What the module exports besides its
+ * rules is `Lift`, `RuleSet`, the value `rules`, and `select_choice`, the head a batched branch is
+ * filed under. The batched arithmetic the rules name is private: a rule's right side names it, the
+ * batching transform calls it by that name, and a program does not call it. The lift the sketch above
+ * writes is `types`' `lift`, which is one row (`[x]`) of the type it builds.
  *
  * A rule's right side takes the *lifted* operands and answers the *lifted* result. For `jvp` that is
  * "the tangents in, the tangent out"; for `vmap` it is "the batches in, the batch out". The
@@ -63,14 +67,6 @@ export type RuleSet = {}
 /// `reinterp<vmap>(f)`.
 export let rules: RuleSet = {}
 
-/// `x` lifted: a constant or a captured value becomes a batch of one row, which every rule
-/// broadcasts over the batch it meets (the elementwise operators of `tensor` take a value beside an
-/// array as that value at every element).
-/// @example lift(3.0)    // [3.0]
-export func lift::<T>(x: T) => Lift<T> {
-    let one: Lift<T> = [x]
-    return one
-}
 
 // ---- the elementwise tier ----
 // A rule is filed in its ruleset module under the head of its left side -- an operator's token, or
@@ -108,7 +104,7 @@ func at::<T>(xs: T[], i: int) => T {
 
 /// `x + w` of one row, batched: the same addition, element by element.
 /// @example vmap_add([1.0, 2.0], [3.0, 4.0])    // [4.0, 6.0]
-export func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
+func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
     return range(0, len(a), 1)->map<func (i: int) => T {
         at(a, i) + at(b, i)
     }>
@@ -116,7 +112,7 @@ export func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 
 /// `x - w` of one row, batched.
 /// @example vmap_sub([3.0, 4.0], [1.0, 2.0])    // [2.0, 2.0]
-export func vmap_sub::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
+func vmap_sub::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
     return range(0, len(a), 1)->map<func (i: int) => T {
         at(a, i) - at(b, i)
     }>
@@ -124,7 +120,7 @@ export func vmap_sub::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 
 /// `x * w` of one row, batched.
 /// @example vmap_mul([1.0, 2.0], [3.0, 4.0])    // [3.0, 8.0]
-export func vmap_mul::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
+func vmap_mul::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
     return range(0, len(a), 1)->map<func (i: int) => T {
         at(a, i) * at(b, i)
     }>
@@ -132,7 +128,7 @@ export func vmap_mul::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 
 /// `x / w` of one row, batched.
 /// @example vmap_div([3.0, 8.0], [3.0, 4.0])    // [1.0, 2.0]
-export func vmap_div::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
+func vmap_div::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
     return range(0, len(a), 1)->map<func (i: int) => T {
         at(a, i) / at(b, i)
     }>
@@ -140,7 +136,7 @@ export func vmap_div::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 
 /// `-x` of one row, batched. The key is `-` at one operand, not `-` at two.
 /// @example vmap_neg([1.0, -2.0])    // [-1.0, 2.0]
-export func vmap_neg::<T>(a: T[]) => T[] when is_numeric::<T>() {
+func vmap_neg::<T>(a: T[]) => T[] when is_numeric::<T>() {
     return range(0, len(a), 1)->map<func (i: int) => T {
         -a[i]
     }>
@@ -172,25 +168,25 @@ export rule vmap_rule_div::<T>(x: T, w: T) when is_numeric::<T>() { x / w => fun
 /// rule above has a name to call -- a rule whose right side is a bare lambda has no callee for the
 /// transform to instantiate (`RuleMatch::rule.rhsCallee`), which is why every rule here calls one.
 /// @example vmap_gt([1.0, 4.0], [2.0, 2.0])    // [false, true]
-export func vmap_gt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+func vmap_gt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
     return a > b
 }
 
 /// `x >= y` batched: the same ordering, one row at a time.
 /// @example vmap_ge([1.0, 2.0], [2.0, 2.0])    // [false, true]
-export func vmap_ge::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+func vmap_ge::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
     return a >= b
 }
 
 /// `x < y` batched: the same ordering, one row at a time.
 /// @example vmap_lt([1.0, 4.0], [2.0, 2.0])    // [true, false]
-export func vmap_lt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+func vmap_lt::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
     return a < b
 }
 
 /// `x <= y` batched: the same ordering, one row at a time.
 /// @example vmap_le([1.0, 2.0], [2.0, 2.0])    // [true, true]
-export func vmap_le::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
+func vmap_le::<T>(a: T[], b: T[]) => bool[] when is_numeric::<T>() {
     return a <= b
 }
 
@@ -242,7 +238,7 @@ export rule vmap_rule_neg::<T>(x: T) when is_numeric::<T>() { -x => func (bx: Li
 
 /// `f32(x)` of one row, batched: the same conversion, element by element.
 /// @example vmap_f32([1.5, -2.25] as float[])    // [1.5, -2.25]
-export func vmap_f32(a: float[]) => f32[] {
+func vmap_f32(a: float[]) => f32[] {
     return range(0, len(a), 1)->map<func (i: int) => f32 {
         f32(a[i])
     }>
@@ -297,7 +293,7 @@ func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_numeric::<T>() {
 /// the batch of the row-by-row products. The parameters are the open rank for the reason `vmap_matmul`
 /// gives below: a lifted type does not name the element to a call's inference.
 /// @example vmap_mul_tensor([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [[10.0, 10.0], [10.0, 10.0]] as f32[2, 2])    // [[10.0, 20.0], [30.0, 40.0]]
-export func vmap_mul_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_mul_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
     return a * b
 }
 
@@ -336,7 +332,7 @@ func index_into::<T>(x: T[], i: int) => T {
 /// One element per row: row `j` of the batch contributes `xs[j][i[j]]`, and the results are the batch
 /// `Lift<T>`. Cost is one strided read per row -- `len(xs)` of them, no copy of any row.
 /// @example idx_batch::<f32>([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3], [2, 1])    // [3.0, 5.0]
-export func idx_batch::<T>(xs: Lift<T[]>, i: int[]) => Lift<T> {
+func idx_batch::<T>(xs: Lift<T[]>, i: int[]) => Lift<T> {
     return range(0, len(xs), 1)->map<func (j: int) => T {
         xs[j][at::<int>(i, j)]
     }>
@@ -368,7 +364,7 @@ export rule vmap_rule_idx::<T>(x: T[], i: int) { index_into(x, i) => func (bx: L
 /// (`rhsCalleeOf`, parse/include/camel/parse/ast/rule_head.h). An open rank takes the batch all the same:
 /// it is the type that states nothing about the extents, and the batch's own extents are the value's.
 /// @example vmap_matmul([[1.0, 2.0]] as float[1, 2], [[3.0], [4.0]] as float[2, 1])    // [[11.0]]
-export func vmap_matmul::<T>(lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_matmul::<T>(lhs: T[...], rhs: T[...]) => T[...] when is_numeric::<T>() {
     return matmul(lhs, rhs)
 }
 
@@ -404,28 +400,28 @@ func batched_axis(axis: int[]) => int {
 /// row of the value -- and not its axis 0: the batch is one axis in front of the one the row counts
 /// from (`batched_axis`).
 /// @example vmap_sum_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [0], [false])    // [3.0, 7.0]
-export func vmap_sum_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
+func vmap_sum_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
     when is_numeric::<T>() {
     return sum<batched_axis(axis), at(keepdims, 0)>(xs)
 }
 
 /// `mean<axis, keepdims>(xs)` batched: each row's mean along the axis it was given.
 /// @example vmap_mean_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [0], [false])    // [1.5, 3.5]
-export func vmap_mean_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
+func vmap_mean_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
     when is_float::<T>() {
     return mean<batched_axis(axis), at(keepdims, 0)>(xs)
 }
 
 /// `max<axis, keepdims>(xs)` batched: each row's largest element along the axis it was given.
 /// @example vmap_max_axis([[1.0, 5.0], [3.0, 4.0]] as float[2, 2], [0], [false])    // [5.0, 4.0]
-export func vmap_max_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
+func vmap_max_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
     when is_numeric::<T>() {
     return max<batched_axis(axis), at(keepdims, 0)>(xs)
 }
 
 /// `min<axis, keepdims>(xs)` batched: each row's smallest element along the axis it was given.
 /// @example vmap_min_axis([[1.0, 5.0], [3.0, 4.0]] as float[2, 2], [0], [false])    // [1.0, 3.0]
-export func vmap_min_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
+func vmap_min_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[...]
     when is_numeric::<T>() {
     return min<batched_axis(axis), at(keepdims, 0)>(xs)
 }
@@ -445,7 +441,7 @@ export func vmap_min_axis::<T>(xs: T[...], axis: int[], keepdims: bool[]) => T[.
 /// function is generic in is the operand's (`T`), not its result's.
 /// @example vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])
 ///     // [1, 2]
-export func vmap_argmax_axis::<T>(
+func vmap_argmax_axis::<T>(
     xs: T[...],
     axis: int[],
     keepdims: bool[]
@@ -458,7 +454,7 @@ export func vmap_argmax_axis::<T>(
 /// axis it was given, with the earlier position on a tie.
 /// @example vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])
 ///     // [0, 0]
-export func vmap_argmin_axis::<T>(
+func vmap_argmin_axis::<T>(
     xs: T[...],
     axis: int[],
     keepdims: bool[]
@@ -490,7 +486,7 @@ export rule vmap_rule_argmin_axis::<T>(xs: T[...], axis: int, keepdims: bool)
 /// `sum(xs)` batched: one sum per row. The batch axis stays in front; each of the row's axes is
 /// folded away in turn, so a batch of `float[3]` rows answers one number per row.
 /// @example vmap_sum([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])    // [6.0, 15.0]
-export func vmap_sum::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_sum::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
     return fold_sum_axes::<T>(xs, len(shape(xs)) - 1)
 }
 
@@ -501,7 +497,7 @@ func fold_sum_axes::<T>(xs: T[...], left: int) => T[...] when is_numeric::<T>() 
 /// `mean(xs)` batched: one mean per row, folded the same way `sum` is. A mean is of a float: an
 /// integer row's mean is `f32`, which is not the element the rule would be written in.
 /// @example vmap_mean([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])    // [2.0, 5.0]
-export func vmap_mean::<T>(xs: T[...]) => T[...] when is_float::<T>() {
+func vmap_mean::<T>(xs: T[...]) => T[...] when is_float::<T>() {
     return fold_mean_axes::<T>(xs, len(shape(xs)) - 1)
 }
 
@@ -526,7 +522,7 @@ export rule vmap_rule_mean::<T>(xs: T[...]) when is_float::<T>() { mean(xs) => f
 /// the flattened row -- and the bits are the same: -0 below +0, a NaN anywhere beyond every
 /// number, in either shape.
 /// @example vmap_max([[1.0, 5.0, 2.0], [4.0, 0.0, 3.0]] as float[2, 3])    // [5.0, 4.0]
-export func vmap_max::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_max::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
     return max<1, false>(reshape<[shape(xs)[0], -1]>(xs))
 }
 
@@ -534,7 +530,7 @@ export func vmap_max::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
 /// `minimum`. -0 is below +0 and a NaN is beyond every number, so the answer is the one the
 /// whole-tensor form gives.
 /// @example vmap_min([[1.0, 5.0, 2.0], [4.0, 0.0, 3.0]] as float[2, 3])    // [1.0, 0.0]
-export func vmap_min::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_min::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
     return min<1, false>(reshape<[shape(xs)[0], -1]>(xs))
 }
 
@@ -564,14 +560,14 @@ export rule vmap_rule_min::<T>(xs: T[...]) when is_numeric::<T>() { min(xs) => f
 /// `argmax(xs)` batched: one row-major position per row, read as a reshape of the batch to
 /// `[rows, -1]` and a reduction of its last axis -- which is one row's elements.
 /// @example vmap_argmax([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])    // [1, 2]
-export func vmap_argmax::<T>(xs: T[...]) => int[...] when is_numeric::<T>() {
+func vmap_argmax::<T>(xs: T[...]) => int[...] when is_numeric::<T>() {
     return argmax<1, false>(reshape<[shape(xs)[0], -1]>(xs))
 }
 
 /// `argmin(xs)` batched: the same reading of the batch as `[rows, -1]`, with the earlier position on
 /// a tie.
 /// @example vmap_argmin([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3])    // [0, 0]
-export func vmap_argmin::<T>(xs: T[...]) => int[...] when is_numeric::<T>() {
+func vmap_argmin::<T>(xs: T[...]) => int[...] when is_numeric::<T>() {
     return argmin<1, false>(reshape<[shape(xs)[0], -1]>(xs))
 }
 
@@ -641,7 +637,7 @@ func batched_shape(xs: float[...], dims: int[...]) => int[] {
 /// `reshape<dims>(xs)` batched: each row laid out in the shape the call wrote, the batch's axis in
 /// front of it.
 /// @example vmap_reshape([[1.0, 2.0, 3.0, 4.0]] as float[1, 4], [2, 2])    // [[[1.0, 2.0], [3.0, 4.0]]]
-export func vmap_reshape::<T>(xs: T[...], dims: int[...]) => T[...]
+func vmap_reshape::<T>(xs: T[...], dims: int[...]) => T[...]
     when is_numeric::<T>() {
     return reshape<batched_shape(xs, dims)>(xs)
 }
@@ -660,7 +656,7 @@ export rule vmap_rule_reshape::<T>(x: T[...], dims: int[]) when is_numeric::<T>(
 
 /// `unsqueeze<axis>(xs)` batched: the row's axis of extent one, one place further in.
 /// @example vmap_unsqueeze([[1.0, 2.0]] as float[1, 2], [0])    // [[[1.0, 2.0]]]
-export func vmap_unsqueeze::<T>(xs: T[...], axis: int[]) => T[...]
+func vmap_unsqueeze::<T>(xs: T[...], axis: int[]) => T[...]
     when is_numeric::<T>() {
     return unsqueeze<batched_axis(axis)>(xs)
 }
@@ -681,7 +677,7 @@ export rule vmap_rule_unsqueeze::<T>(x: T[...], axis: int) when is_numeric::<T>(
 /// `transpose(xs)` batched: the operator swaps the last two axes, and a batch's last two axes are the
 /// row's last two.
 /// @example vmap_transpose([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2])    // [[[1.0, 3.0], [2.0, 4.0]]]
-export func vmap_transpose::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
+func vmap_transpose::<T>(xs: T[...]) => T[...] when is_numeric::<T>() {
     return transpose(xs)
 }
 
@@ -700,7 +696,7 @@ func batched_perm(perm: int[...]) => int[] {
 
 /// `permute<perm>(xs)` batched: the row's axes in the written order, the batch's axis in front.
 /// @example vmap_permute([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2], [1, 0])    // [[[1.0, 3.0], [2.0, 4.0]]]
-export func vmap_permute::<T>(xs: T[...], perm: int[...]) => T[...]
+func vmap_permute::<T>(xs: T[...], perm: int[...]) => T[...]
     when is_numeric::<T>() {
     return permute<batched_perm(perm)>(xs)
 }
@@ -713,7 +709,7 @@ export rule vmap_rule_permute::<T>(x: T[...], perm: int[]) when is_numeric::<T>(
 /// `concat<axis>(xs, ys)` batched: the axis the row joins along is one place further in, and the two
 /// operands are the batch's rows, so the join is along the row's axis of the batch.
 /// @example vmap_concat([[1.0]] as float[1, 1], [[2.0]] as float[1, 1], [0])    // [[[1.0], [2.0]]]
-export func vmap_concat::<T>(a: T[...], b: T[...], axis: int[]) => T[...]
+func vmap_concat::<T>(a: T[...], b: T[...], axis: int[]) => T[...]
     when is_numeric::<T>() {
     return concat<batched_axis(axis)>(a, b)
 }
@@ -727,7 +723,7 @@ export rule vmap_rule_concat::<T>(x: T[...], y: T[...], axis: int) when is_numer
 /// The answer of a batched `dim` is a *batch of extents* (an `int[]`), not one `int`: every row has
 /// the same extent, because the batch's axis adds nothing to the row's.
 /// @example vmap_dim([[[1.0, 2.0], [3.0, 4.0]]] as float[1, 2, 2], [1])    // [2]
-export func vmap_dim::<T>(xs: T[...], axis: int[]) => int[] when is_numeric::<T>() {
+func vmap_dim::<T>(xs: T[...], axis: int[]) => int[] when is_numeric::<T>() {
     let extent = dim<batched_axis(axis)>(xs)
     return range(0, shape(xs)[0], 1)->map<func (i: int) => int {
         extent
@@ -749,7 +745,7 @@ export rule vmap_rule_dim::<T>(x: T[...], axis: int) when is_numeric::<T>() { di
 
 /// `where(cond, a, b)` batched: the operator over the batch, all three operands one axis in front.
 /// @example vmap_where([[true, false, true]] as bool[1, 3], [[1.0, 2.0, 3.0]] as float[1, 3], [[4.0, 5.0, 6.0]] as float[1, 3])    // [[1.0, 5.0, 3.0]]
-export func vmap_where::<T>(cond: bool[...], a: T[...], b: T[...]) => T[...]
+func vmap_where::<T>(cond: bool[...], a: T[...], b: T[...]) => T[...]
     when is_numeric::<T>() {
     return where(cond, a, b)
 }

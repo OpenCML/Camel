@@ -17,8 +17,11 @@
  * The rules that attach these statements to a primitive live in the ruleset modules --
  * `rulesets.jvp` for the forward rules and `rulesets.transpose` for the transposes -- because a
  * transform reads those. What is here is arithmetic alone: every function but one below is a
- * Camel body over `is_float` types with no operator of its own, so a rule written anywhere in the
- * tree can name it, and the module outlives any one engine that uses it.
+ * Camel body with no operator of its own, so a rule written anywhere in the tree can name it, and
+ * the module outlives any one engine that uses it. The arithmetic includes the tangent space of a
+ * type and the value lifted into it (`zero_tangent`, `lift`), and the batch statistics a rule
+ * weights its tangent by -- the ruleset module holds the pattern that files a rule under a
+ * primitive, and the mathematics the rule states, and nothing else.
  *
  * The exception is `stop_gradient`, at the end of the file: a value no derivative flows through
  * cannot be written as an arithmetic expression, so its body is a kernel (`stdlib/laws/`, module
@@ -27,7 +30,8 @@
  * calls must not leave with the engine.
  */
 
-import { is_float } from types
+import { is_float, Tangent } from types
+import { exp, log_softmax, mean, numel, reshape, rsqrt, shape, sum, zeros_like } from tensor
 
 // ---- the local rules of the scalar arithmetic ----
 // One law, written once: the pattern names the primitive and the right side what the transform
@@ -147,6 +151,98 @@ export func mul_cotangent_c::<T>(x: T, ct: T) => T when is_float::<T>() {
 /// @example div_cotangent_c(6.0, 4.0, 2.0)    // -0.75
 export func div_cotangent_c::<T>(x: T, c: T, ct: T) => T when is_float::<T>() {
     return -(ct * x / (c * c))
+}
+
+// ---- the tangent space of a type, and the value lifted into it ----
+
+/// A zero of the tangent type of `x`. The tangent of a tuple and of a struct is taken member by
+/// member, in the member's own place, and a zero of that has the same shape; a literal cannot head a
+/// computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits for the transform
+/// that lifts one, and a type the arms below do not cover is refused where the types meet.
+/// @example zero_tangent(1.0)    // 0.0
+export func zero_tangent::<T>(x: T) => Tangent<T> {
+    return match type T {
+        case float => 0.0
+        case f32 => f32(0.0)
+        case bf16 => bf16(0.0)
+        case f16 => f16(0.0)
+        case float[...] => float(zeros_like(x))
+        case f32[...] => f32(zeros_like(x))
+        case f16[...] => f16(zeros_like(x))
+        case bf16[...] => bf16(zeros_like(x))
+        case f32[?] => f32(zeros_like(x))
+        case f64[?] => float(zeros_like(x))
+        case int => 0
+        case i32 => i32(0)
+        case bool => false
+        case _ => ()
+    }
+}
+
+/// `x` lifted: the value, and the zero tangent of its type -- the zero of a number or a `bool`
+/// (which are their own tangent space), a tensor of zeros for a tensor, and each member's own zero
+/// for a tuple or a struct whose members all have one. A `string` and a function have no tangent
+/// space, and the empty tuple stands for it: a value that carries no data and that a rule ignores.
+/// @example lift(3.0)    // (3.0, 0.0)
+export func lift::<T>(x: T) => (T, Tangent<T>) {
+    return (x, zero_tangent(x))
+}
+
+// ---- the batch statistics a rule weights its tangent by ----
+
+/// The extents of `x` reduced along `axis` with the axis kept as an extent of one: the shape of
+/// `sum<axis, true>(y * dx)`, which the subtraction in the tangent of a softmax states for that
+/// operand.
+/// @example lane_extents([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 1)    // [2, 1]
+export func lane_extents::<T>(x: T[...], axis: int) => int[]
+    when is_float::<T>() {
+    return shape(sum<axis, true>(x))
+}
+
+/// `exp(log_softmax<axis>(x))`, the probabilities the tangent of `jvp_log_softmax` weights by.
+/// @example softmax_probabilities([1.0, 2.0] as float[], 0)    // [0.2689414213699951, 0.7310585786300049]
+export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
+    when is_float::<T>() {
+    return exp(log_softmax<axis>(x))
+}
+
+/// The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
+/// @example bn_flat_extents(full([2, 3, 4, 5], 0.0))    // [2, 3, 20]
+export func bn_flat_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], numel(x) / (shape(x)[0] * shape(x)[1])]
+}
+
+/// The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
+/// @example bn_sample_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+export func bn_sample_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], 1]
+}
+
+/// The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
+/// @example bn_channel_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+export func bn_channel_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [1, shape(x)[1], 1]
+}
+
+/// `x` normalized with its batch statistics, laid flat as `[N, C, M]`: `(x - mean) * invstd`, the
+/// variance being the biased one the operator normalizes with.
+/// @example bn_xhat([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0.001)
+export func bn_xhat::<T>(x: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return c * rsqrt(va + T(eps))
+}
+
+/// `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
+/// @example bn_scale([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [1.0, 1.0, 1.0], 0.001)
+export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return reshape<bn_channel_extents(x)>(gamma) * rsqrt(va + T(eps))
 }
 
 // ---- the one name a program calls through this module ----
