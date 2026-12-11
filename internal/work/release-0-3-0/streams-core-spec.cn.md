@@ -449,3 +449,4 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **Q8 `EachJoin`**：图上只留 `Collect`、`Keep`，加 `Arrived`；`EACH` 唯一的读者是 `first` 时，由执行计划自己选按下标取首或按完成取首，不进图。
 - **Q9 递归地交出流**：负责人 12-11 定：`...` 摊开与 `JOIN` 节点，见 `docs/design/release/pick-join/join.cn.md`；排在 S2 之后施工。
 - **Q10 参考页**：以 D8 与 `each arrived for …` 为准，`docs/design/release/reference/repetition.cn.md` 第 3、6.2 节随 S3 改（去掉逗号写法与 `by arrival`）。
+- **Q11 流结束时再交出一点**（12-11 S2 改写库时撞到，待议）：交付式重复每轮只交出"这一轮之后的状态"，流结束后没有下一轮，所以"攒够再交"的函数（`chunks`、`segments`）末尾没攒满的那一段交不出。另取 `->last` 等于把流消费两遍，对读即取走的来源是错的。候选：与 `JOIN` 一起想"整个重复的值，后面再接一段"的形状；S2 里不造。

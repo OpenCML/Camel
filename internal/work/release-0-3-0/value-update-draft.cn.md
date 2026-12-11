@@ -51,7 +51,7 @@ xs[i].f = e                    ==>  xs1 = OPER put(xs, i, e)      路径 [[i].f]
 ## 3. `edit`：草稿是一个有版本的值
 
 ```camel
-edit cfg = config_ref {          // 解冻：config_ref 上一次读
+edit cfg from config_ref {          // 解冻：config_ref 上一次读
     cfg.model.lr = 1e-4          // 普通的路径赋值
     cfg.model.layers = 12
     cfg.data.batch = 64
@@ -77,7 +77,7 @@ edit cfg = config_ref {          // 解冻：config_ref 上一次读
 
 ```camel
 func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
-    return edit d = f {
+    return edit d from f {
         for n in nodes(d) if is_add_zero(n) do replace(n, inputs(n)[0])
     }
 }
@@ -88,7 +88,7 @@ func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
 **2. 合并两个等价节点**（公共子表达式）
 
 ```camel
-edit d = f {
+edit d from f {
     for (a, b) in equal_pairs(nodes(d)) if alive(a) && alive(b) do {
         replace(b, a)
         erase(b)
@@ -101,7 +101,7 @@ edit d = f {
 **3. 在一条边上插入一个节点**（给 `a → b` 之间插一个 `log`）
 
 ```camel
-edit d = f {
+edit d from f {
     let c = call(d, log, [a])      // 新节点 c 读 a：对 d 的一次写
     replace_input(b, a, c)         // 只把 b 对 a 的那一次读改接到 c
 }
@@ -112,7 +112,7 @@ edit d = f {
 **4. 改出口的值**
 
 ```camel
-edit d = f {
+edit d from f {
     d.exit = c                      // 路径赋值：d 的下一个版本，出口是 c
 }
 ```
@@ -155,6 +155,6 @@ cfg.model.lr := 1e-4   // 只有一行的 edit
 
 1. 第 1 节三层的说法：已定，写进原则 3.5（负责人 12-11）。
 2. 第 2 节的算子、规范形式与名字：已定（负责人 12-11）：`put`，路径是有类型的编译期值，原地只在执行计划里按路径逐层决定。
-3. 第 3 节那句统一的说法，以及图编辑的试写。
+3. 第 3 节：已定（负责人 12-11）。块头写 `edit d from f { … }`（`d` 不是 `f`，是从它解冻出的草稿，类型不同，所以不用 `=`）；草稿是有版本的值，块里的每次修改（路径赋值或编辑函数）交出下一个版本，编译器自动接上；节点这类派生引用按身份跨版本有效，删了再访问是故障，`alive(n)` 问还在不在；补 `replace_input(读者, 旧, 新)`；出口与形参端口作为草稿的字段，用路径赋值改，去掉"换出口值""增删形参端口"两个专用编辑函数。读图不需要块（`view` 已于 12-09 退役），是对只读资源 `graph` 的普通访问。
 4. 第 4 节 `:=`：方向已认可，具体规则（能出现在哪些目标上、与 `edit` 的界线）随本稿一起定。
-5. 第 5 节内置算子的声明写法。
+5. 第 5 节：已定（负责人 12-11）。原语写 `native func 名字(形参) => T [pure|uses …|panic] from 'uri'`——`native` 在前表明没有 Camel 的体、含义由原生实现给出，`from` 说实现来自哪里（不用 `=`：函数并不等于那个字符串）；没有 `from` 的 `native func` 是编译错误。加速写成 Camel 函数体加标签 `#accelerated('uri')`：函数体是含义，原生实现是更快的执行方式，执行器用原生的，变换在规则集没有专门规则时退回函数体，两者做差分测试。今天标准库约 235 处 `#op` 加无体声明，0.3.0 尾期迁移：原语改写法，其中实为加速的补上 Camel 函数体。
