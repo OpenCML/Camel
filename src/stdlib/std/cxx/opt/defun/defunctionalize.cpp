@@ -698,8 +698,18 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     std::map<uint64_t, std::set<gc_node_ref_t>> valueRefs; // graph id -> the nodes that hold one
     std::map<uint64_t, std::set<gc_node_ref_t>> fillRefs;  // graph id -> the closures built there
     std::map<uint64_t, std::vector<CallSite>> callsites;   // graph id -> its calls through a value
+    // The shell's own graph: it builds the entry function's value and calls it, so the value is the
+    // run time's and not one the program makes. The pass reads neither it nor the call through it
+    // -- read, they would give the entry's signature a family and count a call the program never
+    // wrote (step (5) says what a family of that signature means when the program makes values of
+    // it).
+    const GraphId rootGraphId =
+        program->root() != nullptr ? program->root()->id() : GraphId::Invalid;
 
     for (const auto *graph : program->graphs()) {
+        if (graph->id() == rootGraphId) {
+            continue;
+        }
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const GCNode &node = **it;
             ty::Type *type     = node.dataType();
@@ -801,6 +811,11 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     // The edges that carry such a value, per graph, to be wrapped once the enums exist.
     std::map<uint64_t, std::vector<WrapEdge>> wrapEdges;
     for (const auto *graph : program->graphs()) {
+        // The shell's own graph, as in step (1): the call it makes through the entry value is the
+        // run time's, and counting it would put a call on a family the program's values make.
+        if (graph->id() == rootGraphId) {
+            continue;
+        }
         // The static function a closure is built on is not a value: the closure packs it into a
         // tag, and the node is dropped with the closure.
         std::map<gc_node_ref_t, const GCNode *> nodes;
@@ -1162,9 +1177,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     // ---------------------------------------------------------------------------------------
     // (5) The entry function.
     // ---------------------------------------------------------------------------------------
+    // The signature the shell calls. The root graph is itself a function of this shape, and the
+    // value the shell builds for the entry carries it too; step (1) does not read the root graph,
+    // so no family is made from that value, and what is left here is a family of the same signature
+    // that the program's own values make.
+    ty::Type *entrySignature = nullptr;
     if (const auto *rootFunction = program->root()->funcType()) {
-        auto *rootFunctionAsType =
-            const_cast<ty::Type *>(static_cast<const ty::Type *>(rootFunction));
+        entrySignature = const_cast<ty::Type *>(static_cast<const ty::Type *>(rootFunction));
         for (const ty::Type *param : rootFunction->normTypesSpan()) {
             for (Family &family : families) {
                 for (TypePlan *member : family.members) {
@@ -1174,13 +1193,15 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
             }
         }
-        // The entry function's own value is the runtime's: the shell builds it, hands it its
-        // arguments and calls it, so there is no program value here to give a form. The family is
-        // not one this pass has anything to say about -- leaving it out rather than refusing it
-        // keeps the pass from re-encoding an entry point and from reporting the program's own
-        // entry as something it gave up on.
+        // A family that names the entry's signature and holds no value the program makes is the
+        // shell's own: leaving it out of the count rather than refusing it keeps the pass from
+        // reporting the program's own entry as something it gave up on. A family of that signature
+        // that does hold a value the program makes is not this one -- matching on the signature
+        // alone read "the entry's signature" as "the entry's value", and swallowed every family of
+        // a signature the entry happened to have as well (a `() => void` value, once the entry
+        // stopped declaring a result of its own).
         std::erase_if(families, [&](const Family &family) {
-            return sameFamily(family.members.front()->type, rootFunctionAsType);
+            return family.values == 0 && sameFamily(family.members.front()->type, entrySignature);
         });
     }
 
@@ -1507,6 +1528,20 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     // A graph stays a function: the pass replaces the *values* of the function type, and the
     // signature of a function that is one of them keeps its shape.
     options.leaveSignatures = true;
+    // The entry function's own value keeps the shape the run time built it in. The substitution
+    // names the entry's signature like any other member of a family -- the program's `() => void`
+    // values are ones the program makes, this one is the shell's -- so the root graph, which step
+    // (1) does not read either, is the one place the table's answer is not the answer. Only a node
+    // of the entry's own signature is kept: everything else in that graph follows the substitution
+    // as usual.
+    const auto keepEntryValue = [signature = entrySignature](
+                                    const GraphTransaction &,
+                                    gc_node_ref_t,
+                                    GCNodeKind,
+                                    ty::Type *oldType,
+                                    ty::Type *) -> ty::Type * {
+        return oldType != nullptr && sameFamily(oldType, signature) ? oldType : nullptr;
+    };
 
     // ---------------------------------------------------------------------------------------
     // (7) One commit: the type of every value, its constructor and its call change together.
@@ -1598,6 +1633,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
             auto &transaction = session.edit(graph);
             auto &draft       = transaction.edit();
+            options.nodeType  = graph->id() == rootGraphId ? std::function<ty::Type *(
+                                                                 const GraphTransaction &,
+                                                                 gc_node_ref_t,
+                                                                 GCNodeKind,
+                                                                 ty::Type *,
+                                                                 ty::Type *)>(keepEntryValue)
+                                                           : nullptr;
             retypeDraft(transaction, types, options);
 
             const auto known     = familyOfGraph.find(graph->id());
