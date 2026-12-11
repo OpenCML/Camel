@@ -2353,3 +2353,14 @@ src/stdlib/std/exec/include/camel/execute/loop_frame.h:366:21: error: no member 
 | "nvm 走表变成可挂起对象（S1）" | `StreamRuntime` 已在（`stream_runtime.h:20`、`nodevm.h:210`） | 同上 |
 
 **口径**：新派一条车道、或给一条车道换活时，第一格写"**量基上到哪一步，只报面、0 构建**"，并要求一句三选一结论（**建 / 接 / 核**）。**代价只有一轮只读**，收益是"要建的其实已在"这种最贵的误判。派工里要写清"发现已在就立刻报'已成立'并停，不硬做"——否则车道会为了让交回"有内容"而去动不该动的东西。
+### "某张清单里没有"不等于不存在：算子进表有三条路（12-11，`lane-misc` 自己撤回一次误判）
+
+一条断言订正里，把 `tiles:run_preferred_resident` 从资源页删掉，依据是"不在 `declare("tiles", …)` 的九个名字里"。**这个依据不完整**——它其实是真算子：
+
+- `OperatorGroup::create("run_preferred_resident", {{"tiles:run_preferred_resident", DynamicFuncTypeResolver…}})`（`src/stdlib/tiles/src/module.cpp:865-866`）；
+- 签名 `export func run_preferred_resident(...)`（`src/stdlib/tiles/signatures/tiles.cml:46`）；
+- 资源 `ResourceSpec{…}`（`module.cpp:1172-1176`）；运行期 `Ask{"tiles:run_preferred_resident", …}`（`module.cpp:665`）。
+
+**算子进表有三条路**：① `declare(protocol, {names})` 的纯名清单；② `OperatorGroup::create(...)`；③ `signatures/*.cml` 的 `#op` 或 `export func`（签名路，走 `#op`/签名注册）。**判"某算子不存在"要三条都查过**；只查①会把 ②③ 的一律判死。
+
+⇒ 与"名字不在代码里对三类东西天然不成立"（外部协议名、两半注册的 URI、模板形）并列为同一族：**"搜不到"永远要先问"我搜的是不是它能出现的全部位置"**。
