@@ -67,12 +67,7 @@ DraftGraphBuilder::DraftGraphBuilder(
     draftOwners()[&draft()] = DraftRegistration{this, draft().epoch()};
 }
 
-DraftGraphBuilder::~DraftGraphBuilder() {
-    // What a draft's death leaves behind is nothing, origins included: the record is told the
-    // draft is gone here, once, and dropping bindings a first pass already dropped is a no-op.
-    sources_.unbindGirDraftNodeDebug(&draft());
-    draftOwners().erase(&draft());
-}
+DraftGraphBuilder::~DraftGraphBuilder() { draftOwners().erase(&draft()); }
 
 DraftGraphBuilder *DraftGraphBuilder::fromRef(const runtime::DraftNodeRef &node) {
     if (node.draft == nullptr) {

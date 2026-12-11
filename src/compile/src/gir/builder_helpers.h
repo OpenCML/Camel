@@ -1145,10 +1145,11 @@ inline void registerNodeOrigin(
         mergedInputs,
         primarySpan);
     if (origin != camel::source::kInvalidOriginId) {
-        // The node carries its origin through encoding and runtime rewrites.
+        // The node carries its origin through encoding and runtime rewrites, and the draft holds
+        // the binding a later pass reads it back from.
         nodeDraftOf(node)->setNodeOrigin(nodeIdOf(node), origin);
-        sourceContext->bindGirNodeDraftDebug(
-            node,
+        nodeDraftOf(node)->setBoundNodeOrigin(nodeIdOf(node), origin);
+        sourceContext->registerGirNodeOriginBundle(
             origin,
             makeGirSemanticBundle(
                 origin,
@@ -1191,6 +1192,7 @@ inline void bindGraphScopedFuncNodeDebug(
     if (nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)) == 0) {
         nodeDraftOf(node)->setNodeOrigin(nodeIdOf(node), graphOrigin);
     }
+    nodeDraftOf(node)->setBoundNodeOrigin(nodeIdOf(node), graphOrigin);
     const auto local = static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
     const auto *graphSemantic = sc->unitGirGraphSemantic(unitIndex, local);
     if (graphSemantic == nullptr) {
@@ -1200,11 +1202,11 @@ inline void bindGraphScopedFuncNodeDebug(
         graphSemantic = sc->girGraphSemantic(graph->graphId());
     }
     if (graphSemantic != nullptr) {
-        sc->bindGirNodeDraftDebug(node, graphOrigin, *graphSemantic);
+        sc->registerGirNodeOriginBundle(graphOrigin, *graphSemantic);
     } else {
         camel::source::SemanticBundle bundle;
         bundle.mainOrigin = graphOrigin;
-        sc->bindGirNodeDraftDebug(node, graphOrigin, std::move(bundle));
+        sc->registerGirNodeOriginBundle(graphOrigin, std::move(bundle));
     }
 }
 

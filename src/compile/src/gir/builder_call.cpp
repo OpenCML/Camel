@@ -2943,8 +2943,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         node_handle_t invokeNode = addCallSite(currGraph_, funcType->loweredExitType());
         linkNodes(LinkType::With, targetNode, invokeNode);
         std::vector<camel::source::origin_id_t> callInputs;
-        if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
-            auto calleeOrigin = sourceContext->resolveGirNodeOrigin(targetNode);
+        if (context_ && context_->sourceContext() != nullptr) {
+            auto calleeOrigin = boundNodeOrigin(targetNode);
             if (calleeOrigin != camel::source::kInvalidOriginId) {
                 callInputs.push_back(calleeOrigin);
             }

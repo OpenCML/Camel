@@ -12,6 +12,7 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/types.h"
+#include "camel/core/source/ids.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
@@ -130,6 +131,19 @@ inline runtime::GraphDraft *nodeDraftOf(node_handle_t node) {
 /// ownership is the question, and a released draft's leftover bytes answer "yes".
 inline bool nodeIsCurrent(node_handle_t node) {
     return node != nullptr && node.draft != nullptr && DraftGraphBuilder::fromRef(node) != nullptr;
+}
+
+/// The origin a pass bound to a draft node, read from the draft that holds it. A handle left over a
+/// released draft answers `nodeIsCurrent` with no, and there is then no record to read: the binding
+/// was the draft's, so it went with the draft instead of being cleared out of a table that outlives
+/// it.
+inline camel::source::origin_id_t boundNodeOrigin(node_handle_t node) {
+    if (!nodeIsCurrent(node)) {
+        return camel::source::kInvalidOriginId;
+    }
+    const uint64_t origin = nodeDraftOf(node)->boundNodeOrigin(node.id);
+    return origin == 0 ? camel::source::kInvalidOriginId
+                       : static_cast<camel::source::origin_id_t>(origin);
 }
 
 inline runtime::GCNodeKind nodeKindOf(node_handle_t node) {

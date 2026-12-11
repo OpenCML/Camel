@@ -6,17 +6,19 @@
  * node is known by inside its draft is the number a node of the next draft is known by too.
  *
  * `test::draft_origin_identity` builds two drafts at once, binds a different origin to node 0 of
- * each, and asks each node for its own. A record keyed by the number alone answers the second
- * binding to both questions and `distinct=1` becomes `distinct=0`: the two lines below stop matching,
- * so a reader who deletes the draft from the key sees this case turn red instead of a comment nobody
- * triggers.
+ * each, and asks each node for its own. The binding is the draft's, so the second draft cannot
+ * answer for the first: a record the two shared answers the second binding to both questions and
+ * `distinct=1` becomes `distinct=0`, so a reader who gives the record a holder both drafts share
+ * sees this case turn red instead of a comment nobody triggers.
  *
  * The address case comes next. A draft is destroyed, a later one lands on the same address with the
  * same node number and a different origin, and the handle left over the destroyed draft must name no
- * draft: the epoch in the handle is what refuses it (`include/camel/runtime/draft.h#isNamedBy`).
+ * draft: the epoch in the handle is what refuses it (`include/camel/runtime/node_ref.h`), so there is
+ * no record left to ask.
  *
- * Last is the record's size across four drafts that each die right after they are written: what a
- * draft leaves behind is nothing, so the size before and after the four is the same number.
+ * Last is the number the drafts do not share. Four drafts each write a binding and die, and the
+ * draft that comes after them reads nothing for its own node 0 and holds nothing of its own -- while
+ * a draft that wrote one reads it back. A record that outlived the drafts would answer here.
  */
 
 #include "camel/passes/test/draft_origin_identity.h"
@@ -44,22 +46,17 @@ constexpr const char *kTag = "[DRAFT_ORIGIN] ";
 
 void say(std::ostream &os, std::string_view line) { os << kTag << line << "\n"; }
 
-/// The record of where an origin comes from, for a test that builds graphs of its own: a test
-/// compiles nothing, so the record it needs is one it keeps itself.
+/// The source context a draft is made with, for a test that builds graphs of its own: a test
+/// compiles nothing, so the context it needs is one it keeps itself.
 camel::source::SourceContext &testSources() {
     static camel::source::SourceContext sources;
     return sources;
 }
 
-/// Two origins of this pass's own: nothing compiles them, they only have to differ.
+/// Three origins of this pass's own: nothing compiles them, they only have to differ.
 constexpr camel::source::origin_id_t kAlpha = 900001;
 constexpr camel::source::origin_id_t kBeta  = 900002;
-
-camel::source::SemanticBundle bundleOf(camel::source::origin_id_t origin) {
-    camel::source::SemanticBundle bundle;
-    bundle.mainOrigin = origin;
-    return bundle;
-}
+constexpr camel::source::origin_id_t kGamma = 900003;
 
 compile_graph_ptr_t makeDraft() {
     return std::make_shared<DraftGraphBuilder>(
@@ -68,11 +65,16 @@ compile_graph_ptr_t makeDraft() {
         testSources());
 }
 
-/// The origin a node reads back, or 0 when the record has none for it. One number either way, which
-/// is what lets the line below be compared with the value that was bound.
+/// The origin a node reads back, or 0 when the draft that holds it bound none. One number either
+/// way, which is what lets the lines below be compared with the value that was bound.
 unsigned long long originOf(node_handle_t node) {
-    const auto origin = testSources().resolveGirNodeOrigin(node);
+    const auto origin = boundNodeOrigin(node);
     return origin == camel::source::kInvalidOriginId ? 0ULL : static_cast<unsigned long long>(origin);
+}
+
+/// Writes the binding the way a pass does: onto the draft that holds the node.
+void bindOrigin(node_handle_t node, camel::source::origin_id_t origin) {
+    nodeDraftOf(node)->setBoundNodeOrigin(node.id, origin);
 }
 
 const void *addressOf(node_handle_t node) { return static_cast<const void *>(node.draft); }
@@ -91,8 +93,8 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
         say(os, "MISSING: a draft handed out no node.");
         return program;
     }
-    testSources().bindGirNodeDraftDebug(nodeA, kAlpha, bundleOf(kAlpha));
-    testSources().bindGirNodeDraftDebug(nodeB, kBeta, bundleOf(kBeta));
+    bindOrigin(nodeA, kAlpha);
+    bindOrigin(nodeB, kBeta);
     const unsigned long long readA = originOf(nodeA);
     const unsigned long long readB = originOf(nodeB);
     say(
@@ -130,7 +132,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     }
     const node_handle_t nodeLanded =
         landed->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
-    testSources().bindGirNodeDraftDebug(nodeLanded, kBeta, bundleOf(kBeta));
+    bindOrigin(nodeLanded, kBeta);
     const unsigned long long landedOrigin = originOf(nodeLanded);
     say(
         os,
@@ -143,26 +145,45 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
             (staleOrigin == 0 && landedOrigin == kBeta) ? 1 : 0));
     const bool addressReuseKeptApart = staleOrigin == 0 && landedOrigin == kBeta;
 
-    // What the drafts left behind: four of them, each written and then gone.
+    // The number the drafts do not share: a draft that wrote a binding reads it back while it is
+    // alive, and the draft that comes after four written-and-gone ones reads nothing for its own
+    // node 0 and holds nothing of its own.
     landed.reset();
     kept.clear();
     draftB.reset();
-    const std::size_t before = testSources().girDraftNodeOriginCount();
+
+    compile_graph_ptr_t writer = makeDraft();
+    const node_handle_t writerNode =
+        writer->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
+    bindOrigin(writerNode, kGamma);
+    const unsigned long long heldOrigin = originOf(writerNode);
+    writer.reset();
+
     constexpr int kDrafts = 4;
     for (int i = 0; i < kDrafts; ++i) {
         compile_graph_ptr_t draft = makeDraft();
-        const node_handle_t node = draft->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
-        testSources().bindGirNodeDraftDebug(node, kAlpha, bundleOf(kAlpha));
+        const node_handle_t node =
+            draft->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
+        bindOrigin(node, kAlpha);
     }
-    const std::size_t after = testSources().girDraftNodeOriginCount();
+    compile_graph_ptr_t later = makeDraft();
+    const node_handle_t laterNode =
+        later->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
+    const unsigned long long laterOrigin = originOf(laterNode);
+    const std::size_t laterHeld          = nodeDraftOf(laterNode)->boundNodeOriginCount();
     say(
         os,
         std::format(
-            "drafts={} before={} after={} grew={}", kDrafts, before, after, after > before ? 1 : 0));
-    const bool nothingLeftBehind = after == before;
+            "drafts={} held={} later_origin={} later_held={} distinct={}",
+            kDrafts,
+            heldOrigin == kGamma ? 1 : 0,
+            laterOrigin,
+            laterHeld,
+            (heldOrigin == kGamma && laterOrigin == 0 && laterHeld == 0) ? 1 : 0));
+    const bool nothingHandedOn = heldOrigin == kGamma && laterOrigin == 0 && laterHeld == 0;
 
-    if (!twoDraftsKeptApart || !addressReuseKeptApart || !nothingLeftBehind) {
-        say(os, "MISSING: the record answered with a draft that is not the node's, or kept one.");
+    if (!twoDraftsKeptApart || !addressReuseKeptApart || !nothingHandedOn) {
+        say(os, "MISSING: a node read an origin that is not its own draft's, or a draft read one written before it.");
         return program;
     }
     say(os, "ok");

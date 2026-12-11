@@ -491,51 +491,11 @@ void SourceContext::cloneGirGraphDebugInfo(
     }
 }
 
-void SourceContext::bindGirNodeDraftDebug(
-    gir_draft_node_ref_t draftNodeRef, origin_id_t origin, SemanticBundle bundle) {
-    if (!draftNodeRef || draftNodeRef.id == camel::runtime::kInvalidNodeRef ||
-        origin == kInvalidOriginId) {
+void SourceContext::registerGirNodeOriginBundle(origin_id_t origin, SemanticBundle bundle) {
+    if (origin == kInvalidOriginId) {
         return;
     }
-    girDraftNodeOrigins_[draftNodeRef] = origin;
     girNodeByOrigin_.registerBundle(origin, std::move(bundle));
-}
-
-void SourceContext::unbindGirNodeDraftDebug(gir_draft_node_ref_t draftNodeRef) {
-    if (!draftNodeRef) {
-        return;
-    }
-    girDraftNodeOrigins_.erase(draftNodeRef);
-}
-
-void SourceContext::unbindGirDraftNodeDebug(const camel::runtime::GraphDraft *draft) {
-    if (draft == nullptr) {
-        return;
-    }
-    std::erase_if(girDraftNodeOrigins_, [draft](const auto &entry) {
-        return entry.first.draft == draft;
-    });
-}
-
-origin_id_t SourceContext::girNodeDraftOrigin(gir_draft_node_ref_t draftNodeRef) const {
-    if (!draftNodeRef) {
-        return kInvalidOriginId;
-    }
-    auto it = girDraftNodeOrigins_.find(draftNodeRef);
-    return it == girDraftNodeOrigins_.end() ? kInvalidOriginId : it->second;
-}
-
-std::size_t SourceContext::girDraftNodeOriginCount() const { return girDraftNodeOrigins_.size(); }
-
-origin_id_t SourceContext::resolveGirNodeOrigin(
-    gir_draft_node_ref_t draftNodeRef, const std::string &entityId) const {
-    if (origin_id_t o = girNodeDraftOrigin(draftNodeRef); o != kInvalidOriginId) {
-        return o;
-    }
-    if (!entityId.empty()) {
-        return debugMap_.nodeOrigin(entityId);
-    }
-    return kInvalidOriginId;
 }
 
 void SourceContext::setCurrentRuntimeOrigin(origin_id_t origin) {
