@@ -1625,3 +1625,107 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 **三、拆 `runCommit` 的两条裁**：③"三件收尾挂 `written`"批准；①"端口校验收窄到 `first`"这一轮不做（改变"提交会拒绝哪一类坏草稿"，报决策者）。
 
 **一处我自己的误判（记下来）**：座位 2 的批本地 CPU 只有 1.6 s，我据此判"在等槽"、让座位 1 去取消残留——**错**。真实进度看**位上那棵树的合并提交与 `porcelain` 里生成物在改**（`merge-seat-2` 的 `HEAD` 已是 `a9ec9c62dc` 三条合并、只有 `M test/selection/coverage-table.json`）；**构建在宿主上跑，本地 CPU 低不说明停**。已撤回取消指令。
+
+## 文档批（`db49a05465`）：四类判决与一处自纠落库
+
+推的是 `internal/` 四个文件：`backlog.md`（`971`/`972` 结案、新开 `C-1210-980` 与 `C-1210-983`）、`release-0-3-0/history.md`（今日判决）、`libcamel-split-design.cn.md`（编译器服务无键 ⇒ 无宏无表，有意省略）、`var-param-alias/history.md`（内容已在尖上、原件是孤儿）。
+
+`479` 已修（`3c92d22c3f`）：`uses S` 按"至少"读之后，**实例类型由 `instantiateGeneric` 自己带上经形参来的那份**（`adoptCallbackClauses` 回传 `adopted`、`setResources(both(clause, adopted))`），`checkInferredResources` 的上界判定（`builder_resources.cpp:1932`）**原样保留**——实例类型变宽之后它就是对的；`pure` 是它今天唯一的防线（`!pure()` 守卫另锁一条负例）。将来 `uses only [...]`（`C-1210-980`）进来时，那里才是拆"上界/至少"两条的地方。
+
+**我这轮的一处自纠**：推之前我以为"座位 2 的批在等槽"（本地 CPU 1.6 s），让座位 1 去取消残留——**错**，批在生成物步。已撤回，口径改为"看位上的树的合并提交 + `porcelain` 里生成物在改"。
+
+## 四十七与四十八：零引用核法的第三面，以及"看着面向用户所以留"的反例
+
+`lane-slimming` 交回的两次自查值得记进核法：① **误删 `Array::readElement`，按原文恢复**——根因是 `git grep 'readElement('` 抓不到模板调用写法 `array->readElement<::Array::ElementRead::Direct>(round)`（`src/stdlib/std/exec/include/camel/execute/loop_driver.h:153`）⇒ **调用写法至少三种：`name(`、`&name`、`name<...>(`**，判"没人用"要把这三面 + include 关系 + 注册表 + 位置初始化 + 宏体 + 生成物成套用。② `lane-libcamel-s2` 报的"零消费 utils 6 个"里 **5 个是活的**：`console.cpp` 是 `print`/`write` 写出去的唯一通道（`builtin/operators/io.cpp:131,140,152,184`、`stdlib/io/operators.cpp:227`）、`once.h` 22 个 include、`sha256Hex` 9 个文件、`strpt` ← `stdlib/time/operators.cpp`、`memperf` ← CLI `main.cpp:920,1088,1090`；**只有 `include/camel/utils/align.h` 真死（0 include、无 `.cpp`），已删**。⇒ "零消费 6 个"那条从搬出内核清单里撤掉，改为"每搬一个之前照同样的核法再核读者"。
+
+**瘦身读数**：`core` 310581 → 310493（删 `common/algo/topo.h` 整份 94 行、0 include）→ 310232（头文件零引用访问器 + `log.h` 的 `SetLogLevel/GetLogLevel/fatal_lazy/debug_lazy/trace_lazy`，26 文件 `+15/−339`）。第三笔的口径定为"静态可达闭包为主读数 + 一次临时 `--gc-sections` 构建为辅读数"：`camel-remote` 没有 CMake 参数通道，**但未提交的工作树改动会随树进槽**（铁律廿一）⇒ 链接器那趟可以做一次（临时加开关、抓完还原、标签写明"带未提交构建开关的树"），且 `core` 的起止两数必须来自默认构型。
+
+## `D-1207-884`：语言参考三项按目标写（文档车道）
+
+负责人新定（在 `fsh-dev@c730c07394`；设计 `docs/design/release/repetition/joining.cn.md`，裁定进 `design-principles-log.cn.md` 末条）：`...` 摊开、JOIN 节点、BRCH 改名 PICK。语言参考按目标写：① `expressions` 的"字面量里没有展开"改成 `...` 的规则；② `repetition` 第 1 节第 6 条按 2.2 的判据改写；③ 流的参考补"递归交出流"（`inorder`、`fibs`）。**代码不派**（第 3 周、流 S2 之后，已在排期页）。`lane-misc` 文档车道先交"三处现状 + 要改成什么"，我过一眼再落笔。
+
+## 搬出内核的两笔与"零消费"扫法的第三个洞
+
+`lane-libcamel-s2` 的 `selftest` 搬移（`1dc266a798`）：`kernel 105.4k → 104.2k`、`core` 不动（正是本卡口径）；读数 `[SUMMARY] total 17 / pass 15 / fail 0 / skip 2`，两个 skip 都是 `skipped by build`（要 debug 构型看 abort）；`[TREE] clean 0 before 0 after`；`check-doc-links` exit 0；8 条 rename（4 cpp + 4 头，1,485 行）+ 两个消费者 4 行包含；**24 行纯对齐来自预提交 clang-format**（已写进交回）。`utils` 那 9 个重核后**只有 2 个合格**（`command_line.h` → `src/tools/camel-cli/`、`exstore.h` → `src/compile/include/camel/compile/gir/`，`f0953293fb`，`kernel 104.2k → 104.1k`）；`phase_timer`/`log`/`scope` 有内核读者、`random`/`philox`/`big_stack_thread` 属"两边共用只依赖标准库"那层，**6 个头约 900 行按设计不搬**。
+
+**扫法的第三个洞（与 `name<...>(` 并列）**：**核 `.cpp` 的读者不能按文件名扫**——没有人 include 一个 `.cpp`，读者 include 的是它的头，于是 `console.cpp`/`memperf.cpp`/`once.cpp`/`sha256.cpp`/`strpt.cpp` 都被误判成零读者。⇒ 判"没人用"要成套用：三种调用写法（`name(`、`&name`、`name<…>(`）+ include 关系 + 注册表 + 位置初始化 + 宏体 + 生成物；**且扫描对象是"读者"（头与其名字），不是"文件的名字"**。
+
+**留给决策者的一条**：`utils` 里 6 个头约 900 行不搬，是本卡 `kernel` 只剩 −1.5k 的原因；要更大的数只能动"共用底层"那个设计决定。**默认不动**，已报。
+
+## 座位 2 的批落尖（`a4a7662187`）：三条、一次构建、棘轮到 372
+
+`db49a05465..a4a7662187`，`merged 3 / skipped 0 / builds 1, 551.0 s`（窗口 25.8 分钟，宿主 load 30–42）。三条：`lane/C-1210-956-broadcast-reports-dimension-mismatch`、`origin/fsh-dev`（`9e54686f57`）、`lane/C-1210-479-effect-beyond-inlined-type`。**`check-operator-uri-literals 372/372` 没涨**；其余 guards 全在基线上（`check-internal-files 285/300`、`check-internal-lines 83600/85000`、`check-layer-includes 49/49`、`check-ruleset-module-surface 1/1`）。生成物步骤里 `coverage-table --check` 红了一次 → 重生成后继续；`hang.mjs` 批前批后 0 行。
+
+**两次"到站"都处理对了**：座位 1 那批被棘轮拒、一笔没推，所以我 15:19 说"已排进批的 `b45b322ee6`"是错的；`479` 的 `381422cc06` 把 `b45b322ee6` 一起带进尖 ⇒ `moved-entries added +3` 是**两笔**的 3 条用例。我在推之后的文档批 `db49a05465` 让它 `non-fast-forward` 一次，`remerges++` 后**没重编**（`builds` 仍 `1`）——`D-1207-771` 那条口径第一次在实战里按预期工作。
+
+**下一批**（座位 1，已起）：`894@b86c0163e8` + `479@3c92d22c3f` + `origin/fsh-dev@c730c07394`；对现尖三条 `merge-tree` 全 `rc=0`（树 `7f91051c7a` / `ef917e409b` / `a282969710`）。落尖后 **193** 交座位 2（`promote.mjs start --publish`）。
+
+## 批 1 的三次红：转换器的"签名边界"不可靠
+
+`C-1210-982` 批 1（头文件内联体回 `.cpp`）3 次构建都红，`lane-cmc-readback` 交回时把两次结构性缺口写清了：① 体搬到类外后，**返回类型里出现的类内嵌套类型丢了作用域**（`free_list.cpp:450` `unknown type name 'FreeBlock'`，`FreeBlock` 是 `FreeListAllocator` 的嵌套 struct）；② **访问说明符被当成定义文本一起搬**（`free_list.cpp:6` `expected unqualified-id`，第 6 行是 `public:`）；③ 第三处红被它自己的 `Select-Object -Last 12` 截掉、没拿到 `error:` 行。
+
+**判**：先不花构建，把那行 `error:` 从既有构建日志里捞回来（`Select-String 'error:'`）——这一行决定"第三种缺口是什么"，没它改转换器就是瞎猜（今晚第三次"猜故事"）。然后：**转换器按"签名边界 + 嵌套类型限定"两条规则重做，用 3 个文件做样本（`free_list.h`/`array.h`/`extent.h`）先给我看 diff**；**从现尖 `a4a7662187` 重新生成**（不在未验证的 23 笔上逐笔修补——每一笔都可能带同一类缺口）；**范围砍到 `core/type` 5 个文件**，`core/rtdata`/`core/mm` 退回批 2。额度再给 **2 次构建**（第 4 次小批、第 5 次压笔后复核）。CRLF 那条要当真：`Set-Content` 写过 CRLF，压笔前统一成 LF 并贴 `git diff --check` 空输出。
+
+**一条口径**：机械搬移类的工作，"转换器不可靠"要在**样本阶段**暴露，不是在 23 笔之后的第 3 次构建里。**样本 3 个文件 + 0 构建看 diff**，比"整批重跑 + 3 次构建"便宜一个量级。
+
+## 语言参考三项落尖（`a962707a38`）：`...` 摊开、JOIN、递归交出流
+
+`docsgen/joining-spread-reference` 两笔合进尖（`moved-entries 8199→8199` 不动）：
+
+**第 1 笔（`docs/language/` 中英，+40/−2）**：① `06_expressions.md:28` 的"展开不在语言里"改成 `...e` 的规则（四种可摊开来源、一轮的值前同义、交付跟着内容走、包展开同义），并把"相对模块名 `import ...模块`"这条**不相干的事实保留成新句尾一句**（语法侧 `moduleName : ('.' | '..' | '...')? IDENTIFIER` 仍在 `08_top_level_and_grammar.md:109`）；② `07_statements.md` §7.3.1 末尾加"一轮放进去零个、一个或摊开的一串"（交出按位置首尾相接、流上是一个 `JOIN` 结构节点、段走到才开始、带状态 `loop` 摊开是编译错误）；③ §7.3.2 加"递归交出流"＋`inorder`/`fibs` 两例（`fibs` 无限、最后一段摊开常数深度），**不加运行结果**。
+
+**第 2 笔（三篇草稿，+17/−2）**：`reference/expressions.cn.md:306`、`reference/repetition.cn.md:12`（§1 第 6 条按原则 2.2 重写，`JOIN`/`PICK` 成对，删掉"没有内置的重复算子"那句旧断言）、`reference/streams.cn.md:22-35`。
+
+**读数与残余**：`check-doc-links` 60 份 rc=0（**英文锚点用英文 slug，不沿用中文**）；`check-references` rc=0；`check-process-traces` 改动前后均 5 条。**`check-doc-snippets` 没有读数**（342 片段需要能跑的 `camel`，本树没有，rc=3）——**记成"未验证"，不花构建**；新加块带 `fragment` 标记、不参与编译。
+
+## 显示的 0.1k 是 `toFixed(1)` 的边界，不是搬重了
+
+`C-1210-983` 的两笔原始数（`code-size.mjs --json`）：`e94994dd79` 上 kernel **105,399 → 104,117**；换底后的基 `a4a7662187` 上 **105,437 → 104,155** ⇒ **净减都是 1,282**（第 1 笔 −1,237 落 `test-passes`、`core` 不动；第 2 笔 −45，`command_line.h` 22 行进 `tools` ⇒ `core −22`、`exstore.h` 23 行进 `compile` ⇒ core 不动）。**`104.1k` 与 `104.2k` 的差是 `(n/1000).toFixed(1)` 的 100 行粒度**（边界 `104,150`）。基线文件数 554 → 尖 544，差的 10 个正是搬走的 10 个文件——**这条比净减更能说明两边数的是同一批文件**。
+
+## 五套校验合一入口：落地与"注入打偏"的记账方式
+
+`lane-rules-engine` 落 `eae2589acd36`（6 文件 `+194/−36`）：新 `src/kernel/runtime/graph_validate.h/.cpp`，入口 `validateGraphForEdit(program, graph, tier, state)`，四档 `None / Values / Structure / Whole`；③ 编码器闸门、④ 交付读回、⑤ 草稿端口作为同文件三个**具名判断**（它们读的不是冻结图的同一份输入）。**收敛读数：调用行 13 → 13、5 文件、旧名 6 个在调用行 0 命中、只剩 4 个定义**——"一套检查没少"就靠这一行。重复走查的处置照裁：`(b)` 不合并（仍三次构造）、`(c)` 顺序不换、`(a)` ③ 两遍不合并并记账（证明不了是同一个对象）。读数 `total 2958 / pass 2227 / fail 9`，**9 条逐条对上 `2026-12-11-promotion-192-reds.tsv` ⇒ 零新增红**。
+
+**注入打偏的记账方式（这条是判例）**：探针把 region 0 的 owner 改成 `nodeCount()+7`，读数显示**图确实被拒**（46 个库 refused、`SIGABRT`、`graph_encode.cpp:308` 的 `Guarantee: difference.empty()`），但**拒它的是"草稿与编码读两遍必须一致"那道，不是 ③**——因为 region 0 是 body（Root），③ 只判控制区（`BRCH`/`LOOP`/`EACH`）的 owner/result（`graph_ref_check.h:14-15`）。裁：**不追加第 5 次构建**，改为在卡上记满四样（探针读数原文 / 为什么没打中 / 真打中需要什么 / "检查没少"的读数）。**两件事分开记**是这条判例的要点："坏图过不去"已证，"拒它的是哪一道"是另一件事。
+
+## 一笔账：`e94994dd79..a962707a38` 是 17 笔，不是 4 笔
+
+`lane-rules-engine` 在我指出"4 笔说错"之后自己去核了数：`git rev-list --count e94994dd79..a962707a38` = **17 笔**（7 笔 merge、10 笔非 merge），其中**碰 `src/` 的只有 2 笔**（`42a7699fe3` 的 `DimensionMismatch` 与 `639b3abc90` 一带的 test 工具/`builder_call.cpp`、`builtin`、`type/resolver.h`、`stdlib/tensor` 共 9 个文件），**都不在校验入口那条枝的 6 个文件里**。⇒ 结论（`merge-tree rc=0`、无交集）不变，但**"几笔"这个词必须落到 `rev-list --count` 上**：我按"我推了几次"记成 1 笔、它按"别人告诉我的"记成 4 笔，两个都对不上。**读数要给命令，不给印象。**
+
+## 文档车道的旧模型清单：一档 6 组 22 处、二档 8 处、三档 4 条待裁
+
+`lane-misc` 只读扫了 `docs/language/`（中英同号），**判据先说清**：设计组现在全是草稿 ⇒ "必须改"只挂在**已生效裁定**与今天刚落进参考的 spread 规则上，草稿页只作"应改成什么"的依据。
+
+**一档（6 组 22 处）**：M1 `loop` 的值仍写"最终状态"（`06:627/642/698`，与 log 968 冲突，**且与同页 `06:714` 自相矛盾**）；M2 五个例子把 `loop` 的值当最终状态（`06:636/637/639/713`、`07:110`）；M3 `find`/`race` 作重复头（`06:675/700/723-737`、`02:106/107`、`04:95/196/220/400/401`，log 967）；M4 `each arrived` 与 `->first` **全篇 0 命中**（log 970）；M5 `map`/`filter` 写成"有序的 `loop` + 两个重载"（`06:863/865`、`04:394`，log 866/966）；M6 `07:92`"每一轮的值就是它交出的一个元素"与今天写进 `07:99` 的摊开规则冲突。**二档 8 处**（`loop` 的 `if` 子句、`scan`/`fold` 细则、`JOIN`/`PICK`、`concat` 措辞、`07:93` 缺"可摊开"半句）。**三档 4 条**：`unfold`（设计页零命中）、`iterate`（参考里没有）、流的 `merge`（缺一整条）、`concat` 是否仍是内建名；另 `static loop` 的值设计页未覆盖。
+
+**裁**：① `unfold` 参考里删、代码侧待删记卡；② `iterate` 按 `values.cn.md:26` 补进参考；③ 流的 `merge` 补一条（归 D2 那条车道）；④ `concat` 名字**不退役**，只在 `03:117/122` 补"数组连接也写 `[...xs, ...ys]`"；⑤ `static loop` 的值与 `loop`/`each` 的 `if` 子句**先不动**（设计页未覆盖/待审定）。派工：M1+M2 → `lane-misc`（`docsgen/loop-value-is-a-sequence`）；M3+M4（+关键字表里已退役的 `view`）→ `lane-prl-each-race`（`docsgen/each-arrived-replaces-find-race`）。`08_top_level_and_grammar.md` 的 `viewExpr`/`yield` 是 `check-grammar.mjs --write` 从 `parser.cpp` 生成的 ⇒ 代码侧，不归文档批。
+
+## 批 1 的第三种红 = 第二条规则复发，不是新缺口
+
+`lane-cmc-readback` 用 `ssh` 直接读宿主那趟 run 的 `.out`（**0 构建、没绕工具**）捞到被自己截断的那行：`../src/kernel/core/mm/alloc/bump_ptr.cpp:6:1: error: expected unqualified-id` / `6 | public:`，同一文件三处。扫 1 小时内动过的 23 个 `.cpp`，带访问说明符的未修共 3 个（`bump_ptr.cpp:6`、`tuple.cpp:32`、`other.cpp:68`）。⇒ **规则只有两条**：签名边界（访问说明符/注解/宏留类内）、类内嵌套类型限定。**"砍到 `core/type` 就能编"不成立**（`other.cpp:68` 也带 `public:`）——砍范围只是缩小样本。重起基改为现尖 `a962707a38`，旧 23 笔整枝丢掉。
+
+## 转换器的第三条教训：`applied: 0` 必须能区分"没活干"与"扫描失手"
+
+`lane-cmc-readback` 重跑整批时，`core/type` 8 个文件里 7 个过（`applied` 合计 22），`core/type/resolver.h` 是 `applied: 0` 而文件里明明有 8 条可搬的定义。根因：转换器"签名后第一个顶层 `(`"的启发式把**体内的 `for` 循环头**当成了函数名（`decl : } for (size_t i = 0; …)`）。它按我给的验收项停在"`applied` 数 ≠ 计划条数"，**没有压笔、没有构建**——这条验收项当天就抓到了第一条真失败。
+
+**判**：补关键字闸（`for|if|while|switch|catch|return|sizeof|decltype|static_assert|new|delete|throw|else|do` 不作函数名），并加一条更硬的：**转换器先对每个头独立扫出"该搬的定义条数"打印 `planned:`，与 `applied:` 不等就退出码 1、不写任何文件**。理由：**"0" 是最容易被读成"没活干"的读数**，而这正是机械转换类脚本最危险的假绿。`planned:`/`applied:` 逐文件对表，从此就是这类批的覆盖率判据。
+
+**两计数口径**：带行内访问说明符 N1=1（`other.h`）、签名含嵌套类型 N2=2（`composite/struct.h`、`composite/tuple.h`），**重合 0**；**N1+N2 不能相加当覆盖率**（一条定义可以两样都占，"本次没重合"不等于"一般不相交"）。
+
+## 行号会漂，签名不会：`planned/applied` 的配对口径
+
+`resolver.h` 的 `planned=8 applied=5 problems=4` 我一开始判成"签名启发式在多行返回类型上不可靠"，**错了**。车道逐条核了 TSV 给的 `line` 在现文件里的落点，**全部偏约 −5 行**（TSV 说 `bool parameterNames(...)` 在 232，现文件 232 是 `using resolver_ptr_t = …`）——根因是**TSV 是在旧尖 `e94994dd79` 一带扫的**，枝换到 `a962707a38` 后上方的行数动过。前 7 个文件 100% 对上，是因为它们这几次提交里没被动过。
+
+**口径**：① `planned/applied` **按签名文本（`sig` 列）配对，不按行号**；行号随基漂移，"这条定义叫什么"不漂；② 配对要带**唯一性检查**（同一 `sig` 出现多次 ⇒ 报 `ambiguous`、不写），否则从"按行号切错"变成"按文本切到同名的另一条"；③ `unmatched`/`ambiguous` **单独报**，不混进 `applied`，且写盘前 `planned ≠ applied + unmatched + ambiguous` 就 `exit 1`；④ 换底后**重扫 TSV**，`planned` 以新扫描为准；旧 TSV 与新扫描对不上 ⇒ 停下（说明扫描器本身也有基依赖）。
+
+**一条通用的**：**读数按内容锚定，不按行号**。这是今晚第二条同族的话——上一条是"跨枝降幅只在同一把尺子、同一棵树的前后两读之间算"，再上一条是"卡面/设计页的行号是待核断言"。
+
+## `loop` 的值落尖（`b1982c05d5`）与两个判据"筛子"错误
+
+`docsgen/loop-value-is-a-sequence`（一笔 `d316b54de2`，8 文件 37+/37−）合进尖：`06:627/642/698/714` 四处并排后"`loop` 的值"只剩一种说法（各轮之后的状态按轮次排成序列，`n` 轮 `n` 项，不含初始状态，与 `scan` 同义；要最终状态用 `fold`，要从初始状态开始的序列用 `iterate(x0, f)`）；M2 的三个例子按"改对不删"处理（`->last` 取最终状态）；`unfold` 删净（`git grep -c unfold docs/language` = 0）、`iterate` 与 `loop` 并列补入、`concat` 保留名字并补"`[...xs, ...ys]`"。**越界 6 处**（`01:57`、`06:663`、`07:132` 中英各一，同一句断言的残留）**留在同一笔**——拆开会让枝上的中间态自相矛盾，而"改完不许再自相矛盾"正是这一笔的判据。
+
+**两个筛子错误（同一天、同一类）**：
+1. **虚函数筛子只认 `virtual` 关键字**：全表 A 219 条里含 `virtual` 的 24 条，**只写 `override`/`final`、不写 `virtual` 的还有 31 条**（`resolver.h` 6、`free_list.h` 6、`large_obj.h` 7、`bump_ptr.h` 4、`frame.h` 4、`rtdata/complex.h` 3、`runtime/program.h` 1）。⇒ C++ 里虚函数几乎从不重复写 `virtual`，**判虚必须是"含 `virtual` 或 `override` 或 `final`"**。已核 `applied 22` 里虚函数 0 条（那 31 条没有一条落在已提交的 7 个文件里）。
+2. **行号筛子**（同日前一段）：TSV 的行号随基漂移，配对必须按内容锚定。
+
+**后果与排期**：`resolver.h` 非虚只剩 **2** 条（`planned` 从 8 变 2）、`core/type` 组 `planned = 24`；**批 2（`core/mm`）非虚只剩 3 条左右**，可能并入 `core/rtdata` 一批。那 31 条虚函数**另开一笔**（虚函数体移出会移动 vtable 的 key function 所属 TU，属语义级变化），挂批 2 的构建一起验。
