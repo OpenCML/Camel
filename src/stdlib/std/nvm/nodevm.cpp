@@ -1577,6 +1577,19 @@ openRegionOnReferenceExecutor(const ::Stream &recipe) {
     return pass->openRegion(recipe, pass);
 }
 
+slot_t pullStreamValueOnReferenceExecutor(slot_t value) {
+    // `T..`'s other encoding: the space holds a function value, and one pull is one call of it. The
+    // call is the one a function *value* takes, so the captures the value was made with are the ones
+    // its body reads (`NodeVMSchedPass::callFunction`), and the program the value names is the one
+    // its graph's ids mean.
+    auto *function = camel::core::rtdata::fromSlot<::Function *>(value);
+    GUARD(function != nullptr, "A stream value that a pull calls names a function value.");
+    const camel::runtime::Program *program = function->program();
+    GUARD(program != nullptr, "A function value names the program its graph is read in.");
+    NodeVMSchedPass vm(program->context());
+    return vm.callFunction(function, {}, {});
+}
+
 // The caller this unit owns, registered by `camel_install_std()` walking the std block's
 // registration table (src/stdlib/std/registrations.gen.cpp): the macro and the table are what say
 // the slot is answered, so a static link that does not take this file leaves the table unable to
