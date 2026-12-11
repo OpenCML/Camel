@@ -54,7 +54,7 @@ class BumpPointerAllocator : public IAllocator {
         SharedOperationGuard guard(*this);
 
         // The block's total size, rounded up.
-        // This keeps top_ aligned at all times, so we never need to call alignPointer.
+        // This keeps top_ aligned at all times, so no allocation has to align it afterwards.
         size_t total_size = totalFor(size);
         EXEC_WHEN_DEBUG({
             invokePreAllocHook(PreAllocEvent{total_size, debugRegion_ ? debugRegion_ : "bump"});
@@ -193,34 +193,10 @@ class BumpPointerAllocator : public IAllocator {
     // allocating above them while at least `minFreeBytes` remain, so the addresses of the
     // objects that were just evacuated are not handed out again until the space has been
     // walked once to its end. A pointer that still names one of them reads the poison.
-    void resetPoisoned(slot_t poisonWord, size_t minFreeBytes) {
-        withExclusiveAccess([&] {
-            std::byte *top = top_.load(std::memory_order_relaxed);
-            std::fill(
-                reinterpret_cast<slot_t *>(begin_),
-                reinterpret_cast<slot_t *>(top),
-                poisonWord);
-            if (static_cast<size_t>(end_ - top) < minFreeBytes) {
-                top = start_;
-            }
-            begin_ = top;
-            top_.store(top, std::memory_order_release);
-        });
-    }
 
     // Before the space receives the survivors of a collection in poison mode: starts over at
     // the base when fewer than `neededBytes` remain above the current top. The space must be
     // empty.
-    void rewindIfShort(size_t neededBytes) {
-        withExclusiveAccess([&] {
-            std::byte *top = top_.load(std::memory_order_relaxed);
-            GUARD(begin_ == top, "rewindIfShort() requires an empty space");
-            if (static_cast<size_t>(end_ - top) < neededBytes) {
-                begin_ = start_;
-                top_.store(start_, std::memory_order_release);
-            }
-        });
-    }
 
     size_t capacity() const { return static_cast<size_t>(end_ - start_); }
 
@@ -231,10 +207,6 @@ class BumpPointerAllocator : public IAllocator {
 
     // Whether `ptr` lies inside the blocks the space holds now. contains() is true for the
     // whole reservation, including what a reset left behind.
-    bool containsAllocated(void *ptr) const {
-        auto *raw = reinterpret_cast<std::byte *>(ptr);
-        return raw >= begin_ && raw < top_.load(std::memory_order_acquire);
-    }
 
     size_t available() const override {
         std::byte *top = top_.load(std::memory_order_acquire);
@@ -302,7 +274,7 @@ class BumpPointerAllocator : public IAllocator {
     const char *debugRegion_{nullptr}; // Used for debug hooks; nullptr means no hook.
     std::unique_ptr<slot_t[]> buffer_;
     std::byte *start_;
-    // First block the space holds. It is start_ except in poison mode (resetPoisoned).
+    // First block the space holds. It is start_ except in poison mode.
     std::byte *begin_;
     std::atomic<std::byte *> top_;
     std::byte *end_;

@@ -193,14 +193,6 @@ class RuntimeGraphDraftSession {
     /// The source node of `node` of `graph`, for a graph with a derivation. Empty when there is
     /// none: every node of it is judged as new.
     std::span<const gc_node_ref_t> derivationNodesOf(GraphId graph) const;
-    /// The ids of the graphs this session made itself (`adoptGraph`, `noteMadeGraph`), and of the
-    /// graphs it adopted from a program that declared them made (`adoptProgram`, see
-    /// `Program::madeGraphs`) and that the work table then holds: what a commit records on the
-    /// program it hands back (`Program::setMadeGraphs`), beside the record it carries from the
-    /// program it rewrote. A graph taken from a program that made nothing -- a library or a
-    /// definition program, encoded with `Program::bind` -- is not here: that is the adoption the
-    /// pass boundary refuses.
-    const std::unordered_set<uint32_t> &madeGraphIds() const { return madeIds_; }
     GCGraph *runtimeRoot() const { return runtimeRoot_; }
     /// The context of the program the session rewrites.
     const camel::core::context::context_ptr_t &context() const { return context_; }
@@ -441,14 +433,6 @@ class RuntimeGraphDraftSession {
     /// session over the program (specializations.h).
     bool specializationLivesInProgram(const RuntimeSpecializationKey &key) const;
     ProgramSpecializationKey programKeyOf(const RuntimeSpecializationKey &key) const;
-    /// What a body written in Camel does, against what the body-less declaration it implements
-    /// states (`resources.h`, `bodyWithinDeclaration`): judged at the commit that publishes the
-    /// program, so before anything runs, and independent of whether anything reaches the body. A
-    /// body that does more than its operator declares is refused with
-    /// `RuntimeDiag::ImplBodyBeyondDeclaration`, which stops the run. Each body is judged once per
-    /// session: a commit is made many times while a pass runs, and the same refusal said again
-    /// would be one fault reported as many.
-    void checkImplBodyEffects();
 
     camel::core::context::context_ptr_t context_;
     /// The program the session rewrites, and after a commit the one it produced. Held in C++

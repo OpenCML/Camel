@@ -2160,11 +2160,11 @@ std::string effectContainmentText(
 /// reached from the draft session when a reference names a graph only the program the pass runs in
 /// holds).
 ///
-/// `made` comes from the commit's own record (`RuntimeGraphDraftSession::madeGraphIds`, written on
+/// `made` comes from the commit's own record (`RuntimeGraphDraftSession::madeGraphs`, written on
 /// the program the commit hands back), never from the difference of the two tables: `produced -
 /// given` as the definition of `made` would make this check true by construction. When the produced
-/// program carries no record at all -- no commit of that kind made it -- the check must not fall back
-/// to the difference: it says the commit recorded nothing it made and refuses on that reading.
+/// program carries no record at all -- no commit of that kind made it -- the check must not fall
+/// back to the difference: it says the commit recorded nothing it made and refuses on that reading.
 ///
 /// Naming them, not counting them, is the reading: a count says how much came in, and the names say
 /// whose it is. Measured with `opt::cse`: a couple of hundred graphs are reached
@@ -2173,10 +2173,10 @@ std::string effectContainmentText(
 /// the graphs a pass reached through a function value are not graphs it adopted.
 ///
 /// What the given program held is read out before the pass runs (`GraphIdsHeld`), not read from its
-/// `Program` afterwards: the pass replaces the context's root while it runs, and `settle` then drops
-/// the pipeline's reservations, so nothing roots the program a pass was given once it has returned
-/// (src/kernel/runtime/program.cpp, `GCGraphManager::settle`). The check compares ids, and names the
-/// introduced graphs from the produced table, which is the one that is alive here.
+/// `Program` afterwards: the pass replaces the context's root while it runs, and `settle` then
+/// drops the pipeline's reservations, so nothing roots the program a pass was given once it has
+/// returned (src/kernel/runtime/program.cpp, `GCGraphManager::settle`). The check compares ids, and
+/// names the introduced graphs from the produced table, which is the one that is alive here.
 using GraphIdsHeld = std::unordered_set<uint32_t>;
 
 GraphIdsHeld graphIdsHeld(const camel::runtime::Program &program) {

@@ -283,7 +283,6 @@ int runCommand(int argc, char *argv[]) {
     };
     // The program is named by its file, as a library module is (design principles 10.2): the name
     // a diagnostic prints before the position is the entry module's, `counts` for `counts.cml`.
-    // A `module X` declaration in the file still overrides it in the parser (setModuleName).
     const std::string entryModuleName = camel::utils::moduleNameOfFile(targetFile);
     diagnostics_ptr_t diagnostics     = make_shared<Diagnostics>(entryModuleName, targetFile);
     diagnostics->setConfig(compileDiagsConfig);

@@ -20,18 +20,6 @@ constexpr std::string_view trim(std::string_view str, std::string_view whitespac
     return str.substr(start, end - start + 1);
 }
 
-constexpr std::string_view
-trim_left(std::string_view str, std::string_view whitespace = " \t\n\r") {
-    const auto start = str.find_first_not_of(whitespace);
-    return (start == std::string_view::npos) ? std::string_view{} : str.substr(start);
-}
-
-constexpr std::string_view
-trim_right(std::string_view str, std::string_view whitespace = " \t\n\r") {
-    const auto end = str.find_last_not_of(whitespace);
-    return (end == std::string_view::npos) ? std::string_view{} : str.substr(0, end + 1);
-}
-
 inline std::vector<std::string_view>
 split(std::string_view str, char delim, bool skip_empty = true) {
     std::vector<std::string_view> result;
