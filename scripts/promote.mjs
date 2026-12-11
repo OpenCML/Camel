@@ -169,6 +169,12 @@ const DEFAULT_TREE_MAKER =
 const WHOLE_SCOPE = 'test/plans (the whole plan tree)'
 const DEFAULT_PUBLISH = 'git -C "{worktree}" push {remote} {sha}:refs/heads/{develop}'
 
+/** One line naming the cases taken in as known, the first few and the total. */
+function knownNamesLine(names, shown = 10) {
+    const head = names.slice(0, shown).join(', ')
+    return `[known] ${names.length} case(s) taken in as known: ${head}${names.length > shown ? `, and ${names.length - shown} more` : ''}`
+}
+
 function say(line) {
     process.stdout.write(`${line}\n`)
 }
@@ -2080,6 +2086,9 @@ async function runWorker(flags) {
             fail: red.size,
             skip: count('skip'),
             known: count('xfail'),
+            // The cases the count above took in, named like the red table names them (plan, then case) and
+            // sorted: a red taken in as known is easy to forget, and a count alone cannot be asked who.
+            known_names: rows.filter((row) => row.status === 'xfail').map((row) => `${row.plan} ${row.test}`).sort(),
             // Apart from the semantic reds, by name: the cases a signal ended, which the layer
             // counted as red and this promotion re-ran alone. `fail` stays the count of the reds the
             // code answers for, so a reader of this record sees the same table the next promotion
@@ -2339,6 +2348,7 @@ async function runWorker(flags) {
             // by name, so the next reader sees them without opening the record.
             appendLog(dir, `[records] missing from this reading, by name: ${absentCases.join(', ')}`)
         }
+        if (readings.known_names.length > 0) appendLog(dir, knownNamesLine(readings.known_names))
         if (knownByCard.length > 0) {
             appendLog(dir, `[records] ${knownByCard.length} red(s) turned red this reading under an existing card: ${knownByCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
         }
@@ -2842,6 +2852,7 @@ async function publishLater(flags) {
                     // publishes because the reds are accounted for. Say which came from where.
                     say(`[verdict] layer exit ${layerExit}, verdict from the summary (the cases the summary names red are accounted for)`)
                 }
+                if (record.readings?.known_names?.length > 0) say(knownNamesLine(record.readings.known_names))
                 say(`[verdict] published ${tip.slice(0, 12)} to ${config.remote}/${config.develop} (job ${id}, promotion ${record.promotion})`)
                 outcome = { published: tip, record: record.promotion }
                 const settled = readJob(dir)
