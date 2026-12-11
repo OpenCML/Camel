@@ -2437,3 +2437,17 @@ not yours to release … held by Zhenjie@KOGLER-WORKSTAT#7692
 **原因不是树的问题**：租约把持有人记成 **`<host>#<pid>`**，而每一次 `pwsh` 都是新进程、PID 不同 ⇒ 上一趟拿的锁，这一趟"不认识"了。处置：用 `CAMEL_SLOT_HOLDER` 明确报同一持有人，即可放开。
 
 **口径**：① 看到 `not yours to release` 先看**持有人里那个 PID 是不是自己上一趟的**，不要怀疑槽位被占错；② 跨多趟用同一槽位时，**第一趟就把 `CAMEL_SLOT_HOLDER` 定好并写进交回**，后面每趟沿用；③ 这与"共享槽位每次进场都会恢复"（规则廿/卅九）是一对：**同一块资源，进场要核状态、退场要能证明是你的**。
+
+### 文档批的最后一步必须是合并：在合并之后再加一笔普通提交，尖就成了单亲，钩子拒（12-11，协调者实测）
+
+一次文档批的推送被 `pre-push` 拒了，原话只有一句：
+
+```
+pre-push: (it has one parent) every arrival is a merge: merge the lane into integration and push that.
+```
+
+**原因不是内容**：那一批先 `checkout -B tmp refs/remotes/origin/integration`、再 `merge --no-ff <文档枝>`（此时尖是对的合并提交），**随后又加了一笔普通提交**（`check-grammar --write` 重生成的两张表）⇒ **尖变成了单亲**，而钩子要的是"每一次到达都是合并"。
+
+**处置**：另起 `tmp-push<NN+1>` 从**当前尖**出发，把上一版整个 `merge --no-ff` 进来，推这个合并（`rev-list --parents -n 1 HEAD` 的三个字段即"合并提交 + 两个父"，本次 `parents=3`）。
+
+**口径**：① **文档批的提交顺序是"先合、后追加"的反面**——凡在 `merge --no-ff` 之后还有东西要提交，就**先在分支上提交完，再合进新基线**；② 推之前核 `git rev-list --parents -n 1 HEAD` 的字段数（合并提交是 3），**不核就总是等到钩子拒**；③ 生成物重生成这类"非车道提交"最容易排在合并之后，**把它当成"还要一笔"，提前把它放到合并之前**。
