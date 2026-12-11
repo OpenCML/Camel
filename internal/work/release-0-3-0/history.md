@@ -2375,3 +2375,12 @@ S2 要删 `yield` 与 1135 行的生成器状态机（`builder_func.cpp:501-1635
 - **第三条**：那条旧枝就是**同题旧枝**（铁律 25）⇒ **接手它**：报面（几笔、多少文件、落后多少、内容有多少已在尖上）→ 换底到当时尖 → 第 1 次构建验它自成一体 → 编得过就在**它上面**删 `yield`（第 2 次）。
 
 **附一条操作坑**：让车道"去接手某条旧枝"之前，**先核那条枝在你要它找的库里有没有**。本次我在 `Camel-wt\docs` 与主检出都查不到 `lane/C-1210-981-streams-s2`（主检出只有 `backup/streams-pages`），而车道说它在"共享库"里 ⇒ **别让车道按我猜的路径找**：要么我给确定路径，要么让它报"查过哪几处、都没有"，**不许它自己悄悄重写一遍**。
+### `constas` 的位置无关是构造性的，不是"还没做"（12-11，`lane-enter-shape` 的面报）
+
+计划里把"`constas` 收任意参数""普通参数上 `constas` 带默认值"各当一件活。面报完，两件**都已在基上**：
+
+- **位置无关是构造性的**：标志本身就是 per-index 位图（`typevar.h:151 isValueParam(index)`），配对在两处按位置读它（类型应用 `gct/builder_type.cpp:1205-1236`、调用实参 `gir/builder_generics.cpp:1143` 与 `:1168-1180`），封闭集合在 `:1110` 卡；**5 条 `Constas*` 诊断没有一条提位置**。
+- **三条路各有正例**：普通第 2 位（`constas_not_first`）、`with` 第 0 与第 2 位夹普通参数（`constas_with_any_position`，精确输出）、类型函数值参数夹在两个类型参数中间（`constas_type_position`）。
+- **默认值也已成立**：`param_defaults/constas_default.cml` 的 `12/20/12` 与 `constas_default_after.cml` 的 `ParamAfterDefault`。
+
+⇒ **"要加一条位置允许规则"这类活，先问"这个允许是不是本来就由 per-index 标志保证的"**。若是，写规则只会造出第二份真相；该做的是**补用例**（证明覆盖），不是改判定。
