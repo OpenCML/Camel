@@ -517,7 +517,6 @@ class Context : public std::enable_shared_from_this<Context> {
      */
     void setEntryResultDeclared(bool declared) { entryResultDeclared_ = declared; }
     bool entryResultDeclared() const { return entryResultDeclared_; }
-    std::optional<int> processExitCode() const { return processExitCode_; }
     int processExitCodeOr(int fallback = 0) const { return processExitCode_.value_or(fallback); }
 
     /**

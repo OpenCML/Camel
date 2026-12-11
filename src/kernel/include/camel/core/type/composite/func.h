@@ -193,10 +193,6 @@ class FunctionType : public CompositeType {
         GUARD(index < withCount_, "Index out of range");
         return types()[index];
     }
-    TypeCode withTypeCodeAt(size_t index) const {
-        GUARD(index < withCount_, "Index out of range");
-        return codes()[index];
-    }
     bool withIsVarAt(size_t index) const {
         GUARD(index < withCount_, "Index out of range");
         return varMarks()[index] != 0;
@@ -204,10 +200,6 @@ class FunctionType : public CompositeType {
     Type *normTypeAt(size_t index) const {
         GUARD(index < normCount_, "Index out of range");
         return types()[withCount_ + index];
-    }
-    TypeCode normTypeCodeAt(size_t index) const {
-        GUARD(index < normCount_, "Index out of range");
-        return codes()[withCount_ + index];
     }
     bool normIsVarAt(size_t index) const {
         GUARD(index < normCount_, "Index out of range");
@@ -266,10 +258,6 @@ class FunctionType : public CompositeType {
 
     std::span<Type *const> withTypesSpan() const { return {types(), withCount_}; }
     std::span<Type *const> normTypesSpan() const { return {types() + withCount_, normCount_}; }
-    std::span<const TypeCode> withTypeCodesSpan() const { return {codes(), withCount_}; }
-    std::span<const TypeCode> normTypeCodesSpan() const {
-        return {codes() + withCount_, normCount_};
-    }
 
     /// The result type; void when none is known (see hasExitType).
     Type *exitType() const;

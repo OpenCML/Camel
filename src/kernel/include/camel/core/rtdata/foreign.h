@@ -92,8 +92,6 @@ class ForeignResourceControlBlock final {
     bool disposed() const noexcept { return disposed_.load(std::memory_order_acquire); }
     uint64_t debugId() const noexcept { return debugId_; }
     size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }
-    /// The plan's count: how many holders the value has. Zero means the resource is gone.
-    size_t holderCount() const noexcept { return holderCount_.load(std::memory_order_acquire); }
     bool countedOut() const noexcept { return countedOut_.load(std::memory_order_acquire); }
     /// The count released this block's resource and the wrapper that names it has not been
     /// finalized yet: the lifetime is over, only the collector's notification is missing. The

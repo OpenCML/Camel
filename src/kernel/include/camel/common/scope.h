@@ -71,20 +71,7 @@ class Scope : public std::enable_shared_from_this<Scope<Key, Val, Name>> {
     Scope(scope_ptr_t outer) : map_(), outer_(std::move(outer)) {}
 
     scope_ptr_t &outer() { return outer_; }
-    const std::vector<scope_ptr_t> &innerScopes() const { return innerScopes_; }
-    std::vector<scope_ptr_t> innerScopeMap() const {
-        std::vector<scope_ptr_t> scopes;
-        for (const auto &pair : innerScopeMap_) {
-            scopes.push_back(pair.second);
-        }
-        return scopes;
-    }
 
-    template <typename F> void forEachNamedInner(F &&f) const {
-        for (const auto &[name, scope] : innerScopeMap_) {
-            std::invoke(std::forward<F>(f), name, scope);
-        }
-    }
     std::unordered_map<Key, Val> &map() { return map_; }
 
     bool has(const Key &k, bool recursive = true) const {

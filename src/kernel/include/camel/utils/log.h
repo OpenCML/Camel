@@ -46,9 +46,6 @@ class Logger {
     static CAMEL_LOG_API void SetGlobalLogThreshold(LogLevel t);
     static CAMEL_LOG_API LogLevel GetGlobalLogThreshold();
 
-    static void SetLogLevel(Level t) { SetGlobalLogThreshold(t); }
-    static Level GetLogLevel() { return GetGlobalLogThreshold(); }
-
     static CAMEL_LOG_API void SetLogCategoryPreset(LogCategoryPreset p);
     static CAMEL_LOG_API LogCategoryPreset GetLogCategoryPreset();
 
@@ -94,12 +91,6 @@ inline void emit_lazy(LogLevel level, std::string_view scope, F &&fn) {
 
 template <typename F>
     requires std::invocable<F> && std::same_as<std::invoke_result_t<F>, std::string>
-inline void fatal_lazy(std::string_view scope, F &&fn) {
-    emit_lazy(LogLevel::Fatal, scope, std::forward<F>(fn));
-}
-
-template <typename F>
-    requires std::invocable<F> && std::same_as<std::invoke_result_t<F>, std::string>
 inline void warn_lazy(std::string_view scope, F &&fn) {
     emit_lazy(LogLevel::Warn, scope, std::forward<F>(fn));
 }
@@ -109,20 +100,6 @@ template <typename F>
 inline void info_lazy(std::string_view scope, F &&fn) {
     emit_lazy(LogLevel::Info, scope, std::forward<F>(fn));
 }
-
-#ifndef NDEBUG
-template <typename F>
-    requires std::invocable<F> && std::same_as<std::invoke_result_t<F>, std::string>
-inline void debug_lazy(std::string_view scope, F &&fn) {
-    emit_lazy(LogLevel::Debug, scope, std::forward<F>(fn));
-}
-
-template <typename F>
-    requires std::invocable<F> && std::same_as<std::invoke_result_t<F>, std::string>
-inline void trace_lazy(std::string_view scope, F &&fn) {
-    emit_lazy(LogLevel::Trace, scope, std::forward<F>(fn));
-}
-#endif
 
 } // namespace camel::log
 

@@ -34,12 +34,6 @@ inline std::string to_string(Modifier mod) {
     }
 }
 
-inline Modifier from_string(const std::string &str) {
-    if (str == "sync")
-        return Modifier::Sync;
-    return Modifier::None;
-}
-
 inline std::string to_string(ExitType type) {
     switch (type) {
     case ExitType::Return:

@@ -146,7 +146,6 @@ class ResourceSet {
     /// The flag that says this set is unknown rather than empty: a function value the host passed
     /// in with no declaration behind it, or a native operator with no record.
     bool isGlobal() const noexcept { return global_; }
-    void makeGlobal() noexcept { global_ = true; }
 
     /// Adds one access. Adding the same access twice leaves the set a set; adding a write to a key
     /// that a read already names keeps both, because a read and a write are two accesses.

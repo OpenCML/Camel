@@ -21,8 +21,5 @@ class GlobalsBuiltinModule : public camel::core::module::BuiltinModule {
         return {std::string(camel::core::kCoreOperatorProtocol)};
     }
 
-    void exportBinaryOp(const std::string &name, const std::string &uri);
-    void exportAssnOp(const std::string &name, const std::string &uri);
-
     static camel::core::module::module_ptr_t create(camel::core::context::context_ptr_t ctx);
 };

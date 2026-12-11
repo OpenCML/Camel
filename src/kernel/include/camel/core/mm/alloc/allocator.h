@@ -90,18 +90,6 @@ class IAllocator {
     };
 };
 
-template <typename T, typename... Args>
-inline T *constructAt(IAllocator &allocator, Args &&...args) {
-    // Allocate memory aligned to T.
-    void *ptr = allocator.alloc(sizeof(T), alignof(T));
-    if (!ptr) {
-        throw std::bad_alloc();
-    }
-
-    // Construct the object in the allocated memory via placement new.
-    return new (ptr) T(std::forward<Args>(args)...);
-}
-
 inline constexpr size_t alignUp(size_t n, size_t align) { return (n + align - 1) & ~(align - 1); }
 
 /// The one formula for a block's total size: the value's header plus its payload, rounded up to the

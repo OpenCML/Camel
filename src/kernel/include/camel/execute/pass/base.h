@@ -146,7 +146,6 @@ inline constexpr const char *kRunPassName          = "std::run";
 inline constexpr const char *kRunPassDefaultTarget = "std::fvm";
 
 inline constexpr const char *runPassName() { return kRunPassName; }
-inline constexpr const char *runPassDefaultTarget() { return kRunPassDefaultTarget; }
 
 /**
  * Checks every name of a pass list, after alias resolution, before anything runs. Passes

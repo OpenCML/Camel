@@ -18,11 +18,4 @@ inline slot_t formalSlotValue(camel::core::type::TypeCode declared, slot_t raw) 
     return camel::core::rtdata::narrowSlotByType(declared, raw);
 }
 
-/// The same rule, written into the frame.
-inline void writeFormalSlot(
-    camel::core::context::Frame *frame, gc_data_idx_t slot, camel::core::type::TypeCode declared,
-    slot_t raw) {
-    frame->set(slot, formalSlotValue(declared, raw));
-}
-
 } // namespace camel::runtime
