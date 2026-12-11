@@ -1,0 +1,20 @@
+// A law's left side is the exported name: `multiply(x, w)` reads as the call of the group another
+// module imports, so the index files this law under the operator the group stands for -- both the
+// group's URI (`tensor:multiply`) and the name as written (`multiply`) -- and a reader of the index
+// finds an operator's law by the name a program writes, without a table of exception keys.
+//
+// `tensor_control_law` is the same file's control: `x * w` is the scalar product's spelling, and its
+// rows say this module's rules reach the index at all.
+import { multiply } from tensor
+
+rule tensor_control_law::<T>(x: T[...], w: T[...]) { x * w => func (ct: T[...]) {
+    ct
+} }
+
+rule product_law::<T>(x: T[...], w: T[...]) { multiply(x, w) => func (ct: T[...]) {
+    ct
+} }
+
+func main() sync {
+    println(1)
+}
