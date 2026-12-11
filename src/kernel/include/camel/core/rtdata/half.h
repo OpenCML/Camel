@@ -66,6 +66,11 @@ inline uint16_t bfloat16FromFloat(float value) {
 }
 
 /// The f32 value of a bf16: the bf16 bits are the top half, so this is exact for every pattern.
+///
+/// It stays a body in the header, and so do `float16ToFloatBits` and `halfSlotOfBits` below:
+/// the translation units that widen a half are compiled into targets that hold no kernel
+/// object (`src/stdlib/tiles` builds `scalar_expr.cpp` into its own check targets, which link
+/// only third-party libraries), so an out-of-line definition is resolved by no caller.
 inline uint32_t bfloat16ToFloatBits(uint16_t bits) { return static_cast<uint32_t>(bits) << 16; }
 
 /// The bits of an f16: round to nearest, ties to even, once, through all three IEEE cases.
