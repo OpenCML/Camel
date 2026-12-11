@@ -984,3 +984,11 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 合计 270.8 s。**没有改夹具、没有改断言、没有碰 `merge-batch.mjs` 与 `test/tools/**`**；判据"一次只读跑全部转绿"在 `67c2e009a3` 上成立 ⇒ **不建枝**，枝已删、池位已还（`free: 10 of 60`）。
 
 两条工具口径顺带记下（当日也改进了 `coordinator.md` 的池位那行）：**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`）；**`-Reuse`/`-Release` 收的是池位的完整路径而不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，每个 `pwsh` 进程都换 ⇒ `-Release` 会被拒，取位时带 `-FromCheckout` 或还位时设 `CAMEL_SLOT_HOLDER`）。
+### 事项超时告警是"读到了旧值"，不是"两小时没活"
+
+一次只读核（不派活、不改工具）的结论：
+
+- 告警说"开发两小时无新提交（已 1d0h）"，判据是 `scripts/work.mjs:196` 的 `for-each-ref refs/heads` —— 它量的是**本地枝** `fsh-dev = f6d9aac1f4`（12-10 20:14），而 `origin/fsh-dev` 是 **`07521722cb`（12-11 20:19）**、`merge-base --is-ancestor` 为 0（**已落尖**）、本地落后 **1019 笔**。同一时刻这个事项今天 **17:34 / 18:21 / 19:42 三批已进 integration**。
+- ⇒ **"1d0h 无新提交"不是事实，是本地 ref 陈旧**。与"插件读数过期"同族：**读到了旧值，比读不到更危险**，因为它长得像正常读数。
+- 处置建议（**元层，归决策者**）：让它读 `origin/fsh-dev` 或先 `fetch`，一处改动消掉误报。**不催办、不改目标**：`车道=tools` 那 67 张 12-03～12-06 的卡口径混杂（`watch`、等超时值、等原则口径），一次性派会撞口径；另有 5 张已标完成但未销行（完成提交列填的是人名不是 sha）。
+- `branches` 里那条 `lane/C-1210-924-…` 已在落地后删除（全 refs 零命中、两笔 sha 都是尖的祖先），`item.toml` 已是 `["fsh-dev"]`，无需改。
