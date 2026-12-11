@@ -51,7 +51,7 @@
 - 周末判据：上列全部落地并有用例；规则引擎能跑图编辑方案里的例子。
 
 ### 第 3 周（12-21 至 12-28）：重写与收口
-- 摊开与 `JOIN`（设计 `docs/design/release/repetition/joining.cn.md`，排在流的 S2 落地之后）：①`...` 的解析与类型、区域出口的摊开标记、`JOIN` 节点、拉取时的子活动与最后一段的替换；②`BRCH` 改名 `PICK`，字节码里分支头尾两条指令随之改名，代码、图的打印、期望输出、文档一并改；③融合遍与尾展开改写两个遍。判据：`inorder`、`dfs`、`fibs`、`[...read_lines(f1), ...read_lines(f2)]` 四个例子在各后端结果一致，`fibs` 取前 10^6 个元素深度不涨；融合后的 `inorder(t)->fold` 图上没有 `JOIN` 与活动。
+- 摊开与 `JOIN`（设计 `docs/design/release/pick-join/join.cn.md`，排在流的 S2 落地之后）：①`...` 的解析与类型、区域出口的摊开标记、`JOIN` 节点、拉取时的子活动与最后一段的替换；②`BRCH` 改名 `PICK`，字节码跟着图按需重新设计，代码、图的打印、期望输出、文档一并改；③融合遍与尾展开改写两个遍。判据：`inorder`、`dfs`、`fibs`、`[...read_lines(f1), ...read_lines(f2)]` 四个例子在各后端结果一致，`fibs` 取前 10^6 个元素深度不涨；融合后的 `inorder(t)->fold` 图上没有 `JOIN` 与活动。
 
 - 编译前端按阶段重写（新旧前端比对规范形的图，换完一段删一段，语言特性随之带过去）；`Program`/`GraphId` 退场与环境表（先于前端重写）。
 - `prl` 只留一条执行路径与驻留执行；`std::opt` 用 Camel 写成默认；`std::cpp` 默认封闭部署、去掉 `standalone`。

@@ -33,7 +33,7 @@
 | 文档 | 取代 | 状态 |
 |---|---|---|
 | `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 草稿 |
-| 主题文档组（15 组，见下表） | `docs/design/<主题>/` | 开写中 |
+| 主题文档组（16 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
 0.3.0 发布前，`internals`、`reference`、`tutorial` 三组写在本目录的 `internals/`、`reference/`、`tutorial/` 下，与设计组一起审定，发布时挪到上表的正式位置。
 
@@ -45,6 +45,7 @@
 |---|---|---|
 | `graph-model/` 图模型与存储（草稿） | graph-model、graph-store | — |
 | `evaluation/` 求值、效应与资源（草稿） | effects、state、concurrency | — |
+| `pick-join/` 挑与接：`PICK` 与 `JOIN`（草稿） | 分支（原散在 graph-model、evaluation） | — |
 | `repetition/` 重复与并行调度（草稿） | repetition、parallel-scheduling | — |
 | `streams/` 流（草稿） | io-concurrency-streams | — |
 | `types/` 类型、泛型与类型函数（草稿） | generic-structure、generic-values | — |

@@ -447,5 +447,5 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **Q6 `each … by` 各组的值**：体把一组归约成一个值时，结果按键收成映射 `Map<K, V>`（键按首次出现的先后插入），输入结束时得到——输入是无限流时永远不得到，要中途的结果就让体逐个产出；体逐个产出（体的值是流）时，结果是一条流，各组产出的元素按到达交错，无限输入上也一边来一边出。分组之后体里键以外的名字总是这一组的子流，与输入是数组还是流无关。S7 按此开工。
 - **Q7 `merge`**：库函数，由运行时按到达交错几个活动（nvm 上轮转、无限流上公平）；`docs/design/release/repetition/values.cn.md` 第 5 节那句改成这样说。
 - **Q8 `EachJoin`**：图上只留 `Collect`、`Keep`，加 `Arrived`；`EACH` 唯一的读者是 `first` 时，由执行计划自己选按下标取首或按完成取首，不进图。
-- **Q9 递归地交出流**：负责人 12-11 定：`...` 摊开与 `JOIN` 节点，见 `docs/design/release/repetition/joining.cn.md`；排在 S2 之后施工。
+- **Q9 递归地交出流**：负责人 12-11 定：`...` 摊开与 `JOIN` 节点，见 `docs/design/release/pick-join/join.cn.md`；排在 S2 之后施工。
 - **Q10 参考页**：以 D8 与 `each arrived for …` 为准，`docs/design/release/reference/repetition.cn.md` 第 3、6.2 节随 S3 改（去掉逗号写法与 `by arrival`）。
