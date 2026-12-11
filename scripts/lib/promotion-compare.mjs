@@ -95,17 +95,31 @@ export function judgeReading(rows, { known, added, tierOfCase }) {
  * -- another back end than the one it was asked for, a case it skipped, a case it does not hold -- says
  * nothing about the red, so it is `unread`: named, counted, and kept out of `vanished`.
  *
+ * A copy the reading read and found `notcomparable` is neither: the case was read (so it did not go
+ * unread) and the reading said nothing about it either way (so it did not vanish). That is
+ * `unjudgeable`, named so a red of the baseline cannot leave the table by becoming a third state --
+ * a reading that looks like a fixed red and is not one. It is not a new red either: nothing this
+ * promotion did made the case anything.
+ *
  * `rows` are the reading's rows and `red` the set of keys it judged red.
  */
 export function splitBaselineReds(baseline, red, rows) {
     const read = new Set()
-    for (const row of rows) if (row.status !== 'skip') read.add(`${String(row.plan)}	${String(row.test)}`)
+    const third = new Set()
+    for (const row of rows) {
+        if (row.status === 'skip') continue
+        const key = `${String(row.plan)}\t${String(row.test)}`
+        read.add(key)
+        if (row.status === 'notcomparable') third.add(key)
+    }
     const vanished = []
     const unread = []
+    const unjudgeable = []
     for (const key of [...baseline].sort()) {
         if (red.has(key)) continue
-        if (read.has(key)) vanished.push(key)
+        if (third.has(key)) unjudgeable.push(key)
+        else if (read.has(key)) vanished.push(key)
         else unread.push(key)
     }
-    return { vanished, unread }
+    return { vanished, unread, unjudgeable }
 }
