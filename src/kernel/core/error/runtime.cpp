@@ -63,8 +63,9 @@ camel::source::origin_id_t resolveOriginFromSite(
 
     const auto &debugMap = sourceContext->debugMap();
 
-    if (site.kind == ExecutionSiteKind::BytecodePc || site.kind == ExecutionSiteKind::JitPc) {
-        auto origin = debugMap.pcOrigin(site.pc);
+    if ((site.kind == ExecutionSiteKind::BytecodePc || site.kind == ExecutionSiteKind::JitPc) &&
+        site.runtimeGraph != nullptr) {
+        auto origin = debugMap.pcOrigin(site.runtimeGraph->id(), site.pc);
         if (origin != camel::source::kInvalidOriginId) {
             return origin;
         }
@@ -220,8 +221,8 @@ ExecutionSite makePcExecutionSite(
         std::move(taskLabel));
     site.kind = kind;
     site.pc   = pc;
-    if (sourceContext) {
-        site.cachedOrigin = sourceContext->debugMap().pcOrigin(pc);
+    if (sourceContext && site.runtimeGraph != nullptr) {
+        site.cachedOrigin = sourceContext->debugMap().pcOrigin(site.runtimeGraph->id(), pc);
     }
     return site;
 }

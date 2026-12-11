@@ -878,9 +878,15 @@ LinkedBytecodeResult compileAndLinkGraphs(
 
         linked.insert(linked.end(), codes.begin(), codes.end());
         if (auto sourceContext = registerOrigins && ctx ? ctx->sourceContext() : nullptr) {
+            // The graph's table, addressed by the pc the image gives it: `start` is where this
+            // graph's first instruction sits, so the row a frame's pc asks for is the one the
+            // compiler emitted for that instruction.
+            std::unordered_map<size_t, camel::source::origin_id_t> pcOrigins;
+            pcOrigins.reserve(localPcOrigins.size());
             for (const auto &[localPc, origin] : localPcOrigins) {
-                sourceContext->debugMap().registerPcOrigin(start + localPc, origin);
+                pcOrigins.emplace(start + localPc, origin);
             }
+            sourceContext->debugMap().setPcOrigins(runtimeGraph->id(), std::move(pcOrigins));
         }
     }
 

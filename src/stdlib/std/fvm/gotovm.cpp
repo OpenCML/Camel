@@ -90,9 +90,12 @@ static thread_local size_t s_jit_save_depth = 0;
 #ifndef CAMEL_FVM_INSPECTED_LOOP
 #define SYNC_RUNTIME_ORIGIN()                                                                      \
     do {                                                                                           \
-        if (InternalGlobalConfig::IsInspectionMode() && context_) {                                \
+        const Frame *_frame = currFrame;                                                           \
+        if (InternalGlobalConfig::IsInspectionMode() && context_ && _frame != nullptr &&           \
+            _frame->runtimeGraph() != nullptr) {                                                   \
             if (auto _sourceContext = context_->sourceContext()) {                                 \
-                _sourceContext->setCurrentRuntimeOrigin(_sourceContext->debugMap().pcOrigin(pc));  \
+                _sourceContext->setCurrentRuntimeOrigin(                                           \
+                    _sourceContext->debugMap().pcOrigin(_frame->runtimeGraph()->id(), pc));        \
             }                                                                                      \
         }                                                                                          \
     } while (0)
@@ -1059,8 +1062,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 context_->execMgr().getNameOfAnOperator(bc->extra()->func)));
             slot_t result;
             if (camel::core::effect_trace::enabled()) [[unlikely]] {
-                if (auto sc = context_->sourceContext()) {
-                    camel::core::effect_trace::setSite(sc->debugMap().pcOrigin(pc));
+                if (auto sc = context_->sourceContext(); sc != nullptr && currFrame != nullptr) {
+                    camel::core::effect_trace::setSite(
+                        sc->debugMap().pcOrigin(currFrame->runtimeGraph()->id(), pc));
                 }
             }
             try {
@@ -1076,8 +1080,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 // the program asked for it.
                 throw e.during(
                     std::string(),
-                    context_->sourceContext() ? context_->sourceContext()->debugMap().pcOrigin(pc)
-                                              : camel::source::kInvalidOriginId);
+                    context_->sourceContext() && currFrame != nullptr
+                        ? context_->sourceContext()->debugMap().pcOrigin(
+                              currFrame->runtimeGraph()->id(),
+                              pc)
+                        : camel::source::kInvalidOriginId);
             }
             currFrame->set(bc->result, result);
         }
@@ -1110,8 +1117,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         } catch (const camel::core::mm::MemoryExhausted &e) {
             throw e.during(
                 std::string(),
-                context_->sourceContext() ? context_->sourceContext()->debugMap().pcOrigin(pc)
-                                          : camel::source::kInvalidOriginId);
+                context_->sourceContext() && currFrame != nullptr
+                    ? context_->sourceContext()->debugMap().pcOrigin(
+                          currFrame->runtimeGraph()->id(),
+                          pc)
+                    : camel::source::kInvalidOriginId);
         }
 
         NEXT();
