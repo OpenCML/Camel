@@ -1677,7 +1677,7 @@ void ParserImpl::parseLoop() {
 
 /// eachExpr : ('each' | 'find' | 'race') eachFor eachIf?
 ///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
-/// eachFor : 'for'? (identDef | tuplePattern) 'in' logicalOrExpr
+/// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
 /// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`, over one
