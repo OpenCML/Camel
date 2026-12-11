@@ -6,6 +6,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/string.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/oper_shape.h"
 
@@ -178,26 +179,28 @@ enum class NodeCase : uint8_t {
     Other,
 };
 
-/// The same question in the form a copy walk's `switch` needs.
-inline NodeCase nodeCaseOf(runtime::GCNodeKind kind) noexcept {
+/// The same question in the form a copy walk's `switch` needs. The kind is the view's
+/// (`camel/graph/node_kind_table.h`) and not the record's byte: the two name the same ten, so this
+/// is a rename; `Each` has no case of its own and answers `Other`.
+inline NodeCase nodeCaseOf(camel::graph::NodeKind kind) noexcept {
     switch (kind) {
-    case runtime::GCNodeKind::Data:
+    case camel::graph::NodeKind::Data:
         return NodeCase::Data;
-    case runtime::GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         return NodeCase::Port;
-    case runtime::GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return NodeCase::Brch;
-    case runtime::GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return NodeCase::Call;
-    case runtime::GCNodeKind::Func:
+    case camel::graph::NodeKind::Func:
         return NodeCase::Func;
-    case runtime::GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         return NodeCase::Oper;
-    case runtime::GCNodeKind::Gate:
+    case camel::graph::NodeKind::Gate:
         return NodeCase::Gate;
-    case runtime::GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         return NodeCase::Loop;
-    case runtime::GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         return NodeCase::Bind;
     default:
         return NodeCase::Other;
@@ -246,7 +249,7 @@ inline NodeOperator nodeOperatorOf(const Graph &graph, runtime::gc_node_ref_t re
     if (node == nullptr) {
         return NodeOperator::NotOne;
     }
-    if (payload_detail::kindOf(node) != runtime::GCNodeKind::Oper) {
+    if (graph.view().kindOfNode(ref) != camel::graph::NodeKind::Oper) {
         return NodeOperator::NotOne;
     }
     // An OPER node is one of the four by what its **operator record** says, and by nothing else:
@@ -276,8 +279,8 @@ inline NodeCase nodeCaseOf(const runtime::GCGraph &graph, runtime::gc_node_ref_t
     if (ref >= payload_detail::placeCountOf(graph)) {
         return NodeCase::Other;
     }
-    const auto *node = graph.node(ref);
-    return node == nullptr ? NodeCase::Other : nodeCaseOf(payload_detail::kindOf(node));
+    const std::optional<camel::graph::NodeKind> kind = graph.view().kindOfNode(ref);
+    return kind ? nodeCaseOf(*kind) : NodeCase::Other;
 }
 
 /// What a construction says: which kind of aggregate it builds, the values it writes, and the slot
