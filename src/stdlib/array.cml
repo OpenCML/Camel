@@ -226,7 +226,7 @@ export func argmin::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let nan_at = es->find_index<func (x) {
         x != x
     }>
-    return if nan_at != null then nan_at else loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best
+    return if nan_at != null then nan_at else (loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best)->last
 }
 
 // a is strictly before b in the order of `argsort`.
