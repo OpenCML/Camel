@@ -2523,7 +2523,7 @@ std::optional<bool> JvpLift::liftAccs(
     // the j-th member's tangent is the j-th tangent. A tuple names its member by number
     // and a struct by key, and both are written as they are read: the draft has both
     // forms
-    // (`addAccsNode(type, tupleIndex)` and `addAccsNode(type, structKey)`), and reading
+    // (`addMemberReadNode(type, tupleIndex)` and `addMemberReadNode(type, structKey)`), and reading
     // a keyed access by the number the payload carries would project another member.
     const std::optional<MemberRead> read = memberReadOf(function, ref);
     const auto inputs                    = function.normInputsOf(ref);
