@@ -92,8 +92,9 @@ slot_t faultToExitError(const core::error::Diagnostic &fault);
 /// knows, and a call through a function value reads it off the graph it reached. `resultIsStored`
 /// is a fact of the call site, which the execution plan states -- one back end spells "no
 /// destination" as slot zero and another has a slot zero that is a real one, so this function never
-/// reads a destination. `exitType` must be non-null when `resultIsStored` is true: the caller
-/// guarantees it, and a box at no type is refused here rather than reaching `wrapExitResult`.
+/// reads a destination. Boxing the value the exit hands on needs that type (`wrapExitResult`), and
+/// an exit that names none never comes out of a build: a fault boundary whose body gives no value
+/// is refused where the block is built (`SemanticDiag::BodyGivesNoValue`).
 ///
 /// A fault the boundary turns (`core::error::isIsolatedFault`, the one list every executor asks)
 /// becomes the error value of the exit type; any other fault is thrown on. A limit of the running
@@ -111,9 +112,6 @@ slot_t faultToExitError(const core::error::Diagnostic &fault);
 template <typename Run, typename BeforeError>
 slot_t runAcrossBoundary(
     const core::type::Type *exitType, bool resultIsStored, Run &&run, BeforeError &&beforeError) {
-    GUARD(
-        !resultIsStored || exitType != nullptr,
-        "A result stored across a fault boundary needs the type of the exit's value.");
     slot_t value = NullSlot;
     try {
         core::error::FaultIsolationScope boundary;

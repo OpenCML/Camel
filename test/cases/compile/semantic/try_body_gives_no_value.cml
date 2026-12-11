@@ -1,0 +1,13 @@
+/// A `try` block whose body gives no value, in the shape a macro body hands a value on
+/// (`(try { ... }) !! fallback`): an empty body hands nothing on, so the block's own graph -- the
+/// one whose exit turns a fault into the error value of what the body gives -- has nothing to box.
+/// Refused where the block is built, before any back end reads the graph as a `T!` with no node to
+/// take a `T` from.
+#macro
+func table(n: int) => int {
+    return (try { }) !! -1
+}
+
+func main() sync {
+    println(table(4))
+}
