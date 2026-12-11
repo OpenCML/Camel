@@ -1,0 +1,9 @@
+/**
+ * A head states the type of every state or of none: with one state typed and one not, the loop's
+ * value would be half stated and half read from a first value.
+ */
+
+func main() sync {
+    let t = loop a: int = 0, b = 0 while a < 3 do (a + b, b)
+    println(t.0)
+}

@@ -93,7 +93,7 @@ CAMEL_NODE(MatchTypeExpr, Expr)        // 'match' 'type' typeExpr '{' typeCase* 
 CAMEL_NODE(StaticForExpr, Expr)        // 'static' 'for' '(' identDef ',' identDef ')' 'in' 'fields' typeExpr '=>' blockExpr
 CAMEL_NODE(StaticLoopExpr, Expr)       // 'static' 'loop' loopState (',' loopState)* staticLoopHeader 'do' blockExpr
 CAMEL_NODE(LoopExpr, Expr)             // 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
-CAMEL_NODE(LoopState, Other)           // identDef '=' logicalOrExpr
+CAMEL_NODE(LoopState, Other)           // identDef (':' typeExpr)? '=' logicalOrExpr
 CAMEL_NODE(LoopFor, Other)             // 'for' identDef 'in' logicalOrExpr
 CAMEL_NODE(LoopWhile, Other)           // 'while' logicalOrExpr
 CAMEL_NODE(EachExpr, Expr)             // ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?

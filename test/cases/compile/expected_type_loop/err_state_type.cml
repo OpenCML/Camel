@@ -1,0 +1,10 @@
+/**
+ * The type a head states for a state is the state's type, and the state starts with its first
+ * value: `0` is not held by `string`, so the loop refuses it rather than reading the state as an
+ * `int` the head did not ask for.
+ */
+
+func main() sync {
+    let b: string = loop s: string = 0 while s == "" do s
+    println(b)
+}

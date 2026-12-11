@@ -1858,6 +1858,23 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     node_ptr_t loopNode =
         tree_->makeLoop(kind, state, hasFor ? load->binder().toString() : std::string());
     setOriginFromAst(context_, loopNode, ast, camel::source::OriginKind::GctNode, "gct.loop");
+    // The head may write the type of its states (`loop acc: int[] = []`): each is resolved where
+    // the loop stands, in the order the states are written, and stands as a TYPE child after the
+    // body. A head that writes none adds nothing, so a loop without one keeps the node it had.
+    std::vector<node_ptr_t> stateTypeNodes;
+    for (const auto &typeAst : load->stateTypes()) {
+        if (typeAst == nullptr) {
+            continue;
+        }
+        node_ptr_t typeNode = tree_->makeType(visitType(typeAst));
+        setOriginFromAst(
+            context_,
+            typeNode,
+            typeAst,
+            camel::source::OriginKind::GctNode,
+            "gct.loop.state.type");
+        stateTypeNodes.push_back(typeNode);
+    }
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
 
@@ -1884,6 +1901,9 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     // value, as in an arm whose value is used.
     enterArmOf(ast, false);
     *loopNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(3));
+    for (const node_ptr_t &typeNode : stateTypeNodes) {
+        *loopNode << typeNode;
+    }
     registerGctSemantic(context_, loopNode, ast);
     LEAVE("LoopExpr");
     return loopNode;
@@ -2328,6 +2348,23 @@ node_ptr_t Builder::visitStaticLoop(const AST::node_ptr_t &ast) {
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
 
+    // The head may write the type of its states: each is resolved where the loop stands, in the
+    // order the states are written, and stands as a TYPE child after the body.
+    std::vector<node_ptr_t> stateTypeNodes;
+    for (const auto &typeAst : load->stateTypes()) {
+        if (typeAst == nullptr) {
+            continue;
+        }
+        node_ptr_t typeNode = tree_->makeType(visitType(typeAst));
+        setOriginFromAst(
+            context_,
+            typeNode,
+            typeAst,
+            camel::source::OriginKind::GctNode,
+            "gct.static.loop.state.type");
+        stateTypeNodes.push_back(typeNode);
+    }
+
     if (byFields) {
         const auto &typeAst = ast->atAs<AST::TypeLoad>(1);
         Type *subject       = visitType(typeAst);
@@ -2366,6 +2403,9 @@ node_ptr_t Builder::visitStaticLoop(const AST::node_ptr_t &ast) {
     node_ptr_t bodyNode = visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2));
     popScope();
     *loopNode << bodyNode;
+    for (const node_ptr_t &typeNode : stateTypeNodes) {
+        *loopNode << typeNode;
+    }
 
     registerGctSemantic(context_, loopNode, ast);
     LEAVE("StaticLoop");

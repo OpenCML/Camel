@@ -513,6 +513,8 @@ enum class SemanticDiag : uint32_t {
     BodyGivesNoValue                = 0x000234,
     RuntimeNotInstalled             = 0x000235,
     EachRoundWritesOutside          = 0x00023A,
+    LoopStateTypesPartial           = 0x00023B,
+    LoopStateTypeMismatch           = 0x00023C,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

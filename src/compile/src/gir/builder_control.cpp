@@ -3206,6 +3206,24 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A state whose first value is anything else keeps its own type, whatever the position says.
     std::vector<Type *> stateExpected(k, nullptr);
     std::vector<bool> literalAtPosition(k, false);
+    // The head may state the type of its states (`loop acc: int[] = []`): the stated type is the
+    // state's type, the first value has to be held by it, and the body's next value is checked
+    // against it as against any other state's. A head states the type of every state or of none,
+    // and a head that states some is refused here, before the states are read as if all had been.
+    std::vector<Type *> statedTypes(k, nullptr);
+    const size_t statedCount = gct->loopStateTypeCount();
+    if (statedCount != 0) {
+        if (statedCount != k) {
+            diags_->of(SemanticDiag::LoopStateTypesPartial)
+                .atOrigin(gct->origin())
+                .commit(std::to_string(statedCount), std::to_string(k));
+            throw BuildAbortException();
+        }
+        for (size_t j = 0; j < k; ++j) {
+            const GCT::node_ptr_t stated = gct->loopStateType(j);
+            statedTypes[j]               = stated == nullptr ? nullptr : stated->dataType();
+        }
+    }
     if (expectedValueType_ != nullptr) {
         Type *position = valueTypeOf(expectedValueType_);
         for (size_t j = 0; j < k; ++j) {
@@ -3238,14 +3256,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     bool deferredEmpty = false;
     for (size_t j = 0; j < k; ++j) {
         const auto &expr   = gct->loopInitial(j);
-        Type *loopExpected = stateExpected[j];
+        Type *loopExpected = statedTypes[j] != nullptr ? statedTypes[j] : stateExpected[j];
         node_handle_t node;
         {
             ExpectedValueScope stateScope(expectedValueType_, loopExpected);
             // A literal in the position is made in the position's type; the empty literal is
             // left as it is and takes that type below.
             node_handle_t built{};
-            if (literalAtPosition[j]) {
+            if (literalAtPosition[j] || statedTypes[j] != nullptr) {
                 built = visitInPosition(expr, loopExpected);
             } else {
                 built = valueNodeOf(visit(expr));
@@ -3270,16 +3288,32 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // written.
             if (k == 1 && isEmptyArrayLiteral(node)) {
                 deferredEmpty = true;
+            } else if (statedTypes[j] != nullptr) {
+                // The head stated the type, and the first value gives none that it holds.
+                diags_->of(SemanticDiag::LoopStateTypeMismatch)
+                    .atOrigin(expr->origin())
+                    .commit(
+                        gct->loopStateName(j),
+                        type ? type->toString() : std::string("void"),
+                        statedTypes[j]->toString());
+                throw BuildAbortException();
             } else {
                 diags_->of(SemanticDiag::LoopStateWithoutType)
                     .atOrigin(expr->origin())
                     .commit(gct->loopStateName(j), type ? type->toString() : std::string("void"));
                 throw BuildAbortException();
             }
+        } else if (statedTypes[j] != nullptr && !statedTypes[j]->assignableFrom(type)) {
+            // The state's type is the one the head states, and the first value has to be held by
+            // it: the value the state starts from is the value it has.
+            diags_->of(SemanticDiag::LoopStateTypeMismatch)
+                .atOrigin(expr->origin())
+                .commit(gct->loopStateName(j), type->toString(), statedTypes[j]->toString());
+            throw BuildAbortException();
         }
         emptyInitial[j] = isEmptyArrayLiteral(node);
         initial.push_back(node);
-        stateTypes.push_back(type);
+        stateTypes.push_back(statedTypes[j] != nullptr ? statedTypes[j] : type);
     }
     // The `var`s the body writes are states of the loop (design principles 3.5: "a write to an
     // outer `var` in a loop body becomes the loop's carried state"). They are found here, before
@@ -3669,6 +3703,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
         stateType = stateTypes.front();
+        if (statedTypes.front() != nullptr && !statedTypes.front()->assignableFrom(stateType)) {
+            // The head stated the type of the state, and the elements the body appends give
+            // another one.
+            diags_->of(SemanticDiag::LoopStateTypeMismatch)
+                .atOrigin(gct->loopInitial(0)->origin())
+                .commit(
+                    gct->loopStateName(0),
+                    stateType ? stateType->toString() : std::string("void"),
+                    statedTypes.front()->toString());
+            throw BuildAbortException();
+        }
         refreshPorts(*bodyPart, hasIterable);
         if (condPart) {
             refreshPorts(*condPart, false);

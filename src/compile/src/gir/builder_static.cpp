@@ -1348,15 +1348,45 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     // The first values are evaluated once, where the loop is, before the state names exist.
+    // The head may state the type of its states: the stated type is the state's type, and the
+    // first value has to be held by it. A head states the type of every state or of none.
+    std::vector<Type *> statedTypes(k, nullptr);
+    const size_t statedCount = gct->staticLoopStateTypeCount();
+    if (statedCount != 0) {
+        if (statedCount != k) {
+            diags_->of(SemanticDiag::LoopStateTypesPartial)
+                .atOrigin(gct->origin())
+                .commit(std::to_string(statedCount), std::to_string(k));
+            throw BuildAbortException();
+        }
+        for (size_t j = 0; j < k; ++j) {
+            const GCT::node_ptr_t stated = gct->staticLoopStateType(j);
+            statedTypes[j]               = stated == nullptr ? nullptr : stated->dataType();
+        }
+    }
     std::vector<node_handle_t> current;
     std::vector<Type *> stateTypes;
     current.reserve(k);
     stateTypes.reserve(k);
     for (size_t j = 0; j < k; ++j) {
         const auto &initial = gct->staticLoopInitial(j);
-        node_handle_t node  = functionValueOf(valueNodeOf(visit(initial)), initial);
+        node_handle_t built = statedTypes[j] != nullptr ? visitInPosition(initial, statedTypes[j])
+                                                        : valueNodeOf(visit(initial));
+        node_handle_t node  = functionValueOf(built, initial);
         Type *type          = valueTypeOf(nodeTypeOf(node));
-        if (type == nullptr || type->code() == TypeCode::Void) {
+        if (statedTypes[j] != nullptr) {
+            if (type == nullptr || type->code() == TypeCode::Void ||
+                !statedTypes[j]->assignableFrom(type)) {
+                diags_->of(SemanticDiag::LoopStateTypeMismatch)
+                    .atOrigin(initial->origin())
+                    .commit(
+                        gct->staticLoopStateName(j),
+                        type ? type->toString() : std::string("void"),
+                        statedTypes[j]->toString());
+                throw BuildAbortException();
+            }
+            type = statedTypes[j];
+        } else if (type == nullptr || type->code() == TypeCode::Void) {
             diags_->of(SemanticDiag::LoopStateWithoutType)
                 .atOrigin(initial->origin())
                 .commit(gct->staticLoopStateName(j), type ? type->toString() : std::string("void"));
