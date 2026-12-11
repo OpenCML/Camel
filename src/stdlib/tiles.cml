@@ -29,7 +29,8 @@
 
 import { is_function } from types
 
-/// A value that lives on a device, with the host type of what it holds: `Device<f32[3]>`.
+/// A value the module holds on the backend the run placed it on, with the host type of what it
+/// holds: the resident form of an `f32[3]` array is that array, held there.
 export type Device<T>
 
 /// The CUDA driver and the devices behind it, as one resource: every use of the device is a use

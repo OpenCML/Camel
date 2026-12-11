@@ -830,7 +830,7 @@ std::optional<Type *> resolve(const type_vec_t &with, const type_vec_t &norm, bo
 
 // The operator groups whose signature the module computes from an argument; a declaration cannot
 // write any of them (standard library conventions 1-2). `upload` and `download` map
-// every leaf of their argument into or out of the `Device<...>` handle; the resident/query groups
+// every leaf of their argument into or out of its resident form; the resident/query groups
 // take the function's parameter list as their ordinary parameter; `regions` accepts any function
 // value. `stdlib/signatures/tiles.cml` records their reference entries, and the two fixed
 // signatures (`available`, `device`) are declared in `stdlib/tiles.cml`, so no group here is a
@@ -951,8 +951,8 @@ class TilesModule final : public BuiltinModule {
              "tiles:retain_preferred",
              "tiles:run_preferred_resident",
              "tiles:download"});
-        // The exported `Device` is the name a program applies its own host type to
-        // (`Device<f32[3]>`), so the host type of the object the name is bound to is never a
+        // The exported `Device` is the name a program applies its own host type to (the resident
+        // form of an `f32[3]`), so the host type of the object the name is bound to is never a
         // value's type: it is one tensor, and the spelling's argument replaces it.
         camel::core::type::registerNativeType(
             "tiles",
@@ -1152,7 +1152,7 @@ class TilesModule final : public BuiltinModule {
                     // (`hostArgument`), so they read the device values among operand 0 and
                     // read-modify-write the driver, exactly as `download` above. `retain_host`
                     // keeps a value where the host can read it, `run_host_resident` hands back what
-                    // the host ran, and both answer a resident value wrapped in a `Device<...>`,
+                    // the host ran, and both answer the resident form of the value,
                     // which is a new `tiles:device` handle. `run_preferred_resident` may make its
                     // program for the device instead, and its result may be a device value it was
                     // handed ("returned inputs share native ownership"). op-semantics 8 and 14.4

@@ -43,8 +43,8 @@ DeviceType *DeviceType::get(Type *host) {
     if (!deviceArrayType(host) && !deviceScalarDType(host) && host->code() != TypeCode::TypeVar)
         throw std::runtime_error("Device requires a tensor or a scalar type");
     // One object per host type, from the type table (see intern.h): `equals` compares the host
-    // types, so the host enters by canonical id and `Device<f32[3]>` is one type wherever it is
-    // written, instead of one per host object.
+    // types, so the host enters by canonical id and the resident form of `f32[3]` is one type
+    // wherever it is written, instead of one per host object.
     const uintptr_t parts[1] = {typeKeyWord(TypeTable::instance().canonical(host))};
     return static_cast<DeviceType *>(TypeTable::instance().internOther(
         typeCode(), std::span<const uintptr_t>(parts, 1), [&]() -> Type * {
@@ -82,8 +82,8 @@ slot_t DeviceType::castSlotFrom(slot_t value, Type *other) const {
 }
 bool DeviceType::typeArguments() const { return true; }
 namespace {
-// `Device<T>` over a tree is a tree of `Device` leaves; what a tree and a path are comes from
-// core::type::tree (design principles 13.5).
+// A resident value over a tree is a tree of leaves that stay on the backend; what a tree and a
+// path are comes from core::type::tree (design principles 13.5).
 Type *distributeDevice(Type *host, const std::string &path, std::string &error) {
     return core::type::tree::mapLeaves(
         host,

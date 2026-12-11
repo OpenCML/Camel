@@ -11,12 +11,13 @@
  * (src/execute/standalone_bridge.cpp). What crosses it is plain C++: the arguments and the
  * result as Values (numbers, booleans, the bytes of a string, the elements of an array with its
  * shape), a fault as the texts of its diagnostic. A value of a type the program has of its own
- * crosses as that value: a tensor is a `T[..]`, the shaped array `Array` is (docs/design/cpp-standalone/README.cn.md 4), so
- * the bridge converts it at the boundary -- the elements copied out of the runtime's value, its
- * shape with them -- and the program prints it as it prints any array of that type. Only an object
- * that is opaque in the language itself (a `PyObject`, a `Device<T>`) crosses as a counted handle
- * (Foreign): a program could not read it if it held it. The other runtime objects exist only while
- * the operator runs, inside that function, and this header includes nothing of the runtime.
+ * crosses as that value: a tensor is a `T[..]`, the shaped array `Array` is
+ * (docs/design/cpp-standalone/README.cn.md 4), so the bridge converts it at the boundary -- the
+ * elements copied out of the runtime's value, its shape with them -- and the program prints it as
+ * it prints any array of that type. Only an object that is opaque in the language itself (a
+ * `PyObject`, a value of a type a module defines and the program cannot open) crosses as a counted
+ * handle (Foreign): a program could not read it if it held it. The other runtime objects exist only
+ * while the operator runs, inside that function, and this header includes nothing of the runtime.
  */
 
 #pragma once
@@ -115,7 +116,8 @@ inline Value arg(const Array<int64_t> &v) {
 }
 
 /// A handle to a value the runtime owns (foreign.h): the objects the language itself keeps opaque
-/// (`PyObject`, `Device<T>`), passed on as they are, the count taken by hand.
+/// (`PyObject`, a value of a type a module defines), passed on as they are, the count taken by
+/// hand.
 inline Value arg(const Foreign &v) {
     Value out;
     out.kind    = Value::Kind::Foreign;
