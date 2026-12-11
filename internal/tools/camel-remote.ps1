@@ -3276,10 +3276,12 @@ $astPayloadText = $null
 # The file `-FetchFile` asks for: same shape as the AST record above.
 $fetchCapture = $null
 $fetchPayloadText = $null
-# The plan's `summary.json` with `-FromThisRun`, captured in band *after the plan and before the
-# checkers and the gpu observation* (the host sends it there, see the run script): the copy is written
-# to the workstation the moment its markers close, so a later stage cannot rewrite it first.
-$summaryCapture = $null
+# The plan's `summary.json` with `-FromThisRun`: the host fixes a copy of it right after the plan, before
+# the checkers and the gpu observation (see the run script), and names that file and its size on the
+# stream. The file is taken by scp when the run ends, and only a copy whose size is the named one is
+# written to the workstation.
+$summaryHostFile = $null
+$summaryHostBytes = $null
 $summarySentBack = $false
 $summaryTarget = $null
 # Set when the host says the run did not write the file (or the host has none): nothing is fetched.
@@ -6762,21 +6764,19 @@ if [ -d "`$R/test/results/log/$runName" ]; then
 else
     echo "[camel-remote] readings: this run wrote no test/results/log/$runName in `$R; the kept directory is empty and says so rather than staying absent"
 fi
-# --- the reading goes back before anything else can touch it -------------------------------
-# The order is the fix, not the care taken later: the plan's ``summary.json`` is sent back here, in
-# band, before the checkers, the gpu observation and the generated-file step run. Those stages write
-# into the same run directory and can rewrite a name the plan already used -- a plan's ``.out`` being
-# replaced by a later stage's ``.out`` is what left one run with a set difference and no stderr. Sent
-# back first, the plan's own bytes are on the workstation before the later stages have a chance to
-# touch them, and the log's order shows that they were.
+# --- the reading is fixed before anything else can touch it -------------------------------
+# The plan's ``summary.json'' is copied, byte for byte, to a name of its own in the run's kept directory
+# right here, before the checkers, the gpu observation and the generated-file step run. Those stages
+# write into the same run directory and can rewrite a name the plan already used -- a plan's ``.out''
+# being replaced by a later stage's ``.out'' is what left one run with a set difference and no
+# stderr. The copy is the plan's own bytes and the one the workstation takes when the run ends: it
+# travels by scp and not on this stream, because this stream carries the registry's heartbeat, which
+# is written by another process into the same pipe and can land in the middle of a long line. The two
+# lines below name the file and its size; the workstation compares what it received with that size.
 if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
-    echo "SUMMARY_BYTES=`$(wc -c < "`$R/test/results/log/$runName/summary.json")"
-    echo '__CAMEL_REMOTE_SUMMARY_BEGIN__'
-    base64 "`$R/test/results/log/$runName/summary.json"
-    echo '__CAMEL_REMOTE_SUMMARY_END__'
-    echo "[camel-remote] readings: the plan's summary.json is on its way back now, before the checkers and the gpu observation run"
+    cp "`$R/test/results/log/$runName/summary.json" "`$readings/plan-summary.sent" &&         echo "SUMMARY_FILE=`$readings/plan-summary.sent" &&         echo "SUMMARY_BYTES=`$(wc -c < "`$readings/plan-summary.sent")" &&         echo "[camel-remote] readings: the plan's summary.json is fixed now, before the checkers and the gpu observation run; it is taken when the run ends"
 else
-    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
+    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is fixed yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
 fi
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own block -- a header naming it and its command, the
@@ -6994,32 +6994,14 @@ exit `$code
                 if (((Get-Date) - $publishClock.at).TotalSeconds -ge 60) { Publish-Run }
                 return
             }
-            # The plan's `summary.json` comes back here, before the checkers and the gpu observation,
-            # and is written the moment its markers close: "sent back first" is the property this
-            # keeps, so it must not wait for the end of the run the way the AST record does.
-            if ($line -match '__CAMEL_REMOTE_SUMMARY_BEGIN__') {
-                $summaryCapture = New-Object System.Text.StringBuilder
+            # The host names the file it fixed after the plan and its size; the file itself is taken by
+            # scp when the run ends (see `Receive-CamelPlanSummary`), never read from this stream.
+            if ($cleanLine -match '^SUMMARY_FILE=(/S.*)$') {
+                $summaryHostFile = $Matches[1]
                 return
             }
-            if ($line -match '__CAMEL_REMOTE_SUMMARY_END__') {
-                if ($null -ne $summaryCapture) {
-                    $decoded = [System.Text.Encoding]::UTF8.GetString(
-                        [System.Convert]::FromBase64String(($summaryCapture.ToString() -replace '\s', '')))
-                    $summaryTarget = Join-Path (Join-Path $Path "test/results/fetched/$runName") 'summary.json'
-                    $summaryDir = Split-Path -Parent $summaryTarget
-                    if ($summaryDir -and -not (Test-Path -LiteralPath $summaryDir)) {
-                        New-Item -ItemType Directory -Path $summaryDir -Force | Out-Null
-                    }
-                    [System.IO.File]::WriteAllText($summaryTarget, $decoded, (New-Object System.Text.UTF8Encoding($false)))
-                    $summarySentBack = $true
-                    Write-Host ("[camel-remote] readings: run {0}'s summary.json ({1} bytes) is on the workstation at {2} -- sent back before the checkers and the gpu observation ran" -f
-                        $runName, $decoded.Length, $summaryTarget)
-                }
-                $summaryCapture = $null
-                return
-            }
-            if ($null -ne $summaryCapture) {
-                [void]$summaryCapture.Append($cleanLine)
+            if ($cleanLine -match '^SUMMARY_BYTES=(d+)s*$') {
+                $summaryHostBytes = [int64]$Matches[1]
                 return
             }
             # -UpdateAstHashes sends the recorded file back on this stream, base64 between two markers.
@@ -7777,6 +7759,37 @@ exit `$code
         $code = $streamProc.ExitCode
     }
     $finishedAt = Get-Date
+    if ($null -ne $summaryHostFile) {
+        $summaryTarget = Join-Path (Join-Path $Path "test/results/fetched/$runName") 'summary.json'
+        $summaryPart = $summaryTarget + '.part'
+        $summaryDir = Split-Path -Parent $summaryTarget
+        if ($summaryDir -and -not (Test-Path -LiteralPath $summaryDir)) {
+            New-Item -ItemType Directory -Path $summaryDir -Force | Out-Null
+        }
+        if (Test-Path -LiteralPath $summaryPart) { Remove-Item -LiteralPath $summaryPart -Force }
+        $summaryWait = Start-CamelWait -What "the plan's summary.json back from the host (scp)" -Where "${sshHost}:$summaryHostFile -> $summaryTarget"
+        try {
+            $summaryScp = & $scpExe -q "${sshHost}:$summaryHostFile" $summaryPart 2>&1
+        } finally {
+            Stop-CamelWait $summaryWait
+        }
+        $summaryGot = if (Test-Path -LiteralPath $summaryPart) { (Get-Item -LiteralPath $summaryPart).Length } else { -1 }
+        if ($LASTEXITCODE -ne 0 -or $summaryGot -lt 0) {
+            Write-Host ("[camel-remote] readings: run {0}'s summary.json is at {1} on the host and could not be copied ({2}); nothing was written to {3}" -f
+                $runName, $summaryHostFile, ($summaryScp | Out-String).Trim(), $summaryTarget)
+            if ($code -eq 0) { $code = 2 }
+        } elseif ($null -eq $summaryHostBytes -or $summaryGot -ne $summaryHostBytes) {
+            Write-Host ("[camel-remote] readings: run {0}'s summary.json came back with {1} bytes, expected {2}; the file is at {3} on the host; nothing was written to {4}" -f
+                $runName, $summaryGot, $(if ($null -ne $summaryHostBytes) { $summaryHostBytes } else { 'no size' }), $summaryHostFile, $summaryTarget)
+            Remove-Item -LiteralPath $summaryPart -Force
+            if ($code -eq 0) { $code = 2 }
+        } else {
+            Move-Item -LiteralPath $summaryPart -Destination $summaryTarget -Force
+            $summarySentBack = $true
+            Write-Host ("[camel-remote] readings: run {0}'s summary.json ({1} bytes) is on the workstation at {2} -- the copy the host fixed right after the plan, before the checkers and the gpu observation ran" -f
+                $runName, $summaryGot, $summaryTarget)
+        }
+    }
     # The end load is taken here, not after the summaries below: this is the moment the run stopped
     # being the thing that loaded the host, and a reading taken a minute later is a reading of other
     # people's work. The summary further down reuses this reading instead of taking a second one.
