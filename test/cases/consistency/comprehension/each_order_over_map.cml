@@ -1,0 +1,15 @@
+/**
+ * `each` over a map walks its `(key, value)` pairs in key order, not in the order the pairs were
+ * written (`docs/design/release/reference/repetition.cn.md`, "映射：`(键, 值)` 元组，按键的升序，
+ * 不是插入顺序"). The map below is written in the reverse of key order, so a value collected in
+ * insertion order would print the other way; the value and its length are printed together, which
+ * pins the order and the number of rounds at once.
+ */
+func main() sync {
+    let m = [('z', 26), ('m', 13), ('a', 1)] as Map<string, int>
+    let keysByPosition = each for p in m do p.0
+    println(keysByPosition)
+    println(len(keysByPosition))
+    println(each for p in m do p.1)
+    println(len(each for p in m do p.1))
+}
