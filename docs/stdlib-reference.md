@@ -4331,20 +4331,17 @@ rather than a call form of `map`.
 
 ## `stream`: producing and consuming streams
 
-Streams, written in Camel. A stream is a value: `T..` is a step function together with its
-state, an ordinary function value of the signature `() => (T, T..)?`. One call is one pull; a
-pull answers the next element together with the rest of the stream, or `null` when the stream
-is over. The consumer is `for x in s`, which the compiler expands on the graph into the `while`
-it already has (language reference 7.3.2), so nothing here needs a node kind of its own and
-nothing runs until something pulls.
+Streams, written in Camel. A stream is a value: `T..` is the elements a repetition hands out one
+round at a time, and the repetition is what produces them. Nothing runs until something consumes
+the stream; a consumer's round reads one position. The consumer is `for x in s`, which the
+compiler expands on the graph into the `while` it already has (language reference 7.3.2), so
+nothing here needs a node kind of its own.
 
 - A stream crosses a function boundary as an argument and not through a closure: a lambda
-  cannot capture one, so every transformation below keeps the upstream stream as the state of
-  `unfold` (an argument of its step), never in a closure.
-- The transformations are pure and lazy: an element is computed when something pulls it, and
+  cannot capture one, so every transformation below drives the upstream stream as the space of
+  its own repetition.
+- The transformations are pure and lazy: an element is computed when something consumes it, and
   not before. A stream is a value, so a second consumption runs it again.
-- A generator (`yield`) produces the same kind of value; `unfold` is the producer for a state
-  and a step that need no generator.
 - What depends on the order of arrival or on time (merging streams, windows by time) is not
   here: those declare their non-determinism and belong to the libraries that own a clock.
 
@@ -4414,7 +4411,8 @@ f of every element.
 filter: <pred: (x: T) => bool> (s: T..) => T..
 ```
 
-The elements for which pred is true, in order.
+The elements for which pred is true, in order: a round whose element pred refuses hands out
+nothing and leaves no position behind.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `from_array([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect` gives `[2, 4]`
@@ -4425,8 +4423,8 @@ The elements for which pred is true, in order.
 take: <n: int> (s: T..) => T..
 ```
 
-The first n elements; fewer when the stream ends first, none when n is not positive. The
-element after the n-th is never pulled.
+The first n elements; fewer when the stream ends first, none when n is not positive. The range
+is what ends the repetition, so the element after the n-th is never asked for.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `1->iterate<func (x: int) { x + 1 }>->take<3>->collect` gives `[1, 2, 3]`
@@ -4449,11 +4447,11 @@ being f(init, first element).
 chunks: <k: int> (s: T..) => T[]..
 ```
 
-The elements in arrays of k, in order; the last array is shorter when the stream does not end
-on a multiple of k.
+The elements in arrays of k, in order: a segment is handed out on the round that fills it, so a
+stream that ends in the middle of one leaves it unsaid.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3])->chunks<2>->collect` gives `[[1, 2], [3]]`
+- Example: `from_array([1, 2, 3, 4])->chunks<2>->collect` gives `[[1, 2], [3, 4]]`
 
 #### `zip`
 
