@@ -2,6 +2,6 @@ title = "互斥资源修饰词与 atomic 块：竞争只出现在程序声明的
 owner = "decision-maker"
 stage = "等第三阶段"
 since = "2026-12-03T05:47+08:00"
-branches = ["dm/access-atomic"]
+branches = []
 criteria = ["冻结后第一批：从当尖起新枝、逐笔搬 dm/access-atomic 的 8 笔，每笔判去留并写理由", "console 整行写那一笔与尖上 io.cpp 的 stdout 互斥合成一处定义（不保留两份）", "设计口径以 design-principles 的『竞争只会出现在程序声明的地方』与 docs/design/concurrency 第 4 层为准"]
 links = ["docs/design/concurrency", "docs/design-principles.cn.md"]

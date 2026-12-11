@@ -4,4 +4,4 @@ stage = "等冻结"
 since = "2026-12-01T11:14+08:00"
 branches = []
 criteria = ["语义已定（`D-1201-102 ⑥`）：`exit => Node?`，`null` 恰在图声明的结果类型是 `Void` 时（void 图没有『其值即结果』的节点）；11-30 那条故障撤回；『没有出口节点』分支不可达，不另设", "src/stdlib/graph.cml 的 exit 变成 => Node?，17 个调用侧显式解包（match/?:），不为编译改判据", "n_exit_of_a_void_graph.cml 的期望从『故障 + 判词』改成 null，doc 注释（L125-130『exit is a fault there』）跟着改", "『全绿』= 无新红；已知失败另列（当尖 probe.editview 是 fail 0 / known 1：editview.generic_block）", "重生成 docs/stdlib-reference.md 与 docs/reference/camel-for-ai-stdlib-signatures.md（两处都写着 exit: (d: Graph) => Node）"]
-links = ["internal/reports/2026-11-30-exit-a-graph-that-yields-nothing.cn.md"]
+links = []

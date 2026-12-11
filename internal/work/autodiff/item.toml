@@ -4,4 +4,4 @@ stage = "等冻结"
 since = "2026-11-30T19:55+08:00"
 branches = []
 criteria = ["等裁定：原则 10.5 与 plan_refs 谁对——冻结后定（不算卡住；冻结前这一格记绿）","autodiff-a7：每组落地有用例，与引擎三方对照，不静默错数", "engine-silent-wrongs：分支把参数原样交出时梯度不为 0、顶层 #vjp 按体求导，各有钉住的用例", "CC 稿件第 15 项（autodiff 这半）：梯度对 JAX 与对有限差分的误差（读数页搬进归档并给路径）、梯度相对前向的时间与残差内存、`D-1201-106` 效应次数当尖复测、N2 计数（一致与点名拒绝）（`D-1202-039`）"]
-links = ["internal/plans/2026-11-30-autodiff-a5-design.cn.md"]
+links = []

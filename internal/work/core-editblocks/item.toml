@@ -4,4 +4,4 @@ stage = "等第三阶段"
 since = "2026-12-02T16:27+08:00"
 branches = []
 criteria = ["改图只有 `view`/`edit` 块：`opt.cml`、`hot.cml`、`examples/case-study/edits.cml` 与约 80 个用例迁到块写法，行为不变（判据原文在验收清单第二节）", "句柄出块由**类型检查**报命名错误，标签不进图", "`open`/`commit`/`graph_of`/`abort`/`graphs_of` 公开接口删除", "`opt::optimize` 重复到**不动点**并带参数（论文 5.1 那半句靠它）", "第一测（`D-1202-163`）：`dm/core-editblocks@22caf6bc0a`（底 `6c973be4d8`，换底到当尖）——`-AsMerge` 合读层全后端 + 相关慢层（`feat/opt` 整层、`modules/graph*`、`trans/spelling`）；`ast_hashes` 重录 83 行仅本枝文件；4 处期望改动依据设计（块体自身是一张图、`abort` 与二次提交写不出、`edit` 里一步失败是块的错误值而非故障退出）"]
-links = ["internal/plans/2026-12-04-freeze-acceptance.cn.md"]
+links = []
