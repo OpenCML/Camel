@@ -319,6 +319,39 @@ expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault",
 expect_output_contains = ["err_each_writes_outside_arm.cml:10:13", "EachRoundWritesOutside", "assigns to 'total'"]
 expect_diagnostic_name = "SemanticDiag::EachRoundWritesOutside"
 
+# Which declaration a write means is the innermost one whose block encloses the write, not whether
+# the body binds the name somewhere. A body that binds the name in a block of its own and writes the
+# one around that block writes the name declared outside the repetition, and the report stands where
+# that write is.
+[[tests]]
+name = "each.err_writes_outside_beside_a_shadow"
+desc = "A block in the body declares `total` of its own while the statement beside it writes the `total` declared outside the repetition: the write is the outer name's, so it is reported, at that write, on every back end."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_writes_outside_through_a_shadow.cml"
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
+expect_output_contains = ["err_each_writes_outside_through_a_shadow.cml:15:9", "EachRoundWritesOutside", "assigns to 'total'"]
+expect_diagnostic_name = "SemanticDiag::EachRoundWritesOutside"
+
+# The other side of the same question: the body declares a name of its own under the same name as one
+# around it, and the write is of the body's declaration -- the one the round that made it owns. That
+# is a legal round, and the name around the repetition keeps the value it had.
+[[tests]]
+name = "each.body_writes_a_shadowing_name"
+desc = "A round declares `total` of its own under the name of a `total` declared outside the repetition and writes that one: nothing crosses the repetition, every back end answers with the body's values, and the `total` around it is unchanged."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_body_shadowing_is_legal.cml"
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n[101, 102, 103]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "EachRoundWritesOutside"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 # The repair that keeps the rounds unordered: one indivisible access on a resource, inside the
 # `loop` the body holds. The repetition stays an EACH, and the count is the same whatever order the
 # rounds ran in -- the program's own number, not the clock's.

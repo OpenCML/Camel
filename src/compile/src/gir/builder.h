@@ -3507,6 +3507,11 @@ class Builder {
     /// and the statement that makes it (docs/design/release/repetition/values.cn.md 3.2); the body
     /// is walked whole, a nested repetition or branch included.
     void reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct);
+    /// The variable an assignment writes: the root of its target's path, by `placeRootOf` -- the
+    /// one walk from a place to the name it starts at. Null for a form that writes no name of the
+    /// program's (a rebuild, a write through a call). Every reader that asks which name a statement
+    /// writes asks this one: the repetition's write report and the loop's carried-state scan.
+    const GCT::Node *writtenNameOf(const GCT::node_ptr_t &assign) const;
     /// The elements a repetition takes from `iterable`, whose type is `type`: an array's own
     /// elements along its first dimension, or the array a `__iter__` overload answers for a string,
     /// a map, a tensor or a value of a named type (design principles 3.10, 5.4, 5.7, 11.1, 11.3).
