@@ -2400,3 +2400,20 @@ S2 要删 `yield` 与 1135 行的生成器状态机（`builder_func.cpp:501-1635
 **两条口径**：
 1. **判"某一步卡住"要读它自己的 trace 与 mtime**，不能只看 worker 日志有没有新行——本次 `worker.log` 停在 21:56:44 那句 `[publish] git -C … push origin …`，而 `publish.trace` 的 mtime 是 22:00:24；**"日志没有新行"与"进程没有前进"是两件事**，我按前者判了后者，错了。
 2. **"钩子每次 push 跑一遍"是成本结构，不是 bug**：要省只能改工具（钩子按目标分级、或合成一次多 refspec 的推送），那是元层的取舍，不进车道。
+### 批被停时，"文档批背锅"与"真构建输入"长得一模一样——只有文件名能分辨（12-11，两条座位各证一半）
+
+一条批在推之前停下，原文是：
+
+```
+merge-batch: the tip moved from 07d0762fe2e0 to 840472582b53 and the new commits touch build inputs
+  (src/stdlib/std/exec/include/camel/execute/loop_frame.h, src/stdlib/std/exec/loop_frame.cpp);
+  stopped before pushing, rebase the batch on the new tip
+merge-batch: this batch is atomic: it was not taken apart and no lane was pushed on its own
+```
+
+**我差点把它读成"我推的文档批被判成构建输入"**（我在那几分钟里推了三笔 `docs/` 提交），并准备当成 `arrivalClass` 的 bug 转给决策者。实际那两笔是**另一个座位刚落的一批**（`git log -1 840472582b` 的说明直接指 `header-loop-frame`）⇒ **工具判对了，我的故事错了**。
+
+**三条口径**：
+1. **报"批被停"必须贴文件名并说明是谁的批**——"我的文档批背锅"与"真有构建输入进来"在日志里是同一句话，**只有文件名能分辨**；贴了名字，读的人三秒就能判，不贴就要重演一次上面的误判。
+2. **树 `HEAD` 回到旧落点 = 复位动作，不是"什么都没发生"**：结论在批日志尾部（`the seat is reset to 6345cbab55fb; nothing was left in it`）与 `MERGE_BATCH_RESULT` 里，**不看那两个文件就下结论，会把"已退"读成"在飞"**（我这次把"已退"先读成了"在飞"，又读成了"卡住"）。
+3. **"一个能解释现象的故事"不是读数**（同 12-08 那条）：我手上有"我刚推了三笔文档"这个事实，于是把"批被停"解释成它的后果——**两步都成立的故事，仍然可能两步都不是真的**。
