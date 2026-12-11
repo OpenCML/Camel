@@ -18,6 +18,11 @@ export const libName = isWindows
         ? 'libcamel.dylib'
         : 'libcamel.so'
 
+// The library each component of `cmake/components.json` builds, under the target name it is built as.
+export const componentLibNames = ['libcamel_kernel', 'libcamel_std', 'libcamel_compiler'].map((base) =>
+    isWindows ? `${base}.dll` : process.platform === 'darwin' ? `${base}.dylib` : `${base}.so`
+)
+
 const colors = {
     reset: '\x1b[0m',
     cyan: '\x1b[36m',
@@ -229,19 +234,20 @@ function walkForFile(rootDir, fileName, maxDepth, matches, depth = 0) {
 }
 
 /**
- * Resolve the built libcamel shared library across generator/platform-specific output layouts.
- * Multi-config generators do not guarantee the top-level target lands under build/<Config>/.
+ * Resolve a built shared library across generator/platform-specific output layouts. Multi-config
+ * generators do not guarantee a top-level target lands under build/<Config>/.
  *
+ * @param {string} fileName
  * @param {'Release'|'Debug'|'RelWithDebInfo'} config
  * @returns {string}
  */
-export function findBuiltLibcamel(config) {
+export function findBuiltSharedLibrary(fileName, config) {
     const buildRoot = path.join(BASEDIR, 'build')
     const candidates = [
-        path.join(buildRoot, config, libName),
-        path.join(buildRoot, libName),
-        path.join(buildRoot, 'src', config, libName),
-        path.join(buildRoot, 'src', libName)
+        path.join(buildRoot, config, fileName),
+        path.join(buildRoot, fileName),
+        path.join(buildRoot, 'src', config, fileName),
+        path.join(buildRoot, 'src', fileName)
     ]
     for (const candidate of candidates) {
         if (fs.existsSync(candidate)) {
@@ -250,7 +256,7 @@ export function findBuiltLibcamel(config) {
     }
 
     const matches = []
-    walkForFile(buildRoot, libName, 4, matches)
+    walkForFile(buildRoot, fileName, 4, matches)
     if (matches.length === 0) {
         return ''
     }
@@ -268,6 +274,14 @@ export function findBuiltLibcamel(config) {
         .sort((a, b) => a.score - b.score || a.fullPath.localeCompare(b.fullPath))
 
     return scored[0].fullPath
+}
+
+/**
+ * @param {'Release'|'Debug'|'RelWithDebInfo'} config
+ * @returns {string}
+ */
+export function findBuiltLibcamel(config) {
+    return findBuiltSharedLibrary(libName, config)
 }
 
 /**

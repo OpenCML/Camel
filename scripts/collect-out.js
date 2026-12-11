@@ -20,7 +20,9 @@ import path from 'path'
 import {
     BASEDIR,
     libName,
+    componentLibNames,
     findBuiltLibcamel,
+    findBuiltSharedLibrary,
     getGitTagsAtHead,
     logStep,
     logDone,
@@ -489,6 +491,25 @@ function collect(config, tag) {
         }
     } else {
         logWarn(`Library not found for ${libName} under build/ (expected a built shared library for ${config})`)
+    }
+
+    // The component libraries: one per component of cmake/components.json, built from the same
+    // objects as libcamel. Nothing links them yet -- `camel` links libcamel alone -- so the install
+    // is where the component boundary shows: each one arrives beside libcamel, with the import
+    // library a consumer of it would link.
+    for (const componentLib of componentLibNames) {
+        const componentPath = findBuiltSharedLibrary(componentLib, config)
+        if (!componentPath) {
+            logWarn(`Component library ${componentLib} was not built (the component table lists a component with no sources)`)
+            continue
+        }
+        fs.copyFileSync(componentPath, path.join(libsDir, componentLib))
+        if (isWindows) {
+            const importLib = componentPath.replace(/\.dll$/i, '.lib')
+            if (fs.existsSync(importLib)) {
+                fs.copyFileSync(importLib, path.join(libsDir, path.basename(importLib)))
+            }
+        }
     }
 
     collectCxxRuntimeLibrary(libsDir)

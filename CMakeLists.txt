@@ -250,6 +250,11 @@ add_library(camel_options INTERFACE)
 set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
 
+# A shared library per component of cmake/components.json, linked from the layout's own objects.
+# `camel` keeps linking `libcamel`; these carry the component boundary and each one's install entry.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-libs.cmake)
+camel_component_libs()
+
 # The one switch that decides whether a build carries the run-time diagnostics
 # (src/kernel/include/camel/profile/build_mode.h): 1 for the profile configuration (`npm run
 # profile`, RelWithDebInfo) and 0 for Release and Debug, given to every target that links
