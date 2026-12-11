@@ -248,3 +248,12 @@ integration 侧已把四行 `lane-grad-form` 换成 `(nested-b)`；老枝的树�
 **口径（晋级工具，归决策者，`D-1207-754`）**：记录里加 `comparison.turned_red_with_card`
 （上一趟不红、这次红、有卡的逐条带卡号），输出在 `new_reds` 旁多报一句；**只记录、不挡发布、不改 `new_reds` 含义**。
 理由一句话：**有卡只说明有人认领，不说明它不是新的。**
+
+## 判"有没有别的批在飞"：`--seat` 必须落在合并位的树上（12-11 实测）
+
+按 `merge-batch\.mjs --seat` 数进程会**多算**：`test/tools/merge-batch.test.mjs` 的夹具自己会起一条
+`node …\scripts\merge-batch.mjs --seat D:\Temp\merge-batch-<随机>\added-noise-mixed\seat --lane lane/mixed --build "…stub-build.mjs"`
+——**临时座位在 `D:\Temp`、构建是桩、不写 `integration`**，看起来与真批一模一样。
+
+**口径**：`--seat` 的值落在池里的合并位树（`D:\Projects\Camel-wt\merge-seat-*`、`D:\Projects\Camel-wt\merge*`）才算真批；
+**`D:\Temp\…` 一律当夹具**。另：一条 `pwsh`/`runner.js` 包着带 `merge-batch` 字样的检查命令也不算批——**看 `--seat`，不看命令行里出现过的词**。
