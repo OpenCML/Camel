@@ -995,36 +995,41 @@ size_t draftPayloadWords(const DraftNodeHeader &header) {
     return (bodyBytes + kPayloadWordBytes - 1) / kPayloadWordBytes;
 }
 
+/// The three answers `takesNoOrderFrom` asks of a draft: the operation its node performs, whether
+/// a pass may arrange it freely, and whether it stands for a control region it owns.
+struct DraftOrderReads {
+    const GraphDraft &draft;
+    camel::ops::OperShape shape(gc_node_ref_t id) const { return draftOperationShape(draft, id); }
+    bool freelyArrangeable(gc_node_ref_t id) const {
+        return camel::facts::nodeIsFreelyArrangeable(draft, id);
+    }
+    bool standsForItsRegion(gc_node_ref_t id) const {
+        const DraftNodeHeader *header = draft.header(id);
+        if (header == nullptr || !ownsControlRegions(header->kind)) {
+            return false;
+        }
+        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
+            if (draft.region(region).owner == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
 /// Whether the finished node `id` carries no order edge: a node that arranges itself freely says
 /// nothing with one, so the payload the graph holds does not keep them. Two readers ask this -- the
 /// payload plan below, which decides the edge count and the edges emitted, and the delivery check
 /// (`verifyDraftDelivery`), which would otherwise report every dropped order edge as lost -- and
 /// they ask it here so that they cannot answer it two ways.
 bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
+    // A place the draft erased is not a node: ids are kept, and an erased place is not asked the
+    // question about a node's edges.
     const DraftNodeHeader *header = draft.header(id);
     if (header == nullptr || header->kind == GCNodeKind::Dead) {
         return false;
     }
-    // A conversion that was ordered when it could fail keeps its place: its record says it may
-    // fault (`:op/cast` is declared `panic`), which is the answer the class question gives, and a
-    // pass that refines the types can make it infallible -- dropping the order is then the pass's
-    // choice, not this plan's.
-    if (camel::ops::takesItsOperandAsItsType(draftOperationShape(draft, id))) {
-        return false;
-    }
-    if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
-        return false;
-    }
-    if (draft.view().kindOf(id) == camel::graph::NodeKind::Brch ||
-        draft.view().kindOf(id) == camel::graph::NodeKind::Loop ||
-        draft.view().kindOf(id) == camel::graph::NodeKind::Each) {
-        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
-            if (draft.region(region).owner == id) {
-                return false; // it stands for its region and carries its order
-            }
-        }
-    }
-    return true;
+    return takesNoOrderFrom(DraftOrderReads{draft}, id);
 }
 
 /// Every sync edge the draft has is built into the payload, whatever it ends on: the edges stay,
