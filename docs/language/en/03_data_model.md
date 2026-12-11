@@ -114,12 +114,12 @@ func main() sync {
   | `last(xs)` | The last element (of an empty array: the fault `RuntimeDiag::IndexOutOfRange`). A negative subscript does not count from the end, so use this for the last element, not `xs[-1]` |
   | `a..b` | A range: the integers `a`, `a+1`, ..., `b-1`, none when `a >= b`. Its value is the named type `Range`, not an array (see below the table). With a step write `range(a, b, step)` |
   | `xs[a..b]` | A new array of subscripts `a` to `b-1`. `a` and `b` are positions from 0 to the length; a bound outside the array (a negative one included) is the fault `RuntimeDiag::SliceOutOfRange`, as an index out of range is a fault. With both bounds inside the array and `b < a` the result is empty. To take "at most n" use `take` and `drop` of the `array` module, which cut by definition |
-  | `concat(xs, ys)` | Concatenation into a new array |
+  | `concat(xs, ys)` | Concatenation into a new array; spread in a literal, `[...xs, ...ys]`, gives the same result |
   | `xs->contains<v>` | Whether an element equals `v`, by the `==` of the element type (arrays, tuples and structs compare by content, see [6.7.3](06_expressions.md)) |
   | `zip(xs, ys)` | An array of `(x, y)` tuples; three or more arrays give tuples of that many elements (`zip(xs, ys, zs)`); the lengths must be equal |
   | `strs->join<sep>` | Joins a `string[]` into one string |
   | `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
-  | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` |
+  | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` or `[...xs, ...ys]` |
 
 - **A range is a value, not an array.** Where a program uses a large range, what it means is counting, not a large array; building the array and relying on optimisation to take it back works, but not reliably. So the value of `a..b` and of `range(a, b, s)` is the standard library's named type `Range = { start: int?, stop: int?, step: int }`, and no position builds an array from it. It is a named type and not a tuple because `(int, int, int)` cannot tell a range from a position in three dimensions, and the way it is subscripted and walked goes with its type (design principles 5.2, 5.4).
   - A range reads its length, its `k`-th integer and whether it is empty; `for i in r` counts one per round ([6.8.6](06_expressions.md#686-loop)); `map` and the like applied to a range give an array of results.
