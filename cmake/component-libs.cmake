@@ -11,6 +11,23 @@
 # code appears in `libcamel` and in its component's library. `camel` keeps linking `libcamel` alone;
 # these targets exist so that the component boundary, and the install entry of each component, are
 # real and produce files.
+#
+# Why membership is read off a block's source paths instead of a list of block names kept here: the
+# table is the one statement of what each component holds, and a list beside it would be a second
+# statement that can disagree with the first without anything noticing. A block is a unit the layout
+# compiles, not a component, so it is a component's when every one of its sources sits under that
+# component's directories -- the whole block or nothing.
+#
+# A block that fails that test is named in the configure output and left out, not folded into a
+# neighbour: `third_party` is nobody's code, `lib_module` is the support code a module owns and
+# ships as its own `.cmo`, `tools` and a source at the root of `src/` are hosts rather than library
+# parts. Assigning one of them by guesswork would put a boundary in the build that no one decided,
+# and the assignment would then be invisible -- it would read as a component's content.
+#
+# The two consequences of the whole-block rule, both intended: a component library does not carry a
+# block's sources that another component also needs, because a block belongs to one component; and a
+# block split across two components is refused rather than split, because the split is a design
+# question about the layout and not a decision this file may take.
 
 set(CAMEL_COMPONENT_TABLE "${PROJECT_SOURCE_DIR}/cmake/components.json")
 
