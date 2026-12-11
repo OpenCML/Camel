@@ -4,6 +4,11 @@ This file is the entry point. Read the detailed rules under `agents/` before mak
 For any branch, merge, rebase, or release task, you must read `agents/branching.md` first and follow it exactly.
 In particular, before any `develop` -> `main` release merge, you must confirm the release version, confirm the next development version, and confirm the `changes.log` release-note content with the user.
 
+## Why Camel exists (read before designing anything)
+Hardware is becoming more heterogeneous and more parallel, and a language that is to be a generation ahead in what it can express cannot be a patch on the imperative model. Today's compilers and ML systems already work on graphs (JAX, XLA, MLIR), but there the graph is recovered from imperative code: order comes from the order of writing, a `yield` hides inside control flow, a `map` is a black box that calls back into the engine. Every place the system cannot see through is a place it cannot move to another device, run in parallel or fuse. Camel turns this around: the graph is the program, and there is order only where it is needed -- from data dependence and from conflicting accesses to the same resource, never from the order of writing.
+
+The working criterion that follows: whatever decides which part of a graph runs, when, and whether, is on the graph as structure the engine and the passes read directly. A mechanism that hides it in an operator, a runtime callback or a name table is the thing to avoid, however convenient. When designing, first ask what the construct is on the graph; do not carry over an imperative mechanism (suspension, jumps, signals, polling) and look for its graph form afterwards.
+
 ## Design Principles and Architecture (read first)
 - Anyone, human or AI, who changes semantics, passes, schedulers, the exporter or autodiff must read `docs/design-principles.cn.md` first (English translation: `docs/design-principles.en.md`; the Chinese file is authoritative).
 - It is normative: when it conflicts with the code, with other documents or with a test result, it prevails, and the conflict is recorded as a defect or a to-do. Do not change semantics to make a test pass.
