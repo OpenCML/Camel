@@ -72,8 +72,12 @@ if (reading.messages.exempted) {
     )
 }
 const { total, read, merges } = reading.commits
+// The range is shown as the caller wrote it; when the base was a ref that resolved to a different
+// commit, the commit it resolved to follows, so the line says which segment was really read.
+const resolvedNote =
+    reading.base === base || reading.base.startsWith(base) ? '' : ` (base resolved to ${reading.base.slice(0, 10)})`
 const summary =
-    `check-process-traces-commits: ${total} commit(s) in ${reading.base}..${reading.tip}, ${read} read, ` +
+    `check-process-traces-commits: ${total} commit(s) in ${base}..${tip}${resolvedNote}, ${read} read, ` +
     `${merges} merge(s) not read, ${reading.messages.traced.length} with traces, ` +
     `${reading.messages.exempted} message(s) exempt as published, ` +
     `${reading.added.hits.length} trace(s) in the lines the segment adds`
