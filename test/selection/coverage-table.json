@@ -2,8 +2,8 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:d7e9feb3efa86e638ea8ff748ce4a255d64d0ed1ec54108b5b2bcaed92d759ed","files":"sha256:525b443ff251beeaf7d0b7f47e8ef40d9d436f1f504b96308e03c6996a6b7eef","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:b34026b339cb4ea2c45c7774798873cf5ec4c7e64a652017adecb37cde6b4f24"},
-    "totals": {"files":9897,"rows":2454,"dirRows":953,"fileRows":1029,"noneRows":472,"uncoveredRows":415,"excludedRows":57,"uncoveredNotAllowlisted":29,"planFiles":568,"casesInLayer":8356},
+    "inputs": {"selection":"sha256:d7e9feb3efa86e638ea8ff748ce4a255d64d0ed1ec54108b5b2bcaed92d759ed","files":"sha256:b3ef73a4108efd93095d933f9d53974793c077f252fa514b2b78550226af93a8","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:b34026b339cb4ea2c45c7774798873cf5ec4c7e64a652017adecb37cde6b4f24"},
+    "totals": {"files":9896,"rows":2453,"dirRows":952,"fileRows":1029,"noneRows":472,"uncoveredRows":415,"excludedRows":57,"uncoveredNotAllowlisted":29,"planFiles":568,"casesInLayer":8356},
     "groups": [
         {"group":"benchmark","files":235,"excludedByRule":0,"allowlisted":true},
         {"group":"marketing","files":80,"excludedByRule":0,"allowlisted":true},
@@ -595,7 +595,6 @@
         {"kind":"dir","pattern":"src/kernel/core/error/diagnostics/","scope":"src/kernel/core/error/diagnostics/messages","files":5,"plans":["test/plans/feat/compile","test/plans/feat/consistency","test/plans/feat/linear","test/plans/feat/modules","test/plans/feat/opt","test/plans/feat/para","test/plans/feat/tools","test/plans/feat/trans","test/plans/smoke"],"cases":7845},
         {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel","files":4,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},
         {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel/common","files":4,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},
-        {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel/common/algo","files":1,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},
         {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel/execute","files":9,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},
         {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel/execute/pass","files":10,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},
         {"kind":"dir","pattern":"src/kernel/include/","scope":"src/kernel/include/camel/execute/pass/detail","files":5,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/trans","test/plans/smoke"],"cases":3404},

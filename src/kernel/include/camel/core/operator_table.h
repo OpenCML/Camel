@@ -689,9 +689,6 @@ class OperatorTable {
     /// The types `uri` converts between, or nullopt when it is not a declared conversion.
     std::optional<ConversionTypes> conversionTypesOf(std::string_view uri) const;
 
-    /// True when the operator is a declared conversion (the question `find("to")` answers).
-    bool isConversion(std::string_view uri) const { return conversionTypesOf(uri).has_value(); }
-
     // ---- The shape of the four operations ------------------------------------------------
     //
     // A conversion, a copy, a construction and a member read are four operators the front end

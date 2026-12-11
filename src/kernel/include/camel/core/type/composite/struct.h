@@ -307,9 +307,7 @@ class StructType : public CompositeType {
     // Accessors (return the stored pointers directly).
     const Type **typesPtr() const { return const_cast<const Type **>(typesPtr_); }
     const TypeCode *typeCodesPtr() const { return typeCodesPtr_; }
-    const size_t *nameOffsetsPtr() const { return nameOffsetsPtr_; }
     const size_t *refsPtr() const { return refsPtr_; }
-    const char *fieldNamesBasePtr() const { return fieldNamesBasePtr_; }
     // Resolve a field name via its offset.
     std::string_view fieldNameAt(size_t index) const;
 };

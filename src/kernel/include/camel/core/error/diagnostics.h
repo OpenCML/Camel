@@ -159,8 +159,6 @@ class DiagnosticsTotalLimitExceededException : public DiagnosticsLimitExceededBa
     DiagnosticsTotalLimitExceededException(size_t total, const Diagnostic &diagnostic)
         : DiagnosticsLimitExceededBaseException(diagnostic), total_limit_(total) {}
 
-    size_t totalLimit() const { return total_limit_; }
-
   private:
     size_t total_limit_;
 };
@@ -214,18 +212,6 @@ class Diagnostics {
     void clear();
 
     const std::string &moduleName() const { return moduleName_; }
-    /// Also renames the diagnostics recorded under the old name: a caller that learns the module's
-    /// name later renames what it recorded before, and a file's name is its file's (design
-    /// principles 10.2; language reference 05, 5.1).
-    void setModuleName(std::string name) {
-        std::lock_guard<std::mutex> lock(mtx_);
-        for (Diagnostic &d : storage_) {
-            if (d.moduleName == moduleName_) {
-                d.moduleName = name;
-            }
-        }
-        moduleName_ = std::move(name);
-    }
     const std::string &modulePath() const { return modulePath_; }
     camel::source::source_context_ptr_t sourceContext() const { return sourceContext_; }
     void setSourceContext(camel::source::source_context_ptr_t sourceContext) {

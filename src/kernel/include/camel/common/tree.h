@@ -144,24 +144,6 @@ class AbstractTreeNode : public std::enable_shared_from_this<AbstractTreeNode<lo
         index = tmpIdx;
     }
 
-    template <typename func_t> void postorder(func_t f) const {
-        foreach ([&](const node_t &child) { child.postorder(f); })
-            ;
-        f(*static_cast<const node_t *>(this));
-    }
-
-    template <typename func_t> void postorder(func_t f, size_t &level, size_t &index) {
-        level++;
-        size_t tmpIdx = index++;
-        index         = 0;
-        for (size_t i = 0; i < children_.size(); ++i) {
-            children_[i]->postorder(f, level, index);
-            index++;
-        }
-        level--;
-        index = tmpIdx;
-        f(*static_cast<node_t *>(this));
-    }
 
     // ------------------ Print ------------------
     void dumpTree(std::ostream &os) {

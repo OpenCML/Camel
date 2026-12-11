@@ -573,8 +573,8 @@ class Array : public rtdata::Object {
     //
     // getSlot/setSlot decide the storage class and the element width at every element. That is
     // right for a single access and wrong for a loop: map/filter/reduce/foreach over n elements
-    // asked the same two questions n times. A loop asks once (elementRead/elementWrite) and
-    // reads and writes through readElement/writeElement, which are compiled per class.
+    // asked the same two questions n times. A loop asks once, through elementRead, and takes
+    // the answer into the callback it runs over the elements.
     //
     // What a loop may hoist is the class decision, never a pointer: the element callback is a
     // safepoint, so the array object (and, for an inline compact array, its bytes) can move
@@ -586,13 +586,6 @@ class Array : public rtdata::Object {
         Direct, // a slot array, or a compact element of exactly one slot: the slot_t layout
         View,   // a compact pure-data aggregate: a view into the block, never materialised
         Slow,   // any other compact element: taken out of its bytes by getSlotSlow
-    };
-    /// How a loop writes them. Writing needs one distinction reading does not: a slot array may
-    /// hold a reference, so its store goes through the write barrier.
-    enum class ElementWrite : uint8_t {
-        Direct,    // a compact element of exactly one slot: a plain store
-        Aggregate, // a compact pure-data aggregate: its bytes
-        Slow,      // a slot array (the barrier) or an element of any width but one slot
     };
 
     // The class a loop decides once has to be the class getSlot/setSlot decide per element, and
@@ -609,16 +602,6 @@ class Array : public rtdata::Object {
             return ElementRead::Direct;
         }
         return isAggregateElement() ? ElementRead::View : ElementRead::Slow;
-    }
-    CAMEL_ALWAYS_INLINE ElementWrite elementWrite() const {
-        if (isSlots()) {
-            return ElementWrite::Slow;
-        }
-        if (isAggregateElement()) {
-            return ElementWrite::Aggregate;
-        }
-        return isSlotResidentElement() && elementSize_ == sizeof(slot_t) ? ElementWrite::Direct
-                                                                        : ElementWrite::Slow;
     }
 
     /// One element, with the class already decided by elementRead. A View read needs the array
@@ -648,38 +631,6 @@ class Array : public rtdata::Object {
                 elementSize_);
         } else {
             return getSlotSlow(flatIndex);
-        }
-    }
-    /// Stores one element, with the class already decided by elementWrite.
-    template <ElementWrite W>
-    void writeElement(
-        uint64_t flatIndex, slot_t value,
-        const camel::core::type::ArrayType *arrayType = nullptr) {
-        if constexpr (W == ElementWrite::Direct) {
-            GUARD(
-                flatIndex < numel_,
-                std::string("Array flat index out of range: write of element ") +
-                    std::to_string(flatIndex) + " of an array that holds " +
-                    std::to_string(numel_));
-            reinterpret_cast<slot_t *>(dataPtr_)[flatIndex] = value;
-        } else if constexpr (W == ElementWrite::Aggregate) {
-            // setSlot's fast path for a slot-shaped aggregate, with the storage-class tests
-            // already folded into the class.
-            if (slotShaped_ && value != NullSlot &&
-                !camel::core::rtdata::isViewSlot(value, elemType_)) {
-                GUARD(
-                    flatIndex < numel_,
-                    std::string("Array flat index out of range: write of element ") +
-                        std::to_string(flatIndex) + " of an array that holds " +
-                        std::to_string(numel_));
-                std::memcpy(
-                    dataPtr_ + flatIndex * elementSize_,
-                    camel::core::rtdata::aggregateSlots(value), elementSize_);
-            } else {
-                setSlotSlow(flatIndex, value, arrayType);
-            }
-        } else {
-            setSlotSlow(flatIndex, value, arrayType);
         }
     }
 
@@ -834,7 +785,6 @@ class Array : public rtdata::Object {
         std::span<const int64_t> extents, Block *block, size_t byteOffset, bool zeroInit,
         bool view);
 
-    void initLayout(std::span<const int64_t> extents);
     void noteFinalizable();
     /// Tells the allocator that this array now holds `block`. A collector that paces promoted
     /// block bytes registers the block at the takeover point, so an array that is already in
@@ -899,75 +849,4 @@ inline void storeReduceAccumulator(
         "the store has no element type to be written through");
     CAMEL_ASSERT_NOT_VIEW(value, cellType->elemType(), "the reduce accumulator");
     cell->set<slot_t>(0, value, cellType);
-}
-
-// The one place that must stay in step with Array's element classes: a loop dispatches through
-// these instead of writing the switch itself, so adding a class is a change here and nowhere
-// else. `body` receives the class as an integral_constant, which is what makes the loop body
-// compile per class.
-template <typename Body>
-void dispatchElementAccess(
-    Array::ElementRead read, Array::ElementWrite write, Body &&body) {
-    using R = Array::ElementRead;
-    using W = Array::ElementWrite;
-    switch (read) {
-    case R::Direct:
-        switch (write) {
-        case W::Direct:
-            body(std::integral_constant<R, R::Direct>{}, std::integral_constant<W, W::Direct>{});
-            return;
-        case W::Aggregate:
-            body(
-                std::integral_constant<R, R::Direct>{},
-                std::integral_constant<W, W::Aggregate>{});
-            return;
-        case W::Slow:
-            body(std::integral_constant<R, R::Direct>{}, std::integral_constant<W, W::Slow>{});
-            return;
-        }
-        return;
-    case R::View:
-        switch (write) {
-        case W::Direct:
-            body(std::integral_constant<R, R::View>{}, std::integral_constant<W, W::Direct>{});
-            return;
-        case W::Aggregate:
-            body(std::integral_constant<R, R::View>{}, std::integral_constant<W, W::Aggregate>{});
-            return;
-        case W::Slow:
-            body(std::integral_constant<R, R::View>{}, std::integral_constant<W, W::Slow>{});
-            return;
-        }
-        return;
-    case R::Slow:
-        switch (write) {
-        case W::Direct:
-            body(std::integral_constant<R, R::Slow>{}, std::integral_constant<W, W::Direct>{});
-            return;
-        case W::Aggregate:
-            body(std::integral_constant<R, R::Slow>{}, std::integral_constant<W, W::Aggregate>{});
-            return;
-        case W::Slow:
-            body(std::integral_constant<R, R::Slow>{}, std::integral_constant<W, W::Slow>{});
-            return;
-        }
-        return;
-    }
-}
-
-/// dispatchElementAccess for a loop that only reads (filter, reduce, foreach, and the source of
-/// a map whose result is built another way).
-template <typename Body> void dispatchElementRead(Array::ElementRead read, Body &&body) {
-    using R = Array::ElementRead;
-    switch (read) {
-    case R::Direct:
-        body(std::integral_constant<R, R::Direct>{});
-        return;
-    case R::View:
-        body(std::integral_constant<R, R::View>{});
-        return;
-    case R::Slow:
-        body(std::integral_constant<R, R::Slow>{});
-        return;
-    }
 }

@@ -58,26 +58,10 @@ struct ObjectHeader {
     bool forwarded() const { return state_ == 1; }
     size_t region() const { return region_; }
 
-    void setSize(size_t size) {
-        GUARD(size <= 0x0000FFFFFFFFFFFFULL, "Size exceeds 48-bit limit");
-        GUARD(size >= sizeof(ObjectHeader), "Size too small");
-        total_ = size & 0x0000FFFFFFFFFFFFULL;
-        state_ = 0;
-    }
     size_t objSize() const {
         GUARD(state_ == 0, "Cannot get object size from forwarded object");
         return static_cast<size_t>(total_ - sizeof(ObjectHeader));
     }
-
-    void incAge() {
-        if (age_ < 15)
-            age_++;
-    }
-    void setAge(size_t age) {
-        GUARD(age <= 15, "Age must be between 0 and 15");
-        age_ = age;
-    }
-    void resetAge() { age_ = 0; }
 
     void mark() { marked_ = 1; }
     void unmark() { marked_ = 0; }
@@ -100,16 +84,6 @@ struct ObjectHeader {
     void setRegion(size_t rid) {
         GUARD(rid <= 15, "Region ID out of range");
         region_ = rid & 0x0F;
-    }
-
-    void *forwardedAddr() const {
-        GUARD(state_ == 1, "Object is not forwarded");
-        // Restore the full address via sign extension.
-        size_t addrValue = total_;
-        if (addrValue & 0x0000800000000000ULL) {
-            addrValue |= 0xFFFF000000000000ULL;
-        }
-        return reinterpret_cast<void *>(addrValue);
     }
 
     bool isValid() const {
@@ -141,12 +115,6 @@ static_assert(sizeof(ObjectHeader) == 16, "ObjectHeader must be 16 bytes");
 #else
 static_assert(sizeof(ObjectHeader) == 8, "ObjectHeader must be 8 bytes");
 #endif
-
-inline std::byte *alignPointer(std::byte *ptr, size_t align) {
-    uintptr_t p       = reinterpret_cast<uintptr_t>(ptr);
-    uintptr_t aligned = (p + align - 1) & ~(align - 1);
-    return reinterpret_cast<std::byte *>(aligned);
-}
 
 inline void installHeader(std::byte *addr, size_t total_alloc_size) {
     auto *header = reinterpret_cast<ObjectHeader *>(addr);

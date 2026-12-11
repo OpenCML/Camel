@@ -13,21 +13,9 @@
 
 namespace TypeTraits {
 
-template <typename Base, typename Derived> constexpr bool is_base_of() {
-    return std::is_base_of<Base, Derived>::value;
-}
-
-template <typename Derived, typename Base> constexpr bool is_derived_of() {
-    return std::is_base_of<Base, Derived>::value && !std::is_same<Base, Derived>::value;
-}
-
 template <typename Target, typename Source> bool is_instance_of(Source *ptr) {
     static_assert(std::has_virtual_destructor_v<Source>, "Source must be a polymorphic type");
     return dynamic_cast<Target *>(ptr) != nullptr;
-}
-
-template <typename Target, typename Source> bool is_exact_type(const Source &obj) {
-    return typeid(obj) == typeid(Target);
 }
 
 template <typename Target, typename Source> Target *as_ptr(Source *ptr) {
@@ -52,11 +40,8 @@ bool is_shared_instance_of(const std::shared_ptr<Source> &ptr) {
     return std::dynamic_pointer_cast<Target>(ptr) != nullptr;
 }
 
-template <typename Target, typename Source>
-std::shared_ptr<Target> to_shared(const std::shared_ptr<Source> &ptr) {
-    return std::dynamic_pointer_cast<Target>(ptr);
-}
-
+/// A static cast, checked in a Debug build: a `Source` that is not also a `Target` stops there
+/// rather than reading the wrong object after the cast.
 template <typename Target, typename Source>
 std::shared_ptr<Target> as_shared(const std::shared_ptr<Source> &ptr) {
     EXEC_WHEN_DEBUG({
@@ -77,17 +62,6 @@ struct is_instance_of_template : std::false_type {};
 
 template <template <typename...> class Template, typename... Args>
 struct is_instance_of_template<Template, Template<Args...>> : std::true_type {};
-
-template <typename T, typename U> constexpr bool is_same_template() { return false; }
-
-template <template <typename...> class Template, typename... Args1, typename... Args2>
-constexpr bool is_same_template(Template<Args1...> *, Template<Args2...> *) {
-    return true;
-}
-
-template <typename T, typename... Types> constexpr bool is_any_of() {
-    return (std::is_same<T, Types>::value || ...);
-}
 
 } // namespace TypeTraits
 

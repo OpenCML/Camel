@@ -308,17 +308,6 @@ struct FillPayload {
 
 namespace payload_detail {
 
-/// The node's payload bytes, `payloadOf` on a read face and `nodePayloadBytes` on a frozen graph:
-/// the same bytes, one copied out and one pointed at.
-template <typename Graph>
-std::span<const std::byte> bytesOf(const Graph &graph, runtime::gc_node_ref_t ref) {
-    if constexpr (requires { graph.payloadOf(ref); }) {
-        return graph.payloadOf(ref);
-    } else {
-        return graph.nodePayloadBytes(ref);
-    }
-}
-
 /// The constant a DATA node stands for (`-dataIndex` in the static area, the numbering
 /// `GCGraph::staticSlots` and both read faces share), or nullptr when `ref` is no constant. A
 /// place and a name are both constants the program wrote, and reading one at a time other than

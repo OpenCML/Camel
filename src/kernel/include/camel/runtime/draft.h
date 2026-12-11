@@ -388,7 +388,6 @@ struct EditTier {
     bool effects = false;
     bool order   = false;
 
-    bool owesAnything() const { return effects || order; }
 };
 
 /// Told about every edit the draft records, as it is recorded: the rewrite work queue, the facts a
@@ -474,11 +473,6 @@ class GraphDraft : public camel::graph::Graph {
     void setModuleRoot(bool root) { moduleRoot_ = root; }
     /// The graph the draft's graph is written in (GCGraph::outerGraphId).
     GraphId outerGraphId() const { return outerGraphId_; }
-    void setOuterGraphId(GraphId outer) {
-        noteGraphWideEdit();
-        ++mutations_;
-        outerGraphId_ = outer;
-    }
 
     /// A draft always has its body: region 0 is made here, with the draft, so the table is never
     /// empty and `region(0)` answers a region the draft really holds (see `region`).
@@ -1147,7 +1141,6 @@ class GraphDraft : public camel::graph::Graph {
         Abort,
     };
     void setUndoSelfCheck(SelfCheckMode mode) { selfCheck_ = mode; }
-    SelfCheckMode undoSelfCheck() const { return selfCheck_; }
     /// The first class the last `rollbackTo` did not put back; empty when it put everything back
     /// (and empty when the mark carried no copy).
     std::optional<UndoClass> undoMismatch() const { return lastMismatch_; }

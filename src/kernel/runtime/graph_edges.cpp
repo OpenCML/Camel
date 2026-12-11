@@ -802,14 +802,6 @@ class EdgeChecker {
         return chain;
     }
 
-    /// Whether a node owns a control region of this graph, and so stands on the outside for what
-    /// runs inside it (docs/design/effects/edges.cn.md 4.6): an arm or a part of a loop runs as a
-    /// whole with the node that owns it, so the order the region has with the code around it is an
-    /// order on that node -- the `BRCH` or the `LOOP` -- and not one that reaches inside the
-    /// region. Such a node computes nothing itself, and still carries an order edge, which is why
-    /// the rule "a pure node carries none" reads it out here.
-    bool standsForItsRegion(gc_node_ref_t ref) const { return nodeStandsForItsRegion(graph_, ref); }
-
     /// The equivalences between nodes (the Tabled state): a graph validated as another state has
     /// none; in this one each names two nodes that compute a value of the same type, in the same
     /// region, and the graph says so by its flag.

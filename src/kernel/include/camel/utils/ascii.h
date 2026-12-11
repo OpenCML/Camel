@@ -24,8 +24,4 @@ inline std::string yellow(const std::string &from) {
     return std::format("\033[1;33m{}\033[0m", from);
 }
 
-inline std::string blue(const std::string &from) {
-    return std::format("\033[1;34m{}\033[0m", from);
-}
-
 } // namespace ascii
