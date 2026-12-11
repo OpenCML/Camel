@@ -454,13 +454,16 @@ slot_t valueUsersKernel(ArgsView &, ArgsView &norm, Context &) {
     const NodeView view = viewOf(handle, "graph.value_users");
     std::vector<gc_node_ref_t> users;
     if (view.isDraft()) {
-        for (auto refs : {view.draft().normUsersOf(view.ref), view.draft().withUsersOf(view.ref)}) {
+        for (auto refs :
+             {view.draft().view().users(view.ref, camel::graph::PortGroup::Normal),
+              view.draft().view().users(view.ref, camel::graph::PortGroup::Context)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     } else {
         const GCGraph &graph = graphOf(handle, "graph.value_users");
         for (auto refs :
-             {graph.normOutputsOf(handle->index()), graph.withOutputsOf(handle->index())}) {
+             {graph.view().users(handle->index(), camel::graph::PortGroup::Normal),
+              graph.view().users(handle->index(), camel::graph::PortGroup::Context)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     }
@@ -557,13 +560,16 @@ slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
     const NodeView view = viewOf(handle, "graph.users");
     std::vector<gc_node_ref_t> users;
     if (view.isDraft()) {
-        for (auto refs : {view.draft().normUsersOf(view.ref), view.draft().withUsersOf(view.ref)}) {
+        for (auto refs :
+             {view.draft().view().users(view.ref, camel::graph::PortGroup::Normal),
+              view.draft().view().users(view.ref, camel::graph::PortGroup::Context)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     } else {
         const GCGraph &graph = graphOf(handle, "graph.users");
         for (auto refs :
-             {graph.normOutputsOf(handle->index()), graph.withOutputsOf(handle->index())}) {
+             {graph.view().users(handle->index(), camel::graph::PortGroup::Normal),
+              graph.view().users(handle->index(), camel::graph::PortGroup::Context)}) {
             users.insert(users.end(), refs.begin(), refs.end());
         }
     }

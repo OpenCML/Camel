@@ -12,6 +12,7 @@
 #include "camel/core/tags.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/gc_graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
@@ -606,12 +607,16 @@ std::string dumpJsonRuntimeGraph(
             edges(
                 "normal",
                 g->normInputsOf(ref),
-                [&](auto source) { return g->normOutputsOf(source); },
+                [&](auto source) {
+                    return g->view().users(source, camel::graph::PortGroup::Normal);
+                },
                 noSlots);
             edges(
                 "context",
                 g->withInputsOf(ref),
-                [&](auto source) { return g->withOutputsOf(source); },
+                [&](auto source) {
+                    return g->view().users(source, camel::graph::PortGroup::Context);
+                },
                 capturedSlots);
             // An order edge and a sync edge are not ports: they live in the graph's own arrays,
             // which is what `std::gir` draws them from too, so neither has an input slot and
