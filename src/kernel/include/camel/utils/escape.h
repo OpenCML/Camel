@@ -9,10 +9,42 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "camel/utils/utf8.h"
+
+/// A string as a JSON string: the quotes it sits between, `"` and `\` escaped, and the two
+/// whitespace characters a reading prints inside one line (`\n` and `\t`) spelled as escapes. The
+/// readings that print a graph, a fact or an operator's record as JSON all ask here, so the one
+/// text that reaches a reader has one spelling.
+///
+/// Any other character is written as it is, a control character included: every text this is
+/// called on is a name, a kind key or a message fragment, and a control character in one of those
+/// is not what a reading is asked to carry.
+inline std::string jsonString(std::string_view text) {
+    std::string out = "\"";
+    for (char c : text) {
+        switch (c) {
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            out += c;
+        }
+    }
+    return out + "\"";
+}
 
 inline std::string encodeEscapes(const std::string &input) {
     std::ostringstream oss;

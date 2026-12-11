@@ -16,6 +16,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/runtime/reachable.h"
+#include "camel/utils/escape.h"
 
 #include <algorithm>
 #include <deque>
@@ -158,29 +159,6 @@ anchorsOf(const KindInfo &kind, const Program &program, const GCGraph &graph) {
         all.push_back({Anchor{&program, &graph, kInvalidNodeRef}});
     }
     return all;
-}
-
-std::string jsonString(std::string_view text) {
-    std::string out = "\"";
-    for (char c : text) {
-        switch (c) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default:
-            out += c;
-        }
-    }
-    return out + "\"";
 }
 
 std::string_view className(FactClass cls) {
