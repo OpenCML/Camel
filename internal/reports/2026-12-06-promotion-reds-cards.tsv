@@ -23,56 +23,18 @@
 # reading measured inside it; a reading after it met the red with the load gone, and the claim comes
 # off. The window rows are carried into the next table with the claims: they outlive one reading the
 # same way a card does.
-consistency.attempt	attempt.library.inline_opt	C-1204-214
-compile.atomic	atomic.cml_prints_the_block	C-1204-261
-compile.atomic	atomic.exclusive_in_each_body_outside_atomic_is_refused	C-1204-261
 compile.function_values	operator_name_has_a_graph	C-1204-261
 compile.native_declarations	native.graph_declaration_import	C-1204-261
 compile.region_roots	region_roots.branch_value_dropped	C-1204-261
-compile.stream	stream.nullable_null_cml	C-1204-261
-compile.tagged	match_missing_case	C-1204-261
 consistency.entering	entering.fallback_chain	C-1204-259
-consistency.entering	entering.positions.opt	C-1204-259
-consistency.entering	entering.positions.plan_regions	C-1204-259
 consistency.entry	entry.error_json	C-1204-260
 defun	defun.family_shape.by_structure	C-1204-262
-each_find_value_slot	find.value_slot.graph_side.keyword_form_simulated_by_a_draft	C-1204-262
 feat.tools.selftest	selftest.hook_checker_contract	C-1204-262
-modules.autodiff	tensor_grad_check.macro	C-1204-263
-modules.autodiff_library_forward	autodiff.library_forward_rules_group_a	C-1204-263
-modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop	C-1206-491
-modules.definitions	kernels_expanded	C-1204-280
-modules.graph_inline	inline_at_a_statement_takes_over_its_place	C-1204-263
-modules.import_audit	import.dependent_module_let_runs	C-1204-267
-modules.import_audit	import.unused_import_runs_nothing	C-1204-267
 modules.index_semantics	declaration_evaluator	C-1204-263
-modules.naive_in_expert_out	train_step.loss	C-1204-281
-modules.onnx	inspect_attribute_fates	C-1204-263
-modules.operator_semantics	declared_math_numeric_semantics	C-1204-263
-modules.rules_libraries	rules.accuracy_guards_hold	C-1204-282
-modules.rules_libraries	rules.accuracy_guards_unchanged	C-1204-282
 modules.stdlib_registry	registry.verify_ops	C-1204-263
-modules.stdlib_values	stdlib.array_large.inline_opt	C-1204-263
-modules.tensor	reductions	C-1204-283
-opt.each_node	node_body_and_documents	C-1204-264
-opt.screens	generic.unread_gate	C-1204-264
-opt.unread_gate	unread_gate.before	C-1204-264
-opt.unread_gate	unread_gate.graph.inline_dce	C-1204-264
-rules_angle_args	rules_angle_args.softmax_without_its_axis	C-1204-284
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	C-1204-265
-runtime.timed	timed	C-1204-265
-stated_extents	stated_min_axis_gradient_negative_axis	C-1204-285
-trans.annotated_dump	boundaries.agir	C-1204-266
-trans.annotated_dump	boundaries.argir	C-1204-266
 trans.cml	comprehension_prints_as_the_each_it_is	C-1204-286
-transforms	jvp_laws.a_gradient_reaches_three_that_were_missing	C-1204-287
 transforms	reading_refusal_is_one_cause_in_one_table	C-1204-287
-transforms	transformer_step_gradient	C-1204-287
-transforms	transformer_step_gradient_through_the_library	C-1204-287
-consistency.comprehension	each.race_with_a_function_value_arm_stays_an_each	C-1204-288
-para.core	ordered_operators_inline	C-1204-289
-compile.chain	sync.inlined_block_keeps_its_boundary	C-1204-269
-compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	C-1204-269
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1207-522
 gpu.transformer	one_sgd_update	C-1207-523
 gpu.tiles	boundaries.fvm	C-1207-523
@@ -96,7 +58,6 @@ gpu.tiles_softmax	softmax_operators	C-1207-523
 #     twice instead of once, so the resident-call count reads 2 where the case expects 1. Most likely
 #     the same exec_block label source as the case above; the two are read together.
 gpu.tiles	loop_boundaries_faults_permissions	C-1206-513
-gpu.tiles	resident_loop_declares_its_blocks	C-1206-513
 # Two findings of the static layer the same reading carried, written here because they are debts and
 # not case-level reds: no promotion row can own them, and a reader of the red tables should meet them.
 #   ast-hashes: 5460 files read, 15 stale (2 mismatch, 13 missing) -- the parse golden is out of date
@@ -116,9 +77,6 @@ gpu.tiles	resident_loop_declares_its_blocks	C-1206-513
 #   compile.with_defaults/with_defaults.rule_value: the same reading, one line further in.
 #   opt.camel_optimize/camel_optimize.rules_default_empty_accepted: expected exit 0, read exit 1 --
 #     PassNotApplicable: its library 'test' does not compile, from the same default-constant change.
-compile.with_defaults	with_defaults.rule_call	C-1207-524
-compile.with_defaults	with_defaults.rule_value	C-1207-524
-opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 # C-1207-525 answers the four the EACH change left behind (33bc5fdc5a, "An EACH says its rounds have
 # no order, so the words decide no shape and the record keeps no byte for it"): the prl back end now
 # walks the rounds in another order, and these cases pin the order the words write.
@@ -137,9 +95,6 @@ opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 #   runtime.range_function_value/range_function_value.element: the prl reading of a range over a
 #     function value exits 1 where 0 is expected; most likely the same EACH order change, but the
 #     commit is not pinned (no plan or case change in the range names it).
-consistency.comprehension	each.effectful_rounds_value_follows_the_join	C-1207-525
-consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
-opt.each_node	callee_write_is_taken	C-1207-525
 runtime.range_function_value	range_function_value.element	C-1207-525
 # The two mm.writings cases that die of a signal: rc=139. The output is empty because the pipe
 # buffer is lost with the signal -- that is not a crash before printing. The crash is at
@@ -154,15 +109,12 @@ runtime.range_function_value	range_function_value.element	C-1207-525
 # counts `killed by a signal: 2` -- so the crash is older than this batch and is not the rule-set
 # default change (fa100a6b2a): it was already there before that commit, and the case has been red
 # since promotion 147.
-mm.writings	rules.from_functions	C-1207-527
-mm.writings	rules.greedy	C-1207-527
 # An environment entry, not a card: `env-load-1207` is the host's load on the evening of 2026-12-07,
 # and it owns the cases that went red only because the host was carrying more work than it has cores.
 #   compile.native_declarations/native.tiles_declaration_import: timed out on the first pass (killed
 #     after 12312 ms) and passed in 4.09 s on re-run, at load 105.36 of 32 cores (1m/5m/15m 105.36
 #     81.39 69.81). A load timeout is not a red: the case holds the same reading it held on 150, and
 #     the entry is named here so a later promotion that meets it again says which load it met.
-compile.native_declarations	native.tiles_declaration_import	env-load-1207
 # The 23 reds the reading on 001e6e7836 found that promotion/151 does not hold, each written against
 # the work item that owns the line the red came in on. These are attributions, not expirations: the
 # cards' own criteria are "the case prints [PASS] again, one by one", so a row here is checked off
@@ -173,23 +125,11 @@ compile.native_declarations	native.tiles_declaration_import	env-load-1207
 #     `Host operator 'each'`, the map/tensor `each` exports and refusals lose their lines, the
 #     `REGION-FX kg=EACH` line is absent, the graph grows 36 nodes where the case counts 33, and the
 #     renamed printing case exits 1.
-mm.host_array_access	bytecode_map.fvm	task-83
-mm.host_array_access	bytecode_map.jit	task-83
-mm.host_array_access	marked_map.nvm	task-83
-mm.host_array_access	marked_map.prl	task-83
-modules.onnx	export_each_map	task-83
-modules.onnx	export_each_map_dynamic	task-83
 modules.onnx	export_each_if	task-83
-modules.onnx	export_each_range	task-83
 modules.onnx	refuse_each_string_element	task-83
-region.effects.each	region.effects.each_body_and_cond	task-83
-consistency.generic_values	generic_values.graph.nvm	task-83
 trans.cml	comprehension_prints_as_the_each_it_is	task-83
 #   task-84 -- the placement fact's reading of a compact element view (merge 76f7e60f26); the count
 #     that reads as the whole width (`10000 10000 5000 5000`) where the case pins the one element.
-linear.loops	loops.hof_compact_element_view.fvm	task-84
-linear.loops	loops.hof_compact_element_view.jit	task-84
-linear.loops	loops.hof_compact_element_view.nvm	task-84
 #   task-85 -- streams S0 (merge cda0bb3c2e: src/kernel/runtime/draft.cpp, draft_session.cpp,
 #     graph.h, graph/gc_graph_view.cpp, core/rtdata/stream.cpp, stdlib/std/exec/exec_plan.cpp); the
 #     held-graph listing loses its `IMPL graph ... nodes=10 edges=10` line, the new-values copies fail
@@ -200,14 +140,8 @@ linear.loops	loops.hof_compact_element_view.nvm	task-84
 # 152-155 it failed at 10.6-10.7 s by exiting (155 at 12.0 s), and from 156 on it is the 120 s timeout.
 # Something that ends early and something that ends never are not the same defect, and one row that
 # says "times out" would hide that.
-para.core	bootstrap_medians.prl	task-381
-para.core	map_chunks.prl	task-85
-para.handoff	grain.four_threads	task-85
-para.handoff	grain.eight_threads	task-85
 consistency.new_values	new_values.container_held.copies	task-85
 consistency.new_values	new_values.value_used.copies	task-85
-runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	task-85
-runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	task-85
 # An environment entry, not a card: `env-load-1208` is the host's load on the night of 2026-12-07/08
 # (1m/5m/15m 26.09 45.38 68.76 on a 32-core host), which owns the cases that went red by timing out
 # under it. Twelve cases timed out on the first pass and four of them passed on re-run; the three
@@ -228,32 +162,16 @@ runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	task-8
 gpu.profile	explicit_device_synchronization	env-load-1208
 modules.tiles	device_startup.available	env-load-1208
 modules.tiles	gpu_probe.once_per_process	env-load-1208
-benchmarks.smoke	benchmarks.rq3.rnn_residual	task-381
-modules.ddpm_primitives	tiles.mixed_matmul.source.fvm	task-381
-modules.ddpm_primitives	tiles.mixed_matmul.source.jit	task-381
-modules.ddpm_primitives	tiles.mixed_matmul.source.nvm	task-381
-modules.json_value	json.gc.default.prl	task-381
-modules.std	array.sort_reference	task-381
-para.core	bootstrap_medians.fvm	task-381
-para.core	bootstrap_medians.nvm	task-381
 # Four families own the eleven cases they left behind, one card to a family: the four kernels
 # cases of modules.definitions, the two generational collector cases of modules.json_value, the
 # four accuracy cases of modules.rules and modules.rules_libraries, and the one para.core case
 # whose rounds are walked by a single worker. A case is claimed here by its own name; the back
 # end suffix is not part of what a card answers.
-modules.definitions	kernels	C-1208-299
 modules.rules	rules.accuracy_check_compares_error	C-1208-301
 modules.rules	rules.accuracy_library_passes_the_check	C-1208-301
-modules.rules_libraries	rules.accuracy_log_of_softmax_rule	C-1208-301
-modules.rules_libraries	rules.accuracy_log_of_softmax_values	C-1208-301
-para.core	map_chunks.prl_one_worker	C-1208-302
-opt.e9	rc17_seed193.std_cpp	C-1208-324
-compile.higher_order_clause	map.runtime_footprint	C-1208-325
 modules.onnx	export_each_if	C-1208-326
-consistency.comprehension	each.race_counts_the_rounds_it_starts.parallel.prl	C-1208-348
 modules.graph	regions_after_inlining	C-1208-362
 modules.graph_facts	rewrite_inline	C-1208-362
-modules.tiles	resident_opaque_capture_pair	C-1208-362
 opt.algebra	library.laws.graph	C-1208-362
 opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	C-1208-362
 opt.camel_optimize	camel_optimize.rounds.by_camel	C-1208-362
@@ -267,168 +185,32 @@ opt.generic	fold_cast.failing_is_kept	C-1208-362
 opt.generic	simplify_growth_budget.table_is_not_an_owner	C-1208-362
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	C-1208-362
 trans.pass_dump	dump_after_each_pass	C-1208-362
-consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_arms.prl	C-1208-366
-compile.tag_permissions	permissions.nondeterministic_needs_grant	C-1208-402
-modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	C-1208-402
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1209-026
-benchmarks.smoke	benchmarks.rq3.adaptive_ode	task-457
-benchmarks.smoke	benchmarks.rq3.early_stop_train	task-457
-benchmarks.smoke	benchmarks.rq3.rnn_varlen	task-457
-compile.var_param_function	var_param.hot_stages_timed_permute	task-457
-compile.var_param_function	var_param.hot_stages_timed_queens	task-457
-probe.lease_width	lease.p1	task-457
-probe.lease_width	lease.p2	task-457
-probe.lease_width	lease.p3	task-457
-probe.lease_width	lease.p4	task-457
-probe.lease_width	lease.p5	task-457
-probe.lease_width	lease.p6	task-457
-probe.lease_width	lease.wide	task-457
-linear.recursion_and_calls	perf_helper_smoke.jit	task-457
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	task-457
-opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	task-457
-consistency.comprehension	comprehension.graph_written_out.nvm	task-454
-modules.graph	reads_of_one_graph	task-460
-modules.tiles	resident_opaque_capture	task-460
-opt.pass_params	declaration.guard_script	task-460
-tools.cli	cli.arg_domains_match_the_cli	task-460
 tools.selfchecks	selfchecks.known_reds	task-460
-opt.savepoint	opt.savepoint.rewrite_and_round	task-476
-linear.fvm_config	fvm.stats_file_that_cannot_be_written_says_so	task-490
-compile.native_declarations	native.declaration_per_result_type	task-497
-compile.overloads	same_signature	task-497
-compile.stream	stream.type_alias_identity	task-497
 defun	defun.stream.pull_lowered	task-497
-modules.import_unused_error	import.unused_function_declaration_error_is_reported	task-497
-compile.collections	err_put_value	task-506
-compile.collections	err_subscript_key	task-506
-compile.diag_render	render.sem_generic_instance	task-506
-compile.impl	impl.disagreement.fvm	task-506
-compile.impl	impl.disagreement.jit	task-506
-compile.impl	impl.disagreement.nvm	task-506
-compile.impl	impl.disagreement.paths	task-506
-compile.impl	impl.disagreement.prl	task-506
-compile.impl	impl.foreign_kernel	task-506
-compile.impl	impl.generic_executor.fvm	task-506
-compile.impl	impl.generic_executor.jit	task-506
-compile.impl	impl.generic_executor.nvm	task-506
-compile.impl	impl.generic_executor.paths	task-506
-compile.impl	impl.generic_executor.prl	task-506
-compile.impl	impl.grad.body.fvm	task-506
-compile.impl	impl.grad.body.gir	task-506
-compile.impl	impl.grad.body.jit	task-506
-compile.impl	impl.grad.body.library.fvm	task-506
-compile.impl	impl.grad.body.library.nvm	task-506
-compile.impl	impl.grad.body.nvm	task-506
-compile.impl	impl.grad.body.prl	task-506
-compile.impl	impl.grad.body_ambiguous_kernel	task-506
-compile.impl	impl.kernel_arms.agreement.expansion	task-506
-compile.impl	impl.kernel_arms.agreement.fvm	task-506
-compile.impl	impl.kernel_arms.agreement.jit	task-506
-compile.impl	impl.kernel_arms.agreement.nvm	task-506
-compile.impl	impl.kernel_arms.agreement.prl	task-506
-compile.impl	impl.kernel_arms.fvm	task-506
-compile.impl	impl.kernel_arms.jit	task-506
-compile.impl	impl.kernel_arms.nvm	task-506
-compile.impl	impl.kernel_arms.paths	task-506
-compile.impl	impl.kernel_arms.plain.fvm	task-506
-compile.impl	impl.kernel_arms.plain.jit	task-506
-compile.impl	impl.kernel_arms.plain.nvm	task-506
-compile.impl	impl.kernel_arms.plain.prl	task-506
-compile.impl	impl.kernel_arms.prl	task-506
-compile.impl	impl.signature_mismatch	task-506
-compile.impl	impl.when_arms_disjoint.fvm	task-506
-compile.impl	impl.when_arms_disjoint.jit	task-506
-compile.impl	impl.when_arms_disjoint.nvm	task-506
-compile.impl	impl.when_arms_disjoint.paths	task-506
-compile.impl	impl.when_arms_disjoint.prl	task-506
 compile.native_declarations	native.builtin_field_not_found	task-506
-compile.native_declarations	native.declaration_qualified	task-506
-compile.native_declarations	native.generic_declaration	task-506
-compile.native_declarations	native.generic_declaration_fvm	task-506
-compile.native_declarations	native.private_declaration	task-506
-compile.native_declarations	native.private_declaration_not_imported	task-506
-compile.native_declarations	native.when_both_hold.i32_first	task-506
-compile.native_declarations	native.when_both_hold.int_first	task-506
-compile.native_declarations	native.when_declaration_overlap	task-506
-compile.native_declarations	native.when_order_at_call.i32_first	task-506
-compile.native_declarations	native.when_order_at_call.int_first	task-506
-compile.native_declarations	native.when_order_at_call.on_the_graph	task-506
 compile.overloads	op_body_imported	task-506
 compile.overloads	op_body_imported_no_match	task-506
-compile.overloads	op_body_no_match	task-506
 compile.overloads	op_body_overloads	task-506
 compile.static_expansion	comprehension_graph	task-506
 compile.static_expansion	static_tuple_function_materializes	task-506
-compile.stream	stream.type_impl_signature	task-506
-compile.tag_permissions	permissions.nondeterministic_granted	task-506
-cotangent_enter	cotangent_enter.the_numbers.nvm	task-506
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	task-506
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body	task-506
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body_without_passes	task-506
-loop_gradient	loop_gradient.loop_array_append_gradient.fvm	task-506
-loop_gradient	loop_gradient.loop_array_append_gradient.nvm	task-506
 modules.array_reduction_kernels	array_sum_kernel_overlap	task-506
 modules.array_sort_kernels	array_sort_kernel_overlap	task-506
-modules.autodiff_library_reverse	autodiff.append_both_legs.fvm	task-506
-modules.autodiff_library_reverse	autodiff.append_both_legs.nvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_range.fvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_range.nvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_tangent.fvm	task-506
-modules.autodiff_library_reverse	autodiff.loop_collect_tangent.nvm	task-506
 modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	task-506
 modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	task-506
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	task-506
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	task-506
-modules.graph_edits	eval_folds_a_node_the_program_picked_at_run_time	task-506
-modules.graph_edits	replace_the_exit_points_the_graph_at_another_value	task-506
-modules.graph_function	graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses	task-506
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	task-506
 modules.graph_outline	outline_delivers_the_graph_it_makes	task-506
-modules.operator_faults	declared_records	task-506
 modules.operator_semantics	registration_and_queries	task-506
-modules.pass_as_value	value.core_pass_by_module_and_name	task-506
-modules.pass_as_value	value.core_pass_by_named_import	task-506
-modules.pass_as_value	value.program_call_after_the_collector_ran	task-506
-modules.pass_as_value	value.program_call_fvm	task-506
-modules.pass_as_value	value.program_call_nvm	task-506
-modules.pass_as_value	value.reads_the_pass_graph_from_the_command_line	task-506
-modules.pass_as_value	value.reads_the_pass_graph_from_the_command_line_fvm	task-506
-modules.rules	rules.the_translation_boundary_is_a_declared_table	task-506
-opt.algebra	graph.default	task-506
-opt.algebra	graph.safe	task-506
-opt.algebra_rules	algebra_rules.divergence.by_cpp	task-506
-opt.algebra_rules	algebra_rules.divergence.differs	task-506
-opt.camel_optimize	camel_optimize.pass_word	task-506
-opt.camel_optimize	camel_optimize.pass_word_rules_empty	task-506
-opt.camel_optimize	camel_optimize.program_form	task-506
-opt.camel_optimize	camel_optimize.same_stages	task-506
-opt.camel_passes	camel_passes.fold_fault.by_cpp	task-506
-opt.commit_fault_shapes	fig5_rejected_commit.effect_answered_first	task-506
-opt.commit_fault_shapes	fig5_rejected_commit.no_head_type	task-506
-opt.commit_fault_shapes	fig5_rejected_commit.pure_anchor_refused	task-506
-opt.commit_refusal	commit_refusal.loop_body_read	task-506
 opt.impl_bodies	a_direct_call_runs_the_kernel	task-506
 opt.impl_bodies	the_lift_reads_the_body_after_the_optimizer	task-506
 opt.impl_bodies	the_macro_and_the_optimizer_keep_the_body	task-506
 opt.impl_bodies	the_optimizer_keeps_the_body	task-506
-runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_macro_commit	task-506
-runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_optimizer	task-506
-runtime.oper_shape	runtime.oper_shape.a_conversion_written_as_its_own_cast	task-506
-runtime.oper_shape	runtime.oper_shape.a_conversion_written_as_the_operator	task-506
-runtime.oper_shape	runtime.oper_shape.a_member_read_by_name_is_the_operator	task-506
-runtime.oper_shape	runtime.oper_shape.a_refinement_answers_its_own_shape	task-506
-runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape	task-506
-tools.arrangeable	facts.arrangeable_conversion_pair	task-506
-tools.facts_compare	facts.arrangeable_fill_access	task-506
-trans.cml	never_and_fallible_round_trip_is_the_same_text	task-506
-transforms	jvp_structural_zero_at_the_half_widths.nvm	task-506
-transforms	jvp_structural_zero_at_the_wide_widths.nvm	task-506
-transforms	pow_gradient_of_a_caret_through_the_library.nvm	task-506
-transforms	transpose_element_read_unstated.nvm	task-506
-transforms	transpose_loop_element_read_unstated.nvm	task-506
-modules.onnx	export_loop_for	C-1210-513
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
@@ -438,33 +220,16 @@ modules.onnx	export_loop_for	C-1210-513
 # window	env-load-1208	2026-12-07T00:00:00+08:00	2026-12-08T23:59:59+08:00	the host's load on the nights of 2026-12-07 and 2026-12-08: 1m/5m/15m 26.09 45.38 68.76 on a 32-core host, where twelve cases timed out and eleven timed out again on the re-run -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends (12-07 00:00 and 12-09 00:00 local) are whole local hours rather than instants anyone measured the load at
 trans.cpp	agree_with_fvm	uncarded-reds-trans-and-ledger
 trans.cpp	every_expect_program_links_no_runtime	uncarded-reds-trans-and-ledger
-trans.canonical_gir	canonical_document_and_equivalence	uncarded-reds-trans-and-ledger
-trans.cml	print_and_recompile	uncarded-reds-trans-and-ledger
-trans.cml	print_then_run_agrees_with_the_origin	uncarded-reds-trans-and-ledger
-linear.captured_writes	order_direct_user.graph	uncarded-reds-trans-and-ledger
-tools.member_init	tools.member_init.sweep	uncarded-reds-trans-and-ledger
 compile.transforms	vjp_loop_escape.reads_outer.fvm	vjp-loop-escape-split
-compile.extent_of	extent_of.axis_outside_the_rank_faults	axis-out-of-range-diagnostic
-modules.ddpm_primitives	tiles.layout_grad.source.fvm	tiles-layout-grad-source
-modules.ddpm_primitives	tiles.layout_grad.source.jit	tiles-layout-grad-source
-modules.ddpm_primitives	tiles.layout_grad.source.nvm	tiles-layout-grad-source
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	C-1210-671
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	C-1210-671
 transforms	vjp_loop_escape.reads_outer.fvm	C-1210-670
 transforms	vjp_loop_escape.reads_outer.nvm	C-1210-670
 opt.generic	specialize_dim_name_recursion.bounded	C-1210-689
-para.core	concurrent_alloc.prl_rounds	C-1210-759
-modules.rules_differential	rules.differential_every_law_keeps_its_value	C-1210-681
-runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	C-1210-674
 trans.cpp	named_struct_types	C-1204-272
 trans.cpp	tensor_half	C-1204-272
-modules.autodiff_library_reverse	probe.avg_reverse.nvm	C-1210-810
-modules.autodiff_library_reverse	probe.max_reverse.nvm	C-1210-810
-compile.index_axis	probe.t317_axis_read	C-1210-835
-modules.autodiff_library_reverse	autodiff.slice_and_take_both_legs	C-1210-835
 compile.diag_fixes	fixes_apply	C-1210-831
 compile.entry_args	entry_args.struct_directory_and_result	C-1210-831
-compile.ref	ref.content_survives_collection.jit	C-1210-817
 compile.ref	ref.foreach_gives_back.fvm	C-1210-817
 compile.ref	ref.foreach_gives_back.jit	C-1210-817
 compile.ref	ref.foreach_gives_back.nvm	C-1210-817
@@ -473,15 +238,11 @@ compile.ref	ref.reduce_takes_its_initial.fvm	C-1210-817
 compile.ref	ref.reduce_takes_its_initial.jit	C-1210-817
 compile.ref	ref.reduce_takes_its_initial.nvm	C-1210-817
 compile.ref	ref.reduce_takes_its_initial.prl	C-1210-817
-compile.rulesets	rulesets_lookup_answers_and_says_why_not	C-1210-831
 compile.stream	stream.interval_loop_cml	C-1210-831
 compile.tagged	pipeline.fold_nvm	C-1210-831
 consistency.entering	entering.fallback_chain.fold.nvm	C-1210-824
 consistency.entering	entering.fallback_chain.inline.nvm	C-1210-824
 consistency.entering	entering.positions.fold.nvm	C-1210-824
-consistency.limits	limit.raised.isolated.inline_jit	C-1210-825
-consistency.limits	limit.raised.isolated.jit	C-1210-825
-consistency.limits	limit.raised.isolated.nvm	C-1210-825
 consistency.runner	runner.backend_matrix	C-1210-831
 docs.links	docs.snippets_compile	C-1210-826
 docs.links	docs.snippets_dump_excerpt_matches_up_to_renumbering	C-1210-826
@@ -581,8 +342,6 @@ opt.unused_value_chain	unused_effect_chain.graph	C-1210-816
 para.exec_pred	fault.predecessors	C-1210-828
 para.exec_pred	linear.predecessors	C-1210-828
 para.exec_pred	sync_block.predecessors	C-1210-828
-parse.frontend	frontend.ast_record	C-1210-831
-parse.frontend	frontend.ast_snapshot	C-1210-831
 tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	C-1210-831
 tools.debugger	debugger.dap_session	C-1210-831
 tools.load_class	load_class.shared_place	C-1210-831
@@ -590,7 +349,6 @@ tools.lsp	lsp.editing	C-1210-831
 tools.lsp	lsp.navigation	C-1210-831
 tools.plan_refs	plan_refs.counted_box	C-1210-831
 tools.plan_refs	plan_refs.last_use_column	C-1210-831
-tools.portability	portability.std_includes	C-1210-831
 tools.selfchecks	selfchecks.architecture_guards	C-1210-831
 tools.selfchecks	selfchecks.child_cpu	C-1210-831
 tools.selfchecks	selfchecks.gates_timeout	C-1210-831
