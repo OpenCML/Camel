@@ -1,4 +1,4 @@
-# 58 failed in this layer; 5 taken in as known; 53 left in this table
+# 56 failed in this layer; 5 taken in as known; 51 left in this table
 # plan	test	class	evidence
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
@@ -24,7 +24,6 @@ modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	asser
 modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
-modules.onnx	refuse_each_string_element	assertion	stderr does not contain 'the array a comprehension walks has no element type'
 modules.operator_semantics	registration_and_queries	assertion	verification exited 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
@@ -44,7 +43,6 @@ opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification 
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verification exited 1
-parse.frontend	grammar.reference_in_step	exit	expected exit 0, got exit 1
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
