@@ -2092,7 +2092,7 @@ a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml
 b4f1ace49321595f ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 2296cb01f4487f19 ok test/cases/compile/stream/arms_consume_once.cml
-b4bc841fe85e5eea ok test/cases/compile/stream/capture_stream.cml
+d8d36633890cc32c ok test/cases/compile/stream/capture_stream.cml
 bd234ea03981ea46 ok test/cases/compile/stream/comp_chain.cml
 b922c5f939353e3a ok test/cases/compile/stream/comp_dotdot_spelling.cml
 f2c1b529a1ec4cfb ok test/cases/compile/stream/comp_expected_type.cml
@@ -2172,8 +2172,8 @@ d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
 fa456c0587af5e40 ok test/cases/compile/stream/type_as.cml
 dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 86ac860bafc7eb6e ok test/cases/compile/stream/type_function_of_typeof_nested.cml
-e04ae43ea51afe64 ok test/cases/compile/stream/type_in_collection.cml
-bb67ec1bf28a9b3c ok test/cases/compile/stream/type_in_container.cml
+c6dcf88ed0e5f651 ok test/cases/compile/stream/type_in_collection.cml
+b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
 44fe21fdff697301 ok test/cases/compile/stream/type_signature.cml
 1d78832fbe1c2b28 ok test/cases/compile/stream/unfold.cml
 45b9cfb5ac24b9bf ok test/cases/compile/stream/while_effects.cml
