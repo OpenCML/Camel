@@ -1,0 +1,12 @@
+/**
+ * A `while` form in a position that asks for a stream delivers one, and collecting it reads the
+ * states after the rounds: 1, 2, 3. No round runs where the repetition stands, so nothing else is
+ * printed.
+ */
+
+import stream
+
+func main() {
+    let counting: int.. = loop i = 0 while i < 3 do i + 1
+    println(counting->stream::collect)
+}
