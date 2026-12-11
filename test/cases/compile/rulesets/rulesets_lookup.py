@@ -264,8 +264,8 @@ looked = {
     if line.startswith("LOOKUP ")
 }
 for want, rule in (
-    ("LOOKUP rulesets.vmap index_into/2", "vmap_rule_idx"),
-    ("LOOKUP rulesets.vmap mul_tensor/2", "vmap_rule_mul_tensor"),
+    ("LOOKUP rulesets.vmap index_into/2", "vmap_rule_idx (1 candidates)"),
+    ("LOOKUP rulesets.vmap multiply/2", "vmap_rule_mul_tensor (1 candidates)"),
 ):
     check(
         looked.get(want) == rule,
