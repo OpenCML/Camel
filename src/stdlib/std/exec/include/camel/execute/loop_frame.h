@@ -343,8 +343,20 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     if (loop.cursorSlot != UINT32_MAX) {
         // The space is a stream: its elements do not exist until they are asked for, so this loop
         // opens the consumption it will read through, in this frame's dense table of activities at
-        // the place the plan gave the loop (`ExecLoop::cursorSlot`).
+        // the place the plan gave the loop (`ExecLoop::cursorSlot`). Which consumption it opens is
+        // the recipe's own answer -- a sequence holds its elements already and a region computes
+        // them by running -- and a recipe with no consumption in this build is refused here, so a
+        // loop that cannot read its space says so instead of running no round at all.
         auto *stream = frame.get<::Stream *>(loop.iterableSlot);
+        if (stream == nullptr || !stream->isSequence()) {
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"a stream loop needs a sequence recipe from its space"},
+                "",
+                nullptr,
+                camel::core::error::ExecutionSiteHint{
+                    .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
+        }
         camel::core::context::FrameActivities::open(
             &frame,
             loop.cursorSlot,
@@ -401,8 +413,21 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
             // round uses, so a round of a stream and a round of an array hand over the same value.
             auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(
                 camel::core::context::FrameActivities::at(&frame, loop.cursorSlot));
+            if (sequence == nullptr) {
+                // A pull asks the consumption the loop opened whether there is another element. A
+                // loop that opened something else has no reading to give and is refused here: the
+                // alternative is a round that silently does not happen, which is a wrong answer
+                // indistinguishable from a stream that ended.
+                throw camel::core::error::RuntimeFault(
+                    camel::core::error::RuntimeDiag::RuntimeError,
+                    {"a stream loop's activity is not the sequence the space opened"},
+                    "",
+                    nullptr,
+                    camel::core::error::ExecutionSiteHint{
+                        .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
+            }
             std::size_t at = 0;
-            if (sequence == nullptr || !sequence->nextIndex(at)) {
+            if (!sequence->nextIndex(at)) {
                 stop = true;
             } else {
                 ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
