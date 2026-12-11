@@ -592,7 +592,9 @@ export function copyBuildArtifacts(config) {
     ].find((dir) => fs.existsSync(dir)) ?? path.join(BASEDIR, 'build', 'src', 'tools', 'camel-cli', config)
     const stdlibDir = path.join(BASEDIR, 'stdlib')
 
-    const libSrc = findBuiltLibcamel(config)
+    // The build directory the exe is placed beside is where the core libraries were linked. On Unix
+    // the single library is gone and a component library is what sits there.
+    const libSrc = findBuiltLibcamel(config) || findBuiltSharedLibrary(componentLibNames[0], config)
     if (fs.existsSync(libSrc)) {
         const libSrcDir = path.dirname(libSrc)
         // 把exe复制到libSrc的同级目录以便调试

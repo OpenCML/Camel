@@ -474,42 +474,36 @@ function collect(config, tag) {
         }
     }
 
-    const libPath = findBuiltLibcamel(config)
-    if (fs.existsSync(libPath)) {
-        fs.copyFileSync(libPath, path.join(libsDir, libName))
+    // The core: the component libraries on Unix, the single library on Windows. `libcamel` is an
+    // interface target on Unix, so no library of that name is built there and none is copied -- a
+    // `libcamel.so` beside the components would be the compatibility shell the split removed.
+    const coreLibraries = isWindows ? [libName] : componentLibNames
+    let copiedCore = 0
+    for (const coreLib of coreLibraries) {
+        const builtPath = coreLib === libName ? findBuiltLibcamel(config) : findBuiltSharedLibrary(coreLib, config)
+        if (!builtPath) {
+            continue
+        }
+        fs.copyFileSync(builtPath, path.join(libsDir, coreLib))
+        copiedCore += 1
         // Windows consumers of the runtime bridge link its import library, not the DLL.
         if (isWindows) {
-            const importLib = libPath.replace(/\.dll$/i, '.lib')
+            const importLib = builtPath.replace(/\.dll$/i, '.lib')
             if (fs.existsSync(importLib)) {
                 fs.copyFileSync(importLib, path.join(libsDir, path.basename(importLib)))
             } else {
                 logWarn(`Import library not found: ${importLib}`)
             }
-        }
-        if (isWindows && config === 'Debug') {
-            fs.copyFileSync(libPath.replace('.dll', '.pdb'), path.join(libsDir, libName.replace('.dll', '.pdb')))
-        }
-    } else {
-        logWarn(`Library not found for ${libName} under build/ (expected a built shared library for ${config})`)
-    }
-
-    // The component libraries: one per component of cmake/components.json, built from the same
-    // objects as libcamel. Nothing links them yet -- `camel` links libcamel alone -- so the install
-    // is where the component boundary shows: each one arrives beside libcamel, with the import
-    // library a consumer of it would link.
-    for (const componentLib of componentLibNames) {
-        const componentPath = findBuiltSharedLibrary(componentLib, config)
-        if (!componentPath) {
-            logWarn(`Component library ${componentLib} was not built (the component table lists a component with no sources)`)
-            continue
-        }
-        fs.copyFileSync(componentPath, path.join(libsDir, componentLib))
-        if (isWindows) {
-            const importLib = componentPath.replace(/\.dll$/i, '.lib')
-            if (fs.existsSync(importLib)) {
-                fs.copyFileSync(importLib, path.join(libsDir, path.basename(importLib)))
+            if (config === 'Debug') {
+                const pdbPath = builtPath.replace(/\.dll$/i, '.pdb')
+                if (fs.existsSync(pdbPath)) {
+                    fs.copyFileSync(pdbPath, path.join(libsDir, path.basename(pdbPath)))
+                }
             }
         }
+    }
+    if (copiedCore === 0) {
+        logWarn(`No core library found under build/ for ${config} (looked for ${coreLibraries.join(', ')})`)
     }
 
     collectCxxRuntimeLibrary(libsDir)

@@ -6,11 +6,11 @@
 # every one of its sources, and a block that no single component holds is named in the configure
 # output instead of being placed by a second list kept here.
 #
-# Nothing is compiled for these libraries. `camel_layout_<block>_objects` are the objects `libcamel`
-# is linked from, so a component library is a second link of the same objects -- the same bit of
-# code appears in `libcamel` and in its component's library. `camel` keeps linking `libcamel` alone;
-# these targets exist so that the component boundary, and the install entry of each component, are
-# real and produce files.
+# Nothing is compiled for these libraries. `camel_layout_<block>_objects` are the objects the layout
+# compiles once, and a component library is a second link of the same objects -- the same bit of code
+# appears in a component library and in no other library, because the three cover the blocks exactly.
+# `libcamel` is the name every consumer links and is an interface target naming the three: the tools,
+# the modules and the Python binding link it as before and reach the component libraries through it.
 #
 # Why membership is read off a block's source paths instead of a list of block names kept here: the
 # table is the one statement of what each component holds, and a list beside it would be a second
@@ -95,10 +95,6 @@ function(camel_component_libs)
             list(APPEND _unplaced_blocks "${_block}")
         else()
             list(APPEND _component_objects_${_owner} "$<TARGET_OBJECTS:${_block}>")
-            # The objects a component library is linked from read their neighbours' symbols, and a
-            # symbol used only inside `libcamel` is not in its export list: the scan below sees them
-            # too, so the export list carries what a component library imports as well.
-            camel_register_export_scan_target(${_block})
         endif()
     endforeach()
 
@@ -110,16 +106,45 @@ function(camel_component_libs)
         set_target_properties(libcamel_${_name} PROPERTIES
             LINKER_LANGUAGE CXX
             PREFIX "")
-        # `libcamel` defines every symbol a component does not: a component library is self-contained
-        # only as far as its own objects go, and links the whole library for the rest.
-        target_link_libraries(libcamel_${_name} PRIVATE libcamel)
+        target_link_libraries(libcamel_${_name} PRIVATE
+            camel_options
+            fmt::fmt
+            nlohmann_json::nlohmann_json
+            Taskflow::Taskflow)
+        # A call from a library to a function of its own is bound when it is linked (the same option
+        # the single library carried): only functions, so data stays interposable.
+        target_link_options(libcamel_${_name} PRIVATE
+            $<$<PLATFORM_ID:Linux>:LINKER:-Bsymbolic-functions>)
         if(UNIX)
             set_target_properties(libcamel_${_name} PROPERTIES
                 BUILD_RPATH "$ORIGIN;$ORIGIN/../libs"
                 INSTALL_RPATH "$ORIGIN;$ORIGIN/../libs")
         endif()
+        list(APPEND _component_libs "libcamel_${_name}")
         message(STATUS "component library: libcamel_${_name} (${_name})")
     endforeach()
+
+    # What each component library needs from another, as the libraries' own symbols say: with the
+    # core split three ways, std leaves 546 kernel symbols and one compiler symbol
+    # (`camel_install_compiler`) undefined, the compiler leaves 539 kernel symbols, and the kernel
+    # leaves none. The table's `deps` says std depends on the kernel alone; the code says std also
+    # calls the compiler's install entry, and the libraries follow the code.
+    set(CAMEL_COMPONENT_LINK_DEPS_kernel "")
+    set(CAMEL_COMPONENT_LINK_DEPS_std kernel compiler)
+    set(CAMEL_COMPONENT_LINK_DEPS_compiler kernel)
+    foreach(_name IN LISTS _component_names)
+        foreach(_dep IN LISTS CAMEL_COMPONENT_LINK_DEPS_${_name})
+            if(TARGET libcamel_${_dep})
+                target_link_libraries(libcamel_${_name} PRIVATE libcamel_${_dep})
+            endif()
+        endforeach()
+    endforeach()
+
+    # The name every consumer links. It carries the include directory (set in CMakeLists.txt) and the
+    # three libraries, so the Python binding, the tools and the modules are unchanged by name.
+    if(_component_libs)
+        target_link_libraries(libcamel INTERFACE ${_component_libs})
+    endif()
     if(_unplaced_blocks)
         message(STATUS "blocks no component holds: ${_unplaced_blocks}")
     endif()
