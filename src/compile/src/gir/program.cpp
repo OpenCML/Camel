@@ -1404,19 +1404,23 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             camel::core::error::setPipelineStage("");
         }
         unit->failed = inError(unit);
-        // A ruleset is a module of rules, and a transform finds a rule for a primitive by the head
-        // of the rule's left side. The heads were read while the module's declarations were read
-        // (a rule's `__lhs` has no body at that stage, so nothing here could read them); they are
-        // indexed here, where the module and its diagnostics are in hand: one index per ruleset,
-        // read from the module's own pool, and a second rule under one head is refused rather than
-        // chosen by order. The pool is read and not emptied, so a module built a second time in
-        // this process files the same rules again rather than none.
-        if (!unit->failed && unit->module && unit->module->name().rfind("rulesets.", 0) == 0) {
-            const std::string ruleset                  = unit->module->name();
-            std::vector<camel::core::RuleObject> rules = camel::core::ruleHeads(ruleset);
-            if (rules.empty()) {
-                rules = camel::core::ruleHeads(unit->diags->moduleName());
-            }
+        // A module is a rule set by what it declares, and a transform finds a rule for a primitive
+        // by the head of the rule's left side. The heads were read while the module's declarations
+        // were read (a rule's `__lhs` has no body at that stage, so nothing here could read them);
+        // they are indexed here, where the module and its diagnostics are in hand: one index per
+        // module that wrote rules -- whatever the module is called -- read from the module's own
+        // pool, and a second rule under one head is refused rather than chosen by order. The pool
+        // is read and not emptied, so a module built a second time in this process files the same
+        // rules again rather than none.
+        std::vector<camel::core::RuleObject> rules;
+        if (!unit->failed && unit->module) {
+            // The module's name is the name its diagnostics carry: a module's diagnostics are made
+            // with the module's own name and nothing renames them afterwards, so the pool the
+            // reader filed its heads in is this module's.
+            rules = camel::core::ruleHeads(unit->module->name());
+        }
+        if (!rules.empty()) {
+            const std::string ruleset = unit->module->name();
             // What each rule's left side names, resolved here: this is the phase where the
             // module's names are in scope and its operator groups exist, and the answer is a fact
             // about the declaration, not about an instance. The head is a token or a callee as the
