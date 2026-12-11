@@ -1559,14 +1559,27 @@ constexpr std::string_view kClauseBindingPrefix = "$resources:";
 /// `funcType` with each such parameter's type taking the resources the call's function has, `with`
 /// parameters and ordinary ones alike (release principles 3.3: a parameter's clause is read at the
 /// call, whichever kind of parameter carries it; the rebuild deletes the difference the
-/// `$resources:` binding once stood for).
-FunctionType *adoptCallbackClauses(FunctionType *funcType, const type_bindings_t &bindings) {
+/// `$resources:` binding once stood for). `adopted`, when the caller asks for it, collects the sets
+/// those parameters take: what the instance's body reaches through them, which its own declared
+/// type has to carry (see `instantiateGeneric`). A set that is open says nothing and adds nothing
+/// -- uniting it would open a declaration that closed itself.
+FunctionType *adoptCallbackClauses(
+    FunctionType *funcType, const type_bindings_t &bindings,
+    camel::core::sem::ResourceSignature *adopted = nullptr) {
     for (const auto &[name, bound] : bindings) {
         if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
             bound->code() != TypeCode::Function) {
             continue;
         }
         const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
+        if (adopted != nullptr) {
+            const auto &brought = tt::as_ptr<FunctionType>(bound)->resources();
+            if (brought.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+                *adopted = adopted->mode == camel::core::sem::ResourceSignature::Mode::Concrete
+                               ? camel::core::sem::both(*adopted, brought)
+                               : brought;
+            }
+        }
         for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
             Type *own = funcType->withTypeAt(i);
             if (funcType->argNameAt(i) != param || own == nullptr ||
@@ -2906,7 +2919,25 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 static_cast<OpenFunctionType *>(funcType)->setExitType(resolved);
             }
         }
-        funcType               = adoptCallbackClauses(funcType, bindings);
+        // The instance is one per set of resources the call gives its parameters, and its own
+        // declared type says what its body reaches from the moment it is made: a pass that later
+        // puts a body into this graph is judged against this type, so the type cannot be narrower
+        // than the sets the call brings. A declaration that wrote a clause keeps it and takes the
+        // call's sets beside it; a declaration that wrote none is measured from its body instead
+        // (`inferredSignatures_`), so it stays open here.
+        //
+        // A `pure` clause is the one form this does not touch: it promises no write at all
+        // (`uses only *`), so a call the body makes through a parameter that writes is a body
+        // reaching past its promise, and widening the type would turn that violation into a
+        // promise the source never made. The check reports it instead (`checkInferredResources`).
+        camel::core::sem::ResourceSignature adopted;
+        funcType = adoptCallbackClauses(funcType, bindings, &adopted);
+        if (adopted.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
+            funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
+            !funcType->resources().pure()) {
+            static_cast<OpenFunctionType *>(funcType)->setResources(
+                camel::core::sem::both(funcType->resources(), adopted));
+        }
         const auto graphId     = context_->graphIds().allocate();
         graph = tmpl->name.empty()
                     ? createCompileGraph(graphId, funcType, currGraph_)
