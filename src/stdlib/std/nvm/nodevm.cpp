@@ -67,6 +67,24 @@ bool hasLoopRegions(const camel::graph::GraphView &graph, gc_node_ref_t loop) {
     return !graph.regionsOwnedBy(loop).empty();
 }
 
+/// The repetition that delivers a stream and starts at the walk's position, if one does: what the
+/// walk hands on there is a recipe and not a run (design/release streams 2.4). One reading, the
+/// plan's -- the node's value type made `delivers` true when the plan was built -- so the walk asks
+/// the same question the graph answers and stores nothing of its own.
+const camel::runtime::ExecLoop *deliveringLoopAt(const camel::runtime::ExecPlan &plan, size_t at) {
+    for (const uint32_t code : plan.loopEventsAt(at)) {
+        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) !=
+            camel::runtime::ExecLoopEvent::Begin) {
+            continue;
+        }
+        const camel::runtime::ExecLoop &loop = plan.loops[code / 3];
+        if (loop.delivers) {
+            return &loop;
+        }
+    }
+    return nullptr;
+}
+
 void bindMarkedFunctionFrame(
     Frame *frame, Function *func, std::span<const slot_t> normArgs,
     std::span<const slot_t> withArgs = {}) {
@@ -650,12 +668,50 @@ loop_start: {
         // A loop of the graph starts, tests its round, or ends one here. These come before the
         // end of an arm is looked for: going back to the start of a round does not pass it.
         if (hasLoops) [[unlikely]] {
+            // A repetition that delivers its sequence as a stream is not run by the walk that meets
+            // it: its elements are made when a consumer pulls, and what the walk hands on is the
+            // recipe -- the graph, its version, the construct and the values captured out of it --
+            // written into the node's own slot (design/release streams 2.4). The construct is
+            // skipped from where it starts to the node it ends at, so none of its rounds runs here.
+            if (walk.producing == nullptr) {
+                const camel::runtime::ExecLoop *delivers = deliveringLoopAt(*currPlan, i);
+                if (delivers != nullptr) {
+                    const gc_node_ref_t loopRef = currNodes[delivers->position];
+                    const uint32_t slot         = currRuntimeGraph->node(loopRef)->dataIndex;
+                    if (slot != 0) {
+                        currFrame->set(
+                            slot,
+                            camel::core::rtdata::toSlot(
+                                ::Stream::createRegion(
+                                    currProgram,
+                                    currRuntimeGraph->id(),
+                                    static_cast<uint32_t>(delivers - currPlan->loops.data()),
+                                    nullptr,
+                                    nullptr,
+                                    camel::core::mm::autoSpace())));
+                    }
+                    tillPos = static_cast<size_t>(delivers->position) + 1;
+                    continue;
+                }
+            }
             const size_t resume = camel::execute::stepLoops(
                 *currPlan,
                 i,
                 *currFrame,
                 resumedLoop,
                 camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }));
+            if (walk.producing != nullptr && i == walk.producing->position) {
+                // A walk of a construct is over at the event that ends its round: a round that ran
+                // hands its value out and the walk keeps the place it would go back to, so the next
+                // pull begins the round after it; a repetition with no round left is the stream's
+                // end (design/release streams 2.3).
+                if (resume == camel::execute::kNoLoopJump) {
+                    return WalkOutcome{WalkAnswer::Done, NullSlot};
+                }
+                const slot_t element = currFrame->get<slot_t>(walk.producing->stateSlot);
+                walk.position        = resume;
+                return WalkOutcome{WalkAnswer::Yielded, element};
+            }
             if (resume != camel::execute::kNoLoopJump) {
                 groupDeferred.clear();
                 // The round it goes back to is a position of the walk: `continue` steps off the
@@ -1280,9 +1336,28 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             "the values its construct captured, not arguments for them",
             graph->name()));
 
+    // The construct the recipe names, in the plan of the graph it names: a pull walks the segment
+    // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
+    // recipe's number is the place its `ExecLoop` has in the plan, so the two cannot disagree about
+    // which repetition they mean.
+    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    GUARD(
+        recipe.construct() < plan.loops.size(),
+        std::format(
+            "A region recipe names the construct {} of a plan that has {} of them.",
+            recipe.construct(),
+            plan.loops.size()));
+    const camel::runtime::ExecLoop *construct = &plan.loops[recipe.construct()];
+    GUARD(
+        construct->delivers,
+        "A region recipe names a repetition that does not deliver its sequence as a stream.");
+
     NodeWalk walk;
     walk.runtimeGraph = graph;
     walk.program      = program;
+    walk.position     = construct->begin;
+    walk.producing    = construct;
+    walk.started      = true;
 
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
