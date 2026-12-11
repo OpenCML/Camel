@@ -403,7 +403,7 @@ Linux x86-64 with a release build; nothing here has been run on Windows or macOS
 | `std::prl` | `executeCallNode` -> `evalGraph` on the native stack of the thread that runs the call; a scope with independent heavy items becomes a task graph, whose tasks may run on other threads. A call of a serial graph runs on the thread's bytecode interpreter instead, with the calls of `std::fvm` from there on (4.3.3) | the `for (;;)` loop of `evalGraph`; `TAIL` in the interpreter | `TaskflowFramePool`: per graph, grown in chunks; the interpreter's `FramePool` per thread |
 | macro evaluator (`std::macro`) | `executeFunction` -> `executeGraph` on the native stack; no tail calls, every call nests | none | its own `FramePool` |
 
-Measured cost of one open call of `func depth(n) = if n == 0 then 0 else 1 + depth(n - 1)`:
+Measured cost of one open call of `func depth(n) => int { return if n == 0 then 0 else 1 + depth(n - 1) }`:
 `std::nvm` about 545 bytes of native stack and 100 bytes of frame; `std::fvm` about 100 bytes of
 heap for a direct call and about 1.7 KiB of native stack for a nested activation; `std::prl`
 about 520 bytes of native stack; the macro evaluator about 630 bytes of native stack a frame
