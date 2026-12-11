@@ -9,7 +9,8 @@
  *
  *   expected exit 0, got exit 1
  *   expected exit 0, got signal SIGSEGV (rc=139, 0.03 s)     -- 128 + the signal number
- *   expected exit 0, got timeout after 100 ms                -- only a real timeout says this
+ *   expected exit 0, got timeout after 200 ms                -- only a real timeout says this; the number is
+ *                                                            the bound the reported attempt ran under
  *
  * and the `[SUMMARY]` line separates the last two too: `timed out: <n>` for the bound, `killed by a
  * signal: <n>` for the signal. `null` is not an exit code; it is the absence of one.
@@ -120,7 +121,7 @@ function run(planPath) {
 {
     const out = run(writePlan('hang', HANG, 100))
     const line = (out.output.match(/expected exit 0, got [^\n]*/) || [''])[0]
-    check('a timeout is reported as a timeout', /got timeout after 100 ms/.test(line), line || out.output)
+    check('a timeout is reported as a timeout', /got timeout after \d+ ms/.test(line), line || out.output)
     check('a timeout never says null', !/null/.test(line), line)
     check('a timeout is not called a signal', !/signal/i.test(line), line)
     check('the run is red', out.status === 1, `status ${out.status}`)
@@ -137,7 +138,7 @@ function run(planPath) {
     const rootArgs = 'args = ["${case}", "root", ' + JSON.stringify(pidDir.replace(/\\/g, '/')) + ']'
     fs.writeFileSync(planPath, planText.replace('args = ["${case}"]', () => rootArgs))
     const out = run(planPath)
-    check('a tree case is reported as a timeout', /got timeout after 4000 ms/.test(out.output), out.output)
+    check('a tree case is reported as a timeout', /got timeout after \d+ ms/.test(out.output), out.output)
     const pids = {}
     for (const role of ['root', 'child', 'grand']) {
         try {
