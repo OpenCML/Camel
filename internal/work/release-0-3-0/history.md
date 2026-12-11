@@ -2303,3 +2303,24 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 ### 截断会把结论造出来
 
 `grep | Select-Object -First 16` 把一个两处命中的事实读成"只有一处"，并据此下了"集合只覆盖一个接受点"的判断。**报"只有一处/全部/没有"这类全称结论时，必须附"没有截断"的证明**（`| Measure-Object -Line` 的行数、或 `git grep -c`），否则那句话不算读数。
+### 文档批不能携带 `src/` 改动（12-11 我撞的，钩子原话就是口径）
+
+我想把"文档订正 + 一行注释订正"合在一趟推，钩子拒了：
+
+```
+pre-push: refusing to push HEAD to refs/heads/integration: <sha> changes src/stdlib/transforms/jvp.cpp,
+          which the build reads, and no commit from there to the tip was built.
+pre-push: build the tip with internal/tools/camel-remote.ps1 on a clean tree (it records the build), then push.
+```
+
+⇒ **文档批只带文档**：`src/` 的每一笔都要有一趟构建作证（哪怕只改注释）。处置：文档部分我推，`src/` 部分让车道从当前尖起一条车道枝、随下一批进（那批本来就要编）。
+
+### "名字不在代码里"对三类东西天然不成立（12-11，`task-745`/`task-750` 半天的活换来）
+
+机械筛（反引号名字 → 标识符集合）只能证明"这个名字不在代码里"，而下列三类**本来就不该在**：
+
+1. **外部协议名**（DAP/ELF/libc 的 `setVariable`/`stepBack`/`readMemory`）——那是适配器对外实现的名词，不是本仓符号；
+2. **`protocol + suffix` 两半注册的算子 URI**（`tensor:relu` 整串 0 命中，而 `"relu"` 在 `src` 里 10 处）——要判它得读注册表，不能按整串搜；
+3. **模板形写法**（`Foo<T>`、`std::shared_ptr<DraftGraphBuilder>`）——标识符集合里没有带尖括号的形状。
+
+⇒ 这类活真判据是三件套：**名字 + 同一句的时态 + 该页自述的范围**（`47` 那页"旧环境名｜现在的位置"两列，名字不在代码里正是它的主题 ⇒ 合法；`05:225` 的现在时清单混了四个不存在的入口 ⇒ 错）。
