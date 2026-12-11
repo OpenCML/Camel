@@ -3193,6 +3193,13 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
 }
 
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
+    // Whether the space this loop walks is a stream, set where the space is built. Such a loop
+    // reads its space through the loop's own framework (the plan gives it a cursor slot), so the
+    // rounds are pulls of the space and the loop's value is its state: nothing collects the rounds'
+    // states into an array, because a stream's rounds are read where they are made and not after
+    // the loop
+    // (`sequenceDelivery` below).
+    bool streamRecipeSpace = false;
     ENTER("LOOP");
     using camel::core::LoopKind;
     const LoopKind kind    = gct->loopKind();
@@ -3556,11 +3563,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // and no stream of it is pulled. Only a range with no end is a stream.
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
+        Type *spaceDeclaredType = nullptr;
         {
             // The sequence is not the loop's value, so the position the loop stands in does not
             // reach it (design principles 5.1): its literals have the types they are written with.
             ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
-            sequence = functionValueOf(valueNodeOf(visit(expr)), expr);
+            const node_handle_t spaceValue = valueNodeOf(visit(expr));
+            // The type the space declares, read before its runtime form: a stream value is encoded
+            // as a function value, and the encoding is not the type. The declared type is the
+            // node's own, taken before any value-type reading turns the value into the form it is
+            // written with; the space is the value the program named, so this type is what the
+            // graph and the loop machinery read.
+            spaceDeclaredType = nodeTypeOf(spaceValue);
+            sequence          = functionValueOf(spaceValue, expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
         // The interval is the one the builder made a `:range/to_range` call for with the step `1`,
@@ -3588,32 +3603,34 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 intervalIterable = true;
             }
         }
-        // `for x in s` where `s` is a stream: the rounds are the pulls of the stream's step
-        // function, and the graph already has the loop for that (the `while`, with a condition
-        // and no iterable), so nothing about the driver or a back end is new.
-        //
-        // One stream is not computed that way. The value `std:op/stream` answers is a recipe that
-        // holds a sequence (`operators/stream.cpp`, `Stream::createSequence`): its elements exist
-        // already, so a round is a position and not a pull. A `for` written over that call is an
-        // ordinary LOOP whose space is the value, and the plan gives it a cursor slot to read the
-        // sequence through (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopTest`).
-        // The two forms share the graph's LOOP because they differ only in where the round's
-        // element comes from, which the plan reads off the space's type -- but the builder has to
-        // know which one it built, and the operator is the only statement of it: a value bound to
-        // a name and a value handed to a function lose that node, and they stay on the pull path
-        // until the two encodings become one.
-        bool streamRecipeSpace = false;
-        if (!intervalIterable && sequenceType != nullptr &&
-            sequenceType->code() == TypeCode::Stream && k > 0) {
-            const std::optional<camel::core::OperId> streamOperator =
-                camel::core::OperatorTable::instance().lookup(camel::core::kStreamOperatorUri);
-            if (!streamOperator.has_value() || operIdOf(sequence) != *streamOperator) {
-                LEAVE("LOOP");
-                return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
-            }
+        // `for x in s` where `s` is a stream is an ordinary LOOP whose space is the value, whatever
+        // the value's form: a sequence holds its elements already and answers a position, a region
+        // computes them by running the construct it names, and a value that is a function value is
+        // one call. The plan gives such a loop a cursor slot and the round's element is one pull
+        // through it (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin` and
+        // `loopTest`), so no form of the space is written into the graph and a space that is a name
+        // or a parameter reads the same as one that is a call.
+        if (!intervalIterable && spaceDeclaredType != nullptr &&
+            spaceDeclaredType->code() == TypeCode::Stream && k > 0) {
+            // Every loop whose space is a stream is an ordinary LOOP: the plan gives it a cursor
+            // slot, and the round's element is one pull of the space the loop's own framework holds
+            // the position of (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin`
+            // and `loopTest`). What a pull is depends on the value's form, and the loop's framework
+            // asks the value where it runs: a sequence answers a position, a region runs its own
+            // construct, and a value that is a function value is one call of it. No form of the
+            // space is written into the graph, so a space that is a name or a parameter reads the
+            // same as one that is a call: the value is a recipe and the consumption is the
+            // reader's (design principles 5.4).
             streamRecipeSpace = true;
-            // A round's `x` is one element of the sequence, and the space's type states it.
-            elementType = static_cast<camel::core::type::StreamType *>(sequenceType)->elemType();
+            // A round's `x` is one element of the stream, and the space's type states it.
+            elementType =
+                static_cast<camel::core::type::StreamType *>(spaceDeclaredType)->elemType();
+            // The node stands for the value the program named. When reading the value's runtime
+            // form gave the node another type, the declared one is what it carries: the form is the
+            // value's, not the node's type, and a reader of the graph asks the space its type.
+            if (sequenceType == nullptr || !sequenceType->equals(spaceDeclaredType)) {
+                setNodeType(sequence, spaceDeclaredType);
+            }
         }
         if (!intervalIterable && !streamRecipeSpace) {
             node_handle_t streamed = nullptr;
@@ -4263,7 +4280,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written: the position decides only how that value is delivered -- the stream
     // above, or the array here (design/release reference `repetition` 2.1).
-    const bool sequenceDelivery = !deliversStream && !splitApplied && declaredStates == 1;
+    const bool sequenceDelivery =
+        !deliversStream && !splitApplied && declaredStates == 1 && !streamRecipeSpace;
     const size_t sequenceStates = sequenceDelivery ? 1 : 0;
     std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream

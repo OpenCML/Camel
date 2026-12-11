@@ -20,6 +20,7 @@
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/execute/loop_driver.h"
+#include "camel/execute/stream_value_pull.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/brpred.h"
@@ -347,23 +348,50 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
         // the recipe's own answer -- a sequence holds its elements already and a region computes
         // them by running -- and a recipe with no consumption in this build is refused here, so a
         // loop that cannot read its space says so instead of running no round at all.
-        auto *stream = frame.get<::Stream *>(loop.iterableSlot);
+        const slot_t spaceValue = frame.get<slot_t>(loop.iterableSlot);
+        // A space that is a stream holds one of `T..`'s two encodings: a recipe (a sequence or a
+        // region), or a value that is a function value, whose elements are made by calling it. The
+        // reader asks the value which it is; the plan has said only that the space is a stream.
+        auto *stream = dynamic_cast<::Stream *>(
+            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
         const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
-        if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
-            // Neither form: the space holds no recipe at all. A construction whose own value is a
-            // stream was planned to hand one over, so this value is one the plan did not make for
-            // this space -- and either way the loop has nothing to read, which is said here rather
-            // than run as a loop of no round.
+        if (stream == nullptr && spaceValue != NullSlot) {
+            // The space is `T..`'s other encoding: one pull is one call of the value, and what the
+            // answer's second component names is what the next pull reads. Both belong to this
+            // consumption and live in its activity, so two loops over one value each read it from
+            // the value itself (design principles 5.4: the value is a recipe and the state of a
+            // consumption is its reader's). Making the call is running a graph, which is the back
+            // end's work: the back end that runs this loop installs the puller beside the region
+            // opener, and a run that installed none says so where the loop is written instead of
+            // pulling nothing (a loop of no round reads exactly like a stream that ended).
+            const camel::execute::StreamValuePull pull = camel::execute::streamValuePull();
+            if (pull == nullptr) {
+                throw camel::core::error::RuntimeFault(
+                    camel::core::error::RuntimeDiag::RuntimeError,
+                    {"a stream loop over a value that is a function value has no caller in this "
+                     "run: one pull is one call of it, and this back end installed no puller"},
+                    "",
+                    nullptr,
+                    camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+            }
+            camel::core::context::FrameActivities::open(
+                &frame,
+                loop.cursorSlot,
+                std::make_unique<camel::execute::CalledStreamActivity>(pull, spaceValue));
+        } else if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
+            // Neither form: the space holds no stream value at all. A construction whose own value
+            // is a stream was planned to hand one over, so this value is one the plan did not make
+            // for this space -- and either way the loop has nothing to read, which is said here
+            // rather than run as a loop of no round.
             throw camel::core::error::RuntimeFault(
                 camel::core::error::RuntimeDiag::RuntimeError,
                 {loop.delivers
                      ? "a construction that delivers a stream holds a value that is not a recipe"
-                     : "a stream loop needs a sequence recipe from its space"},
+                     : "a stream loop needs a recipe from its space"},
                 "",
                 nullptr,
                 camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-        }
-        if (stream->isRegion()) {
+        } else if (stream->isRegion()) {
             // A region's elements are made by running the graph and the construct the recipe names,
             // and running a graph is a back end's work: the back end that runs this loop installs
             // the opener that starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A
