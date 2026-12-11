@@ -6,7 +6,6 @@
 #include "camel/core/operator_table.h"
 
 #include <array>
-#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -29,23 +28,13 @@ constexpr const char *kVmapFamily      = "rulesets.vmap";
 /// a call of that declaration is filed under the operator itself. Two operators have no such call a
 /// law's left side could be written with, so their law is written with a function of the ruleset
 /// instead, and this table is where a reader of the key finds which function.
-const std::array<RuleKeyException, 2> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 1> kRuleKeyExceptions{{
     {"std:op/idx_arr",
      "index_into",
      2,
      "`xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so the "
      "operator has no token a rule's left side could be written with; its rule is filed under the "
      "call `index_into(x, i)`, whose body the operator is"},
-    // The array product has no name a law can call: `tensor:multiply` is a group of operators a
-    // module exports, with no function declaration beside it, so a law's left side cannot be
-    // written `multiply(x, w)` and is written with the call the rulesets declare instead.
-    {"tensor:multiply",
-     "mul_tensor",
-     2,
-     std::format(
-         "`*/2` is already `{}`'s key and one key holds one rule, so the array product's rule "
-         "is filed under the call `mul_tensor(x, w)`",
-         uri::MultiplyDouble)},
 }};
 
 std::optional<RuleMatch> ruleIn(const char *family, const std::optional<RuleKey> &key) {

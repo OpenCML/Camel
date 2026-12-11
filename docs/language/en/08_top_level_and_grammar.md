@@ -31,7 +31,7 @@ The module top level contains only declarations and no executable statements; ex
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
-retStmt   : (return | yield) dataList
+retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'
 blockExpr : stmtBlock | dataExpr            // branch arm, lambda body
 ```
@@ -138,7 +138,7 @@ typeDecl           : frontMatter? 'type' identRef
 typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
-retStmt            : ('return' | 'yield') dataList
+retStmt            : 'return' dataList
 modifiers          : 'sync'+
 identDef           : IDENTIFIER
 identRef           : (IDENTIFIER '::')* IDENTIFIER

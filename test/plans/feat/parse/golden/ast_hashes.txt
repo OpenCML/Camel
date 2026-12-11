@@ -728,7 +728,7 @@ c71cf5f0da1045f8 ok src/stdlib/jit.cml
 fc598c75a6555a6c ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-e5ac0f8ac779eb20 ok src/stdlib/opt.cml
+7f30a88b947bdc28 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -760,11 +760,11 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-ae791f5744020380 ok src/stdlib/rulesets/jvp.cml
+2b1f3c3b94d99a89 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-49409125540ca52e ok src/stdlib/rulesets/transpose.cml
-5dd8c87a24b51c9f ok src/stdlib/rulesets/vmap.cml
+a009628d29f5c29e ok src/stdlib/rulesets/transpose.cml
+82c9da689d3b8081 ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
@@ -4887,6 +4887,7 @@ c1d74c314024a7a5 ok test/cases/opt/algebra_rules/measure.cml
 d95ae124fb94e30a ok test/cases/opt/analysis/hot_profile_file.cml
 1ae5146a7da064f6 ok test/cases/opt/analysis/parallelism_counts.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
+0b212941f3d4f854 ok test/cases/opt/camel_inline/effect_without_reader_runs.cml
 aea30dda111dd6a7 ok test/cases/opt/camel_inline/fs_copies_order.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
@@ -5410,6 +5411,7 @@ e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
 491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
 ee58f934efc4e85e ok test/cases/trans/cpp/shuffle_reads_back.cml
+875bd02806f4b37a ok test/cases/trans/cpp/slice_nullable_bound.cml
 ddb21bd0006442b8 ok test/cases/trans/cpp/slice_rank.cml
 7d2c2f1e4532985e ok test/cases/trans/cpp/str_case.cml
 a50dc1d88ee4644b ok test/cases/trans/cpp/sum_axis_rank.cml

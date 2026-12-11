@@ -36,7 +36,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 
@@ -587,8 +587,9 @@ export rule jvp_sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) when is
 // The key is the operator's own name, `subtract`, derived from `tensor:subtract` by `ruleKeyOf` --
 // and the name a rule's left side is written with does not have to be an operator's public spelling:
 // a *function* declared in this module whose body is the operator is a key like any other, which is
-// how `index_into` below stands for `:op/idx_arr` and how `rulesets.vmap` stands for
-// `tensor:multiply` with `mul_tensor`. This one needs no exception in the core's table, because
+// how `index_into` below stands for `:op/idx_arr`. The array product needs no such stand-in: the
+// tensor module exports the operator's own name (`multiply`, imported here), so its law's left side
+// is that call. This one needs no exception in the core's table, because
 // `tensor:subtract`'s name is already a word a left side can be written with.
 //
 // The right side must not name `subtract` again -- a name the left side binds is a pattern variable
@@ -619,11 +620,12 @@ export rule jvp_subtract::<T>(x: T[...], w: T[...]) when is_float::<T>() { subtr
 
 // ---- the forward rule of the array product ----
 //
-// `x * w` on two arrays is `tensor:multiply`, whose key is `mul_tensor` -- this is the one key the
-// core states as an exception (`ruleKeyExceptions`), because `*/2` is already `:op/mul_d`'s spelling
-// and one key holds one rule. `rulesets.vmap` declares its own `mul_tensor` for its own family; a
-// module cannot read another's private function, so the name is declared here too, with the same
-// body -- the product the operator means.
+// `x * w` on two arrays is `tensor:multiply`, and a law's left side for it is the call `multiply(x,
+// w)` -- the name the tensor module exports for the operator, at the two operands the law takes. The
+// key is that name, derived from the operator the call names; `*/2` is already `:op/mul_d`'s spelling
+// and one key holds one rule, which is why the left side is the call rather than the token. The
+// function `mul_tensor` below is this ruleset's own: the law's right side calls it, since a name the
+// left side binds is a pattern variable to the right side.
 
 /// `x * w` on two arrays: what `tensor:multiply` means, and the left side this rule is filed under.
 func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
@@ -654,7 +656,7 @@ func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 /// broadcast product's own case). `x * w` depends on the primal operands alone, so the list is a
 /// value of the half that has one, and the node it writes is the product the program already
 /// computed -- the same pure call, which the optimizer merges.
-export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { mul_tensor(x, w) => func (dx: T[...], dw: T[...]) {
+export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { multiply(x, w) => func (dx: T[...], dw: T[...]) {
     add_stated(
         mul_stated(dx, w, shape(x), shape(w)),
         mul_stated(x, dw, shape(x), shape(w)),

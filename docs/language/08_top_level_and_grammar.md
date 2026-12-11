@@ -31,7 +31,7 @@ decl    : moduleDecl | importDecl | exportDecl | namespaceDecl | usingNamespaceD
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
-retStmt   : (return | yield) dataList
+retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'      // 语句以换行或 ';' 结束，见 2.1
 blockExpr : stmtBlock | dataExpr            // 分支臂、lambda 体
 ```
@@ -138,7 +138,7 @@ typeDecl           : frontMatter? 'type' identRef
 typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
-retStmt            : ('return' | 'yield') dataList
+retStmt            : 'return' dataList
 modifiers          : 'sync'+
 identDef           : IDENTIFIER
 identRef           : (IDENTIFIER '::')* IDENTIFIER

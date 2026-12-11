@@ -800,10 +800,16 @@ function caseTreeFiles() {
 // commit, so there the index still names a moved file at the path it left and does not name a new
 // one at all, and reading it either crashes on a path the tree no longer has or misses the file
 // that now reads the cases. The ledger judges the tree, so the tree is what it walks.
+// Read once per run, because two ledgers now ask for the same list: the case ledger judges what
+// reads a case, and the self-check ledger follows the imports of what a plan starts. The list is a
+// reading of the tree, and the tree does not change under a run.
+let NAMING_ROOT_FILES = null
 function namingRootFiles() {
-    return NAMING_ROOTS.flatMap((root) => walkTreeFiles(root.slice(0, -1)))
+    if (NAMING_ROOT_FILES !== null) return NAMING_ROOT_FILES
+    NAMING_ROOT_FILES = NAMING_ROOTS.flatMap((root) => walkTreeFiles(root.slice(0, -1)))
         .filter((file) => !PYTHON_CACHE.test(file) && !baseOf(file).startsWith('.'))
         .sort()
+    return NAMING_ROOT_FILES
 }
 
 // A path under `test/cases`, written the way the plans write it: `path.resolve` and
@@ -1218,10 +1224,12 @@ function moduleRoots(from) {
 // tool kept being used. That is the same defect the case ledger exists for, one subject down: a
 // file nothing runs cannot fail, so a change that breaks it is silent while the tree pays for it.
 //
-// The rule is the case ledger's: a self-check is either named by a plan -- a value of a plan file
-// that resolves to it, which is what makes a run start it -- or recorded in
-// SELF_CHECK_EXCEPTIONS with the reason it cannot be. A name in a comment, in a report or in this
-// file is prose about a test, not a run of it.
+// The rule is the case ledger's, and "started" has two halves. A self-check is started by a plan --
+// a value of a plan file that resolves to it, which is what makes a run start it -- or by an import
+// from a file a plan starts, because the file that imports it reads it on every run. What neither
+// half reaches is either recorded in SELF_CHECK_EXCEPTIONS with the reason it cannot be started, or
+// it is the defect this ledger exists for. A name in a comment, in a report or in this file is
+// prose about a test, not a run of it.
 //
 // `test/tools/selftest/` is the one directory where the name does not decide: the two files that
 // are checks in their own right are listed in SELF_CHECK_ENTRY_POINTS, and the fixtures beside
@@ -1279,6 +1287,160 @@ function planNamedFiles() {
     return named
 }
 
+// --- what a started file imports ------------------------------------------------------------
+//
+// A plan's value is not the only thing that makes a file run. A file a plan starts can import
+// another one, and this tree keeps its tooling's shared code exactly that way: the tests import
+// `test/tools/lib/*.mjs`, and the two self-test entry points import the probes beside them. A
+// helper is read on every run of the file that imports it, so its red is that run's red. Judging it
+// as "no plan names it" would count one defect twice and would push a helper into
+// SELF_CHECK_EXCEPTIONS, which is the list this ledger keeps empty on purpose.
+//
+// So "started" is a plan's values plus the import closure of the files those values start, along
+// the real imports and not along the names: a file that mentions a helper in a comment, in a string
+// or in a report reads nothing.
+const JS_SUFFIXES = ['.mjs', '.js', '.cjs', '.mts', '.cts']
+const isJsFile = (file) => JS_SUFFIXES.some((suffix) => file.endsWith(suffix))
+// The spellings this tree reads a JavaScript file with, and no others: an `import`/`export` that
+// takes a specifier, the bare `import './x'` that reads x for its effect, the dynamic
+// `import('./x')` and the CommonJS `require('./x')`. A specifier that is not relative names a
+// package or a built-in (`node:fs`), so it names no file of this tree and is not an edge.
+const JS_IMPORT_PATTERNS = [
+    /^[ \t]*(?:import|export)\b[^;'"`]*?\bfrom\s*['"]([^'"]+)['"]/gm,
+    /^[ \t]*import\s*['"]([^'"]+)['"]/gm,
+    /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g,
+]
+
+// A comment is prose about an import, the way a plan's `desc` is prose about a case. Block comments
+// go whole, and a line comment is cut at the first `//` that is not inside a string: the `//` of
+// `'https://...'` is part of a value, and a plain search for `//` would both keep a comment that
+// follows such a value and lose whatever the line writes after it.
+function stripJsComments(text) {
+    return text
+        .replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .split('\n')
+        .map((line) => {
+            let quote = null
+            for (let index = 0; index < line.length; index += 1) {
+                const char = line[index]
+                if (quote !== null) {
+                    if (char === '\\') index += 1
+                    else if (char === quote) quote = null
+                    continue
+                }
+                if (char === "'" || char === '"' || char === '`') quote = char
+                else if (char === '/' && line[index + 1] === '/') return line.slice(0, index)
+            }
+            return line
+        })
+        .join('\n')
+}
+
+// The file a specifier names: a relative specifier is joined onto the importing file's directory the
+// same hand-written way a plan value is (`underCases`), and the extension the tree writes it with is
+// tried -- `./x`, `./x.mjs`, `./x/index.mjs`. A target that is not in the tree's file set is not an
+// edge: the files decide, not the text.
+function importTarget(file, spec, fileSet) {
+    if (!spec.startsWith('./') && !spec.startsWith('../')) return null
+    const joined = underCases(dirOf(file), spec)
+    for (const candidate of [joined, ...JS_SUFFIXES.map((suffix) => `${joined}${suffix}`)]) {
+        if (fileSet.has(candidate)) return candidate
+    }
+    for (const suffix of JS_SUFFIXES) {
+        const candidate = `${joined}/index${suffix}`
+        if (fileSet.has(candidate)) return candidate
+    }
+    return null
+}
+
+/**
+ * What the files a plan starts read, following the imports of every file they reach: the closure,
+ * and for each file the hop that first reached it (`from`, `line`), so a report can say who reads
+ * it. `files` is the tree's own list of what may be imported (`namingRootFiles`, read once a run);
+ * it is what decides that a specifier names a file at all. Exported because a fixture tree is the
+ * only way to test this without depending on which files this repository happens to hold today.
+ */
+export function importClosure(root, files, startFiles) {
+    const fileSet = new Set(files)
+    const edges = new Map()
+    const edgesOf = (file) => {
+        if (edges.has(file)) return edges.get(file)
+        const out = []
+        if (isJsFile(file) && fileSet.has(file)) {
+            const text = readText(path.join(root, file))
+            const code = text === null ? '' : stripJsComments(text)
+            for (const pattern of JS_IMPORT_PATTERNS) {
+                for (const match of code.matchAll(pattern)) {
+                    const target = importTarget(file, match[1], fileSet)
+                    // a file that reads itself is not a reader of anything new
+                    if (target === null || target === file) continue
+                    out.push({ to: target, line: code.slice(0, match.index).split('\n').length })
+                }
+            }
+        }
+        edges.set(file, out)
+        return out
+    }
+    const queue = [...new Set(startFiles)].filter((file) => fileSet.has(file) && isJsFile(file))
+    const seen = new Set(queue)
+    const reached = new Map()
+    for (let index = 0; index < queue.length; index += 1) {
+        for (const hop of edgesOf(queue[index])) {
+            if (seen.has(hop.to)) continue
+            seen.add(hop.to)
+            reached.set(hop.to, { from: queue[index], line: hop.line })
+            queue.push(hop.to)
+        }
+    }
+    return reached
+}
+
+/**
+ * The verdict for each self-check: what a plan names (`named`), what the import closure of those
+ * files reaches (`reached`), and what the exception list records. Pure -- the tree is read by the
+ * caller -- so this judgement is the same one the ledger makes and the one its test can hand a
+ * fixture.
+ */
+export function selfCheckVerdicts({ files, named, reached, recorded }) {
+    const problems = []
+    const reading = { files: files.length, covered: 0, imported: 0, recorded: 0, viaImport: [] }
+    for (const file of files) {
+        const via = reached.get(file) ?? null
+        const entry = recorded.get(file) ?? null
+        if (named.has(file)) {
+            reading.covered += 1
+            if (entry) {
+                problems.push(
+                    `${file}: recorded in SELF_CHECK_EXCEPTIONS, but a plan names it now; remove the entry`,
+                )
+            }
+            continue
+        }
+        if (via) {
+            reading.imported += 1
+            reading.viaImport.push({ file, from: via.from, line: via.line })
+            if (entry) {
+                problems.push(
+                    `${file}: recorded in SELF_CHECK_EXCEPTIONS, but ${via.from} imports it (line ${via.line}); ` +
+                        'remove the entry',
+                )
+            }
+            continue
+        }
+        if (entry) {
+            reading.recorded += 1
+            continue
+        }
+        problems.push(
+            `${file}: no plan names it (a plan's value is what starts a file), no file a plan starts imports ` +
+                'it, and SELF_CHECK_EXCEPTIONS does not record why it cannot be started; give it a plan entry, ' +
+                'say what stops one, or let the file that reads it be the one a plan starts',
+        )
+    }
+    return { problems, reading }
+}
+
 // Every problem, not the first, for the same reason as the two ledgers above.
 export function selfCheckProblems() {
     const problems = []
@@ -1298,31 +1460,10 @@ export function selfCheckProblems() {
         }
     }
     const named = planNamedFiles()
-    let covered = 0
-    let recordedCount = 0
-    for (const file of files) {
-        const startable = named.has(file)
-        const entry = recorded.get(file)
-        if (startable) {
-            covered += 1
-            if (entry) {
-                problems.push(
-                    `${file}: recorded in SELF_CHECK_EXCEPTIONS, but a plan names it now; remove the entry`,
-                )
-            }
-            continue
-        }
-        if (entry) {
-            recordedCount += 1
-            continue
-        }
-        problems.push(
-            `${file}: no plan names it (a plan's value is what starts a file) and SELF_CHECK_EXCEPTIONS does ` +
-                'not record why it cannot be started; give it a plan entry, or say what stops one',
-        )
-    }
-    LAST_READING.selfChecks = { files: files.length, covered, recorded: recordedCount }
-    return problems
+    const reached = importClosure(ROOT, namingRootFiles(), [...named])
+    const verdicts = selfCheckVerdicts({ files, named, reached, recorded })
+    LAST_READING.selfChecks = verdicts.reading
+    return [...problems, ...verdicts.problems]
 }
 
 // The merge gate's fast layer runs this file as a plan entry, and a reader can run it by hand: the
@@ -1371,8 +1512,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         if (selfChecks) {
             console.log(
                 `plan-inventory: self-checks: ${selfChecks.files} file(s) under test/tools, internal/tools and ` +
-                    `scripts; ${selfChecks.covered} started by a plan, ${selfChecks.recorded} recorded with a reason`,
+                    `scripts; ${selfChecks.covered} started by a plan, ${selfChecks.imported} started through an ` +
+                    `import, ${selfChecks.recorded} recorded with a reason`,
             )
+            // The import half is a reading of its own: a helper is started, but not by a name, and the
+            // sentence above would say "0 started by a plan" about a file a plan's run does start
+            // without this line naming who reads it.
+            for (const entry of selfChecks.viaImport) {
+                console.log(
+                    `plan-inventory: self-check reached through an import: ${entry.file} (${entry.from}:${entry.line})`,
+                )
+            }
         }
         for (const problem of problems) console.error(`plan-inventory: ${problem}`)
         if (problems.length > 0) {
@@ -1382,7 +1532,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
                     'plan must be readable and hold a slow or milestone entry; every file ' +
                     'under test/cases must be read by code -- a plan, an import, a harness that opens it -- ' +
                     'or be recorded in CASE_EXCEPTIONS with the reason it is kept; and every self-check must be ' +
-                    'started by a plan or recorded in SELF_CHECK_EXCEPTIONS',
+                    'started by a plan or read through the import closure of one that is, or recorded in ' +
+                    'SELF_CHECK_EXCEPTIONS',
             )
             process.exitCode = 1
         } else {
@@ -1392,8 +1543,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
                     `(${CASE_EXCEPTIONS.length} recorded)`,
             )
             console.log(
-                `plan-inventory: ${selfChecks ? selfChecks.files : 0} self-check(s), every one of them is started by a ` +
-                    `plan or recorded with a reason (${SELF_CHECK_EXCEPTIONS.length} recorded)`,
+                `plan-inventory: ${selfChecks ? selfChecks.files : 0} self-check(s), every one of them is started ` +
+                    `by a plan or read through the import of one that is, or recorded with a reason ` +
+                    `(${SELF_CHECK_EXCEPTIONS.length} recorded)`,
             )
         }
     }

@@ -1,0 +1,22 @@
+/**
+ * A slice whose bound is a value of the port's own type, `int?`: the bound the program holds is a
+ * value of that form, so it may carry a position or the null, and the slice reads the null as "the
+ * axis' own end on that side" exactly as it reads a bound the source left out. `low` carries 1 and
+ * `high` carries 3, so the first two calls keep the second and third elements; `missing` is the
+ * null of the type, so the third call starts at the axis' own beginning.
+ *
+ * This is the case the standalone translation is required to build: a written bound of `int?` is an
+ * `rt::Opt` in the generated C++ and the runtime's slice takes a `std::optional`, so the two meet
+ * through the conversion the emitter names. The program is built and run by agree_with_fvm
+ * (test/tools/cppexec/expect.txt), which compares it with std::fvm byte for byte.
+ */
+
+func main() sync {
+    let xs = [10.0, 20.0, 30.0, 40.0]
+    let low: int? = 1
+    let high: int? = 3
+    let missing: int? = null
+    println(xs[low..high])
+    println(xs[low..])
+    println(xs[missing..2])
+}

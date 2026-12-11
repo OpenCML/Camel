@@ -317,18 +317,26 @@ func value_only(n: Node) => bool {
     return (k == NodeKind::Oper && may_be_rearranged(n) && may_be_recomputed(n)) || (k == NodeKind::Bind && may_be_rearranged(n)) || (k == NodeKind::Data && is_constant(n))
 }
 
-// Whether the node reads a computation that may fault, and is the only node that reads it. Removing
-// such a node takes that computation's last use away, which is the one thing design principles 3.3
-// forbids: a removal that takes the last use of a node whose running is observed hands that use to a
-// `GATE` (data port reading the value that was there, sync predecessor that node). The C++ sweep
-// does exactly that (`keepThroughValue`, lib/std/cxx/opt/generic/rewrite.cpp); a transaction can write
-// no node of the graph's own, so this sweep does not stand a keeper in the statement's place -- it
-// keeps the reader instead, and the computation keeps the read that says it runs.
-func last_read_of_a_fault(n: Node) => bool {
+// Whether the node reads a computation whose running the program observes, and is the only node that
+// reads it. Removing such a node takes that computation's last use away, which is the one thing
+// design principles 3.3 forbids: a removal that takes the last use of a node whose running is
+// observed hands that use to a `GATE` (data port reading the value that was there, sync predecessor
+// that node). The C++ sweep does exactly that (`keepThroughValue`, lib/std/cxx/opt/generic/rewrite.cpp);
+// a transaction can write no node of the graph's own, so this sweep does not stand a keeper in the
+// statement's place -- it keeps the reader instead, and the computation keeps the read that says it
+// runs.
+//
+// Two answers are "observed", not one: a computation that may fault, and a call a pass may not
+// compute ahead of time (`may_be_recomputed`: false for every operator that has an effect, and for a
+// pure one that must run where the program writes it). The clock is the second -- `time:now` may be
+// rearranged freely and is still the clock being read -- so a span nobody reads is the clock's only
+// reader, and taking it leaves the clock in the graph and in no chain
+// (`removalStrandsAnObservedRun` is the C++ side of this same rule).
+func last_read_of_a_running(n: Node) => bool {
     return inputs(n)->any<func (m: Node) => bool {
-        may_fault(m) && len(value_users(m)) <= 1
+        (may_fault(m) || !may_be_recomputed(m)) && len(value_users(m)) <= 1
     }> || with_inputs(n)->any<func (m: Node) => bool {
-        may_fault(m) && len(value_users(m)) <= 1
+        (may_fault(m) || !may_be_recomputed(m)) && len(value_users(m)) <= 1
     }>
 }
 
@@ -343,12 +351,12 @@ func last_read_of_a_fault(n: Node) => bool {
 // keep is the running of a statement that has no replacement, so the sweep does not take it.
 //
 // A node that is the last reader of a computation that may fault is not one either
-// (`last_read_of_a_fault`). Dropping it would leave that computation with no read of its value and,
+// (`last_read_of_a_running`). Dropping it would leave that computation with no read of its value and,
 // where the program gives it no place in a chain, the commit refuses the graph as `GraphInvalid`
 // (docs/technical/45_graph_module.md, the gap table) -- the same rule not kept, loudly instead of
 // silently. Keeping the reader keeps the fault in the program, which is what 3.3 asks.
 func dead_value(n: Node) => bool {
-    return value_only(n) && len(users(n)) == 0 && !is_anchor(n) && !last_read_of_a_fault(n)
+    return value_only(n) && len(users(n)) == 0 && !is_anchor(n) && !last_read_of_a_running(n)
 }
 
 // A round erases the hits it finds in the draft of its own block; a function with none is left alone.

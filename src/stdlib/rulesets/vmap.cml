@@ -40,7 +40,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { argmax, argmin, concat, dim, matmul, max, mean, min, mul_stated, numel, permute, reshape, shape, sum, transpose, unsqueeze, where } from tensor
+import { argmax, argmin, concat, dim, matmul, max, mean, min, mul_stated, multiply, numel, permute, reshape, shape, sum, transpose, unsqueeze, where } from tensor
 
 // `tensor` is imported for its operators, not its names. A rule is written as the primitive's own
 // spelling (`x * w`), and it is instantiated at the type the primitive works on -- a row, `f32[3]`,
@@ -268,15 +268,15 @@ export rule vmap_rule_f32(x: float) { f32(x) => func (bx: Lift<float>) {
 // primitive applied to the batch instead of to each row, which is the same operator and so the same
 // bits.
 //
-// The key is `mul_tensor`, a call, because the array product has no infix spelling a rule's left side
-// could be written with -- `r * r` resolves to the operator, but the operator is not a token. A call
-// is a key like any other (`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this
-// one where the operator is declared: `lib/tensor/module.cpp`, `bindVmapRule` -- the batching
-// table, which is what a batching transform reads. An operator with no binding is an operator no rule
-// is reachable for, and the transform says so by name at the primitive. The right side names a
-// *different* function than the left side does, which the index requires: a name the left side binds
-// is a pattern variable to the right side, and this family's transform reads the callee's name and
-// calls it with the batch -- it never binds the pattern.
+// The left side is `multiply(x, w)`, the name the tensor module exports for the operator, so the key
+// is the operator's own name at the two operands the law takes. A call is a key like any other
+// (`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this one where the operator is
+// declared: `src/stdlib/tensor/module.cpp`, `bindVmapRule` -- the batching table, which is what a
+// batching transform reads. An operator with no binding is an operator no rule is reachable for, and
+// the transform says so by name at the primitive. The right side names a *different* function than
+// the left side does, which the index requires: a name the left side binds is a pattern variable to
+// the right side, and this family's transform reads the callee's name and calls it with the batch --
+// it never binds the pattern.
 
 /// The product of two values of one type, at any rank: what `tensor:multiply` means, and the left side
 /// this rule is filed under.
@@ -303,7 +303,7 @@ export func vmap_mul_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric
 
 /// `x * w` on two arrays, batched: the product of the two batches, which is the batch of the products.
 /// The right side names `vmap_mul_tensor` and the batching transform calls it with the two batches.
-export rule vmap_rule_mul_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { mul_tensor(x, w) => func (bx: T[...], bw: T[...]) {
+export rule vmap_rule_mul_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { multiply(x, w) => func (bx: T[...], bw: T[...]) {
     vmap_mul_tensor(bx, bw)
 } }
 

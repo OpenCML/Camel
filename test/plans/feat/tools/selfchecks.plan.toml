@@ -78,6 +78,23 @@ expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# The ledger's own judgement of what starts a self-check, on a fixture tree it builds itself: a file
+# that a started file imports is read on every run of that file, and only a file neither a plan nor
+# an import reaches is unnamed. Started here rather than beside the other ledger entries because the
+# fixture has nothing to do with this plan's subject: what is pinned is the rule, not the tree.
+[[tests]]
+name = "selfchecks.plan_inventory_imports"
+tier = "slow"
+desc = "`importClosure` and `selfCheckVerdicts` of `scripts/plan-inventory.mjs`: an import is followed through every spelling this tree writes (`import ... from`, a bare `import`, `export ... from`, `require` and a dynamic `import(...)`), a name in a comment or a string is not one, a helper a started test imports is not reported as a self-check no plan starts, a recorded helper has its entry removed, and a file nothing reads is the one problem."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/plan-inventory-imports.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 [[tests]]
 name = "selfchecks.selection_docs_only"
 tier = "slow"
@@ -303,6 +320,23 @@ desc = "`internal/tools/camel-remote-run-script.test.ps1`: the script `camel-rem
 kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-run-script.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# Slow: the tool is run four times, each invocation stopping at its own refusal -- no host, no ssh,
+# no build. What the entry is for is that the refusal is *run*: the check that reads the tool's text
+# would stay green if the branch the text describes were deleted.
+[[tests]]
+name = "selfchecks.camel_remote_run"
+tier = "slow"
+desc = "`internal/tools/camel-remote-run.test.ps1`: the `-RunCamel` request is split, refused and carried as data (no host, no build), the tool's refusal of a second action beside `-Clean` is run rather than only read -- `-Clean -Build`, `-Clean -Plan` and `-Cancel -Check` each answer exit 2 with the sentence that says the switch is an action of its own, `-CancelCheckout` answers with the sentence naming what `-Cancel` acts on, and the refusal is asserted to stand before the `-Clean` branch."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-run.test.ps1"
 args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
 skip_unless = ["node", "test/tools/have-windows.mjs"]
 expect_exit = 0
