@@ -2796,6 +2796,7 @@ de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
+593866478081bd24 ok test/cases/consistency/comprehension/each_body_shadowing_is_legal.cml
 961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
@@ -2814,6 +2815,7 @@ b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cm
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
 c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside.cml
 4343e78caf82dd38 ok test/cases/consistency/comprehension/err_each_writes_outside_arm.cml
+4366133a14307583 ok test/cases/consistency/comprehension/err_each_writes_outside_through_a_shadow.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
@@ -5387,6 +5389,7 @@ e41f96c68ea4e5ce ok test/cases/trans/cpp/math_sqrt_domain.cml
 0d9dfcc37585f448 ok test/cases/trans/cpp/mean_axis_rank.cml
 f6d6f3773a8035fe ok test/cases/trans/cpp/mean_empty.cml
 2a7628649e8437d4 ok test/cases/trans/cpp/mean_rank.cml
+ed06903c4b6b3569 ok test/cases/trans/cpp/name_from_source.cml
 b870b33fc7f236be ok test/cases/trans/cpp/named_structs.cml
 f6234f5d1acc5091 ok test/cases/trans/cpp/narrow_argmax.cml
 06032c753aecdbc1 ok test/cases/trans/cpp/narrow_div_zero.cml
