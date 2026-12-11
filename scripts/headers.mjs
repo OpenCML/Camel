@@ -12,6 +12,12 @@
 //                                               canonical two lines; write nothing
 //   node scripts/headers.mjs --check --root DIR check the files under DIR (the test fixture);
 //                                               membership is decided on paths relative to DIR
+//   node scripts/headers.mjs --check --paths - --from REV
+//                                               read the listed paths out of commit REV instead of
+//                                               the working tree: the push hook judges the files the
+//                                               push adds, and the checkout it runs in need not hold
+//                                               them -- a seat pushes a batch whose range adds a file
+//                                               the tip it stands on does not have yet
 //   node scripts/headers.mjs --fix              rewrite an old form into the canonical one; a file
 //                                               that is already canonical is not touched, so a
 //                                               second run reports that there is nothing to do
@@ -795,7 +801,7 @@ function collectWalked(root) {
 
 // ---- command line ----------------------------------------------------------------------------
 
-const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry-run] [--paths -|FILE]
+const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry-run] [--paths -|FILE] [--from REV]
 
   --check     report every member file whose header is not canonical; write nothing; exit 1
   --fix       rewrite an old header into the canonical two lines; idempotent
@@ -803,6 +809,9 @@ const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry
   --paths -|FILE
               check only the paths listed in FILE, or on stdin when "-", one a line: the push
               hook asks about the files one push adds, and the rules below stay the same ones
+  --from REV  with --check: read those paths out of commit REV instead of the working tree, in one
+              \`git cat-file --batch\`. A path REV does not hold is refused: an answer that was not
+              read is not a pass. Without it the working tree is read, which is what --fix writes
   --dry-run   with --fix: list the rewrites, write nothing
   --help      this text
 
@@ -854,12 +863,56 @@ function readPaths(source) {
     return list
 }
 
+/**
+ * The text of every path, read out of one commit rather than off the disk: the files a push adds
+ * are in the commit being pushed, and the checkout the hook runs in need not hold them.
+ *
+ * One `git cat-file --batch` answers the whole list: a push can add more files than makes one
+ * process a file reasonable, and the batch form is the one that reads a list. A path the commit does
+ * not hold, or holds as something other than a file, is left out of the map; the caller refuses that
+ * rather than passing it, because a read that found nothing is not a file that carries its header.
+ */
+function readCommitted(rootDir, rev, rels) {
+    const keys = rels.map((rel) => `${rev}:${rel}`)
+    if (keys.length === 0) return new Map()
+    const out = execFileSync('git', ['-C', rootDir, 'cat-file', '--batch'], {
+        input: keys.map((key) => `${key}\n`).join(''),
+        maxBuffer: 256 * 1024 * 1024,
+    })
+    const texts = new Map()
+    let at = 0
+    for (let i = 0; i < rels.length; i++) {
+        const end = out.indexOf(0x0a, at)
+        if (end === -1) fail(2, `--from ${rev}: the answer for "${rels[i]}" ended before its header`)
+        const head = out.subarray(at, end).toString('utf8')
+        at = end + 1
+        if (/(?: missing| ambiguous)$/.test(head)) continue
+        const [, type, size] = head.split(' ')
+        const length = Number(size)
+        if (type !== 'blob' || !Number.isFinite(length)) continue
+        texts.set(rels[i], out.subarray(at, at + length).toString('utf8'))
+        at += length + 1
+    }
+    return texts
+}
+
+function resolveCommit(rootDir, rev) {
+    try {
+        return execFileSync('git', ['-C', rootDir, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`], {
+            encoding: 'utf8',
+        }).trim()
+    } catch (error) {
+        fail(2, `--from ${rev} is not a commit of ${rootDir}; the content to read has to be there`)
+    }
+}
+
 function main(argv) {
     const args = argv.slice(2)
     let mode = null
     let root = null
     let dryRun = false
     let paths = null
+    let from = null
     for (let i = 0; i < args.length; i++) {
         const arg = args[i]
         if (arg === '--check' || arg === '--fix') {
@@ -871,6 +924,9 @@ function main(argv) {
         } else if (arg === '--paths') {
             paths = args[++i]
             if (!paths) fail(2, '--paths needs "-" or a file')
+        } else if (arg === '--from') {
+            from = args[++i]
+            if (!from) fail(2, '--from needs a commit')
         } else if (arg === '--dry-run') {
             dryRun = true
         } else if (arg === '--help' || arg === '-h') {
@@ -882,6 +938,9 @@ function main(argv) {
     }
     if (!mode) fail(2, 'give --check or --fix (see --help)')
     if (dryRun && mode !== 'fix') fail(2, '--dry-run only means something with --fix')
+    if (from && mode !== 'check') {
+        fail(2, '--from names a commit to read; --fix writes the working tree, so the two ask different trees')
+    }
 
     const rootDir = root ? path.resolve(root) : REPO_ROOT
     if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
@@ -950,9 +1009,22 @@ function main(argv) {
     }
 
     const wrong = []
+    // The tree the files are read from: the commit this run was told to judge, or the working tree.
+    // The push hook judges what its range adds, and the seat that pushes stands on the tip that range
+    // is measured from, so a file added by the push is in the commit and not on the seat's disk.
+    const committed = from ? readCommitted(rootDir, resolveCommit(rootDir, from), members.map((member) => member.rel)) : null
+    if (committed) {
+        const missing = members.filter((member) => !committed.has(member.rel)).map((member) => member.rel)
+        if (missing.length > 0) {
+            fail(
+                2,
+                `--from ${from} does not hold ${missing.join(', ')}; the paths given have to be in the commit ` +
+                    'this run reads, and an answer that was not read is not a pass'
+            )
+        }
+    }
     for (const member of members) {
-        const abs = path.join(rootDir, member.rel)
-        const text = fs.readFileSync(abs, 'utf8')
+        const text = committed ? committed.get(member.rel) : fs.readFileSync(path.join(rootDir, member.rel), 'utf8')
         const ext = path.extname(member.rel).toLowerCase()
         if (canonicalText(text, ext) === text) continue
         wrong.push({ rel: member.rel, problems: describe(text, ext) })

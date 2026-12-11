@@ -256,6 +256,23 @@ expect_stdout_contains = ["hook-header-renames: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
+# The push hook's header rule and the tree it is not standing in: the files a push adds are in the
+# commit being pushed, and the checkout the hook runs in need not hold them. The fixture commits a
+# headed file, returns the working tree to the base, and pushes that branch, which is the shape a
+# merge seat pushes from -- a batch whose range adds a file the tip under it does not hold.
+[[tests]]
+name = "selfchecks.hook_header_commit_read"
+tier = "slow"
+desc = "The push hook's header rule reads the files a push adds out of the commit being pushed rather than the checkout it runs in: a file its commit holds and its working tree does not is judged by the header in the commit, that shape is still refused when the commit's file carries no header, `--fix` still rewrites a file on disk, and a path the named commit does not hold is refused rather than passed."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/hook-header-commit-read.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["hook-header-commit-read: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # The base the moved-entries half of the push hook reads a batch from. It runs the hook's own
 # `--judge-base` and then the checker over what it answered, so both readings the push depends on are
 # this entry's subject: a fast-forward batch that drops an entry with no row is still refused, and a
