@@ -1214,6 +1214,10 @@ const RULELESS_ALLOWED = [
         match: /^test\/plans\/feat\/opt\/progen\.plan\.toml$/,
         why: 'a progen plan edit falls back to the fast layer: the plan is named only by the rule for test/tools/progen/, not by its own file or by a case',
     },
+    {
+        match: /^test\/fixtures\//,
+        why: 'the source fixtures of the node-kind census and its prefilter, read by two node test files that no plan entry runs -- scripts/check-node-kind-switch.test.mjs and test/tools/node-kind-switch.test.mjs -- so a change here selects nothing, and a rule naming the plans those two files do select would claim a reading no plan takes: test/fixtures/census-half-document.js, test/fixtures/census-six-switches.cpp, test/fixtures/census-unreadable-unit.cpp, test/fixtures/node-kind-prefilter/alias-unit.cpp, test/fixtures/node-kind-prefilter/include/alias.h, test/fixtures/node-kind-prefilter/include/kinds.h, test/fixtures/node-kind-prefilter/quiet-unit.cpp',
+    },
 ]
 // The index plus the files git would add: a class added but not committed yet must be caught
 // too (the red proof adds one, and the remote host receives it as an untracked file). Ignored
