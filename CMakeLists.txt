@@ -252,11 +252,14 @@ set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
 
 # The Unix build's core: one shared library per component of cmake/components.json, linked from the
-# layout's own objects, with `libcamel` as the interface target naming them. The Windows build keeps
-# one shared library for the core, because the export list is one list for one library.
+# layout's own objects, with `libcamel` as the interface target naming them, and one install entry
+# per component (its library and the headers it publishes). The Windows build keeps one shared
+# library for the core, because the export list is one list for one library.
 if(NOT WIN32)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-libs.cmake)
     camel_component_libs()
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-install.cmake)
+    camel_component_install()
 endif()
 
 # The one switch that decides whether a build carries the run-time diagnostics
