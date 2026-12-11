@@ -8,13 +8,14 @@
  * The writer exists and is wired to the step that builds a unit, and it writes nothing: a container
  * is written only when a read of the same build would take it, and this build computes the
  * compiler's fingerprint and the front-end options and neither the imports' fingerprints nor the
- * graph format's version. So every answer below is a miss, and the checks are the ones a reader can
- * be held to with no writer -- that a missing file is a miss, that a file which is not a container,
- * is of another version, or describes another source is a miss too and never an error, and that a
- * run prints what it printed before. The container is written by hand here, so the keys are
- * exercised in the order the reader compares them (`camel/compile/cache/unit_cache.h`), and the
- * source key in both of its stages: the size and the time first, the content only once one of them
- * moved.
+ * graph format's version. So every answer below is a miss. The checks are the ones a reader can be
+ * held to -- that a missing file is a miss, that a file which is not a container, is of another
+ * version, or describes another source is a miss too and never an error, and that a run prints what
+ * it printed before -- and one for the write side: that a compile of a unit leaves no container
+ * beside it and says which key stopped the write. The container is written by hand for the key
+ * checks, so they run in the order the reader compares them
+ * (`camel/compile/cache/unit_cache.h`), and the source key in both of its stages: the size and the
+ * time first, the content only once one of them moved.
  *
  * Run with `node test/tools/unit-cache-readback.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -170,6 +171,20 @@ check(
     'a compile leaves no container beside a unit while a key it cannot compute is missing',
     !fs.existsSync(cacheDir),
     `${cacheDir} ${fs.existsSync(cacheDir) ? 'exists' : 'was not created'}`
+)
+
+// That check holds both for a writer the gate keeps from writing and for a tree with no writer at
+// all, so the sentence is what tells the two apart: it is the gate's own answer, printed by the step
+// that would have written the container. A run that never asked the writer cannot print it.
+const refused = run(['--log-level', 'info'])
+const refusalLine = refused.stderr
+    .split('\n')
+    .find((line) => line.includes('is not cached'))
+const namedTheKey = Boolean(refusalLine) && refusalLine.includes("the imports' interface fingerprints")
+check(
+    "the step that would write the container says why it left none: the gate's sentence reaches the log",
+    refused.status === 0 && refused.stdout === EXPECTED_STDOUT && namedTheKey,
+    `exit ${refused.status}, stdout ${JSON.stringify(refused.stdout)}, the log's line about the write: ${JSON.stringify(refusalLine ?? null)}`
 )
 
 // --- the switch -----------------------------------------------------------------------------------

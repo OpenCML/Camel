@@ -129,9 +129,9 @@ camel::compile::cache::UnitRecord recordOfTheUnit(const UserDefinedModule &modul
     return record;
 }
 
-/// Puts the unit's container beside its source once the unit is built, which is what `buildLibrary`
-/// reaches: the body is there, the unit's name is its file's stem, and the answer of the read that
-/// opened the module is a miss by construction, so a write here is a write on a miss.
+/// Puts the unit's container beside its source once the unit is built: the body is there, the
+/// unit's name is its file's stem, and the answer of the read that opened the module is a miss by
+/// construction, so a write here is a write on a miss.
 ///
 /// The write is asked whether the container would be read back at all, and the answer is no while
 /// this build cannot compute every key: a container that can never be taken is a file that looks
@@ -160,6 +160,28 @@ void rememberUnitInTheCache(UserDefinedModule &module) {
             "Module '{}' was not cached: {}.",
             module.name(),
             written.detail);
+    }
+}
+
+/// Offers every unit `root` built to the writer: the step that finishes a build is the only place
+/// that knows which units exist, because a program builds the modules it imports inside its own
+/// build -- an imported module is never built on its own (the kernel hands it to its program's
+/// builder and returns). Reading the writer's question off the import closure is what makes the
+/// gate reachable from a run, and it is also why a unit is offered once: the closure visits each
+/// module once, however many paths reach it.
+void rememberTheUnitsInTheCache(UserDefinedModule &root) {
+    std::vector<UserDefinedModule *> units{&root};
+    std::unordered_set<const UserDefinedModule *> visited{&root};
+    for (size_t at = 0; at < units.size(); ++at) {
+        for (const auto &site : units[at]->importSites()) {
+            auto imported = std::dynamic_pointer_cast<UserDefinedModule>(site.mod);
+            if (imported != nullptr && visited.insert(imported.get()).second) {
+                units.push_back(imported.get());
+            }
+        }
+    }
+    for (UserDefinedModule *unit : units) {
+        rememberUnitInTheCache(*unit);
     }
 }
 
@@ -277,7 +299,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
     bool buildProgram(UserDefinedModule &module) override {
         camel::utils::phase::Scope phaseScope("gir", module.name());
         const bool ok = camel::compile::gir::Builder::of(module.context()).buildProgram();
-        return ok && !module.diagnostics()->hasErrors();
+        if (!ok || module.diagnostics()->hasErrors()) {
+            return false;
+        }
+        rememberTheUnitsInTheCache(module);
+        return true;
     }
 
     bool buildLibrary(UserDefinedModule &module) override {
@@ -300,7 +326,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // buildLibrary set the program graph (the kernel's stage is Done now); the builder owns
         // what the graphs of the module refer to and lives as long as the module.
         frontEnd->libraryBuilder = module.context()->graphBuildSession();
-        rememberUnitInTheCache(module);
+        rememberTheUnitsInTheCache(module);
         return true;
     }
 

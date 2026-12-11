@@ -5,12 +5,16 @@ desc = "The module cache's read side, as a run shows it: a unit with no cache fi
 
 build = ["release"]
 
-# What the reader owns is the container (`src/compile/src/cache/unit_cache.cpp`), and there is no
-# writer yet: every one of the four keys can only be exercised with a file written by hand, which
-# `test/tools/unit-cache-readback.test.mjs` does -- the source key in both of its stages, the size
-# and the time first and the content only once one of them moved. The entries here are the two
-# things a plan can pin on a run of the compiler: the miss path prints what it printed before, and
-# the phase report names the fate of every unit without ever claiming a read-back.
+# What the reader owns is the container (`src/compile/src/cache/unit_cache.cpp`). The writer is wired
+# to the step that builds a unit and is asked, before it writes, whether a read of this build would
+# ever take the container; this build cannot compute two of the keys, so the answer is no and the
+# sentence names the key that stopped it. Every key is therefore exercised with a file written by
+# hand, which `test/tools/unit-cache-readback.test.mjs` does -- the source key in both of its stages,
+# the size and the time first and the content only once one of them moved -- and the same harness
+# holds the write side to it: a compile of a unit leaves no container beside it and says why. The
+# entries here are the two things a plan can pin on a run of the compiler: the miss path prints what
+# it printed before, and the phase report names the fate of every unit without ever claiming a
+# read-back.
 
 [[tests]]
 name = "plain.readback_miss"
@@ -34,7 +38,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "phases.readback_miss"
-desc = "the `--time-phases` report carries one `cache.*` row per unit and every row says the unit was compiled from its source; no row claims a unit was read back, because nothing writes a cache file"
+desc = "the `--time-phases` report carries one `cache.*` row per unit and every row says the unit was compiled from its source; no row claims a unit was read back, because the writer leaves no container beside a unit while a key it cannot compute is missing"
 kind = "behavior"
 case = "../../../cases/compile/module_cache_readback/main.cml"
 args = ["--time-phases", "${case}", "std::nvm"]
@@ -50,13 +54,13 @@ assert(
 )
 assert(
     !rows.includes('cache.hit'),
-    'a row claimed a unit was read back, and nothing in this tree writes a cache file'
+    'a row claimed a unit was read back, and the writer leaves no container beside a unit while a key it cannot compute is missing'
 )
 '''
 
 [[tests]]
 name = "reader.container_readback"
-desc = "the container's read side on its own: a missing file, a file that is not a container, a container of another version, a container whose source moved, one whose size moved but whose content did not, and one whose content moved are all misses that change nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)"
+desc = "the container's read side on its own, and the write side's gate: a missing file, a file that is not a container, a container of another version, a container whose source moved, one whose size moved but whose content did not, and one whose content moved are all misses that change nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`), while a compile of a unit leaves no container beside it and the log carries the key that stopped the write"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
