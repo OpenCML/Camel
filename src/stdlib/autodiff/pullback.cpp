@@ -2415,15 +2415,17 @@ void buildReverseClosure(
         !loop.collectionTypes.empty()) {
         // The state a reverse round starts from is the one the last round left, and that state is
         // the last place of the run: `last`'s adjoint is a write of one place (design
-        // principles 9.9), so the reduction is a read of the run's cotangent at its last place. A
-        // sum or a mean here would send one round's gradient to every round.
+        // principles 9.9), so the reduction is a read of the run's cotangent at its last place --
+        // `tangent/last_arr`, the tangent-space half of `append`'s reverse, which reads one element
+        // of a cotangent array and faults where the array has none. A sum or a mean here would send
+        // one round's gradient to every round.
         const gc_node_ref_t run = addAccs(
             transaction,
             machineryTangentTypeOf(loop.collectionTypes.front()),
             dy,
             loop.runPart);
         const std::array<gc_node_ref_t, 1> places{run};
-        seed = addOper(transaction, stateTangent, "std:struct/last_arr", places);
+        seed = addOper(transaction, stateTangent, camel::core::uri::TangentLastArr, places);
     }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
