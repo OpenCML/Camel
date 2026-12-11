@@ -13,7 +13,7 @@ import { grad } from vjp
 with <w: float>
 func f(x: float) => float {
     let r = loop s = x while s < 40.0 do (if s > 2.5 then s * 1.5 * w else s * w + 1.0)
-    return r * x
+    return r->last * x
 }
 
 func main() sync {

@@ -9,7 +9,7 @@ import { grad, with_grad } from autodiff
 with <w: float>
 func f() => float {
     let table = [1.5, 2.5]
-    return loop acc = 0.0 for k in [1, 2] do acc + table[0] * w
+    return (loop acc = 0.0 for k in [1, 2] do acc + table[0] * w)->last
 }
 
 func main() sync {

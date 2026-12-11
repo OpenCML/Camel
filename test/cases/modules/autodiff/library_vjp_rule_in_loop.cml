@@ -21,11 +21,11 @@ func cube(x: float) => float {
 
 with <w: float>
 func rounds() => float {
-    return loop acc = w for k in [1, 2, 3] do cube(acc) * 0.5 + 0.1
+    return (loop acc = w for k in [1, 2, 3] do cube(acc) * 0.5 + 0.1)->last
 }
 
 func rounds_plain(w: float) => float {
-    return loop acc = w for k in [1, 2, 3] do cube(acc) * 0.5 + 0.1
+    return (loop acc = w for k in [1, 2, 3] do cube(acc) * 0.5 + 0.1)->last
 }
 
 func close(a: float, b: float) => bool {

@@ -30,7 +30,7 @@ func read_whole() => float {
 with <w: float>
 func walk() => float {
     let ps = [{ x: w, y: 1.0 }, { x: 2.0 * w, y: 3.0 }]
-    return loop acc = 0.0 for p in ps do acc + p.x * p.y
+    return (loop acc = 0.0 for p in ps do acc + p.x * p.y)->last
 }
 
 func main() sync {

@@ -19,13 +19,13 @@ import { grad, with_grad } from vjp
 with <w: float>
 func growLiteral() => float {
     let xs = loop xs = [0.0] while len(xs) < 3 do xs->append<w>
-    return xs[1] + xs[2]
+    return xs->last[1] + xs->last[2]
 }
 
 with <w: float>
 func growSeed(seed: float[]) => float {
     let xs = loop xs = seed while len(xs) < 3 do xs->append<w>
-    return xs[1] + xs[2]
+    return xs->last[1] + xs->last[2]
 }
 
 func main() sync {

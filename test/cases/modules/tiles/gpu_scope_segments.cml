@@ -33,7 +33,7 @@ func empty(x: f32[3]) => f32[3] {
 
 #gpu
 func accumulated(x: f32[3]) => f32[3] {
-    return loop y = x for k in [1, 2] do y + x
+    return (loop y = x for k in [1, 2] do y + x)->last
 }
 
 #cpu

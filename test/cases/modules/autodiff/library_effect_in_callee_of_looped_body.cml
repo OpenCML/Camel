@@ -17,7 +17,7 @@ func note(tag: int) => int sync {
 with <w: float>
 func looped(x: float) => float sync {
     let t = note(1)
-    return loop s = x for i in [1.0, 2.0] do s * w + i
+    return (loop s = x for i in [1.0, 2.0] do s * w + i)->last
 }
 
 func main() sync {

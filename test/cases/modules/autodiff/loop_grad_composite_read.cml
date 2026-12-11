@@ -22,7 +22,7 @@ with <w: float>
 func table() => float {
     let a = w + 1.0
     let xs = loop xs = [0.0] while len(xs) < 3 do xs->append<a>
-    return xs[1] + xs[2]
+    return xs->last[1] + xs->last[2]
 }
 
 func main() sync {
