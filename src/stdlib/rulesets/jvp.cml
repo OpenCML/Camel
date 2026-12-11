@@ -433,6 +433,17 @@ export rule jvp_append::<T>(xs: T[], value: T) { append<value>(xs) => func (dxs:
     append_tangent(dxs, dv)
 } }
 
+/// The last element of a rank-one array (`:struct/last_arr`, the reader `append`'s writer needs): it
+/// takes one position of the array, and the tangent of the array carries that position's tangent, so
+/// the tangent of the read is the read of the tangent. The rule states no length on the tangent side
+/// because the read it names does not need one: `last` takes the position the array's own end gives.
+/// A transposition of that read is a scatter into an array whose length it cannot see -- `T[]` carries
+/// no length in its type (design principles 5.4) -- which is why the core's own rule for this operator
+/// reads the length from the value (`lib/builtin/operators/derivative.cpp#lastArrayVjp`).
+export rule jvp_last_arr::<T>(xs: T[]) { last(xs) => func (dxs: T[]) {
+    last(dxs)
+} }
+
 /// A copy of an array, the one the loop builder writes where a state is rebuilt (`:struct/copy_arr`):
 /// the same elements in a block of their own, which no program spells. The core declares it
 /// (`std::kernels`), and the rule below names it.
