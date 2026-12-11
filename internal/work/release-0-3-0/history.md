@@ -2099,3 +2099,77 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 **`D-1207-900`：根因认了，`fsh-dev` 另有一笔同样的修（`ed5e9d780f`），以尖上的为准**
 
 决策者确认那两处反斜杠是他那笔的子代理写文件时丢的；`fsh-dev` 已修成同样两行（`ed5e9d780f`，两行正则各用真实一行验过 `True`，全笔新增行只这两处）。**处置：以尖上的 `C-1210-990` 为准**——`fsh-dev` 整枝合入时若冲突取整合侧；若 git 认"已应用"，**报重复不是问题**（说明两份逐字相同）。**194 在新尖上重起**。
+
+**194 重跑成功：`develop` `112be6368f → 62d0a3308d`，发布闸两条都成立（协调者独立复核）**
+
+- **落点**：`promotion/194` 指向 `62d0a3308d18`，`pushed_as = "develop"`，记录随 `record/promotion-194-62d0a3308d18` 合进 integration（`d90b79b557` + `51b1967695`）。
+- **红 53 条全部有卡**：协调者按"先剥末尾 `.<backend>`（`fvm`/`nvm`/`jit`/`prl`/`inline_jit`/`inline_nvm`）再找卡"的口径逐条比卡表（466 个键），**53 命中、0 无卡**。
+- **新增崩溃 0**：红表 `class` 分布 **assertion 41 + exit 12**，**无 `signal`、无 `timeout`**；与 193 **逐类相同**（同样 41+12、同样 53 行）⇒ 193→194 红集未变。
+- **"修复真生效"的证据链（八项）**：`SUMMARY_FILE`/`SUMMARY_BYTES` 这两行**现在是控制行、工具吃掉不回显**（新工具下"逐字贴"不可得，原判据作废）；改贴**四条下游行**——⒉ 那行只在 `$summaryHostFile` 非空时打印、⒋ 那行只在取回字节 == `SUMMARY_BYTES` 时打印（不等则报 `came back with N bytes, expected M` 并删 `.part`）⇒ **它们出现本身证明两行都被正确解析且相等**。
+- **两个字节数并列**：scp 后 **14,071,277** → `Add-CamelCheckEntries` 后 **14,588,313**（**+517,036**，与 193 的 +517,238 同量级 ⇒ 是 `ConvertTo-Json -Depth 40` 的排版膨胀 + 2 条 check 行，**不是传输坏**）。
+- **落盘真读数指纹**：`generated_at = 2026-12-11T09:29:27.249Z`（本次 run，起跑 17:26:39）、`test_timings` **8333 行**、`summary = {pass 8201, fail 53, skip 74}`、`checks = 2`（0 红）；与那份 2,849 字节假文件（`test_timings: []`、全 0）**一眼可分**。
+- **两处"取不到"如实报**：`hostname` 这趟日志里 **0 次**（`uname -n` 只写构建机 `cleanup.log`，不回传）⇒ **不编**，已开 `C-1210-999` 记缺口。起跑树 `62d0a3308d`、跑完时尖 `1cd82765dc`（文档批不碰构建输入，允许）。
+- **`check-doc-links` 这趟 `checks: 2 / 0 red`** ⇒ 那三条引用红没再出现。
+
+**`fsh-dev` 整枝落尖 `51b1967695 → 23af9d2b6b`（只 4 个文件）**
+
+`AGENTS.md +5`、`docs/design-principles-log.cn.md +1`、`docs/design/release/principles.cn.md +2`、`internal/work/release-0-3-0/value-update-draft.cn.md +101` ⇒ **4 文件 `+109/−0`**；`camel-remote.ps1` **不在 diff 里**（`ed5e9d780f` 与尖上 `C-1210-990` 是同一处修复的两份，git 判"已应用"）⇒ **零改动零冲突，不是解出来的**。合并后协调者在新尖上逐字复核那两行正则仍在（`Contains` 均 `True`）。
+
+**`988 #6`（`cml` 打印器迁视图）换底完成并排队 `0b3497b7fd`**
+
+换底 `62d0a3308d → 0b3497b7fd`，`base..HEAD` 仍 1 文件 `+16/−14`；**换底后重跑** `trans.cml` **total 6 / pass 5 / fail 1**，唯一红是 192 表存量 `comprehension_prints_as_the_each_it_is`，**新红 0**。批记要写"那句 `an unknown node kind` 为什么消失"（视图对未命名字节回退 `Data`，这个问在视图层面不存在）。
+
+**`streams` 的 B：生产者侧落枝，④① 的端到端读数归"删机器那一笔"（协调者撤自己那条判）**
+
+- 枝 `9725f9100d → 9f7bb3bcb9 → 89b8d1458f → 41a8f1a647`（**前两笔是 A、后两笔是 B**）：B1 `+46/−15`（建图规则：只有 `while`、无 `for` 的 `LOOP` 在要求 `T..` 的位置以流交付，交付方式只由**值类型**承载、无新字段、不建收集槽）+ `packsItsInputs` 认"以流交付的构造持有捕获值"；B2 `+81/−0`（外层走法命中交付构造时写 `Stream::createRegion(...)` 进节点槽、`tillPos` 跳过整个构造；`openRegion` 只走 `begin`→`position`，轮末返回 `Yielded`、无轮可跑返回 `Done`；旧 `std:op/yield` 那条臂未动）。
+- **为什么 ④① 的 `1 2 3` 在 B 内做不出来**：消费者 `loop for x in s` 对静态类型 `T..` 的空间**一律**走旧编码 `buildStreamLoop`（`builder_control.cpp:3571-3578`、`:3594-3598`），新消费者路径只对"空间直接是 `std:op/stream`"的 Sequence 配方开口；而**不能**现在把 `T..` 空间全改道——**现有 31 条带 `yield` 的用例运行时槽里是旧机器的元组**（不是 `Stream` 对象），改道会全在 `loopBegin` 撞 `"needs a sequence recipe"` ⇒ **"消费者改道"必须与"删机器"同一笔**，④① 属 **C/D 交界**。
+- **处置**：B 收在"生产者侧"，补一个**能判 ①** 的用例（`let s: int.. = loop i = 0 while i < n do { print(i); i + 1 }` 后只 `print(7)` ⇒ **stdout 只有 `7`**：跳过的构造一轮没跑、没建收集数组）；预算如实报 **2 次真编译**（1 失败于 `Stream::createRegion` 漏第 6 个参数 `IAllocator&`，`stream.h:85-88`；1 绿 30.2 s）；`compile.stream` 155/110/0/45、`smoke` 4/4。
+
+**`graph-printer` 笔 2：骨架抬到图面层，`debug_json` 真接上（车道推翻协调者的"头留在 `passes/trans`"）**
+
+- 枝 `b6fba5537554`（6 文件 `+97/−70`）：新 `src/kernel/graph/include/camel/graph/walk.h`（56 行，`NodeView` + `forEachNode` 走 `nodes()`/`kindOf`/`inputs`）；`passes/trans/graph_walk.h` 只留两个"只有运行时程序能回答"的问题（`reachableGraphs`、执行顺序）并 re-export 节点遍历；`debug_json` 的 `0..nodeSlotCount()`+`alive()` 循环删除，**4 处 `normInputsOf/withInputsOf` → 0**。
+- **头搬家是硬约束**：`debug_json` 在 `src/compile`，**引不到 `std` 块的 `passes/trans` 头**（向上引）；内容本身是纯图面语言（`Graph`/`GraphView`/`NodeRef`/`PortGroup`），邻居是 `graph_view.h` ⇒ **协调者撤自己那条判**。`check-layer-includes: 49 = 基线 49`。
+- 读数 `-Tier all` 点名 `feat/trans` + `feat/para` + `feat/tools/debugger`：**total 328 / pass 263 / fail 8 / skip 57**、**新红 0**（2 条 192 表 fast、3 条每日表 `linear/sync_block/fault.predecessors` 归 `C-1210-828`、3 条 `trans.cpp` 的 `exit` 类里 1 条有 `C-1210-831`、2 条无真卡 ⇒ 新开 `C-1210-998`）；构建 2 次（返工 1 次 `*graph->view()` 多一个 `*`）。
+- **criterion ② 如实降级**：`debug_json` **没有逐字节 golden**，覆盖它的是 `feat/tools/debugger` 的 15 条行为测试（`http_gateway` 走这份导出）且全过；证明的是"集合同序"（`GraphView::nodes()` 是 `contains` 上的一遍，`inputs(ref, PortGroup)` 注释原文 *"Replaces `normInputsOf`/`withInputsOf`"*）⇒ 记债。
+- **笔 1 已丢弃**（`reset --hard`，归 `C-1210-828`）：删 `control:` 只让 `linear.predecessors` 变绿，`sync_block` 还要改图名 `__g_62__→__g_63__`、`fault` 要把等待改成 `sync:6` 项 ⇒ **"删一行就绿"不成立**。
+
+**`cmake` 读块表：`layers` 不加回，直接按块建三个对象目标（决策者两次改判，判据换成"对象与符号不变"）**
+
+- **第一次**：决策者裁"`layers` 不加回"——理由不是"没读者"，而是**它与目录树重复、是第二套层级**。
+- **读数（协调者核的）**：`src/kernel` 直接子目录 **12 个**，`.cpp` 数 `abi 1 / builtin 25 / core 97 / diagnostics 0 / execute 15 / facts 3 / graph 5 / include 0 / ops 2 / profile 11 / runtime 48 / utils 10`；而**今天的 7 个目标**是 `kernel_core 124 = abi 1 + core 97 + execute 15 + profile 11`（**五合一**）⇒ 按"每个直接子目录一个目标"推会变 **10 个**、对象清单必变 ⇒ 与"对象清单逐字相同"冲突。
+- **第二次（最终）**：**不做过渡推导，直接按块建 `kernel` / `compiler`(`parse`+`compile`) / `std` 三个对象目标**，成员全部来自 `components.json` 的 `dirs`；判据改成 **①′ 编译命令除 `-o` 外逐字、`-I` 排序后比**（车道的替代：原 14 块 ROOTS **全部 ⊆ 那 111 条 catchall、逐块差集 0** ⇒ include **集合**不变、只有顺序变）+ **② 导出符号表相同** + ③ 块名单 0 + ④ 快层照旧（这条由下一趟晋级给，车道不跑整快层）。
+- **车道已落**（`c51a77a9ba`，**只动 `cmake/layout-blocks.cmake`**，`CMakeLists.txt` 未动，`+181/−352`）：源集合 **379 条逐条相同**（kernel 217 / compiler 78 / std 84，`Compare-Object` 差集 0）、`components.json` 命中 5 行、旧目标名全仓 0；`unplaced` 打印（今天 0 个 `src/*.cpp`）。**合并窗口单独成批**（构建输入，排在 A 之后）。
+- **①″（`.obj` 哈希）不用**：那要宿主侧算哈希，属给一张卡开新量具，元层不开。
+
+**`919`（规则引擎）：5 趟、4 次真编译，两次自曝是这两天的样板**
+
+- **第三趟**：`total 269 / pass 17 / fail 179`、`killed by a signal 177`、`[LIBRARY] … does not compile:` 消息为空 ⇒ **进程死在中间**，不是库错。根因：`Builder::tagNamed` 在**索引阶段**重入 `declareEntities`（`module.cpp:632`/`:679`）⇒ **SIGSEGV**；已绕开，开卡 `C-1210-995`。
+- **第四趟**：`190 / 4`（2 条 192 表存量 + 2 条本笔正对照仍红）⇒ 判据在索引阶段仍不亮。车道**先自曝两处流程失误**：① 用 PowerShell 双引号写注释，`` `b `` 被当退格符塞进 `builder.h`（`unknown type name 'stdlib'`）；② **先前那句 `clang++ -fsyntax-only` "0 行"是假读数**（`Invoke-Expression` 拼错、输出没被捕获、且缺 `-I` 根）。⇒ **口径**：**"0 行"是"命令没输出"，不是"没有错误"**；贴 `errors: N` + `clang --version` 首行。
+- **第五趟（带仪表）**：`declarationIsARuleSet` 与索引处各打 `[[PROBE]]` 七项值，一趟定 (a) 两把 key 不是同一把 / (b) 索引处读的 `unit` 不是那个 `ModuleUnit`。**协调者提醒最像 (a)**：它自己那句 `key == kNoKey → false` 会把分支安静吞掉。约束：只跑 `compile.rulesets`、交回前删净、贴 `git grep -n 'fprintf(stderr' -- src` 的 **0 命中**；**这趟之后不许再开新趟**。
+- **地雷卡第二层（`C-1210-995`）**：**"事实的读取时机"与"事实的归属"是两件事**——即便只读已建好的事实，索引阶段也读不到；正确做法是**在归属处读、把结论记在索引阶段能读到的地方**（`ModuleUnit` 加一格 `declaresRuleSet`，索引处只读 flag），同 `#resource`→`setHandle()` 的老办法。
+
+**关卡：卡表数据行 `468 → 217`（协调者先算错、车道用量具纠回来）**
+
+- 决策者裁：**203 条一次全关**（"关卡是记账、可以重开；之后哪条再红，晋级会按'新红要有卡'把它点出来"）。
+- **协调者算错**：`468 − 203 = 265` 不对——**203 个 case 在卡表里占 242 行**（同一 case 的多后端副本各占一行，**39 行是副本**，`compile.impl` 一家 22 行）。只删 203 行会留下 39 条"已关卡还在"的孤儿副本，晋级仍认那些 case 有卡 ⇒ 关卡等于没关。
+- **独立验证**（协调者按 242 行落之前逐条核）：待关 case **203**；原数据 **468**、新 **226**、差 **242**；**被删但不在 203 清单里的行 = 0**；**清单里有、新表仍留的 = 0**；注释行 **142 前后逐字相同**；物理行 **611 → 369**。
+- **那 10 条"没跑到"的定性**（(b3)，一条都不在 203 里）：**8 条可关**（`opt.impl_bodies`×4 → 接手条目 `impl.body_after_opt` 今 `fast:pass`，退役提交 `f52015a49f`；`compile.overloads`×3 → `op_body_overload_native`/`op_body_no_match` 今 `fast:pass`，`moved-entries.json` 三条 `"removed": true`；`native.builtin_field_not_found` → 机制随内建 `[]` 的 struct-by-string-key 分支消失，同一条拒绝由 `fault.struct_field_static` 钉着）；**1 条不能关**（`compile.transforms/vjp_loop_escape.reads_outer.fvm` 只是 plan id 改名成 `transforms`，**今天仍 `fast: fail`**、卡 `C-1210-670` ⇒ 删掉那行**过期的重复行** `vjp-loop-escape-split`，保留 `transforms` 的两行）；**1 条留着**（`compile.rulesets/ruleset_rule_heads_twice` 相关条目在读数树 `cc063fc8f8` **之后**才加入，`5851c0327a` ⇒ 层没漏，是账先记了）。
+- ⇒ 卡表最终 **468 → 217**（`−242 −9`）。**协调者另核**：卡表出现的 84 个 plan id **全部**存在于今天的 565 份计划（`id =` 优先、否则按文件名派生）⇒ **没有别的"改名后对不上"的行**。
+
+**那 9 条"两张表都没有"的红：其实都有卡，`(d)` 这个标签本身就是错的**
+
+- 车道 `(d)` 的意思是"**两张红表里都没有**"，不是"没有卡"；9 行第三列就是卡表里的 `item`（`C-1204-262` / `task-506` / `task-460` / `C-1204-272`）。
+- 它们今天红在 `test/results/fetched/20261211_013109_56516_h98g/`（树 `cc063fc8f8`、`tier fast,slow`、`-jobs 8`、`build release`），`reds.txt` 159 行（108 slow + 51 fast）。
+- **两张表都看不见它们的两个原因**：它们是 **fast** ⇒ 每日表只收 `slow`（`layer_rows: "slow"`）；而 192 那趟在更旧的尖 `2d2ddad754` 上跑、当时它们不红。⇒ **`fast` 的红不进每日表 + 每日表比晋级新 ⇒ 两张表都"没有" ≠ 今天不红。**
+- **风险（要决策者知道）**：它们**有卡** ⇒ 晋级按"有卡就不算新红"不会点它们 ⇒ **旧卡遮新回归**。是否查（卡的开立时间 vs 上次绿的树）留给决策者；协调者默认**不查**（9 条都有主，没有一条会掉队）。
+
+**`cml` 打印器迁视图：按行算是负收益，靶子改成"不再自己写遍历"**
+
+- 尺子（`src/stdlib/std/cml/cml.cpp`，5573 行）：`collectReachableGraphs` **1**、`nodes()` 遍历 **11**、`normInputsOf/withInputsOf` **42**（norm 28 + with 14）。
+- **诚实算**：11 处遍历净省 **−12 ~ −18 行**，但 **15 处记录级调用**（`nodeBodyAs`/`fillPayloadOf`/`calleeOf`/`functionConstantOf`/`packedSignatureOf`）每处要补一行 `graph->node(ref)` 取回记录 ⇒ 净 **−10 ~ −20 行 / 5573** ⇒ **这张卡的验收读数改成"`nodes()` 遍历 11 → 0（或只剩不可迁的逐条说明）"**，行数只作附注；"0.5–1k 行"的目标另找靶子。
+- **`L917–L923` 是个空循环**（取 `ref`、取 `node`、`if (Dead) continue;`，循环体没有任何语句）：**不删、列"不属于本笔"**（在本笔删会让"11 → 0"里混进一条非迁移变化）。
+- **最大风险**：`GCGraph::nodes()` 含带 `Dead` 记录的槽位，`GraphView::nodes()` 走 `contains` **跳过**它们；11 个循环只有 **4 处**显式过滤 `Dead` ⇒ 未过滤的 6–7 处要逐点核；**`L1607` 的槽位序 `ordinal` 最可疑**（序号会整体前移 ⇒ 输出里是数字变化）。步 A 先做低风险 5 处（`reachableGraphs` + `L782`/`L1383`/`L2273`/`L2507`），步 B 再核 dead 依赖。
+
+**座位 1 的 A 批第一趟：编过、推被网络拒（不是批的错）**
+
+`builds 1, 189.7 s`、闸无红；推时 `schannel: failed to receive handshake` ⇒ `pushed REFUSED`（读不到远端尖）、`atomic: … nothing was left in it`、座位复位、`porcelain 0`。**`95d1aa8c3e98` 是座位上的合并提交、没进 integration**（批记不许写"已合"）。重起于 `17:43:53`、`--base 1cd82765dc`。**这条与"两条批抢同一个尖"不是一类**：网络失败 ⇒ **不重基、在原尖重推**；`the new commits touch build inputs` ⇒ 才重基/等。

@@ -8,7 +8,7 @@
  * GET /api/settings?target= 获取。
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 #include "camel/utils/log.h"
 #include "state.h"

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "compile.h"
+#include "camel/compile/windows_parser_guard.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/global_config.h"
@@ -9,7 +10,6 @@
 #include "camel/parse/parse.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
-#include "camel/utils/windows_parser_guard.h"
 #include "core/module/userdef_internal.h"
 #include "gir_json.h"
 

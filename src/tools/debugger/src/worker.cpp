@@ -14,7 +14,7 @@
  * 等请求在子进程内执行并回显到子进程 LogSink，供 Task 日志 tab 展示。
  */
 
-#include "camel/utils/windows_parser_guard.h"
+#include "camel/compile/windows_parser_guard.h"
 
 #include "nlohmann/json.hpp"
 
