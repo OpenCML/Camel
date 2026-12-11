@@ -96,6 +96,8 @@ error InvalidAge: age is negative
 - When the producer faults in its round k, the stream ends at position k with that fault, and the consumer's round that reads that position gets the fault by dependency; elements already handed out are unaffected.
 - The initial value of that `loop` is evaluated where the loop stands, once, before the first condition, so it may be a literal, a value held in a local, or the result of a call: `loop i = start while i < n do ...` starts from whatever `start` holds when the run reaches the loop.
 
+- **A round puts in zero, one, or a spread run of elements**: a stateless `loop`, an `each`, and an item of a literal may all write `...e`, which puts the elements of `e` in order at this position ([6.2](06_expressions.md#62-literals-and-construction)); what comes out is the things the rounds put in, joined end to end by position, with positions numbered by the elements handed out. When what is spread is a stream, the stream handed out is the pieces joined end to end; on the graph that is one structural node, `JOIN`, and a piece starts only when it is reached. A stateful `loop` hands out the state after each round, so `...` there is a compile error.
+
 ### 7.3.2 Streams
 
 `T..` is a stream: one `T`, followed by an open number of further elements arriving over time -- possibly without end, produced on demand. A generator is a loop whose round values are taken out one by one before the loop is over; what consumes it is a loop too, taking one per round. The same sequence of values, gathered and handed out whole, is an array; handed out as it is computed, it is a stream.
@@ -108,6 +110,23 @@ func squares(n: int) => int.. { loop for i in 0..n do i * i }
 let total = loop acc = 0 for x in squares(4) do acc + x          // 0 + 1 + 4 + 9
 let lines = loop n = 0 for line in read_lines(f) while n < 10 do n + 1   // reads 10 lines at most
 ```
+
+**Recursion that hands out a stream.** A function that spreads the result of its own recursive call ([6.2](06_expressions.md#62-literals-and-construction)) is a stream; a spread in the last position runs at constant depth, the same as a loop:
+
+<!-- camel-snippet: fragment: Tree is the surrounding program's type, and Node's fields are l, v and r -->
+
+```cml
+func inorder(t: Tree) => int.. {
+    match t {
+        Leaf          => []
+        Node(l, v, r) => [...inorder(l), v, ...inorder(r)]
+    }
+}
+
+func fibs(a: int, b: int) => int.. { [a, ...fibs(b, a + b)] }
+```
+
+`fibs` is an infinite stream: `fibs(b, a + b)` is called only when the consumer wants the second element; for `inorder`, the left subtree has been handed out entirely before the consumer takes `v` (a piece starts when it is reached, [7.3.1](#731-a-stream-comes-from-repetition)).
 
 - **A stream is the exit of a region**: a region has one exit, and its type may be `T..`. What hands the elements out is the repetition itself ([7.3.1](#731-a-stream-comes-from-repetition)); an edge from a stream exit is an ordinary data edge of type `T..`, which differs from other data edges in how it runs (values arrive one by one). A final value at the end of a stream is computed from the stream by another consumer.
 - **Consuming**: `for x in s` reads one element per round, and the loop ends when the stream ends; the iteration space of a `loop` and of an `each` may be a stream ([6.8.6](06_expressions.md#686-loop)). The consumer's round k reads the producer's k-th value, and the producer's (k+1)-th round waits until that read is done, so producing and consuming take turns. Every round **judges its condition first and takes its element afterwards**, the order an array takes: `for line in read_lines(f) while n < 10` does not read line 11. An empty stream runs no round, and the loop's value is the initial state.
