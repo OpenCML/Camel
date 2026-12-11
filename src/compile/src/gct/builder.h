@@ -109,7 +109,6 @@ class Builder {
     // Compiles the imported modules written in Camel as far as their declarations; one in
     // error is reported at its import (ImportedModuleHasErrors).
     void compileImportedModules();
-    std::unordered_map<void *, FunctionType *> funcDecls_;
 
     camel::core::context::context_ptr_t context_;
     camel::core::module::module_ptr_t module_;

@@ -500,13 +500,6 @@ void SourceContext::bindGirNodeDraftDebug(
     girNodeByOrigin_.registerBundle(origin, std::move(bundle));
 }
 
-void SourceContext::unbindGirNodeDraftDebug(gir_draft_node_key_t draftNodeKey) {
-    if (draftNodeKey == 0) {
-        return;
-    }
-    girDraftNodeOrigins_.erase(draftNodeKey);
-}
-
 origin_id_t SourceContext::girNodeDraftOrigin(gir_draft_node_key_t draftNodeKey) const {
     if (draftNodeKey == 0) {
         return kInvalidOriginId;

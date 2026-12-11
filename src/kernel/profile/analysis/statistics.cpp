@@ -38,14 +38,6 @@ void Statistics::recordFunctionCall(const std::string &func_name, uint64_t durat
     totalFunctionTime_ += duration_us;
 }
 
-void Statistics::recordFunctionCallWithArgs(
-    const std::string &func_name, uint64_t duration_us, const std::vector<std::string> &args) {
-    recordFunctionCall(func_name, duration_us);
-
-    std::lock_guard<std::mutex> lock(mutex_);
-    functionArgs_[func_name] = args;
-}
-
 void Statistics::recordMemoryAllocation(size_t size, const std::string &type) {
     std::lock_guard<std::mutex> lock(mutex_);
 

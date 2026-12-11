@@ -59,19 +59,12 @@ struct CompilationUnit {
     const CompilationDebugOptions *debug = nullptr;
 };
 
-struct RelocInfo {
-    size_t offset; // Byte offset in machine code.
-    uint32_t kind; // Relocation type.
-    size_t target; // Target pc or trampoline id.
-};
-
 struct CompiledCode {
     std::vector<uint8_t> code;
     size_t entryOffset = 0;
     size_t jitEntryOffset = 0; // offset to JIT-internal entry (skips C++ ABI wrapper)
     // Framed code (x64::JitExitKind): it leaves to a driver for calls and must be run by one.
     bool framed = false;
-    std::vector<RelocInfo> relocs;
 };
 
 using JitEntryFn = slot_t (*)(slot_t *slots, void *ctx);
