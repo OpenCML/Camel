@@ -26,6 +26,19 @@ slot_t nullablePayload(slot_t nullable) {
     return fromSlot<::Tuple *>(nullable)->get<slot_t>(kValueSlot);
 }
 
+bool boundIsLeftOut(const type::Type *type, slot_t word) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == type::TypeCode::Void) {
+        return true;
+    }
+    // `asNullable` reads the type and writes nothing, so the constness of this reader's parameter
+    // is not in its way; the callers that hand the type over hold it to read too.
+    const type::TupleType *nullable = type::asNullable(const_cast<type::Type *>(type));
+    return nullable != nullptr && isNullValue(word);
+}
+
 slot_t makeSome(slot_t value, const type::TupleType *nullableType) {
     GUARD(nullableType && nullableType->isNullable(), "makeSome needs a nullable type, and the type it was handed is not one: the value would be tagged as present on a type that has no absent form");
     ::Tuple *box = ::Tuple::create(1, mm::autoSpace());

@@ -373,25 +373,25 @@ struct StaticSliceRange {
 
 /// The value a slice bound's word states, when the compiler knows it: `std::nullopt` for a bound
 /// whose value only the run knows, and a null `std::optional` for the null the lowering writes
-/// where the program left the bound out. Whether a word is null is a question about its type
-/// first: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word holding 0 is
-/// the position 0, and a bound the subscript left out is a `null` whose own type is `void`.
+/// where the program left the bound out. Which of those the word is, `boundIsLeftOut` answers; what
+/// this reader adds is the knowledge it has and the run does not -- the constant the compiler
+/// holds, and the extraction of that constant's payload when the word is a written optional.
 std::optional<std::optional<int64_t>>
 staticSliceBound(const type_vec_t &norm, static_args_t statics, size_t index) {
     if (statics.size() <= index || !statics[index].value.has_value() || norm.size() <= index) {
         return std::nullopt;
     }
-    Type *type = norm[index];
-    if (type != nullptr && (type->code() == TypeCode::Void || asNullable(type) != nullptr)) {
-        const bool nullable = asNullable(type) != nullptr;
-        if (!nullable || isNullValue(*statics[index].value)) {
-            return std::optional<std::optional<int64_t>>(std::nullopt);
-        }
+    Type *type        = norm[index];
+    const slot_t word = *statics[index].value;
+    if (boundIsLeftOut(type, word)) {
+        return std::optional<std::optional<int64_t>>(std::nullopt);
+    }
+    if (asNullable(type) != nullptr) {
         return std::optional<std::optional<int64_t>>(
-            std::optional<int64_t>(static_cast<int64_t>(nullablePayload(*statics[index].value))));
+            std::optional<int64_t>(static_cast<int64_t>(nullablePayload(word))));
     }
     return std::optional<std::optional<int64_t>>(
-        std::optional<int64_t>(static_cast<int64_t>(*statics[index].value)));
+        std::optional<int64_t>(static_cast<int64_t>(word)));
 }
 
 std::optional<StaticSliceRange>

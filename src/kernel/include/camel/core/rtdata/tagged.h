@@ -30,6 +30,14 @@ namespace camel::core::rtdata {
 
 /// Tag of a `T?`.
 inline bool isNullValue(slot_t nullable) { return nullable == NullSlot; }
+
+/// Whether a slice bound's word is the one a lowering writes where the program left the bound out:
+/// a `void` word (the null of no type) or a `T?` holding the null slot. A word of another type is a
+/// bound the program wrote, whatever it holds -- the null slot is the zero slot, so the type
+/// decides first and the word second. The run-time reader, the compiler's constant reader, the ONNX
+/// lowering and the tensor kernels' argument reader all answer that one question here.
+bool boundIsLeftOut(const type::Type *type, slot_t word);
+
 /// The value of a `T?`; the zero slot when it is null.
 slot_t nullablePayload(slot_t nullable);
 /// A `T?` holding `value`.
