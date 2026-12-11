@@ -2546,6 +2546,8 @@ void TaskflowExecSchedPass::runLinearBody(
                     shared,
                     i,
                     *frame,
+                    nullptr, // prl gives no answer for this space today: the loop reports it where
+                             // written
                     resumedLoop,
                     camel::execute::loopRoundSafepoint([&] {
                         // The region is left only when a collector wants the regions empty: leaving

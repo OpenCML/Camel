@@ -68,7 +68,6 @@ extern "C" void camel_install_std() {
         // And its answer to one pull of `T..`'s other encoding, a value that is a function value:
         // one pull is one call of it, and calling a value here is running a graph
         // (`camel/execute/stream_value_pull.h`).
-        camel::execute::setStreamValuePull(&pullStreamValueOnReferenceExecutor);
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
         // The reader behind the kernel's early question about a pipeline
