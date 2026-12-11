@@ -514,3 +514,17 @@ runtime.block_body/runtime.block_body.a_body_read_from_the_source_file_is_named_
 按"短名"写（`runtime.block_body/a_body_read_…`）的后果不是"没匹配上就算了"，而是 **整趟 `exit 2`、没有 `[SUMMARY]`**，并且它在空槽上**把 914 个对象重建了一遍**——看起来像"跑了很久的正常输出"，实际一条读数都没取到。
 
 **派工模板加一行**：点名条目时给"完整的 `<plan id>/<entry name>`"，并提醒"名字里本就带计划前缀时不要省"。**判据**：读数头里必须有 `[SUMMARY]`；**只有 `[PASS]` 行而没有 `[SUMMARY]`，说明这一趟不是"跑完了"，是"没点到条目就走掉了"。**
+
+## 一条枝已经在某棵树里时，别想再给它开一棵（12-11 实测两次）
+
+派活时最容易踩的不是"池位不够"，是**这条枝已经被人占着**：
+
+```text
+new-worktree.ps1 -Reuse '<空闲位>' -Branch lane/C-1210-1003-… -Base
+  → STOPPED: the branch '…' already exists (exit 2)        # 工具拒绝对已存在的枝名 -Reuse
+
+git checkout <该枝>（在一棵空闲的树里）
+  → fatal: '…' is already used by worktree at 'D:/Projects/Camel-wt/fault-850'
+```
+
+**口径**：① 拿到一条枝要动之前，先 `git worktree list` 与 `git branch --list '<前缀>*'` 两条并看——**枝在哪棵树上、那棵树还活着吗**；② 枝已被一棵活树占着 ⇒ **就在那棵树里干活**（先核 `git status --porcelain` 为空、`git log -1` 与交回一致），**不另开树、不另建枝**；③ 想开"同题新枝"之前先查旧枝（纪律二十五），查到了就换底复用；④ 这条与"池位用完了"是两件事：**池位空着也开不出来**，因为冲突在枝名与工作树，不在槽位。
