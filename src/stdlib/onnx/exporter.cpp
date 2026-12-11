@@ -3445,9 +3445,11 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     // One port per component of the element: the round's element is what the body reads by those
     // ports (`builder_control.cpp` declares them from the element's type).
     const auto ports = g->regionPorts(bodyRegion);
-    // No test reaches this branch either: an aggregate element's array has no tensor dtype, so the
-    // element-type refusal below is the one that fires (`refuse_each_string_element` measures that
-    // shape's message). Kept for the same reason as the condition branch above.
+    // No test reaches this branch either: a round of a comprehension gives one value by
+    // construction (the builder declares one port per component of the element), and a
+    // comprehension over an array no tensor can hold is refused before this, at the state the
+    // collection starts from (`refuse_each_string_element` measures that message). Kept for the
+    // same reason as the condition branch above.
     if (ports.size() != 1) {
         unsupported(
             act,
