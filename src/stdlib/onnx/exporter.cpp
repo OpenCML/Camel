@@ -697,7 +697,7 @@ void refuseEffectsOf(
             // still names the same pair: an effect no value reaches is found along it too.
             for (const gc_node_ref_t pred :
                  g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
-                if (ref == ref && seen.insert(pred).second) {
+                if (seen.insert(pred).second) {
                     work.push_back(pred);
                 }
             }
