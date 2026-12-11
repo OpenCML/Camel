@@ -591,6 +591,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "slice_nullable_bound"
+desc = "A bound the program holds is a word of the port's own type, `int?`: it may carry a position or the null, and the slice reads the null as the axis' own end on that side, as it reads a bound the source left out. The word's value is an `rt::Opt<int64_t>` in the generated C++ while the runtime's slice takes a `std::optional<int64_t>`, so the emitted argument names the conversion (`rt::toOptional`) instead of handing the optional's representation to a function that does not take it -- without it the generated file does not build, which is what this entry's text and the program's place in test/tools/cppexec/expect.txt hold between them."
+kind = "behavior"
+case = "../../../cases/trans/cpp/slice_nullable_bound.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["rt::sliceSub(", "rt::toOptional("]
+expect_output_not_contains = ["TranslationRefused", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "tensor_ones"
 desc = "`tensor:ones` writes the tensor itself: `T[...]` is `rt::Array<T>` in this back end, and the rule builds that array from the shape and the fill instead of calling the runtime -- `const rt::Array<float> v1_ones = rt::filledArray<float>(lit::array, 1.0, \"ones\", at_17_17);`, every element the fill, the shape read from the `int[]` the call is given. Nothing crosses the bridge and the program needs no Camel library: the value is data, not a handle. `println` of it is the same `rt::println` as for an array the program wrote itself, and it prints the nested form of the shape. agree_with_fvm builds and runs it against std::fvm byte for byte: one line, `[[1.0, 1.0], [1.0, 1.0]]`."
 kind = "behavior"
