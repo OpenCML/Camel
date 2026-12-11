@@ -100,15 +100,28 @@ import { printGuardCount } from './lib/guard-count.mjs'
 // that silently read a different window would answer about it in green.
 const cli = parseOptions(process.argv.slice(2), {
   label: 'check-process-traces',
-  usage: 'node scripts/check-process-traces.mjs --root <dir> [--range <a>..<b>] [--ledger <path>] [--exempt-message <sha>] [--list]',
+  usage: 'node scripts/check-process-traces.mjs --root <dir> [--range <a>..<b>] [--ledger <path>] [--exempt-message <sha>] [--lines-only | --messages-only] [--list]',
   options: [
     { name: '--root', value: true },
     { name: '--range', value: true },
     { name: '--ledger', value: true },
     { name: '--exempt-message', value: true },
+    { name: '--lines-only' },
+    { name: '--messages-only' },
     { name: '--list' },
   ],
 });
+// The two halves this script judges, in one call or one at a time. A caller that asks half of the
+// question gets the verdict on that half and nothing else: the comment half is the lines a range
+// adds, and the message half is the messages of the commits it carries, and a caller reading a
+// segment in layers (`scripts/lib/process-traces.mjs`) asks for one half per call so each is judged
+// once, at the size it belongs to.
+const linesOnly = cli.has('--lines-only');
+const messagesOnly = cli.has('--messages-only');
+if (linesOnly && messagesOnly) {
+  console.log('check-process-traces: --lines-only and --messages-only name the two halves, not one reading, and neither is both.');
+  process.exit(2);
+}
 // A listing is not a verdict, so the flag is read before anything is scanned and never changes what
 // is scanned.
 const listOnly = cli.has('--list');
@@ -611,37 +624,42 @@ function scanMessage(sha, message, merge) {
 }
 
 if (!ranged) {
-  for (const d of dirs) {
-    for (const file of walk(path.join(root, d))) {
-      let text;
-      try {
-        text = fs.readFileSync(file, 'utf8');
-      } catch (error) {
-        unreadable.push(`${path.relative(root, file)}: ${error.message}`);
-        continue;
+  if (!messagesOnly) {
+    for (const d of dirs) {
+      for (const file of walk(path.join(root, d))) {
+        let text;
+        try {
+          text = fs.readFileSync(file, 'utf8');
+        } catch (error) {
+          unreadable.push(`${path.relative(root, file)}: ${error.message}`);
+          continue;
+        }
+        filesRead += 1;
+        const rel = path.relative(root, file);
+        const key = rel.split(path.sep).join('/');
+        // A log page is read by nothing here: it is the page a dated ruling is written on, so reading
+        // it would refuse the page for being what it is.
+        if (isLogPage(key)) continue;
+        scanText(key, rel, text, null);
       }
-      filesRead += 1;
-      const rel = path.relative(root, file);
-      const key = rel.split(path.sep).join('/');
-      // A log page is read by nothing here: it is the page a dated ruling is written on, so reading
-      // it would refuse the page for being what it is.
-      if (isLogPage(key)) continue;
-      scanText(key, rel, text, null);
     }
   }
   // The tip commit's message, because a whole-tree read has no range to take a set of messages
   // from. A tree that is not a repository has no commit and none is invented for it.
-  try {
-    const head = git('rev-parse', 'HEAD').trim();
-    const raw = git('log', '-1', '--no-color', '--format=%H%x1f%P%x1f%B', head, '--');
-    const sep = raw.indexOf('\x1f');
-    const headSep = raw.slice(sep + 1).indexOf('\x1f');
-    const parents = raw.slice(sep + 1, sep + 1 + headSep).trim();
-    scanMessage(head, raw.slice(sep + 1 + headSep + 1), parents.split(/\s+/).filter(Boolean).length > 1);
-  } catch {
-    // Not a repository: the message half of the record does not exist here.
+  if (!linesOnly) {
+    try {
+      const head = git('rev-parse', 'HEAD').trim();
+      const raw = git('log', '-1', '--no-color', '--format=%H%x1f%P%x1f%B', head, '--');
+      const sep = raw.indexOf('\x1f');
+      const headSep = raw.slice(sep + 1).indexOf('\x1f');
+      const parents = raw.slice(sep + 1, sep + 1 + headSep).trim();
+      scanMessage(head, raw.slice(sep + 1 + headSep + 1), parents.split(/\s+/).filter(Boolean).length > 1);
+    } catch {
+      // Not a repository: the message half of the record does not exist here.
+    }
   }
 } else {
+  if (!messagesOnly) {
   // The lines the diff from the base to the head adds, per file. A header's `+++` line is only read
   // between `diff --git` and the first hunk: inside a hunk a line that begins with `++` is content.
   //
@@ -698,6 +716,8 @@ if (!ranged) {
     filesRead += 1;
     scanText(key, key.split('/').join(path.sep), text, lineSet);
   }
+  }
+  if (!linesOnly) {
   // Every commit the range carries, oldest last: `git log` walks the commits that are in `<b>` and
   // not in `<a>`, which is the same set whose added lines were read above. A range that moved but
   // carries no commit (an amended tree at the same sha) reads none, and the reading says 0.
@@ -720,6 +740,7 @@ if (!ranged) {
     if (next < 0) continue;
     const parents = rest.slice(0, next).trim();
     scanMessage(chunk.slice(0, sep).trim(), rest.slice(next + 1), parents.split(/\s+/).filter(Boolean).length > 1);
+  }
   }
 }
 
@@ -763,7 +784,7 @@ if (unreadable.length) {
 
 // The same for a whole-tree run that read nothing: it proves nothing, so it does not pass. A range
 // that added nothing in these trees is a different thing -- there was nothing to read.
-if (!ranged && (filesRead === 0 || commentLines === 0)) {
+if (!ranged && !messagesOnly && (filesRead === 0 || commentLines === 0)) {
   console.log(
     `process traces in comments: not read -- ${filesRead} file(s) and ${commentLines} comment line(s) under ${dirs.join(', ')}`,
   );
