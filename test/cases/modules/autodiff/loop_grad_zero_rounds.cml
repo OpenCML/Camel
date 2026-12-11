@@ -8,7 +8,7 @@ import { grad, with_grad } from autodiff
 with <w: float>
 func f() => float {
     let xs: float[] = []
-    return loop acc = 0.0 for x in xs do acc + w * x
+    return (loop acc = 0.0 for x in xs do acc + w * x)->last
 }
 
 func main() sync {

@@ -6,7 +6,7 @@ import { reshape } from tensor
 import { source } from tiles
 
 func twice(a: f32[...]) => f32[...] {
-    return loop y = a for k in [1, 2] do y + a
+    return (loop y = a for k in [1, 2] do y + a)->last
 }
 
 func main() sync {

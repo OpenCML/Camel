@@ -10,7 +10,7 @@ import { grad } from autodiff
 with <w: float>
 func f() => float {
     let ys = [w, 2.0]
-    return loop acc = 0.0 for k in [1, 2] do acc + ys[0]
+    return (loop acc = 0.0 for k in [1, 2] do acc + ys[0])->last
 }
 
 func main() sync {

@@ -18,7 +18,7 @@ import { grad } from vjp
 with <w: float>
 func squares(n: int) => float {
     let xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
-    return loop acc = 0.0 for x in xs do acc + x * x
+    return (loop acc = 0.0 for x in xs do acc + x * x)->last
 }
 
 func main() sync {

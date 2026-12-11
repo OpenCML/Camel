@@ -12,7 +12,7 @@ type P = { a: float, b: float }
 with <w: float>
 func f() => float {
     let ps = [{ a: w, b: 1.0 }, { a: 2.0 * w, b: 3.0 }]
-    return loop acc = 0.0 for p in ps do acc + p.a * p.b
+    return (loop acc = 0.0 for p in ps do acc + p.a * p.b)->last
 }
 
 func main() sync {
