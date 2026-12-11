@@ -272,11 +272,16 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             continue;
         }
         bool rewired    = false;
+        // The values this node's inputs stop reading and the writings they read instead: the record
+        // of the rewrite says which value went where, and it is written only for the rewiring that
+        // stands (a step the cycle check puts back moved nothing).
+        std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> moved;
         const auto pick = [&](std::span<const gc_node_ref_t> inputs) {
             std::vector<gc_node_ref_t> picked(inputs.begin(), inputs.end());
             for (gc_node_ref_t &input : picked) {
                 const gc_node_ref_t to = chosen[classOf[input]];
                 if (to != input) {
+                    moved.emplace_back(input, to);
                     input   = to;
                     rewired = true;
                 }
@@ -319,6 +324,13 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
                 unfoldedClasses.insert(classOf[node]);
             } else {
                 ++stats.rewired;
+                // The collapse is the interface's move even though it rewired through the raw
+                // setters: the value each old writing computed is now carried by the writing that
+                // stays, and a reader of the committed graph asks that, not which entry the
+                // operation used.
+                for (const auto &[from, to] : moved) {
+                    draft_.noteValueMoved(from, to);
+                }
             }
         }
     }

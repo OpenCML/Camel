@@ -26,6 +26,7 @@
 #include "../../compile/src/gir/builder_support.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
@@ -318,6 +319,81 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
             ancestorDraft.editNotes().size(),
             block,
             kindsOf(ancestorDraft)));
+    // ---- the rewrite record: the value an edit moved, at both ends -------------------------------
+    // `replaceAllValueUses` is the operation a rewrite uses to hand one value's reads to another
+    // node; the record names the pair without the pass saying so, which is what makes the record
+    // the interface's rather than the engine's (provenance design 2). The control is the second
+    // draft: it is edited but moves no value, so it answers none -- the record follows the
+    // operation and not the draft's existence.
+    compile_graph_ptr_t moved  = make();
+    auto &movedDraft           = moved->edit();
+    const node_handle_t oldValue =
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const node_handle_t newValue =
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const node_handle_t valueUser =
+        moved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const camel::runtime::gc_node_ref_t oldValueId = nodeIdOf(oldValue);
+    const camel::runtime::gc_node_ref_t newValueId = nodeIdOf(newValue);
+    const camel::runtime::gc_node_ref_t valueUserId = nodeIdOf(valueUser);
+    const camel::runtime::gc_node_ref_t readsOld[1] = {oldValueId};
+    movedDraft.setNormInputs(valueUserId, readsOld);
+    movedDraft.replaceAllValueUses(oldValueId, newValueId);
+    const auto movedPairs        = movedDraft.valueMoves();
+    const bool movedFromIsOld    = movedPairs.size() == 1 && movedPairs[0].from == oldValueId;
+    const bool movedToIsNew      = movedPairs.size() == 1 && movedPairs[0].to == newValueId;
+    // The other end of the same record: an erase says no node carries the value any more, which is
+    // the "no longer computed" answer and not "not computed yet" (provenance design 3).
+    movedDraft.eraseNode(newValueId);
+    const auto afterErase        = movedDraft.valueMoves();
+    const bool eraseIsNoted      = afterErase.size() == 2 && afterErase[1].from == newValueId &&
+                                   afterErase[1].to == camel::runtime::kInvalidNodeRef;
+    compile_graph_ptr_t unmoved = make();
+    const node_handle_t loneNode =
+        unmoved->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const camel::runtime::gc_node_ref_t loneId = nodeIdOf(loneNode);
+    const camel::runtime::gc_node_ref_t readsLone[1] = {loneId};
+    unmoved->edit().setNormInputs(loneId, readsLone);
+    say(os,
+        std::format(
+            "value_moves={} from_is_old={} to_is_new={} erase_noted={} unmoved={}",
+            movedPairs.size(),
+            movedFromIsOld ? 1 : 0,
+            movedToIsNew ? 1 : 0,
+            eraseIsNoted ? 1 : 0,
+            unmoved->edit().valueMoveCount()));
+    // ---- the record a pass chain left ------------------------------------------------------------
+    // Every graph of the program is one version some chain committed, and each carries the moves
+    // the edits that made it made. A chain whose edits went round the interface leaves none; the
+    // plan runs this pass after `std::opt`, so this line is that chain's record.
+    size_t graphs            = 0;
+    size_t graphsWithMoves   = 0;
+    size_t movesInChain      = 0;
+    for (const camel::runtime::GCGraph *graph : program->graphs()) {
+        ++graphs;
+        if (!graph->valueMoves().empty()) {
+            ++graphsWithMoves;
+            movesInChain += graph->valueMoves().size();
+        }
+    }
+    say(os,
+        std::format(
+            "chain graphs={} graphs_with_moves={} moves={}",
+            graphs,
+            graphsWithMoves,
+            movesInChain));
+    if (!movedFromIsOld || !movedToIsNew) {
+        say(os, "MISSING the record does not name the value the edit moved");
+        return program;
+    }
+    if (!eraseIsNoted) {
+        say(os, "MISSING an erase is not the move that names no carrier");
+        return program;
+    }
+    if (unmoved->edit().valueMoveCount() != 0) {
+        say(os, "MISSING a draft that moved no value recorded a move");
+        return program;
+    }
     // A witness that could not run its own case must say so instead of reporting nothing wrong.
     if (notified == 0 || notified != notes) {
         say(os, "MISSING the record and the listeners do not agree");
