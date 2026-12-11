@@ -2282,3 +2282,11 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 3. **跨 OBJECT 库**：同一批 `tiles-*-check_objects` 是 OBJECT 目标，`target_link_libraries(… PRIVATE nlohmann_json::nlohmann_json)`，**其中没有任何 kernel 对象**，可执行体也不链 `libcamel`。要挪只能给这些 check 目标补链接边（`cmake/`，不在车道边界内）。
 
 **结论**：`half.h` 的三个函数改判**不可挪**；`node_operator.h` 的三个仍可做，但落点要选**已包含 `camel/runtime/graph.h`、文件作用域没有同名 `Graph`** 的 kernel `.cpp`（选 `resources.cpp` 会把 `Graph` 解析成 `camel::graph::Graph`，编译期就红）。**预核是必要条件、构建才是判据**：今晚四条车道里有三条是"预核说行、构建说不行"。
+### "枝上量到的"不是"尖上的事实"——今晚两次
+
+同一个错犯了两次，两次都是我把**一条车道在它自己树上量出的读数**当成**尖上的事实**：
+
+1. 我在派文档活时写"`registerTrampoline`/`trampolines_` 全树 0 命中"（那是车道在自己枝上量的，删它的那笔 `89035a7052` **还没落地**），并先把这个前提写进了 `audit.cn.md`；车道用 `git merge-base --is-ancestor`（对 integration 与 `origin/fsh-dev` 都为 1）与 `git branch -r --contains`（空）把它钉死。
+2. 早先同一晚：批工具自报的 `tip` 是它自己的记忆，真值要用 `ls-remote` 读。
+
+**口径**：① 任何"某名字已 0 命中 / 某机制已删"的话，**先问"这句话是在哪棵树上量的"**——枝上的读数**只对那条枝成立**；② 写进 `internal/` 与派工判据之前，用 `git merge-base --is-ancestor <sha> origin/integration` 或 `ls-remote` 核一次；③ 交回来的"0 命中"要连**树名/枝名**一起交，否则下一个人会当尖上的事实用。**与"判据的前提也要核"（铁律 36）是同一条，只是对象从"检查还在不在"换成了"这个读数属于哪棵树"。**
