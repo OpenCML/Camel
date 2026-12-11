@@ -491,3 +491,66 @@ a use. A clue is not a verdict; "I screened, they were false positives, because
 
 **Before quoting a number: what did it count, by whose rule, on which tree?**
 
+
+## 7. An API that disappears and a call site that appears are a compile conflict, not a text conflict
+
+Two changes that meet in the same area produce no conflict markers when one
+deletes a function and the other adds a call to it: the three-way merge is
+clean, the batch compiles, and the build fails. A branch that deletes an API is
+therefore not handed back until it has been compiled against the tip it will
+land on, and a merge seat that sees `merge-tree` exit 0 on such a branch still
+treats the batch compile as that branch's acceptance.
+
+## 8. One formula in one place needs an absolute pin, not a comparison
+
+When two call sites that used to compute the same number by different routes are
+folded into one function, the guards that compared the two routes are what
+notices a wrong formula -- and they go away with the routes. The fold is not
+finished until something states the value absolutely (`size == 40 + 8 * slots`),
+and an injection that shifts the formula by one has to turn it red. "Both callers
+agree" is not a reading of correctness once they call the same function.
+
+## 9. A zero needs a populated target
+
+"Zero hits" is a reading only when the set searched could have held a hit. Name
+the exact string and the exact subtree; when the name is a common word the hit
+count measures the language, not the mechanism, and when the pattern is empty
+the count is zero for a reason that has nothing to do with the code. A zero
+reported without its target is a blank.
+
+## 10. Read the layer the entry declares before you read the entry
+
+A plan that declares every entry `slow` selects nothing under `fast`, and a run
+that selects nothing is not a green run -- the runner says so in one line
+(`this run selected no test at all`). The same shape appears in a tier mismatch
+on a single entry. Read the layer off the plan, not off the habit.
+
+## 11. An expired expectation needs design text and a reason it cannot be injected
+
+An expectation that no longer matches the product is either wrong or early. The
+branch that changes it has to quote the design sentence that makes the new
+behaviour intended, and say why an injection cannot show the difference -- if an
+injection can show it, the expectation is not the thing to change.
+
+## 12. Do not re-run a measurement that has timed out twice
+
+A check that times out twice in the same window (exit 124, nothing printed)
+records `not measured`, with the window and the timeout, and stops. A third run
+buys the same nothing at the same cost, and a reading invented from a fourth
+shape to fill the gap is worse than the gap.
+
+## 13. The card's description of the current state is an assertion, not a fact
+
+A card says "the case reports the wrong name"; the base may crash instead
+(seven `SIGSEGV`, empty stdout). The lane that starts from the card without
+reproducing it on the base writes its report around a symptom that is not there.
+Reproduce first, quote the two sides, then say which one the card described.
+
+## 14. Count a surface as covered only when it prints something when it fails
+
+A criterion whose green output is empty has not told anyone what it covers; the
+half that runs silently reads as "not covered" when it is asked, and as
+"covered" when it is quoted. Write what a check says when it fails, not what it
+touches when it passes.
+
+**Before quoting a number: what did it count, by whose rule, on which tree?**
