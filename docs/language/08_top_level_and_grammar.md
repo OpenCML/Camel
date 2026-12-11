@@ -145,7 +145,6 @@ typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 retStmt            : 'return' dataList
-yieldExpr          : 'yield' dataList
 modifiers          : 'sync'+
 identDef           : IDENTIFIER
 identRef           : (IDENTIFIER '::')* IDENTIFIER
@@ -161,7 +160,7 @@ keyParamPair       : ('var' | 'const')? identDef (':' typeExpr ('=' dataExpr)?)?
 pairedParams       : keyParamPair (',' keyParamPair)*
 parentParams       : '(' pairedParams? ','? ')'
 angledParams       : '<' pairedParams? ','? '>'
-dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
+dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
@@ -234,9 +233,9 @@ loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' 
 loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
-eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?
+eachExpr           : ('each' | 'find' | 'race') eachFor eachIf?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
-eachFor            : 'for'? identDef 'in' logicalOrExpr
+eachFor            : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
