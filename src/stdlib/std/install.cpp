@@ -79,9 +79,11 @@ namespace camel {
 
 void boot() {
     camel_install_std();
-    // Last: the kernel is usable without a compiler, and a host that installs nothing sees the
-    // diagnostic that says so instead of a provider it never asked for.
-    ::camel::core::module::setCompilerProvider(&camel_install_compiler);
+    // Nothing here names the compiler: a process that runs programs but never compiles one boots
+    // without it, and this block must stay loadable where the compiler is absent. Handing the
+    // compiler's provider to the kernel is the host's step (`camel_install_compiler_provider`), and
+    // until a host takes it the kernel's slot is empty and the first module that needs compiling
+    // reports `KernelHasNoCompiler`.
 }
 
 } // namespace camel

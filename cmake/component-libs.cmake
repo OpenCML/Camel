@@ -124,13 +124,13 @@ function(camel_component_libs)
         message(STATUS "component library: libcamel_${_name} (${_name})")
     endforeach()
 
-    # What each component library needs from another, as the libraries' own symbols say: with the
-    # core split three ways, std leaves 546 kernel symbols and one compiler symbol
-    # (`camel_install_compiler`) undefined, the compiler leaves 539 kernel symbols, and the kernel
-    # leaves none. The table's `deps` says std depends on the kernel alone; the code says std also
-    # calls the compiler's install entry, and the libraries follow the code.
+    # What each component library needs from another, as the libraries' own symbols say: the standard
+    # library leaves the kernel's symbols undefined and none of the compiler's -- the compiler's
+    # provider is the host's to hand over, so `std` does not reach it -- the compiler leaves the
+    # kernel's, and the kernel leaves none. This is the table's `deps`: `std` and `compiler` depend on
+    # the kernel, and nothing above it is named.
     set(CAMEL_COMPONENT_LINK_DEPS_kernel "")
-    set(CAMEL_COMPONENT_LINK_DEPS_std kernel compiler)
+    set(CAMEL_COMPONENT_LINK_DEPS_std kernel)
     set(CAMEL_COMPONENT_LINK_DEPS_compiler kernel)
     foreach(_name IN LISTS _component_names)
         foreach(_dep IN LISTS CAMEL_COMPONENT_LINK_DEPS_${_name})
