@@ -24,21 +24,37 @@
  * build and the whole difference can be listed instead of met one failure at a time.
  *
  *   node scripts/check-builtin-operator-trait-coverage.mjs [--root <dir>] [--list-all]
+ *   node scripts/check-builtin-operator-trait-coverage.mjs --explain <uri>
  *
  * The key set is read from the code, never written here: the operators the built-in executor
  * implements (`makeOpsImplMap`'s own rows plus the conversions `kConversions` contributes) are the
- * rows the load walks. Each key must be declared once. The reading is two zeros --
+ * rows the load walks. Each key must be declared once. The readings are --
  *
  *   - missing     a key in none of the statements above (the load would refuse it),
- *   - twice       a key two statements declare (the record keeps the first one it is given, so the
- *                 second is dead or a disagreement; `op/mem_blocks` was this case until it was
- *                 removed from the pure list, `builtin.cpp` "Listing it here as well was a leftover"),
+ *   - twice       a key two statements declare. The record keeps the first statement it is given,
+ *                 so the second one either does nothing or disagrees with the first. A twice entry
+ *                 is **known** when the table below names it and **new** otherwise: known entries
+ *                 are accepted readings with a reason, new ones are findings.
  *   - extra       a name a statement declares that no implementation has. Informational: a few are
  *                 deliberate, such as `std:mark/isolate` (the fault boundary's own URI) and
  *                 `std:op/extent_of` (an operator answered where it is built, so it has no kernel).
  *
- * `--root` reads another checkout. `--list-all` prints every line of each class; by default the
- * first few are printed, because the counts are the reading and the list is for whoever fixes one.
+ * The reading is "0 missing, 0 new twice". A known entry does not fail the run: it is a statement
+ * about the tree that the tree still matches, and the way an entry leaves the table is the way it
+ * enters it -- by hand, with the line it names gone. A known entry whose line is gone is reported
+ * as `stale` so the next reader drops it instead of carrying it.
+ *
+ * The rule behind both lists is one sentence, and it is why this check reads statements rather than
+ * names: **a row in the pure list states the record's `uses` clause**, and `stateUsesInRecord`
+ * keeps the first clause written (`operator_table.cpp`, "A record that already states a clause
+ * keeps it"). So a line that looks dead can be the line that speaks first, and the statement below
+ * it never reaches the record. `op/set_index_in_place` is exactly that shape today.
+ *
+ * `--explain <uri>` prints where one operator is written -- each list and statement that names it,
+ * with its `file:line` -- and what the classification above makes of it. It changes no reading and
+ * exits 0 whatever it finds. `--root` reads another checkout. `--list-all` prints every line of
+ * each class; by default the first few are printed, because the counts are the reading and the list
+ * is for whoever fixes one.
  *
  * This is a reading, not a gate: nothing calls it, `scripts/guards-baseline.json` holds no number
  * for it, and it prints no `guard-count:` line (design rule 17: a new gauge runs on request).
@@ -58,17 +74,38 @@ const CELL_PREFIX = 'op/assn'
 /** The one subexpression whose prefix `storesIntoCell` tests, read rather than assumed. */
 const STORES_INTO_CELL = /name\.starts_with\(\s*"([^"]+)"\s*\)/
 
+/**
+ * The twice entries the tree is allowed to have, each with the reason it is allowed. A known entry
+ * that the tree no longer shows is reported as stale; a twice entry that is not here is a finding.
+ */
+const KNOWN_TWICE = new Map([
+    [
+        'op/set_index_in_place',
+        'the pure list states the record\'s uses clause first, so the RMW statement below never ' +
+            'reaches the record (C-1210-1007: the declaration layer reads "touches nothing", the ' +
+            'facts layer reads ReadModifyWrite)'
+    ]
+])
+
 const argv = process.argv.slice(2)
 let rootArg = HERE
 let listAll = false
+let explainUri = null
 for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--root') {
         rootArg = argv[i + 1]
         i += 1
     } else if (argv[i] === '--list-all') {
         listAll = true
+    } else if (argv[i] === '--explain') {
+        explainUri = argv[i + 1]
+        i += 1
+        if (!explainUri) {
+            console.error(`[${NAME}] --explain takes a uri, for example --explain op/add_i`)
+            process.exit(2)
+        }
     } else if (argv[i] === '--help' || argv[i] === '-h') {
-        console.log(`usage: node scripts/${NAME}.mjs [--root <dir>] [--list-all]`)
+        console.log(`usage: node scripts/${NAME}.mjs [--root <dir>] [--list-all] [--explain <uri>]`)
         process.exit(0)
     } else {
         console.error(`[${NAME}] unknown argument: ${argv[i]}`)
@@ -143,8 +180,8 @@ function withoutComments(text) {
     return out.join('')
 }
 
-/** The braced body that follows `needle`, braces matched. */
-function bracedBody(code, needle) {
+/** The offsets of the braced body that follows `needle`. */
+function bracedRange(code, needle) {
     const at = code.indexOf(needle)
     if (at < 0) {
         console.error(`[${NAME}] could not find ${needle}`)
@@ -162,7 +199,7 @@ function bracedBody(code, needle) {
         } else if (code[i] === '}') {
             depth -= 1
             if (depth === 0) {
-                return code.slice(open + 1, i)
+                return { from: open + 1, to: i }
             }
         }
     }
@@ -170,28 +207,36 @@ function bracedBody(code, needle) {
     process.exit(2)
 }
 
-const builtin = withoutComments(read(BUILTIN))
-const semantics = withoutComments(read(SEMANTICS))
+const builtinRaw = read(BUILTIN)
+const semanticsRaw = read(SEMANTICS)
+const builtin = withoutComments(builtinRaw)
+const semantics = withoutComments(semanticsRaw)
+
+/** The body text of a range, as the extractors below want it. */
+const bodyOf = (code, needle) => {
+    const r = bracedRange(code, needle)
+    return code.slice(r.from, r.to)
+}
 
 // The operators the built-in executor implements: its own rows ...
 const implKeys = []
-for (const m of bracedBody(builtin, 'makeOpsImplMap()').matchAll(/^\s*\{\s*"([^"]+)"\s*,/gm)) {
+for (const m of bodyOf(builtin, 'makeOpsImplMap()').matchAll(/^\s*\{\s*"([^"]+)"\s*,/gm)) {
     implKeys.push(m[1])
 }
 // ... plus the conversions, which `makeOpsImplMap` adds from `kConversions`.
 const conversionRows = []
-for (const m of bracedBody(builtin, 'kConversions[]').matchAll(/^\s*\{\s*"([^"]+)"\s*,/gm)) {
+for (const m of bodyOf(builtin, 'kConversions[]').matchAll(/^\s*\{\s*"([^"]+)"\s*,/gm)) {
     conversionRows.push(m[1])
 }
 // The operators that touch no resource at all.
 const accessFree = []
-for (const m of bracedBody(builtin, 'kAccessFree').matchAll(/^\s*"([^"]+)"\s*,?\s*$/gm)) {
+for (const m of bodyOf(builtin, 'kAccessFree').matchAll(/^\s*"([^"]+)"\s*,?\s*$/gm)) {
     accessFree.push(m[1])
 }
 
 // The operators the resources entry itemizes, by name; the assignment family arrives by prefix.
 const itemized = new Map()
-const resourcesBody = bracedBody(semantics, 'void declareBuiltinOperatorResources(')
+const resourcesBody = bodyOf(semantics, 'void declareBuiltinOperatorResources(')
 for (const m of resourcesBody.matchAll(/"((?:std:)?[a-z_]+\/[A-Za-z0-9_/]+)"/g)) {
     const uri = m[1]
     const name = uri.startsWith('std:') ? uri.slice('std:'.length) : uri
@@ -236,8 +281,6 @@ for (const key of keys) {
     const isPure = pureSet.has(key)
     const isItemized = itemized.has(key) || key.startsWith(cellPrefix) || ownEffectful.has(key)
     if (isPure && isItemized) {
-        // One record, two statements: `OperatorTable::set` keeps the first it is given, so the
-        // second either has no effect or disagrees with the first. Both are findings.
         twice.push(key)
     } else if (isPure) {
         byClass.pure += 1
@@ -249,6 +292,30 @@ for (const key of keys) {
         missing.push(key)
     }
 }
+// A name declared twice inside one list is the same class of reading as a name declared by two.
+const repeatedIn = (names, list) => {
+    const seen = new Set()
+    for (const name of names) {
+        if (seen.has(name)) {
+            twice.push(`${name} (twice in ${list})`)
+        }
+        seen.add(name)
+    }
+}
+repeatedIn(accessFree, 'kAccessFree')
+repeatedIn(conversionRows, 'kConversions')
+
+const knownTwice = []
+const newTwice = []
+for (const entry of twice) {
+    const name = entry.split(' ')[0]
+    if (KNOWN_TWICE.has(name) && !entry.includes('(')) {
+        knownTwice.push(name)
+    } else {
+        newTwice.push(entry)
+    }
+}
+const staleKnown = [...KNOWN_TWICE.keys()].filter((name) => !knownTwice.includes(name))
 
 /** Names a statement declares that no implementation has. Some are deliberate (see the doc). */
 const extra = []
@@ -263,17 +330,105 @@ for (const entry of declaredNames) {
     }
 }
 
-const repeatedIn = (names, list) => {
-    const seen = new Set()
-    for (const name of names) {
-        if (seen.has(name)) {
-            twice.push(`${name} (twice in ${list})`)
-        }
-        seen.add(name)
+const lineOf = (code, offset) => code.slice(0, offset).split('\n').length
+
+/**
+ * Where one operator is written: each source line that names it, and the list or statement the line
+ * sits in. The segments are the bodies the extractors above read, turned back into line ranges.
+ */
+function explain(uri) {
+    const name = uri.startsWith('std:') ? uri.slice('std:'.length) : uri
+    const segment = (code, source, label, needle) => {
+        const r = bracedRange(code, needle)
+        return { source, label, from: lineOf(code, r.from), to: lineOf(code, r.to) }
     }
+    const where = [
+        segment(builtin, BUILTIN, 'kConversions', 'kConversions[]'),
+        segment(builtin, BUILTIN, 'makeOpsImplMap', 'makeOpsImplMap()'),
+        segment(builtin, BUILTIN, 'kAccessFree', 'kAccessFree'),
+        segment(
+            builtin,
+            BUILTIN,
+            'registerBuiltinOperatorTraits',
+            'void registerBuiltinOperatorTraits('
+        ),
+        segment(
+            semantics,
+            SEMANTICS,
+            'declareBuiltinOperatorResources',
+            'void declareBuiltinOperatorResources('
+        )
+    ]
+    const quoted = [`"${name}"`, `"std:${name}"`, `"${uri}"`].filter(
+        (form, i, all) => all.indexOf(form) === i
+    )
+    const hits = []
+    const scan = (text, source) => {
+        const lines = text.split('\n')
+        for (let i = 0; i < lines.length; i += 1) {
+            if (!quoted.some((form) => lines[i].includes(form))) {
+                continue
+            }
+            const line = i + 1
+            const found = where.find((s) => s.source === source && line >= s.from && line <= s.to)
+            hits.push({
+                at: `${source}:${line}`,
+                label: found ? found.label : '(outside the bodies this check reads)',
+                text: lines[i].trim()
+            })
+        }
+    }
+    scan(builtin, BUILTIN)
+    scan(semantics, SEMANTICS)
+
+    const isKey = keys.includes(name)
+    const isPure = pureSet.has(name)
+    const isItemized = itemized.has(name) || name.startsWith(cellPrefix) || ownEffectful.has(name)
+    const extraEntry = extra.find((e) => e.name === name)
+    let verdict = 'not an operator of the built-in executor (no implementation row, no conversion)'
+    if (isKey && isPure && isItemized) {
+        verdict = KNOWN_TWICE.has(name)
+            ? 'twice (known): declared pure and itemized; the known table says why'
+            : 'twice (new): declared pure and itemized'
+    } else if (isKey && isPure) {
+        verdict = 'pure'
+    } else if (isKey && isItemized) {
+        verdict = 'itemized'
+    } else if (extraEntry) {
+        verdict = `extra: ${extraEntry.list} names it, no implementation has it`
+    }
+
+    const own = ownStatement.get(name)
+    const ownWords = own
+        ? [own.pure ? 'pure' : '', own.effectful ? 'effect word' : ''].filter(Boolean).join(', ')
+        : ''
+    const rows = accessFree.filter((n) => n === name).length
+    console.log(`[${NAME}] ${uri}`)
+    console.log(`[${NAME}]   verdict: ${verdict}`)
+    console.log(`[${NAME}]   implementation row: ${implSet.has(name) ? 'yes' : 'no'}`)
+    console.log(`[${NAME}]   conversion row: ${conversionSet.has(name) ? 'yes' : 'no'}`)
+    console.log(`[${NAME}]   kAccessFree: ${rows > 0 ? `yes (${rows} row(s))` : 'no'}`)
+    console.log(
+        `[${NAME}]   declareBuiltinOperatorResources: ${
+            itemized.has(name) ? `yes (${itemized.get(name)} row(s))` : 'no'
+        }${name.startsWith(cellPrefix) ? ' + the assignment family by prefix' : ''}`
+    )
+    console.log(`[${NAME}]   registry.set statement: ${own ? `yes (${ownWords})` : 'no'}`)
+    if (hits.length === 0) {
+        console.log(`[${NAME}]   no source line names it`)
+    } else {
+        console.log(`[${NAME}]   written at:`)
+        for (const hit of hits) {
+            const text = hit.text.length > 110 ? `${hit.text.slice(0, 107)}...` : hit.text
+            console.log(`[${NAME}]     ${hit.at}  [${hit.label}]  ${text}`)
+        }
+    }
+    process.exit(0)
 }
-repeatedIn(accessFree, 'kAccessFree')
-repeatedIn(conversionRows, 'kConversions')
+
+if (explainUri) {
+    explain(explainUri)
+}
 
 function show(list, label) {
     if (list.length === 0) {
@@ -289,10 +444,8 @@ function show(list, label) {
     }
 }
 
-const keyCount = keys.length
-const pureWritten = accessFree.length + conversionRows.length
 console.log(
-    `[${NAME}] key(s) from the code: ${keyCount} operator(s) ` +
+    `[${NAME}] key(s) from the code: ${keys.length} operator(s) ` +
         `(${implKeys.length} implemented, ${conversionRows.length} conversion(s))`
 )
 console.log(
@@ -300,26 +453,37 @@ console.log(
         `(kAccessFree ${accessFree.length}, kConversions ${conversionRows.length}, ` +
         `statements of its own ${ownPure.size})`
 )
-console.log(`[${NAME}] itemized: ${byClass.itemized} (declareBuiltinOperatorResources ${itemized.size})`)
+console.log(
+    `[${NAME}] itemized: ${byClass.itemized} (declareBuiltinOperatorResources ${itemized.size})`
+)
 if (byClass.own > 0) {
     console.log(`[${NAME}] answered by a statement of its own: ${byClass.own}`)
 }
 console.log(`[${NAME}] ${missing.length} operator(s) declare neither purity nor a resource list`)
 show(missing, 'missing')
-console.log(`[${NAME}] ${twice.length} declaration(s) written twice`)
-show(twice, 'twice')
+console.log(
+    `[${NAME}] ${twice.length} declaration(s) written twice: ${knownTwice.length} known, ` +
+        `${newTwice.length} new`
+)
+for (const name of knownTwice) {
+    console.log(`[${NAME}]   known: ${name} -- ${KNOWN_TWICE.get(name)}`)
+}
+show(newTwice, 'new')
+console.log(`[${NAME}] ${staleKnown.length} known entr(y/ies) the tree no longer shows`)
+show(staleKnown, 'stale')
 console.log(`[${NAME}] ${extra.length} name(s) a statement declares that no implementation has`)
 show(extra, 'extra')
-console.log(
-    `[${NAME}] lists read: kAccessFree ${pureWritten - conversionRows.length}, ` +
-        `kConversions ${conversionRows.length}, declareBuiltinOperatorResources ${itemized.size}`
-)
 
-if (missing.length > 0 || twice.length > 0) {
+if (missing.length > 0 || newTwice.length > 0) {
     console.log(
-        `[${NAME}] the reading is ${missing.length} missing and ${twice.length} twice; both are 0`
+        `[${NAME}] the reading is ${missing.length} missing and ${newTwice.length} new twice; ` +
+            `both are 0${knownTwice.length > 0 ? ` (${knownTwice.length} known)` : ''}`
     )
     process.exit(1)
 }
-console.log(`[${NAME}] every operator is declared once: 0 missing, 0 twice`)
+console.log(
+    `[${NAME}] every operator is declared once: 0 missing, 0 new twice` +
+        `${knownTwice.length > 0 ? ` (${knownTwice.length} known)` : ''}` +
+        `${staleKnown.length > 0 ? `, ${staleKnown.length} stale known to drop` : ''}`
+)
 process.exit(0)
