@@ -13,6 +13,7 @@
 #include "camel/core/operator_table.h"
 
 #include "camel/core/rtdata/conv.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
 
@@ -53,9 +54,10 @@ std::unordered_map<const runtime::GraphDraft *, DraftRegistration> &draftOwners(
 
 } // namespace
 
-DraftGraphBuilder::DraftGraphBuilder(std::shared_ptr<runtime::GraphTransaction> transaction)
+DraftGraphBuilder::DraftGraphBuilder(
+    std::shared_ptr<runtime::GraphTransaction> transaction, camel::source::SourceContext &sources)
     : arena_(std::make_shared<GraphArena>(kInitialArenaBlockBytes)),
-      transaction_(std::move(transaction)) {
+      transaction_(std::move(transaction)), sources_(sources) {
     GUARD(transaction_ != nullptr, "A compile graph is built in a transaction.");
     // The front end places every node itself, so a read across the border of an arm is left for
     // the validator to report rather than moving the reader into the arm.

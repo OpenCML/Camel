@@ -5273,6 +5273,7 @@ d19ba2668ebc2412 ok test/cases/runtime/block_scheduler/returns_41.cml
 49583860b6dbe2ca ok test/cases/runtime/commit_check/all_graphs.cml
 19573f223923bdb1 ok test/cases/runtime/draft_erase_unread/refusal_keeps_the_set.cml
 451db266e8aae5a2 ok test/cases/runtime/draft_node_owner/owner_after_the_graph.cml
+8c6f153f30ce51da ok test/cases/runtime/draft_origin_identity/two_drafts_one_number.cml
 17fc79c167dfeb77 ok test/cases/runtime/edit_origin/spliced_write.cml
 1a0bc6f9b411fe57 ok test/cases/runtime/edit_record/a_program.cml
 13be3c3030c9472a ok test/cases/runtime/edit_record/rewrites.cml

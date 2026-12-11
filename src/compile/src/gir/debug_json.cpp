@@ -11,6 +11,7 @@
 
 #include "debug_json.h"
 
+#include "builder_support.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/source/manager.h"
@@ -34,6 +35,7 @@ namespace debugger {
 namespace {
 
 using json = nlohmann::json;
+using camel::compile::gir::boundNodeOrigin;
 using camel::compile::gir::draft_node_ref_t;
 using camel::compile::gir::DraftGraphBuilder;
 using camel::runtime::GCNodeKind;
@@ -45,9 +47,6 @@ camel::source::SourceContext *sourceContextForGraph(const DraftGraphBuilder *gra
                  : nullptr;
 }
 
-camel::source::gir_draft_node_key_t draftDebugKey(draft_node_ref_t nodeId) {
-    return static_cast<camel::source::gir_draft_node_key_t>(nodeId);
-}
 
 /// The word this dump prints for a node's kind. The kinds themselves are named once
 /// (`camel/runtime/oper_shape.h#storedKindName`), a `FILL` node and an `:op/fill` call under the
@@ -113,7 +112,9 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
         j["loopBodyRegion"] = draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopBody);
     }
     if (auto *sourceContext = sourceContextForGraph(graph)) {
-        auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(nodeId));
+        // The node's own binding, read from the draft that holds it: a handle left over a released
+        // draft names no draft, so there is nothing to read and the origin is the invalid one.
+        auto origin   = boundNodeOrigin(graph->transaction().graph().ref(nodeId));
         j["originId"] = origin;
         // Resolve the origin to a source span so debugger clients can map nodes to editor
         // locations. Lines/characters are 0-based (LSP convention); DAP adapters convert.

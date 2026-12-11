@@ -1,0 +1,35 @@
+id = "runtime.draft_origin_identity"
+order = 382
+tier = "fast"
+tags = ["feat", "runtime", "graph", "draft", "witness"]
+desc = "The witness of a draft node's origin: two drafts that each have a node 0 must each read back their own origin, a later draft landing on a dead one's address must not answer for its nodes, and the draft that comes after four written-and-gone drafts must read nothing for the number they all used."
+
+# `test::draft_origin_identity` sets the case up on purpose -- two drafts alive at once, a different
+# origin bound to node 0 of each, then a draft destroyed and a later one landed on its address --
+# and prints the answers. This plan is what makes "a node is not its number" a checked fact instead
+# of a comment: the binding is the draft's, so a holder both drafts share answers the second binding
+# to both questions, `distinct` becomes 0, and the lines below stop matching. The address line is
+# refused by the epoch a handle carries, so a handle that dropped it answers with the live draft and
+# `stale_origin` stops being 0. The last line is the other direction: a record that outlived the
+# drafts answers the draft that comes after them, and `later_origin` and `later_held` stop being 0.
+#
+# The pass is in the core's test table (`src/execute/pass.cpp`, `test::`), not in a module: the
+# drafts it makes are the compile side's, and no module names `DraftGraphBuilder`.
+[[tests]]
+name = "runtime.draft_origin_identity.two_drafts_one_number"
+desc = "Two drafts number their nodes from zero; each node reads back the origin bound to it, not the origin of the node the other draft gave the same number. A handle left over a destroyed draft names nothing even after a later draft takes its address and its number, and the draft that comes after four written-and-gone drafts reads nothing for the number they all used and holds nothing of its own."
+kind = "behavior"
+case = "../../../cases/runtime/draft_origin_identity/two_drafts_one_number.cml"
+args = ["${case}", "test::draft_origin_identity"]
+expect_exit = 0
+# `same_id=1` is what makes the first line a reading rather than a vacuous miss: the two nodes are
+# the same number in different drafts, so only the draft that holds the node can tell them apart. The
+# attempt count is not pinned -- the allocator's reuse is the case, not the number of tries it takes.
+# `held=1` and `later_held=0` are the two sides of the last line: the draft that wrote a binding
+# reads it and holds it, and the draft that came after the four holds nothing.
+expect_stdout_matches = ['^\[DRAFT_ORIGIN\] same_id=1 a_origin=900001 b_origin=900002 distinct=1$', '^\[DRAFT_ORIGIN\] address_reused=1 attempt=\d+ same_id=1 stale_origin=0 landed_origin=900002 distinct=1$', '^\[DRAFT_ORIGIN\] drafts=4 held=1 later_origin=0 later_held=0 distinct=1$', '\[DRAFT_ORIGIN\] ok']
+# The pass says MISSING when it could not set its case up, when a node read an origin that is not its
+# own draft's, or when a draft read one written before it; all of them are red.
+expect_stdout_not_contains = ["[DRAFT_ORIGIN] MISSING"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

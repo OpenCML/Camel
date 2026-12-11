@@ -1466,6 +1466,14 @@ class GraphDraft : public camel::graph::Graph {
     /// something about the graph as a whole when its definition is not known.
     uint64_t firstNodeOrigin() const;
     void setNodeOrigin(gc_node_ref_t id, uint64_t origin);
+    /// The origin a pass bound to node `id` while this draft was being built, 0 when none was. The
+    /// record belongs to the draft, so it is gone with the draft: a later draft that reuses the
+    /// number has nothing here to read.
+    uint64_t boundNodeOrigin(gc_node_ref_t id) const;
+    void setBoundNodeOrigin(gc_node_ref_t id, uint64_t origin);
+    /// How many nodes a pass bound an origin to in this draft: a reading for the tests that the
+    /// record is the draft's, not a value anything compiles from.
+    std::size_t boundNodeOriginCount() const;
     /// Numeric permissions of node `id` (see DraftNodeHeader::permissions).
     camel::core::sem::PermissionMask nodePermissions(gc_node_ref_t id) const;
     void setNodePermissions(gc_node_ref_t id, camel::core::sem::PermissionMask permissions);
@@ -1587,6 +1595,9 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<GraphId> payloadGraphs_;
     std::unordered_map<GraphId, uint32_t> payloadGraphIndex_;
     std::vector<DraftNode *> nodesById_;
+    /// The origin a pass bound to a node, by node id: what the binding pass recorded for the node,
+    /// beside the node header's own `origin`. Both are the draft's, so neither outlives it.
+    std::unordered_map<gc_node_ref_t, uint64_t> boundNodeOrigins_;
     /// The written-slot index (`writtenSlots` above), built on the first question and kept in step
     /// with the writes this draft makes. A shared_ptr to an incomplete type: the index is defined
     /// where the write judgement lives (draft_writes.h), and a draft does not include that header.
