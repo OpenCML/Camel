@@ -4,4 +4,4 @@ stage = "等冻结"
 since = "2026-12-02T11:05+08:00"
 branches = []
 criteria = ["按论文正文 §5.3 分成两条读数，读数页两条分开写（`D-1202-042`）", "(1) 验收链（这是 N4 的验收）：`loss -> opt::cse -> with_grad`（两步都在 **Lang** 里）→ 在 Lang 里调用 `step` 训练 → 对训练后的前向 `mlp<p>` 做 `onnx::model` → 程序内 `onnx::run` 推理，与 `fvm` 上同一前向逐元素比，float32 相对误差写实数", "(2) 加分链（单独报，**不影响 (1) 的验收**）：把 `with_grad` 的**梯度图本身**导出 ONNX 再运行；(2) 缺的算子照样在降级表里补，但 (1) 不等 (2)", "缺的算子在 ONNX 模块降级表里补，每个带用例；正文要的就是导前向（`D-1202-041` 里「不改成只导前向」那句作废）", "每一步记图的节点数（前、后），meta 里写每一步跑的是哪个实现（Lang 还是 C++）", "钉成一条计划用例防回退", "读数页 `internal/reports/cc-n4-library-chain.cn.md`，先交初步版；(1)(2) 两节分开", "头两小时只做探针：用 MLP 训练程序把两条链各串一遍，报卡在哪一步、原文是什么；导出被拒绝的，列出缺的算子", "链条顺序：`loss->opt::cse`（Lang，`opt.cml`）→ `with_grad`（Lang，`vjp.cml`，不是 C++ 引擎）→ `onnx::model`（原生导出）→ 程序内 `onnx::run`；四件各自都已在尖上，风险在衔接处"]
-links = ["internal/plans/2026-12-02-cc-paper-checklist.cn.md"]
+links = []
