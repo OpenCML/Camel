@@ -1928,3 +1928,204 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+# The tool self-checks under `test/tools` that no plan started, by the subject they hold: the run
+# script a build host executes, the child-process wrapper, the commit a times table is made for, the
+# identity a scratch repository is written with, the guards ratchet, the merge batch, the oversight
+# rules, the reading groups the runner keeps text for, and the small parsers. Each entry names the
+# file and the closing line that file prints, so a red is the file's own sentence and not a match
+# failure somewhere else.
+[[tests]]
+name = "selfchecks.camel_remote_build_clock"
+tier = "slow"
+desc = "`test/tools/camel-remote-build-clock.test.mjs`: the build section of the run script `internal/tools/camel-remote.ps1` writes for the host reports how long the build took from a timestamp the script sets before the build starts, and reads it under `set -u` where an unset variable is fatal -- the section is run with a stub launcher and no compiler, so a line that outlives the line that set its variable is caught here rather than as `the integration tip does not build` on a merge seat."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/camel-remote-build-clock.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote build clock: the build section runs under set -u"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.child_process"
+tier = "slow"
+desc = "`test/tools/child-process.test.mjs`: the wrapper every tool runs a child through -- `spawnSync` with and without an options place, `execFileSync` and `execSync` passing the caller's options through, `execFile` taking its callback in the later places, and a child that fails coming back as an error carrying its own output rather than as an exception from the wrapper."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/child-process.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.durations_commit"
+tier = "slow"
+desc = "`test/tools/durations-commit.test.mjs`: a per-case times table is committed above the records commit on the branch that carries it and is in no worktree -- the commit sits on the records commit, the branch holds the table line for line, the worktree lists no file of the table and stays clean."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/durations-commit.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["durations-commit.test: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.git_env"
+tier = "slow"
+desc = "`test/tools/git-env.test.mjs`: a test that builds a scratch repository writes its identity into the scratch repository and not into the checkout it runs from -- a `GIT_DIR` exported by a hook does not beat `-C`, and this checkout's identity and config file are byte for byte what they were before the run."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/git-env.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["git-env: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.guards_ratchet"
+tier = "fast"
+desc = "`test/tools/guards-ratchet.test.mjs`: the guards ratchet the merge batch judges with -- a guard the batch brings at its own baseline row passes, under the row passes and lowers it, above the row is refused with its sentence, and a guard with no baseline row is refused rather than counted as new."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/guards-ratchet.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.merge_batch_durations"
+tier = "slow"
+desc = "`test/tools/merge-batch-durations.test.mjs`: `scripts/merge-batch.mjs` takes any times table a merged lane adds out of the tree it pushes -- the times are a reading and not a record, so the merge keeps the record and the red list and does not put the table in the tree."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-durations.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch durations: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_shared_check"
+tier = "slow"
+desc = "`test/tools/merge-batch-shared-check.test.mjs`: `scripts/merge-batch.mjs` over a throwaway remote for generated-file entries that share one check command and one regenerate command -- the command runs once for the whole group on one tree, a stale group is regenerated once, and the fixture's own call log counts both."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-shared-check.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-shared-check: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_unread"
+tier = "slow"
+desc = "`test/tools/merge-batch-unread.test.mjs`: `scripts/merge-batch.mjs` says what it could not read instead of reading it as nothing found -- a lane with no common ancestor with the tip is skipped with the reason and git's own words, and the lane that could be read still lands."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-unread.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch unread: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.oversight_new_reds"
+tier = "slow"
+desc = "`test/tools/oversight-new-reds.test.mjs`: the oversight reader on a table pushed after its clone -- a table pushed after the clone is read rather than called absent, the reader starts behind the commit that carries it, and a new red arrives as a red."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-new-reds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-new-reds: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.oversight_test_time"
+tier = "fast"
+desc = "`test/tools/oversight-test-time.test.mjs`: the test-time limits sit with the other limits and the rule that reads them is urgent -- a merge reading past its minutes fires with the run's own name, and the promotion limit is the one the table names."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-test-time.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["/22 checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.own_reading_args"
+tier = "fast"
+desc = "`test/tools/own-reading-args.test.mjs`: the arguments a tool passes to its own reading -- the flags a case is re-run with are the case's own and are not read off the plan entry, which is what makes a reading repeatable."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/own-reading-args.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["own-reading args: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.profile_build_plan"
+tier = "fast"
+desc = "`test/tools/profile-build-plan.test.mjs`: which build a plan entry needs -- a binary that names itself a Profile build may run a Profiling entry, a Release binary may not, and the entry says which build it asks for instead of failing as a red case."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/profile-build-plan.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["profile-build plan: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.promotion_record_new_reds"
+tier = "slow"
+desc = "`test/tools/promotion-record-newreds.test.mjs`: a promotion record whose red list grew is refused unless it says which of the new reds are attributed -- a new red that names no lane still refuses, and a record with new reds that does not say which of them are attributed is refused with the sentence the rule writes."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promotion-record-newreds.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["promotion record new reds: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.runner_output_case_text"
+tier = "fast"
+desc = "`test/tools/runner-output-case-text.test.mjs`: which of a case's own text files the runner keeps -- a passing case keeps its verdict and its timing and no text, a red case keeps its whole output and so does a crash, a reading keeps its output even when it passes and comes with the verification, and the rule is one list."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/runner-output-case-text.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.toml_lite"
+tier = "fast"
+desc = "`test/tools/toml-lite.test.mjs`: the small reader the plan loader uses -- an empty array element is refused with the file and the line, and the shapes a plan file is written in are read as declared rather than approximated."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/toml-lite.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
