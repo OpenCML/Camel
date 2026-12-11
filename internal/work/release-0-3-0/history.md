@@ -2629,3 +2629,10 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 - **口径**：判"历史被改写"之前，先**数父的个数**（`%p` 里有几个 sha），再看 `reflog` 是 `checkout`、`commit` 还是别的。**"两个 sha 并列"最容易被读成一个 sha 加一句说明**。
 - **同族的另一条**：合并位诚实地说"为什么会有这一步合回，工具里那段逻辑我没读"——**能给的给事实、不能给的说明没读**，这比补一个听起来合理的解释好。
+### 06 班次：A1a 进队列、`1068` 开卡、`fastvm_stats` 维持原决定（05:56–06:00）
+
+- **`A1a` 进合并队列**：枝 `lane/C-1210-1052-delivering-loop-steps@b2fb144d49`，座位 1 于 `05:56:06` 起批（基 `166d9bc752`、`merge-tree rc=0`）。四条判据全在：`for_loop_fvm` FAIL→PASS、`loop_value_stream.nvm` SIGSEGV→PASS、`compile.stream` 68/14 不变、信号 3 不变。**唯一绿变红是 `fanout_tuple.opt.fvm`，已开卡 `C-1210-1068`**——机制（`T..` 的运行时编码顶掉类型）、位置（元组解构/分量绑定落类型处，不是 `visitLoopNode`）都已知。**排队理由写清**：我给过的"绿变红的枝不进队列"那条红线，前提是"说不出原因的净亏"；这里原因、位置、卡都在。
+- **枝上有四笔而不是三笔**：车道报三笔，合并位核出第四笔 `a793d6a267 A walk of a construct finds its state and keeps its round`（只动 `nodevm.cpp`，只在那一枝上）。**内容不影响读数**（读的是树 `b2fb144d`），但**账目差会让读交回的人以为枝面是三笔** ⇒ 已要车道回答"它是你的吗、`git log <merge-base>..HEAD` 时怎么漏的"。
+- **`1067` 落尖**：`433215a55c → 166d9bc752`，`builds 0`、`compile 0 of 2`、`moved-entries 0/0/0`、`ast_hashes` 行数不变而**内容恰好那一行**（`0e79e234→36e29711`）。生成物步骤为重录 `ast_hashes.txt` **临时建了一次**（84.0 s，已含在 `total 192.2 s`、不计入 `builds`）——`builds 0` 的批不等于"宿主没编过"，这句要跟读数一起报。
+- **`fastvm_stats` 维持 12-09 的决定**（我的派工前提错了）：现尖源码**不是**静默的（`fastvm_stats.cpp:229-237` 打一行 stderr），而"退出码不变"是三处依据 + 一条 `expect_exit = 0` 钉住的**决定**，不是缺陷。我看到的"静默 exit-0"来自 **12-04 的旧二进制**（`out/latest` 的 `Camel v0.2.50 … promotion/130`）。⇒ 规则七十二。
+- **10 报点前要收的三件事**：把这些读数并进报点页；`item.toml` 的 `branches` 名单按现尖复核一遍；三条残目录的持有者清单（`lane-misc` 在查）。
