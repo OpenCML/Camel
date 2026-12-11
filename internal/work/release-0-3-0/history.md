@@ -1950,3 +1950,11 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 ⇒ **985 的新闸不会被误拒**（它 scp 的是原份、比的是原份）。**约束**：将来谁核字节，必须在 **scp 之后、`Add-CamelCheckEntries` 之前**。
 
 **193 的一条小缺口**：`record.json` 有 `vanished_reds: 1` 但**没有 `vanished_red_names`**（`new_reds`/`unattributed` 都有名字字段）⇒ 只能从"192 红表 56 → 193 红表 55"倒推 1 条消失。工具侧的缺口，归决策者。
+
+## 更正：`911` 被痕迹检查拒的真因是"venue + 年份"，不是过程词
+
+上一条我照合并位的初判写成"`passed over` 这类过程叙述"——**错了**。车道的读数：`scripts/check-process-traces.mjs:328` 有一条 `\b(?:CC|ECOOP|ICPC|MLSys)[ -]?20[0-9]{2}\b`，它判的是"**venue + 年份**"（这句话在说"这份读数量给哪份稿子"，不是关于代码的事实）；**注释走 `build([])` 一条也不豁免、提交消息走 `messagePattern` 也不豁免这一条**。三句原文喂给正则验过：`passed over …` **clean**、含 `CC2027`/`ECOOP2027` 的两句 **REFUSED**。
+
+⇒ **判"痕迹"不要只看过程词**，先想"这句话里有没有**带年份的会议/期刊名**"。**改法（车道给的，比我给的更对）**：名字留在代码里——`scripts/work.mjs:158` 的 `const OTHER_REPOSITORIES = ['CC2027','ECOOP2027']`，注释改成指它（"the roots named by `OTHER_REPOSITORIES` below"）——**把名字收进一处声明，注释指它**，而不是把名字从注释里抹掉。**不放松 `:328`**（量具口径归决策者，且这条本身有意义）。
+`lane/C-1210-911-work-check-looks-at-its-links@6739a37aae`：`check-process-traces-commits` 0 traces、`--range` 0 trace（`scanned 2 files, 37 comment lines`）、`work.test.mjs` 17/17、`porcelain 0`、相对 `a2d525a826` 只 `4 insertions(+), 4 deletions(-)`。
+**我的错处记在这里**：给车道下"归档仓库的名字留在注释里没问题"时，我没查闸门正则就下了结论——**判"某句话会不会被闸门拒"，必须把句子喂给那条正则，不能凭语义判断**。
