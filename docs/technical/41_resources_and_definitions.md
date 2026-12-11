@@ -20,7 +20,7 @@ value: the file system, the console, a module's random generator. An operator's
 
 | Part | Values |
 |---|---|
-| resource | `Variable`, `Object`, `Foreign` (with a name: `tiles:device`), `Ambient` (with a name: `fs`, `stdout`, `stderr`, `stdin`, `rng`, `tensor:generator`); `Unknown` only in the conservative reading |
+| resource | `Variable`, `Object`, `Foreign` (with a name: `tiles:device`), `Ambient` (with a name: `fs`, `stdout`, `stderr`, `stdin`, `rng`); `Unknown` only in the conservative reading |
 | binding | the ordinary or with operand that names it; none for an ambient resource (`Capture` appears in graph footprints only) |
 | region | `Whole`; `Mapped` (the elements an access or the write map of the node's index instance reaches); `Unknown` (read as whole) |
 | mode | `Read`, `Write`, `ReadModifyWrite` |
@@ -46,6 +46,21 @@ An operator that declares nothing is read conservatively (`sem::conservativeReso
 one touches nothing; any other reads and writes every operand, whole and of unknown class, its
 result may be any of them, and it has an external effect when its traits say so.
 
+**How a URI is spelled.** The text of an operator URI is `protocol + ":" + name`, and a module
+declares it by naming both: `OperatorTable::instance().declare("env", {{"get_env", false},
+{"get_cwd", false}})` (`src/stdlib/env/module.cpp:32`) composes `env:get_env` and `env:get_cwd` at
+`src/kernel/core/operator_table.cpp:315-318`, and the unfoldable variant at `:322-325`. The names
+are written out one by one, not assembled from a pattern: `tensor:load_npy_<dtype>` is five
+declarations, `src/stdlib/tensor/ops/utility_ops.cpp:137-141`. The one place a pattern appears is
+the Camel side, where `#op('tensor:load_npy_*')` binds a declared function to a family
+(`src/stdlib/tensor/signatures/tensor.cml:439`; the family form of a declaration,
+`operator_table.cpp:582-585`). A URI that begins with `:` has no module protocol and is the
+built-in family, and an entry's family flags are derived from its text when it is interned
+(`operator_table.cpp:126-138`: a leading `:` is built-in, `:op/assn…` an assignment). Not every
+name after a colon is an operator, though: `fs`, `stdin`, `stdout` and `tiles:driver` are
+**resource** names, declared with `declareResources` above, and the page names them in the same
+column because a row says what one operator touches, not what the resource's own URI is.
+
 ### 1.2 What is declared today
 
 | Operators | Resources |
@@ -56,7 +71,7 @@ result may be any of them, and it has an external effect when its traits say so.
 | `array:*_in_place` | read-modify-write of an object (operand 0); the result is that object |
 | `:io/print`, `:io/println`, `tensor:show` | write `stdout`, external |
 | `:io/eprintln` | write `stderr`, external |
-| `:io/input`, `io:get_char(s)`, `io:clear_input_buffer` | read-modify-write `stdin`, external |
+| `:io/input`, `io:get_chars`, `io:clear_input_buffer` | read-modify-write `stdin`, external |
 | `io:has_input` | read `stdin`, external |
 | `io:set_terminal_raw_mode` | write `stdin`, external; the one resource of the terminal, so raw mode and a read order each other |
 | `fs:*`, `nn:save_params`, `tensor:save_npy`, `ckpt:save_tree` | read or read-modify-write `fs`, external |
@@ -66,11 +81,13 @@ result may be any of them, and it has an external effect when its traits say so.
 | `time:now`, `time:until` | write `clock`, external; the clock moves on without the program, so taking a moment from it and waiting for one are writes (design principles 3.3) |
 | `time:strftime`, `time:strptime`, `env:get_env`, `env:get_cwd`, `process:user_name`, `process:cpu_count` | read `env`, external |
 | `process:exit` | read-modify-write `process`, external |
+| `test_support:thread_count`, `test_support:cpu_seconds` | read `process:process`, external |
 | `:profiler/*`, `test_support:rendezvous`, `tensor:(set_)num_threads` | their ambient state, external |
+| `test_support:device_array`, `with_probe`, `with_probe_array`, `arity_two` | nothing: each is pure, so it declares no access |
 | `tiles:upload` | allocates `tiles:device`; read-modify-write `tiles:driver`, external |
 | `tiles:download`, `tiles:run_preferred_resident`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
 | `tiles:run_preferred_resident` (resident form) | allocates `tiles:device`, the result may alias operand 0 |
-| `tiles:source`, `inspect`, `available`, `device` | `tiles:driver`, external |
+| `tiles:source`, `inspect`, `available`, `memory_stats`, `synchronize`, `device` | `tiles:driver`, external |
 
 The higher-order `:mark/` operators (they run the functions they are given), `python`, `pyplot`,
 `onnx` and `autodiff` declare nothing and are read conservatively, as they are ordered today.
@@ -141,7 +158,8 @@ function. The tensor module declares, from `lib/tensor_definitions/tensor_defini
    instead of the entry module and without a call of `main`. A library imports modules written in
    C++ only (a module written in Camel it imported would be declared to the program's builder).
 2. The exported function's overload with one ordinary parameter per declared parameter is encoded
-   (`encodeToRuntimeGraph`); the graph and everything it calls are pinned in the context's graph
+   (`encodeToRuntimeProgram`, `src/compile/include/camel/compile/gir/encode.h:29`); the graph and
+   everything it calls are pinned in the context's graph
    manager (`GCGraphManager::pin`): kept and traced for as long as the context, never part of the
    program (a rewrite that uses one encodes a copy).
 3. Checks, each refusing the definition with a reason that names it: the signature (exactly the

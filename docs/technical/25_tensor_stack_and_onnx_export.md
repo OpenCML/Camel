@@ -24,8 +24,12 @@ Camel's own kernels are from a production BLAS-backed stack.
 
 ## 2. Primary Structural Contradiction
 
-A tensor operator today is scattered across four unrelated places that must be
-kept consistent by hand:
+The shape this page replaces: four unrelated places answering questions about
+one tensor operator. One record now carries them all -- the type rule, the
+kernel, the reverse rule, the traits, the core semantics and the index
+semantics -- `OpDef`, `src/stdlib/tensor/ops/op_def.h:152`; the ONNX mapping and
+the higher-order derivative rules remain outside it
+(`src/stdlib/onnx/lowering.cpp:335`, `src/stdlib/rulesets/jvp.cml`).
 
 1. `getTensorOperatorGroups()` declares type resolvers. Most operators appear
    twice (symbol group `__add__` and named group `add`) with copy-pasted lambdas.
@@ -159,7 +163,7 @@ An unknown rank is represented by an absent shape.
   inputs are known: broadcasting, matmul contraction, reductions, convolution and pooling
   arithmetic.
 - A shape conflict that is certain at compile time is a semantic diagnostic
-  (`TensorShapeMismatch`, carrying the operator and both shapes). Unknown
+  (`SemanticDiag::DimensionMismatch`, carrying the operator and both shapes). Unknown
   dimensions never produce errors; they fall back to runtime checks.
 - Runtime shape errors use `RuntimeDiag::DimensionMismatch` instead of
   generic `RuntimeError` strings.
@@ -439,7 +443,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   "<key>"` and `feat.modules`' `inspect_attribute_fates` fails -- a table missing
   a key is exactly what that test exists to notice.
 
-Export covers inference graphs. Training steps produced by `apply_gradients` are
+Export covers inference graphs. Training steps -- `with_grad` plus `sgd` -- are
 not exported.
 
 ### 3.7 Tensor I/O
@@ -550,7 +554,7 @@ rejection reason. That resolver extension is part of step 2.
 - The nn module's tensor computations (conv2d family, pooling, batch_norm,
   embedding, softmax cross-entropy) are now OpDefs registered under the `nn`
   protocol; only the Parameter/training operators (`parameter`, `value`,
-  `grad`, `sgd`, `apply_gradients`, `vjp`, ...) keep hand-written groups,
+  `grad`, `sgd`, `vjp`, ...) keep hand-written groups,
   because they operate on Parameter objects and graphs, not tensors. The
   conv2d VJP forwards stride and padding; pooling has VJP rules.
 - **The window is a compile-time parameter of the call**, written in angle brackets

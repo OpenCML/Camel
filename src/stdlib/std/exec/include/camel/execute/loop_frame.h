@@ -562,21 +562,12 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
 /// This lives here, beside `loopEnd`, because the ordering "give back before the frame goes back to
 /// the pool" is the loop's own knowledge and not a backend's: the twelve fault paths in nodevm,
 /// fastvm, gotovm, the JIT trampoline and taskflow each carries a copy of that two-line sentence.
-inline void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool) {
-    pool.foreachUnwinding([](camel::core::context::Frame *frame) {
-        camel::runtime::applyRefEntriesOfOpenLoops(frame);
-    });
-}
+void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool);
 
 /// The frame a fault abandons: give back what it held, then hand it back to the pool. One call,
 /// because the two cannot come apart -- after the release the slots the give-back reads are gone.
-inline void releaseWithOpenLoops(
-    camel::core::context::FramePool &pool, camel::core::context::Frame *frame) {
-    camel::runtime::applyRefEntriesOfOpenLoops(frame);
-    if (pool.isActive(frame)) {
-        pool.release(frame);
-    }
-}
+void releaseWithOpenLoops(
+    camel::core::context::FramePool &pool, camel::core::context::Frame *frame);
 
 /// The body has run: true when another round starts (`roundDone(loop, rounds)` is called first,
 /// the interpreter's safepoint and limits), false when the test had stopped the loop; its state
