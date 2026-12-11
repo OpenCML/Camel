@@ -1,0 +1,33 @@
+/**
+ * Two call sites of one helper that times a file-reading body.
+ *
+ * `read_one` times one `load_npy` read with `time:timed`, and both arms of `main` reach it, so the
+ * inliner copies the helper twice: two copies of one callback stand in the program, and the one
+ * `time::timed` instance is the graph both copies' calls name. A pass that splices a body into that
+ * instance owes the instance's own declared type -- the clock -- what the spliced body reaches, and
+ * the commit at the pass boundary is where that debt is read. Both halves are the program's: the
+ * optimizer has to accept it.
+ *
+ * No data file is needed: the program is built and optimized, never run (`std::opt std::nop`).
+ */
+import { timed } from time
+import { load_npy, numel } from tensor
+import { get_env } from env
+
+func read_one(dir: string) => int sync {
+    let (xs, ns) = timed(func (u: int) {
+        return load_npy::<f32>(dir + '/x.npy')
+    }, 0)
+    return numel(xs) + int(ns * 0.0)
+}
+
+func all(dir: string) => int sync {
+    let r = read_one(dir)
+    return r
+}
+
+func main() sync {
+    let dir = get_env('DATA') ?? '.'
+    let stage = get_env('STAGE') ?? 'all'
+    return if stage == 'read' then read_one(dir) else all(dir)
+}

@@ -5,60 +5,60 @@ tags = ["feat", "modules", "tensor", "diagnostics"]
 
 [[tests]]
 name = "op_plus"
-desc = "A static shape conflict in `op_plus` fails compilation at the call, naming both shapes."
+desc = "A static shape conflict in `op_plus` fails compilation at the call as `DimensionMismatch`, the name the run-time path gives the same conflict, naming both extents."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_diagnostics/op_plus.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 36
-expect_output_contains = ["cannot broadcast extents 2 and 4"]
+expect_output_contains = ["The broadcast in this call has extent 2, but the other operand has extent 4"]
 expect_output_not_contains = ["unreachable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "maximum"
-desc = "A static shape conflict in `maximum` fails compilation at the call, naming both shapes."
+desc = "A static shape conflict in `maximum` fails compilation at the call as `DimensionMismatch`, the name the run-time path gives the same conflict, naming both extents."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_diagnostics/maximum.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 20
-expect_output_contains = ["cannot broadcast extents 3 and 5"]
+expect_output_contains = ["The broadcast in this call has extent 3, but the other operand has extent 5"]
 expect_output_not_contains = ["unreachable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "lt"
-desc = "A static shape conflict in `lt` fails compilation at the call, naming both shapes."
+desc = "A static shape conflict in `lt` fails compilation at the call as `DimensionMismatch`, the name the run-time path gives the same conflict, naming both extents."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_diagnostics/lt.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 36
-expect_output_contains = ["cannot broadcast extents 2 and 3"]
+expect_output_contains = ["The broadcast in this call has extent 2, but the other operand has extent 3"]
 expect_output_not_contains = ["unreachable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "where"
-desc = "A static shape conflict in `where` fails compilation at the call, naming both shapes."
+desc = "A static shape conflict in `where` fails compilation at the call as `DimensionMismatch`, the name the run-time path gives the same conflict, naming both extents."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_diagnostics/where.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 18
-expect_output_contains = ["cannot broadcast extents 2 and 4"]
+expect_output_contains = ["The broadcast in this call has extent 2, but the other operand has extent 4"]
 expect_output_not_contains = ["unreachable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

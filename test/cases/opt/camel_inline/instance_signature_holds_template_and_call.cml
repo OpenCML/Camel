@@ -1,0 +1,35 @@
+/**
+ * The instance's own declared signature is the template's set and the call's set together.
+ *
+ * `around` is a template that writes no clause of its own, like `time::timed`: an ordinary
+ * parameter's clause is read at the call, so what its body reaches through that parameter and what
+ * it writes itself is not known until the call is made. Here the position the function goes into
+ * asks for console output while the function handed to it, `reading`, reads a file -- one entry the
+ * template's own body already writes, one the call brings.
+ *
+ * The union an instance gets from its call is written on the instance's declared type, which is the
+ * funcType the compiled graph carries. This case reads that and nothing else: `std::jgir` prints each
+ * graph's `signature` as the text of its funcType, so the assertion is over the instance graph's
+ * signature -- `(…, x: int) => int uses var console, var fs` -- and it fails while the instance's own
+ * clause still names only what its body writes. It is not a read of any diagnostic: the program
+ * compiles either way, which is why the signature is where the union is observed.
+ *
+ * No data file is needed: the program is built and the graphs are printed, never run.
+ */
+import { load_npy } from tensor
+
+// The template writes console output and names no other effect of its own.
+func around::<R>(f: ((x: int) => R uses var console), x: int) => R {
+    println(0)
+    return f(x)
+}
+
+// The function the call brings reaches a file, which no part of `around` writes.
+func reading(x: int) => int uses var fs sync {
+    let xs = load_npy::<f32>('x.npy')
+    return x + 1
+}
+
+func main() sync {
+    return around(reading, 1)
+}

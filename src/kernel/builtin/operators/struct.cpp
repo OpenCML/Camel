@@ -203,7 +203,7 @@ class ExtentOfResolver final : public camel::core::type::FuncTypeResolver {
         return std::nullopt;
     }
 
-    std::optional<std::string> explainCallRejection(
+    std::optional<Rejection> explainCallRejection(
         const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
         const type_vec_t &norm, static_args_t normStatics) const override {
         (void)expectedResult;
@@ -211,8 +211,11 @@ class ExtentOfResolver final : public camel::core::type::FuncTypeResolver {
         if (!with.empty() || !norm.empty() || types.size() != 1 || types.front() == nullptr) {
             return std::nullopt;
         }
-        return std::string("the type it is instantiated at is '") + types.front()->toString() +
-               "', and " + openPositionText(types.front());
+        return Rejection{
+            std::string("the type it is instantiated at is '") + types.front()->toString() +
+                "', and " + openPositionText(types.front()),
+            std::nullopt,
+            {}};
     }
 
     /// The sentence a reader is handed. It is the shape rule of the language stated where the call

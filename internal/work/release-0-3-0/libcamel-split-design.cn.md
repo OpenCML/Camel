@@ -244,7 +244,8 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 **怎样做**：
 
-- **一种登记一个宏**：遍内核、执行器工厂、内建模块工厂、图调用槽、遍调用算子、事实种类、编译器服务，每个宏写明它的键。`PassKernel` 已是宏（`check-pass-kernel-registrations` 读 0，两张 `.generated.*` 表已入库），第 2.1 节列的其余静态对象也都改成这些宏。
+- **一种登记一个宏**：遍内核、执行器工厂、内建模块工厂、图调用槽、遍调用算子、事实种类，每个宏写明它的键。`PassKernel` 已是宏（`check-pass-kernel-registrations` 读 0，两张 `.generated.*` 表已入库），第 2.1 节列的其余静态对象也都改成这些宏。
+- **编译器服务没有键，因此没有宏也没有表**：一进程只有一份 `publishCompilerService` 交接（`src/compile/src/module_source.cpp:615`、`compiler_service.h:47`），没有"哪一种"可登记，表只会是一行。这一条是**有意的省略**，不是漏做；将来多了第二种服务再按本节补。
 - **登记表按块与模块生成并入库**：`scripts/gen-registrations.mjs` 按块表与模块的根，从每块、每个模块的源码里收集宏，生成它的 `registrations.gen.cpp`，放在它目录的根上，照 `core/error/diagnostics/messages` 的先例入库：构建时重新生成并与入库的那份比，不一致就失败。三块与模块用同一个宏、同一个生成器、同一条守卫。
 - **安装入口**：C 链接、带名字，所以能静态链在同一个程序里（今天 32 个模块各定义一个同名的 `camel_module_create`，`camel/core/module/dynamic.h:30`，静态链在一起会重名）。入口先装它在代码上依赖的块，再逐条调自己的登记表；重复调用无害，装过的直接返回。
   - **内核三个**：`camel_install_kernel` 只装每个程序都要的（内存、类型的基础、故障出口、入口实参）；`camel_install_builtin` 登记内建算子（`""` 与 `array` 协议的执行器工厂、前奏与调试构建的 `profiler` 内建模块）；`camel_install_kernel_analysis` 装只有分析与编译要的：内核自己定义的全部事实种类（`src/kernel/facts/core_kinds.cpp` 里的每一种；判据是"只有分析与编译读它"，不是数目）。封闭部署只调第一个：生成的代码直接调内建算子的执行函数，用不着它们的登记，链接内核的静态库时也就不会被登记拖进全部内建算子与事实的代码（`src/kernel/facts` 的 `.cpp` 约 2,300 行与它们引到的分析）。
