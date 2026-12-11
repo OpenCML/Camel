@@ -643,6 +643,15 @@ class GraphDraft : public camel::graph::Graph {
     /// How many values moved (an edit that replaced one value with one node is one move; a merge is
     /// one per value it folded in; an erase is one whose `to` names no node).
     size_t valueMoveCount() const { return valueMoves_.size(); }
+    /// Says that `from`'s value is now carried by `to` (`kInvalidNodeRef`: the edit erased it). The
+    /// interface's own replacement and erase operations call this themselves, so an operator a pass
+    /// writes through them never says it. An operation that rewires reads through the raw setters
+    /// -- collapsing a class of writings onto the one that stays is the case -- says it here, once
+    /// per value it moved and only when the move stands, so the record follows the value whichever
+    /// entry the operation used. A move whose value is already recorded as carried is not recorded
+    /// again: the record answers where the value went, and the erasure of the node it left is not a
+    /// second answer.
+    void noteValueMoved(gc_node_ref_t from, gc_node_ref_t to) { recordValueMove(from, to); }
     /// The checks the record owes at publish, read off the table of
     /// `docs/design/graph-editing/README.cn.md` 8.1: the effect and order questions are asked when
     /// the kinds used can have changed them, and a draft whose record names none of those kinds
