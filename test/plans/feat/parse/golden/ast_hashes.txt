@@ -756,7 +756,7 @@ fd80e1546ea4c275 ok src/stdlib/time.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 3a2038fc50bd40bd ok src/stdlib/types.cml
 8ceb1608737bfcc2 ok src/stdlib/vjp.cml
-6c9ba88075a1107e ok src/stdlib/autodiff/signatures/autodiff.cml
+1931fb1e2be81331 ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml

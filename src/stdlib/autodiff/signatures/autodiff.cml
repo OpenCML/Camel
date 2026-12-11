@@ -7,11 +7,10 @@
  * The tag `vjp` is declared in `stdlib/autodiff.cml`; `stop_gradient` is the `laws` module's now,
  * declaration and kernel both (`stdlib/laws.cml`). The entries here take
  * a function and give a function whose parameter list and result type come from the argument,
- * which a declaration cannot write (the arbitrary-function-type gap). `Gradient<F>` and
- * `ValueAndGradient<F>` below name the result types the resolver computes (`gradientSignature(f)`
- * in `GradResolver`); the two are declared once, in `stdlib/types.cml`, where the library's `grad` and
- * `with_grad` name them too (`ValueAndGradientAndAux<F>` is there as well; `GradientAndAux<F>` is not:
- * a tuple type cannot be taken apart by a type function, so the auxiliary member has no name yet):
+ * which a declaration cannot write (the arbitrary-function-type gap). `Gradient<F>`,
+ * `ValueAndGradient<F>`, `GradientAndAux<F>` and `ValueAndGradientAndAux<F>` below name the result
+ * types the resolver computes (`gradientSignature(f)` in `GradResolver`); all four are declared once,
+ * in `stdlib/types.cml`, where the library's `grad` and `with_grad` name them too:
  *   - the parameters are those of `F`, `with` parameters included;
  *   - the gradient is a value of the type of the first `with` parameter of `F` (see
  *     lib/autodiff/autodiff.cml for the leaves: integers and bools give a zero of their own type);
@@ -60,16 +59,18 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>()
 /// @example let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 ///     loss_grad<3.0>(2.0)    // (2.0, 2.0): the derivative, then the auxiliary value handed back
 #op('autodiff:grad_aux')
-export func grad::<F>(f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+export func grad::<F>(f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 
 /// The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
 /// gives -- the pair is not split -- and `true` is the split form above. The value names which
 /// implementation of the name the call reaches, and each one has its own URI; it is read where the
-/// call is compiled, so a value the program computes names neither.
+/// call is compiled, so a value the program computes names neither. The parameter is `constas` and
+/// writes its default, so a call may leave it out and take `false`: `grad(f)` is the plain form
+/// without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
 /// @example let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
 ///     loss_grad<3.0>(2.0)    // 2.0: the same gradient the one-parameter call gives
 #op('autodiff:grad_noaux')
-export func grad::<F>(f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+export func grad::<F>(f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
 
 /// The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 /// the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.

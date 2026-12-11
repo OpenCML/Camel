@@ -9067,7 +9067,7 @@ let loss_grad = grad(func <w: float>(x: float) { w * x })
 #### `grad`
 
 ```camel
-grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
 The same over a function whose result is the pair `(value, aux)`: the first element is
@@ -9086,13 +9086,15 @@ let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 #### `grad`
 
 ```camel
-grad: (f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
 ```
 
 The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
 gives -- the pair is not split -- and `true` is the split form above. The value names which
 implementation of the name the call reaches, and each one has its own URI; it is read where the
-call is compiled, so a value the program computes names neither.
+call is compiled, so a value the program computes names neither. The parameter is `constas` and
+writes its default, so a call may leave it out and take `false`: `grad(f)` is the plain form
+without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
 
 - Example:
 
