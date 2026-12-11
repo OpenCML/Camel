@@ -8,10 +8,12 @@
 
 ## 8.1 程序
 
+下面的摘录用名字、类型等占位，是概要；完整文法见 [8.5](#85-完整文法)。
+
 ```
 program : (decl ';'?)* EOF
-decl    : moduleDecl | importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
-        | dataDecl | funcDecl | typeDecl
+decl    : importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
+        | tagDecl | resourceDecl | dataDecl | funcDecl | typeDecl | ruleDecl | factDecl
 ```
 
 模块顶层只有声明，没有可执行语句；执行从 `main` 开始（[4.1](04_execution_model.md#41-程序与入口)）。
@@ -31,6 +33,7 @@ decl    : moduleDecl | importDecl | exportDecl | namespaceDecl | usingNamespaceD
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
+        | staticForExpr
 retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'      // 语句以换行或 ';' 结束，见 2.1
 blockExpr : stmtBlock | dataExpr            // 分支臂、lambda 体
@@ -41,7 +44,7 @@ blockExpr : stmtBlock | dataExpr            // 分支臂、lambda 体
 从低优先级到高优先级（见 [6.12](06_expressions.md#612-运算符优先级)）：
 
 ```
-dataExpr   : ctrlExpr
+dataExpr   : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr   : if logicalOr then blockExpr (else blockExpr)?
            | match 名字 '{' (case pattern ('|' pattern)* '=>' blockExpr)+ '}'
 assignExpr : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)?
@@ -51,7 +54,7 @@ or         : and ('|' and)*
 and        : equality ('&' equality)*
 equality   : relational (('===' | '!==' | '==' | '!=') relational)*
 relational : range (('<' | '>' | '<=' | '>=') range)*
-range      : additive ('..' additive)*
+range      : additive (('..' | '<>') additive)*
 additive   : multiplicative (('+' | '-') multiplicative)*
 multiplicative : power (('*' | '/' | '@' | '%') power)*
 power      : nullable ('^' power)?
@@ -65,6 +68,7 @@ primary    : 名字 | 字面量 | '[' 元素, ... ']' | '{' 键: 值, ... '}' | 
            | try stmtBlock                     // 6.6.1
 lambda     : 'func' ('<' 形参 '>')? '(' 形参 ')' ('=>' 类型)? 修饰符* blockExpr
 pattern    : 字面量 | '_' | null | error 名字? | 名字
+           | 名字 '(' 模式, ... ')' | 名字 '{' 字段: 模式, ... '}'   // 枚举变体
 ```
 
 下标、实参与 `with` 实参必须紧贴它前面的表达式。`(e)` 是括号表达式，`(e,)` 是单元素元组。
@@ -73,11 +77,13 @@ pattern    : 字面量 | '_' | null | error 名字? | 名字
 
 ```
 typeDecl  : 'type' 名字 ('<' 参数, ... '>')? ('=' (类型 | enumBody))?
-typeExpr  : arrayType ('?' | '!')*
-arrayType : specType ('[' ']')*
+typeExpr  : '...' typeExpr | arrayType ('?' | '!' | '..')*
+arrayType : specType ('[' (']' | 维度, ...)? ']')*
 specType  : primaryType ('<' (类型 | const 数据), ... '>')?
 primaryType : 名字 | '(' 类型 ')' | '(' 类型, ... ')' | '{' 名字: 类型, ... '}'
             | 修饰符* '(' 形参 ')' '=>' 类型
+            | typeof 数据 | 'match' 'type' 类型 '{' ... '}'
+维度      : '?' | '...' 名字? | 数据
 enumBody  : 'enum' '{' 变体, ... '}'
 变体      : 名字 | 名字 '(' 类型, ... ')' | 名字 '{' 名字: 类型, ... '}'
 ```
