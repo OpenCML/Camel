@@ -66,7 +66,7 @@ link       : anno ('->' anno)*
 anno       : primary ( '.'field | '[' subscript ']' | '(' arguments ')' | '<' with arguments '>' )*
 primary    : name | literal | '[' element, ... ']' | '{' key: value, ... '}' | '(' expression, ... ')' | lambda
            | try stmtBlock                     // 6.6.1
-lambda     : modifier* ('<' parameters '>')? '(' parameters ')' (':' type)? '=>' blockExpr
+lambda     : 'func' ('<' parameters '>')? '(' parameters ')' ('=>' type)? blockExpr
 pattern    : literal | '_' | null | error name? | name
            | name '(' pattern, ... ')' | name '{' field: pattern, ... '}'   // enum variants
 ```
