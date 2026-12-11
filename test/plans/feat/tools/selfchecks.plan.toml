@@ -1585,3 +1585,151 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 900000
+
+# --- the PowerShell self-checks the ledger listed as started by nothing --------------------
+#
+# The same shape as the entries above: `case` names the self-check, `args` hands the bridge and the
+# path, and `skip_unless` records what a host has to have. Six of these do their measuring through a
+# bash that can read this tree, so their skip is the bash probe (`--probe-bash`, the one
+# `selfchecks.camel_cleanup` already uses); the other four need only a pwsh.
+#
+# `internal/tools/camel-remote-check-tail.test.ps1` is not started here. On this tree it prints
+# `56 checks, 1 failed` -- the failing case is `a report-only check that printed findings=3 has findings
+# 3 in summary.json` -- and an entry that starts it would make the layer red for a defect in the tool
+# rather than in the plan. It is reported, not papered over, and stays in the ledger until fixed.
+#
+# `internal/tools/camel-wait-notice.test.ps1` is not started here either, and for a different reason: it
+# is not deterministic on this host. Four runs of it gave `50 checks, 0 failed`, `50 checks, 2 failed`,
+# `50 checks, 3 failed` and `50 checks, 0 failed`; the red cases were the two `the host wait says ...`
+# lines and once `a shell that exits mid-wait is not held open by the minute line`. A check that reddens
+# the layer half the time is not a green one, and the defect is in the file rather than in the plan.
+#
+# Each `expect_stdout_contains` is the closing line that file printed when it was run by hand; the four
+# that print `N of N check(s) hold` or `PASS <name>: N check(s)` are pinned by that prefix because their
+# summary carries no failed count, and the exit code is what says a case failed.
+
+[[tests]]
+name = "selfchecks.camel_remote_ast_writeback"
+tier = "slow"
+desc = "`internal/tools/camel-remote-ast-writeback.test.ps1`: the wrapper writes the AST record back in both places one run rewrites -- the host checkout the next run reuses and the workstation tree a lane reads -- and says what it wrote and what it left."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-ast-writeback.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = ["PASS camel-remote-ast-writeback: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_build_floor"
+tier = "slow"
+desc = "`internal/tools/camel-remote-build-floor.test.ps1`: `-BuildJobs` may name a narrower build but never one below four, and the cases run the tool only as far as its argument check, so nothing is transferred and no build starts."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-build-floor.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_generated_tree"
+tier = "slow"
+desc = "`internal/tools/camel-remote-generated-tree.test.ps1`: a generated file the host sends back is written only into the tree it was made for -- the commit the host names must be the one the run staged -- so a leftover of an earlier run cannot land in a tree that moved."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-generated-tree.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = ["PASS camel-remote-generated-tree: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_goldens"
+tier = "slow"
+desc = "`internal/tools/camel-remote-goldens.test.ps1`: the goldens a `-UpdateGolden` run rewrote are carried into the calling tree each to its own path, whether the file here was absent, empty or already holding bytes, and the host's stream is read as lines."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-goldens.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = [" checked, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_restore_tree"
+tier = "slow"
+desc = "`internal/tools/camel-remote-restore-tree.test.ps1`: the host checkout is put back on the commit a run reads before every run, on the path that skips the fetch too -- a modified or untracked file an earlier run left is discarded and named, while `build/` and `out/` stay."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-restore-tree.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe-bash"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote restore tree: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_run_words"
+tier = "slow"
+desc = "`internal/tools/camel-remote-run.test.ps1`: one read-only `camel` invocation on the host -- the words split on white space, a word shaped like a path must be a relative path inside the repository, and the run script is read rather than sent, so no host and no build are needed."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-run.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe-bash"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_scratch_ref"
+tier = "slow"
+desc = "`internal/tools/camel-remote-scratch-ref.test.ps1`: the commit a run stages is held under `refs/camel-scratch/<run id>`, not under the branch's own name -- the namespace the push hook protects -- so a run started after a killed one cannot stage over a protected ref."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-scratch-ref.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe-bash"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote scratch ref: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.camel_remote_slot_sync"
+tier = "slow"
+desc = "`internal/tools/camel-remote-slot-sync.test.ps1`: the copy that puts a checkout into a build slot leaves the compiler readable times -- a tree that arrived with the time of its own checkout can be older than an object the slot built later, and ninja compares times."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-slot-sync.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe-bash"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.host_slots"
+tier = "slow"
+desc = "`internal/tools/host-slots.test.ps1`: the slots a build or a test run may take, checked against a real `flock` -- where bash or flock is not reachable every case is skipped with that reason, which is why this entry's skip asks for the bash too."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/host-slots.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe-bash"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
