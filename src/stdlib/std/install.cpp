@@ -64,7 +64,6 @@ extern "C" void camel_install_std() {
         // the back end that runs a consumer opens the producer it reads, and this is the one the
         // standard library installs. A run that never reached here finds the slot empty and a loop
         // over a region says so where it is written (`camel/execute/loop_frame.h`, `loopBegin`).
-        camel::core::exec::setRegionOpener(&openRegionOnReferenceExecutor);
         // And its answer to one pull of `T..`'s other encoding, a value that is a function value:
         // one pull is one call of it, and calling a value here is running a graph
         // (`camel/execute/stream_value_pull.h`).

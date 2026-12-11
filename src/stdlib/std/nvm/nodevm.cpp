@@ -756,6 +756,9 @@ loop_start: {
                     continue;
                 }
             }
+            // Opening a region consumption is this executor's own answer, given where it opens
+            // one instead of installed for the whole program (stream_activity.h, loopBegin).
+            camel::core::exec::setRegionOpener(&openRegionOnReferenceExecutor);
             const size_t resume = camel::execute::stepLoops(
                 *currPlan,
                 i,
