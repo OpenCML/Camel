@@ -10005,7 +10005,7 @@ A loop's value is the type of its states -- the tuple of them when it has severa
 
 ```camel
 func main() sync {
-    let t = loop a: int = 0, b = 0 do (a + b, b)
+    let t = loop a: int = 0, b = 0 while a < 3 do (a + b, b)
     println(t.0)
 }
 ```
@@ -10034,7 +10034,7 @@ The type written for a state is the state's type, and the state starts with its 
 
 ```camel
 func main() sync {
-    let b: string = loop s: string = 0 do s
+    let b: string = loop s: string = 0 while s == "" do s
     println(b)
 }
 ```

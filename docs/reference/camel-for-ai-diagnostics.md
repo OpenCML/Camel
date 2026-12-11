@@ -59,7 +59,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 257
+**Semantic — errors** (`SemanticDiag`) — 259
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -318,6 +318,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `BodyGivesNoValue` | The body of '{0}' gives no value, and the function declares '{1}'. |
 | `RuntimeNotInstalled` | The runtime of this process was not installed: a host calls camel::boot() at startup, before the first context and before any module is loaded. |
 | `EachRoundWritesOutside` | This round assigns to '{1}', which is declared outside the body of the '{0}': the repetition has no state and its rounds are not ordered among themselves, so a round cannot write a value back into the name around it. |
+| `LoopStateTypesPartial` | The head of this loop states the type of {0} of its {1} states. |
+| `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 
