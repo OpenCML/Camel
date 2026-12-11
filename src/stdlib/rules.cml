@@ -531,9 +531,9 @@ func finished::<F>(r: Run<F>!, done: (q: F) => bool) => bool {
 /// @example f->seq<[algebra, fusion_laws]>
 with <stages: Rule[][], rounds: int = 16, strict: bool = false>
 export func seq::<F>(f: F) => Run<F>! when is_function::<F>() {
-    return loop r = start(f) as Run<F>! for s in stages do r->func (x) {
+    return (loop r = start(f) as Run<F>! for s in stages do r->func (x) {
         stage(x, s, rounds, strict)
-    }
+    })->last
 }
 
 /// `first`: the stages tried in the written order, and the first one that rewrites something is
@@ -544,9 +544,9 @@ export func seq::<F>(f: F) => Run<F>! when is_function::<F>() {
 /// @example f->first<[algebra, fusion_laws]>
 with <stages: Rule[][], rounds: int = 16, strict: bool = false>
 export func first::<F>(f: F) => Run<F>! when is_function::<F>() {
-    return loop r = start(f) as Run<F>! for s in stages while untouched(r) do r->func (x) {
+    return (loop r = start(f) as Run<F>! for s in stages while untouched(r) do r->func (x) {
         stage(x, s, rounds, strict)
-    }
+    })->last
 }
 
 /// `repeat`: one round of the rule set at a time, until a round applies nothing or `rounds`
@@ -557,9 +557,9 @@ export func first::<F>(f: F) => Run<F>! when is_function::<F>() {
 /// @example f->repeat<algebra, rounds: 8>
 with <rules: Rule[], rounds: int = 16, strict: bool = false>
 export func repeat::<F>(f: F) => Run<F>! when is_function::<F>() {
-    return loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
+    return (loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
         stage(x, rules, 1, strict)
-    }
+    })->last
 }
 
 /// `until`: a round at a time, while `done` is false for the function; stops at a fixpoint, at
@@ -570,9 +570,9 @@ export func repeat::<F>(f: F) => Run<F>! when is_function::<F>() {
 /// @example f->until<algebra, done>
 with <rules: Rule[], done: (q: F) => bool, rounds: int = 16, strict: bool = false>
 export func until::<F>(f: F) => Run<F>! when is_function::<F>() {
-    return loop r = start(f) as Run<F>! for i in 0 .. rounds while !finished(r, done) do r->func (x) {
+    return (loop r = start(f) as Run<F>! for i in 0 .. rounds while !finished(r, done) do r->func (x) {
         stage(x, rules, 1, strict)
-    }
+    })->last
 }
 
 /// `alternate`: one round of `left`, then one round of `right`, until a full pair applies nothing
@@ -582,9 +582,9 @@ export func until::<F>(f: F) => Run<F>! when is_function::<F>() {
 /// @example f->alternate<algebra, fusion_laws>
 with <left: Rule[], right: Rule[], rounds: int = 16, strict: bool = false>
 export func alternate::<F>(f: F) => Run<F>! when is_function::<F>() {
-    return loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
+    return (loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
         pair(x, left, right, strict)
-    }
+    })->last
 }
 
 // One round of `left` and one round of `right`, in that order; `fixpoint` says whether the pair

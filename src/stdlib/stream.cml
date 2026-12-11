@@ -133,5 +133,5 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 /// @example from_array([1, 2, 3])->collect    // [1, 2, 3]
 export func collect::<T>(s: T..) => T[] {
     let none: T[] = []
-    return loop out = none for x in s do out->append<x>
+    return (loop out = none for x in s do out->append<x>)->last
 }

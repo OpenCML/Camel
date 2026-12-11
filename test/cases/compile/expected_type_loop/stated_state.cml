@@ -10,8 +10,8 @@
  */
 
 func first_above(xs: int[], floor: int) => bool {
-    let best: int? = loop b: int? = null for x in xs while b == null do if x > floor then x else b
-    return best != null
+    let best: (int?)[] = loop b: int? = null for x in xs while b == null do if x > floor then x else b
+    return best->last != null
 }
 
 func count_to(n: int) => int {
@@ -20,8 +20,8 @@ func count_to(n: int) => int {
 }
 
 func halves() => bool {
-    let s: f32 = loop s: f32 = 8.0 while s > 1.0 do s / 2.0
-    return s == 1.0
+    let s: f32[] = loop s: f32 = 8.0 while s > 1.0 do s / 2.0
+    return s->last == 1.0
 }
 
 func sum_positions(t: (int, int, int)) => int {
