@@ -711,7 +711,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 9e0597ace561f311 ok showcase/s1-stream-fib/fib.cml
 a54bc00d62724d8e ok src/stdlib/analysis.cml
-7f42099de3029729 ok src/stdlib/array.cml
+a463ac589b4f0742 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
@@ -732,11 +732,11 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-a8fd3a736b2e10db ok src/stdlib/prelude.cml
+e9c5fbd08a3f5649 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
-480e7478e22839a1 ok src/stdlib/random.cml
+c195d9d58161feb3 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
 ddf1789083e95657 ok src/stdlib/rewrite.cml
 1b8c7a68ab252689 ok src/stdlib/rules.cml
@@ -744,7 +744,7 @@ ddf1789083e95657 ok src/stdlib/rewrite.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 73854fae91c5b154 ok src/stdlib/std.cml
-ceb32ff55b9fcc09 ok src/stdlib/str.cml
+e3b1be24496ce6e2 ok src/stdlib/str.cml
 8bd99911bc88bd63 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
