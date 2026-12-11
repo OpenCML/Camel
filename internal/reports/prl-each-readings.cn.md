@@ -12,7 +12,7 @@
 
 | 提交 | 内容 | 读数 |
 |---|---|---|
-| `c26715fd15` | 写下的 `each`/`find`/`race` 不再回退成有序 LOOP；删 `EachFallbackToOrderedLoop`、`eachBodyWrite`、`EachRef/EachBody::unordered` 及其全部读者；`std::cml` 一律印词形 | 25 文件 `+130 −349` |
+| `33bc5fdc5a` | 写下的 `each`/`find`/`race` 不再回退成有序 LOOP；删 `EachFallbackToOrderedLoop`、`eachBodyWrite`、`EachRef/EachBody::unordered` 及其全部读者；`std::cml` 一律印词形 | 25 文件 `+130 −349` |
 | `bb93caef54` | EACH 改判"替它的区域站着"（`CarriesOrder::WithRegion`）：`is_chain_statement`、`nodeStandsForItsRegion` 两处、`takesNoOrder`、`writings_deletion` 同一答案；新增"写不被 DCE 拿走"的用例 | 8 文件 `+94 −51` |
 
 **为什么不能拆**：第一笔撤掉了 commit 对 EACH body 里写的拒绝，第二笔才有意义——中间态里 pass 能看到"带身体写的 EACH"，而图模型仍把它当值（DCE/重排可能丢写），那是个真窗口。第二笔的提交消息里逐条写了"为什么这样就丢不了写"。
@@ -42,7 +42,7 @@
 ## 合并位注意
 
 - `test/selection/coverage-table.json`：它的 `plans` 摘要覆盖本笔改过的 plan，须在**合并后的树**上重生成；本车道没烘（本树重生成会连带丢掉只存在于主树的 `internal/tools/token-pool/SPEC.cn.md`，files 9430→9429，属无关漂移）。
-- `docs/reference/camel-for-ai-diagnostics.md`：由 `scripts/camel-for-ai.mjs` 在宿主连构建重生成，仍列着已删的 `EachFallbackToOrderedLoop`。
+- `docs/reference/camel-for-ai-diagnostics.md`：由 `scripts/camel-for-ai.mjs` 在宿主连构建重生成；`EachFallbackToOrderedLoop` 在该页 0 命中（`grep -c` 核过）。
 
 ## 其他
 
