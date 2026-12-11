@@ -148,12 +148,13 @@ async function load(options) {
 }
 
 // A link is one of three things, and only the first is judged. A path: the whole link names a location
-// in this repository (`docs/a.md`, `docs/design/graph-model/`), written with or without backticks. A
-// path in the archived submission repositories (the roots named by `OTHER_REPOSITORIES` below): those
-// are outside this tree, so asking whether they exist here asks the wrong question -- the one
-// exemption this gate has, and the count is printed. Anything else is prose -- a sentence that may
-// mention a path but is not one -- and it is counted and printed too, never dropped in silence: a gate
-// that ignored a link without saying so could not be told from one that judged it.
+// in this repository (a page under `docs/`, the directory `docs/design/graph-model/`), written with
+// or without backticks. A path in the archived submission repositories (the roots named by
+// `OTHER_REPOSITORIES` below): those are outside this tree, so asking whether they exist here asks
+// the wrong question -- the one exemption this gate has, and the count is printed. Anything else is
+// prose -- a sentence that may mention a path but is not one -- and it is counted and printed too,
+// never dropped in silence: a gate that ignored a link without saying so could not be told from one
+// that judged it.
 const PATH_LINK = /^[A-Za-z0-9_.\-]+(?:\/[A-Za-z0-9_.\-]+)+\/?$/
 const OTHER_REPOSITORIES = ['CC2027', 'ECOOP2027']
 
@@ -183,7 +184,7 @@ async function runCheck(options) {
     let names = 0
     // Whether a path is in the tree the items were read from: a file or a directory, either way (`exists`
     // of `docs/design/graph-model/` is a yes). A link may be written from the repository root or from the
-    // item's own directory -- `history.md` beside `item.toml`, `core-editblocks/history.md` beside the
+    // item's own directory -- the `history` page beside `item.toml`, `core-editblocks/history` beside the
     // other items -- so the three places it can stand are tried in that order.
     const exists = options.ref
         ? async (p) => (await git(['ls-tree', '--name-only', options.ref, '--', p])).trim() !== ''
