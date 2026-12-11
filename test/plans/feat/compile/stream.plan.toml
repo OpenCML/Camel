@@ -1281,3 +1281,38 @@ expect_stdout_exact = "[1, 2]\n[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+[[tests]]
+name = "stream.loop_value_stream.nvm"
+desc = "A `while`-only repetition in a position that asks for a stream delivers one: collecting it reads the states after the rounds, 1, 2, 3, and no round of it runs where it stands."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.loop_value_stream.fvm"
+desc = "The same stream reading on the fast VM."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.loop_value_stream.jit"
+desc = "The same stream reading on the JIT back end."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}", "std::jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
