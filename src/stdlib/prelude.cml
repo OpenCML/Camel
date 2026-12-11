@@ -1417,7 +1417,7 @@ export func select::<T>(c: bool[], a: T[], b: T[]) => T[] {
 /// @example [1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
 with <f: (acc: U, item: T) => U, initial: U>
 export func fold::<U, T>(xs: T[]) => U when is_array::<T[]>() {
-    return (loop acc = initial for x in xs do f(acc, x))->last
+    return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last
 }
 
 /// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are reduced

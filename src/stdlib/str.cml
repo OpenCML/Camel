@@ -68,7 +68,7 @@ func repeat_kernel(s: string) => string panic
 with <sub: string>
 export func index_of(s: string) => int? {
     let n = len(sub)
-    let i = (loop i = 0 while i + n <= len(s) && s[i..i + n] != sub do i + 1)->last
+    let i = if len(s) < n || s[0..n] == sub then 0 else (loop i = 0 while i + n <= len(s) && s[i..i + n] != sub do i + 1)->last
     return if i + n <= len(s) then i else null
 }
 
@@ -164,7 +164,7 @@ export func trim_start(s: string) => string {
 /// s without the ASCII white space at its end.
 /// @example trim_end('  hi  ')    // '  hi'
 export func trim_end(s: string) => string {
-    let j = (loop j = len(s) while j > 0 && is_space(s[j - 1]) do j - 1)->last
+    let j = if len(s) == 0 || !is_space(s[len(s) - 1]) then len(s) else (loop j = len(s) while j > 0 && is_space(s[j - 1]) do j - 1)->last
     return s[..j]
 }
 

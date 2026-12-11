@@ -88,7 +88,7 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
-    return (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last
+    return if len(xs) == 0 then none else (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last
 }
 
 // ---- searching ----
@@ -98,7 +98,9 @@ export func unique::<T>(xs: T[]) => T[] {
 /// @example [3, 9, 2]->find_index<func (x) { x > 4 }> ?? -1    // 1
 with <pred: (x: T) => bool>
 export func find_index::<T>(xs: T[]) => int? {
-    let i = if len(xs) == 0 || pred(xs[0]) then 0 else (loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1)->last
+    let i = if len(xs) == 0 || pred(xs[0]) then 0
+            else if len(xs) == 1 then 1
+            else (loop i = 1 for x in xs[1..] while !pred(x) do i + 1)->last
     return if i < len(xs) then i else null
 }
 
@@ -139,7 +141,7 @@ export func all::<T>(xs: T[]) => bool {
 /// @example [3, 9, 2]->count<func (x) { x > 2 }>    // 2
 with <pred: (x: T) => bool>
 export func count::<T>(xs: T[]) => int {
-    return (loop n = 0 for x in xs do if pred(x) then n + 1 else n)->last
+    return if len(xs) == 0 then 0 else (loop n = 0 for x in xs do if pred(x) then n + 1 else n)->last
 }
 
 // ---- reducing ----
@@ -211,7 +213,7 @@ export func max::<T>(xs: T[...]) => T when is_ordered::<T>() {
 /// @example [3, 9, 2, 9]->argmax    // 1
 export func argmax::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let es = some_elements(xs)
-    return (loop best = 0 for i in 1 .. len(es) do if precedes(es[best], es[i]) then i else best)->last
+    return if len(es) <= 1 then 0 else (loop best = 0 for i in 1 .. len(es) do if precedes(es[best], es[i]) then i else best)->last
 }
 
 /// The row-major position of the smallest element: the first NaN if there is one, -0 below +0,
