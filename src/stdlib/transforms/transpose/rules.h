@@ -15,6 +15,7 @@
 #include "rule_expand.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/type/base.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
@@ -46,8 +47,9 @@ camel::core::type::Type *cotangentPortOf(
 /// asking the question at all: every law that spells its configuration on its own left side was
 /// refused, the node's own configuration never read.
 RuleChoice chooseTransposedRule(
-    camel::core::context::Context &context, std::string_view uri,
-    std::span<const camel::runtime::gc_node_ref_t> inputs, size_t dataOperandCount,
+    camel::core::context::Context &context, const camel::core::RuleFamily &family,
+    std::string_view uri, std::span<const camel::runtime::gc_node_ref_t> inputs,
+    size_t dataOperandCount,
     const std::function<const camel::core::type::Type *(camel::runtime::gc_node_ref_t)> &typeOf,
     const camel::core::type::Type *cotangentType, const std::vector<bool> *answered,
     const std::vector<camel::core::type::Type *> *offeredOperands                      = nullptr,

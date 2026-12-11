@@ -143,19 +143,4 @@ std::optional<RuleKey> ruleKeyOf(
     const std::string &family, const std::string &uri,
     std::optional<size_t> operandCount = std::nullopt);
 
-/// What `uri`'s transpose rule is right now, read from `rulesets.transpose`'s index at this
-/// moment. `nullopt` when the operator has no key at all (which is not the same as a family that
-/// lacks the rule: the two are `NoRuleForPrimitive` and `NoSuchFamily` in the answer).
-std::optional<RuleMatch>
-transposeRuleOf(const std::string &uri, std::optional<size_t> operandCount);
-std::optional<RuleMatch> transposeRuleOf(const std::string &uri);
-
-/// Every rule `uri` could answer by in the transpose family, in filing order: what a caller that can
-/// see the operands' types asks, so that two laws of one key are told apart by the values they meet
-/// rather than by the order they were filed in. Empty when the operator has no key or the family
-/// holds none there -- `transposeRuleOf` still tells those two apart (`NoSuchFamily`,
-/// `NoRuleForPrimitive`).
-std::vector<RuleMatch> transposeRulesOf(const std::string &uri, std::optional<size_t> operandCount);
-std::vector<RuleMatch> transposeRulesOf(const std::string &uri);
-
 } // namespace camel::core

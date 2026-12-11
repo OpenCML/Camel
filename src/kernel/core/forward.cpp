@@ -15,11 +15,6 @@ namespace camel::core {
 
 namespace {
 
-/// The ruleset the transpose transform's laws are declared in, by the module name the index files
-/// them under: the answer the transpose step below asks its own index for, until that step asks a
-/// `RuleFamily` it was handed like the other two do.
-constexpr const char *kTransposeFamily = "rulesets.transpose";
-
 /// The operators whose key a ruleset writes down with a function instead of the operator's own
 /// name.
 ///
@@ -162,24 +157,6 @@ RuleMatch RuleFamily::ruleByHead(const std::string &head, uint32_t arity) const 
     // `NoRuleForPrimitive` (it holds no law for a call to that name at that count) and `Found`. A
     // caller reports the first two differently, so they are handed on rather than folded.
     return lookupRule(name_, head, arity);
-}
-
-std::optional<RuleMatch>
-transposeRuleOf(const std::string &uri, std::optional<size_t> operandCount) {
-    return ruleIn(kTransposeFamily, ruleKeyOf(kTransposeFamily, uri, operandCount));
-}
-
-std::optional<RuleMatch> transposeRuleOf(const std::string &uri) {
-    return transposeRuleOf(uri, std::nullopt);
-}
-
-std::vector<RuleMatch>
-transposeRulesOf(const std::string &uri, std::optional<size_t> operandCount) {
-    return rulesIn(kTransposeFamily, uri, operandCount);
-}
-
-std::vector<RuleMatch> transposeRulesOf(const std::string &uri) {
-    return transposeRulesOf(uri, std::nullopt);
 }
 
 } // namespace camel::core

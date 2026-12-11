@@ -18,6 +18,7 @@
 #include "lift.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/type/base.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
@@ -72,6 +73,12 @@ struct TransposeState {
     /// language names, and the rule's right side is looked up by name in the table the context
     /// keeps.
     const camel::core::context::context_ptr_t &context;
+    /// The family the walk asks its questions of, decided once for the whole build
+    /// (`reinterp_operator.h#ruleFamilyOfCall`): the type of the rule set value the call carried,
+    /// or, for a member the walk builds for a call inside a body, the registration of the host that
+    /// made the step. A member's whole build reads the same rules, and no site names a module to
+    /// ask one.
+    const camel::core::RuleFamily family;
     /// True inside a *probe*: the scratch build that discovers what a member needs, whose answer is
     /// thrown away with its draft (see `buildTransposeMember`). A probe never probes.
     bool inProbe = false;
@@ -511,7 +518,8 @@ std::optional<size_t> unstatedParameterOfAnyInput(
 /// and hands over as the law's last port (`extent_of`). The fact is the law's declaration -- its
 /// parameter list against the names its left side binds (`append_t`'s `<value>` is bound,
 /// `idx_arr_t`'s `at` is not) -- and nothing about the operator's name.
-bool lawsTakeStatedExtents(std::string_view uri, size_t operandCount);
+bool lawsTakeStatedExtents(
+    const camel::core::RuleFamily &family, std::string_view uri, size_t operandCount);
 
 /// The declaration to edit when the step's laws need the extents of an operand's type and no
 /// operand's type states any: the laws take the extents as a port (`lawsTakeStatedExtents`), no

@@ -311,8 +311,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
-    auto *transposed =
-        camel::core::rtdata::fromSlot<::Function *>(transposeFunctionValue(original, ctx));
+    auto *transposed = camel::core::rtdata::fromSlot<::Function *>(
+        transposeFunctionValue(original, ctx, transposeRuleFamily()));
     const bool directions = carried != nullptr && carried->size() > captures;
     // The lift made here is the forward one, made for this file's own nested transform, and it is
     // handed no rule set value (`lift_transpose` takes none): the family it asks is the one the
