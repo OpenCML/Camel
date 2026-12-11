@@ -9530,8 +9530,10 @@ transforms).
 the value plus the zero tangent of its type, `laws.cml`): a constant and a captured value are
 lifted this way, so a straight-line program is lifted node by node and a call hands its parameters
 on in the same shape. This module is a ruleset and nothing else -- the pattern that files a rule
-under a primitive -- so what it exports is `Lift`, `RuleSet` and the value `rules`; the mathematics
-the rules state, and the helpers the rules are written with, live in `laws` and stay private here.
+under a primitive -- so what it exports is `Lift` and the value `rules`, whose type is the
+module's own, marked `#ruleset` (`rewrite.cml`) so the compiler reads this module as a rule set;
+the mathematics the rules state, and the helpers the rules are written with, live in `laws` and
+stay private here.
 
 Every rule here is `export`ed: the caller that attaches one to an operator lives in another
 module, and a rule that is not exported is refused where it is imported.
@@ -9557,10 +9559,11 @@ element by element, which is the row-by-row application `map` writes out.
 
 Every rule here is `export`ed: the transform that reads this family is in another module, and a
 rule that is not exported is refused where it is imported. What the module exports besides its
-rules is `Lift`, `RuleSet`, the value `rules`, and `select_choice`, the head a batched branch is
-filed under. The batched arithmetic the rules name is private: a rule's right side names it, the
-batching transform calls it by that name, and a program does not call it. The lift the sketch above
-writes is `types`' `lift`, which is one row (`[x]`) of the type it builds.
+rules is `Lift`, the value `rules` -- whose type is the module's own, marked `#ruleset`
+(`rewrite.cml`) -- and `select_choice`, the head a batched branch is filed under. The batched
+arithmetic the rules name is private: a rule's right side names it, the batching transform calls it
+by that name, and a program does not call it. The lift the sketch above writes is `types`' `lift`,
+which is one row (`[x]`) of the type it builds.
 
 A rule's right side takes the *lifted* operands and answers the *lifted* result. For `jvp` that is
 "the tangents in, the tangent out"; for `vmap` it is "the batches in, the batch out". The
