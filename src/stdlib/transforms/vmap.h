@@ -23,10 +23,10 @@
  * operands that spelling takes -- is read off the operator itself
  * (`camel/core/forward.h#ruleKeyOf`): this transform keeps no table of its own, and the two
  * operators whose key cannot be derived are named, with their reasons, in `ruleKeyExceptions()`.
- * Which *module* those rules are written in is not this transform's to name either: `vmapRuleOf` /
- * `vmapRulesOf` answer out of the batching family by construction, and a call -- which has a head
- * but no operator URI -- is asked by its head
- * (`vmapRuleByHead`). Every answer is a rule object, not a name to look up again.
+ * Which *module* those rules are written in is not this transform's to name either: the family the
+ * walk holds answers every question (`camel/core/forward.h#RuleFamily`), and a call -- which has a
+ * head but no operator URI -- is asked by its head (`RuleFamily::ruleByHead`). Every answer is a
+ * rule object, not a name to look up again.
  *
  * What is built today is the elementwise tier, `matmul`, the reductions along an axis, and calls: a
  * body of ports, constants, primitives that have a rule, and calls, which are *asked about* -- by
@@ -47,6 +47,7 @@
 #include "walk_stop.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/forward.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
@@ -87,12 +88,16 @@ camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *
 /// Builds the batched graph of `function` and prints what it built.
 ///
 /// `captured` is the closure tuple of the function *value* being transformed: the values the
-/// function captured where it was written. They are not the graph's to know -- a graph the front end
-/// builds records its captures by port and not by value -- so the caller that holds the value hands
-/// them in. Each one enters the batched graph as a constant, in the source graph's capture order, so
-/// a body that reads a capture reads that value and not the batch element.
+/// function captured where it was written. They are not the graph's to know -- a graph the front
+/// end builds records its captures by port and not by value -- so the caller that holds the value
+/// hands them in. Each one enters the batched graph as a constant, in the source graph's capture
+/// order, so a body that reads a capture reads that value and not the batch element.
+///
+/// `family` is the rule set whose laws every primitive of the body is replaced by
+/// (`reinterp_operator.h#ruleFamilyOfCall`): the walk asks it and nothing else.
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os);
+    camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
+    const camel::core::RuleFamily &family);
 
 } // namespace camel::transforms

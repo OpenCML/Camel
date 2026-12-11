@@ -182,7 +182,12 @@ class JvpResolver final : public FuncTypeResolver {
 /// `buildJvpGraph` reads it and reserves a member of its own group -- and the value keeps `f`'s
 /// closure, because the nodes copied out of the body may read it.
 slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    (void)with;
+    // Which rules the lift asks is the call's own answer: the rule set value `reinterp` handed in
+    // names the module in its type (`ruleFamilyOfCall`). `transforms:jvp` takes no `with`
+    // parameter of its own, so a call of it that carries no rule set value asks the family the
+    // registration below filed it under.
+    const camel::core::RuleFamily family =
+        ruleFamilyOfCall(with.size() == 1 ? with.type(0) : nullptr, &jvpKernel);
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: jvp needs a function value");
@@ -225,8 +230,12 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The reading is part of the interface (jvp.h): a graph the caller cannot name yet is a graph
     // nobody can check. It goes to the diagnostic side (`readings.h`), not to the program's output:
     // the walk that explains a refusal must not land among the numbers the program prints.
-    const JvpGraph built =
-        buildJvpGraph(ctx.shared_from_this(), function->program(), function->graph(), readings());
+    const JvpGraph built = buildJvpGraph(
+        ctx.shared_from_this(),
+        function->program(),
+        function->graph(),
+        readings(),
+        family);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
@@ -305,11 +314,17 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *transposed =
         camel::core::rtdata::fromSlot<::Function *>(transposeFunctionValue(original, ctx));
     const bool directions = carried != nullptr && carried->size() > captures;
-    const JvpGraph built  = buildJvpGraph(
+    // The lift made here is the forward one, made for this file's own nested transform, and it is
+    // handed no rule set value (`lift_transpose` takes none): the family it asks is the one the
+    // forward host was registered with, which is the same family a call through `reinterp` names by
+    // the type of the value it carries.
+    const camel::core::RuleFamily family = ruleFamilyOfCall(nullptr, &jvpKernel);
+    const JvpGraph built                 = buildJvpGraph(
         ctx.shared_from_this(),
         transposed->program(),
         transposed->graph(),
         readings(),
+        family,
         directions);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);

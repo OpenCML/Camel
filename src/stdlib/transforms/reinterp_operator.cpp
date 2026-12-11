@@ -140,6 +140,27 @@ slot_t reinterpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 } // namespace
 
+camel::core::RuleFamily ruleFamilyOfCall(
+    const camel::core::type::Type *ruleSetType,
+    slot_t (*build)(ArgsView &with, ArgsView &norm, Context &ctx)) {
+    // The type of the rule set value names the module its laws are declared in, read off the type
+    // both here and in the resolver: a call through `reinterp` hands in the value its own type was
+    // resolved against, so it cannot be typed by one rule set and lifted by another.
+    const std::string named = familyOfType(ruleSetType);
+    if (!named.empty()) {
+        return camel::core::RuleFamily(named);
+    }
+    // A lift the transform makes for itself is handed no rule set value (`lift_transpose`), and the
+    // family it files its questions in is the one its host was registered with: asking the table by
+    // the build function is asking the registration, not a second list of names.
+    for (const ReinterpHost &host : hosts()) {
+        if (host.build == build) {
+            return camel::core::RuleFamily(host.family);
+        }
+    }
+    return camel::core::RuleFamily(std::string{});
+}
+
 void registerReinterpHost(ReinterpHost host) {
     if (!host.typeFunction.empty()) {
         camel::core::type::TypeCallType::registerTypeFunction(

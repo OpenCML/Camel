@@ -123,7 +123,12 @@ class VmapResolver final : public FuncTypeResolver {
 
 /// vmap(f) at run time: the new graph, as a function value. `f`'s graph is read, never changed.
 slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    (void)with;
+    // Which rules the walk asks is the call's own answer: the rule set value `reinterp` handed in
+    // names the module in its type (`ruleFamilyOfCall`). `transforms:vmap` takes no `with`
+    // parameter of its own, so a call of it that carries no rule set value asks the family the
+    // registration below filed it under.
+    const camel::core::RuleFamily family =
+        ruleFamilyOfCall(with.size() == 1 ? with.type(0) : nullptr, &vmapKernel);
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: vmap needs a function value");
@@ -131,8 +136,12 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The captures are the function *value*'s, not its graph's: they are handed to the build as the
     // constants the batched body reads.
     const VmapGraph built = buildVmapGraph(
-        ctx.shared_from_this(), function->program(), function->graph(), function->tuple(),
-        readings());
+        ctx.shared_from_this(),
+        function->program(),
+        function->graph(),
+        function->tuple(),
+        readings(),
+        family);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Vmap, built.stop);
     }

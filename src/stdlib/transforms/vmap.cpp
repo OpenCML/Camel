@@ -104,13 +104,14 @@ Type *liftedTypeOf(Type *type) {
     return camel::core::type::TupleType::create(members);
 }
 
-/// The rule `rulesets.vmap` files for `uri`, or nullptr and why not. The key -- the spelling the
-/// rule's left side is written with, and its operand count -- is read off the operator itself
+/// The rule `family` files for `uri`, or nullptr and why not. The key -- the spelling the rule's
+/// left side is written with, and its operand count -- is read off the operator itself
 /// (`camel/core/forward.h#ruleKeyOf`): `tensor:matmul` is written `matmul(x, w)` because that is
 /// the operator's name, and the two operators that cannot be spelled that way are named, with their
 /// reasons, in `ruleKeyExceptions()`. Nothing is registered per operator.
-std::optional<camel::core::RuleMatch> ruleOfUri(const std::string &uri, std::string &why) {
-    const auto answer = camel::core::vmapRuleOf(uri);
+std::optional<camel::core::RuleMatch>
+ruleOfUri(const camel::core::RuleFamily &family, const std::string &uri, std::string &why) {
+    const auto answer = family.ruleOf(uri);
     if (!answer.has_value()) {
         why = "the operator's own name says no key (no rule is written for a call of it)";
         return std::nullopt;
@@ -132,7 +133,7 @@ uint64_t ruleIdOf(camel::core::context::Context &context, const std::string &nam
     return 0;
 }
 
-/// The rule of `rulesets.vmap` that answers `uri` here: the key's one law, or -- when a key holds
+/// The rule of `family` that answers `uri` here: the key's one law, or -- when a key holds
 /// several -- the law the operands' own types pick.
 ///
 /// This family is the same choice the transpose family makes (`modules/transforms/transpose/
@@ -144,13 +145,14 @@ uint64_t ruleIdOf(camel::core::context::Context &context, const std::string &nam
 /// and among the laws that take them the narrowest wins (`narrowerPortsThan`); two that both take
 /// them with neither narrower are refused by name rather than picked by filing order.
 std::optional<camel::core::RuleMatch> chooseRuleOfUri(
-    camel::core::context::Context &context, const camel::graph::GraphView &function,
-    gc_node_ref_t ref, const std::string &uri, std::string &why) {
-    const std::vector<camel::core::RuleMatch> candidates = camel::core::vmapRulesOf(uri);
+    const camel::core::RuleFamily &family, camel::core::context::Context &context,
+    const camel::graph::GraphView &function, gc_node_ref_t ref, const std::string &uri,
+    std::string &why) {
+    const std::vector<camel::core::RuleMatch> candidates = family.rulesOf(uri);
     if (candidates.empty()) {
         // One law, or no key, or no law: `ruleOfUri` says which, in the two reasons it already
         // spells.
-        return ruleOfUri(uri, why);
+        return ruleOfUri(family, uri, why);
     }
     const Type *operand = firstOperandTypeOf(function, ref);
     Type *elementType   = ruleElementTypeOf(
@@ -452,7 +454,8 @@ class VmapHost final : public WalkHost {
         }
         ++stop.asked;
         std::string why;
-        const auto match = chooseRuleOfUri(*st_.context, function.view(), ref, uri, why);
+        const auto match =
+            chooseRuleOfUri(st_.family, *st_.context, function.view(), ref, uri, why);
         if (!match.has_value() || match->status != camel::core::RuleLookup::Found) {
             walk.stopAt(
                 ref,
@@ -485,7 +488,7 @@ class VmapHost final : public WalkHost {
         // function, and then the rule says which function does the batched work. A call the family
         // holds nothing for is not a hole: the callee is lifted itself, and the ask is not counted.
         ++stop.asked;
-        const auto match = camel::core::vmapRuleByHead(name, static_cast<uint32_t>(operands));
+        const auto match = st_.family.ruleByHead(name, static_cast<uint32_t>(operands));
         if (match.status == camel::core::RuleLookup::NoRuleForPrimitive) {
             --stop.asked;
             handled = false;
@@ -539,7 +542,7 @@ class VmapHost final : public WalkHost {
         // `select` there is an ordinary call, so no library instance is asked of this transform.
         const Lift &chosen = walk.lifted(condition);
         if (chosen.valid() && !chosen.constant) {
-            const auto match = camel::core::vmapRuleByHead("select_choice", 3);
+            const auto match = st_.family.ruleByHead("select_choice", 3);
             if (match.status != camel::core::RuleLookup::Found) {
                 walk.stopAt(
                     ref,
@@ -931,7 +934,8 @@ std::optional<gc_node_ref_t> loopOf(const rt::GCGraph &function) {
 
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os) {
+    camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
+    const camel::core::RuleFamily &family) {
     if (program == nullptr || function == nullptr) {
         return VmapGraph{};
     }
@@ -993,7 +997,7 @@ VmapGraph buildVmapGraph(
         "vmap_of_" + std::string(function->name()),
         "vmap_of_" + std::string(function->name()),
         function->nameComesFromSource());
-    WalkState state{context, program, group, os, {}, {}, {}};
+    WalkState state{context, program, group, os, {}, {}, {}, family};
     VmapHost host(state);
     ReinterpWalk walk(state, host, *function, member, signature, captured);
     const auto asGraph = [&]() {
