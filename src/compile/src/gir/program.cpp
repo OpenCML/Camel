@@ -1488,7 +1488,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 }
                 const oper_group_ptr_t group = groupNamed(groupName);
                 if (group != nullptr) {
-                    rule.lhsOperatorGroup = group->name();
                     for (const auto &entry : group->resolvers()) {
                         if (entry.second == nullptr) {
                             continue;
