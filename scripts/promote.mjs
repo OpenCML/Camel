@@ -2503,7 +2503,17 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     // it ended with: the first one stops at the hook's shell and cannot say how the hook ended.
     const tracePath = path.join(dir, 'publish.trace')
     const exitsPath = path.join(dir, 'publish.exits')
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath, GIT_TRACE2: exitsPath }
+    // The publish runs with no one at the keyboard: a credential helper that wants to ask (a password
+    // prompt, a browser sign-in) must fail at once with its reason rather than wait for the time limit
+    // with nothing in the log.
+    const publishEnv = {
+        ...process.env,
+        GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree),
+        GIT_TERMINAL_PROMPT: '0',
+        GCM_INTERACTIVE: 'never',
+        GIT_TRACE: tracePath,
+        GIT_TRACE2: exitsPath,
+    }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
