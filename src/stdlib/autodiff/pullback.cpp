@@ -2725,7 +2725,11 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     reverse.residualTypes   = bodyPlan.residualTypes;
     reverse.collectionTypes = bodyPlan.tapeCollectionTypes;
     reverse.stateValueType  = bodyPlan.stateValueType;
-    reverse.runPart         = k + existingCollections;
+    // The run of the states is the collection the builder made for it
+    // (`Builder::collectLoopAppends`), and the builder's collections come before the tape in the
+    // value (see `existingCollections` above): the run is the value's first collection, whatever
+    // the tape slots are.
+    reverse.runPart = k;
     // The reverse loop's cotangent is the loop value's own: the tuple the site is about. Its first
     // place is what seeds a state (see the seed below), not a shrunken declaration here.
     reverse.dyType =
@@ -2756,6 +2760,7 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
             reverse.statePart[j]    = part++;
         }
     }
+
     for (size_t c = 0; c < m; ++c) {
         if (const auto position = site.tangentIndex(c)) {
             reverse.captureTangent[c] = position;
