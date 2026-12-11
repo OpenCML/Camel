@@ -42,6 +42,10 @@ xs[i].f = e                    ==>  xs1 = OPER put(xs, i, e)      路径 [[i].f]
 - 基值被共享：只复制路径上的那一串（外壳、`b` 的外壳），兄弟分量靠计数共享，代价是路径长度，不是深拷贝。
 - 基值独占但路径中途某一层被共享：在独占的那几层原地，只复制被共享的那一层往下。
 
+### 2.4 今天"原地"在两处决定（12-11 查到）
+
+建图器把循环状态上的更新换成另一个算子（`std:op/set_index` 换成 `std:op/set_index_in_place`，`src/compile/src/gir/builder_control.cpp` 循环状态那一段，按 `OperatorTable::inPlaceForm`），这个算子放在图上、原地写它的操作数；执行计划的 `planStorageReuse` 又对其余更新决定一次。设计是图上只有返回新值的那一个算子，原地只在计划里决定一次（`docs/design/release/arrays/memory.cn.md` 第 2.2 节）。图上出现一个原地写的算子，遍就只能把它当写，于是它的事实（纯、不碰东西）都得往保守的方向改。本稿第 2 节的算子落地时，这一处一并改成：图上只有 `put`，原地与否只在计划里。
+
 ## 3. `edit`：草稿是一个有版本的值
 
 ```camel

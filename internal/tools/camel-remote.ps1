@@ -3447,6 +3447,8 @@ $run = @{
     overlapping     = @{ atStart = $null; atEnd = $null }
     loadAtStart     = if ($null -ne $loadStart) { "$([math]::Round($loadStart[0], 2))" } else { $null }
     loadAtEnd       = $null
+    # The host's own name for itself (`HOST_NAME=`); null until the host says it.
+    hostName        = $null
     queuedAt        = $null
     # Which gate `queuedAt` measured. There is one gate now -- the slot of the run's kind -- so every
     # row written from here on says `slot`; the field stays because a row *without* it is a
@@ -5992,6 +5994,10 @@ finish_probe() {
 # the way out, so a run that never reached the plan still says how the host looked when it stopped.
 trap finish_probe EXIT
 run_note starting
+# The machine this run is on, as the machine itself names it: the one place the name is read, so
+# a record that carries it was told by the host and not worked out from how it was reached.
+host_name=`$(hostname 2>/dev/null || true)
+if [ -n "`$host_name" ]; then echo "HOST_NAME=`$host_name"; fi
 echo "HOST_LOAD_START=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
 echo "HOST_OVERLAP_START=`$(others_now)"
 # --- the process budget of a run -------------------------------------------
@@ -7260,6 +7266,12 @@ exit `$code
             }
             if ($cleanLine -match '^HOST_JOBS=(\d+)$') {
                 $run.jobs = [int]$Matches[1]
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            if ($cleanLine -match '^HOST_NAME=(\S+)$') {
+                $run.hostName = $Matches[1]
                 Publish-Run
                 Write-Host $line
                 return
