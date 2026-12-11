@@ -2308,7 +2308,19 @@ void recordDraftDebugData(
             // not in this graph is a move this graph cannot answer for (a graph built from a part
             // of the draft), so that move is left out rather than told as an erasure.
             record->valueMoves.reserve(draft.valueMoves().size());
+            // Which carrier came in as a copy of another graph's node (an inline splice): cold
+            // data's reader says so, and it is only this side of the record that can ask a region.
+            std::vector<uint8_t> inCopiedBody;
+            inCopiedBody.reserve(draft.valueMoves().size());
             for (const ValueMove &move : draft.valueMoves()) {
+                bool copied = false;
+                // A carrier may be gone by the time the version is finished (another edit moved the
+                // value again, or took the node out): a node that is not in the draft has no region
+                // to ask, and the erasure that follows says what became of it.
+                if (move.to != kInvalidNodeRef && draft.alive(move.to)) {
+                    const uint32_t region = draft.nodeRegion(move.to);
+                    copied = region != 0 && draft.region(region).kind == GCRegionKind::Inline;
+                }
                 if (move.to != kInvalidNodeRef) {
                     const gc_node_ref_t to = runtimeOf(move.to);
                     if (to == kInvalidNodeRef) {
@@ -2318,13 +2330,16 @@ void recordDraftDebugData(
                 } else {
                     record->valueMoves.emplace_back(move.from, kInvalidNodeRef);
                 }
+                inCopiedBody.push_back(copied ? uint8_t{1} : uint8_t{0});
             }
             // The record is what a reader holding the graph follows to answer "where did this value
             // go" after the run (provenance design 3): each entry says which answer it is, a
             // carrier or the value not being computed any more. Nothing on the execution path reads
             // the record, and these lines are silent unless the reader raised the log threshold.
             size_t dropped = 0;
-            for (const auto &[from, to] : record->valueMoves) {
+            for (size_t i = 0; i < record->valueMoves.size(); ++i) {
+                const auto &[from, to] = record->valueMoves[i];
+                const bool copied      = i < inCopiedBody.size() && inCopiedBody[i] != 0;
                 if (to == kInvalidNodeRef) {
                     ++dropped;
                     CAMEL_LOG_INFO_S(
@@ -2332,6 +2347,13 @@ void recordDraftDebugData(
                         "graph '{}': value {} is not computed any more.",
                         record->name,
                         from);
+                } else if (copied) {
+                    CAMEL_LOG_INFO_S(
+                        "Provenance",
+                        "graph '{}': value {} of another graph's body is carried by {}.",
+                        record->name,
+                        from,
+                        to);
                 } else {
                     CAMEL_LOG_INFO_S(
                         "Provenance",

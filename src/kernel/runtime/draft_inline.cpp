@@ -2488,6 +2488,18 @@ DraftInlineResult inlineCallableInDraft(
     if (cloned.returnNode != kInvalidNodeRef) {
         draft.setRegionResult(inlineRegion, cloned.returnNode);
     }
+    // The splice is the edit that copies the body, so the corresponding old and new nodes are its
+    // to record (provenance design 2, "who writes"): a value the caller now has is the value of the
+    // node it was copied from. A node copied in is named by the callee's id in the record and the
+    // region it lies in names the callee (`GCRegion::inlineOf`, `GCRegion::inlineName`), so the
+    // pair itself needs no graph of its own. The record is the copy's, not the pass's: every caller
+    // of this splice gets it, and a copy made anywhere else is that operation's to record.
+    for (gc_node_ref_t sourceRef = 0; sourceRef < cloned.sourceToCloned.size(); ++sourceRef) {
+        const gc_node_ref_t copied = cloned.sourceToCloned[sourceRef];
+        if (copied != kInvalidNodeRef) {
+            draft.noteValueMoved(sourceRef, copied);
+        }
+    }
     // The first id the splice itself made: everything below it is the callee's body, cloned into
     // the regions its own regions became.
     const size_t slotsAfterClone = draft.nodeSlotCount();
