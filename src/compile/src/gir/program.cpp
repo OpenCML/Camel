@@ -180,20 +180,35 @@ bool isWrittenName(const std::string &name) {
            name.front() != '$';
 }
 
-/// Whether `family`'s transform reads a rule's callee name and calls *that* function, never the
-/// rule's right side: such a family has nothing to bind its pattern's names with, so its rules may
-/// not read them (`SemanticDiag::RuleRightUsesOuterVariable`).
+/// Whether the rule set type this module declares says its transform reads a rule's callee name and
+/// calls *that* function, never the rule's right side: such a family has nothing to bind its
+/// pattern's names with, so its rules may not read them
+/// (`SemanticDiag::RuleRightUsesOuterVariable`).
 ///
-/// `rulesets.jvp` is not one of these: `jvp` calls the right side itself, once with the operands
-/// and then with what it answers, so its rules write `x` and `w` on the right side and must
-/// (`modules/transforms/jvp.cpp`). `rulesets.vmap` is: the batched graph has no unbatched value to
-/// give the outer arrow, so the transform reads the rule's `rhsCallee` and calls the named function
-/// with the batch (`modules/transforms/vmap.cpp`), and a rule that reads `x` has nothing to read.
-bool familyCallsOnlyItsCallee(const std::string &family) {
-    // `rulesets.probe_batch` is the fixture of the same shape: the refusal is reachable on purpose
-    // there (stdlib/rulesets/probe_batch.cml), the way `rulesets.probe_missing` makes a missing
-    // rule reachable for `jvp`.
-    return family == "rulesets.vmap" || family == "rulesets.probe_batch";
+/// The fact is a mark on the rule set type (`#calls_its_callee`, stdlib/rewrite.cml), beside
+/// `#ruleset`, and not a name the compiler keeps a list of: a module that adds a rule set of this
+/// shape writes the mark once, where it declares its type. `jvp`'s rules are not marked this way:
+/// `jvp` calls the right side itself, once with the operands and then with what it answers, so its
+/// rules write `x` and `w` on the right side and must (`modules/transforms/jvp.cpp`). `vmap`'s are:
+/// the batched graph has no unbatched value to give the outer arrow, so the transform reads the
+/// rule's `rhsCallee` and calls the named function with the batch
+/// (`modules/transforms/vmap.cpp`), and a rule that reads `x` has nothing to read.
+bool familyCallsOnlyItsCallee(const camel::core::module::Module &module) {
+    const std::optional<camel::core::tag::TagId> tag =
+        camel::core::tag::find("rewrite", "calls_its_callee");
+    if (!tag.has_value()) {
+        return false;
+    }
+    const camel::core::tag::Decl *declaration = camel::core::tag::get(*tag);
+    if (declaration == nullptr || declaration->key == camel::core::attr::kNoKey) {
+        return false;
+    }
+    const camel::core::attr::AttrSetId facts =
+        camel::core::tag::ofDeclaration(module, Reference("RuleSet"));
+    if (facts == camel::core::attr::kNoAttrs) {
+        return false;
+    }
+    return camel::core::attr::valueOf(facts, declaration->key) != camel::core::attr::kNoValue;
 }
 
 } // namespace
@@ -1579,7 +1594,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 // transform can use -- and the place to say so is here, where the rule is written,
                 // not the call that would have used it:
                 // the outer arrow is not called, so nothing may depend on it.
-                if (familyCallsOnlyItsCallee(ruleset) && !rule.outerUses.empty()) {
+                if (familyCallsOnlyItsCallee(*unit->module) && !rule.outerUses.empty()) {
                     auto diag = unit->diags->of(SemanticDiag::RuleRightUsesOuterVariable);
                     diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
                     diag.commit(rule.name, rule.outerUses);

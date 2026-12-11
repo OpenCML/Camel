@@ -32,6 +32,13 @@ import { is_function } from types
 /// `saturate`) declares no such type, and its two laws of one head are two writings.
 export tag ruleset on type
 
+/// The other property a rule set's transform can have: it reads a rule's callee name and calls
+/// *that* function, never the rule's right side (`src/compile/src/gir/program.cpp`). A family whose
+/// transform works that way has nothing to bind the names its left side's pattern writes, so its
+/// rules may not read them; the mark is on the rule set type, beside `#ruleset`, and the compiler
+/// reads it there instead of naming the modules that have it.
+export tag calls_its_callee on type
+
 /// A rewrite rule, a value the engine applies to a function.
 export type Rule
 
