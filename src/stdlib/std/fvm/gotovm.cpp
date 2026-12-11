@@ -8,6 +8,7 @@
 
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/exec/stream_activity.h"
 #include "camel/core/global_config.h"
 #include "camel/core/rtdata/fill.h"
 #include "camel/execute/executor.h"
@@ -413,6 +414,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
+        // A region consumption is opened by whoever opens it; this executor has no producer for
+        // one, so `loopBegin` reports the space where it is written instead of borrowing another
+        // one.
+        camel::core::exec::setRegionOpener(nullptr);
         camel::execute::loopBegin(*currFrame, *bc->loopPayload());
 
         NEXT();
