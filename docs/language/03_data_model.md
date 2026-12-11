@@ -114,12 +114,12 @@ func main() sync {
   | `last(xs)` | 最后一个元素（空数组是故障 `RuntimeDiag::IndexOutOfRange`）。负数下标不是从尾部数，所以取末尾元素用它，不写 `xs[-1]` |
   | `a..b` | 范围：`a`、`a+1`、…、`b-1` 这些整数，`a >= b` 时为空。它的值是命名类型 `Range`，不是数组（见表后）。带步长写 `range(a, b, step)` |
   | `xs[a..b]` | 下标 `a` 到 `b-1` 的新数组。`a`、`b` 是 0 到长度之间的位置；越出数组（包括负数）是故障 `RuntimeDiag::SliceOutOfRange`，与下标越界一致。两端都在数组内而 `b < a` 时结果为空。要“至多取 n 个”用 `array` 模块的 `take`、`drop`，它们按定义截断 |
-  | `concat(xs, ys)` | 连接成新数组 |
+  | `concat(xs, ys)` | 连接成新数组；数组字面量里摊开写 `[...xs, ...ys]`，是同一个结果 |
   | `xs->contains<v>` | 是否含有等于 `v` 的元素；“等于”就是元素类型的 `==`（数组、元组、结构体按内容比较，见 [6.7.3](06_expressions.md)） |
   | `zip(xs, ys)` | `(x, y)` 元组的数组；三个或更多数组得到相应元数的元组（`zip(xs, ys, zs)`）；长度必须相同 |
   | `strs->join<sep>` | 把 `string[]` 连成一个字符串 |
   | `map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach` | 见 [6.10](06_expressions.md#610-高阶算子) |
-  | `xs->append<v>` | 在末尾加上 `v` 的**新数组**，`xs` 不变；要追加到变量上写 `xs = xs->append<v>`（见 3.7）；连接两个数组用 `concat(xs, ys)` |
+  | `xs->append<v>` | 在末尾加上 `v` 的**新数组**，`xs` 不变；要追加到变量上写 `xs = xs->append<v>`（见 3.7）；连接两个数组用 `concat(xs, ys)` 或 `[...xs, ...ys]` |
 
 - **范围是值，不是数组。** 用到大范围的地方，本意是数数，不是要一个大数组；把范围建成数组再靠优化找回来可行，但不稳定。所以 `a..b` 与 `range(a, b, s)` 的值是标准库的命名类型 `Range = { start: int?, stop: int?, step: int }`，在任何位置都不建数组。它是命名类型而不是元组，因为 `(int, int, int)` 分不出是范围还是三维位置，下标与遍历的写法要随类型走（设计原则 5.2、5.4）。
   - 范围能读长度、第 `k` 个、是否为空；`for i in r` 每轮数一个（[6.8.6](06_expressions.md#686-loop)）；`map` 等作用在范围上，给出结果数组。

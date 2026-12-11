@@ -624,7 +624,7 @@ func sum_args(...ts) => int {
 
 ### 6.8.6 `loop`
 
-A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and the value of the whole loop is the last state. A loop that walks only for its effects may leave the state out.
+A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and **the value of the loop is the states after its rounds, by round**: `n` rounds give `n` items, item k being the state after round k, without the initial state (what `scan` means). For the final state write `fold`; for a sequence that starts at the initial state use the library function `iterate(x0, f)` (`x0, f(x0), f(f(x0)), …`) or a range. A loop that walks only for its effects may leave the state out.
 
 ```
 loop (name (: type)? = init (, name (: type)? = init)*)? (for name in sequence)? (while condition)? do expression
@@ -633,13 +633,13 @@ loop (name (: type)? = init (, name (: type)? = init)*)? (for name in sequence)?
 <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
 
 ```cml
-let total    = loop acc = 0 for x in xs do acc + x * x
-let (i, acc) = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)
-let p        = loop p = { x: 0 } for d in ds do { x: p.x + d }
-let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
+let total    = (loop acc = 0 for x in xs do acc + x * x)->last                 // the final state: the sum of squares
+let (i, acc) = (loop i = 1, acc = 0 while i <= n do (i + 1, acc + i))->last    // the state of the last round
+let p        = loop p = { x: 0 } for d in ds do { x: p.x + d }                 // the p of every round, by round
+let found    = (loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit)->last   // the last state: the first element above 9
 ```
 
-- **State.** With one name the body's value and the loop's value are that value; with several names (separated by commas) the body gives the tuple of them in the order of the head, and the loop's value is that tuple, taken apart with `let (a, b) = loop ...` or `.0`, `.1`. The state has the type of its first value, or of its annotation when one is written (`loop acc: int[] = [] for …`), and the first value must fit the annotation. Every round's body value must fit that type (entering it counts, as an `int` enters an `int?`), otherwise `SemanticDiag::LoopBodyTypeMismatch`, whose help suggests annotating the state: when the first value is an `int[3]` and a round gives an `int[4]`, write `acc: int[] = …`. An outer `var` reassigned in the body is a loop state too, under the same rule. `null` and the empty array `[]` have no type of their own as first values: annotate the state (`loop best: int? = null …`, `loop acc: int[] = [] …`); without one it is `SemanticDiag::LoopStateWithoutType`.
+- **State.** With one name the body's value is the state after that round, and every item of the sequence is it; with several names (separated by commas) the body gives the tuple of them in the order of the head, every item of the sequence is that tuple, taken apart with `.0`, `.1` (for the state of the last round write `->last`). The state has the type of its first value, or of its annotation when one is written (`loop acc: int[] = [] for …`), and the first value must fit the annotation. Every round's body value must fit that type (entering it counts, as an `int` enters an `int?`), otherwise `SemanticDiag::LoopBodyTypeMismatch`, whose help suggests annotating the state: when the first value is an `int[3]` and a round gives an `int[4]`, write `acc: int[] = …`. An outer `var` reassigned in the body is a loop state too, under the same rule. `null` and the empty array `[]` have no type of their own as first values: annotate the state (`loop best: int? = null …`, `loop acc: int[] = [] …`); without one it is `SemanticDiag::LoopStateWithoutType`.
 - **No state.** A loop that walks only for its effects writes no state in its head; the body's value is dropped, and the loop's value is `void`. The rounds run in index order, and so do their effects:
 
 ```cml
@@ -660,7 +660,7 @@ func main() sync {
   - **String**: by code point, each element the one-character string of that code point, as `s[i]` gives it (11.1): the two rounds of `for c in '中文'` are `'中'` and `'文'`, and a multi-byte character counts once.
   - **Map**: the `(key, value)` pairs in key order (the traversal order of 11.3, as `items(m)` gives them), not insertion order: in `for kv in m` the keys are strictly ascending, and `kv.0` and `kv.1` take the pair apart.
   - **Tensor**: a tensor is a numeric array (`f32[2, 3]` is one such array type), and it is walked by the array's own rule: along the first dimension, each element the sub-array with the first dimension dropped (sharing that slice of the data, not copied): a rank-2 `f32[2, 3]` gives two `f32[3]`, and a rank-1 array gives the element itself (`sum(x)` is its number). An array whose element type is not written gives elements of that same type; the element type of an `f32[...]` whose rank is unknown is still `f32[...]`. A rank-0 array has no first dimension and is not a sequence.
-  An empty array, empty string, empty map, or an array whose first extent is 0 runs no round, and the loop's value is the first state. **`while c`** goes on as long as the condition holds; the condition is a `bool` (`SemanticDiag::LoopConditionNotBool`). With both, each round looks at the condition first and then takes the next element: the loop ends when the condition fails or the elements are used up. At least one of them is written.
+  An empty array, empty string, empty map, or an array whose first extent is 0 runs no round, and the loop's value is the empty sequence (no item). **`while c`** goes on as long as the condition holds; the condition is a `bool` (`SemanticDiag::LoopConditionNotBool`). With both, each round looks at the condition first and then takes the next element: the loop ends when the condition fails or the elements are used up. At least one of them is written.
 - **Several sequences written as a tuple are one iteration space**: `loop for (x, y) in (a, b) do …` takes one element from each sequence in step every round (a zip), and ends when either side ends. A tuple as the iteration space has two meanings and no others: without `by` it takes one from each in step like this, and with `by` it joins by key (with `each` only, [6.8.7](#687-each-find-and-race)).
 - **No `break` and no `continue`**: ending early is written as the `while` condition, skipping the rest of a round as an `if`.
 - **Scope.** The first values and the sequence are evaluated once, where the loop is, and do not see the names of the head; the condition sees the names of the state, the body those and the name of `for`. A name of the head is given once (`SemanticDiag::LoopNameRepeated`). The condition and the body see the names around the loop (a `var` is read anew in every round).
@@ -695,7 +695,7 @@ func main() sync {
 |---|---|---|
 | Between rounds | Tied by the state, in order | No order |
 | Ending early, or selecting | `while`: stop when the condition turns false | `if`: keep only the rounds where the condition holds |
-| Value | The last state | The rounds' values, by index, as an array |
+| Value | The states after the rounds, by round (`scan`); for the final state write `fold` | The rounds' values, by index, as an array (`map`) |
 
 - **Iteration space**: whatever `for` can walk ([6.8.6](#686-loop)), `each` can walk: arrays, ranges, strings and maps numbered in the order of `for` (code points, key order), and streams, where a round opens for each element as it arrives and its index is the element's position in the stream ([7.3.2](07_statements.md#732-streams)). The same holds for `find` and `race`.
 - **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept.
@@ -710,10 +710,10 @@ func main() sync {
 
 ```cml
 each for (u, amount) in events by u do
-    loop total = 0 for a in amount do total + a
-// in the body: u is the key, amount is this user's stream of amounts; the body's value is a stream
-// (a `loop` hands out the sequence of its per-round states), so the result is a stream, the running
-// totals of the groups interleaved as they arrive
+    loop running = 0 for a in amount do running + a
+// in the body: u is the key, amount is this user's stream of amounts; a `loop` hands out the
+// sequence of its per-round states, so the body's value is a stream (this user's running totals)
+// and the result is a stream of the groups' running totals interleaved as they arrive
 ```
 
 - A key that has to be computed is defined on the spot, from the names of the pattern only: in `each for x in tokens by e = route(x) do …`, `e` is the expert the router chose and `x` is the stream of the elements sent to it. The key is computed in place while grouping, and what the grouping is by stands on the graph as written.
