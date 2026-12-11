@@ -73,13 +73,7 @@ JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             .entryPc        = entryPc,
             .graphLength    = graphLengths.contains(runtimeGraph) ? graphLengths.at(runtimeGraph)
                                                                   : static_cast<size_t>(0),
-            .trampolineFunc = reinterpret_cast<void *>(&trampolineFunc),
-            .trampolineTail = reinterpret_cast<void *>(&trampolineTail),
-            .trampolineOper = reinterpret_cast<void *>(&trampolineOper),
-            .trampolineCast = reinterpret_cast<void *>(&trampolineCast),
-            .trampolineBytecode       = reinterpret_cast<void *>(&trampolineBytecode),
             .poolTopAddr              = &dummyPoolTop,
-            .directSelfFuncInvokeAddr = reinterpret_cast<void *>(&directSelfFuncInvoke),
             .debug                    = &debugOptions,
         };
 

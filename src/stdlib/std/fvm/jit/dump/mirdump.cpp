@@ -64,11 +64,6 @@ static const camel::runtime::Program *applyMirDump(
             std::format("Graph '{}' has no finalized frame layout.", runtimeGraph->name()));
 
         mirSymbolNames.clear();
-        mirSymbolNames[reinterpret_cast<uint64_t>(&trampolineFunc)]     = "trampolineFunc";
-        mirSymbolNames[reinterpret_cast<uint64_t>(&trampolineTail)]     = "trampolineTail";
-        mirSymbolNames[reinterpret_cast<uint64_t>(&trampolineOper)]     = "trampolineOper";
-        mirSymbolNames[reinterpret_cast<uint64_t>(&trampolineCast)]     = "trampolineCast";
-        mirSymbolNames[reinterpret_cast<uint64_t>(&trampolineBytecode)] = "trampolineBytecode";
 
         CompilationDebugOptions debugOptions{
             .mirOut           = &os,
@@ -84,13 +79,7 @@ static const camel::runtime::Program *applyMirDump(
             .entryPc        = entryPc,
             .graphLength    = graphLengths.contains(runtimeGraph) ? graphLengths.at(runtimeGraph)
                                                                   : static_cast<size_t>(0),
-            .trampolineFunc = reinterpret_cast<void *>(&trampolineFunc),
-            .trampolineTail = reinterpret_cast<void *>(&trampolineTail),
-            .trampolineOper = reinterpret_cast<void *>(&trampolineOper),
-            .trampolineCast = reinterpret_cast<void *>(&trampolineCast),
-            .trampolineBytecode       = reinterpret_cast<void *>(&trampolineBytecode),
             .poolTopAddr              = &dummyPoolTop,
-            .directSelfFuncInvokeAddr = reinterpret_cast<void *>(&directSelfFuncInvoke),
             .debug                    = &debugOptions,
         };
 

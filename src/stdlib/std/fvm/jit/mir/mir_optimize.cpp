@@ -191,9 +191,9 @@ void eliminateDeadFrameStores(MirBuffer &buf) {
 
     // Sentinel value inserted into liveSlots to mean "all frame slots are live".
     // This is used when we encounter an opaque call (CallRax/CallRel32) that
-    // receives rdi=slot_base and can therefore read any slot implicitly (e.g.,
-    // trampolineFunc resolves argument slots by bytecode operand index at
-    // runtime). Valid frame disps are always positive multiples of 8, so
+    // receives rdi=slot_base and can therefore read any slot implicitly (a helper reads
+    // the operands of its bytecode by index at runtime). Valid frame disps are always positive
+    // multiples of 8, so
     // INT32_MIN is a safe sentinel that never collides with a real disp.
     constexpr int32_t kAllSlotsLive = INT32_MIN;
 
