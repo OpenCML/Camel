@@ -27,7 +27,7 @@ baa3930e27b73d91 no test/cases/parse/rules/no_context.cml
 a34d5d53c71f25b6 ok test/cases/parse/rules/parameters.cml
 aeb4ab8980c8ab84 ok test/cases/parse/rules/values.cml
 bed54dbb47861601 no test/cases/parse/rules/when_after_body.cml
-0e79e234cebd1b3f ok test/cases/parse/rulings/count_until.cml
+36e29711385faefa ok test/cases/parse/rulings/count_until.cml
 eeae432ffa51bde0 ok test/cases/parse/rulings/doc_comment.cml
 8b89c2383bd831c6 ok test/cases/parse/rulings/doc_comment_blank_line.cml
 879e009a92d2c034 ok test/cases/parse/rulings/dotdot_after_cast.cml

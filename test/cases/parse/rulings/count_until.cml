@@ -1,9 +1,12 @@
 // Counting until a condition holds, which is the writing the rule sends
 // the open interval `a..` to (design principles 4.2): a counter stops at the first square that is
 // not below 1000, and two counters stop when the running sum passes 100 (their value is the tuple
-// of both). Neither asks for a range whose end is a condition.
+// of both). Neither asks for a range whose end is a condition. A loop hands out the states after
+// its rounds, so the one-named counter reads its last state to say where it stopped; the two-named
+// loop is destructured, and a destructuring is a position that asks for the state itself, so it
+// reads the final pair.
 func main() sync {
-    let i = loop i = 0 while i * i < 1000 do i + 1
+    let i = (loop i = 0 while i * i < 1000 do i + 1)->last
     let (n, total) = loop n = 0, total = 0 while total <= 100 do (n + 1, total + n + 1)
     println(i, n, total)
 }
