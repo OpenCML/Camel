@@ -103,10 +103,13 @@ slot_t wrapExitResult(slot_t value, const Type *valueType) {
     // The type is the exit node's, read off the graph the call ran (`exitValueType`): a boundary
     // is a graph the compiler builds to hand a value on, its exit is where a fault that reached it
     // becomes that value's error, and a call of it is a `T!` where the graph's signature names the
-    // `T` (`runtime/graph_edges.cpp#EdgeChecker`, the call rule for `FaultsBecomeErrors`). A
-    // boundary with no such type would hand its caller a plain value where the caller reads a box
-    // -- the value read as the error form that error handling then unwraps -- so this stops rather
-    // than passes one on.
+    // `T` (`runtime/graph_edges.cpp#EdgeChecker`, the call rule for `FaultsBecomeErrors`). Boxing
+    // needs that type. The graph that has none is one whose exit is no value at all: the recording
+    // of an exit writes no exit node and `GCReturnKind::None` together when there is nothing to
+    // hand on (`setGraphReturnFromResult`, compile/gir/builder_helpers.h), and a `try` block's body
+    // never keeps that pair -- a body that gives no value is refused where the block is built
+    // (`SemanticDiag::BodyGivesNoValue`, compile/gir/builder.cpp). So this stops on a graph that
+    // did not come from the build rather than handing a plain value on where a caller reads a box.
     GUARD(
         valueType != nullptr,
         "A fault-isolation boundary handed on a value whose exit node names no type.");
