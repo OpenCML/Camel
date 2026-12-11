@@ -189,10 +189,6 @@ runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1209-026
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	task-457
 tools.selfchecks	selfchecks.known_reds	task-460
 defun	defun.stream.pull_lowered	task-497
-compile.native_declarations	native.builtin_field_not_found	task-506
-compile.overloads	op_body_imported	task-506
-compile.overloads	op_body_imported_no_match	task-506
-compile.overloads	op_body_overloads	task-506
 compile.static_expansion	comprehension_graph	task-506
 compile.static_expansion	static_tuple_function_materializes	task-506
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	task-506
@@ -207,10 +203,6 @@ modules.autodiff_library_reverse	autodiff.two_loops.nvm	task-506
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	task-506
 modules.graph_outline	outline_delivers_the_graph_it_makes	task-506
 modules.operator_semantics	registration_and_queries	task-506
-opt.impl_bodies	a_direct_call_runs_the_kernel	task-506
-opt.impl_bodies	the_lift_reads_the_body_after_the_optimizer	task-506
-opt.impl_bodies	the_macro_and_the_optimizer_keep_the_body	task-506
-opt.impl_bodies	the_optimizer_keeps_the_body	task-506
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
@@ -220,7 +212,6 @@ opt.impl_bodies	the_optimizer_keeps_the_body	task-506
 # window	env-load-1208	2026-12-07T00:00:00+08:00	2026-12-08T23:59:59+08:00	the host's load on the nights of 2026-12-07 and 2026-12-08: 1m/5m/15m 26.09 45.38 68.76 on a 32-core host, where twelve cases timed out and eleven timed out again on the re-run -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends (12-07 00:00 and 12-09 00:00 local) are whole local hours rather than instants anyone measured the load at
 trans.cpp	agree_with_fvm	uncarded-reds-trans-and-ledger
 trans.cpp	every_expect_program_links_no_runtime	uncarded-reds-trans-and-ledger
-compile.transforms	vjp_loop_escape.reads_outer.fvm	vjp-loop-escape-split
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	C-1210-671
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	C-1210-671
 transforms	vjp_loop_escape.reads_outer.fvm	C-1210-670
