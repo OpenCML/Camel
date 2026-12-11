@@ -80,16 +80,13 @@ struct PassSourceReader {
     std::optional<ParamProblem> (*specification)(const std::string &spec, ParsedSpec &out);
 };
 
-/// Installs the reader. Called once, by the compiler's install entry, which publishes it together
-/// with the kernel's source module loader (`camel/execute/compiler_service.h`).
-void setPassSourceReader(const PassSourceReader &reader);
-
 /// The reader the parse layer implements, for that install entry to publish: the parse layer does
 /// not install itself while the program loads.
 const PassSourceReader &thePassSourceReader();
 
-/// The installed reader, or null before the parse layer has loaded. A caller that finds none says
-/// so in its own words: the declarations of every module are unreadable, which is exactly true.
+/// The reader the compiler service holds, or null when this process has no compiler. A caller that
+/// finds none reports it through `camel::core::module::reportNoCompiler`: the declarations of every
+/// module are unreadable, which is exactly true.
 const PassSourceReader *passSourceReader();
 
 /// Reads a pass specification through the installed reader. Before the parse layer has loaded

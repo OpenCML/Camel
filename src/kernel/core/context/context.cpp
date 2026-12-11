@@ -23,6 +23,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
 #include "camel/core/module/builtin.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/module/dynamic.h"
 #include "camel/core/module/introspect.h"
 #include "camel/core/module/source_loader.h"
@@ -1154,11 +1155,13 @@ const camel::runtime::Program *Context::materializeRuntimeProgram() {
     // through the rules of the context that holds them (`Program::context`).
     program->setContext(handle());
     // Encoding a compiled graph into a runtime program is the compiler's job, and this is the
-    // kernel asking for it through the registered loader: the kernel names no compile graph.
+    // kernel asking the compiler service for its loader: the kernel names no compile graph.
     const auto graph =
         camel::core::module::detail::UserDefinedModuleAccess::programGraph(*rootModule);
     GUARD(graph != nullptr, "The entry module has no program graph to encode.");
-    camel::core::module::SourceModuleLoader *loader = camel::core::module::sourceModuleLoader();
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    camel::core::module::SourceModuleLoader *loader =
+        service == nullptr ? nullptr : service->loader;
     GUARD(loader != nullptr, "No source module loader is registered to encode the program.");
     loader->encodeProgram(graph, *rootModule, *program, false);
     runtimeGraphMgr_->adoptRoot(program);

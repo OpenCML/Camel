@@ -55,7 +55,7 @@
 #include "camel/core/module/dynamic.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
-#include "camel/execute/compiler_service.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
@@ -226,7 +226,7 @@ int useConcurrentInstall() {
     first.join();
     second.join();
 
-    const auto *service = camel::execute::detail::compilerService();
+    const auto *service = camel::core::module::compilerService();
     std::cout << "provider calls: " << providerCalls.load() << "\n";
     std::cout << "first caller: " << (firstLoader ? "installed" : "missing") << "\n";
     std::cout << "second caller: " << (secondLoader ? "installed" : "missing") << "\n";

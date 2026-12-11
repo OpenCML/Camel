@@ -1,11 +1,13 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/execute/compiler_service.h"
+#include "camel/core/module/compiler_service.h"
 
 #include <atomic>
 
-namespace camel::execute::detail {
+#include "camel/core/error/diagnostics.h"
+
+namespace camel::core::module {
 
 namespace {
 
@@ -23,12 +25,16 @@ const CompilerService *compilerService() { return published.load(std::memory_ord
 
 void publishCompilerService(CompilerService service) {
     // The caller -- `camel_install_compiler()` -- runs under the kernel's compiler lock, so this is
-    // the process's only writer. The two members are the one registration each side needs, and
-    // they are made in this order: the reader, then the loader the kernel reads as "installed".
-    setPassSourceReader(service.reader);
-    camel::core::module::registerSourceModuleLoader(service.loader);
+    // the process's only writer.
     storage = service;
     published.store(&storage, std::memory_order_release);
 }
 
-} // namespace camel::execute::detail
+void reportNoCompiler(camel::core::error::Diagnostics &diagnostics) {
+    diagnostics.of(camel::core::error::InternalDiag::KernelHasNoCompiler)
+        .commit(
+            "this process has no compiler: nothing written in Camel can be compiled here, and "
+            "`camel::boot()` is what installs the compiler this build carries");
+}
+
+} // namespace camel::core::module

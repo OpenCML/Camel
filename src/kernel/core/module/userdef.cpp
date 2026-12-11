@@ -28,6 +28,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
@@ -60,7 +61,8 @@ UserDefinedModule::UserDefinedModule(
     const std::shared_ptr<void> &source)
     : Module(name, path, ctx) {
     installCompilerIfNeeded();
-    if (SourceModuleLoader *loader = sourceModuleLoader()) {
+    const CompilerService *service = compilerService();
+    if (SourceModuleLoader *loader = service == nullptr ? nullptr : service->loader) {
         SourceModuleLoader::Attached attached = loader->attach(*this, source);
         frontEnd_                             = std::move(attached.frontEnd);
         diagnostics_                          = std::move(attached.diagnostics);
@@ -118,7 +120,8 @@ bool UserDefinedModule::compile(CompileStage till) {
         // there before any function body of the program is built.
         return true;
     }
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
         reportWithoutLoader();
         return false;
@@ -217,7 +220,8 @@ bool UserDefinedModule::compileAsLibrary() {
     if (stage_ < CompileStage::GCT && !compileForLoad(shared_from_this(), CompileStage::GCT)) {
         return false;
     }
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
         reportWithoutLoader();
         return false;
@@ -274,7 +278,8 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
     if (!compileForLoad(shared_from_this(), CompileStage::GCT)) {
         return ProgramStatus::Failed;
     }
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
         reportWithoutLoader();
         return ProgramStatus::Failed;
@@ -290,7 +295,8 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
 // ---- What the kernel reads of the front end -------------------------------------------------
 
 std::vector<UserDefinedModule::ExportedFunction> UserDefinedModule::exportedFunctions() const {
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
         return {};
     }
@@ -298,12 +304,14 @@ std::vector<UserDefinedModule::ExportedFunction> UserDefinedModule::exportedFunc
 }
 
 bool UserDefinedModule::declaresFunction(const std::string &name) const {
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     return loader != nullptr && loader->declaresFunction(*this, name);
 }
 
 const camel::core::error::TokenPositions *UserDefinedModule::tokenPositions() const {
-    SourceModuleLoader *loader = sourceModuleLoader();
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     return loader != nullptr ? loader->tokenPositions(*this) : nullptr;
 }
 
@@ -340,24 +348,9 @@ void UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(
 
 } // namespace camel::core::module::detail
 
-// ---- The loader's registration slot --------------------------------------------------------
+// ---- The loader's door ---------------------------------------------------------------------
 
 namespace camel::core::module {
-
-namespace {
-
-/// The slot. A function-local static, so that the loader of the compiler may register itself
-/// from a static constructor in another translation unit before this one is initialized.
-SourceModuleLoader *&loaderSlot() {
-    static SourceModuleLoader *slot = nullptr;
-    return slot;
-}
-
-} // namespace
-
-SourceModuleLoader *sourceModuleLoader() { return loaderSlot(); }
-
-void registerSourceModuleLoader(SourceModuleLoader *loader) { loaderSlot() = loader; }
 
 namespace {
 
@@ -366,28 +359,34 @@ void (*compilerProvider)() = nullptr;
 
 } // namespace
 
+SourceModuleLoader *sourceModuleLoader() {
+    const CompilerService *service = compilerService();
+    return service == nullptr ? nullptr : service->loader;
+}
+
 void setCompilerProvider(void (*provider)()) {
     std::lock_guard<std::mutex> lock(compilerProviderMutex);
     compilerProvider = provider;
 }
 
 bool installCompilerIfNeeded() {
-    if (sourceModuleLoader() != nullptr) {
+    if (compilerService() != nullptr) {
         return true;
     }
     std::lock_guard<std::mutex> lock(compilerProviderMutex);
     // Asked again under the lock: another caller may have installed it while this one waited.
-    if (sourceModuleLoader() != nullptr) {
+    if (compilerService() != nullptr) {
         return true;
     }
     if (compilerProvider == nullptr) {
         return false;
     }
-    // The provider registers before it returns, so the slot is filled when the call is over. The
-    // phase is the install, once: reading the service afterwards is a hot path and is not timed.
+    // The provider publishes before it returns, so the service is in place when the call is over.
+    // The phase is the install, once: reading the service afterwards is a hot path and is not
+    // timed.
     camel::utils::phase::Scope phaseScope("compiler_load");
     compilerProvider();
-    return sourceModuleLoader() != nullptr;
+    return compilerService() != nullptr;
 }
 
 } // namespace camel::core::module

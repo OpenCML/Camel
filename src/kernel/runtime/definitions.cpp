@@ -11,6 +11,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/node_attrs.h"
@@ -348,9 +349,10 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());
     // Encoding a compiled graph into a runtime program is the compiler's, and the kernel reaches
-    // it through the registered loader: this file names no compile graph.
+    // it through the compiler service: this file names no compile graph.
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
     camel::core::module::SourceModuleLoader *loader =
-        camel::core::module::sourceModuleLoader();
+        service == nullptr ? nullptr : service->loader;
     GUARD(loader != nullptr, "No source module loader is registered to encode a library.");
     loader->encodeProgram(rootGraph, *module, *program, true);
     context_.pinRuntimeProgram(program);
@@ -412,8 +414,10 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     if (!Access::isGraphSet(*entity) || !Access::graphSet(*entity)) {
         return refuse(std::format("'{}::{}' is not a function", d.module, d.function));
     }
+    const camel::core::module::CompilerService *definitionService =
+        camel::core::module::compilerService();
     camel::core::module::SourceModuleLoader *definitionLoader =
-        camel::core::module::sourceModuleLoader();
+        definitionService == nullptr ? nullptr : definitionService->loader;
     const std::shared_ptr<void> function =
         definitionLoader != nullptr
             ? definitionLoader->definitionGraph(module, Reference(d.function), d.params.size())

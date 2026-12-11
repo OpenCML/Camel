@@ -4,6 +4,7 @@
 #include "pass_declarations.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/source/manager.h"
 #include "camel/utils/path.h"
@@ -152,8 +153,9 @@ const DeclarationFile *declarationFileOf(
     if (const auto it = cache.find(path); it != cache.end()) {
         return it->second.get();
     }
-    // The one installed reader, for the one cache below.
-    const PassSourceReader *reader = passSourceReader();
+    // The one installed reader, for the one cache below, as the compiler service published it.
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    const PassSourceReader *reader = service == nullptr ? nullptr : service->reader;
     DeclarationFile read;
     if (reader == nullptr) {
         // Only possible before the parse layer has loaded, which is to say never in a program:
@@ -173,12 +175,6 @@ const DeclarationFile *declarationFileOf(
 }
 
 namespace {
-
-/// The reader the parse layer installed (or null before it has loaded).
-std::optional<PassSourceReader> &installedReader() {
-    static std::optional<PassSourceReader> reader;
-    return reader;
-}
 
 } // namespace
 
@@ -281,11 +277,9 @@ std::string entryModuleNameOf(const camel::core::context::context_ptr_t &ctx) {
     return file.empty() ? std::string() : camel::utils::moduleNameOfFile(file);
 }
 
-void setPassSourceReader(const PassSourceReader &reader) { installedReader() = reader; }
-
 const PassSourceReader *passSourceReader() {
-    const auto &reader = installedReader();
-    return reader.has_value() ? &*reader : nullptr;
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    return service == nullptr ? nullptr : service->reader;
 }
 
 std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out) {
