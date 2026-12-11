@@ -5455,13 +5455,19 @@ std::vector<Type *> Builder::collectLoopAppends(
         Type *element       = nullptr;
         node_handle_t value = nullptr;
         if (appendedShape(j, element, value)) {
-            // The append is the collection: the slot holds the elements the body appended, and the
-            // state the rounds grew is the array those elements make. A copy of the state per round
-            // is what a sequence of that state would need, and the round hands on the state itself,
-            // so this shape delivers the state and marks no delivery slot.
-            collected.push_back(element);
-            values.push_back(value);
-            sequence.push_back(false);
+            // The append is the collection of the elements, and the state the rounds grew is the
+            // array those elements make. The state itself is one array every round writes into, so
+            // the position a round leaves is a copy of it, taken before the next round writes: the
+            // k-th position is the state the k-th round left (design/release reference
+            // `repetition` 2.1), and without the copy every position would be the final array.
+            // The state keeps growing in place; the copy is the sequence's.
+            const uint32_t appendedRegion = draft.insertRegion();
+            draft.setInsertRegion(body->region);
+            node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
+            draft.setInsertRegion(appendedRegion);
+            collected.push_back(stateTypes[j]);
+            values.push_back(snapshot);
+            sequence.push_back(true);
             continue;
         }
         // A state the program reads as a sequence is one collection slot of its own: the value the
