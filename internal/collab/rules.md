@@ -783,3 +783,25 @@ $body = $body -replace "`r`n","`n"                       # 原文件是 LF
 一份读数报 `restored .slots/build-1 to <tip>: discarding 2 change(s): src/compile/src/gir/builder_control.cpp, src/stdlib/std/nvm/nodevm.cpp`。我按卅九判成“另一条车道的未提交改动被丢了”，当轮就去报警。车主**读仓库（不是读记忆）**回：两个文件的内容早在它的 `848b88d1b8` 里（`streamRecipeSpace = true`、`pullStreamValueOnReferenceExecutor` 都在 `HEAD`），`porcelain` 零文件、`stash` 里没有它的东西 ⇒ **槽里那份是过期副本，不是工作**。
 
 **口径**：① 见 `discarding` 先问“**这些路径的内容是不是已经落枝**”（车主 `git show HEAD:<path>` 一句就够）；② 报警时写“**可能是过期副本**”，不写“你的改动被丢了”——**报一个不存在的损失，会让对方去重做已完成的活**；③ 车主的正确回答是**读仓库不读记忆**，协调者也照此判；④ 与廿一（探针只对那一趟有效）同族：**槽的状态不等于树的状态**，两个方向都要核一遍再开口。
+### 七十一、读数里掺进观测者：判“有没有批在跑”只看 `node.exe` 且命令行含 `merge-batch.mjs` 与 `--lane`（12-12，一次假阳性 + 一次误读）
+
+同一小时里两处同族：
+
+- **假阳性**：合并位用 `Get-CimInstance` 找"宿主上有没有批进程"，命中三条，其中两条是**它自己的 pwsh 命令行文本**（命令行里带着 `scripts/merge-batch.mjs … --lane …` 那个字符串）与 DSH 的 subprocess runner ⇒ 看起来"三个批在跑"。真批只有一条：`node.exe … --seat . --lane …`。
+- **误读**：我看 `git log --format='%h p=%p %s'`，把 `433215a55c p=470458fbc3 1c539264a7 …` 里**第二个 sha 当成了那一行的续文**，于是判"两个同父提交、可能改写过历史"。实际那是**两个父**（生成物提交 `1c539264a7` 被合回合并点 `470458fbc3`）。
+
+**口径**：① 判"有没有批在跑"：**只看 `node.exe`**，且命令行必须同时含 `scripts/merge-batch.mjs` **与** `--lane`；`pwsh.exe`、`dsh-subprocess`、编辑器/终端里的命令行文本**一律排除**；② 判"历史被改写"之前先**数父的个数**（`%p` 里有几个 sha），再看 `reflog` 的动词（`commit` / `commit (merge)` / `checkout` / `update by push`）；**"两个 sha 并列"最容易被读成一个 sha 加一句说明**；③ 两条同根：**读数里掺进观测者，比读不到更危险**——它长得像证据。
+**七十一之补（12-12，只读工具换来的三条，来源 `merge-batch.mjs:1265/1288-1315/1928/2067-2073`）**：
+
+1. **两个父 = 生成物步骤的 `commit-tree`，不是改写历史**。`regenerateGenerated` 在"暂存区相对 HEAD 真有改动"时，先 `git commit` 造 ①（父 = 该批最后一个合并提交），再 `commit-tree <①的树> -p tip -p ①` 造 ②（**两个父、树与 ① 相同**），然后 `checkout --detach ②`。理由是源码注释的两句话："`integration` 只收合并提交"——**amend 是单父（不合规）、rebase 会改写 `tip`（越线）**，于是"普通提交 + 空合并"是唯一同时满足两种要求的形状。触发条件只有"暂存区有改动"：与撞尖无关、与 `--atomic` 无关；生成物步骤跑了但内容没变则不提交、直接返回原尖。
+2. **`compile: N of M` 的 M 只数 lane 的改动面，不数生成物提交**。`batchFiles` 取 `baseSha..最后一个合并提交`（生成物提交之前），生成物步骤写的文件从不在其中；工具还在另一处刻意把构建记录从 `built` 带到新 `tip`，注释即"生成物提交不改构建输入"。⇒ **"落点 diff 里出现生成物" ≠ "这批改了构建输入"**，报读数时分两层说。
+3. **选后端是一个开关，不是一次构建**：`camel-remote` 的 `-Backends 'nvm,fvm,jit,prl'` 转成 runner 的 `--backends`；安装指纹匹配时配 `-NoBuild` 就是**零构建**的跨后端读数（实测：四条逐后端条目全 PASS，原先的 `back end not selected` 全部实跑）。**"跨后端那句说明有没有支撑"，从此有便宜的问法。**
+### 七十二、读一个工具的行为之前，先读它自己的版本戳——`out/latest` 里那个可能是几天前的（12-12，我拿 12-04 的二进制当"现在的行为"）
+
+我按"`fastvm_stats` 写失败时静默 `exit 0`"派了一条活，要求改成非零退出。车道动手前先核前提，报回来三条：
+
+- **现尖源码不是静默的**：`fastvm_stats.cpp:229-237` 写失败时打一行 `camel: cannot append the VM statistics to …`；
+- **退出码不变是 12-09 定过的决定**（`weeks.cn.md:179` ⑤ 的验收、"统计文件不是程序的结果"），并被 `fvm_config.plan.toml:109-119` 的 `expect_exit = 0` 钉住 ⇒ 改它等于**反转决定**，不是修缺陷；
+- **我看到的静默来自旧二进制**：`D:\Projects\Camel\out\latest\bin\camel.exe` = `Camel v0.2.50 (Build 7d529bdda00e_promotion/130_1108_g03020b0b80)`、12-04 14:57，而"加 stderr 行"与"定退出码"的两笔（12-08、12-09）**都不在它的基线里**。
+
+**口径**：① 读一个工具/二进制**行为**之前，先读**它自己的版本戳**（`--version` 里的 build id 或 `promotion/NNN`），并核这个 id 是不是你要的那个树；② `out/latest` 是**某个时刻的安装**，不是"现在"——主检出归负责人、可能停在几天前，`D:\Projects\Camel` 全树只读，但**它的产物不能当读数**；③ 与"读数要绑树与时刻"同族，这里是**产物绑提交**：同一个可执行文件既有"哪棵树"，也有"哪一刻";④ 判"这条是缺陷还是决定"之前，先找**三处依据**（验收、复核页、钉住的用例）——有依据的按决定处理，反转要决策者点头，**且不许因为"我觉得更安全"就去反转**。**同族的另一条**：派"修某个工具行为"的活时，先让车道**核前提**（它这次就是靠核前提替我挡掉了一次错派）。
