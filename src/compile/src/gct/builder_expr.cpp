@@ -67,18 +67,10 @@ node_ptr_t Builder::visitExitStmt(const AST::node_ptr_t &ast) {
     // Ensure the AST node is of the expected type (Stmt)
     GUARD(ast->type() == AST::LoadType::Stmt, "Expected StmtLoad type for ExitStmt");
 
-    // Create an ExitLoad node to represent the exit statement.
-    const AST::ExitType astExit = ast->loadAs<AST::ExitStmtLoad>()->exitType();
-    // A `yield` is a node of this tree: the generator body is built in GIR, and the GIR splits the
-    // body into arms at the `yield` it finds there, so the node is the only thing it can find. The
-    // machine in this file still claims every `yield` before the statement builder is reached, so
-    // nothing builds one today: this line is the seam the GIR machine lands on. An unclaimed
-    // `yield` arrives one layer down (`gir::Builder::visitExitNode`).
-    node_ptr_t exitNode =
-        tree_->makeExit(astExit == AST::ExitType::Yield ? ExitType::Yield : ExitType::Return);
-    if (astExit == AST::ExitType::Return) {
-        reportExitInUnusedArm(ast);
-    }
+    // Create an ExitLoad node to represent the exit statement. A body has one exit that carries a
+    // value out of the function it belongs to; the value a repetition hands out is the loop's own.
+    node_ptr_t exitNode = tree_->makeExit(ExitType::Return);
+    reportExitInUnusedArm(ast);
 
     // Retrieve the data nodes associated with the exit statement
     const auto &dataNodes = ast->atAs<AST::RepeatedLoad>(0);
@@ -1910,13 +1902,12 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
 }
 
 /*
-EachExpr(form, names) : Repeated Data spaces, Optional Data condition, StmtBlock body ;
+EachExpr(form, names) : Data space, Optional Data condition, StmtBlock body ;
 `each`, `find` and `race` (design repetition). They build the node a bracket comprehension builds,
 the COMPREHENSION, with the form the program wrote: the iteration space, the condition's EXEC when
-it has one, and the body's. Several spaces are one: `for x in xs, y in ys` pairs the spaces by
-position, which is what `zip(xs, ys)` is, so the space is that call (the one built-in `zip`, not
-what the name means where the repetition is written) and a round's element is the tuple, whose
-fields the names take. One space is the space itself.
+it has one, and the body's. The space is one value and the node keeps it as one: a space whose
+rounds pair several sequences by position is a tuple value, and a round's element is that tuple,
+whose fields the names take.
 */
 node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     ENTER("EachExpr");
@@ -1939,18 +1930,7 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     node_ptr_t eachNode = place(tree_->makeComprehension(names, keep, load->form()), "gct.each");
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
-    if (spaces->size() == 1) {
-        *eachNode << visitData(spaces->at(0));
-    } else {
-        node_ptr_t zipCall = place(tree_->makeLink(spaces->size()), "gct.each.zip");
-        *zipCall << place(
-            tree_->makeDRef(camel::core::compilerNamedOperator("zip")),
-            "gct.each.zip");
-        for (const auto &space : *spaces) {
-            *zipCall << visitData(space);
-        }
-        *eachNode << zipCall;
-    }
+    *eachNode << visitData(spaces->at(0));
     if (condAst) {
         *eachNode << visitRepetitionRegion(condAst, "gct.each.cond");
     }

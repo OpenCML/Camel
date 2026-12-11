@@ -1,6 +1,6 @@
 /// The producers, the transformations and the consumer of the stream library: every example the
 /// declarations carry, and the edges (an empty stream, a stream that ends before `take` or a
-/// chunk is full, streams of different lengths in `zip`).
+/// segment still being filled, streams of different lengths in `zip`).
 import { sum } from array
 import stream
 

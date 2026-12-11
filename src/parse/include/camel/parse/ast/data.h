@@ -424,14 +424,15 @@ class LoopExprLoad : public DataLoad {
 /// A repetition whose rounds have no order against each other (design repetition). The load holds
 /// what the program wrote that is not an expression:
 ///   form()     which of `each`, `find`, `race` opened it;
-///   names()    the loop variables, in the order written (n >= 1).
+///   names()    the loop variables, the head pattern's leaves in the order written (n >= 1).
 /// The node has three children, always in this order:
-///   [0] Repeated Data SPACE1 ... SPACEn: the iteration spaces, evaluated once, outside the scope
-///                     of the names; the rounds pair their elements by position;
+///   [0] Repeated Data SPACE: the iteration space, one value evaluated once, outside the scope of
+///                     the names; a space that pairs several sequences by position is one tuple
+///                     value, and the rounds take its elements' tuple;
 ///   [1] Optional Data CONDITION of `if`: evaluated each round with the names in scope, before the
 ///                     body; empty without `if`;
 ///   [2] StmtBlock     BODY: evaluated each round with the names in scope. Without `do` it is the
-///                     one name itself (the parser refuses that for n > 1).
+///                     one name itself (the parser refuses that for a tuple head).
 class EachExprLoad : public DataLoad {
   public:
     EachExprLoad(camel::core::RepetitionForm form, std::vector<Reference> names)

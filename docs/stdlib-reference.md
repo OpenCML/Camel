@@ -1062,11 +1062,11 @@ string.
 zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 ```
 
-Two arrays combined element by element into pairs. They must have the same length.
+Two arrays combined element by element into pairs, one pair per position they all have. The
+pairing ends with the shortest array, and the elements a longer array has past it are left out.
 Three or more arrays (`zip(xs, ys, zs)`) give tuples of that many elements.
 
-- Failure: fault `InvalidArgument` when the lengths differ.
-- Example: `zip([1, 2], ['a', 'b'])` gives `[(1, 'a'), (2, 'b')]`
+- Example: `zip([1, 2], ['a', 'b', 'c'])` gives `[(1, 'a'), (2, 'b')]`
 
 #### `append`
 
@@ -4291,10 +4291,10 @@ f applied to every element, the resulting arrays joined in order.
 zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 ```
 
-f(xs[i], ys[i]) for every i.
+f(xs[i], ys[i]) for every position both arrays have.
+The pairing ends with the shorter array: what the longer one has past it is not combined.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` (of zip) when the two arrays differ in length.
 - Example: `zip_with<func (a, b) { a + b }>([1, 2], [10, 20])` gives `[11, 22]`
 
 ### Batching

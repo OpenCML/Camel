@@ -167,7 +167,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "each.forms"
-desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, over two spaces paired by position, and with a block body. It lowers to one EACH."
+desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, and with a block body. It lowers to one EACH."
 case = "../../../cases/consistency/comprehension/each_forms.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
@@ -191,14 +191,14 @@ golden = "golden/each_names_stay_names.txt"
 
 [[tests]]
 name = "each.zip_unequal"
-desc = "Spaces of different lengths are a fault, as for `zip`: the report is the one `zip([1, 2], [10])` gives."
-kind = "negative"
+desc = "A space walked several at a time pairs its sequences by position and ends with the shortest, as `zip` does: two sequences of two and one elements give one round, and nothing is reported. This asserts the shape the pairing is to have; the round machinery of such a space does not exist yet, so the entry is red until it does."
+kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_unequal.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_not_contains = ["Segmentation fault", "dumped core"]
-expect_output_contains = ["InvalidArgument"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stdout_exact = "[11, 22, 33]\n[11]\n"
 
 [[tests]]
 name = "each.find_gives_one_or_none"
@@ -717,14 +717,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.forms.four_backends"
-desc = "The sequence space of `each` on the four back ends: the program of `each.forms` (an array source, with and without a condition, `do` left out, two spaces paired, with a block body) prints one output."
+desc = "The sequence space of `each` on the four back ends: the program of `each.forms` (an array source, with and without a condition, `do` left out, with a block body); the pairing of several sequences is asserted by `each.zip_unequal`. prints one output."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_forms.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_exact = "[30, 40]\n[2, 4]\n[2, 3, 4, 5]\n[11, 22, 33]\n[a1, c3]\n[3, 5]\n"
+expect_stdout_exact = "[30, 40]\n[2, 4]\n[2, 3, 4, 5]\n[3, 5]\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000

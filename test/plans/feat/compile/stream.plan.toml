@@ -1718,3 +1718,61 @@ expect_stdout_exact = "7\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+[[tests]]
+name = "stream.delivering_loop_positions"
+desc = "The positions a repetition hands out are the states after its rounds, and the initial state is not one: `loop i = 0 while i < 3 do i + 1` hands out 1, 2 and 3 (design/release reference repetition 2.1). This is the case that consumes a repetition the program wrote and reads its elements, so the order of a stream a program produces is pinned here."
+kind = "behavior"
+case = "../../../cases/compile/stream/delivering_loop_positions.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.unfold_sequence"
+desc = "`unfold` hands out one element per state the step answers: three from a state counting down to zero, one when the step answers once, none when it answers nothing (the length of the empty one is read, not assumed)."
+kind = "behavior"
+case = "../../../cases/compile/stream/unfold_sequence.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[3, 2, 1]\n[1]\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.take_terminates"
+desc = "`take` stops the stream it is given: three elements come out of a stream with no end, so the run reaching its output is the reading that the condition stops the space instead of skipping rounds."
+kind = "behavior"
+case = "../../../cases/compile/stream/take_terminates.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.chunks_shapes"
+desc = "`chunks` hands out a segment on the round that fills it: segments of exactly k, none for the one a stream ends in the middle of, and none at all for an empty stream (the length of the empty case is read)."
+kind = "behavior"
+case = "../../../cases/compile/stream/chunks_shapes.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[[1, 2]]\n[[1, 2], [3, 4]]\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+[[tests]]
+name = "stream.take_short_stream"
+desc = "`take` ends with whichever space ends first: a stream shorter than n hands out what it has (`[1, 2]`), a longer one stops at the n-th (`[1, 2, 3]`), and a stream whose end is nearer is what ends the repetition."
+kind = "behavior"
+case = "../../../cases/compile/stream/take_short_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2]\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

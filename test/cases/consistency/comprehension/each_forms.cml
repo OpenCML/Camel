@@ -1,12 +1,11 @@
 // `each for x in xs if c do e`: the values of the rounds by position, with a condition the rounds
-// that hold, with `do` left out the loop variable itself, and several spaces paired by position.
+// that hold, with `do` left out the loop variable itself, and with a block body. A space walked
+// several at a time is asserted by `each_zip_unequal.cml`.
 func main() sync {
     let xs = [1, 2, 3, 4]
     println(each for x in xs if x > 2 do x * 10)
     println(each for x in xs if x % 2 == 0)
     println(each for x in xs do x + 1)
-    println(each for x in [1, 2, 3], y in [10, 20, 30] do x + y)
-    println(each for x in [1, 2, 3], y in ['a', 'b', 'c'] if x != 2 do y + string(x))
     println(each for x in [1, 2] do {
         let doubled = x * 2
         doubled + 1

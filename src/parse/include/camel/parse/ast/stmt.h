@@ -29,7 +29,7 @@ enum class TagPosition : uint8_t {
     Param = 1u << 4,
 };
 
-enum class ExitType { Yield, Return };
+enum class ExitType { Return };
 
 class StmtLoad : public Load {
   public:

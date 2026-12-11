@@ -319,20 +319,22 @@ expect_output_contains = ["the quantile of no elements"]
 expect_diagnostic_file = "stdlib/statistics.cml"
 
 [[tests]]
-name = "stdlib.fault.zip_with"
-desc = "zip_with on arrays of different lengths: the fault of zip, located in the library. The line is \"return zip(xs, ys)->map<...>\" in stdlib/array.cml. It moved once: the reduction kernels took the place of the blank lines above three doc comments without moving it (each `#impl` tag stood for a blank line), and the sorting family's declarations grew from five generic ones to one per element type and algorithm, which stood above it and moved it from 254 to 300; the module was rewritten on its own primitives (the other sorts and the merge went, the Camel definitions and the reductions over any rank came), which put it at 366; the `#op` marker and the `panic` clause on `dim` and `to_bytes`, two declarations above it, moved it to 371."
+name = "stdlib.zip_with.shortest_ends"
+desc = "zip_with on arrays of different lengths combines the positions both have and leaves the longer array's extra element out: the library pairs through zip, which ends with the shorter array, and the difference in length is not a fault."
 case = "../../../cases/modules/stdlib/fault_zip_with.cml"
-expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
-expect_diagnostic_file = "stdlib/array.cml"
+kind = "behavior"
+expect_exit = 0
+expect_stdout_starts_with = "true\n"
 
 [[tests]]
-name = "stdlib.fault.zip_with.opt"
+name = "stdlib.zip_with.shortest_ends.opt"
 desc = "The same through std::opt."
 case = "../../../cases/modules/stdlib/fault_zip_with.cml"
+kind = "behavior"
 backends = false
 args = ["${case}", "std::opt", "std::fvm"]
-expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
-expect_diagnostic_file = "stdlib/array.cml"
+expect_exit = 0
+expect_stdout_starts_with = "true\n"
 
 # ---- a reduction over no element is a fault (design principles 7.7) ----
 

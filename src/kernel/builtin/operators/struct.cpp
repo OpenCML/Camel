@@ -239,7 +239,9 @@ slot_t __zip__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Two or more arrays (the resolver refuses fewer); the result type is an array of tuples
     // with one element per array. With three arrays the tuples are built with three
     // elements, matching the type: dropping the third array would make `.2` read
-    // past the tuple.
+    // past the tuple. The arrays are paired by position and the pairing ends with the shortest
+    // of them: what a longer array has past the shortest has no partner, so it is not in the
+    // result, and a difference in length is not a fault.
     const size_t arity = norm.size();
     std::vector<Array *> arrays;
     std::vector<Type *> elemTypes;
@@ -252,26 +254,13 @@ slot_t __zip__(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *tupleType  = TupleType::create(std::move(elemTypes));
     auto *resultType = ArrayType::create(tupleType);
 
-    const size_t n = arrays[0]->size();
-    for (size_t k = 1; k < arity; ++k) {
-        if (arrays[k]->size() != n) {
-            throwRuntimeFault(
-                RuntimeDiag::InvalidArgument,
-                "zip",
-                arity == 2
-                    ? std::format(
-                          "the two sequences have {} and {} elements, and they must have the "
-                          "same number",
-                          n,
-                          arrays[k]->size())
-                    : std::format(
-                          "sequences 1 and {} have {} and {} elements, and all must have the "
-                          "same number",
-                          k + 1,
-                          n,
-                          arrays[k]->size()));
+    const size_t n = [&] {
+        size_t shortest = arrays[0]->size();
+        for (size_t k = 1; k < arity; ++k) {
+            shortest = std::min(shortest, arrays[k]->size());
         }
-    }
+        return shortest;
+    }();
 
     Array *result = Array::create(mm::autoSpace(), n);
     for (size_t i = 0; i < n; ++i) {

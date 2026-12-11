@@ -731,8 +731,9 @@ class Walker {
         popScope();
     }
 
-    /// each for x in xs, y in ys if c do body: the spaces are outside the scope of the names; the
-    /// condition and the body are inside it. Without `do` the body is the one name itself.
+    /// each for x in xs if c do body: the space is outside the scope of the names; the condition
+    /// and the body are inside it. The head names its space's elements: one name, or a tuple
+    /// pattern with one leaf per sequence the space pairs. Without `do` the body is the one name.
     void eachExpr(cst::EachExpr ctx) {
         for (const auto clause : ctx.all<cst::EachFor>()) {
             walk(clause.expr());
@@ -740,7 +741,15 @@ class Walker {
         const Range whole = rangeOf(ctx);
         pushScope(ScopeKind::Arm, whole);
         for (const auto clause : ctx.all<cst::EachFor>()) {
-            if (auto ident = clause.get<cst::IdentDef>(); ident && nameOf(ident)) {
+            if (const auto tuple = clause.get<cst::EnumTuplePattern>()) {
+                for (const auto field : tuple.all<cst::Pattern>()) {
+                    if (const auto leaf = field.get<cst::IdentRef>()) {
+                        if (syn::TokenRef name = leaf.tok(TK::Identifier)) {
+                            declare(DeclKind::Binding, name, whole, rangeOf(field));
+                        }
+                    }
+                }
+            } else if (auto ident = clause.get<cst::IdentDef>(); ident && nameOf(ident)) {
                 declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
             }
         }

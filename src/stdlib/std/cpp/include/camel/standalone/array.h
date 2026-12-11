@@ -1585,29 +1585,15 @@ inline Array<int64_t> range(int64_t start, int64_t stop, int64_t step, const Sit
     return out;
 }
 
-/// `zip(xs, ys, ...)` (:struct/zip): the array of tuples `R::value_type{xs[i], ys[i], ...}`;
-/// arrays of different lengths are InvalidArgument at `site` (values: "zip", what is wrong,
-/// worded as struct.cpp's __zip__ words it).
+/// `zip(xs, ys, ...)` (:struct/zip): the array of tuples `R::value_type{xs[i], ys[i], ...}`, one
+/// per position the arrays all have; the pairing ends with the shortest array, and a difference in
+/// length is not a fault.
 template <typename R, typename First, typename... Rest>
 R zip(const Site &site, const Array<First> &first, const Array<Rest> &...rest) {
-    const std::size_t n = first.size();
-    std::size_t index   = 1;
-    auto check          = [&](std::size_t size) {
-        ++index;
-        if (size == n) {
-            return;
-        }
-        fault(
-            site,
-            {"zip",
-             sizeof...(Rest) == 1
-                 ? "the two sequences have " + std::to_string(n) + " and " + std::to_string(size) +
-                       " elements, and they must have the same number"
-                 : "sequences 1 and " + std::to_string(index) + " have " + std::to_string(n) +
-                       " and " + std::to_string(size) +
-                       " elements, and all must have the same number"});
-    };
-    (check(rest.size()), ...);
+    (void)site;
+    std::size_t n = first.size();
+    auto shorten  = [&](std::size_t size) { n = size < n ? size : n; };
+    (shorten(rest.size()), ...);
     R out;
     out.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {

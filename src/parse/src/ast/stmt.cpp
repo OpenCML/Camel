@@ -133,8 +133,6 @@ const std::string ResourceDeclLoad::geneCode() const {
 
 const std::string ExitStmtLoad::toString() const {
     switch (type_) {
-    case ExitType::Yield:
-        return "ExitStmt: yield";
     case ExitType::Return:
         return "ExitStmt: return";
     default:
@@ -267,8 +265,6 @@ const std::string UsingNamespaceLoad::geneCode() const {
 
 const std::string ExitStmtLoad::geneCode() const {
     switch (type_) {
-    case ExitType::Yield:
-        return "yield";
     case ExitType::Return:
         return "return";
     default:
