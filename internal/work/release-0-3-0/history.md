@@ -2198,3 +2198,27 @@ C7i = `origin/fsh-dev@63088ca905` 单条（工具链，推前最小运行）；C
 - **重合经过（这是 `D-1207-771` 的第一次实战）**：推送撞 `non-fast-forward` ⇒ 工具自报 `the tip moved from 1e022e2b8099 to 98ac2db9532c, the 6 new commit(s) touch no build input`，于是 `checkout --detach` 到新尖、把**已编好的那棵树**再合一次再推 ⇒ **`builds` 仍是 1，没有重编**。那 6 笔正是当天的 `fsh-dev` 文档批，只碰 `docs/` 与 `internal/`。
 - **一条工具缺陷（已开卡）**：`summary.tip` 与 `MERGE_BATCH_RESULT.tip` 停在**重合前**建的合并提交 `d42e312bed`（父 `1e022e2b80` 与 `a5146fb348`），真正推上去的是 `d85303e1ad`（父 `98ac2db953` 与 `d42e312bed`）。⇒ **批自报的落点比真落点旧一格**。座位 2 没有按自报数报落点，而是按远端 `ls-remote` 现核的 `d85303e1ad` 报 —— 这是对的。**卡：`C-1210-1017`**；工具改动归决策者，协调者只开卡。
 - **一条读法**：`D-1207-771` 让"重合"变成合法路径之后，**"批自报的落点"与"远端现核的落点"不再是同一个数**；核落点一律以远端 `ls-remote` 为准，自报值只当"它以为推了什么"。
+### 两条批抢同一个尖：各自落批后再起，不留重叠窗口
+
+- 今晚两个座位同时飞时，座位 1 的 `890` 连停两趟：第一趟撞**尖上原有的守卫**（`check-internal-lines 85095`，已清），第二趟撞**尖被抢**（`src/stdlib/std/cml/cml.cpp` 是座位 2 的批刚落进去的），工具原话 `the tip moved from 98ac2db9532c to 1c5bd7fd8f24 and the new commits touch build inputs (src/stdlib/std/cml/cml.cpp); stopped before pushing, rebase the batch on the new tip`。
+- **不是任何一方做错**：`2186` 与 `890` 各自都是合法的一批；问题在**两条批同时在一个尖上"重合 / 重起"**，谁先落谁就把对方的基抽走。
+- **口径**：**两个座位不同时起批**——一趟落了、报一句，再放另一趟起；中途**不改一条在飞批的 sha**（要清尾就单独排一趟）。与 `D-1207-771` 不冲突：那条管"文档批可以在批在飞时推"，这条管"两条**代码批**不要同时飞"。
+
+### 判"生成物提交"要看整笔，不看它是否出现
+
+- 座位 2 的预警核对：一条批里的提交同时带 `test/plans/feat/parse/golden/ast_hashes.txt`（生成物）与 `src/stdlib/autodiff/operators.cpp`、`…/autodiff.cml`（真改动）⇒ **批接受**，没有报 `it carries commits that change only generated files or records`。
+- ⇒ **"只改生成物"才是被拒的形状**；判断要读那一笔的**整份文件清单**，不是看清单里有没有生成物。与 `merge-batch` 那条规则（生成物+记录页的纯提交不进枝）是同一条的两面。
+
+### 一把尺子被证伪两次：测"可挪性"的不是行数，是调用形态
+
+第 2 周「头文件内联体挪回 `.cpp`」的第一张表按"体内联行数"排，连错两次，三次收紧后的口径记在这里（车道的原始读数，不是推断）：
+
+- **L1 体内联行数**（第一张表）：启发式把 `struct`/`enum` 的花括号算成函数体 ⇒ `core/operator_semantics.h` **假报 519 行**；实读原文，该头只有 3 个带体定义、**三个都是 `constexpr`**、且都被别的头调用 ⇒ **零可挪**。
+- **L2 列 0 的 `inline` 自由函数体 + 逐行花括号跟踪**：数目准了，但**仍不等于可挪**。`utils/utf8.h` 165 行体、12 个函数，**可挪 0**——不是错，是它内联的理由就是"头要用"：`standalone/*.h` 是**生成给外部 C++ 程序**的头，定义挪进 `libcamel` 的 `.cpp` 后，不链接 libcamel 的独立程序会缺符号。
+- **L3 可挪 = 该函数的调用者里没有别的头**：这是唯一与"挪了会不会坏"直接挂钩的口径。L3 实测（六个头扫完）：`install_layout.h` 5 个可挪、`loop_frame.h` 4、`half.h` 3、`node_operator.h` 3、`token.h` 1、`utf8.h` 0、`operator_semantics.h` 0。
+- **一条副作用**：`operator_semantics.h` 原本被列为"下一批首选"（因为那张假表），实际**零可挪**——**表里一列数字错了，会派出一条做不成的活**。
+
+### `merge-batch` 重合趟自报的落点旧一格：同一晚两次，已是必现
+
+- 第一次 `summary.tip = d42e312bed`（父 `1e022e2b80` + `a5146fb348`）vs 真推 `d85303e1ad`；第二次 `summary.tip = ab16a36df218`（父 `d85303e1ad` + `1687689f8a`）vs 真推 `ebb131b3d1`。⇒ **不是偶发，是"重合趟必现"**（卡 `C-1210-1017`，工具归决策者）。
+- **读法**：核落点一律以远端 `ls-remote` 现核为准；批自报的值只当"它以为推了什么"。
