@@ -4,6 +4,7 @@
 #include "pass_declarations.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/source/manager.h"
 #include "camel/utils/path.h"
@@ -152,16 +153,21 @@ const DeclarationFile *declarationFileOf(
     if (const auto it = cache.find(path); it != cache.end()) {
         return it->second.get();
     }
-    // The one installed reader, for the one cache below.
-    const PassSourceReader *reader = passSourceReader();
+    // The one installed reader, for the one cache below, as the compiler service published it.
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    const PassSourceReader *reader = service == nullptr ? nullptr : service->reader;
     DeclarationFile read;
     if (reader == nullptr) {
-        // Only possible before the parse layer has loaded, which is to say never in a program:
-        // said in the words of every other unreadable declaration file rather than guessed at.
+        // Only possible before the parse layer has loaded, which is to say never in a program: the
+        // sentence is the one every other path gets, and the diagnostic carries it too.
+        if (auto sink = ctx->rtmDiags()) {
+            camel::core::module::reportNoCompiler(*sink);
+        }
         read.problem = DeclarationProblem{
             std::format(
-                "its library '{}' does not compile: no reader of pass declarations is installed",
-                module),
+                "its library '{}' does not compile: {}",
+                module,
+                camel::core::module::noCompilerSentence()),
             std::nullopt};
     } else {
         read = reader->declarationFile(module, path);
@@ -173,12 +179,6 @@ const DeclarationFile *declarationFileOf(
 }
 
 namespace {
-
-/// The reader the parse layer installed (or null before it has loaded).
-std::optional<PassSourceReader> &installedReader() {
-    static std::optional<PassSourceReader> reader;
-    return reader;
-}
 
 } // namespace
 
@@ -281,20 +281,14 @@ std::string entryModuleNameOf(const camel::core::context::context_ptr_t &ctx) {
     return file.empty() ? std::string() : camel::utils::moduleNameOfFile(file);
 }
 
-void setPassSourceReader(const PassSourceReader &reader) { installedReader() = reader; }
-
-const PassSourceReader *passSourceReader() {
-    const auto &reader = installedReader();
-    return reader.has_value() ? &*reader : nullptr;
-}
-
 std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out) {
-    const PassSourceReader *reader = passSourceReader();
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    const PassSourceReader *reader = service == nullptr ? nullptr : service->reader;
     if (reader == nullptr) {
         out = {};
         ParamProblem problem;
         problem.kind = ParamProblemKind::Syntax;
-        problem.text = "no reader of pass specifications is installed";
+        problem.text = camel::core::module::noCompilerSentence();
         return problem;
     }
     return reader->specification(spec, out);

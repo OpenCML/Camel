@@ -1969,6 +1969,7 @@ bf8be3144a253228 ok test/cases/compile/semantic/not_keywords_are_names.cml
 94cca39ba5866a8d ok test/cases/compile/semantic/recursive_struct_array.cml
 83d1060b69a79491 ok test/cases/compile/semantic/recursive_struct_array_gc.cml
 551108221bd59558 ok test/cases/compile/semantic/throw_is_a_name.cml
+81d4a89d0866de7e ok test/cases/compile/semantic/try_body_gives_no_value.cml
 b5482fb4205d14b5 ok test/cases/compile/semantic/type_alias_recursion_array.cml
 421fe6cddc6bc67a ok test/cases/compile/semantic/type_contains_itself.cml
 4853d1124f13093a ok test/cases/compile/semantic/type_recursion_through_map.cml
@@ -3903,6 +3904,7 @@ a4237c45327f47e1 ok test/cases/modules/import_audit/unused_error/unused_error_wr
 e5bb31b99d56c27f ok test/cases/modules/import_audit/use_let/use_let_writer.cml
 7bfd5b35a00d0f40 ok test/cases/modules/install_diag/camel_pass_module.cml
 ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
+4091521d26380eca ok test/cases/modules/install_diag/pass_program.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 197542eced140e89 ok test/cases/modules/io/ordering.cml

@@ -5,6 +5,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_table.h"
@@ -409,9 +410,12 @@ camel::runtime::Program *BlockBodyTestPass::compileBody(
         return nullptr;
     }
 
-    camel::core::module::SourceModuleLoader *loader = camel::core::module::sourceModuleLoader();
+    const camel::core::module::CompilerService *service =
+        camel::core::module::compilerService();
+    camel::core::module::SourceModuleLoader *loader = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
-        os << "BLOCK_BODY failed to encode the " << what << ": no source module loader\n";
+        os << "BLOCK_BODY failed to encode the " << what << ": "
+           << camel::core::module::noCompilerSentence() << "\n";
         return nullptr;
     }
     // The body as a program of its own, encoded by the same compiler and pinned to the context:
@@ -676,12 +680,8 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             terms.terminates ? 1 : 0,
             camel::core::OperatorTable::instance().find(*found)->foldable ? 1 : 0);
     }
-    // The registry is the process's, so the factory is handed the context it builds for: this
-    // record's own context is not the one a later one asks with.
-    ::setInstalledExecutorFactory(
-        "block", [](camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
-            return std::make_shared<BlockExecutor>(ctx);
-        });
+    // The blocks' executor is this module's table's (`CAMEL_EXECUTOR_FACTORY` at the end of this
+    // file), installed when the module loads: the manager finds the protocol through it.
 
     // One call per block, through the operator the manager finds, with the node's own operator
     // identity on the call: the value is the body's, computed by the program the block names.
@@ -817,3 +817,10 @@ using camel::execute::PassKernel;
 
 // The kernels this file implements, registered by the table the module's load entry walks.
 CAMEL_PASS_KERNEL(blockBodyKernel, kBlockBodyTestPass, camel::execute::makePass<BlockBodyTestPass>());
+
+// The executor factory of the `block` protocol: the context an executor is built for, and the
+// executor the blocks' operators are found through. The table generated from this macro registers
+// it when the module loads.
+CAMEL_EXECUTOR_FACTORY(block_body, "block", [](::camel::core::context::context_ptr_t ctx) -> executor_ptr_t {
+    return std::make_shared<BlockExecutor>(std::move(ctx));
+});

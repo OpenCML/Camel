@@ -1135,13 +1135,10 @@ slot_t MacroEvaluator::executeFunction(
     // A callee whose exit is a fault boundary turns the faults that arose in it into the value it
     // declares (design principles 2.2, 3.9). The boundary is opened where this activation starts --
     // before its body runs, whatever call carried us here -- and the value this function answers is
-    // the one that exit produces, failed form included. It is opened outside every `try` below so
-    // an object declared inside is destroyed while the exception unwinds, before the handler reads
-    // the fault.
-    std::unique_ptr<camel::core::error::FaultIsolationScope> boundary;
-    if (runtimeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-        boundary = std::make_unique<camel::core::error::FaultIsolationScope>();
-    }
+    // the one that exit produces, failed form included. Opening it is the kernel's
+    // (camel/execute/fault_isolation.h, `runAcrossBoundary`): the frame stays this evaluator's, and
+    // it is given back before the fault is turned into the value, which is where it was given back
+    // before.
     auto abandon = [&]() {
         if (enteredExecution) {
             recursionDepth_--;
@@ -1149,57 +1146,56 @@ slot_t MacroEvaluator::executeFunction(
         }
         framePool_.release(frame);
     };
-    try {
-        fillArgs(frame, runtimeGraph);
-        if (!runtimeGraph->closureNodes().empty()) {
-            auto *closure           = funcRoot.getAs<::Function>()->tuple();
-            const auto closureNodes = runtimeGraph->closureNodes();
-            GUARD(
-                closure != nullptr && closureNodes.size() == closure->size(),
-                "Runtime closure tuple mismatch in macro execution.");
-            for (size_t i = 0; i < closureNodes.size(); ++i) {
-                const auto *closureRecord = runtimeGraph->node(closureNodes[i]);
-                GUARD(closureRecord != nullptr, "Macro runtime closure record is missing.");
-                frame->set(closureRecord->dataIndex, closure->get<slot_t>(i));
+    // The activation's body: the value `executeGraph` gave, with the frame already given back, on
+    // the way out and on a fault alike.
+    const auto body = [&]() -> slot_t {
+        try {
+            fillArgs(frame, runtimeGraph);
+            if (!runtimeGraph->closureNodes().empty()) {
+                auto *closure           = funcRoot.getAs<::Function>()->tuple();
+                const auto closureNodes = runtimeGraph->closureNodes();
+                GUARD(
+                    closure != nullptr && closureNodes.size() == closure->size(),
+                    "Runtime closure tuple mismatch in macro execution.");
+                for (size_t i = 0; i < closureNodes.size(); ++i) {
+                    const auto *closureRecord = runtimeGraph->node(closureNodes[i]);
+                    GUARD(closureRecord != nullptr, "Macro runtime closure record is missing.");
+                    frame->set(closureRecord->dataIndex, closure->get<slot_t>(i));
+                }
             }
-        }
-        recursionDepth_++;
-        enteredExecution = true;
-        mm::safepoint("macro function entry");
-        const slot_t result = executeGraph(frame, runtimeGraph);
-        abandon();
-        if (!boundary) {
+            recursionDepth_++;
+            enteredExecution = true;
+            mm::safepoint("macro function entry");
+            const slot_t result = executeGraph(frame, runtimeGraph);
+            abandon();
             return result;
-        }
-        // The type the exit boxes into is the kernel's reading of the exit node, not this back
-        // end's (kernel/execute/fault_isolation.cpp): for a `try` body the callee's own result type
-        // is `T!`, which the box would read as "already fallible" and hand on unboxed.
-        return camel::execute::wrapExitResult(result, camel::execute::exitValueType(*runtimeGraph));
-    } catch (const RuntimeFault &raised) {
-        abandon();
-        if (!boundary) {
+        } catch (...) {
+            abandon();
             throw;
         }
-        // Inside the boundary the reporter describes a fault instead of recording it, which is
-        // exactly what this exit does with one; the diagnostic it gives is what `isIsolatedFault`
-        // reads, and its value is the failed form of the declared type.
-        ExecutionSite site;
-        site.cachedOrigin      = callOrigin;
-        const Diagnostic fault = reportRuntimeFault(*context_, raised, site);
-        if (!isIsolatedFault(fault)) {
-            throw;
-        }
-        return camel::execute::faultToExitError(fault);
-    } catch (const Diagnostic &fault) {
-        abandon();
-        if (!boundary || !isIsolatedFault(fault)) {
-            throw;
-        }
-        return camel::execute::faultToExitError(fault);
-    } catch (...) {
-        abandon();
-        throw;
+    };
+    if (runtimeGraph->exitBehavior() != camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+        return body();
     }
+    // The type the exit boxes into is the kernel's reading of the exit node, not this back end's
+    // (kernel/execute/fault_isolation.cpp): for a `try` body the callee's own result type is `T!`,
+    // which the box would read as "already fallible" and hand on unboxed.
+    return camel::execute::runAcrossBoundary(
+        camel::execute::exitValueType(*runtimeGraph),
+        true,
+        [&]() -> slot_t {
+            // A fault is described rather than recorded exactly while a boundary is open
+            // (core/error/runtime.cpp, `reportRuntimeFault`), and the boundary the layer opened is
+            // open here: this runs inside its scope. So the raw fault becomes the diagnostic it
+            // stands for here, before it leaves the activation.
+            try {
+                return body();
+            } catch (const RuntimeFault &raised) {
+                ExecutionSite site;
+                site.cachedOrigin = callOrigin;
+                throw reportRuntimeFault(*context_, raised, site);
+            }
+        });
 }
 
 slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {

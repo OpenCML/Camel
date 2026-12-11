@@ -145,6 +145,15 @@ struct UnitCacheWrite {
 UnitCacheWrite
 writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body = {});
 
+/// Whether a container written under `keys` would ever be read back, and when it would not, the one
+/// sentence naming the key that stops it. A writer asks this before it writes: a container whose
+/// keys this build cannot compare can never be taken, so writing it leaves a file that looks like a
+/// cache and is not one -- a read next time spends a read to learn what the writer already knew.
+///
+/// The answer is a question about the keys, not about a switch: a build that computes every key
+/// writes, and a build that does not says which one it is missing.
+bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why);
+
 /// Whether a unit of this kind may be cached at all: the entry module is not, because it is the
 /// file that changes most and recompiling it is cheap, while a run of a tree of small test programs
 /// would leave one cache file beside each (`docs/design/module-cache/README.cn.md`).
@@ -221,16 +230,34 @@ std::string unitCachePath(const std::string &source);
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
 
 /// The keys of the unit at `source`, filled with what is known without compiling it: the path, the
-/// size and the time. The digest is left empty here and computed by `readUnitCache` when the size
-/// or the time moved -- the stage that costs a read is the one a load that hits never reaches. The
-/// import fingerprints, the compiler fingerprint and the option hash are left empty -- see
-/// `KeyUnavailable` -- because filling them is the writer's half.
+/// size and the time; the compiler's own build fingerprint, read from the `build-info.json` of the
+/// install this binary belongs to; and the hash of the options that decide what the front end
+/// builds. The digest is left empty here and computed by `readUnitCache` when the size or the time
+/// moved -- the stage that costs a read is the one a load that hits never reaches.
+///
+/// Two keys are deliberately not computed, and a reader that needs either answers
+/// `KeyUnavailable` rather than guessing they agree:
+///
+/// * the `imports` key -- the interface fingerprints of the units this one imports. Which units
+///   those are is what parsing the unit says, and the read happens before the parse; computing it
+///   before the source is read would mean reading the source, which is the work the cache exists to
+///   avoid.
+/// * the `graph` key -- the frozen graph format's version. There is no frozen graph format in this
+///   tree yet (`docs/design/graph-model/README.cn.md`: a frozen graph is index and payload memory,
+///   and its payload holds pointers), so no container can be valid on this key, and writing a
+///   number for it would be inventing one.
 UnitCacheKeys keysForUnit(const std::string &source);
 
-/// Asks the cache whether the unit of `modulePath` can be read back, and records the answer as one
-/// `cache.<word>` phase under `moduleName`. The answer is the whole of what happens here: a hit is
-/// not loaded, because the loading half is not in this tree yet, so every module is compiled from
-/// its source exactly as it was before this existed. The phase is what `--time-phases` gains.
+/// Asks the cache whether the unit of `modulePath` can be read back, records the answer as one
+/// `cache.<word>` phase under `moduleName`, and hands the whole answer back -- the record, the
+/// unit's bytes when the container carries them, and the line saying which key decided it. This is
+/// what a loader asks: a hit carries everything a load would need, and nothing here loads it,
+/// because the loading half is not in this tree.
+UnitCacheReading readBackUnit(std::string_view moduleName, const std::string &modulePath);
+
+/// Asks the cache the same question and answers only the outcome, which is what a caller with no
+/// loading half has to do with it. Every module is compiled from its source exactly as it was
+/// before the read side existed; the phase `readBackUnit` opens is what `--time-phases` gains.
 UnitCacheOutcome recordReadBack(std::string_view moduleName, const std::string &modulePath);
 
 } // namespace camel::compile::cache

@@ -4,18 +4,17 @@
 /*
  * Fault isolation (design principles 3.9; docs/technical/33_fault_isolation.md).
  *
- * In a program it is one operator of the name `attempt`, which is a function transform: applied
- * to a function `f` it gives the function `attempt(f)` whose parameters are `f`'s and whose
- * result is `f`'s result plus `!`. The value it gives holds one small graph of its own, and that
- * graph's body is one OPER node with the URI kFaultIsolationUri whose first input is the captured
- * `f` and whose other inputs are the arguments of the call: a marked call of the subgraph of
- * that function. A fault raised inside the call becomes, at the node, the failed form of the
- * node's `T!`. Every scheduler runs that node itself (it declares how it calls its function:
- * ElementShape::Isolate); this header holds what both halves share: the names, the two type
- * rules, and what a fault boundary's exit reads and calls -- the type of the value its own exit
- * node makes (`exitValueType`), the function that boxes that value on the normal path
- * (`wrapExitResult`) and the one that turns a fault into the failed form (`faultToExitError`),
- * which is where the exit's two outcomes are decided for every scheduler.
+ * In a program it is a fault boundary: a `try` block is an ordinary call of the block's body
+ * graph, and the body graph carries the exit behaviour that turns its faults into error values.
+ * The call inside it crosses one OPER node with the URI kFaultIsolationUri whose first input is
+ * the callee and whose other inputs are the arguments of the call. A fault raised inside the call
+ * becomes, at the node, the failed form of the node's `T!`. Every scheduler runs that node itself
+ * (it declares how it calls its function: ElementShape::Isolate); this header holds what both
+ * halves share: the names, the type rule of that node, and what a fault boundary's exit reads and
+ * calls -- the type of the value its own exit node makes (`exitValueType`), the function that boxes
+ * that value on the normal path (`wrapExitResult`) and the one that turns a fault into the failed
+ * form (`faultToExitError`), which is where the exit's two outcomes are decided for every
+ * scheduler.
  */
 
 #pragma once
@@ -37,37 +36,14 @@ class GCGraph;
 
 namespace camel::execute {
 
-/// The name the operator has in a program: `attempt`, settled by design principles 3.9. This
-/// is the only place it is written: everything else uses the URIs below, which do not
-/// contain it.
-inline constexpr const char *kFaultIsolationName = "attempt";
-
-/// The URI of the transform `attempt(f)`. It is a function transform and not a node: the value it
-/// gives is a closure whose body is the marked call below, so no scheduler sees this URI.
-inline constexpr std::string_view kAttemptTransformUri = "std:mark/attempt";
-
-/// The URI of the marked call the value of `attempt(f)` holds. Schedulers recognise it by its
-/// declaration, not its name: it declares ElementShape::Isolate (camel/core/operator_semantics.h).
+/// The URI of the marked call a fault boundary's callee is called through. It is a node and not a
+/// transform: the call it makes is what a scheduler runs, so a scheduler reads this URI.
 inline constexpr std::string_view kFaultIsolationUri = "std:mark/isolate";
 
-/// The name the marked call's operator is registered under. No program writes it: the transform
-/// above is what a program writes, and its value holds that call. A name no program writes keeps
-/// the two apart, and being internal it is the one group no declaration writes either.
+/// The name the marked call's operator is registered under. No program writes it: no declaration
+/// names it, and the call it stands for is made by the compiler at a fault boundary. A name no
+/// program writes keeps it apart from the operators a program does write.
 inline constexpr const char *kFaultIsolationOperatorName = "__isolate__";
-
-/// The function `attempt(f)` gives: the parameters of `f`, and `f`'s result type plus `!`.
-/// nullptr when the transform does not apply: `f` is null, takes a `with` parameter (the marked
-/// call passes no `with` argument), takes a `var` parameter (the marked call is given values), or
-/// declares no result type. The value carries no resource signature of `f`'s: it is built at the
-/// call site out of a callee the type does not name, and a call through it reaches what the
-/// callee of that call reaches (design effects plan 2.2).
-core::type::FunctionType *attemptFunctionType(core::type::FunctionType *f);
-
-/// The result type of the call `attempt(f)` -- the function above -- for the argument types
-/// `norm` (the function value alone), or nullopt when it does not apply.
-/// DESIGN-QUESTION(attempt-fallible-target)
-std::optional<core::type::Type *>
-resolveAttemptTransformType(const core::type::type_vec_t &with, const core::type::type_vec_t &norm);
 
 /// The result type of the marked call for arguments of the types `norm` (the function value
 /// first), or nullopt when it does not apply: `f: (A...) => T` gives `T!`; a function that
@@ -116,8 +92,9 @@ slot_t faultToExitError(const core::error::Diagnostic &fault);
 /// knows, and a call through a function value reads it off the graph it reached. `resultIsStored`
 /// is a fact of the call site, which the execution plan states -- one back end spells "no
 /// destination" as slot zero and another has a slot zero that is a real one, so this function never
-/// reads a destination. `exitType` must be non-null when `resultIsStored` is true: the caller
-/// guarantees it, and a box at no type is refused here rather than reaching `wrapExitResult`.
+/// reads a destination. Boxing the value the exit hands on needs that type (`wrapExitResult`), and
+/// an exit that names none never comes out of a build: a fault boundary whose body gives no value
+/// is refused where the block is built (`SemanticDiag::BodyGivesNoValue`).
 ///
 /// A fault the boundary turns (`core::error::isIsolatedFault`, the one list every executor asks)
 /// becomes the error value of the exit type; any other fault is thrown on. A limit of the running
@@ -135,9 +112,6 @@ slot_t faultToExitError(const core::error::Diagnostic &fault);
 template <typename Run, typename BeforeError>
 slot_t runAcrossBoundary(
     const core::type::Type *exitType, bool resultIsStored, Run &&run, BeforeError &&beforeError) {
-    GUARD(
-        !resultIsStored || exitType != nullptr,
-        "A result stored across a fault boundary needs the type of the exit's value.");
     slot_t value = NullSlot;
     try {
         core::error::FaultIsolationScope boundary;

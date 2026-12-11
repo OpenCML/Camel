@@ -19,9 +19,10 @@
  *
  * `--read <source>` says what the container beside a source holds, for the check that reads what a
  * real compile wrote. It prints two answers, because they are not the same question: what a *load*
- * would get under the keys this build computes -- `keyunavailable` today, since the compiler
- * fingerprint and the front-end options are not computed in this tree -- and the record itself,
- * parsed by `parseUnitRecord` on its own, without asking the keys.
+ * would get under the keys this build computes -- `keyunavailable` today, because the imports'
+ * interface fingerprints are what parsing the unit says and this build reads the container before
+ * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
+ * keys.
  *
  * `--body` is the unit's own bytes (`unit_body.h`): one body encoded, decoded and encoded again;
  * its callee table resolved under two numberings of the same program, where the units are named in
@@ -445,6 +446,35 @@ int main(int argc, char **argv) {
         check(
             camel::compile::cache::unitIsCacheable(false),
             "a unit an entry imports is cached");
+
+        // The write side's gate, which is what a compile asks before it writes anything: the keys
+        // this build computes for a real unit, and whether a container written under them would
+        // ever be read back. The two keys no part of this tree computes are the ones the refusal
+        // has to name -- so a compile leaves nothing beside a unit, and a build that computed them
+        // would write.
+        const UnitCacheKeys aCompileKnows = camel::compile::cache::keysForUnit(source);
+        std::cout << "the keys a compile computes: compiler "
+                  << (aCompileKnows.compilerFingerprint.empty()
+                          ? std::string("-")
+                          : aCompileKnows.compilerFingerprint)
+                  << ", options " << aCompileKnows.optionsHash << ", imports "
+                  << (aCompileKnows.importsFingerprint.empty()
+                          ? std::string("-")
+                          : aCompileKnows.importsFingerprint)
+                  << ", graph " << aCompileKnows.graphFormatVersion << '\n';
+        check(
+            !aCompileKnows.compilerFingerprint.empty(),
+            "the compiler's build fingerprint is read from the install's build-info.json");
+        check(aCompileKnows.optionsHash != 0, "the front-end options hash is computed");
+
+        std::string why;
+        check(
+            !camel::compile::cache::containerWouldBeReadBack(aCompileKnows, why) &&
+                why.find("imports") != std::string::npos,
+            "a compile writes no container, and the gate names the key it cannot compute: " + why);
+        check(
+            camel::compile::cache::containerWouldBeReadBack(keys, why),
+            "a container whose keys are all computed would be written");
 
         std::error_code ignored;
         std::filesystem::remove_all(root, ignored);

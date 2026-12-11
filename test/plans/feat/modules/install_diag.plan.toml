@@ -204,3 +204,24 @@ expect_exit = 0
 expect_stdout_contains = ["kernel: installed", "builtin: installed", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
+
+# The pass's own path, one layer further in: a host that installs the kernel's entries and the
+# compiler can build a pass written in Camel, and the pass cannot run here -- running it means
+# running its graphs on the reference executor, which the standard library's entry registers. The
+# report is the pass's, an error value it ends with, and the two lines before it say where the host
+# got to: the program was encoded and the pass was named, so the red is the executor's absence and
+# not a step the host failed earlier.
+
+[[tests]]
+name = "install_diag.a_camel_pass_without_the_reference_executor_reports_it"
+desc = "A host installs the kernel's entries and the compiler and never the standard library, then applies a pass written in Camel to its program: the pass reports that this process has no reference executor installed to run the graphs it builds, as an error value rather than a call into nothing."
+kind = "negative"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--apply-camel-pass", "test/cases/modules/install_diag/pass_program.cml", "test/cases/modules/install_diag/camel_pass_module.cml", "layer"]
+expect_exit = 1
+expect_stdout_contains = ["step: kernel and compiler installed, standard library not installed", "program: encoded", "step: naming camel_pass_module::layer"]
+expect_stderr_contains = ["no reference executor installed"]
+expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000

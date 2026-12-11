@@ -35,8 +35,8 @@ class Program;
 namespace camel::core::module {
 
 /// The steps of loading a module written in Camel, and the few questions the kernel asks of its
-/// front end once they have run. Implemented beside the compiler and registered by
-/// `registerSourceModuleLoader`; the kernel calls it through `sourceModuleLoader()`.
+/// front end once they have run. Implemented beside the compiler and published in the compiler
+/// service (`camel/core/module/compiler_service.h`); the kernel asks the service for it.
 class SourceModuleLoader {
   public:
     virtual ~SourceModuleLoader() = default;
@@ -113,30 +113,22 @@ class SourceModuleLoader {
         const module_ptr_t &module, const Reference &name, size_t params) = 0;
 };
 
-/// The loader registered for this process, or null: a build that links no compiler registers none.
-/// Not const: a step of loading hands the module's own state to the loader, which fills it in.
-SourceModuleLoader *sourceModuleLoader();
-
-/// Registers `loader`, at load time, from the file that implements it. A second registration
-/// replaces the first.
-void registerSourceModuleLoader(SourceModuleLoader *loader);
-
 /// Whether the kernel's registrations are in place: true only after the kernel's table has been
 /// walked, so a reader that sees true sees a filled registry. A host that installed nothing sees
 /// false, and a module built then reports it instead of reading an empty registry. Uncalled by a
 /// host that starts with its install entry.
 bool kernelInstalled();
 
-/// The provider a host hands over at `camel::boot()`: a function that installs the compiler's
-/// registrations. The kernel calls it, under the load lock, the first time a loader is wanted and
-/// none is registered. A host that hands none -- a closed program, a host that installs only the
+/// The provider a host hands over at `camel::boot()`: a function that publishes the compiler's
+/// service. The kernel calls it, under the load lock, the first time a loader is wanted and there
+/// is no service. A host that hands none -- a closed program, a host that installs only the
 /// kernel -- keeps loading the modules written in C++, and every module written in Camel reports
-/// that this build has no compiler for it.
+/// that this process has no compiler.
 void setCompilerProvider(void (*provider)());
 
-/// Installs the compiler when a provider was handed and its registrations are not in place yet.
-/// True when a loader is registered afterwards. Idempotent: a caller that finds the slot filled
-/// returns without calling the provider.
+/// Publishes the compiler's service when a provider was handed and there is no service yet. True
+/// when a loader is there afterwards. Idempotent: a caller that finds the service in place returns
+/// without calling the provider.
 bool installCompilerIfNeeded();
 
 } // namespace camel::core::module

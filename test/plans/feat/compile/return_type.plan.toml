@@ -144,3 +144,25 @@ expect_output_contains = ["gives no value, and the function declares 'int'"]
 expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+# A `try` block's body is the graph whose exit turns a fault into the error value of what the body
+# hands on, so a body that gives nothing leaves that exit with no value to box: the block declares
+# `T!` and the graph has no node to read a `T` from. That is the same requirement a function that
+# declares a value and gives none breaks, refused where the block is built rather than left to a
+# back end to answer for.
+
+[[tests]]
+name = "try_body_gives_no_value"
+desc = "A `try` block whose body gives no value (an empty body). The block's graph is a fault boundary, so its exit has nothing to box: the build reports SemanticDiag::BodyGivesNoValue at the block and no back end is asked to answer for the missing value."
+kind = "negative"
+case = "../../../cases/compile/semantic/try_body_gives_no_value.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BodyGivesNoValue"
+expect_diagnostic_code = "0x03000234"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 13
+expect_output_contains = ["gives no value, and the function declares 'T!'"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
