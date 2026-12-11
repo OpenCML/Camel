@@ -218,7 +218,7 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   template is used when the signature fixes the shapes; a shape-generic signature is
   specialized from the call's arguments on the same device, not moved to the host
   merely because the template cannot be made. It returns
-  `Device<f32[..]>` or `Device<float>` leaves in the result's original tuple/struct
+  resident `f32[..]` or `float` leaves in the result's original tuple/struct
   structure. Outputs retain their allocations instead of downloading; feed them
   directly into subsequent graph calls and use `download` only when host values are
   needed. Returned inputs and repeated leaves share native ownership. Completion is
@@ -261,7 +261,7 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
 - `available()` reports whether driver/NVRTC initialization succeeds. A successful
   result does not guarantee a subsequent compilation or memory allocation succeeds.
 - `device()` reports the selected GPU, or raises a diagnostic explaining failure.
-- `upload(tensor)` returns an immutable `Device<T>` owning f32, i64 or bool GPU
+- `upload(tensor)` returns an immutable resident value owning f32, i64 or bool GPU
   storage. Static dtype/shape refinements are retained. `download(deviceValue)`
   returns a host tensor. Both transfers complete before returning; repeated
   downloads preserve the device value. Empty tensors are supported.
@@ -478,8 +478,8 @@ CPU element read raises `HostArrayAccess`. When a closure captures a resident
 array, Tiles follows the binding to the closure body and inserts a download at
 its host element read, even if the invocation has no single proven target.
 The explicit public `upload` and
-`download` functions still accept the existing `Device<T>` interface. Region
-scalar leaves also continue to use that interface.
+`download` functions still accept the existing resident form of a value. Region
+scalar leaves also continue to use that form.
 
 ## Verification
 
