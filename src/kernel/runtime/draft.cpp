@@ -2019,6 +2019,9 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     // the region it stood in changed, recorded before the body does -- an erased node has no region
     // to read afterwards, and a `BRCH` or `LOOP` takes the regions under it with it.
     noteEditedNode(id, false);
+    // The rewrite record's other end: this value goes and nothing carries it, which is the "no
+    // longer computed" answer a reader gives instead of "not computed yet" (provenance design 3).
+    recordValueMove(id, kInvalidNodeRef);
     if (ownsControlRegions(draftNode->header.kind)) {
         dissolveRegionsOf(id);
     }
@@ -2542,6 +2545,9 @@ void GraphDraft::replaceCompletionRefs(gc_node_ref_t oldId, gc_node_ref_t newId)
 void GraphDraft::replaceAllNormUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
     requireOneWriting("replaceAllNormUses");
     ++mutations_;
+    // The rewrite record is the interface's (provenance design 2): the operation that moves the
+    // reads of one value to another is also the one that knows the value moved.
+    recordValueMove(oldId, newId);
     std::vector<gc_node_ref_t> users(normUsersOf(oldId).begin(), normUsersOf(oldId).end());
     replaceUsesInList(oldId, users, oldId, newId, DraftEdgeSlot::NormalPorts);
     replaceValueStructuralRefs(oldId, newId);
@@ -2550,6 +2556,7 @@ void GraphDraft::replaceAllNormUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
 void GraphDraft::replaceAllWithUses(gc_node_ref_t oldId, gc_node_ref_t newId) {
     requireOneWriting("replaceAllWithUses");
     ++mutations_;
+    recordValueMove(oldId, newId);
     std::vector<gc_node_ref_t> users(withUsersOf(oldId).begin(), withUsersOf(oldId).end());
     replaceUsesInList(oldId, users, oldId, newId, DraftEdgeSlot::ContextPorts);
     replaceValueStructuralRefs(oldId, newId);

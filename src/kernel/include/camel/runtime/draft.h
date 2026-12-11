@@ -364,6 +364,23 @@ struct EditNote {
     uint64_t origin = 0;
 };
 
+/// One value an edit moved: `to` carries what `from` computed, and `kInvalidNodeRef` in `to` says
+/// no node carries it any more -- the edit erased it (the rewrite record of
+/// `docs/design/release/internals/provenance.cn.md` 2). The pair is written where the edit is made,
+/// by the interface operation that already knows both ends: a pass that asked for the edit never
+/// says which node replaced which, so a pass chain that rewrites leaves the same record a run with
+/// attribution leaves. That is what makes the record the interface's and not the engine's.
+///
+/// The relation is many-to-many by construction: one edit may move several values into one node (a
+/// merge) and one value into several nodes (an inline that copies a body into each call site), so
+/// the record is a list of pairs and not a map. Both ends are draft ids -- the identity that chains
+/// one edit to the next; a reader holding a committed node finds the draft id through the graph's
+/// cold record, which carries the same pairs.
+struct ValueMove {
+    gc_node_ref_t from = kInvalidNodeRef;
+    gc_node_ref_t to   = kInvalidNodeRef;
+};
+
 /// The part of the six commit checks the record owes an answer about (the table's right column is
 /// per edit kind; the four structural checks are asked of every commit and are not here). Both
 /// false is a draft whose edits keep both promises by theorem.
@@ -618,6 +635,14 @@ class GraphDraft : public camel::graph::Graph {
     /// answers for, and the ancestor walk it does over them is the commit's own (a region around a
     /// changed one is changed too, see `commitViolation`).
     std::vector<uint32_t> editedRegions() const;
+    /// The values the recorded edits moved, in the order they were moved (`ValueMove`): the record a
+    /// reader follows from an old value to the node that carries it later. Written by the interface
+    /// as the edit is made, so it holds for an edit a named operator asked for and for one a kernel
+    /// primitive or a rewrite engine made -- the reader does not ask which.
+    std::span<const ValueMove> valueMoves() const { return valueMoves_; }
+    /// How many values moved (an edit that replaced one value with one node is one move; a merge is
+    /// one per value it folded in; an erase is one whose `to` names no node).
+    size_t valueMoveCount() const { return valueMoves_.size(); }
     /// The checks the record owes at publish, read off the table of
     /// `docs/design/graph-editing/README.cn.md` 8.1: the effect and order questions are asked when
     /// the kinds used can have changed them, and a draft whose record names none of those kinds
@@ -1730,6 +1755,11 @@ class GraphDraft : public camel::graph::Graph {
     /// edit is open: the header is the graph's whole, so the write is one low-level edit with no
     /// region. A draft with no node in it is the graph coming into being and records nothing.
     void noteGraphWideEdit();
+    /// One value the edit moved: `from`'s value is now carried by `to` (`kInvalidNodeRef` when the
+    /// edit erased it). Called by the interface operation that moved it, before the draft forgets
+    /// either end; the pair is not recorded twice when one operation reaches here twice with the
+    /// same ends (a replace of the normal and the `with` uses of one value is one move).
+    void recordValueMove(gc_node_ref_t from, gc_node_ref_t to);
     /// The regions the named edit open right now has changed so far, ascending and without
     /// repetition.
     std::vector<uint32_t> namedEditRegions_;
@@ -1751,6 +1781,9 @@ class GraphDraft : public camel::graph::Graph {
     /// The kinds used, one bit per `EditKind`: the record a region cannot answer for -- an edit
     /// that changed no region is still an edit of its kind, and the tier reads kinds.
     uint32_t editKinds_ = 0;
+    /// The values the edits moved (see `valueMoves`): the rewrite record, kept beside the edit
+    /// record because the same operation that makes the change knows both ends of it.
+    std::vector<ValueMove> valueMoves_;
     std::vector<EditListener *> editListeners_;
 
     gc_node_ref_t entry_      = kInvalidNodeRef;

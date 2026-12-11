@@ -18,6 +18,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace camel::runtime {
@@ -52,6 +53,13 @@ struct GCGraphDebugRecord {
     // empty when no node has one (GCGraph::nodeName). Cold debug data like the names above:
     // it is not a column of the graph and not part of the canonical document.
     std::vector<camel::core::SymId> nodeNames;
+    // The values the edits that made this version moved, in edit order, by runtime node reference
+    // (GCGraph::valueMoves): `to` carries what `from` computed, and a `to` of kInvalidNodeRef says
+    // the edit erased the value and nothing carries it. This is the "which version, which node,
+    // which value" chain a reader follows through the versions (provenance design 2, 3): the record
+    // is made by the edit interface as it makes the change and travels with the graph, so a
+    // debugger answers "where did this value go" after the run and not only inside the pass.
+    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> valueMoves;
 };
 
 struct GCGraphPayloadShape {

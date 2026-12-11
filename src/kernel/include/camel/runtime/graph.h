@@ -810,6 +810,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// capture is bound to at run time is the closure tuple and the with-inputs of a call.
     /// Not part of the function type (camel/core/type/composite/func.h).
     std::span<const camel::core::SymId> captureNames() const;
+    /// The values the edits that made this version moved, in edit order, `(from, to)` by runtime
+    /// node reference: `to` carries what `from` computed, and a `to` of kInvalidNodeRef says the
+    /// edit erased the value and nothing carries it (the rewrite record of
+    /// `docs/design/release/internals/provenance.cn.md` 2). Empty for a graph no edit made. Cold
+    /// debug data: it is a record of how the version came to be, not a column of the graph.
+    std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>> valueMoves() const;
     camel::core::type::FunctionType *funcType() const;
     const camel::core::type::TupleType *runtimeDataType() const;
     const camel::core::type::TupleType *staticDataType() const;
