@@ -2319,6 +2319,36 @@ void recordDraftDebugData(
                     record->valueMoves.emplace_back(move.from, kInvalidNodeRef);
                 }
             }
+            // The record is what a reader holding the graph follows to answer "where did this value
+            // go" after the run (provenance design 3): each entry says which answer it is, a
+            // carrier or the value not being computed any more. Nothing on the execution path reads
+            // the record, and these lines are silent unless the reader raised the log threshold.
+            size_t dropped = 0;
+            for (const auto &[from, to] : record->valueMoves) {
+                if (to == kInvalidNodeRef) {
+                    ++dropped;
+                    CAMEL_LOG_INFO_S(
+                        "Provenance",
+                        "graph '{}': value {} is not computed any more.",
+                        record->name,
+                        from);
+                } else {
+                    CAMEL_LOG_INFO_S(
+                        "Provenance",
+                        "graph '{}': value {} is carried by {}.",
+                        record->name,
+                        from,
+                        to);
+                }
+            }
+            if (!record->valueMoves.empty()) {
+                CAMEL_LOG_INFO_S(
+                    "Provenance",
+                    "graph '{}': {} value move(s), {} of them to no carrier.",
+                    record->name,
+                    record->valueMoves.size(),
+                    dropped);
+            }
         }
     }
 }
