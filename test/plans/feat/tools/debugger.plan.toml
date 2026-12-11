@@ -116,6 +116,11 @@ case = "../../../cases/tools/debugger/dap_fusion_group.test.mjs"
 tier = "slow"
 
 [[tests]]
+name = "debugger.index_lookup"
+desc = "How a pc is mapped to a node of its graph, read from the line a run ends with (`DBG_INDEX {json}` on the console channel). The three routes are counted apart -- found by the instruction's origin, not found (the origin names a place no node of the graph carries any more), and no origin -- and a pc that stops at a found node without writing its value is its own count, not `not found`. The second run goes through `std::opt`, which removes nodes, so the not-found answer is exercised against the debugger the optimiser left it."
+case = "../../../cases/tools/debugger/index_lookup.test.mjs"
+
+[[tests]]
 name = "debugger.explain"
 desc = "The attribution commands of camel-db (rewrite design 8.7) on a run made by the program itself: `explain` reports the same rule and the same two node positions as the library's own print of the same record, `explain` without two values reads the whole record, `why_not` names the rule and the reason, and a value the frame does not have and an argument of the wrong type are located diagnostics that leave the session stopped and usable."
 case = "../../../cases/tools/debugger/explain.test.mjs"

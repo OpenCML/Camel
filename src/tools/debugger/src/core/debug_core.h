@@ -214,13 +214,44 @@ class DebugCore final : public camel::execute::ExecutionObserver {
     /// What is about to run, for both back ends.
     struct Arrival {
         const NodeInfo *node = nullptr;
+        /// How the instruction's pc was mapped to `node`: the route, kept with the node so a stop
+        /// can say "this instruction's node is in the graph no more" as its own answer rather
+        /// than as "nothing" (see `NodeLookup`).
+        NodeLookup lookup    = NodeLookup::NoOrigin;
         origin_t origin      = 0;
         const SourceLoc *loc = nullptr;
         int function         = -1;
         bool executes        = false;
+        /// This pc writes the value of the node it is: the node of its origin owns the slot the
+        /// pc writes, and the pc is not a branch head (a branch head makes no value of its own:
+        /// the branch is read and written once, at the merge). A pc that writes another node's
+        /// slot is not that node's instruction, and says so instead of naming it.
+        bool valueNode = false;
         /// The fusion group this node runs, when it is a group's tail (fusion_group.h). The
         /// members before it did not run; the stop reports them (35_debugger.md, 2).
         const camel::execute::FusionGroupSite *group = nullptr;
+    };
+
+    /// How the pcs of one run were mapped to nodes: one count per `NodeLookup`, and how the
+    /// value a pc writes is accounted for. Three facts that must not be told as one: the
+    /// instruction's node is in the graph (`byOrigin`), the instruction names a place and no node
+    /// carries it (`notFound` -- the node a pass removed), and the instruction never named a
+    /// place (`noOrigin`). Whether the pc writes the value of the node it is (`valueNode`) is a
+    /// second question; a pc that stops at a known node and writes no value of it is not
+    /// "not found". The line `endRun` emits (`DBG_INDEX`) reads them apart, and one pc is in
+    /// exactly one bucket: `pcs == byOrigin + notFound + noOrigin` and `pcs == valueNode + otherPc
+    /// + notFound + noOrigin`.
+    struct LookupCounts {
+        /// The pcs of the run the mapping was asked about (a jump and a return carry no node).
+        size_t pcs      = 0;
+        size_t byOrigin = 0;
+        size_t notFound = 0;
+        size_t noOrigin = 0;
+        /// The pc writes the value of the node that was found (the node's own instruction).
+        size_t valueNode = 0;
+        /// The pc stops at a node and writes no value of it: a branch head, a pc that writes
+        /// another node's slot.
+        size_t otherPc = 0;
     };
 
     struct Handle {
@@ -421,6 +452,12 @@ class DebugCore final : public camel::execute::ExecutionObserver {
     bool filterIsolated_ = false;
     std::vector<Handle> handles_;
     std::unordered_map<size_t, Arrival> instructionCache_; // fvm: by pc
+    /// How the pcs of the current run were mapped to nodes; reset with `instructionCache_`.
+    LookupCounts lookups_;
+    /// `DBG_INDEX {json}`, one line: the run's counts by route. Emitted as a note when the run
+    /// ends, so a client reads it where it reads every console line, and a test can compare it
+    /// without a new switch.
+    std::string lookupLine() const;
 };
 
 } // namespace debugger::core

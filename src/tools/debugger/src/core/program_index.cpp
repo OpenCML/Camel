@@ -733,29 +733,29 @@ std::vector<const Binding *> ProgramIndex::bindingsOfFunction(int function) cons
     return out;
 }
 
-const NodeInfo *GraphInfo::nodeOfInstruction(origin_t origin, int resultSlot) const {
-    if (origin != 0) {
-        auto [first, last]    = byOrigin.equal_range(origin);
-        const NodeInfo *match = nullptr;
-        for (auto it = first; it != last; ++it) {
-            const NodeInfo &n = nodes[it->second];
-            if (resultSlot != 0 && n.slot == resultSlot) {
-                return &n;
-            }
-            if (match == nullptr || (n.executes && !match->executes)) {
-                match = &n;
-            }
+InstructionNode GraphInfo::nodeOfInstruction(origin_t origin, int resultSlot) const {
+    if (origin == 0) {
+        return InstructionNode{};
+    }
+    auto [first, last]    = byOrigin.equal_range(origin);
+    const NodeInfo *match = nullptr;
+    for (auto it = first; it != last; ++it) {
+        const NodeInfo &n = nodes[it->second];
+        if (resultSlot != 0 && n.slot == resultSlot) {
+            return InstructionNode{NodeLookup::ByOrigin, &n};
         }
-        if (match != nullptr) {
-            return match;
+        if (match == nullptr || (n.executes && !match->executes)) {
+            match = &n;
         }
     }
-    if (resultSlot > 0) {
-        if (auto it = bySlot.find(resultSlot); it != bySlot.end()) {
-            return &nodes[it->second];
-        }
+    if (match != nullptr) {
+        return InstructionNode{NodeLookup::ByOrigin, match};
     }
-    return nullptr;
+    // The instruction names a place of the source and no node of this graph carries it: a pass
+    // removed the node (35_debugger.md, 4.2). "Not found" is the answer, and the slot the
+    // instruction writes is not evidence of another node: answering from it would name a node
+    // this instruction does not run, on a value the program never had there.
+    return InstructionNode{NodeLookup::NotFound, nullptr};
 }
 
 GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
@@ -944,9 +944,6 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             info->byRef.emplace(node.ref, index);
             if (node.origin != 0) {
                 info->byOrigin.emplace(node.origin, index);
-            }
-            if (node.slot != 0) {
-                info->bySlot.emplace(node.slot, index);
             }
             if (node.loc.valid() && node.executes) {
                 ++functionVotes[node.function];
