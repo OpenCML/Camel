@@ -163,3 +163,104 @@ prl 开任务粒度按并行容量（`prl-element-grain`，原则 3.6 已改）�
 
 每个阶段开始前我按这一页派工；阶段内的先后与人手按当周读数调，调了在这一页改，不另开页。
 
+
+## 第 1 周进度（12-11 12:10 现尖 `34e440a366` 读数，协调者整理）
+
+> 读数头：`origin/integration` = `34e440a366`（12-11 12:05 取），`origin/develop` = `47969f4f8e`；`node scripts/code-size.mjs` 同一次运行。**判据只用现尖树上的 `文件:行` 与点名读数**，不引车道自述。逐项核对的基线是 `work/release-0-3-0/weeks.cn.md` 的 12-08 回填（尖 `8c17e4878d`），本节是它在今天尖上的复核与增量。
+
+### 稳定
+
+| 项 | 状态 | 今天的读数 |
+|---|---|---|
+| develop 前进 | **已做到的每一天** | 按提交日统计 develop：12-07 `526` 笔、12-08 `610`、12-09 `739`、12-10 `812`、12-11 `396`（至 12:10）。五天每天都有前进 |
+| 令牌池切重写版 | **已落尖** | 尖上 `pool.mjs`、`lease.mjs`、`host-tokens.sh` **0 文件**；`internal/tools/camel-remote.ps1` 有 **329** 处固定槽位代码（`build-0..2`/`test-0..2` 的 `flock` 形态） |
+| 过时卡清账（常驻） | **在做** | 没有一条专门车道；由常驻 misc 位（`lane-misc`）顺带按 `collab/dead-tree-criteria.md` 做，今天它交回了 `926`/`928` 两张目录卡并把 `scripts/` 与 `internal/tools/` 的未点名条目清到 0（`62 → 50`、`62 → 53`）。**"成批清过时卡"本身没有读数**，这一项按"在做、无验收"报 |
+
+### 在做的落地
+
+| 项 | 状态 | 今天的读数 |
+|---|---|---|
+| `try` 语法 | **已落尖** | `src/parse/include/camel/parse/syntax/token_kinds.def:58` `CAMEL_KEYWORD(KwTry, "try", Control)`；`node_kinds.def:104` `CAMEL_NODE(TryExpr, Expr)` |
+| 故障是值 | **已落尖** | `test/plans/feat/consistency/attempt.plan.toml:18` `backends = ["nvm", "fvm", "jit", "prl"]`（四后端齐） |
+| 时钟到达 | **部分** | 已有：`src/stdlib/time.cml` 的 `now()` 与 `sleep(d) = until(now() + d)`；**未做**：`until` 原语与运行时定时表（今天 `until` 仍是 `rules.cml` 的重写定点函数）。规格 `docs/language/04_execution_model.md:238-245` 已定稿，这是"实现一份已定稿的规格" |
+
+### 小项成批（20 项）
+
+| 项 | 状态 | 今天的读数 |
+|---|---|---|
+| 块修饰符与 `atomic` 的位置检查 | **已落尖** | `src/kernel/runtime/resources.cpp:2981` `optional<CommitViolation> atomicPlacementViolation(`；提交校验另核"`Atomic` 只出现在 `EACH` 体里"（`graph.cpp:714-748`） |
+| `constas` 写在任何参数上 + `has_aux` | **部分** | 已有：`prelude.cml:1042` `with <constas at: int>`、`token_kinds.def:36` `KwConstas`；**未落**：类型函数收编译期值参数（`typevalue.h:15` 只在注释里提 `GradShape<F, const has_aux>`） |
+| 编译期值的封闭集合 | **未落** | `typevalue.h:31` 只有 `enum class Kind : uint8_t { Int, Bool, Param };`，没有"哪些算编译期值"的封闭集合 |
+| 循环状态的类型与标注 | **已落尖** | 小项 b 批 `229a2c6946`；无独立检查脚本（`ls-tree` 对 `check-loop*` 0 命中），判据只在用例里 |
+| 整数细则与 `floor_div`/`floor_mod` | **已落尖** | 同一批 `229a2c6946`；尖上 `floor_div|floor_mod` 34 命中 / 6 文件 |
+| 广播的编译期错误 | **未核** | `ShapeMismatch` 在 `operator_semantics.h:333`；**没有**专门的"广播不合法"编译期诊断名可核 ⇒ 本轮只读整理取不到判据 |
+| `race` 按 `null` 不算赢 | **未核** | `race` 的语言面在 `race` 用例与 `taskflow.cpp` 里，本轮取的 grep 都是"trace"误命中 ⇒ 判据没拿到 |
+| `each` 遍历字符串与映射 | **已落尖** | `src/compile/src/gir/builder_control.cpp:2567` `Type *Builder::iterableElements(`，:2570 "A string and a map give theirs through the `__iter__`"；用例 `each_over_string.cml` |
+| 定长数组 `append` | **已落尖** | `prelude.cml:1345` `#op('std:struct/append_arr')`、`:1347` `export func append::<T>(xs: T[]) => T[]`，:1344 的用例写作 `[1, 2, 3]->append<4>` |
+| 轴不收负数 | **已落尖** | 小项 b 批 `229a2c6946`；`axis` 相关 123 命中 / 38 文件 |
+| `#leaf` 改标签模式 | **未落** | `#leaf` 仍只出现在 `parser_expr.cpp:1400` 的语法注释里；尖上其余 `Leaf` 命中全是 `LiteralLeaf`（同词不同物） |
+| `#impl` 重叠检查 | **已落尖** | `src/compile/src/gir/builder_modules.cpp:805` `if (separation == ConditionSeparation::Overlapping)` → `WhenDeclarationOverlap` + `BuildAbort` |
+| `#nondeterministic` 标签 | **部分** | 已有：`src/kernel/core/tags.cpp:82` `add("nondeterministic", sem::kNonDeterministic, on);`；**未落**：调用点缺确定版时的诊断 |
+| 删 `#reads` | **已落尖** | `readBy` 标识符 0 命中；`#reads` 只剩 `tags.h:167/211/332`、`params.h:170` 等**说明性注释**，机制已删 |
+| 只留 `#kernel` | **已落尖（源码侧无需改动）** | `@kernel` 在 `src/`、`scripts/` **各 0**；两处测试是负例（`expect_exit=1` + `InvalidAnnotation` 定到 2:1）；`#op` 与本项无关，照旧 |
+| 核心算子 URI 改 `std:op/` | **本周已落尖（12-08 之后落）** | `prelude.cml` 已是 `#op('std:op/add_f')`；裸写 `:op/`（引号内不带 `std:`）在 `src` **0 命中**；守卫 `check-operator-uri-literals` 读数 `372/372` |
+| 规则判决"已抽样" | **未核** | `sampled` 在尖上只命中 `builder.h:250` 一句注释（讲合取短路），取不到"判决已抽样"的判据 |
+| 环境变量台账 | **已落尖** | `test/tools/check-env-switches.mjs:22` "A `CAMEL_*` site is allowed only by a line of `LEDGER`" ⇒ 台账在 |
+| 秩零规则收进一处 | **已落尖** | `type/composite/array.h:270` `inline bool isRankZeroEdge(Type *target, Type *source)`；`rtdata/array.cpp:121` `Array::createRankZero` |
+| `fold`/`scan`/`pairwise_fold`/`pairwise_scan` 改名 | **未落** | `prelude.cml:1417` 仍是 `export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T` ⇒ 改名未做 |
+
+**小项合计（20 项）**：**已落尖 12**（块修饰符与 `atomic`、循环状态、整数细则、`each` 字符串与映射、定长 `append`、轴不收负数、`#impl` 重叠、删 `#reads`、只留 `#kernel`、URI 改 `std:op/`、环境变量台账、秩零一处）；**部分 2**（`constas`/`has_aux`、`#nondeterministic`）；**未落 3**（编译期值封闭集合、`#leaf`、`fold`/`scan` 改名）；**未核 3**（广播的编译期错误、`race` 按 `null`、判决"已抽样"）。⇒ **周末判据"小项全部落地"今天不成立**：还差 3 项未落、3 项没取到判据。
+
+### 中项开工
+
+| 项 | 状态 | 今天的读数 |
+|---|---|---|
+| 资源纳入类型（区③） | **已落尖** | `type/composite/struct.h:148` "The declaration is written `#resource` … a value of the type is a handle"；`func.h:64` `setResources(const sem::ResourceSignature &)` |
+| 计时改库函数 | **未落** | `time.cml` 仍 `#op('time:timed')`（计时还是算子）；`sleep`/`until` 只是语言面的一半 |
+| 被动的调试观察 | **未落** | `passive|Passive` 在 `src` 只命中 `tiles/src/compiler.cpp`（无关的 3 处），无任何计划件 |
+
+### 核心层
+
+| 项 | 状态 | 今天的读数 |
+|---|---|---|
+| SSA 尾巴 | **部分** | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**四块尾巴的行为读数仍缺**（只核到"文件在"） |
+| 图视图读者迁移前半 | **未开始** | `git grep 'view_reader|ViewReaders' -- src` = **0 命中**（`GraphView` 本身 258 命中，迁移面没有动） |
+| 规则引擎地基：按根算子建索引与工作表 | **部分（索引这一半本周落了）** | 索引已改为"**键从声明的名字导出**"：`889` 的 `3378c5ff89` + `ab3835aaa6`（最后一条例外 `std:op/idx_arr` 退休）；`src/kernel/core/rule_index.cpp` 与 `camel/core/rule_index.h` 在尖上；表长由 `916` 的 `06dfcd32d3` 钉住。**工作表 / `matches` / 挑选参数 / `apply` / `rewrite<…, at: …>` 今天都还没有**：`worklist` 在 `src` 只是 `program.h:167` 的 GC 遍历 |
+| 流的核心按施工规格开工 | **S0 与 S2a 已落尖，S1 部分** | `lane-streams` 核对：`builder_linearity.cpp`、三个 `StreamViolation*` 符号、三条诊断、`tee` 全套在 `src` 与 `test/plans` **0 命中**，`streamReadOnce` 在 `captures.cpp:35`；S2a 由 `205c7103ea` 落（24 文件 `+117/−489`）。读数：`20261211_115308_57092_ldwx` ⇒ `feat/compile/stream` **total 154 / pass 109 / fail 0 / skip 45 / 未选 45 (jit,nvm,prl)**；第 9 条单点 `20261211_120224_53000_mu5l` pass。S1 只有 `nvm/nodevm.cpp:492 run(NodeWalk&)`、`:890 WalkAnswer::Yielded`，FramePool 与 GC 骨架未验 |
+| `.cmc` 读回 | **部分** | `src/compile/src/cache/unit_cache.cpp:203` `UnitCacheReading readUnitCache(`、`:200` `__cmc__/<stem>.cmc`；**两处链接层上行依赖（`execPlanOf`、`graphCaller`）未做**，今天仍在 `src/kernel/execute/` |
+| 决策者交图编辑最终方案与 `libcamel` 拆分设计 | **设计稿在、待负责人审** | `work/release-0-3-0/libcamel-split-design.cn.md` 已写好（按三块加模块的口径）；`CMakeLists.txt` 今天仍是单个 `add_library(libcamel SHARED …)`，拆分未开工（S1/S2 都在第 2 周） |
+
+### 行数（`node scripts/code-size.mjs`，12-11 12:10）
+
+- **core 310.5k 代码行**（参照 12–15 万），与决策者读到的一致。
+- **本周增减：+8.5k**。排期页 12-07 记的基线是"核心现约 30.2 万行"（本页 :23 与 :115 两处同数），今天同一把尺子读 **310.5k** ⇒ **+8.5k（+2.8%）**。**方向与排期相反**：本周做的是稳定、清小项、开三条大线，删的那部分（流 S0 的 `−2520`、`teed`、线性检查、`#reads`、`@kernel` 机制等）**没有抵消新增**。
+- 五个超参照的区（今天原文）：`compile 54.4k`（参照 15–20k）、`kernel 105.5k`（30–40k）、`backends 45.8k`（30–35k）、`transform 23.8k`（6–8k）、`libraries 66.7k`（30–35k）。
+- **读数纪律**：这是一次快照，没有配对的 12-07 同尺读数，所以"本周 +8.5k"是"今天 vs 页上基线"两个数相减；要月内趋势得从明天起每天记一次。
+
+### 本节没做到的地方
+
+- 小项里 **3 处没取到判据**（广播的编译期错误、`race` 按 `null` 不算赢、规则判决"已抽样"）：不是"未落"，是"本轮只读整理没有一条能从现尖直接读出来的判据"，卡在"判据要找哪条用例"上。要定这三项，得点名它们各自的验收用例再读。
+- **不派新活**：本节只整理，没有派工、没有开卡、没有动任何车道。
+
+### 更正（12-11 12:40，逐项核对交回之后）
+
+本节上面那张「小项成批（20 项）」表里**有 5 条判错、2 条判重**，逐项核对（只读、0 构建、在现尖 `bd262b4465` 上取 `文件:行`）给出的结论与我原先按关键词 grep 的结论不同。**以下为更正，与上表冲突时以本块为准；根因是我上一版靠"名字 grep 有没有命中"判状态，而这个仓里同一件事常有两种写法、旧名字也会留在注释里。**
+
+| 项 | 我原先写的 | 更正为 | 证据 |
+|---|---|---|---|
+| 编译期值的封闭集合 | 未落 | **已落尖** | `7985386b11` 加 `src/compile/src/gct/const_value.h`（163 行），头注释原文 "This header is the one place the set is written down"；API `isConstValue` / `notConstValueReason` |
+| `#leaf` 改标签模式 | 未落 | **已落尖** | `src/stdlib/tree.cml:31` `export tag leaf on type`；`gct/types.h:150` "The number 2 belonged to the retired shape word `#leaf`"（`d7fddb88ed`/`8462a337ab`） |
+| `#nondeterministic` 标签 | 部分 | **已落尖** | `src/kernel/core/tags.cpp:91` 登表 + `NondeterministicImplementationNotGranted 0x000237`（`aa874c9ef1`） |
+| `constas` 写任何参数 + `has_aux` | 部分 | **已落尖** | `parser.cpp:1473` "A `constas` parameter may stand at any position in that list"；`constas_argument_shape.cml:3` `func total(constas n: int, x: f32[n])`；`autodiff.cml:18` `has_aux: true`（`33173fd736`） |
+| `race` 按 `null` 不算赢 | 未核 | **已落尖** | `test/cases/consistency/comprehension/race_non_null_arm_wins.cml:1` 原话 "the result is the round that hands out a non-null"；另有 `race_early_stop_and_full_walk.cml`、`find_zero_is_a_value.cml:20` |
+| 规则判决「已抽样」 | 未核 | **已落尖** | `checkreport.h:10` "The verdict vocabulary is closed and has three words -- `proved`, `refuted`, `sampled`"、`:45` `kVerdictSampled`（`0cc6ab9fa4`） |
+| 定长数组 `append` | 已落尖（原写法可疑） | **已落尖**（另一笔证据） | `dbc89b3c57` "var: a written type is the bound its writes fit, kept for an array's shape"；负例 `err_let_fixed_append_result.cml` ⇒ **定长可 append，绑回定长名才是类型错误** |
+| 循环状态的类型与标注 | 已落尖 | **未落尖**（**文档先落、语法未落**） | 文档已写 `loop acc: int[] = []`（`docs/language/06:642`、`arrays.cn.md:111`），而语法注释仍是 `loopState : identDef '=' logicalOrExpr`（`parser_expr.cpp:1602`）、`parseIdentDef` 只 `expectName`（`parser.cpp:1373`）、`git grep 'loop acc:' -- test` **0 命中** ⇒ 详见新卡 `C-1210-944` |
+| `fold`/`scan`/`pairwise*` 改名 | 未落 | **未落（而且改过又撤回）** | `cc71d3f4d7` 曾改成 `pairwise_fold`，同一尖上 `15fa0660c5` 又改回 `export func reduce::<T>(xs, op, unit)`；现旧名在 `src`+`test` **0 命中**、`tree_reduce` 仍在 `tree.cml:69`；**只有文档（24 个文件）写新名** ⇒ 树与文档对着写，谁为准要负责人定，不是车道能裁的 |
+
+**更正后的合计（20 项）**：已落尖 **17**（原写 12）；未落 **1**（`fold`/`scan` 改名，且是"改过又撤回"）；未落但文档先行 **1**（循环状态标注）；查不清 **1**（广播的编译期错误：`src` 里搜不到这条检查的任何符号，`DimensionMismatch` 在 `compile` 侧只有 3 处、都是字面量长度与命名维绑定；而 `properties.cn.md:101` 仍写"形状编译期已知时是编译错误" ⇒ 规格与树不一致，按"未落 + 规格待核"记）。另有「秩零规则收进一处」**查不清**（"一处"指哪一处没有规范句可对照：至少三个助手 `ArrayType::rankZeroType`、`rankZeroElementOf`、`isRankZeroEdge`）。
+
+**根因（写给我自己）**：这一版原来用"名字在尖上有没有命中"判状态，于是——① 改了名字的（`#leaf`、`#nondeterministic`、`constas`）被当成没做；② 撤回了改名的（`reduce`）被当成没做（其实做了一半又撤回，是另一种状态）；③ 同一机制有两种写法的（`Device<T>` vs `#resource`）按一个词判会判错。**判状态的正确口径是"读实现与用例"，不是"数命中"。**
+
+
+- **补（12-11 12:40 后）**：上块说“查不清 1”的那两条，现在只剩一条。第 19 项「秩零规则收进一处」经只读核查判 **已落**——“一处”就在类型层 `src/kernel/include/camel/core/type/composite/array.h`：`rankZeroType()`（`:148`）是唯一判定、`isRankZeroEdge()`（`:270`）是唯一拼法，`rankZeroElementOf` 与 `hasRankZeroPosition` 都只是读者；`builder_helpers.h:1391-1395` 的文档自己写着 “The rule itself is stated once, in the type layer”；引入这一处的是 `651901d2ac`，已在尖上；`src/stdlib` 里按 `rankZero` 与 `at.empty()` 两式扫，已 **0 命中**（`C-1206-491` 的症状源不在）。另：`weeks.cn.md:42` 把现状记成两处（`array.h:270` 与 `rtdata/array.cpp:121`），核过是**同一规则的两个层面**（编译期“哪条边插取元素”对运行期“值存成零维数组”，`createRankZero` 不重判形状）⇒ 记录页要把“两层”写清，不是记错。⇒ **剩下的“查不清”只有“广播的编译期错误”一条**（规格 `properties.cn.md:101` 说编译期该报，树里搜不到那条检查的任何符号）。

@@ -949,3 +949,14 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 ## 2026-12-11T09:45+08:00 lead：安排
 
 插件点名本事项"开发两小时无新提交"，落一格的安排记在这里（**本事项 owner 是决策者，我不改它的 stage**）：`task-407`（`D-1207-449`；删 `--no-verify-publish` 与 `if (verify)`，测试自己造本地裸库当真远端让自检真跑）派给 `lane-misc`，枝 `lane/C-1210-915-promote-verify-is-always-on`，从 `d2160589e8` 起。选它的理由：它正是本事项 `promote-tools` 那一条判据（`promote.test.mjs 全过`），而且**工具面的活不受分支闸约束**（闸关时仍可做"提高合并吞吐的工具活"），排在一趟 189 发布的等待期里做，不占构建机。
+## 2026-12-11T12:20+08:00 lead：本事项今天的三件事与一处结卡
+
+**安排（本事项 owner 是决策者，我不改 stage）**：
+
+1. **`D-1207-850`：过程痕迹检查改读法**（负责人已同意）——说明逐笔读（已发布按 `scripts/process-traces-published.txt` 豁免），**加的行按整段净增判一次**（`merge-base..tip` 调一次 `check-process-traces.mjs --range`），两处共用一个函数：`scripts/merge-batch.mjs` 的 `processTraces` 与钩子侧（`check-process-traces-commits.mjs` + `scripts/hooks/pre-push`）。派 `lane-cmc-readback`（`C-1210-929`）。**这条落尖后 `fsh-dev` 那 4 笔才进得了批**——它们正是被逐笔判加的行挡住的。
+2. **`D-1207-853` ②：按重载失败（`ERR_MODULE_NOT_FOUND`）**——`sync-oversight-live.mjs` 被复制成插件 hot 目录里的单独一份，而它 import 了 `../../scripts/lib/child-process.mjs`。修在 `fsh-dev` 的 `d14198d7c4`，但 `fsh-dev` 要等上一条落尖 ⇒ **单摘这一笔**从现尖起枝合（`C-1210-931`，`lane-each-strings`）。判据钉的是现场复现：脚本单独复制到临时目录跑，**旧版必红在 `ERR_MODULE_NOT_FOUND`、新版必起得来**。
+3. **`C-1210-924` 的工具侧（`task-687`，`plan-inventory` 认 import 闭包）已换底到 `bf7c4307e8`，新 sha `1d80465db0`**，在合并队里（工具档、`builds 0`）。它的结论值得记在工具面：**今天 helper = 0**，不是规则没用，而是这本台账的判据面只覆盖"测试"——147 个被判的文件全是 `*.test.mjs`/`*.test.ps1`/两个自检入口，helper 都住在不被判的名字下。所以改完落点是空集（`62 → 62`、未起跑 48 两边相同），**机制两读成立**才是这条枝的答案（挂 import ⇒ 问题行消失并打印 `reached through an import: <file> (<importer>:39)`；撤掉 ⇒ 回来）。
+
+**一处结卡**：`C-1210-855-857-misc-literals` **不是落后枝，是已被尖完全吸收**——换底后 `origin/integration..枝` = 0 笔、`is-ancestor` rc=0，4 笔的等价提交在尖上以自己的 sha 存在（`scripts/lib/guard-count.mjs` 的 `0c6016158c`、`1b45fd81e7`；`scripts/diagnostics-catalog.mjs` 的 `2a87516922`）。合并闸拒的原话 `would revert 5 file(s): … -- the lane is behind the tree` 是"全合 + 落后"的症状：**掉出合并队，不重放**（`--reapply-cherry-picks` 会造同样内容的重放笔，把"枝有东西可合"的假象带回来）。
+
+**另记两条工具面的事实**：⒈ 工作站 `origin` 已按负责人同意的方便做法切到 `https://github.com/OpenCML/Camel.git`（主检出与各工作树共用同一份仓库配置），`git ls-remote origin` 一次 `rc=0`、1.6 s、355 行；SSH 那条不稳仍在只读排查中（`D-1207-852`），查清留档。⒉ **`merge-tree rc=0` 不等于能合**：合并闸还核"合进去会不会把尖上的新内容改回旧内容"，起批前要看 `git diff --stat <尖>...<枝>` 的回退方向。
