@@ -596,6 +596,13 @@ param(
     # processes that have the lock file open -- never a process by name. A checkout with no run
     # says so and exits 0, because "there was nothing to end" is not a failure.
     [switch]$Cancel,
+    # Put the staging mirror's guard in place on the build host and stop: the bare repository's
+    # `hooks/pre-receive` (`internal/tools/host-bare-guard/pre-receive.sh`) refuses a push to
+    # `refs/heads/integration` and `refs/heads/develop`, and lets every other ref through. This is an
+    # action of its own for the same reason `-Clean` is: it changes the host, not a reading, and a
+    # reading beside it would be read as having measured something. It moves no branch: the two refs
+    # are printed before and after the install, so the transcript shows they did not move.
+    [switch]$InstallHostBareGuard,
     # With -Cancel, end the run holding THIS checkout's lock on the host, named by its checkout
     # (the leaf of -Path, which is also the checkout's name there). This switch names a *different*
     # checkout for the case where the tree that started the run is itself gone or is not the one
@@ -2478,6 +2485,60 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
         exit 2
     }
 }
+if ($InstallHostBareGuard) {
+    # The staging guard is installed here rather than by hand: the host is not a machine a lane edits
+    # directly, and a hook copied in "to see if it works" is a hook nobody knows the state of. The
+    # script is transferred from this tree, made executable, and moved into place in one step, so the
+    # bare never has a half-written hook. The two guarded refs are read before and after: the install
+    # touches no branch, and the transcript has to show that rather than say it.
+    $guardAlsoGiven = @(
+        'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
+        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
+        'Clean', 'Cancel', 'CancelCheckout'
+    ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($guardAlsoGiven).Count -gt 0) {
+        $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
+        Write-Host "[camel-remote] -InstallHostBareGuard writes the staging guard and exits, building and measuring nothing, so it is an action of its own: it cannot be given beside $guardNamed."
+        exit 2
+    }
+    $guardSource = Join-Path $PSScriptRoot 'host-bare-guard/pre-receive.sh'
+    if (-not (Test-Path $guardSource)) {
+        Write-Host "[camel-remote] -InstallHostBareGuard needs $guardSource, and this tree has no such file."
+        exit 2
+    }
+    $guardHostName = (@(& $sshExe -o ConnectTimeout=20 $sshHost 'uname -n' 2>&1) | ForEach-Object { "$_".Trim() }) -join ' '
+    $guardRefs = @('refs/heads/integration', 'refs/heads/develop')
+    $guardRead = {
+        $lines = @(git -C $Path ls-remote "${SshHost}:$Bare" $guardRefs 2>&1)
+        $readExit = $LASTEXITCODE
+        foreach ($line in $lines) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        if ($readExit -ne 0) { Write-Host "[camel-remote]   (git ls-remote exited $readExit)" }
+    }
+    Write-Host "[camel-remote] host = $guardHostName; staging bare = $SshHost`:$Bare; guard = $Bare/hooks/pre-receive"
+    Write-Host '[camel-remote] the staging before the install:'
+    & $guardRead
+    $guardIncoming = "${sshHost}:$Bare/hooks/pre-receive.incoming"
+    $copied = @(& $scpExe -o ConnectTimeout=20 $guardSource $guardIncoming 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '[camel-remote] the guard could not be copied to the staging:'
+        foreach ($line in $copied) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] camel-remote exit 2 (the staging guard was not installed)'
+        exit 2
+    }
+    $placed = @(& $sshExe -o ConnectTimeout=20 $sshHost "chmod 0755 '$Bare/hooks/pre-receive.incoming' && mv '$Bare/hooks/pre-receive.incoming' '$Bare/hooks/pre-receive' && ls -l '$Bare/hooks/pre-receive'" 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '[camel-remote] the guard could not be put in place on the staging:'
+        foreach ($line in $placed) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] camel-remote exit 2 (the staging guard was not installed)'
+        exit 2
+    }
+    foreach ($line in $placed) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+    Write-Host '[camel-remote] the staging after the install:'
+    & $guardRead
+    Write-Host '[camel-remote] the staging guard is in place: a push to refs/heads/integration or refs/heads/develop is refused there, and every other ref is let through.'
+    exit 0
+}
 if ($Clean) {
     # The build slot this checkout's last run took, from the run registry: a slot is taken per run, so the
     # registry is where "the slot this checkout used" is written down. Empty when no run of it recorded one.
@@ -2845,6 +2906,14 @@ function Get-IntegrationSha {
     return ''
 }
 
+# The scratch ref the mirror step carries an object in under. The staging's `integration` and
+# `develop` are guarded against pushes (`internal/tools/host-bare-guard/pre-receive.sh`): a push to
+# one of those names is refused, because a mirror ahead of the repository is a tree nobody has. So
+# the object travels under this name -- which the guard lets through -- and the branch is moved
+# inside the bare with `update-ref`, which no receive hook sees. `scripts/merge-batch.mjs` moves its
+# half of the mirror the same way.
+$script:CamelStagingMirrorRef = 'refs/camel-mirror/integration'
+
 function Sync-StagingIntegration {
     # The host's bare repository is the mirror of `integration`, and the push step keeps it so.
     #
@@ -2927,8 +2996,16 @@ function Sync-StagingIntegration {
                 $stagingNow = Get-IntegrationSha $now
                 if ($stagingNow -eq $truthSha) { $moved = @(); $moveExit = 0; $afterSha = $truthSha; break }
             }
-            $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "${truthSha}:refs/heads/integration" 2>&1)
+            # The object travels under the scratch ref and the branch moves inside the bare: pushing
+            # `refs/heads/integration` itself is what the staging's guard refuses, and it is right to
+            # refuse it -- see the constant above. `update-ref` is not a receive, so the guard is not
+            # in the way of the one step that is allowed to move this name.
+            $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "+${truthSha}:$($script:CamelStagingMirrorRef)" 2>&1)
             $moveExit = $LASTEXITCODE
+            if ($moveExit -eq 0) {
+                $moved = @(& $sshExe -o ConnectTimeout=20 $SshHost "git -C '$Bare' update-ref refs/heads/integration $truthSha && git -C '$Bare' update-ref -d '$($script:CamelStagingMirrorRef)'" 2>&1)
+                $moveExit = $LASTEXITCODE
+            }
             if ($moveExit -eq 0) { break }
             if (-not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected')) { break }
         }

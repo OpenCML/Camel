@@ -313,11 +313,38 @@ function stagingRemote(seat) {
     return ''
 }
 
+// The staging `host:path` split into the two halves a command needs, or a plain path when the caller
+// named a directory (a test's scratch bare is a staging too). A Windows drive letter is `C:` and not
+// a host, so a one-character name is a path.
+function stagingParts(where) {
+    const m = /^([^:\\/]+):(.+)$/.exec(where)
+    if (m && m[1].length > 1) return { kind: 'ssh', host: m[1], path: m[2] }
+    return { kind: 'local', path: where }
+}
+
+// `git` run inside the staging itself: the branch there is moved with `update-ref`, never by a push.
+function stagingGit(parts, args) {
+    if (parts.kind === 'ssh') {
+        const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
+        return spawnSync(process.env.CAMEL_SSH || 'ssh', ['-o', 'ConnectTimeout=20', parts.host, `git -C ${quote(parts.path)} ${args.join(' ')}`], {
+            encoding: 'utf8',
+        })
+    }
+    return spawnSync('git', ['-C', parts.path, ...args], { encoding: 'utf8' })
+}
+
 // The mirror of the truth, moved in the same step as the truth (the rule is in the header above).
 //
 // Returns a sentence when the mirror is known not to be `sha`, and `''` when it is, or when this seat
 // has no staging to move. A failure here does not undo the push -- integration is already at `sha` --
 // so the caller reports it as its own exit code rather than as a refused push.
+//
+// The object travels under a scratch ref and the branch moves inside the bare, because the staging's
+// `refs/heads/integration` is guarded against pushes (`internal/tools/host-bare-guard/pre-receive.sh`):
+// a commit pushed there and nowhere else is a tree the repository does not have, and a reading taken
+// through it names a revision nobody can look up. `update-ref` is not a receive, so the guard is not
+// in the way of the one step that is allowed to move this name; `camel-remote` moves its end the same
+// way (`Sync-StagingIntegration`).
 function mirrorIntegration(seat, sha) {
     const where = stagingRemote(seat)
     if (!where) {
@@ -330,14 +357,22 @@ function mirrorIntegration(seat, sha) {
     const tipOf = (out) => (out.split(/\s+/)[0] || '')
     const listed = run(['ls-remote', where, 'refs/heads/integration'])
     const before = listed.status === 0 ? tipOf(listed.stdout || '') : ''
-    const pushed = run(['push', '--quiet', where, `${sha}:refs/heads/integration`])
-    if (pushed.status !== 0) {
-        const why = `${pushed.stderr || pushed.stdout || ''}`.trim() || `git exited ${pushed.status ?? -1}`
+    const parts = stagingParts(where)
+    const tempRef = 'refs/camel-mirror/integration'
+    const staged = run(['push', '--quiet', where, `+${sha}:${tempRef}`])
+    const moved = staged.status === 0 ? stagingGit(parts, ['update-ref', 'refs/heads/integration', sha]) : null
+    if (staged.status !== 0 || (moved && moved.status !== 0)) {
+        const failed = staged.status !== 0 ? staged : moved
+        const why = `${failed.stderr || failed.stdout || ''}`.trim() || `git exited ${failed.status ?? -1}`
         process.stdout.write(
             `merge-batch: the host staging could not be brought to ${sha.slice(0, 12)}: ${where} had ${before ? before.slice(0, 12) : 'no integration'}\n`,
         )
         for (const line of why.split('\n').filter(Boolean).slice(0, 4)) process.stdout.write(`merge-batch:   ${line.trim()}\n`)
         return `the host staging (${where}) could not be fast-forwarded from ${before ? before.slice(0, 12) : 'nothing'} to ${sha.slice(0, 12)}`
+    }
+    const cleared = stagingGit(parts, ['update-ref', '-d', tempRef])
+    if (cleared.status !== 0) {
+        process.stdout.write(`merge-batch: the scratch ref ${tempRef} was left on the host staging (${where}): the branch is moved, the leftover ref names nothing\n`)
     }
     const again = run(['ls-remote', where, 'refs/heads/integration'])
     const now = again.status === 0 ? tipOf(again.stdout || '') : ''
