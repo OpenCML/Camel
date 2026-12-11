@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/core/type/array_type_selftest.h"
+#include "array_type_selftest.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/primary.h"
