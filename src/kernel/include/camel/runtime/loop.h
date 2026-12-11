@@ -175,11 +175,6 @@ class LoopView {
     /// The type of the body graph's result: the state type when it does not collect, the
     /// (state_0, ..., state_{k-1}, elem_0, ..., elem_{s-1}) tuple when it does.
     camel::core::type::Type *bodyResultType() const;
-    /// The index of the j-th state value (the c-th collected value) in the body result tuple.
-    size_t bodyStateResultIndex(size_t j) const { return layout_.bodyStateResultIndex(j); }
-    size_t bodyCollectionResultIndex(size_t c) const {
-        return layout_.bodyCollectionResultIndex(c);
-    }
 
   private:
     /// The facts every constructor takes from the graph: that the node is a LOOP, the form it
