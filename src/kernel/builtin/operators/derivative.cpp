@@ -279,6 +279,37 @@ vjp_node_t staticInt(VjpBuilder &b, int64_t value) {
     return b.addStatic(toSlot<int64_t>(value), Type::Int64());
 }
 
+// y = last(xs): the last element of a rank-one array -- the reader the loop builder's append is
+// read back with. Its adjoint is the reverse of a read of one position (design principles 9.9): the
+// zero array of `xs`'s own length with dy added at the last place. The length is read from the
+// value
+// (`:struct/len_arr`), which is where a reverse rule takes it -- the cotangent of the result is one
+// element, and no type states how many the array has (design principles 5.4). The position is the
+// one the forward kernel reads, so an empty array fails in this half too instead of handing back a
+// gradient of length zero.
+void lastArrayVjp(VjpBuilder &b, const VjpCall &call) {
+    requireInputs(call, 1);
+    if (!b.gradientOf(call.output)) {
+        return;
+    }
+    Type *const arrayType   = b.nodeType(call.inputs[0]);
+    Type *const tangentType = camel::core::machineryTangentTypeOf(arrayType);
+    if (tangentType == nullptr) {
+        return; // an array whose elements have no tangent: the read has none either
+    }
+    const auto dy = *b.gradientOf(call.output);
+    const std::array<vjp_node_t, 1> value{call.inputs[0]};
+    const vjp_node_t length = b.addOper(Type::Int64(), "std:struct/len_arr", value);
+    const std::array<vjp_node_t, 1> zeroInputs{call.inputs[0]};
+    const vjp_node_t zero = b.addOper(tangentType, "std:tangent/zeros_arr", zeroInputs);
+    const std::array<vjp_node_t, 2> oneBefore{length, staticInt(b, 1)};
+    const vjp_node_t position = b.addOper(Type::Int64(), "std:op/sub_l", oneBefore);
+    const std::array<vjp_node_t, 3> scatterInputs{zero, position, dy};
+    b.accumulateGradient(
+        call.inputs[0],
+        b.addOper(tangentType, "std:tangent/scatter_add_arr", scatterInputs));
+}
+
 // y = concat(xs, ys): the gradient of y is the gradient of xs followed by the gradient of ys,
 // split at len(xs). Both halves are slices of the upstream gradient, so unlike append's
 // init_arr/last_arr halves this rule needs no operator that grows an array with a computed
@@ -774,6 +805,9 @@ void registerBuiltinDerivatives() {
     // The private copy a rewritten loop starts from is the identity on values: its gradient is
     // the gradient of the array it copied, unchanged.
     registry.setRule("std:struct/copy_arr", identityVjp);
+    // The last element read back to the place it came from: the gradient of the array is a zero
+    // array of the array's own length with the result's gradient at the end.
+    registry.setRule("std:struct/last_arr", lastArrayVjp);
     // The tangent operators a first-order array gradient is built from: their rules are the
     // second-order rules of the array kind (see the block above). `:tangent/zeros_arr` has no
     // gradient to pass on: its values are the zero tangents of the elements of its input, so the
