@@ -6,6 +6,7 @@
 #include "branch_walk.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator_view.h"
+#include "graph/node_kind_table.h"
 #include "node_order.h"
 
 #include "camel/core/mm.h"
@@ -451,8 +452,17 @@ bool ReinterpWalk::run() {
                     return true;
                 };
 
-                switch (node->kind) {
-                case rt::GCNodeKind::Port: {
+                // Which writing a node is the view answers (`graph_view.h`). A place holding no
+                // live node is its nothing -- where a removal lands -- and it has no reading in
+                // the tier, so it is marked done and the arms run only where there is a kind.
+                const std::optional<camel::graph::NodeKind> nodeKind =
+                    function->view().kindOfNode(ref);
+                if (!nodeKind) {
+                    noteLifted(ref);
+                    continue;
+                }
+                switch (*nodeKind) {
+                case camel::graph::NodeKind::Port: {
                     if (lift_[ref].valid()) {
                         break;
                     }
@@ -531,11 +541,11 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Gate:
+                case camel::graph::NodeKind::Gate:
                     // A gate only forwards; the walk reaches what it carries through the exit.
                     ++copiedKinds;
                     break;
-                case rt::GCNodeKind::Data: {
+                case camel::graph::NodeKind::Data: {
                     const std::optional<slot_t> constant = function->view().constantOf(ref);
                     if (!constant.has_value()) {
                         stopAt(ref, "", "a constant", "the slot of the constant is not readable");
@@ -576,7 +586,7 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Oper: {
+                case camel::graph::NodeKind::Oper: {
                     Lift out;
                     if (!host_.liftPrimitive(*this, ref, out)) {
                         complete = false;
@@ -586,7 +596,7 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Func: {
+                case camel::graph::NodeKind::Func: {
                     Type *valueType = function->node(ref)->dataType();
                     if (valueType != nullptr && valueType->code() == TypeCode::Function) {
                         const auto *named = program->calleeOf(*function, ref);
@@ -690,7 +700,7 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Call: {
+                case camel::graph::NodeKind::Call: {
                     // A call through a value: the callee value is the first `with` input, and its
                     // lift is the lifted function; the call is a call of it with the lifted
                     // arguments.
@@ -729,7 +739,7 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Brch: {
+                case camel::graph::NodeKind::Brch: {
                     // A host that takes branches answers them; one that does not keeps the reading
                     // this tier has always given a body with a branch in it. A branch that is taken
                     // is closed as soon as its arms have yielded, which the sweep sees to after
@@ -748,11 +758,11 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case rt::GCNodeKind::Loop:
+                case camel::graph::NodeKind::Loop:
                     stopAt(ref, "a loop", "", "the elementwise tier lifts straight-line bodies");
                     complete = false;
                     break;
-                case rt::GCNodeKind::Bind:
+                case camel::graph::NodeKind::Bind:
                     stopAt(
                         ref,
                         "a closure",
@@ -762,14 +772,12 @@ bool ReinterpWalk::run() {
                         "as ports of its own; the elementwise tier lifts none");
                     complete = false;
                     break;
-                case rt::GCNodeKind::Dead:
-                    break;
                 default:
                     stopAt(
                         ref,
                         "a node of another kind",
                         "",
-                        std::string("node kind ") + std::to_string(static_cast<int>(node->kind)) +
+                        "node kind " + std::string(camel::graph::kindName(*nodeKind)) +
                             " has no reading in the elementwise tier");
                     complete = false;
                     break;
