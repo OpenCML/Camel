@@ -9,7 +9,7 @@ import { grad } from autodiff
 
 with <w: float>
 func f(n: int) => float {
-    let xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
+    let xs = (loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>)->last
     return (loop acc = 0.0 for x in xs do acc + x)->last
 }
 
