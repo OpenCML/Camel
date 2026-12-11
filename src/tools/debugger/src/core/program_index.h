@@ -108,6 +108,29 @@ enum class GraphRole {
     Arm,
 };
 
+/// How a bytecode instruction was mapped to a node of the graph it runs in. The answer is one of
+/// three, and the debugger reports which one answered (`DebugCore`, `DBG_INDEX`): a code that
+/// knows only "a node or nothing" would call an instruction whose node a pass removed the same
+/// thing as one that never had a node, which is the difference between "this place is in the
+/// graph no more" and "this instruction names no place".
+///
+/// A frame slot is not a route to a node. Two nodes of one graph can own one slot (a name
+/// written twice, a pass reusing a slot for another value), so a lookup that fell back to the
+/// slot would name another node's value as this instruction's -- silently, and with a value the
+/// program never had in the slot this instruction writes.
+enum class NodeLookup {
+    ByOrigin, // a node carries the origin recorded for the instruction's pc
+    NotFound, // the instruction records an origin and no node of this graph carries it
+    NoOrigin, // the instruction records no origin: there is nothing to look up
+};
+
+/// The answer of `GraphInfo::nodeOfInstruction`: the route (`lookup`) and, for `ByOrigin`, the
+/// node. `node` is null for the other two.
+struct InstructionNode {
+    NodeLookup lookup    = NodeLookup::NoOrigin;
+    const NodeInfo *node = nullptr;
+};
+
 struct GraphInfo {
     const camel::graph::GraphView *graph = nullptr;
     /// The graph's name as the builder gave it: the full name of a function.
@@ -127,7 +150,6 @@ struct GraphInfo {
     std::vector<NodeInfo> nodes; // in the order of the node blob
     std::unordered_map<camel::runtime::gc_node_ref_t, uint32_t> byRef;
     std::unordered_multimap<origin_t, uint32_t> byOrigin;
-    std::unordered_map<int, uint32_t> bySlot;
     /// By region id: the control region (arm, loop condition or body) the region is in, or 0 for
     /// the body -- the answer `camel/runtime/control_regions.h` gives, held once for the graph.
     /// (The hand-rolled copy of this walk that stood here is gone: the tree is a fact of the
@@ -144,9 +166,10 @@ struct GraphInfo {
         auto it = byRef.find(ref);
         return it == byRef.end() ? nullptr : &nodes[it->second];
     }
-    /// The node of a bytecode instruction: by the origin recorded for its pc and the slot it
-    /// writes; null for an instruction that is no node (a jump).
-    const NodeInfo *nodeOfInstruction(origin_t origin, int resultSlot) const;
+    /// The node of a bytecode instruction: the node that carries the origin recorded for its pc,
+    /// and that slot when the origin is carried by more than one. Nothing is answered from the
+    /// written slot: see `NodeLookup`.
+    InstructionNode nodeOfInstruction(origin_t origin, int resultSlot) const;
 
     /// A frame of this graph is part of the frame of the function that branches into it.
     bool folds() const { return role == GraphRole::Arm; }

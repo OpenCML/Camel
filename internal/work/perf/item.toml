@@ -4,4 +4,4 @@ stage = "搁置"
 since = "2026-11-30T19:55+08:00"
 branches = []
 criteria = ["startup-speed：启动段用时下降，读数前后对照", "opt-budget：预算按草稿里的被调者大小计，budget_bound 用例对 B 线性", "ratio-gate：固定的原生基准程序，读数开头结尾各跑一次", "ratio-gate：比值表进仓库", "ratio-gate：前后差太多记不可比", "fvm-speed：gc_soak 与 graph_space_grad 的对错用例在构建机上过", "fvm-speed：graph_space_grad 的计时交工作站", "cse-map：cse 的 merge_sweep 一趟读键、一次事务替换，GRAPH_STATS 与 std::cxx::cse 逐字段相同，1001 个 + 的夹具 120 s 内"]
-links = ["docs/design/testing/README.cn.md", "internal/plans/2026-11-30-12-to-24.cn.md"]
+links = ["docs/design/testing/README.cn.md"]

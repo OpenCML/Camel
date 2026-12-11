@@ -607,3 +607,24 @@ Three readings that settle "one mechanism or two" before any merge is planned:
 3. **Is the "duplication" in the entrance or in the interpretation?** Here the duplicated part was argument interpretation (`out`, `dynamic_axes`, `target` read twice), not the export itself. A card that says "two roads" may be asking for the smaller of the two jobs.
 
 The general shape: **a near-identical name is not evidence of a duplicate implementation** — check what is read, when, and by whom. And when the merge would delete the input protocol of the surviving entrance, the first step is to give that entrance an input of its own, not to delete the other road.
+## 21. Two rulers over one diff: per-commit and net
+
+A pushed branch was refused three times by the trace check, and the first two diagnoses were about its content: a comment naming a dated report path under the reports directory. Both were wrong. The lines at the tip are clean — an earlier commit on the same branch rewrote them — but **the check reads each commit's own added lines, so a commit that was already published is read forever**. The fix is in the check's reading (a checkout reads history per commit; the merge reads what the branch as a whole adds, with published commits taken from the ledger), not in the branch.
+
+The discipline this leaves:
+
+- **Ask which ruler is being used before believing a "still traced" reading.** "Reads every commit's own added lines" and "reads the net addition of the range" are different measurements of the same branch, and they can disagree on the same tree. A refusal may be a fact about history, not about the tree under review.
+- **A refusal that survives a fix is evidence about the ruling, not about the fix.** When the same check refuses the same branch again after the offending lines were removed, the next question is "what is it reading", not "who wrote it again".
+- **Do not answer a ruler mismatch by rewriting published history or by exempting the branch.** Either one hides the mismatch. Naming the ruler mismatch is a diagnosis, not an authorization: widening what a check accepts is a change to a gate and needs the owner's agreement, so it stays an option put to them until they answer.
+- **Write down which reading produced a number.** Trace counts, line counts and diff sizes all have both variants; a count without the ruler is not comparable with yesterday's.
+## 22. A tree switch is silent; the loss shows up as "nothing to commit"
+
+Three ways a lane's work has been lost this night: the host slot printing `restored … discarding N change(s)` (section 15), an interrupted run holding a lock (section 25 of the standing rulings), and now this one — **another lane switched the worktree to its own branch while a lane was still holding uncommitted edits there**. The visible symptom is not an error: it is `git commit` reporting *No staged files* and a clean tree, because the edits are simply gone and `HEAD` has moved.
+
+What to do:
+
+1. **One lane, one tree** means the tree is not shared even when it is free for a minute. A tree named after another lane's work item belongs to that lane; using it transfers the risk to whoever was mid-edit.
+2. **Before working in a tree you did not create, read `git status --porcelain` and `git rev-parse --abbrev-ref HEAD`** — and again before every build. A switch by someone else is not announced anywhere.
+3. **If a build reading came from a tree that was switched afterwards, the reading stands only if the build ran before the switch**; otherwise it is a reading of someone else's commit. Say which in the hand-back.
+4. **Redo, do not reconstruct from memory in the same tree.** Move to the lane's own tree, re-apply the edits, commit, and report the event: the commit is the only evidence that survives.
+5. **When dispatching, "get your own tree in order first" is not enough** — say which tree, and say that other lanes' trees are off limits. The instruction that produced this loss was exactly that vague sentence.
