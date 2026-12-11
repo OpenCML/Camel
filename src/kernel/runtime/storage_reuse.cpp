@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * What the execution plan decided about every update node, printed (`camel inspect --copies`).
- * See camel/runtime/storage_reuse.h for the shape of the lines and why they exist.
+ * The two reuse readings of a run, printed: every update node with what the plan decided about it
+ * (`camel inspect --copies`, camel/runtime/storage_reuse.h), and every operator node with how many
+ * places read its value and after which position it is never read again (`camel inspect --reuse`,
+ * camel/runtime/operator_reuse.h). Neither decides anything and neither allocates for the program:
+ * they read the plan the compiler already built and the counters the profile already keeps. Both
+ * start a row with `placeOf`, so a row of one reading is found in the other by its first field.
  */
 
 #include "camel/runtime/storage_reuse.h"
@@ -18,8 +22,10 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/source/manager.h"
+#include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/operator_reuse.h"
 #include "camel/runtime/program.h"
 
 namespace camel::runtime {
@@ -83,7 +89,8 @@ bool isLoopStateAppend(camel::core::OperId oper) noexcept {
 
 /// `file:line:column` of the node (1-based, the way a diagnostic writes a place), or
 /// `<graph>@<node>` when the node has no source position. The file is the last component of the
-/// path, so a reading does not depend on where the tree is checked out.
+/// path, so a reading does not depend on where the tree is checked out. Both reuse readings print
+/// it first, so a row of one is found in the other by it.
 std::string
 placeOf(const GCGraph &graph, gc_node_ref_t ref, const camel::source::SourceContext *sources) {
     const uint64_t origin = graph.nodeOrigin(ref);
@@ -224,6 +231,64 @@ void dumpStorageReuse(
            << " in-place " << inPlace << " by-count " << byCount << " declared " << declared
            << " copied " << copied << "\n";
     }
+}
+
+void dumpOperatorReuse(
+    const Program &program, std::ostream &os, const camel::source::SourceContext *sources) {
+    const auto &table = camel::core::OperatorTable::instance();
+    for (auto *graph : program.graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        // The two shapes with nothing to read: a graph with no body, and one whose values have
+        // several writings and so no plan yet. Neither is silence (--copies says the same of
+        // itself, in its own words).
+        if (!graph->hasNodePayload() || !graph->executable()) {
+            os << "REUSE " << graph->name() << " no-plan\n";
+            continue;
+        }
+        const ExecPlan &plan    = graph->execPlan();
+        const GCUseIndex &users = graph->uses();
+        size_t operators        = 0;
+        for (size_t index = 0; index < plan.topo.size(); ++index) {
+            const gc_node_ref_t ref = plan.topo[index];
+            const GCNode *node      = graph->node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Oper) {
+                continue;
+            }
+            const auto *body = graph->nodeBodyAs<GCOperBody>(ref);
+            if (body == nullptr) {
+                continue;
+            }
+            // What reads the value: the reverse of the input table. A sync or an order edge names
+            // statements that have to run after this node, not values read from it, so neither is
+            // a use; the three port groups are.
+            const size_t uses      = users.norm(ref).size() + users.with(ref).size();
+            const uint32_t lastUse = plan.lastUseOf(ref);
+            ++operators;
+            os << "REUSE " << placeOf(*graph, ref, sources) << " " << table.writtenName(body->uri())
+               << " uses=" << uses << " last-use=";
+            if (lastUse == ExecPlan::kNoLastUse) {
+                os << "-";
+            } else {
+                os << lastUse;
+            }
+            // The third column is the run's answer and not the compiler's: whether another live
+            // value shares the bytes behind this one is the number of holders of a block, which
+            // only the array can be asked (Array::canWriteInPlace). A compile-time reading says
+            // `unknown`; `REUSE observed` below is what the run recorded.
+            os << " alias=unknown\n";
+        }
+        os << "REUSE " << graph->name() << " operators " << operators << "\n";
+    }
+    dumpObservedReuse(os);
+}
+
+void dumpObservedReuse(std::ostream &os) {
+    const camel::profile::UpdateReuseCounters counters = camel::profile::updateReuseCounters();
+    os << "REUSE observed plans " << counters.plans << " reuse-input " << counters.reuseInput
+       << " by-array-count " << counters.byArrayCount << " copy " << counters.copy
+       << " counts in-place " << counters.inPlace << " copied " << counters.copied << "\n";
 }
 
 } // namespace camel::runtime

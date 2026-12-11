@@ -7,6 +7,7 @@
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/resolver.h"
 #include "camel/ops/operator_record.h"
+#include "camel/utils/escape.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>
@@ -16,31 +17,6 @@
 namespace camel::core::module {
 
 namespace {
-
-std::string jsonString(std::string_view text) {
-    std::string out = "\"";
-    for (const char c : text) {
-        switch (c) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default:
-            out += c;
-            break;
-        }
-    }
-    out += '"';
-    return out;
-}
 
 /// A JSON list of strings, from a ", "-separated list (permissionsText).
 std::string jsonList(std::string_view commaSeparated) {

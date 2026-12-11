@@ -46,6 +46,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_placement.h"
 #include "camel/runtime/oper_shape.h"
+#include "camel/utils/escape.h"
 
 #include <algorithm>
 #include <deque>
@@ -275,29 +276,6 @@ void clearSlot(const GraphAccess &graphs, KindId kind, std::span<const Anchor> a
     } else if (graphs.setNodeSlot) {
         graphs.setNodeSlot(*at.graph, kind, at.node, nullptr);
     }
-}
-
-std::string jsonString(std::string_view text) {
-    std::string out = "\"";
-    for (char c : text) {
-        switch (c) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default:
-            out += c;
-        }
-    }
-    return out + "\"";
 }
 
 std::string_view className(Class cls) {
