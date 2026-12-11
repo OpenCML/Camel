@@ -4,16 +4,17 @@
 /*
  * The placement questions a pass asks about a node before it drops, moves, merges or reorders it:
  * can running it fault (`nodeMayFault`), is it a statement of a chain
- * (`graph::is_chain_statement`), and the two answers those are built on (`castMayFault`,
- * `shapesAreFixed`). Every pass asks them, on both sides of the boundary -- the C++ passes read the
- * names here, the passes written in Camel read the module `graph`'s builtins, which hand their
- * answer over -- and they ask nothing else.
+ * (`graph::is_chain_statement`), does it carry no order edge (`takesNoOrderFrom`), and the two
+ * answers those are built on (`castMayFault`, `shapesAreFixed`). Every pass asks them, on both
+ * sides of the boundary -- the C++ passes read the names here, the passes written in Camel read the
+ * module `graph`'s builtins, which hand their answer over -- and they ask nothing else.
  *
  * They are declared here rather than in `camel/runtime/graph.h` so that a change to this family
  * recompiles the TUs that ask the questions, not every TU that holds the graph's layout. This
- * header names only a node's kind and id (`node_kind.h`), an operator id (`oper_id.h`) and a type
- * the caller supplies; `GCGraph` is named by reference and is not defined here, which is why a
- * caller of the graph-ref overloads includes `graph.h` as before.
+ * header names only a node's kind and id (`node_kind.h`), an operator id (`oper_id.h`), an
+ * operation's shape (`oper_shape.h`) and a type the caller supplies; `GCGraph` is named by
+ * reference and is not defined here, which is why a caller of the graph-ref overloads includes
+ * `graph.h` as before.
  *
  * The four terms taken together -- may the node be dropped, moved, merged or left without an order
  * edge -- are not stated here: they are the fact layer's `core.arrangeable`
@@ -23,6 +24,7 @@
 #pragma once
 
 #include "camel/core/oper_id.h"
+#include "camel/ops/oper_shape.h"
 #include "camel/runtime/node_kind.h"
 
 namespace camel::core::type {
@@ -88,6 +90,18 @@ bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref);
 
 inline bool isChainStatement(const GCGraph &graph, gc_node_ref_t ref) {
     return graph::is_chain_statement(graph, ref);
+}
+
+/// Whether the node `id` carries no order edge: its operation does not take its operand as its
+/// type (a conversion that may fault keeps the place it was written in), a pass may arrange it
+/// freely, and it does not stand for a control region it owns (an order that reaches a node of the
+/// region is written on the owner). `reads` gives the three answers for the representation it
+/// reads -- `shape`, `freelyArrangeable`, `standsForItsRegion` -- and the caller keeps what its own
+/// representation adds: a draft has erased places, which take no order edge and are not this
+/// question's.
+template <typename Reads> bool takesNoOrderFrom(const Reads &reads, gc_node_ref_t id) {
+    return !camel::ops::takesItsOperandAsItsType(reads.shape(id)) && reads.freelyArrangeable(id) &&
+           !reads.standsForItsRegion(id);
 }
 
 } // namespace camel::runtime
