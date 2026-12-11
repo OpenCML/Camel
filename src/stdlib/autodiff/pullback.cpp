@@ -2638,7 +2638,26 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
             state = draft().addConstruction(bodyPlan.stateValueType, source, {});
         }
         draft().setNodeOrigin(state, origin);
-        redirectValue(loop, state);
+        // A reader that projects the loop's value keeps naming the loop: the places are the same on
+        // the value it hands now -- the states first, then one array per collection, so a
+        // collection's place is still that collection -- and only a reader that named the value
+        // itself takes the state read. Retargeting a projection makes its source the state read,
+        // whose type is one state: an `:op/access` of a scalar is no read at all, and the executor
+        // refuses it (`ACCS source node must be composite`). `redirectCallValue` skips a version
+        // read for this same reason (`readsCallVersion`).
+        for (gc_node_ref_t user : copyOf(draft().normUsersOf(loop))) {
+            if (operAccessPlaceOf(user).has_value()) {
+                continue;
+            }
+            draft().replaceInput(rt::DraftEdgeKind::Data, user, loop, state, rt::PortRole::Normal);
+        }
+        for (gc_node_ref_t user : copyOf(draft().withUsersOf(loop))) {
+            if (operAccessPlaceOf(user).has_value()) {
+                continue;
+            }
+            draft().replaceInput(rt::DraftEdgeKind::Data, user, loop, state, rt::PortRole::Context);
+        }
+        redirectAnchors(loop, state);
         if (k == 1) {
             draft().setNormInputs(state, std::span<const gc_node_ref_t>(&loop, 1));
         } else {
