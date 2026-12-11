@@ -1446,3 +1446,33 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 **三、`D-1207-847` 的第一步读数把前提推翻了一半：`helper` 是 0，不是"相当一部分"。** 50 个既没被计划起跑也没写理由的自检里，**没有一个是别人 import 的库**：全树 `(from|require(|import()` 形状的 `.test.mjs`/`.test.ps1` 命中 **0**；50 个名字逐个反查也 **0**；被 import 的 helper 都在**不被判的名字**下（`test/tools/lib/*.mjs`、`test/tools/selftest/*.mjs`，由被起跑的 `run.mjs`/`selection-cases.mjs` import）。**真起不了也是 0**：11 个 `.test.ps1` 有 `pwsh-selfcheck.mjs` + `skip_unless` 的现成先例，39 个 `.mjs` 只缺计划条目 ⇒ `SELF_CHECK_EXCEPTIONS` 仍应为空。⇒ 工具照改（import 闭包当事实 + 三态文案 + 反向证明），**结果 `64 → 64` 没有落点**，"为什么今天没有 helper"是头等结论：**这本台账的判据面只覆盖测试**。之后按决策者原话逐条开卡补 50 条。
 
 **四、队列与小账**：`915` 换底到 `110c078a33`（`1746110e0d`，4 文件 `49/16`，覆盖表 `--check` rc=0，`42/0` 可搬运——`promote.mjs`/`promote.test.mjs` 与上一版逐字节相同）、`924` 换底到同尖（`e8072a1c31`，1 文件 `17/0`，账本在该树上是 62），两条按 `915`→`924` 进座位 1。`897` 已完成等合（`d877e1826d`，`behind 115`，按批并不另换底）。`923` 在做改前/改后/反向三趟全量。清了 14 条已合入 `integration` 且无工作树的旧枝（`lane/` 11、`docsgen/` 3）。
+## 479 的判据判不了它（协调者摘要）
+
+- 枝 `lane/C-1210-479-effect-beyond-inlined-type` 换底后两笔：`X = ed1b8810d9`（test，`'''` 已修成 5 开 5 收、`[[tests]]`=8）、`Y = bbf6a48f2e`（compile，`gir/builder_generics.cpp` +31/−3：`adoptCallbackClauses` 加 `adopted` 出参、`instantiateGeneric` 把调用带来的资源并进实例 `setResources`）。
+- **在未改代码的树上（`X`）跑该条：PASS**（`[SUMMARY] total 8, pass 6, fail 2`，两条红都是尖上既有）⇒ 该用例"`stderr` 出现 `PassEffectBeyondType` 就 fail"的判据**在未改树上不响**，A/B 的第一半不成立，证明不了主张。
+- `PassEffectBeyondType`（`0x0001B0`）抛在 `src/kernel/runtime/resources.cpp:3304`、`:3316`，属**提交时的资源检查**（"这次 commit 的图到达的资源超出自身类型声明"），不挂在某个遍上。
+- 已用构建 3 次（尖上起点 1、夹具写坏白跑 1、`X` 1），**第 4 次没用**。
+- **处置**：卡改记"**待找能触发 `PassEffectBeyondType` 的形状**"；`Y` 留着不推、不入尖；枝保留（尖 `Y`），等决策者给形状或另行裁定。措辞半（`unnamedReasonOf`）未做。
+
+**追问后的硬结论（同一枝，0 构建）**：读了 `resources.cpp:3301-3304` 与 `:2323-2341` —— 红 = 某节点的读法落在图的**声明类型**之外（先抓"`cls == Unknown` 的 access"，命中即 `CommitCheck::Effect`）。而 `Y` 自己改的那段注释写着"a declaration that wrote none is measured from its body instead (`inferredSignatures_`)" ⇒ **没写条款的实例，类型是从体测出来的**，于是"声明比体窄"这个前提**今天不存在**，`PassEffectBeyondType` 在今天的树上**不可能**因这条形状抛出。⇒ `479` 要改的"实例化时把 call 的资源并进声明类型"服务的是一个**不存在的前提**；这不是"改错了路径"，是**设计层面走不到**。
+
+**决策者裁定（`D-1207-872`）**：设计就是"**实例的签名 = 模板的效应 + 调用处传进来的函数的资源**"（原则 3.3，参数的条款在调用处读），尖上 `adoptCallbackClauses`（`gir/builder_generics.cpp:1563`，`:2909` 调用）**已经这么做** ⇒ 用例在未改树上绿 = **主张已被现行机制覆盖**，不需要触发形状。按第三种处置结案：枝上那 `+31/−3` 若说不出"哪种输入下结果与尖上不同"，就判无行为变化、**存档删枝、不入尖**。
+
+## 967 内核瘦身交回（协调者摘要）
+
+- 枝 `lane/C-1210-967-kernel-lines-out @ b7c61d2cc4`（基 `466a44f8ee`，未换底），4 笔、`porcelain 0`。
+- **判据成立**：`node scripts/code-size.mjs` 的 `core` **310505 → 310425（−80）**，numstat `104+/197−`（net −93 源码行）。四笔各自：`loop.h` 没人调的转发对 −4（`LoopLayout::` 那对仍被 `loop_driver.h` 用）；三份逐字相同的 `jsonString` 并成 `camel/utils/escape.h` 一个 inline −42（转义集与三处输出逐字不变，另两份不逐字相同故没动）；`operator_reuse.cpp` 并入 `storage_reuse.cpp`、`placeOf` 合一 −34（源码表是 glob，无需改 CMake）；`node_attrs.h` 删指向已删 `declareGrant` 的一句注释 0 行。
+- **读数**（构建机，`-Build release -Plan runtime,mm,smoke -Tier fast -Jobs 8 -Kind lane`）：枝 `total 142, pass 105, fail 2, skip 35`；起点同句 `pass 104 / fail 3` ⇒ **无新红**，差异只有抖动消失的 `runtime.range_function_value.element`（**不认领为修好**）。两条红为基上既有：`runtime.graph_draft_ledger.never_rises`（`ece82583ed` 搬 `draft_view.h` 未重录 `baseline.json`）、`runtime.add_param.the_declaration_is_the_other_half`（`51d56377b5` 改措辞、计划仍钉旧措辞）。
+- **第 3 周的账**：内核 105461 code 行的大头是三处活机制（`runtime/draft*.cpp` 12974、`graph.cpp` 3793、`resources.cpp` 3246）与两套平行登记处（`facts/facts.cpp` 与 `runtime/facts.cpp` 的 `statusName`/`kindInfo`/`registeredKinds` 仍逐字重复，要合登记处才删得掉）；"搬出内核但不减 core"的清点仍在（selftest 四件套、`gc_debug`/`debug_hook`/`debug_breakpoint` 与内核分配器及 `src/tools/debugger` 共用）。
+
+## 894 编辑记录交回（协调者摘要；962 已合入本卡，未开第二套账）
+
+- 枝 `lane/C-1210-894-edit-interface-records-rewrites`，尖 `c55a1cae7c`，基 `466a44f8ee`，5 笔、`porcelain 0`；`git diff --stat origin/integration...HEAD` = `10 files changed, 265 insertions(+), 13 deletions(-)`。
+- **记录写在编辑改图的那一刻**：`GraphDraft::recordValueMove`（`runtime/draft_edit.cpp:237`）由 `replaceAllValueUses`、`eraseNode`、`writings_extract.cpp:332` 的合并（`noteValueMoved`，`runtime/draft.h:654`）调用，把「旧节点 → 现在承载它的节点」（删掉记 `kInvalidNodeRef`）写进 `valueMoves_`；提交时 `recordDraftDebugData`（`runtime/graph.cpp:2304-2321`）翻成运行期 id 放进 `GCGraphDebugRecord::valueMoves`（`graph_build.h:64`），由 `GCGraph::valueMoves()`（`graph.cpp:3014`）读。
+- **读数**（`test/plans/feat/runtime/edit_record.plan.toml`，两个 entry，`-Build release -Jobs 8`）：`[SUMMARY] total 2, pass 2, fail 0`、`[SPLIT] build 424.7 s, test 0.3 s`。命令行 pass 链直读：`[EDIT_RECORD] value_moves=1 from_is_old=1 to_is_new=1 erase_noted=1 unmoved=0`、`[EDIT_RECORD] chain graphs=3 graphs_with_moves=2 moves=7`。
+- **一套记录两个入口**：Camel 层 `run(..., explain: true)` 的 `RewriteRecord` 那条路本就有、本卡没动（仍"被问才记"）；CLI pass 链此前冷数据里没有这份对应，现在引擎应用规则时经同一批编辑接口记下，出现在图的冷数据里。
+- 文档：`docs/design/release/internals/provenance.cn.md` §2 增一条"旧节点怎么命名"（用它在旧版本里的编号；一份记录只装做出这一版的那次提交里的移动、不跨版本累积；版本之间的走法在 §3）。
+
+## 969 形状交给另一条车道（协调者摘要）
+
+`C-1210-969` 的第一位车道两趟都栽在用例语法（`when` 与签名条款 `sync` 的位置），构建 3 次全废、读数无效，`task-719` 转给 `lane-prl-each-race`。**但它捡到一条关键读数**：尖上既有红 `two_call_sites.order_edge_and_boundary` 的 `stderr` 是 `stdlib/time.cml:80:17: 'std::opt' committed a graph that reaches past the effect its own type declares: node 3 of graph 'time::timed<int, Net>'` ⇒ **`PassEffectBeyondType` 今天确实在 `time::timed<int, Net>` 这个实例图上抛**（链 `draft_session.cpp:2561` → `resources.cpp:2341` Effect → `:3304`）。⇒ 形状可触发，照 `time::timed` 那个实例造即可；旧用例 `effect_beyond_inlined_type` 仍 PASS，属"同机制、不同形状"，保留不删。
