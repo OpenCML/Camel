@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
+359 diagnostics: 337 errors, 22 warnings. 15 carry a machine-applicable edit, 344 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -265,9 +265,7 @@ prints one entry.
 | `0x03000203` | [SemanticDiag::TagNameAsValue](#tagnameasvalue) | Error | no |
 | `0x03000204` | [SemanticDiag::RuleLeftIsNotAnOperator](#ruleleftisnotanoperator) | Error | no |
 | `0x03000205` | [SemanticDiag::DuplicateRuleForOperator](#duplicateruleforoperator) | Error | no |
-| `0x03000206` | [SemanticDiag::YieldRequiresStreamHead](#yieldrequiresstreamhead) | Error | no |
 | `0x03000207` | [SemanticDiag::RuleRightUsesOuterVariable](#rulerightusesoutervariable) | Error | no |
-| `0x03000208` | [SemanticDiag::LoopBodyNeedsNextState](#loopbodyneedsnextstate) | Error | no |
 | `0x03000209` | [SemanticDiag::CalledFallibleValue](#calledfalliblevalue) | Error | no |
 | `0x0300020A` | [SemanticDiag::WithPackArgumentType](#withpackargumenttype) | Error | no |
 | `0x0300020B` | [SemanticDiag::ExtentOfNeedsStatedShape](#extentofneedsstatedshape) | Error | no |
@@ -775,12 +773,12 @@ None: choice: a reserved word is not a name, and the name to use instead is the 
 Choose another name, for example '{0}_'.
 ```
 
-**Example** (`test/cases/compile/stream/yield_keyword.cml`, run as `camel test/cases/compile/stream/yield_keyword.cml`)
+**Example** (`test/cases/parse/syntax/try_is_not_a_name.cml`, run as `camel test/cases/parse/syntax/try_is_not_a_name.cml`)
 
 ```camel
 func main() sync {
-    let yield = 1
-    println(yield)
+    let try = 1
+    println(try)
 }
 ```
 
@@ -8561,38 +8559,6 @@ func main() sync {
 }
 ```
 
-### YieldRequiresStreamHead
-
-`0x03000206` · Error · `SemanticDiag::YieldRequiresStreamHead`
-
-**Fix**
-
-None: choice: the head writes the stream type the body hands out, and what the body yields is the writer's
-
-**Message**
-
-```text
-A function whose body writes 'yield' hands out a stream, and this function's head does not write one.
-```
-
-**Help**
-
-```text
-A body that writes 'yield' is a generator (design principles 5.4): its head writes the stream type it hands out, 'func f(xs: T) => U.. sync with one yield in it', and a pull answers the next element and, when the body ends, null. Writing 'yield' in a body whose head writes something else gives that body no way to hand out its elements one at a time.
-```
-
-**Example** (`test/cases/compile/stream/yield_head_no_stream.cml`, run as `camel test/cases/compile/stream/yield_head_no_stream.cml`)
-
-```camel
-func g() sync {
-    yield 1
-}
-
-func main() sync {
-    g()
-}
-```
-
 ### RuleRightUsesOuterVariable
 
 `0x03000207` · Error · `SemanticDiag::RuleRightUsesOuterVariable`
@@ -8626,39 +8592,6 @@ func f(x: float) => float {
 func main() sync {
     let xs: float[3] = [1.0, 2.0, 3.0]
     println(vmap(f)(xs))
-}
-```
-
-### LoopBodyNeedsNextState
-
-`0x03000208` · Error · `SemanticDiag::LoopBodyNeedsNextState`
-
-**Fix**
-
-None: choice: the body has to end with the value the next round starts from, and which value that is the writer's
-
-**Message**
-
-```text
-A loop body ends with the next value of its state, and this one ends without writing one: the round after this one has nowhere to go on from.
-```
-
-**Help**
-
-```text
-The body of a loop is cut at its yield: the pull that hands an element out stops there, and the pull after it runs the rest of the body and the condition again, so the last statement of the body has to write the loop's next state value. Writing 'yield i' and then 'i + 1' moves the loop on; a body of only 'yield i' reads a fresh i on every pull, so the loop never moves on.
-```
-
-**Example** (`test/cases/compile/stream/generators_loop_body_without_next_state.cml`, run as `camel test/cases/compile/stream/generators_loop_body_without_next_state.cml`)
-
-```camel
-func g() => int.. sync {
-    loop i = 0 while i < 3 do {
-        yield i
-    }
-}
-
-func main() sync {
 }
 ```
 
