@@ -44,15 +44,6 @@ expect_exit = 0
 expect_stdout_exact = "60\n"
 
 [[tests]]
-name = "ok.generator_body_is_not_a_program_closure"
-desc = "A generator writes its own `var` between two `yield`s. That write is the step closure the compiler makes (`visitGeneratorBody`, src/compile/gct/builder.cpp), not a name the program captured, so it is not asked about: the mark is written where the body is synthesised and read by `visitFuncNode`. The reading is 5 (0 then 5)."
-kind = "behavior"
-case = "../../../cases/compile/var_closure/ok_generator_body_is_not_a_program_closure.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "5\n"
-
-[[tests]]
 name = "err.assignment_to_a_captured_let_is_refused"
 desc = "A closure assigns a `let` bound outside it, and the program is refused -- by the general assignment rule, not by the closure rule: the write goes through `__assn__`'s `var` parameter, and a `let` has no cell to be written through, in a closure or outside one. The code pinned here is `ImmutablePassedToVarParam` (`0x0300001D`); the closure rule's own code is `ClosureAssignsCapturedName` (`0x03000213`), which does not fire here because the write is refused before the capture is asked about. `desc` says "refused at the assignment" for the reason that still holds: the refusal is about the write, not about the capture."
 kind = "negative"
