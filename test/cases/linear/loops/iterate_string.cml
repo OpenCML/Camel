@@ -9,7 +9,7 @@ func main() sync {
     let first = loop s = '' for c in '中文' do s + c
     let same = loop ok = 0, i = 0 for c in 'aé' do (ok + (if c == 'aé'[i] then 1 else 0), i + 1)
     let empty = loop n = 7 for c in '' do n + 1
-    let nested = loop n = 0 for c in 'ab' do n + (loop m = 0 for d in c do m + 1)
-    let three = loop n = 0 for c in 'abcdef' while n < 3 do n + 1
+    let nested = (loop n = 0 for c in 'ab' do n + ((loop m = 0 for d in c do m + 1)->last))->last
+    let three = (loop n = 0 for c in 'abcdef' while n < 3 do n + 1)->last
     println(ascii, wide, first, same.0, empty, nested, three)
 }

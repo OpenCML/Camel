@@ -2,7 +2,7 @@
 // reported at the expression in the body, with the position the interpreter gives it.
 func divide(xs: int[]) => int {
     let acc = loop acc = 0 for x in xs do acc + 100 / x
-    return acc
+    return acc->last
 }
 
 func main() sync {

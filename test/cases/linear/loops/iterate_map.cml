@@ -9,10 +9,10 @@ func main() sync {
         kv.0,
         if kv.0 > last then ordered else 0
     )
-    let total = loop s = 0 for kv in m do s + kv.0
-    let sk = loop acc = '' for kv in ([(2, 'b'), (1, 'a')] as Map<int, string>) do acc + kv.1
+    let total = (loop s = 0 for kv in m do s + kv.0)->last
+    let sk = (loop acc = '' for kv in ([(2, 'b'), (1, 'a')] as Map<int, string>) do acc + kv.1)->last
     let empty = loop n = 9 for kv in ([] as Map<int, int>) do n + kv.0
-    let count = loop c = 0 for kv in m do c + 1
+    let count = (loop c = 0 for kv in m do c + 1)->last
     let two = loop n = 0, acc = '' for kv in m while n < 2 do (n + 1, acc + kv.1)
     println(seen.0, seen.1, seen.2, total, sk, empty, count, two.1)
 }

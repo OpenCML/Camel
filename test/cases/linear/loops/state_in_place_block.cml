@@ -6,7 +6,7 @@
 // that leaves the state as it was, an `else if` chain and the arms of a `match` take one block too.
 // `std::mem::blocks()` between the operations shows one block for the 200 rounds of each.
 func grown(n: int) => int[] {
-    return loop xs = [0] while len(xs) < n do xs->append<7>
+    return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func grownByReturn(n: int) => int[] {

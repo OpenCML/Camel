@@ -5,30 +5,30 @@
 // in one arm, an initial value computed in the arm, and the loop's value feeding another
 // condition.
 func then_for(flag: bool, xs: int[]) => int {
-    if flag then loop acc = 0 for x in xs do acc + x else -1
+    if flag then (loop acc = 0 for x in xs do acc + x)->last else -1
 }
 
 func for_while(flag: bool, xs: int[]) => int {
-    if flag then loop hit = -1 for x in xs while hit < 0 do if x > 2 then x else hit else -2
+    if flag then (loop hit = -1 for x in xs while hit < 0 do if x > 2 then x else hit)->last else -2
 }
 
 func nested_arm_loop(flag: bool) => int {
-    if flag then loop total = 0 for i in [1, 2, 3] do total + (if i > 1 then loop acc = 0 for j in [10, 20] do acc + j * i else 0) else -1
+    if flag then (loop total = 0 for i in [1, 2, 3] do total + (if i > 1 then (loop acc = 0 for j in [10, 20] do acc + j * i)->last else 0))->last else -1
 }
 
 // A loop directly in the body of a loop that is in an arm: its regions are regions of the outer
 // loop's body (1 + 2 = 3, 2 + 4 = 6, 3 + 6 = 9, so 18).
 func nested_loops(flag: bool) => int {
-    if flag then loop total = 0 for i in [1, 2, 3] do total + (loop part = 0 for j in [1, 2] do part + j * i) else -1
+    if flag then (loop total = 0 for i in [1, 2, 3] do total + ((loop part = 0 for j in [1, 2] do part + j * i)->last))->last else -1
 }
 
 // An arm that holds a loop and another `if` whose own arm holds a loop: the regions are three
 // deep (arm, arm, loop body). 1 + 2 + 3 = 6, 10 + 20 = 30, 30 + 6 = 36, 6 + 36 = 42.
 func three_deep(flag: bool, flag2: bool, xs: int[]) => int {
     if flag then {
-        let s = loop acc = 0 for x in xs do acc + x
+        let s = (loop acc = 0 for x in xs do acc + x)->last
         let t = if flag2 then {
-            let u = loop acc = 0 for x in [1, 2] do acc + x * 10
+            let u = (loop acc = 0 for x in [1, 2] do acc + x * 10)->last
             u + s
         } else {
             s
@@ -41,12 +41,12 @@ func three_deep(flag: bool, flag2: bool, xs: int[]) => int {
 
 #macro
 func macro_arm(flag: bool) => int {
-    if flag then loop acc = 0 for x in [1, 2, 3] do acc + x else -1
+    if flag then (loop acc = 0 for x in [1, 2, 3] do acc + x)->last else -1
 }
 
 func sync_after(flag: bool, xs: int[]) => int sync {
     if flag then sync {
-        let s = loop acc = 0 for x in xs do acc + x
+        let s = (loop acc = 0 for x in xs do acc + x)->last
         println('sum', s)
         s + 1
     } else {
@@ -55,13 +55,13 @@ func sync_after(flag: bool, xs: int[]) => int sync {
 }
 
 func const_body(flag: bool) => int {
-    if flag then loop acc = 0 for x in [1, 2, 3] do 5 else -1
+    if flag then (loop acc = 0 for x in [1, 2, 3] do 5)->last else -1
 }
 
 func two_loops(flag: bool, xs: int[]) => int {
     if flag then {
-        let a = loop acc = 0 for x in xs do acc + x
-        let b = loop acc = 0 for x in xs do acc + x * 2
+        let a = (loop acc = 0 for x in xs do acc + x)->last
+        let b = (loop acc = 0 for x in xs do acc + x * 2)->last
         a + b
     } else {
         -1
@@ -69,11 +69,11 @@ func two_loops(flag: bool, xs: int[]) => int {
 }
 
 func computed_initial(flag: bool, n: int) => int {
-    if flag then loop acc = n * 2 for x in [1, 2, 3] do acc + x else -1
+    if flag then (loop acc = n * 2 for x in [1, 2, 3] do acc + x)->last else -1
 }
 
 func feeds_condition(flag: bool, xs: int[]) => int {
-    let s = if flag then loop acc = 0 for x in xs do acc + x else 0
+    let s = if flag then (loop acc = 0 for x in xs do acc + x)->last else 0
     if s > 3 then s * 2 else s
 }
 

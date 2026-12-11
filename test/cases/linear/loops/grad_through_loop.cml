@@ -5,7 +5,7 @@ import { grad } from autodiff
 
 with <x: float>
 func f() => float {
-    return loop y = x for k in [1, 2, 3] do y * x
+    return (loop y = x for k in [1, 2, 3] do y * x)->last
 }
 
 func main() sync {

@@ -36,12 +36,12 @@ func growStructState(n: int) => (int, int) {
 }
 
 func growPairs(n: int) => (int, int) {
-    let ps = loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>
+    let ps = (loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>)->last
     return (len(ps), ps[n - 1].a)
 }
 
 func growFromElement(rows: int[][], n: int) => int[] {
-    return loop xs = rows[0] while len(xs) < n do xs->append<7>
+    return (loop xs = rows[0] while len(xs) < n do xs->append<7>)->last
 }
 
 func peekOld(n: int) => (int[], int) {

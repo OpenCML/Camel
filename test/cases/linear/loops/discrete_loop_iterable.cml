@@ -5,7 +5,7 @@ import { grad } from autodiff
 
 with <w: float>
 func f() => float {
-    return loop acc = 0.0 for x in [int(w), int(w * 2.0)] do acc + float(x)
+    return (loop acc = 0.0 for x in [int(w), int(w * 2.0)] do acc + float(x))->last
 }
 
 func main() sync {

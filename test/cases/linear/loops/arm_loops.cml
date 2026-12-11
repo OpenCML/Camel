@@ -9,15 +9,15 @@
 // inside the loop's body, a loop in a `match` arm, a loop in each arm, a collecting loop, the
 // same function called twice, and a loop in an arm of the root graph.
 func then_for(flag: bool, xs: int[]) => int {
-    if flag then loop acc = 0 for x in xs do acc + x else -1
+    if flag then (loop acc = 0 for x in xs do acc + x)->last else -1
 }
 
 func else_for(flag: bool, xs: int[]) => int {
-    if flag then -1 else loop acc = 0 for x in xs do acc + x
+    if flag then -1 else (loop acc = 0 for x in xs do acc + x)->last
 }
 
 func while_arm(flag: bool, n: int) => int {
-    if flag then loop i = 0 while i < n do i + 1 else -1
+    if flag then (loop i = 0 while i < n do i + 1)->last else -1
 }
 
 func two_states(flag: bool, n: int) => (int, int) {
@@ -26,7 +26,7 @@ func two_states(flag: bool, n: int) => (int, int) {
 
 func then_more(flag: bool, xs: int[]) => int {
     if flag then {
-        let s = loop acc = 0 for x in xs do acc + x
+        let s = (loop acc = 0 for x in xs do acc + x)->last
         s * 10 + 1
     } else {
         -1
@@ -34,22 +34,22 @@ func then_more(flag: bool, xs: int[]) => int {
 }
 
 func body_if(xs: int[]) => int {
-    if len(xs) > 0 then loop acc = 0 for x in xs do if x % 2 == 0 then acc + x else acc else -2
+    if len(xs) > 0 then (loop acc = 0 for x in xs do if x % 2 == 0 then acc + x else acc)->last else -2
 }
 
 func match_arm(k: int, xs: int[]) => int {
     match k {
-        case 1 => loop acc = 0 for x in xs do acc + x
+        case 1 => (loop acc = 0 for x in xs do acc + x)->last
         case _ => -1
     }
 }
 
 func two_arms(flag: bool, xs: int[]) => int {
-    if flag then loop acc = 0 for x in xs do acc + x else loop acc = 100 for x in xs do acc + x
+    if flag then (loop acc = 0 for x in xs do acc + x)->last else (loop acc = 100 for x in xs do acc + x)->last
 }
 
 func collecting(flag: bool, n: int) => int[] {
-    if flag then loop xs = [0] while len(xs) < n do xs->append<7> else [9]
+    if flag then (loop xs = [0] while len(xs) < n do xs->append<7>)->last else [9]
 }
 
 func main() sync {
@@ -66,7 +66,7 @@ func main() sync {
     println('collect', collecting(true, 4), collecting(false, 4))
     println('twice', then_for(true, [1, 2, 3]), then_for(true, [1, 2, 3]))
     if true then {
-        let s = loop acc = 0 for x in [4, 5] do acc + x
+        let s = (loop acc = 0 for x in [4, 5] do acc + x)->last
         println('root', s)
     } else {
         println('root', -1)
