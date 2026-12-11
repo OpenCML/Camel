@@ -85,7 +85,8 @@ column because a row says what one operator touches, not what the resource's own
 | `:profiler/*`, `test_support:rendezvous`, `tensor:(set_)num_threads` | their ambient state, external |
 | `test_support:device_array`, `with_probe`, `with_probe_array`, `arity_two` | nothing: each is pure, so it declares no access |
 | `tiles:upload` | allocates `tiles:device`; read-modify-write `tiles:driver`, external |
-| `tiles:download`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
+| `tiles:download`, `tiles:run_preferred_resident`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
+| `tiles:run_preferred_resident` (resident form) | allocates `tiles:device`, the result may alias operand 0 |
 | `tiles:source`, `inspect`, `available`, `memory_stats`, `synchronize`, `device` | `tiles:driver`, external |
 
 The higher-order `:mark/` operators (they run the functions they are given), `python`, `pyplot`,
