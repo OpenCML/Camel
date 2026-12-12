@@ -3589,3 +3589,18 @@ the staging is not the repository tip and could not be made so:
 **五、`C-1210-1251` 接进 `-Check`（`fe77f6199f`）**：`$checkers` 加一行、`args=@('--enforce')`（不带它 `main()` 无条件 `return 0`，退出码里没有读数）、`reportOnly`、`decides:false`。**缺口**：该脚本不打印 `guard-count:` 行，checks 段的数只从那一行归约 ⇒ `findings: "unread"`，"每天一个数"目前是红/绿 + 摘录（今天 `38 name(s) off a compile stage, 3 runtime name(s) in the front end`）。补那行是脚本输出形状，报决策者。
 
 **六、`release/0.3.0 @ 3a9bef5a8c` 按决策者的话删净**：先放槽（`released … detached at origin/integration`）再删枝；删前三读：树 `porcelain` 空、该提交不是 `develop`/`integration` 的祖先（内容是"切版准备"三笔）、远端无此枝。对象仍在（`cat-file -t` = commit），sha 已报。**池子回到 `free: 2 of 46`。**
+### 12-12 23:35 五条裁定与两条自伤
+
+**一、`1042` 撤队：不是"缺两条用例迁移"，是库编不过。** 批在生成物步骤 `exit 4` 自断、什么都没推（席位自己复位）。根因原文 `Cannot import module 're': it has errors (re.cml)`，`re.cml:74:22 return out + text[at..]`——`at` 是某个 `loop` 的值，而这一笔让 loop 的值变成"各轮状态的序列" ⇒ `at..` 不再是区间、`text[at..]` 选不到 `slice_str`。**这是"loop 值语义"的整库半迁移面**（凡把 loop 值当标量用的库都要 `->last`，且要先补零轮守卫；原地改状态的换形状）。⇒ 只量迁移面（三类 + `文件:行`），动代码排 `1102` 之后（同一片地盘）。
+
+**二、`1102` 的方向由规格三句原文钉住**：`streams-core-spec.cn.md:301`（Range 的步进闭包与 `operator for` **删**、`LOOP` 遍历 `Range` 值**按下标走**、与 `EACH` 的 `runtimeRange` 同路 `builder_control.cpp:2627-2680`）、`:110`（迭代空间是**有限范围 ⇒ 交付是数组**）、`internals/streams.cn.md:30`（数组与范围的重复**不用游标槽**）。⇒ "Range 的 walk 是一个交付流的 loop"**方向相反**，已回退两笔；**SIGSEGV 归"形状写错"**，"配方与 region opener 不可分"只在"Range 被写成流"这个前提下成立，前提不成立。
+
+**三、合并提交主题不改**（决策者定）：合并是 git 的记录，分支名在合并主题里是它的本义，检查不读合并提交也是有意的。⇒ 那 4 行豁免无效（`51 commit(s) … 26 read, 25 merge(s) not read`），已撤；不再为它开任何口子。**切版那一刻在当时的尖上重跑一次判据**（`--messages-only` 在 ref 期间会前进）。
+
+**四、`check-diagnostic-ownership` 的数补上了**（`fsh-dev aaacd0a89f`）：末行 `guard-count: check-diagnostic-ownership <n>`，本机 41 = 38 越出编译阶段 + 3 运行期名在前端 ⇒ 41→0 是每日棘轮。
+
+**五、`internal/` 余量收到、不清**：`295 文件 / 80635 行`（余 5 文件 / 4365 行），今天可清 0；12-15～12-16 到龄约退 12 文件 / 1340 行。真该防的是"再往 `internal/` 加第 6 个文件"那一刻。
+
+**六、自伤一：`-like 'branches = [*'` 是非法通配符。** 拿它当锚点找 `item.toml` 的 `branches` 行，锚点为空的 `Replace` 抛错、`WriteAllText` 把文件写成 9 行空（`numstat 0/9` 立刻显形）。**当轮 `git checkout --` 复原、porcelain 归零**，改用 `[regex]::Match('(?m)^branches = \[(.*?)\]\s*$')`，写完回读行长核对，`numstat` 干净 `1/1`。⇒ **改一行也要"先断言锚点、写完回读"；PowerShell 的 `-like` 不把 `[` 当字面。**
+
+**七、自伤二：共享槽丢掉的 5 个文件是"过期副本"不是工作。** 按规则七十让车主读仓库不读记忆：`kDiscardName`/用例/计划条目**都在工作树、没进提交**，`HEAD` 还是基 —— 于是那次"改了不生效"的结论要重跑，但**没有东西丢**。⇒ 报 `discarding` 一律先问"内容是不是已落枝/已提交"。
