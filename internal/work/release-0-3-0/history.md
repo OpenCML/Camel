@@ -3004,4 +3004,18 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **用例为何红**：它写于 2026-11-16，那时 `println` 给 `int`；12-06 `8b11c48a91`（"print gives back nothing"）改成 `=> void panic` ⇒ **用例的判别式已无值可汇合**。这是旧读数的典型。
 
-**待裁的一格**：两臂都 `void` 的 `if` 作为 `let` 右值是语句还是"没人读值就不跑"。设计页 3.7 第 235 行只写"没有 `else` 的 `if` 本身没有值"。**我的默认：值被丢弃不丢副作用 ⇒ 今天的代码对、用例是旧读数**（理由：效果属于执行；否则 `let _ = if c then {println}` 会静默丢副作用，与同页 §7"故障会不会发生看有没有人用到"相反口径）。已报决策者；**先只读查历史**（当年靠哪一处绿），查清再动，代码一行未改。
+**待裁的一格**：两臂都 `void` 的 `if` 作为 `let` 右值是语句还是"没人读值就不跑"。设计页 3.7 第 235 行只写"没有 `else` 的 `if` 本身没有值"。**我的默认：值被丢弃不丢副作用 ⇒ 今天的代码对、用例是旧读数**（理由：效果属于执行；否则 `let _ = if c then {println}` 会静默丢副作用，与同页 §7"故障会不会发生看有没有人用到"相反口径）。已报决策者；**先只读查历史**（当年靠哪一处绿），查清再动，代码一行未改。### 12-12：`1134` 落尖（`4e959a64a1`），我那条 `compile` 预测错了——`src/stdlib/**/*.cml` **是**构建输入
+
+批：`merged 1`、`builds 1, 43.4 s`、`total 241.2 s`、落点 **`4e959a64a1`**（四路一致：`RESULT.tip`／`ls-remote`／`pushed` 行／座位 `HEAD`）；`merge-tree rc=0`；生成物步骤跑了 80.0 s（`docs/stdlib-reference.md`、`docs/reference/camel-for-ai-stdlib-signatures.md` 都重生成）。
+
+**三行读数：第 1 条我没中，第 2、3 条中了。**
+
+| 项 | 我的预测 | 实读 |
+|---|---|---|
+| `compile` | `0 of 1`（"`.cml` 不编进任何 TU"） | **`1 of 1`**，原文 `compile: 1 of the batch's 1 file(s) reach the build: src/stdlib/tensor/signatures/tensor.cml (build-input)`，`builds 1, 43.4 s` |
+| `ast_hashes` | 动 1 行 | **`1\t1`**：`ed0d8e78c9b5b9bf` → `f7e573e6f32591d6` |
+| `moved-entries` | `0/0/0` | **`8190 → 8190`** |
+
+**口径更正（重要，六十二要补一句）**：**`src/stdlib/` 下的 `.cml` 是构建输入**——它被编进 `tensor.cmo`／注册生成物（工具自己打了 `(build-input)`）。所以"`.cml` 不改 TU"这个假设只对 `test/cases/**` 成立，**对 `src/stdlib/**` 不成立**。下一个判 `0 of N` 之前先看那个 `.cml` 在不在 `src/stdlib/` 的编译目标里。**这条是我今天第三处"把推算当读数"**（前两处：`all 对 fvm` 的口径差、`T[...]` 律的因果），三次都是同一个错：**用一条记忆里的性质代替当场读数**。
+
+**另记两条工具事实**（座位 2 顺带读的）：这个构建的工具里**没有** `MERGE_BATCH_RESULT.tip` 文件（`grep RESULT.tip` 0 处）、**没有** `collision` 概念（`grep collision` 0 处），所以"四路一致"是 `RESULT.tip` JSON／`ls-remote`／`pushed` 行／座位 `HEAD` 这四条，计数按 0。
