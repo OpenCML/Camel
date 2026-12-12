@@ -3833,3 +3833,12 @@ the staging is not the repository tip and could not be made so:
 - 成对源（`C-1210-1244`）：解析层接上后，三条探针**全是 `SIGSEGV rc=139`**，而 `each` 用同一段读法三后端全绿 ⇒ 崩在 `loop` 那条路；崩因定到 AST `builder_expr.cpp:1585`（`get<cst::IdentDef>()` 对 `EnumTuplePattern` 解空），且 `hasFor()` 挂在单个 `binder_` 上，**只加空判断会把 loop 静默降成 while**。正解：`loop` 的 for 头装一列元素名，照 `each` 整套抄，**7–9 文件 100–150 行**；GIR 段等 `1224`。**通则：语法收下新形态而下层未就绪时，连下层一起做，否则不放开。**
 - 换容器的连带缺陷：`Tree::clone` 把 `LOOP` 与 `EXPT/EACH/…` 归组读 `payload_.names` ⇒ `count` 变成 `stateCount | (elementCount << 32)`，约 34 GB 分配；枝上已修（LOOP 单列一支、`while` 形态要特判 `loopHasIterable` 再取元素数）；**该分支今天零用例覆盖**，开 `C-1210-1247` 补钉。
 - 池位风波：一条枝被两棵树先后检出（`porcelain` 前后皆空，无改动丢失）；`1224` 枝一度零树检出、ref 完好；改为**用工具正路新造专用树**（`new-worktree.ps1 -Path … -Detach <sha>` 再 `switch`）。纪律：**工具拒绝 = 停，不许换一种方式做同一件事**。
+## 13 日 05:00–06:00
+
+- `each` 体 void 落尖（`06ca910faf`）：`compile: 8 of 16`（推算与工具一致）、`ast_hashes` `numstat 3/1`（删掉的正是被拿走的那条负例、生成步骤重录，回读 `0` 处）、`moved-entries` 与批算出的一致（`8206 → 8208`，2 added / 1 moved）、`builds 1`、4 条既有红逐字节相同。
+- 实参装入落尖（`dae6489e57`）：`compile: 3 of 5`；`ast_hashes` **新增一行**（新用例 `arg_payload`，无删行）；`moved-entries` 那 1 条是**批算出来并写进树的**（枝上本来没有）。真正的缺口被两条探针纠正过一次：**普通调用本来就会装箱**（`enteringTypes` 第二遍、`checkValue`→`coerceTo`），缺的是 `#op` 原生规则入口那条路（`chooseOperatorOverload` 只取第一条内建重载、`enterConvertedParameters` 没有 `T → T?`）。
+- `native func … from` 迁完全部五个模块（`hash` 1、`math` 100、`std` 21、`array` 30、`test_support` 34、`prelude` 236），全层 `reds 303 → 302`、`new 0 / gone 1`（那条 `range_function_value.element` 单独跑会红 ⇒ **flaky，不算收益**）。**读者名册是这批真正的收获**：六个脚本、七处读取按旧写法认声明，其中 `check-operator-panic` 对 74 处写 `panic` 的声明是瞎的（`55` vs `129 of 407`）、`check-doc-snippets` 让 10 处 `@example` 静默失效、`vjp-parity` 会让 `coveredByRule 10→8`、`newDebt 11→13`。名册压进最后那笔的提交说明，不另开页（`internal/` 文件位只剩 4）。
+- 晋级 217 发布：被测尖 `06ca910faf`，`verdict: no new red`、**新增崩溃 0**（两把尺子：`summary.crashed 0` + 1232 份失败文本 grep 非 null signal / `rc=139` 全 0）；红表 320 → **310**，转绿 10 条全在 `compile.stream` 一族；GPU 观测行写实际外因（卡 0 被外部进程占满：pid 持 23096/24576 MiB、0% 利用率）⇒ 单列、不入卡表。
+- 卡表那 4 条"无卡"查清了是**匹配键的模块前缀**：红表 `opt.camel_optimize/camel_optimize.rounds.by_camel`，卡表 `opt.camel_optimize/rounds.by_camel`；plan 文件自己带前缀，605 行里 222 行都按红表原名写，只有这 4 行去掉过。四行改成原名推上尖，**一张卡不变**。两把尺子差的 10 条不是拼法错，是"一卡管多副本、工具两边都剥后端口径"。
+- 排期口径补一条：**有批在往 integration 推时不起带发布的晋级**（反向同理）——否则 `publish` 落点与被测尖之间会多出一个只编译、没被整层读过的批次，而晋级是唯一的整层安全网。
+
