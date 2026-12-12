@@ -3539,3 +3539,10 @@ the staging is not the repository tip and could not be made so:
 **二、"计划里 0 命中"要先问"这个字符串属于计划还是用例"。** 卡面写"锚点在计划里 0 命中"，而那条锚点**本来就不在 `test/plans`**，它在用例 `test/cases/perf/step_budget.py` 里——**用例里那份确实 0 次匹配**。⇒ 与规则十五同族：**"0 命中"必须带"量的字符串与范围"，而范围要选对层**（计划 / 用例 / 例子 / 源码是四个面）。
 
 **三、这条卡为什么漂了很久**：该条目在 `scripts/perf-gate.mjs:207` 是 `gateable: false`、`refusal: expensive`、tier milestone，**只有工作站测量线跑，快层永远不碰它** ⇒ 缩进一漂，没人看得见。⇒ **tier milestone 与 `gateable:false` 的条目要单独列一张"只在测量线跑、因此会漂"的清单**，发版前扫一遍。
+### 12-12 20:50 三条收口（`C-1210-1088` 落 `edd068f27e`）
+
+**一、`ast_hashes.txt` 不收录 `.py` 用例**：这批只动 `test/cases/perf/step_budget.py`，`ast_hashes` **0 行**（`git diff --numstat <基>..<落点> -- test/plans/feat/parse/golden/ast_hashes.txt` 空）⇒ 收录范围是 `.cml`，`.py` 生成器不在其中。**`moved-entries 8192→8192、0/0/0`**（没有新增/删除条目）也一致。
+
+**二、生成物步骤会"证明自己不必跑"并说明理由**（这是这批最有用的一句原文）：`not running the generated-file step (…): the batch changes no generator script, nothing a generator loads and no declared input of a generated file, so no generated file can have gone stale for a reason it brought`。⇒ **"生成物步骤跑了但没变化"与"步骤自己判定不必跑"是两种形状**，报读数时不要混；两种都与"生成物 0 行"自洽。
+
+**三、修正我今晚自造的一条过严的规矩。** 我先前说"合并批在飞时不要推文档批"——**过严**：`merge-batch` 的 `arrivalClass` 在"新到的提交不碰构建输入"时会**自己重合、不重编**（座位 1 这次撞尖自愈原文：`the tip moved from 0b5b5535c6d1 to 193109e15a58, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs; skipped: …`）。⇒ **正确的规矩是**：**文档批照推**（它们不碰构建输入，批会重合）；**但推完必须立刻把宿主镜像前移**（`refs/camel-mirror/<name>` + `update-ref`，回读核对）——**否则下一个车道 run 的 `Sync-StagingIntegration` 会拿镜像与 `origin` 比、比不齐就 `exit 2`**。今晚那次"全队停半小时"的真因是**镜像落后**，不是"批在飞"。
