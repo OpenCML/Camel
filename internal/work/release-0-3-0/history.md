@@ -3397,4 +3397,20 @@ the staging is not the repository tip and could not be made so:
 1. **`C-1210-844` 的"一行核"补上了、卡面过期**：`runtime/install.cpp:75` 今天只剩注释（`camel_install_builtin` 定义已搬到 `src/kernel/builtin/install.cpp`），而那里的函数体**不是空的**——`std::call_once(builtinOnce, [] { installExecutorFactories(); installBuiltinModuleFactories(); registerBuiltinOperatorTraits(); })`。⇒ "两块安装面还挂在 std 上"的前提不成立。连带 `755` 的"①"同样过期（"②登记仍由 prelude 的 load 做"未核，故 `755` 记 D）。
 2. **`C-1210-889` 从"可能"升成"有样本"**：内部图名确实泄进用户可见输出——金标 `test/exemplars/05_effect_order/expected/simplified.agir.dot:93` 里就是 `label="__g_63__"`；用户诊断原文里有 `when evaluating graph '__g_10__'.`；另有 `REINTERP split function=jvp_of___g_326__`。全树 `test/` 下 18 个文件出现这种名字。⇒ 这条是**真活**，判据是"把样本改成断言"（不是"再找位置"）。
 
-**一条口径**：`旧枝 <sha>` 这类卡要先 `git merge-base --is-ancestor <sha> <尖>`——本次 8 条里 **6 条 exit 1（枝未进尖）**，2 条的提交**本仓已取不到**。⇒ 旧枝卡分两类：能核祖先的、连提交都找不到的；**后者不能当"待合"，要先找来源**。
+**一条口径**：`旧枝 <sha>` 这类卡要先 `git merge-base --is-ancestor <sha> <尖>`——本次 8 条里 **6 条 exit 1（枝未进尖）**，2 条的提交**本仓已取不到**。⇒ 旧枝卡分两类：能核祖先的、连提交都找不到的；**后者不能当"待合"，要先找来源**。### 12-12：卡表有三种列语义；"不在红表里"要先问"这张表该不该看得见它"
+
+**一、卡表的形状问题（第三次同源，已三处实证）。** `internal/backlog.md` 不是一张表：
+
+| 区块 | 形状 | 后果 |
+|---|---|---|
+| 多数行 | `\| C-1210-NNN \| 来源 \| 内容 \| … \|` | 按第 2 格取 id |
+| 一整批 | `\| \| `C-1210-NNN` \| 内容 \| … \|`（首格空） | id 落到**第 3 格**，按第 2 格取会**静默漏掉** |
+| `600`–`699`、`700`–`799` | 第 4 列是 **"来源：lane-…／出生 sha／读数"**，不是状态词 | 按状态词筛这两段 ⇒ **命中 0 条**，而那里有 96/87 行卡 |
+
+⇒ **口径**：① 找卡行两种 id 形状都试，找不到**抛错停下**；② 某一段"状态词命中 0 条"时，**先报"这一段的列语义是旧的"**，再说"没有卡"——"0 条"不是"没有"，是"这把尺子量不了这一段"。
+
+**二、"不在红表里"读的是"这张表覆盖了谁"，不是"它不存在"。** 六条用例（`trans` 的 `agree_with_fvm`、`every_expect_program_links_no_runtime`、`canonical_document_and_equivalence`、`print_and_recompile`、`print_then_run_agrees_with_the_origin`、`tools.member_init.sweep`）**在两个尖的红表里逐名 0 命中**，而**条目全在计划里、没有改名没有删**。两种解释都成立：**已转绿**（若声明在 fast 层）或**这一趟看不见**（若声明在 slow 层）。**分开它们的读数只有一条**：把四份计划的 `tier` 行读出来。
+
+⇒ 与今晚另外两次同型（拿 fast 表判 slow 卡；`git ls-remote --tags` 的默认顺序是字典序）合起来一条：**先问"这张表/这条命令该不该给出这个答案"，再问"它给了什么"。** 一张表覆盖不到的东西，在它里面永远是"没红"。
+
+**三、三张卡的卡面过期，已按读数改行**：`755`（`camel_install_builtin` 在 `src/stdlib/std/install.cpp:46` 按设计 3.6 的次序调内核入口，**不是 prelude 的 `load` 触发**；`.cml` 侧 0 命中）、`620`（`test/plans/feat/opt/jit_compile.plan.toml:51-53` 有 `expect_diagnostic_name`/`expect_diagnostic_code = "0x04000228"`/行列/输出断言）、`621`（`test/plans/feat/compile/atomic.plan.toml:201` 的 `expect_stdout_contains` 里钉着 `diag=RuntimeDiag::PassAtomicOutsideEachBody`——**钉在 stdout 面，不在 diagnostic 面**）。
