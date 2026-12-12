@@ -741,7 +741,7 @@ fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 73854fae91c5b154 ok src/stdlib/std.cml
 e3b1be24496ce6e2 ok src/stdlib/str.cml
-2b8bb3a341bb325a ok src/stdlib/stream.cml
+9763873d0740ec93 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 12dfeb6e8adb0c01 ok src/stdlib/test_support.cml
