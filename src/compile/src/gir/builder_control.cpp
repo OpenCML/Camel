@@ -3333,15 +3333,14 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
     }
     Type *resultType = bodyPart->exitType();
-    if (resultType == nullptr || resultType->code() == TypeCode::Void) {
-        // An `each` is a value built from what its rounds give, so a body that gives none has
-        // nothing to collect. This was an invariant of the builder (`GUARD`), which stopped the
-        // compiler instead of telling the programmer what to write: the report stands where the
-        // body is written, and says that a walk for its effect is a `loop for ... do`, which
-        // builds no value at all.
-        diags_->of(SemanticDiag::EachBodyGivesNoValue).atOrigin(gct->eachBody()->origin()).commit();
-        throw BuildAbortException();
-    }
+    // A body that gives no value has nothing to collect, and the repetition then keeps nothing:
+    // its value is `void`, and it is a walk for its effect. That is the collecting join's own rule
+    // about its value -- the value is the rounds' results, and `void` when a round gives none (the
+    // join table of the repetition reference) -- so the join is the one the program wrote and only
+    // the value's shape changes: no array of the rounds is made, and no element type is asked of
+    // it. The rounds still run, and their effects still happen: a repetition is its region's
+    // synchronous predecessor whatever its value is.
+    const bool keepsNothing = resultType == nullptr || resultType->code() == TypeCode::Void;
 
     // A comprehension over a stream stays refused here, and its report is the one a source without
     // elements gets: a comprehension is built as the LOOP that collects its rounds in order, and
@@ -3381,7 +3380,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             intervalFrom,
             intervalTo,
             elementType,
-            resultType,
+            keepsNothing ? nullptr : resultType,
             bodyPart,
             condPart,
             made,
@@ -3403,7 +3402,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as
     // they arrive, so the sequence is a stream and its type is `T..`, not an array of them. A join
     // that answers one round's result is not a sequence, so a stream space leaves it as it is.
-    Type *valueType = runtime::eachJoinStopsWhenFound(join)
+    Type *valueType = keepsNothing ? static_cast<Type *>(Type::Void())
+                      : runtime::eachJoinStopsWhenFound(join)
                           ? static_cast<Type *>(TupleType::nullable(resultType))
                           : (streamWalk ? static_cast<Type *>(StreamType::create(resultType))
                                         : static_cast<Type *>(ArrayType::create(resultType)));
@@ -5005,14 +5005,23 @@ node_handle_t Builder::buildCollectedLoop(
     // append the round's value to the array of them, and `find`/`race` keep the round's result in a
     // `T?` the loop stops at. The join is the EACH's own answer (`eachJoinOf`), so the ordered
     // lowering gives the value the keyword names and nothing about the fallback changes it.
-    const bool oneRound = runtime::eachJoinStopsWhenFound(join);
-    Type *loopType      = oneRound ? static_cast<Type *>(TupleType::nullable(resultType))
-                                   : static_cast<Type *>(ArrayType::create(resultType));
+    //
+    // A repetition whose body gives no value keeps nothing (`resultType` is null here): there is no
+    // state to hand on, no slot for one and no port naming it, and the loop's value is `void`. That
+    // is the shape a `loop for` whose head declares no state makes (visitLoopNode), and it is the
+    // collecting join's own rule about its value -- `void` when a round gives none.
+    const bool keepsValue = resultType != nullptr;
+    const bool oneRound   = keepsValue && runtime::eachJoinStopsWhenFound(join);
+    Type *loopType = oneRound     ? static_cast<Type *>(TupleType::nullable(resultType))
+                     : keepsValue ? static_cast<Type *>(ArrayType::create(resultType))
+                                  : static_cast<Type *>(TupleType::create(std::vector<Type *>{}));
     // The state the rounds start from: nothing kept, or nothing found. Both are static values; a
     // collecting join's is written as an edit and read as a view (two steps, two sides), and a
     // `null` is never written through, so one constant node serves every round.
     node_handle_t initial = nullptr;
-    if (oneRound) {
+    if (!keepsValue) {
+        // A walk that keeps nothing starts no state: the rounds' only work is their own.
+    } else if (oneRound) {
         const data_ptr_t nullValue = Data::null(loopType);
         initial                    = currGraph_->addStaticDataNode(nullValue);
         rememberConstant(initial, nullValue);
@@ -5044,6 +5053,11 @@ node_handle_t Builder::buildCollectedLoop(
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         const auto nextOf = [&](node_handle_t round, node_handle_t state) -> node_handle_t {
+            if (!keepsValue) {
+                // The body's own value is the round's whole answer: there is no state to hand on,
+                // and nothing of the round is kept.
+                return round;
+            }
             if (oneRound) {
                 // The round's value in the `T?` the loop's state is: the body stands in that
                 // position (a `find`'s body is a value that may be `null`, and a plain `T` is
@@ -5085,10 +5099,18 @@ node_handle_t Builder::buildCollectedLoop(
                     },
                     runtime::GCRegionKind::Arm);
                 // The arm the condition drops hands the state on unchanged: the round adds nothing,
-                // and finds nothing.
+                // and finds nothing. A walk that keeps nothing has no state to hand on, so the arm
+                // it drops gives the same `void` the body gives -- what the round is worth is
+                // discarded below, in both shapes.
                 arm_ptr_t elseArm = buildArm(
                     gct->eachBody(),
-                    [&]() -> node_handle_t { return statePort; },
+                    [&]() -> node_handle_t {
+                        return keepsValue ? statePort
+                                          : currGraph_->view().ref(
+                                                currGraph_->edit().materializeStaticValue(
+                                                    NullSlot,
+                                                    Type::Void()));
+                    },
                     runtime::GCRegionKind::Arm);
                 std::vector<arm_ptr_t> arms{thenArm, elseArm};
                 return buildBranch(gct, cond, &arms, false);
@@ -5116,12 +5138,18 @@ node_handle_t Builder::buildCollectedLoop(
                         gct->eachElementName(),
                         rangeHelperCall(rangeNthGraph_, {rangeValue, elementPort}, gct));
                 }
-                statePort = add(stateName, loopType);
+                if (keepsValue) {
+                    // The state the rounds hand on is a port of the body's region: a walk that
+                    // keeps nothing has no such name, and its body reads only the round's element.
+                    statePort = add(stateName, loopType);
+                }
                 FunctionTypeFactory params;
                 // The region's parameter keeps the name the program writes -- the port's own name
                 // is `$round` only so the graph tells the two apart, as the EACH's port does.
                 params.addNormArg(gct->eachElementName(), elementType, false);
-                params.addNormArg(stateName, loopType, false);
+                if (keepsValue) {
+                    params.addNormArg(stateName, loopType, false);
+                }
                 params.setExitType(Type::Void());
                 std::vector<runtime::gc_node_ref_t> ids;
                 for (node_handle_t port : part.ports) {
@@ -5130,6 +5158,28 @@ node_handle_t Builder::buildCollectedLoop(
                 part.graph->edit().setRegionPorts(part.region, ids);
                 part.graph->edit().setRegionParams(part.region, params.build());
             });
+    }
+    // A walk that keeps nothing hands the loop no value of the round's: the rounds run for their
+    // effects, and what a round hands on is the state the loop already carries, which is the empty
+    // tuple. The node is made in the body's region -- where what it replaces stands -- and the
+    // body's own value is dropped after whatever it did, in the order the round ends in (the shape
+    // a `loop for` whose head declares no state makes, visitLoopNode).
+    if (!keepsValue && loopBody != nullptr) {
+        auto &draft                = currGraph_->transaction().edit();
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(loopBody->region);
+        const slot_t nothingKept =
+            camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+        node_handle_t nothing = draft.ref(draft.materializeStaticValue(nothingKept, loopType));
+        registerNodeOrigin(context_, nothing, gct->eachBody(), "gir.loop.state");
+        if (loopBody->output != nullptr && loopBody->output != loopBody->value) {
+            writeOrderLink(loopBody->output, nothing);
+        }
+        loopBody->output = nothing;
+        loopBody->value  = nothing;
+        loopBody->type   = loopType;
+        draft.setRegionResult(loopBody->region, nodeIdOf(nothing));
+        draft.setInsertRegion(outerRegion);
     }
     // A one-round join stops the rounds: no round begins once the state it starts from says one
     // has found its result (`find`), so the rounds after the hit are not started at all. The
@@ -5163,8 +5213,10 @@ node_handle_t Builder::buildCollectedLoop(
     // value the repetition is. A one-round join (`find`/`race`) collects nothing -- its state is
     // the `T?` -- and keeps its own shape.
     const std::vector<Type *> collected =
-        oneRound ? std::vector<Type *>{}
-                 : collectLoopAppends(loopBody, true, gct->eachBody(), {loopType}, {true});
+        keepsValue
+            ? (oneRound ? std::vector<Type *>{}
+                        : collectLoopAppends(loopBody, true, gct->eachBody(), {loopType}, {true}))
+            : std::vector<Type *>{};
     Type *loopValueType = loopType;
     if (!collected.empty()) {
         std::vector<Type *> components{loopType};
@@ -5225,13 +5277,24 @@ node_handle_t Builder::buildCollectedLoop(
         }
     }
     linkNodes(LinkType::Norm, sequence, loopNode);
-    linkNodes(LinkType::Norm, initial, loopNode);
+    if (initial != nullptr) {
+        linkNodes(LinkType::Norm, initial, loopNode);
+    }
     attachLoopParts(loopNode, loopBody, loopCond, gct);
     // One state is its own value, so the state is what the repetition evaluates to: the LOOP's own
     // value when there is no slot, and the state read out of a collecting LOOP's value when there
-    // is one. The slot beside it is the driver's business, not the program's.
-    node_handle_t loopValue =
-        collected.empty() ? loopNode : attachVisibleLoopState(loopNode, {loopType}, 0, gct);
+    // is one. The slot beside it is the driver's business, not the program's. A walk that keeps
+    // nothing has no state to be its value either: its value is `void`, which is what a `loop for`
+    // whose head declares no state hands out (visitLoopNode).
+    node_handle_t loopValue = nullptr;
+    if (!keepsValue) {
+        const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
+        loopValue       = currGraph_->view().ref(node);
+        registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else {
+        loopValue =
+            collected.empty() ? loopNode : attachVisibleLoopState(loopNode, {loopType}, 0, gct);
+    }
     LEAVE("LOOP");
     return loopValue;
 }

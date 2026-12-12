@@ -321,16 +321,38 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 expect_output_contains = ["err_each_do_omitted_two.cml:3", "'do'"]
 
 [[tests]]
-name = "each.err_body_gives_no_value"
-desc = "A body that gives no value has nothing for an `each` to collect: it is reported by name where the body stands, and the report says that the walk for its effect is a `loop for ... do`."
-kind = "negative"
-case = "../../../cases/consistency/comprehension/err_each_body_gives_no_value.cml"
-args = ["--diag-format", "short", "${case}"]
+name = "each.body_gives_no_value"
+desc = "A body that gives no value has nothing to collect, and the repetition's value is `void`: the rounds run for their effect, and every one of them runs. A `void` position takes the value, so a walk for its effect is written where a statement goes."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_body_gives_no_value.cml"
+args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
-expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "loop for x in xs do println(x)"]
-expect_diagnostic_name = "SemanticDiag::EachBodyGivesNoValue"
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "each.body_gives_no_value_with_condition"
+desc = "`if c` on a walk whose body gives no value still tells the rounds apart: only the rounds the condition holds run the body, the rest run nothing, and the value is `void` -- nothing is kept, and the condition is not turned into a collection of what it let through."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "2\n4\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "comprehension.subscript_body_gives_no_value"
+desc = "A comprehension whose element gives no value keeps nothing either: it is the ordered walk, so its rounds run in the order written, and its value is `void`. The four back ends agree."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/subscript_body_gives_no_value.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
 # A round that writes a name the body does not declare: the repetition has no state and its rounds
 # are not ordered among themselves, so the value the statement after it reads would depend on which

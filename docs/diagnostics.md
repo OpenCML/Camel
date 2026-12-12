@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
+360 diagnostics: 338 errors, 22 warnings. 15 carry a machine-applicable edit, 345 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -100,7 +100,6 @@ prints one entry.
 | `0x030000B2` | [SemanticDiag::EmptyArrayWithoutType](#emptyarraywithouttype) | Error | no |
 | `0x030000B3` | [SemanticDiag::PartialApplicationRefused](#partialapplicationrefused) | Error | no |
 | `0x030000B4` | [SemanticDiag::ComprehensionSourceRefused](#comprehensionsourcerefused) | Error | no |
-| `0x030000B5` | [SemanticDiag::EachBodyGivesNoValue](#eachbodygivesnovalue) | Error | no |
 | `0x030000C0` | [SemanticDiag::LogicalOperandNotBool](#logicaloperandnotbool) | Error | no |
 | `0x030000D1` | [SemanticDiag::ModuleValueCycle](#modulevaluecycle) | Error | no |
 | `0x030000D2` | [SemanticDiag::CaptureAfterRecursiveCall](#captureafterrecursivecall) | Error | no |
@@ -2957,37 +2956,6 @@ A list comprehension '[e for x in xs if c]' is 'xs->filter<func (x) { c }>->map<
 ```camel
 func main() sync {
     println([x + 1 for x in 5])
-}
-```
-
-### EachBodyGivesNoValue
-
-`0x030000B5` · Error · `SemanticDiag::EachBodyGivesNoValue`
-
-**Fix**
-
-None: choice: the repair is a decision only the writer can make
-
-**Message**
-
-```text
-The body of this 'each' gives no value, and an 'each' is a value built from what its rounds give.
-```
-
-**Help**
-
-```text
-A list comprehension 'each for x in xs do <body>' collects the body's value for every round, so the body has to give one: 'each for x in xs do x * 2' collects those products. A body that only has an effect gives nothing to collect -- a walk that keeps no value is 'loop for x in xs do println(x)'.
-```
-
-**Example** (`test/cases/consistency/comprehension/err_each_body_gives_no_value.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_each_body_gives_no_value.cml`)
-
-```camel
-func shout(x: int) { }
-
-func main() sync {
-    let xs = [1, 2, 3]
-    let ys = each for x in xs do shout(x)
 }
 ```
 

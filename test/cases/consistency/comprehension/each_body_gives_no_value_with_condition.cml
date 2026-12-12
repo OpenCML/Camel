@@ -1,0 +1,16 @@
+/**
+ * A condition on an `each` whose body gives no value still tells the rounds apart: a round the
+ * condition drops runs no body, and the repetition's value is `void` -- there is nothing for the
+ * condition to keep, but it still decides which rounds happen.
+ *
+ * A sequential back end runs the rounds in the source order, which is what the entry reads.
+ */
+
+func shout(x: int) { println(x) }
+
+func main() sync {
+    let xs = [1, 2, 3, 4]
+    let ys = each for x in xs if x % 2 == 0 do shout(x)
+    let z: void = ys
+    z
+}

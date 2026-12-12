@@ -1,0 +1,16 @@
+/**
+ * An `each` whose body only has an effect is a walk for that effect: the rounds run, nothing is
+ * collected, and the repetition's value is `void` -- so a `void` position takes it, and every round
+ * runs whatever the value is worth.
+ *
+ * A sequential back end runs the rounds in the source order, which is what the entry reads.
+ */
+
+func shout(x: int) { println(x) }
+
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = each for x in xs do shout(x)
+    let z: void = ys
+    z
+}

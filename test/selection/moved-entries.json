@@ -3509,6 +3509,25 @@
           "derived": true
         },
         {
+          "old": "consistency.comprehension/each.err_body_gives_no_value",
+          "new": "consistency.comprehension/each.body_gives_no_value",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "new": "consistency.comprehension/comprehension.subscript_body_gives_no_value",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "added": true,
+          "why": "The ordered form of a body that gives no value, which no entry read: the rounds run in the order the comprehension wrote them and the value is `void`, beside the `each` keyword's unordered walk."
+        },
+        {
+          "new": "consistency.comprehension/each.body_gives_no_value_with_condition",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "added": true,
+          "why": "A condition on a walk that keeps nothing: the rounds it drops run no body and nothing is collected, so the condition is not a filter over results -- no entry read that shape."
+        },
+        {
           "new": "compile.range_shared_names/shared_names.last_versions",
           "plan": "test/plans/feat/compile/range_shared_names.plan.toml",
           "added": true,

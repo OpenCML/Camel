@@ -3539,6 +3539,11 @@ class Builder {
     /// elements are the arm's own. `orderedAs` is the word the repetition was written as
     /// (`comprehension`); the LOOP carries it as `repetition.ordered` (a symbol), so a pass can
     /// tell a LOOP that collects a repetition's rounds from a loop the program wrote.
+    ///
+    /// `resultType` is null for a repetition whose body gives no value: such a walk keeps nothing,
+    /// so the LOOP has no state and no slot for one, and its value is `void` -- the shape a `loop
+    /// for` whose head declares no state makes. The rounds and their order are the same in both
+    /// cases; only what the rounds' results become differs.
     node_handle_t buildCollectedLoop(
         const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
         node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
