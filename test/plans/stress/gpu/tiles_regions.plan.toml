@@ -22,7 +22,7 @@ cuda_free_device = true
 [[tests]]
 name = "compiled_region_fresh_inputs_and_captures"
 kind = "behavior"
-case = "../../cases/modules/tiles/compiled_region.cml"
+case = "../../../cases/modules/tiles/compiled_region.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::compile", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
@@ -32,7 +32,7 @@ timeout_ms = 60000
 [[tests]]
 name = "resident_cpu_gpu_chain"
 kind = "behavior"
-case = "../../cases/modules/tiles/resident_fallback.cml"
+case = "../../../cases/modules/tiles/resident_fallback.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
@@ -42,7 +42,7 @@ timeout_ms = 60000
 [[tests]]
 name = "resident_fallback_fault"
 kind = "negative"
-case = "../../cases/modules/tiles/resident_fallback_fault.cml"
+case = "../../../cases/modules/tiles/resident_fallback_fault.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 1
@@ -66,7 +66,7 @@ timeout_ms = 60000
 [[tests]]
 name = "outlined_execution"
 kind = "behavior"
-case = "../../cases/modules/tiles/region_execution.cml"
+case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_gpu", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
@@ -76,7 +76,7 @@ timeout_ms = 60000
 [[tests]]
 name = "outlined_resident_execution"
 kind = "behavior"
-case = "../../cases/modules/tiles/region_execution.cml"
+case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_resident", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
@@ -87,7 +87,7 @@ timeout_ms = 60000
 name = "resident_graph_transfers"
 kind = "behavior"
 tool = "python"
-case = "../../cases/modules/tiles/resident_graph.py"
+case = "../../../cases/modules/tiles/resident_graph.py"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
@@ -97,7 +97,7 @@ timeout_ms = 20000
 [[tests]]
 name = "requires_device"
 kind = "negative"
-case = "../../cases/modules/tiles/region_execution.cml"
+case = "../../../cases/modules/tiles/region_execution.cml"
 # The pass needs a device, and the run was told to use the host only: the diagnostic names the
 # configuration and the program location of the first operation that cannot run there.
 args = ["--devices", "cpu", "${case}", "tiles::test_outline_gpu", "std::nvm"]
@@ -108,7 +108,7 @@ timeout_ms = 10000
 [[tests]]
 name = "preferred_resident_execution"
 kind = "behavior"
-case = "../../cases/modules/tiles/region_execution.cml"
+case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_preferred", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
@@ -118,7 +118,7 @@ timeout_ms = 60000
 [[tests]]
 name = "public_region_pass"
 kind = "behavior"
-case = "../../cases/modules/tiles/public_pass.cml"
+case = "../../../cases/modules/tiles/public_pass.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::compile", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
