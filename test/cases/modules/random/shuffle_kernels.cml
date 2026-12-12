@@ -25,5 +25,10 @@ func main() sync {
     let big: int[] = to_array(0 .. 5000)
     let s = shuffle<k>(big)
     let b = big[permutation(k, 5000)]
-    println('long', s == b, s[0], s[4999], loop t = 0 for x in s do t + x)
+    // The checksum is the sum of the shuffled elements: a loop's value is one element per round --
+    // the running sum after each element -- so the total is the last round's state, and a sum over
+    // no element is 0.
+    let sums = loop t = 0 for x in s do t + x
+    let total = if len(sums) == 0 then 0 else sums->last
+    println('long', s == b, s[0], s[4999], total)
 }
