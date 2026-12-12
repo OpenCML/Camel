@@ -3842,3 +3842,13 @@ the staging is not the repository tip and could not be made so:
 - 卡表那 4 条"无卡"查清了是**匹配键的模块前缀**：红表 `opt.camel_optimize/camel_optimize.rounds.by_camel`，卡表 `opt.camel_optimize/rounds.by_camel`；plan 文件自己带前缀，605 行里 222 行都按红表原名写，只有这 4 行去掉过。四行改成原名推上尖，**一张卡不变**。两把尺子差的 10 条不是拼法错，是"一卡管多副本、工具两边都剥后端口径"。
 - 排期口径补一条：**有批在往 integration 推时不起带发布的晋级**（反向同理）——否则 `publish` 落点与被测尖之间会多出一个只编译、没被整层读过的批次，而晋级是唯一的整层安全网。
 
+
+## 13 日 06:00–06:30（报点）
+
+- 合并队列清空：五笔（`06ca910faf` each 体 void、`dae6489e57` 实参装入、`84698313b8` native-from、`98dd2eca43` pick-rename、`30afc0509e` 手工钉子表）全部落地；每笔的 `compile` 真值、`ast_hashes` 逐行、`moved-entries`、`builds/total`、有无自愈都记在座位账本里（仓库外）。
+- 两条口径被读数纠正：① **脚本算构建面**——`scripts/*.mjs` 的类名是 `(build-script)`，单文件也是 `1 of 1` 并触发一次构建（我先前说 `0 of N` 是推算，错）；② **`pick-rename` 是全树改名**——`builder_control.cpp` 必然出现且成对（`57/57`、不成对 0），`fvm/compile.cpp` 必然 1 行，我把"方向"当成了"1 行都不许动"的判据，错。
+- `docs/diagnostics.md` 的生成物冲突第一次被工具处理成功：两侧各改诊断表（一侧删 `EachBodyGivesNoValue`、一侧加 `NativeNeedsFrom`），取整合侧后重生成，落点原文 `361 diagnostics: 339 errors, 22 warnings` 与推算一字不差。**"生成物冲突 ⇒ 谁取谁都不对，重生成才对"** 有了实例。
+- 卡的进度：`C-1210-1251` 主体修好（`range(0,10,3)->to_array()` = `[0,3,6,9]`、`len(1..4)` = `3`、`stream.range_step` 绿；坏处是收集形态把 `int?` 端点当裸槽位读，32 = 盒间距而步长对）；余 `map`/`filter` 一格（同一格两个观测面：`filter` 露盒地址差 2、`map` 露 `x*x` 溢出后的恒差）。`C-1210-1252` 已修落（`--write` 不再写手工钉子表，五个生成物零改动）。`C-1210-1253`（`readRangeConversion` 不校参数类型）、`C-1210-1254`（`len(Range)` 化 native）、`C-1210-1255`（字节码 `BRCH → PICK`，12 个 src 文件 + 7 页文档）在办或排队。
+- 未并九枝表（只读，量测时刻尖 `30afc0509e`）：9 条，**无一条有"只改生成物"的提交**；同族用 `git cherry` 独有提交 = 0 判（`1224-cases` 是 `1224-delivery` 的真子集，其余八枝各有独有提交）；重叠用两两 `merge-tree`（与 delivery 真撞的只有 3 枝）。排批顺序：`966` → `1224-delivery` 换底 → `1187-*` 三枝 → `open-range` 换底 → `1042`/`1232`。
+- 今晚一条方法论上的收益：三次"改到了错的一处"（`__range_ints__`、区间端点、`visitLoopNode`）都是**用"这条路有没有被调到"排除的**，最后靠"同一个值的两条消费路、一条对一条坏"定位——**分流读数比机理故事便宜**。
+
