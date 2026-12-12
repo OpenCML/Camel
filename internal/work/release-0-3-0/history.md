@@ -3729,3 +3729,11 @@ the staging is not the repository tip and could not be made so:
 - **`moved-entries.json` 同锚点追加必冲突**：一晚两次（换底、两条车道并行），而它**不在生成物清单里** ⇒ 座位不能解、只能车主 `rebase` 重做。开卡 `C-1210-1198`（排序写/生成化/一目录一条目），归元层。
 - **`one-definition` 之后**，`each-exec` 换底去掉一处冲突（`moved-entries` 两边条目都留、末行换行取尖上），三点面收敛到 **7 文件 +303/−166**；`1177`（常量元素不该退回旧形状）交回：卡上的猜被探针推翻（判定读 `constructionValuesOf` 而不是槽位 `dataIndex`），修一个 hunk、同枝迁 3 个站点、新增红 0；`paired-space` ② 落地：**流空间 loop 交序列**（`[3, 5, 6]`、`[]`），三条受影响用例同枝迁完，26 → 23。
 - **决策者 `D-1207-967` 五件已派**：编译器崩溃（`C-1210-1193`，排第一）、类型退役后的死路清尾（13 处 + `stream_value_pull.h` 整文件 + `install.cpp` 一行）、成对源的数组/字符串/区间（each 侧，判据加到八条、字符串单列）、执行层流分量多游标（`C-1210-1196`）、流空间 loop 交序列与元组状态交元组数组（`paired-space` 在队）。
+## 12-13 凌晨：三条枝落地，四条读数把「形状对不对」从猜测变成证据
+
+- **落地三条**：`each-exec`（EACH 过流一轮拉一个）、`1177`（常量元素不退回旧形状）、`paired-space`（流空间 loop 交序列）⇒ 尖从 `0d546ad25f` 走到 `f2326346cd`。三条的读数都对上新口径：`moved-entries` 三处 `M` 时读 `0/0/0`、带三份新用例时读 `added 3`，`ast_hashes` 该动的行数与「这批改的是用例还是 `src/stdlib`」一一对上。
+- **守卫棘轮第一次真拦下一条枝**：`check-operator-uri-literals 372 → 374`，两条新写的 operator URI 字面量；处置是**改代码不改基线**（把两个 URI 登记进 `operator_table.h` 的 `uri::` 常量、业务文件只用常量），两棵树实测 `372 → 372`。
+- **一条清理枝被「两代文件」挡住**：枝基点早于执行层大重写（`each-exec` 的 `loop_frame.h` 392 行），且枝删掉的头在尖上仍被三处引用 ⇒ **不是位置性换底能救的**，须在现尖上重做那次删除并逐处重判引用。由此定下预演四步：位置关系 → 该文件在尖上最近一次改动是哪笔 → 枝删的文件在尖上还有谁引用 → 最后才看文本冲突。
+- **`stream.cml` 的迁移被两个实现缺口双阻塞**：`take`/`zip` 的并列源（写法合设计，实现缺流分量）、递归摊开交出流（触编译器内部错 `Unknown GCT NodeType`，`Builder::visit` 漏 `SPRD` 的数组字面量位置，且「元素后接一条流」这个运算在 IR 与库里都不存在）。**旧编码是三类不是两处**：并列源、loop 值当序列、step 函数。
+- **`operator for` 返回流的崩溃只修到一半**：`writeRegionRecipe` 改用计划自己的 `construct.stateSlot`（健康路径等价：探针读到 `stateSlot` 正是老路径 `node(topoRef)->dataIndex` 的同个数），`stream([i for i in …])` 从三后端崩溃变成同一句具名诊断；**体内直接 `loop … while` 与 helper 两条仍 SIGSEGV**，第二层指向「`__iter__` 的图没登记进后端所跑的 Program」（假设，未验）。
+- **新卡**：`C-1210-1207`（`defun.stream.pull_lowered` 期望钉着已删的拉取降级）、`C-1210-1208`（`stream.cml` 并列源）、`C-1210-1209`（递归摊开触内部错，优先级高于库迁移）、`C-1210-1210`（`buildStreamLoop` 删掉后的新路由零生产者、无用例守）。
