@@ -668,20 +668,29 @@ node_ptr_t Tree::makeExpt(const std::vector<Reference> &exports) {
 }
 
 node_ptr_t Tree::makeLoop(
-    camel::core::LoopKind kind, const std::vector<std::string> &state, const std::string &element) {
-    const bool hasElement = camel::core::loopHasIterable(kind);
-    const size_t count    = state.size() + (hasElement ? 1 : 0);
-    Node *node            = makeNode(NodeKind::LOOP);
-    node->tag_            = static_cast<uint16_t>(kind);
-    auto *list  = static_cast<Node::NameList *>(allocate(Node::NameList::bytesFor(count)));
-    list->count = count;
+    camel::core::LoopKind kind, const std::vector<std::string> &state,
+    const std::vector<std::string> &elements) {
+    const bool hasElement     = camel::core::loopHasIterable(kind);
+    const size_t elementCount = hasElement ? elements.size() : 0;
+    // A loop with `for` names the element of a round: one name, or one per component when the
+    // space pairs several sequences by position. A While loop names none, and the count of the
+    // states is kept beside that count, because the names alone no longer tell them apart.
+    ASSERT(
+        hasElement ? !elements.empty() : elements.empty(),
+        "A loop's element names do not fit its kind");
+    const size_t count = state.size() + elementCount;
+    Node *node         = makeNode(NodeKind::LOOP);
+    node->tag_         = static_cast<uint16_t>(kind);
+    auto *list = static_cast<Node::LoopNameLists *>(allocate(Node::LoopNameLists::bytesFor(count)));
+    list->stateCount   = state.size();
+    list->elementCount = elementCount;
     for (size_t i = 0; i < state.size(); ++i) {
         list->items[i] = intern(state[i]);
     }
-    if (hasElement) {
-        list->items[count - 1] = intern(element);
+    for (size_t i = 0; i < elementCount; ++i) {
+        list->items[state.size() + i] = intern(elements[i]);
     }
-    node->payload_.names = list;
+    node->payload_.loopNames = list;
     return node;
 }
 
@@ -794,7 +803,6 @@ node_ptr_t Tree::clone(const Node *node) {
         }
         break;
     case NodeKind::EXPT:
-    case NodeKind::LOOP:
     case NodeKind::EACH:
     case NodeKind::COMPREHENSION:
     case NodeKind::SFOR:
@@ -807,6 +815,28 @@ node_ptr_t Tree::clone(const Node *node) {
             list->items[i] = intern(*names->items[i]);
         }
         copy->payload_.names = list;
+        break;
+    }
+    case NodeKind::LOOP: {
+        // A LOOP keeps two counts beside its names -- the state's and the element's, the second
+        // empty for a While loop (`Node::LoopNameLists`). Its block is not a plain name list, so
+        // copying it as one would read the two counts as a single count; the copy is made from
+        // the counts the node answers.
+        const size_t states = node->loopStateCount();
+        // A While loop has no element, and its node answers none rather than zero names.
+        const size_t elements =
+            camel::core::loopHasIterable(node->loopKind()) ? node->loopElementCount() : 0;
+        auto *list = static_cast<Node::LoopNameLists *>(
+            allocate(Node::LoopNameLists::bytesFor(states + elements)));
+        list->stateCount   = static_cast<uint32_t>(states);
+        list->elementCount = static_cast<uint32_t>(elements);
+        for (size_t i = 0; i < states; ++i) {
+            list->items[i] = intern(node->loopStateName(i));
+        }
+        for (size_t i = 0; i < elements; ++i) {
+            list->items[states + i] = intern(node->loopElementName(i));
+        }
+        copy->payload_.loopNames = list;
         break;
     }
     default:
@@ -1097,7 +1127,11 @@ std::string Node::toString() const {
         }
         text += ")";
         if (camel::core::loopHasIterable(loopKind())) {
-            text += " in " + loopElementName();
+            text += loopElementCount() == 1 ? " in " : " in (";
+            for (size_t i = 0; i < loopElementCount(); ++i) {
+                text += (i == 0 ? "" : ", ") + loopElementName(i);
+            }
+            text += loopElementCount() == 1 ? "" : ")";
         }
         return text;
     }

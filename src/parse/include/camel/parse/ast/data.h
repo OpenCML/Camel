@@ -380,16 +380,19 @@ class MatchCaseLoad : public DataLoad {
 /// A loop is an expression with a state (design principles 3.10, the `do` form). The
 /// load holds the names:
 ///   state()    the names of the state, in the order written (k >= 1);
-///   binder()   the name bound to the element of each round; empty without `for`.
+///   binders()  the names the element of each round is given; empty without `for`. A space that
+///              pairs several sequences by position hands out one tuple per round, and the round
+///              takes one name per component (`for (x, y) in (xs, ys)`), so there is one name per
+///              component there and one name without a pair.
 /// The node has four children, always in this order:
 ///   [0] Repeated Data INIT1 ... INITk: the first values of the state, evaluated once, outside
-///                     the scope of the state names and of the binder;
+///                     the scope of the state names and of the binders;
 ///   [1] Optional Data SEQUENCE: what `for` iterates over, evaluated once, outside that scope
 ///                     too; empty without `for`;
 ///   [2] Optional Data CONDITION of `while`: evaluated before each round with the state names
-///                     in scope (not the binder: the element is taken after the condition
+///                     in scope (not the binders: the element is taken after the condition
 ///                     holds); empty without `while`;
-///   [3] StmtBlock     BODY: evaluated each round with the state names and the binder in scope;
+///   [3] StmtBlock     BODY: evaluated each round with the state names and the binders in scope;
 ///                     its value is the state of the next round, a k-tuple when k > 1.
 /// The value of the expression is the state after the last round: the one value when k = 1,
 /// the k-tuple of the values when k > 1. With `for` and `while` both, a round runs while the
@@ -397,8 +400,9 @@ class MatchCaseLoad : public DataLoad {
 class LoopExprLoad : public DataLoad {
   public:
     LoopExprLoad(
-        std::vector<Reference> state, Reference binder, std::vector<node_ptr_t> stateTypes = {})
-        : DataLoad(DataType::LoopExpr), state_(std::move(state)), binder_(std::move(binder)),
+        std::vector<Reference> state, std::vector<Reference> binders,
+        std::vector<node_ptr_t> stateTypes = {})
+        : DataLoad(DataType::LoopExpr), state_(std::move(state)), binders_(std::move(binders)),
           stateTypes_(std::move(stateTypes)) {}
 
     const std::vector<Reference> &state() const { return state_; }
@@ -407,14 +411,14 @@ class LoopExprLoad : public DataLoad {
     const std::vector<node_ptr_t> &stateTypes() const { return stateTypes_; }
     /// The state has several names: the body gives, and the loop is, a tuple.
     bool isTuple() const { return state_.size() > 1; }
-    bool hasFor() const { return !binder_.empty(); }
-    const Reference &binder() const { return binder_; }
+    bool hasFor() const { return !binders_.empty(); }
+    const std::vector<Reference> &binders() const { return binders_; }
 
     const std::string toString() const override;
 
   private:
     std::vector<Reference> state_;
-    Reference binder_;
+    std::vector<Reference> binders_;
     std::vector<node_ptr_t> stateTypes_;
 };
 

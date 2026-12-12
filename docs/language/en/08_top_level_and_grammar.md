@@ -232,7 +232,7 @@ enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'
 loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
                      | 'loop' loopFor 'do' blockExpr
 loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
-loopFor            : 'for' identDef 'in' logicalOrExpr
+loopFor            : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
 eachExpr           : ('each' | 'find' | 'race') eachFor eachIf?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
