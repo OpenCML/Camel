@@ -55,3 +55,21 @@
 - 三次晋级（208 `all` / 209 `fvm` / 210 `all`）上发布闸的两条都成立，且 210 没有未读区——**发布闸不再是待定项**。
 - 本节第 2 条里"必须在新边界重做发布准备"仍然成立，**新边界现在是 `a982e0cf4c`**。
 - **组装六步一条都还没执行**：等授权与三句确认。
+### 12-12 晚：组装前的只读核对（授权一到即可执行）
+
+**一、`--ff-only` 这条路是通的**（这是最要紧的一条）：`refs/remotes/origin/main` = `675aa363b1`，`merge-base --is-ancestor main develop` **退出码 0** ⇒ `main` 是 `develop` 的祖先，`git merge --ff-only develop` 可用。`rev-list --count main..develop` = **5593**。`v0.3*` tag **0 条**。本地 `release/0.3.0` = `3a9bef5a8c`，**不是** `develop` 的祖先（退出码 1），仍须在新边界重做。
+
+**二、版本戳的确切路径与现值**（按 `scripts/setver.js` 实际写的那几处核，别按印象）：
+
+| 文件 | 行 | 现值 |
+|---|---|---|
+| `CHANGELOG.md` | 1 | `[0.2.52]` |
+| `package.json` | 4 | `"version": "0.2.52"` |
+| `packaging/pypi/camel-lang/pyproject.toml` | 7 | `version = "0.2.52"` |
+| `src/tools/camel-cli/config.h` | 8 | `#define VERSION "0.2.52"` |
+
+第五处 `packaging/pypi/camel-lang/src/camel/__init__.py:46` 是 `__version__ = _distribution_version("camel-lang")` ⇒ **没有字面版本可写**，`setver.js` 会自己打一句 "reads its version from the installed distribution; nothing to write"，**那不是失败**。（旧稿写"`config.h` L8"没写路径——正确路径是 `src/tools/camel-cli/config.h`，不是 `src/kernel/include/camel/config.h`。）
+
+**三、`setver.js` 的行为**（读过源码，避免"半途而废的版本号"）：它对每个路径都按"历史上有过的名字"查找（`CHANGELOG.md`/`changes.log`、`packaging/pypi/…`/`pypi/…`），**找不到就抛错，不会写一半停住**——脚本注释里记的正是 0.2.47 那次"package.json 与 config.h 写了、随后抛错，树里到处是 0.2.47、唯独读者最先翻的两个文件不是"的事故。⇒ 跑完**要回读四处**，不能只看脚本打印。
+
+**四、授权到手后的执行顺序**（仍在 `agents/branching.md` L76–L89 的六步内）：从 `develop` 尖端切发布枝 → `node scripts/setver.js 0.3.0` 并回读四处 → 提交 → **先推发布枝让 CI 测** → `main` 上 `git merge --ff-only` → 打 `v0.3.0` → 删发布枝并 `--no-ff` 合回 `develop` → 只 bump `develop`。
