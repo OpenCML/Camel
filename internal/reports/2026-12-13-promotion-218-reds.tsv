@@ -1,4 +1,4 @@
-# 328 failed in this layer; 5 taken in as known; 323 left in this table
+# 315 failed in this layer; 5 taken in as known; 310 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -23,24 +23,13 @@ compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.ssa_lowering	ssa_lowering.fannkuch	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.stream	stream.arms_consume_once	exit	expected exit 0, got exit 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_twice	exit	expected exit 0, got exit 1
-compile.stream	stream.for_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.generic_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
-compile.stream	stream.operator_for_not_a_plain_function	assertion	stdout does not start with "12\n1045\n"
-compile.stream	stream.operator_for_user_type	assertion	stdout does not start with "234\n3\n"
-compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
-compile.stream	stream.two_loops_consume	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-compile.stream	stream.while_effects	exit	expected exit 0, got exit 1
 compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
 compile.var	var.loop_write_outside_read_is_the_let_writing	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
 consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
@@ -83,7 +72,7 @@ feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, go
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
-linear.fvm_nvm_agree	walk_state.fvm	assertion	differs from walk_state.nvm: exit_code
+linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.in_place.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
 linear.loop_collect	loops.collect.in_place.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
@@ -283,7 +272,6 @@ runtime.range_function_value	range_function_value.element	exit	expected exit 0, 
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contain 'READING_REFUSAL'
-split	split_loop_value_projected.nvm	exit	expected exit 0, got exit 1
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
@@ -294,7 +282,6 @@ trans.cpp	recursive_enum_types	exit	expected exit 0, got exit 1
 trans.cpp	refuse_iterate_open	assertion	output does not contain 'walks a value whose rank is open'
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 trans.topo_node_seq	closure.tns	assertion	snapshot differs from golden
-transforms	jvp_loop.array_state_is_lifted.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_gradient.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_gradient.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
