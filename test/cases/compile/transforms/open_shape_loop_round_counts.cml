@@ -26,7 +26,11 @@ func line(rounds: string, numel_w: int, gap_w: float, ok: bool) => string {
 }
 
 func net_zero(x: float[...], w: float[...]) => float[...] {
-    return loop s = x for e in [] as float[] do tanh(s * e + w)
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty --
+    // which the space here can be.
+    return ([] as float[])->fold<func (s, e) { tanh(s * e + w) }, x>
 }
 
 func loss_zero(x: float[...], w: float[...], seed: float[...]) => float {
@@ -39,7 +43,9 @@ func loss_w_zero(x: float[...], seed: float[...]) => float {
 }
 
 func net_one(x: float[...], w: float[...]) => float[...] {
-    return loop s = x for e in [0.5] as float[] do tanh(s * e + w)
+    // The loop hands the sequence of its rounds' states (see above); this space cannot be empty, so
+    // `->last` is the state the case read before.
+    return (loop s = x for e in [0.5] as float[] do tanh(s * e + w))->last
 }
 
 func loss_one(x: float[...], w: float[...], seed: float[...]) => float {
@@ -52,7 +58,9 @@ func loss_w_one(x: float[...], seed: float[...]) => float {
 }
 
 func net_three(x: float[...], w: float[...]) => float[...] {
-    return loop s = x for e in [0.5, -1.5, 2.0] as float[] do tanh(s * e + w)
+    // The loop hands the sequence of its rounds' states (see above); this space cannot be empty, so
+    // `->last` is the state the case read before.
+    return (loop s = x for e in [0.5, -1.5, 2.0] as float[] do tanh(s * e + w))->last
 }
 
 func loss_three(x: float[...], w: float[...], seed: float[...]) => float {

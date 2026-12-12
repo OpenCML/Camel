@@ -14,17 +14,23 @@
 
 import { vjp } from vjp
 
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one: the
+// loop handed that state itself. The condition can stop it before the first round, so an empty
+// sequence answers the initial state -- exactly the value the loop answered before.
 func quiet(x: float) => float {
-    loop p = x while p < 2.0 do {
+    let states = loop p = x while p < 2.0 do {
         p * p
     }
+    return if len(states) == 0 then x else states->last
 }
 
 func loud(x: float) => float {
-    loop p = x while p < 2.0 do {
+    let states = loop p = x while p < 2.0 do {
         println(p)
         p * p
     }
+    return if len(states) == 0 then x else states->last
 }
 
 func main() sync {

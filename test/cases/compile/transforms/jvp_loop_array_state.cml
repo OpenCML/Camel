@@ -19,7 +19,11 @@ import rulesets.jvp
 import { jvp } from transforms
 
 func f(s: float[]) => float[] {
-    return loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k]
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // entry, and the old claim here was the other one: the loop handed that state itself.
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    return (loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k])->last
 }
 
 func main() sync {

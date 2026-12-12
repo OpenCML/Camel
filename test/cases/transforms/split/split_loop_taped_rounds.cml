@@ -45,7 +45,11 @@ import rulesets.jvp
 import { jvp, split } from transforms
 
 func f(x: float) => float {
-    return loop a = x for k in [2.0, 3.0, 5.0] do a * k
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // entry, and the old claim here was the other one: the loop handed that state itself.
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    return (loop a = x for k in [2.0, 3.0, 5.0] do a * k)->last
 }
 
 func main() sync {
