@@ -3139,4 +3139,36 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **裁决**：继续做（这是计划正文自己的话：`generic.plan.toml:1760`"binds the graphs the root reaches"、`:1842`"is not a graph of its own"）。要求：① 先修 `made_`；② 找**一个公共接缝**统一收窄，不散着加；③ `writings` 0 红、`rounds.by_cpp` 12 保持；④ 红 3 条以上停、贴原文；⑤ **不动 `execute/pass.cpp`**；⑥ 若只剩"golden 还是旧形状"⇒ 旧读数，重录要设计层点头。已报决策者。
 
-**成本**：3 次构建、0 行提交（51 红、22 红两趟都按"红三条就停"撤回、`porcelain 0`）。
+**成本**：3 次构建、0 行提交（51 红、22 红两趟都按"红三条就停"撤回、`porcelain 0`）。### 12-12：`1160` 一句话改对了对象——红还在，但它现在指向真正的因
+
+枝 `lane/C-1210-1160-diagnostic-object@ecc03239c2`，1 文件 `+25/−9`（`src/kernel/runtime/resources.cpp`），1 次构建。
+
+**改法**：`unnamedReasonOf` 里先取 `kind`——`Func` 走 `program.calleeOf(graph, ref)->funcType()`（与同文件 `declaredClauseAt:2006-2013` **同一处读法**），`Call` 保持 `withInputsOf(ref)[0]` 原样；后面 `resources()`、`Generic`、`callee==nullptr`、`std::format` 四句逐字未动，**判定/报错条件/`exit` 全未动**。
+
+**读数（同一实例，`time::timed<int, Net>` 的 node 3）**：
+- 改前：`… makes an access no clause can name (write unknown): the function value it runs has no function type, so no clause says what it reaches`
+- 改后：`… (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared effect`
+
+`exit` 仍是 **1**、`PassEffectBeyondType` **仍在**（那条红属 `1152`，本卡的要求正是"仍红、但话指向真正的因"）。
+
+**顺带核出的两件事**：① 同一形状另有 4 处 `with_inputs[0]`，3 处已按种类守卫、1 处读的是 loop 的区域载体，**都不是同一个错**；② 同一句话还有**第二个来路**——`Resolver::call`（`resources.cpp:864`/`:895`）只经 `closureAt` 的 `with[0]` 找体、找不到就落保守读数，那是 **Call 节点侧**的盲点，属 `C-1210-897`，本卡未动也不该动。
+
+**为什么这条值得单独走一趟**：一句读错对象的诊断**会把人往"补类型"里带**——今晚 `1152` 的车道差点就照着它去补类型，而真正的因在 `defunctionalize` 塞进去的体。**诊断的准确性是排期的一部分**，不是文案。### 12-12：`1151` 第三次尝试——接缝找到了，但它证明"每一遍都收窄"是错的路
+
+**接缝**：`src/kernel/execute/camel_pass_applier.cpp:235-251`——所有 Camel 写的遍共用这座桥。在它返回处收窄之后：
+- **v4 那 5 条 `.by_camel` 差分红全消失** ⇒ 两侧口径一致了；
+- **`rounds.by_cpp` 仍 12** ⇒ 锚没丢。
+
+**但两层都要条件**：
+1. **太宽**：桥也管 `std::cxx::saturate`/`std::nop` 那条链，而 `mm/writings` 读的正是链里的声明图 ⇒ 红 3 条：`nop_does_not_widen_the_rule`（`GraphDraft::replaceAllValueUses: the draft has values with several writings`）、`draw_classes.gir`/`rgir`（`expected exit 0, got exit 1`）⇒ 收窄条件必须是 **`std::opt`/`opt::optimize` 两个入口名**（`module_ == "opt"` 不够，`opt::fold/cse/dce/inline` 在会话内部也经同一座桥）。
+2. **最值钱的一条读数**：`cse.after_inline.by_cpp` 退化成 **`graphs:1, nodes:2`**（v4 同一条钩子是 22，期望 11）——**窄表进入下一遍，`given` 检查过了，但下一遍的会话几乎搬不动东西**。⇒ **"每一遍各自收窄"这条路被它自己否掉**：窄只能发生在**所有轮次跑完、交出程序的那一次**，所以还要一个 applier 深度条件（`depth == 1` 才是驱动直接调的那一遍）。
+
+**第二轮派工（已发，一次到位，不成即定论）**：名字 + 最外层两个条件同时满足才收窄；判据钉四条——`mm.writings` **0 红**、`rounds.by_cpp` 12 保持、v4 那 5 条差分红仍消失、**`cse.after_inline.by_cpp` 的 `nodes` 不许退化成 2**；本趟若 writings 0 红，同趟用 `-NoBuild` 单跑 `mm/writings/rules_int.cml` 把 `RULES again fault_case present=1` 原文取回（**不重建基线二进制**）。
+
+**成本**：`1151` 至今 **4 次构建、0 行提交**。这一版若仍不成，就按"设计层"上报并停在"bug 定位到接缝与条件"的状态，不再试第三版。### 12-12：`1160` 落尖（`8908eec2a8`），并记一条"宿主槽留陈生成物"的处置
+
+批：`compile: 1 of 1`（`src/kernel/runtime/resources.cpp` build-input）✅、`ast_hashes` **0 行** ✅（两端 blob 同值 `98116b1d8a04…`）、`coverage-table.json` **0 行** ✅（推送前后 `--check` 各一次 exit 0）、`moved-entries 0/0/0` ✅（`8191 → 8191`，基数比上批多 1 条是中间别的落点加的，这批 `0 added`）；`builds 1, 57.9 s`；`total 203.9 s`；`merge-tree rc=0`；区间**只有两笔**（枝 + 合并），**零生成物提交**——与"两处 0 行"自洽。
+
+**一条值得记的槽读数**：宿主槽里留着一份**陈的** `ast_hashes`（属于上一批的合并点 `8a311d0e29`，里面 `branch_value_dropped.cml` 还是旧散列 `00fb570b…`），工具的处置是 `kept from host tree …; discarded, not written back` —— **丢弃陈份、用树上那份**。座位核了三处取值（`base 557d75a511 ⇒ 8e68276d`、`tip 8908eec2a8 ⇒ 8e68276d`、宿主那份 `⇒ 00fb570b`）确认推出去的是对的。⇒ **"槽里的生成物可能是陈的"不是异常，是常态**；它的危险在与 `-NoBuild` 组合（规则四十六/七十七），单看这一批不危险。
+
+**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。
