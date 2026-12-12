@@ -1000,19 +1000,16 @@ void ParserImpl::parseTypeArguments() {
 
 /// arrayData : '[' ((indexValues ','?) | dataExpr 'for' identRef 'in' dataExpr ('if' dataExpr)?)?
 ///             ']'
+/// An item written `...e` stands for the elements of `e` where it is written, so a literal's items
+/// are the same list a subscript's are: the marker is read by `parseIndexValue`, wherever in the
+/// list it stands. The sentence of design principles 5.5 that refused the first item is void
+/// (docs/design-principles-log.cn.md; docs/design/release/README.cn.md 9).
 void ParserImpl::parseArrayData() {
     const size_t m = mark();
     bump();
     {
         Scope scope(*this, false);
         if (cur_ != TK::RBracket) {
-            // A spread is not in the language (design principles 5.5): an array literal is a list
-            // of values, and `[...xs]` is refused at the marker. `parseIndexValue` reads the
-            // marker for a subscript, where it stands for the values left over; here there is
-            // nothing for it to stand for, so it is an ordinary syntax error.
-            if (cur_ == TK::Ellipsis) {
-                unexpected({});
-            }
             const size_t im = mark();
             parseIndexValue();
             if (cur_ == TK::KwFor && !panic_) {

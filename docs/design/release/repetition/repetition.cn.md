@@ -10,15 +10,17 @@
 |---|---|---|
 | 各轮之间 | 用状态串起来，有先后 | 不定先后 |
 | 提前结束或筛选 | `while`：条件变假就停 | `if`：只留下条件成立的轮 |
-| 值 | 各轮之后的状态按轮次排成的序列（几个状态时每项是元组） | 各轮的值按下标排成的序列 |
-| 不写值 | 不写状态时值是各轮体的值排成的序列，体是 `void` 时值是 `void` | 体的值是 `void` 时值是 `void` |
+| 值 | 各轮之后的状态按轮次排成的序列（`n` 轮 `n` 项，不含初始状态；几个状态时每项是元组；`values.cn.md` 第 3.1 节） | 各轮的值按下标排成的序列（`values.cn.md` 第 3.2 节） |
+| 不写值 | 不写状态时值是各轮体的值排成的序列；体的值是 `void` 时值是 `void` | 体的值是 `void` 时值是 `void` |
 | 图上 | `LOOP` | `EACH` |
 
 ```camel
-let sums    = loop acc = 0 for x in xs while acc < 100 do acc + x   // 各轮之后的累加和
-let total   = sums->last_or<0>                                     // 最终状态
-let squares = each for x in xs if x > 0 do x * x                     // 各轮的值，按下标排好
+let accs     = loop acc = 0 for x in xs while acc < 100 do acc + x   // 各轮之后的 acc，按轮次排成序列
+let last_acc = accs->last_or<0>                                      // 最后一轮的状态，零轮时是初值
+let squares  = each for x in xs if x > 0 do x * x                     // 各轮的值，按下标排好
 ```
+
+两列的**交付**都跟着迭代空间走（`values.cn.md` 第 3.3 节）：迭代空间是数组、有限范围、字符串、映射时交出数组；是流、没有终点的范围，或者只有 `while` 没有 `for` 时交出流。
 
 另外还有普通的递归：它在图上就是调用，两次互不依赖的调用本来就可以同时跑。三样就够，没有内置的重复算子，也没有回调后端的算子（原则 2.2、3.6）。
 
@@ -37,7 +39,7 @@ let grid    = each for i in 0 .. n do each for j in 0 .. m do f(i, j)   // T[][]
 each for p in pages do save(p.path, render(p))                 // 值是 void，只为效应
 ```
 
-- **值**：体的值类型是 `T`，`each` 的值是 `T[]`，按下标排列；没有 `if` 时长度等于迭代空间的长度。体是元组时值是元组的数组，要拆成几个数组用库函数 `unzip`；在内存里按几个并列的数组存放是实现的自由。体的值是 `void` 时，`each` 的值是 `void`：它只为效应而遍历，是 `loop for x in xs do f(x)` 的无序版本。
+- **值**：体的值类型是 `T`，`each` 的值是各轮的值按下标排成的序列，迭代空间是数组时是 `T[]`，是流时是流（`values.cn.md` 第 3.2、3.3 节）；没有 `if` 时长度等于迭代空间的长度。体是元组时值是元组的序列，要拆成几个数组用库函数 `unzip`；在内存里按几个并列的数组存放是实现的自由。体的值是 `void` 时，`each` 的值是 `void`：它只为效应而遍历，是 `loop for x in xs do f(x)` 的无序版本。
 - **迭代空间**：凡是 `for` 能遍历的（第 4 节），`each` 都能遍历（原则 3.6）：数组（沿第一维）；范围，按下标迭代，不先造数组（原则 5.4）；字符串与映射，按 `for` 的顺序编下标（字符串按码点，映射按键的升序，原则 3.10）；流，元素每到一个开一轮，下标是它在流里的位置（`streams/`）；声明了 `operator for` 的命名类型。缺终点的范围是错误，编译期知道时是编译错误，否则是故障（原则 5.4）。
 - **元组作迭代空间**：几条序列写成元组，`each for (x, y) in (xs, ys) do x + y`，每轮从各条序列同步各取一个（`zip`），任一边结束就结束，长度不等不是故障。要笛卡尔积就嵌套，值是 `T[][]`，拍平显式写。
 - **省掉 `do`**：只有一个循环变量时，`do x` 可以不写：`each for x in xs if x > 0` 就是按条件保留元素。几个循环变量时必须写 `do`。
@@ -70,13 +72,13 @@ let fast = race for m in models do ask(m, q)    // 最先交出非空值的那�
 `loop` 是有状态的重复，图上是一个 `LOOP` 节点，规则在原则 3.10：
 
 ```camel
-let total    = loop acc = 0 for x in xs do acc + x * x
-let (i, acc) = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)
-let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
+let accs  = loop acc = 0 for x in xs do acc + x * x                // 各轮之后的状态，按轮次排成序列
+let steps = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)   // 同上，每项是一个 (i, acc)
+let hits  = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit   // 同上
 loop for x in xs do println(x)                                  // 值是 void
 ```
 
-- 状态写在循环头上，只声明一次；循环体的值是下一轮的状态，整个循环的值是最终状态。没有 `break` 与 `continue`，提前结束写成循环头上的继续条件。
+- 状态写在循环头上，只声明一次；循环体的值是下一轮的状态，循环的值是各轮之后的状态按轮次排成的序列：第 k 项就是第 k 轮之后的状态，不含初始状态（`values.cn.md` 第 3.1 节）。要最终状态就写 `fold`，或者在序列上取 `->last`（`values.cn.md` 第 7 节）。没有状态的 `loop` 交出各轮体的值，同样按轮次排成序列（`values.cn.md` 第 3.2 节）。没有 `break` 与 `continue`，提前结束写成循环头上的继续条件。
 - 循环头必须有 `for` 或 `while`；`for … while` 每轮先判断条件、再取下一个元素。`for` 遍历数组（沿第一维）、字符串（按码点）、映射（按键的升序）、范围（按下标，不造数组）、流（一轮一次拉取，流到头就结束），以及声明了 `operator for` 的命名类型。
 - 循环体里给外面的 `var` 赋值，自动成为循环携带的状态（原则 3.5）。
 - 各轮按顺序：上一轮结束、下一轮才开始，效应按轮次的先后发生。

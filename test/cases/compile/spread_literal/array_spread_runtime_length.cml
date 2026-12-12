@@ -1,0 +1,12 @@
+// A spread carries however many elements its operand has, so a literal with one is built when the
+// program runs: the length is not known where the literal is written, and the same function returns
+// arrays of two different lengths (docs/design-principles-log.cn.md).
+func widen(xs: int[]) => int[] {
+    return [0, ...xs, 9]
+}
+
+func main() sync {
+    println(widen([1, 2]))
+    println(widen([]))
+    println(len(widen([1, 2, 3])))
+}

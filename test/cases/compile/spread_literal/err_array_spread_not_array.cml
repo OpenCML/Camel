@@ -1,0 +1,5 @@
+// What a spread stands for has to be a sequence of elements: a value that is not an array is not
+// one, and `[0, ...5]` has nothing to place after the 0 (docs/design-principles-log.cn.md).
+func main() sync {
+    println([0, ...5])
+}
