@@ -1420,7 +1420,7 @@ expect_output_contains = ["names the operator 'native_not_pass_shaped_lib:twice'
 
 [[tests]]
 name = "native.from_uri_builds_the_same_graph"
-desc = "One program in both spellings of the same declaration: `#op('math:sqrt')` before it, and `from 'math:sqrt'` after its signature. Both compile, both build a graph, and the operator a call reaches is printed with the same URI -- the clause is not a second mechanism beside the tag."
+desc = "One program in both spellings of the same declaration: `#op('math:sqrt')` before it, and `from 'math:sqrt'` after its signature. Both compile, both build a graph, and the operator a call reaches is printed with the same URI -- the clause is not a second mechanism beside the tag. Twice more with the effect clause written, `… => T pure when c from 'uri'`, which is the whole order the migration writes; and once on the `hash` declaration the migration moves in the library, so the operator it names is compared before and after that move."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/native/native_from.mjs"
