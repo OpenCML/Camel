@@ -11,22 +11,22 @@
  */
 
 func lines(n: int) => int.. sync {
-    return loop st = n + 1 while st > 1 do sync {
+    return (loop st = n + 1 while st > 1 do sync {
         println('read', st - 1)
         st - 1
-    }
+    })->last
 }
 
 func ten() => int {
-    return loop k = 0 for x in lines(10) while k < 10 do k + 1
+    return (loop k = 0 for x in lines(10) while k < 10 do k + 1)->last
 }
 
 func two() => int {
-    return loop k = 0 for x in lines(3) while k < 2 do k + 1
+    return (loop k = 0 for x in lines(3) while k < 2 do k + 1)->last
 }
 
 func total() => int {
-    return loop acc = 0 for x in lines(3) do acc + x
+    return (loop acc = 0 for x in lines(3) do acc + x)->last
 }
 
 func main() sync {
