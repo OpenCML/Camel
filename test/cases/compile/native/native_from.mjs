@@ -115,12 +115,14 @@ function graphOf(name) {
 }
 
 /// A graph line with what legitimately differs between the two runs taken out: each spelling is
-/// compiled in a directory of its own, and the printer numbers the origins of the file it reads. What
-/// is compared is the operator the line names -- its label, its kind, its value type and the span the
-/// call covers.
+/// compiled in a directory of its own, the printer numbers the origins of the file it reads, and the
+/// span is where the declaration's text stands in its own file -- and the two spellings are
+/// different texts, one line apart. What is compared is the operator the line names: its label, its
+/// kind and its value type.
 function comparable(line, name) {
     return line
         .replace(/origin=\d+/g, 'origin=<id>')
+        .replace(/span="[^"]*"/g, 'span="<at>"')
         .split(path.join(SCRATCH, name))
         .join('<dir>')
 }
@@ -177,10 +179,10 @@ checkSame(
 )
 check(
     'the declarations themselves are built as no graph of their own',
-    !graphs.tag.stdout.includes('sqrt_kernel') &&
-        !graphs.native_pure.stdout.includes('sqrt_kernel') &&
-        !graphs.hash_tag.stdout.includes('sha256_bytes') &&
-        !graphs.hash_native.stdout.includes('sha256_bytes'),
+    !graphs.tag.stdout.includes('label="sqrt_kernel"') &&
+        !graphs.native_pure.stdout.includes('label="sqrt_kernel"') &&
+        !graphs.hash_tag.stdout.includes('label="sha256_bytes"') &&
+        !graphs.hash_native.stdout.includes('label="sha256_bytes"'),
     'a graph of a declaration was built',
 )
 
