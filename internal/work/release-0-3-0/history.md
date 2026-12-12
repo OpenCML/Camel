@@ -2919,4 +2919,19 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **三行读数（预期／实读）**：`compile` 预期 `0 of 6`／实读 `no compile: none of the batch's 6 file(s) is a path the build reads or a script the build runs`（**用例与计划不是构建输入**，与六十二同口径）；`ast_hashes` 预期不动／实读**未动**（这批没改 `.cml`、没改 `src/stdlib`，`baseline.json` 不是用例 ⇒ 三类判据里的第三类）；`moved-entries` 预期 `0/0/0`／实读 `8190 → 8190`。`builds 0`，`total 122.5 s`。
 
-**撞尖自愈的原文**（这条值得记，是"文档批/不碰构建输入的批不必等"的实证）：`the tip moved from adae3591b395 to 1abce3eaac33, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs, reports-index.mjs --check; skipped: the generated-file step, test/tools/check-plan-fields.mjs, check of test/selection/coverage-table.j…` ⇒ **重合、不重编**。
+**撞尖自愈的原文**（这条值得记，是"文档批/不碰构建输入的批不必等"的实证）：`the tip moved from adae3591b395 to 1abce3eaac33, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs, reports-index.mjs --check; skipped: the generated-file step, test/tools/check-plan-fields.mjs, check of test/selection/coverage-table.j…` ⇒ **重合、不重编**。### 12-12：45 条判完——回归 27 / 旧读数 15 / 判不出 3，六成是真缺陷
+
+最后 12 条判完（`lane-each-strings`，run `20261212_153329_6564_39r2`，`-Build release`，`total 85 / fail 12`，与 207 表逐字复现）：**旧读数 8、回归 2、判不出 2**。加上前面的 **18 条（回归 11／旧读数 7）**与 **15 条（回归 14／判不出 1）**，合计 **45 条：回归 27、旧读数 15、判不出 3**（另 2 条是已卡条目的后端副本，按"先剥 `.<backend>`"改回，不算新卡）。
+
+**这是今晚最重的一句**：这 47 条不是"语义改动后的旧期望"，是**红着没人看**的一批真账——**六成是真缺陷**。
+
+**六族归并**：
+1. **`tensor.cml` 声明与注册脱节（14 处）**：`registry.verify_ops` 报 `stdlib-reference: 14 problem(s)`，全是"registered but not declared"（add／divide／ge／gt／le／lt／mod／multiply／neg／not …）。**这是 `T[...]` 律匹不上的上游**——昨夜判到"规则库没跟上张量算子"，今天读到根：**算子有注册没声明，律没处挂**（`1134` 已补记）。`declaration_evaluator` 大概率同因。
+2. **"循环的值成了未知长度序列"**：`std::opt` 出事（`1155`，`PassInternalError`）与 onnx 导出出事（`1156`，`ExportUnsupported: value is 'f32[...]', the state is 'f32[]'`）——**同族不同层，不合卡**。
+3. **`opt` 提交后可达性剪枝丢了**：11 条一处因（`1151`）。
+4. **`acc/` 抽样**：两条 `accuracy_*`（同 `1081` 族）；其中 `accuracy_library_passes_the_check` 的 `refuted` **正是它自己 desc 预告的失败面**（抽样换了，抽到含 `3.4e+38` 的样本）⇒ 改样本域是产品侧的事，不是改用例。
+5. **用例一笔 `#op` 改名**：`05e5e802ba` 给两条 overlap 用例加了 `#op('std:op/add_i'/'add_l')`，"声明了别的模块的算子"先撞上，`WhenDeclarationOverlap` 走不到 ⇒ 用例自己造的噪音，改用例把它清掉，**不许**把断言改成新诊断。
+6. **元层**：钩子自检——钩子把 `check-process-traces` 拆成 `--messages-only`（扫 0 文件）与 `--lines-only`，而自检对每次调用都要求 `scanned > 0` ⇒ **按设计不可能成立**。只报不改。
+
+**派出去的**：期望侧六条（`1157` 新枝，`test/plans`+`test/cases`，`src/` 不动）；`1144` 拒绝表漏打印（`lane-streams`）。**冻着的**：`1146`（prl，按"P3 之前不动 prl 执行路径"）；`1147`/`1148`/`1149`（与 `1082` 同向，修前先核是不是同一笔）。
+**一条读数纪律**：`-NoBuild` 在一棵没有自己构建的树上产出的是**非读数**——`registry.verify_ops` 自己拒了（`refusing to measure an install that is not this tree's build`），那 12 条"模块找不到"全部作废。车道把它判成"非读数、不入账"是对的。
