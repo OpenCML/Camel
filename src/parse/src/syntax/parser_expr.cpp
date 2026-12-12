@@ -732,6 +732,18 @@ void ParserImpl::parseLiteral() {
     close(m, NK::Literal);
 }
 
+/// spreadValue : '...' dataExpr
+/// `...e` stands for the elements of `e`, in the position it is written in: the arguments left
+/// over (a compile-time tuple, design principles 5.5), an item of an array literal, or the value
+/// a repetition's round hands on. A `..` is reported as the spelling `...` and then read as the
+/// spread it was meant to be, so one mistake is one sentence.
+void ParserImpl::parseSpreadValue() {
+    const size_t m = mark();
+    bump();
+    parseExpr();
+    close(m, NK::RestValue);
+}
+
 /// indexValue : '...'? dataExpr
 /// `...e` is a rest argument: the arguments left over, as a compile-time tuple (design
 /// principles 5.5). A `...` here is reported as the spelling `...` and then read as the rest
@@ -741,10 +753,8 @@ void ParserImpl::parseIndexValue() {
         if (cur_ == TK::DotDot) {
             unexpected({e(TK::Ellipsis)});
         }
-        const size_t m = mark();
-        bump();
-        parseExpr();
-        return close(m, NK::RestValue);
+        parseSpreadValue();
+        return;
     }
     parseExpr();
 }
@@ -1598,8 +1608,8 @@ void ParserImpl::parseEnumStructPattern() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
-///          | 'loop' loopFor 'do' blockExpr
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' loopBody
+///          | 'loop' loopFor 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1621,6 +1631,10 @@ void ParserImpl::parseEnumStructPattern() {
 /// follows. A comma after a first value starts another name of the state only when a name and
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
+/// A body written `...e` hands on the elements of `e` instead of one value: the round puts a
+/// whole segment into what the repetition hands out, where the round stands (design/release
+/// pick-join `join` 2). Only a loop whose head declares no state has that position -- a loop with
+/// a state hands on the next state, which is one value -- and the builder refuses the rest by name.
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();
@@ -1676,9 +1690,23 @@ void ParserImpl::parseLoop() {
         unexpected({e(TK::KwFor), e(TK::KwWhile)});
     }
     if (!panic_ && expect(TK::KwDo)) {
-        parseBlockExpr();
+        parseLoopBody();
     }
     close(m, NK::LoopExpr);
+}
+
+/// loopBody : spreadValue | blockExpr
+/// What a round hands on is the body's value; `...e` puts the elements of `e` there instead of
+/// one value, and every other body is read the way what follows `then` is.
+void ParserImpl::parseLoopBody() {
+    if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
+        if (cur_ == TK::DotDot) {
+            unexpected({e(TK::Ellipsis)});
+        }
+        parseSpreadValue();
+        return;
+    }
+    parseBlockExpr();
 }
 
 /// eachExpr : ('each' | 'find' | 'race') eachFor eachIf?

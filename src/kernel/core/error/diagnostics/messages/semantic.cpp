@@ -2078,6 +2078,22 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::LoopBodySpreadNeedsJoin,
+            {
+                "LoopBodySpreadNeedsJoin",
+                "The '...' this repetition's body writes stands for its operand's elements where the round's value goes.",
+                "The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.",
+            },
+        },
+        {
+            SemanticDiag::LoopStateBodySpread,
+            {
+                "LoopStateBodySpread",
+                "A 'loop' whose head declares a state writes '...' where its body's value goes.",
+                "Every round of a loop with a state hands on the next state, and a state is one value: there is no position a round's segment could stand in. A spread is written where a round hands on several values -- a loop whose head declares no state, and an 'each' -- and a segment a loop with a state has to keep is kept in the state and joined after the rounds.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",
