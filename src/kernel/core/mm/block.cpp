@@ -290,7 +290,11 @@ size_t blockTraceAtPeak(BlockTraceEntry *out, size_t capacity) noexcept {
     const size_t written = std::min(used, capacity);
     for (size_t i = 0; i < written; ++i) {
         const size_t bucket = order[i];
-        out[i] = BlockTraceEntry{bucket * kTraceBucket, t.peakBlocks[bucket], t.peakBytes[bucket]};
+        // The last bucket holds "64 MB and larger": it has no upper bound, and reporting one would
+        // be a size the blocks in it may not have.
+        const size_t hi = bucket + 1 >= kTraceBuckets ? 0 : (bucket + 1) * kTraceBucket;
+        out[i] =
+            BlockTraceEntry{bucket * kTraceBucket, hi, t.peakBlocks[bucket], t.peakBytes[bucket]};
     }
     return written;
 }

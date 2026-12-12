@@ -36,4 +36,13 @@ size_t runDeferredReleases() noexcept;
 /// happened yet.
 bool deferredReleasePending() noexcept;
 
+/// How many releases have been queued and how many have run since the process started, and what
+/// the queue holds now (the difference of the two). A reading that pairs these with the block
+/// space's `created`/`freed` counters answers whether a block that is no longer reachable is
+/// still waiting to be handed back (the queue growing) or whether the space still holds blocks
+/// that something keeps reachable (the queue near zero while `freed` does not grow).
+size_t deferredReleaseQueued() noexcept;
+size_t deferredReleaseRan() noexcept;
+size_t deferredReleasePendingCount() noexcept;
+
 } // namespace camel::core::mm

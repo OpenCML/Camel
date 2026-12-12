@@ -163,10 +163,16 @@ uint64_t blockFrees() noexcept;
 void resetBlockStatsForTests() noexcept;
 
 /// One size class of the blocks that were alive when the high-water mark was reached.
+///
+/// A class is a half-open range, not a size: classes are 256 KB wide, the last one is "and larger"
+/// (`sizeHiBytes == 0`). The first class starts at zero, so its lower bound is 0 while the blocks
+/// in it hold real bytes -- which is why the bounds are reported and the per-block figure is the
+/// class's mean (`bytes / blocks`), not a bound that can be zero.
 struct BlockTraceEntry {
-    size_t bytesPerBlock; ///< the class's block size (classes are 256 KB wide, the last is wider)
-    uint64_t blocks;      ///< how many of that size were alive at the high-water mark
-    uint64_t bytes;       ///< what those blocks held together
+    size_t sizeLoBytes; ///< the class's lowest block size (0 for the first class)
+    size_t sizeHiBytes; ///< one past the class's highest block size; 0 means "and larger"
+    uint64_t blocks;    ///< how many of that class were alive at the high-water mark
+    uint64_t bytes;     ///< what those blocks held together
 };
 
 /// The size classes that held the block space's high-water mark, largest first. Only meaningful
