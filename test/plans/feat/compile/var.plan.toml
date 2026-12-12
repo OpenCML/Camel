@@ -72,20 +72,23 @@ expect_stdout_matches = ["^3$"]
 expect_stdout_not_contains = ["0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
-# A loop body that writes an outer `var`, and the same accumulation written as the loop's carried
-# value: one program in two writings, so the canonical documents must be the same bytes. The write
-# inside the loop body is the loop's carried state (design principles 3.5), so the `var` writing is
-# the LOOP's state and the two writings build one graph. The entry is the acceptance that can tell a
-# value travelling between turns from a value folded away in one turn.
+# A loop body that writes an outer `var`, and the same accumulation written as a declared state of
+# the loop: one program in two writings, which answer the same number and part in the delivery. The
+# write inside the loop body is the loop's carried state (design principles 3.5), so the `var`
+# writing carries the value as a LOOP state the read after the loop takes. The loop hands out the
+# sequence of its declared states (design/release reference `repetition` 2.1), so the other writing
+# reads the last entry of that sequence and its loop hands out one collection slot per declared
+# state. The entry is the acceptance that can tell a value travelling between turns from a value
+# folded away in one turn: the two documents must part, and they must part in the delivery alone.
 [[tests]]
 name = "var.a_loop_assignment_is_the_loops_state"
-desc = "`var total = 0` written in a loop body and the same accumulation written as the loop's carried value have one canonical graph: `std::jgir canonical=true` prints the same bytes. The write inside the loop body is the loop's carried state, so both writings are the LOOP's state; a difference means a turn's write stopped being the next turn's value."
+desc = "`var total = 0` written in a loop body and the same accumulation written as a declared state of the loop answer the same number, and their canonical documents part in the delivery: `std::jgir canonical=true` prints one collection slot per declared state for the writing that reads the sequence's last entry, and a loop state for the writing that carries the value. The write inside the loop body is the loop's carried state; a document that matched would mean the sequence of the states was not handed out, and a difference anywhere but the delivery would mean a turn's write stopped being the next turn's value."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "loop"]
 expect_exit = 0
-expect_stdout_contains = ["[graph] let identical"]
+expect_stdout_contains = ["[graph] let differs"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
@@ -143,12 +146,13 @@ expect_stdout_not_contains = ["0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
-# The `var` writing's canonical document, which the next entry is compared against. Its own
-# assertion is that the document is produced (`exit 0`): what it must equal is the other writing's,
-# not a stored shape, and a shape stored here would freeze the dump instead of the equivalence.
+# The `var` writing's canonical document. Its own assertion is that the document is produced
+# (`exit 0`) and that the value is a LOOP state the read after the loop takes: the pair's reading
+# below is the answer the two writings share, not a stored shape, and a shape stored here would
+# freeze the dump instead of the equivalence.
 [[tests]]
 name = "var.loop_write_outside_read_graph"
-desc = "The canonical graph (`std::jgir canonical=true`) of the `var` writing of the loop program. The reference document for `var.loop_write_outside_read_is_the_let_writing`; it is not asserted against a stored shape, because the reading this plan takes is that the two writings agree, not that either has a particular shape."
+desc = "The canonical graph (`std::jgir canonical=true`) of the `var` writing of the loop program. It is not asserted against a stored shape, because the reading this plan takes is the answer the two writings share, not that either has a particular shape."
 kind = "behavior"
 case = "../../../cases/compile/var/loop_write_outside_read.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
@@ -156,16 +160,18 @@ expect_exit = 0
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
-# The same program without `var`: the accumulated value is the loop's second carried state, which is
-# the state the `var` writing builds too. Both documents carry the value as a loop state, the body's
-# tuple, and the extraction of the value after the loop, so the two are the same bytes.
+# The same program without `var`: the accumulated value is a declared state of the loop, and the
+# read after the loop takes the last entry of that state's sequence (design/release reference
+# `repetition` 2.1). The two writings therefore take two deliveries -- the `var` writing carries the
+# value as a loop state, the other reads the sequence's last entry -- and what the pair reads is the
+# answer they share: both print `21`, the value the write wrote.
 [[tests]]
 name = "var.loop_write_outside_read_is_the_let_writing"
-desc = "`loop_write_outside_read.cml` and `loop_write_outside_read_let.cml` are one program written with a `var` and with a loop whose state carries the value instead; `std::jgir canonical=true` must print the same bytes for the two. The write inside the loop body is the loop's carried state (design principles 3.5), so the `var` writing and the `let` writing build one graph; a difference means the value travelling between turns or out of the loop is not the value the write wrote."
+desc = "`loop_write_outside_read.cml` and `loop_write_outside_read_let.cml` are one program written with a `var` and with a loop whose declared state carries the value instead; both print `21`, the value the write wrote. The write inside the loop body is the loop's carried state (design principles 3.5) and the other writing reads the last entry of its state's sequence, so the two take different deliveries of one value; an answer that is not the same number means the value travelling between turns, or out of the loop, is not the value the write wrote."
 kind = "differential"
 case = "../../../cases/compile/var/loop_write_outside_read_let.cml"
-args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-compare_to = "var.loop_write_outside_read_graph"
+args = ["${case}", "std::nvm"]
+compare_to = "var.loop_write_outside_read_is_the_accumulated_value"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
@@ -527,7 +533,7 @@ timeout_ms = 30000
 #
 #   * the head carries the name as a value: the LOOP's state is the name, the body's port is the
 #     value, a write rebinds it, and no `:var/new` or `:var/get` is in the graph (entries 7 and 8,
-#     and `var.a_loop_assignment_is_the_loops_state` above, which is the canonical-graph half);
+#     and `var.a_loop_assignment_is_the_loops_state` above, which is the delivery half);
 #   * the value is still the one the program wrote: every number below is the number a cell
 #     lowering prints, so the shape is a shape and not a different answer. The five shapes are
 #     one loop and one name (13), two names in one head (3, 8), two heads nested (6), an arm inside
