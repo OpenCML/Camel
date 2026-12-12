@@ -4851,7 +4851,7 @@ cc5e18773de38497 ok test/cases/modules/types/type_function_written_wrong.cml
 9fad3a1ab1a18215 ok test/cases/opt/adb67e081/rc03_seed30.cml
 cfa392dc1d5096de ok test/cases/opt/adb67e081/rc04_seed72.cml
 4ec01fa3a7b1b596 ok test/cases/opt/adb67e081/rc04_seed72_within_call.cml
-0746523cb0cbc466 ok test/cases/opt/adb67e081/rc05_seed104.cml
+e7454ffc8baf3e8f ok test/cases/opt/adb67e081/rc05_seed104.cml
 898271b113104a97 ok test/cases/opt/algebra_rules/agreement.cml
 aab9105ef20f346d ok test/cases/opt/algebra_rules/divergence.cml
 1af67b9e49ea728c ok test/cases/opt/algebra_rules/library_only.cml
@@ -4947,7 +4947,7 @@ cfa392dc1d5096de ok test/cases/opt/e9/rc04_seed72.cml
 f846306e147a4c72 ok test/cases/opt/e9/rc08_seed324.cml
 f6428095f33c3f33 ok test/cases/opt/e9/rc09_seed15.cml
 79473f64d10d4d9f ok test/cases/opt/e9/rc10_seed186.cml
-c66b6328ead7ad4f ok test/cases/opt/e9/rc11_seed352.cml
+babf381ad9363436 ok test/cases/opt/e9/rc11_seed352.cml
 1f1ba6b40d18b1e9 ok test/cases/opt/e9/rc12_seed165.cml
 1383b7bfa221a21e ok test/cases/opt/e9/rc13_seed202.cml
 9d16f3e3f33373ad ok test/cases/opt/e9/rc14_seed176.cml
