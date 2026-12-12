@@ -14,16 +14,22 @@ namespace camel::transforms::rules {
 
 /// The type a rule is generic in: the type the primitive works on. A primitive over scalars is its
 /// own type (`+` on two `f32`), and one over arrays works on the element of the array -- `matmul`
-/// multiplies elements, `sum_axis` adds them -- so the rule is filed once per element type and says
-/// which axis the batch is on, never what shape a row has. Asking for the array type instead would
-/// file one instance per shape and would name the rows in type of the rule's `T`.
+/// multiplies elements, `sum_axis` adds them, `last_arr` reads one of them -- so the rule is filed
+/// once per element type and says which axis the batch is on, never what shape a row has. Asking
+/// for the array type instead would file one instance per shape and would name the rows in type of
+/// the rule's `T`.
+///
+/// The element is one dimension in, not the innermost scalar: a nested array's element is an array
+/// (`f32[][]`'s is `f32[]`), and a rule about reading one position of it is generic in that
+/// element, which is the type the read answers. Its `T` is therefore an array there, and its ports
+/// are written `T[]` -- the array the read takes -- at every nesting depth.
 ///
 /// This is the one place the question is answered: `vmap` instantiates its rules through it, and so
 /// does `jvp` -- a rule instantiated at a type of its own would be a second answer to the same
 /// question, which is the shape that let `index_into<T>` be filed at `float` while its operand was
 /// a `float[]` (the review's P1-9).
 inline camel::core::type::Type *ruleElementTypeOf(camel::core::type::Type *type) {
-    while (type != nullptr && type->code() == camel::core::type::TypeCode::Array) {
+    if (type != nullptr && type->code() == camel::core::type::TypeCode::Array) {
         type = ::TypeTraits::as_ptr<camel::core::type::ArrayType>(type)->elemType();
     }
     return type;
