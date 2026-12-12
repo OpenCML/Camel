@@ -21,7 +21,10 @@ func while_arm(flag: bool, n: int) => int {
 }
 
 func two_states(flag: bool, n: int) => (int, int) {
-    if flag then loop i = 1, acc = 0 while i <= n do (i + 1, acc + i) else (-1, -1)
+    if flag then {
+        let s = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)
+        (s.0->last, s.1->last)
+    } else (-1, -1)
 }
 
 func then_more(flag: bool, xs: int[]) => int {

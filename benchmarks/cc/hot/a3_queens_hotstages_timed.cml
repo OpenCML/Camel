@@ -26,7 +26,7 @@ func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => i
                 (r + 1, total + below)
             } else (r + 1, total)
         }
-        r.1
+        r.1->last
     }
 }
 
