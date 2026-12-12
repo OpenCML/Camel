@@ -5,7 +5,8 @@
 // The counted range hands the sequence of its states as an array
 // (`docs/design/release/reference/repetition.cn.md`), so the interval is walked through the stream
 // its rounds make: the reading is the count the rounds leave, and the value the loop hands back is
-// one state, not a sequence of two million.
+// one state, not a sequence of two million. The repetition is bound to a name first, because the
+// space of a `for` written as a call is a region recipe holding the call's arguments as its ports.
 
 func nats(n: int) => int.. {
     return loop i = 0 while i < n do i + 1
@@ -13,5 +14,6 @@ func nats(n: int) => int.. {
 
 func main() sync {
     let n = 2000000
-    println(loop acc = 0 for i in nats(n) do acc + 1)
+    let counted = nats(n)
+    println(loop acc = 0 for i in counted do acc + 1)
 }

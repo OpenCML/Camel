@@ -2,20 +2,27 @@
 // `func operator for(v: V) => T..`: the operator's group is `__iter__`, as `[]`'s is `__idx__`,
 // and `for x in v` is the call `__iter__(v)` whose answer the loop reads round by round.
 //
-// What it answers is what the loop reads, so the answer is a stream (design principles 5.4): the
-// operator is a repetition that hands its positions out one at a time, and a second loop runs it
-// again from its first element.
+// What it answers is what the loop reads, so the answer is a stream (design principles 5.4), and a
+// second loop runs it again from its first element. A closure cannot capture a stream, so one round
+// of the walk is a function of its own and the stream is the `match` over it -- the shape the
+// consistency case beside this one writes.
 
 type Counter = {
     lo: int,
     hi: int
 }
 
-// The rounds are the integers from `lo` up to `hi`, exclusive of `hi`: the state after the k-th
-// round is the k-th integer, so the loop starts its state one before the first one and its
-// condition stops one before the end.
-func counter_upto(lo: int, hi: int) => int.. {
-    return loop i = lo - 1 while i < hi - 1 do i + 1
+func counter_round(i: int, hi: int) => (int, int..)? {
+    return if i < hi then (i, counter_upto(i + 1, hi)) else null
+}
+
+func counter_upto(i: int, hi: int) => int.. {
+    return func () {
+        match counter_round(i, hi) {
+            case null => null
+            case pair => pair
+        }
+    }
 }
 
 func operator for(c: Counter) => int.. {
@@ -27,7 +34,7 @@ func main() sync {
     // The loop calls the type's own operator: the rounds are 2, 3, 4, and a loop over a stream
     // hands the state its rounds leave, so the number printed is the last one.
     println(loop acc = 0 for i in c do acc * 10 + i)
-    // Walked again: the operator answers a fresh repetition each time, so the second loop reads all
+    // Walked again: the operator answers a fresh stream each time, so the second loop reads all
     // three rounds of 2, 3, 4 rather than continuing the first one.
     println(loop n = 0 for i in c do n + 1)
 }

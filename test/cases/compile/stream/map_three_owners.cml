@@ -20,7 +20,10 @@ func main() sync {
     println(xs->map<dbl>)
     // The range's: the prelude's declaration, which walks the integers it names.
     println(map<dbl>(0 .. 4))
-    // The stream's: `stream`'s declaration, one round at a time; the loop is what reads it.
-    let s: int.. = count(3)
-    println(loop acc = 0 for x in s->map<func (x: int) { x * 2 }> do acc * 10 + x)
+    // The stream's: `stream`'s declaration, one round at a time; the loop is what reads it, and the
+    // call is bound first because the space of a `for` written as a call is a region recipe holding
+    // the call's arguments as its ports.
+    let s = count(3)
+    let doubled = s->map<func (x: int) { x * 2 }>
+    println(loop acc = 0 for x in doubled do acc * 10 + x)
 }
