@@ -1,0 +1,15 @@
+// A space pairs sequences of two kinds: an array is read along its first dimension and a range by its
+// two bounds and the round's number, so neither is turned into the other and no array of the range is
+// built. The rounds are the shortest component's, and that count is the program's own -- a component
+// whose length is known only from an argument ends the space there too. A range written `a .. b`
+// names the integers from `a` up to `b` without it, so `0 .. 2` is two rounds and `0 .. 9` is nine.
+func walk(xs: int[], ys: int[]) => int[] {
+    return each for (x, y) in (xs, ys) do x + y
+}
+
+func main() sync {
+    let xs = [10, 20, 30]
+    println(each for (x, i) in (xs, 0 .. 2) do x + i)
+    println(each for (x, i) in ([10, 20], 0 .. 9) do x + i)
+    println(walk([1, 2, 3], [10, 20]))
+}
