@@ -19,6 +19,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/operator.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/stream.h"
@@ -334,7 +335,8 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         GUARD(
             result != nullptr && pieces[i] != nullptr,
             "Every piece of an array literal is a value.");
-        node_handle_t concat = currGraph_->addOperNode(arrayType, "std:struct/concat_arr");
+        node_handle_t concat =
+            currGraph_->addOperNode(arrayType, camel::core::constructedOperators().concatArr);
         GUARD(concat != nullptr, "The operator that joins two arrays is in the graph.");
         stampPermissions(concat);
         linkNodes(LinkType::Norm, result, concat);

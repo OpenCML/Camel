@@ -159,6 +159,14 @@ inline constexpr std::string_view kFillOperatorUri  = "std:op/fill";
 inline constexpr std::string_view kEnterOperatorUri = "std:op/enter";
 inline constexpr std::string_view kCastOperatorUri  = "std:op/cast";
 
+/// The join an array literal whose items include a spread is built by: the value is the items
+/// written around the spread put end to end, which the builder writes as one call per pair of
+/// neighbouring pieces (`Builder::visitArrayLiteralWithSpreads`). The declaration is the struct
+/// library's, where `concat_arr` is a name a program may call as well; the compiler does not look
+/// it up by that name -- it interns this URI once (`camel::core::constructedOperators`) and names
+/// the operator by id from then on, like the four above.
+inline constexpr std::string_view kConcatArrOperatorUri = "std:struct/concat_arr";
+
 /// A sequence value as a stream value: the recipe that holds the sequence and the type of its
 /// elements (`rtdata/stream.h`, `Stream::createSequence`). The operator makes no element and runs
 /// nothing -- an element of a stream exists when a consumer asks for it -- so what it answers is
