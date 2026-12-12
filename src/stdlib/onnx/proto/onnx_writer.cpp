@@ -495,7 +495,7 @@ void writeModelFile(const Model &model, const std::filesystem::path &path) {
     {
         std::ofstream out(partial, std::ios::binary | std::ios::trunc);
         if (!out) {
-            throw std::runtime_error(
+            throw FileWriteError(
                 "onnx: cannot open '" + camel::utils::pathToUtf8(path) + "' for writing");
         }
         out.write(
@@ -505,8 +505,7 @@ void writeModelFile(const Model &model, const std::filesystem::path &path) {
         if (!out) {
             out.close();
             clear();
-            throw std::runtime_error(
-                "onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
+            throw FileWriteError("onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
         }
     }
     std::error_code ec;
