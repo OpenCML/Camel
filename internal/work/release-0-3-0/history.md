@@ -3386,4 +3386,15 @@ the staging is not the repository tip and could not be made so:
 
 **绕过（已用、不改代码、不推任何东西）**：建树时把仓库的 `refs/remotes/origin/integration` **对齐到镜像停的那个提交**（`git update-ref`，只动本地引用），并以它为基。前提是"两者之间只有不碰构建输入的提交"——本次是纯文档。**读数头必须写 `tree = <基> + 枝尖` 并附"上面的提交不改构建输入"**，否则下一个人会以为量的是现尖。
 
-**二、拿 fast 层的红表去判 slow 层的卡，答案永远是"没红"。** 18 张 slow 层族卡在 `2026-12-12-promotion-210-reds.tsv` 里 **0 命中**——不是族绿了，而是**slow 层不在这趟晋级里**（210 表只有 fast 层计划）。⇒ **slow 卡的死活只能由 slow 读数判**（`-Tier slow` 出的慢层红表），不许用 fast 表结 slow 卡。
+**二、拿 fast 层的红表去判 slow 层的卡，答案永远是"没红"。** 18 张 slow 层族卡在 `2026-12-12-promotion-210-reds.tsv` 里 **0 命中**——不是族绿了，而是**slow 层不在这趟晋级里**（210 表只有 fast 层计划）。⇒ **slow 卡的死活只能由 slow 读数判**（`-Tier slow` 出的慢层红表），不许用 fast 表结 slow 卡。### 12-12：卡表还有第三种"形状"——`700`–`799` 那一段的列语义是旧的
+
+同一个文件里，`| |` 那批是"首格空、id 落到第 3 格"，而 `700`–`799` 这 87 行的**第 4/5 列不是"车道/状态"**，是"读数出处 / 判据"：同一个区间里混着 `开卡（editview 接手，测试面）`、`决策者 D-1207-660：…`、`旧枝 31 文件 +85/−85`、`读数（lane-prl-each，尖 …）` 四种写法。
+
+⇒ **按状态词筛这一段的卡，命中 0 条**——不是没有卡，是**这一段没有"状态"列**。写脚本数卡/改卡的人要按区间核对列语义，不能假定全文件一套列。
+
+**这一段真正有价值的两条读数**（不是桶号）：
+
+1. **`C-1210-844` 的"一行核"补上了、卡面过期**：`runtime/install.cpp:75` 今天只剩注释（`camel_install_builtin` 定义已搬到 `src/kernel/builtin/install.cpp`），而那里的函数体**不是空的**——`std::call_once(builtinOnce, [] { installExecutorFactories(); installBuiltinModuleFactories(); registerBuiltinOperatorTraits(); })`。⇒ "两块安装面还挂在 std 上"的前提不成立。连带 `755` 的"①"同样过期（"②登记仍由 prelude 的 load 做"未核，故 `755` 记 D）。
+2. **`C-1210-889` 从"可能"升成"有样本"**：内部图名确实泄进用户可见输出——金标 `test/exemplars/05_effect_order/expected/simplified.agir.dot:93` 里就是 `label="__g_63__"`；用户诊断原文里有 `when evaluating graph '__g_10__'.`；另有 `REINTERP split function=jvp_of___g_326__`。全树 `test/` 下 18 个文件出现这种名字。⇒ 这条是**真活**，判据是"把样本改成断言"（不是"再找位置"）。
+
+**一条口径**：`旧枝 <sha>` 这类卡要先 `git merge-base --is-ancestor <sha> <尖>`——本次 8 条里 **6 条 exit 1（枝未进尖）**，2 条的提交**本仓已取不到**。⇒ 旧枝卡分两类：能核祖先的、连提交都找不到的；**后者不能当"待合"，要先找来源**。
