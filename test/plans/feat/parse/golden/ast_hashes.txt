@@ -1883,7 +1883,7 @@ cb031c730bc4c25c ok test/cases/compile/region_roots/branch_statement.cml
 679b70cd2a182f54 ok test/cases/compile/region_roots/branch_statement_condition.cml
 1589c0d19b89f812 ok test/cases/compile/region_roots/branch_statement_kinds.cml
 9c12fb1ed691078d ok test/cases/compile/region_roots/branch_statement_untaken.cml
-00fb570bcd97be1a ok test/cases/compile/region_roots/branch_value_dropped.cml
+8e68276d405e38c7 ok test/cases/compile/region_roots/branch_value_dropped.cml
 a252e02767117eb8 ok test/cases/compile/region_roots/dead_loop.cml
 50723745b264ef88 ok test/cases/compile/region_roots/plain_body.cml
 8598f52b3fe99143 ok test/cases/compile/region_roots/read_only.cml
