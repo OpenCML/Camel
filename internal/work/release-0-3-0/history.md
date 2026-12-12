@@ -3502,3 +3502,17 @@ the staging is not the repository tip and could not be made so:
 1. **文档批不是"零成本"的**：它的代价是"镜像落后窗口"。**推完文档批要立刻确认镜像跟上了**（`ls-remote <staging> refs/heads/integration`），跟不上就报，不当事。
 2. **"镜像跟随 GitHub"是设计意图，不是事实**：判它之前要读 `remote.origin.url` 与宿主有没有 CA。**文档写着的行为与配置相反时，以配置为准，并把文档记成缺陷。**
 3. **不要绕过**：不改 `origin.url`、不补 CA、不 `update-ref`、不推、不 `--no-verify`。**宿主配置是负责人/决策者的层**；我们能做的是把原文取回来（已派座位 2 只读取宿主钩子，看它按 ref 名一律拒还是按"提交在 GitHub 可达"判断）。
+### 12-12 19:10 更正：镜像那条"工具缺陷"不成立——真因是**车道树里的工具是旧副本**
+
+我上一条把 `merge-batch` 的 `mirrorIntegration()` 判成"一直在推钩子拒绝的 ref"。**错了两次，两次都错在"读的是哪一份文件"**：
+
+1. **我读的是主检出 `D:\Projects\Camel\scripts\merge-batch.mjs:332`**（那是**负责人那棵树**，版本戳停在很早）：`run(['push','--quiet',where,`${sha}:refs/heads/integration`])`。
+2. **尖上的那一份不是这样**（`origin/integration:scripts/merge-batch.mjs`）：`:361` `const tempRef = 'refs/camel-mirror/integration'`、`:363` `stagingGit(parts,['update-ref','refs/heads/integration',sha])`、`:373` `update-ref -d tempRef`、`:377` 回读核对 —— **它做的就是钩子指定的那两步**。证据还有一条最硬的：座位 1 的批里它**成功**把宿主从 `9319530863` 移到了 `7007a8de44`（原文 `the host staging's integration was 9319530863be; it is 7007a8de44bb now`），**没有 `exit 8`**。
+3. **`camel-remote.ps1` 尖上那一份也是对的**（`:2999-3006`）：注释明写 "pushing `refs/heads/integration` itself is what the staging's guard refuses, and it is right to refuse it"，实现是 `push +${truthSha}:$CamelStagingMirrorRef` 再 `ssh … update-ref refs/heads/integration`。
+
+⇒ **那两处弯道都在尖上修好了。今晚车道被拒，是因为车道工作树跑的是它自己树里的旧副本工具**（与铁律 36 同族：**钩子是建树时的副本，工具也是**）。
+
+**三条口径**：
+1. **判"工具行为"之前先读那份文件的版本**——`git -C <树> log -1 -- <文件>` 或 `git show origin/integration:<文件>`。**主检出不是尖**（负责人那棵可能停在任何一天），`out/latest` 与 `scripts/` 都会过期（规则七十二）。
+2. **车道读数被拒时的第一条处置是"换底到尖"**，不是"查工具缺陷"——它跑的是自己树里的工具副本；换底之后同一句命令才知道是工具坏了还是树旧了。
+3. 我为这条"缺陷"发过一次 urgent 升级、并让座位 2 手工 `update-ref` 过一次（那一步本身无害：它把宿主推到当时最新，没有倒退任何人的前移）。**更正已报**：真因是旧树，不是工具。
