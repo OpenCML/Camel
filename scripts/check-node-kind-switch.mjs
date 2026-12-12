@@ -652,9 +652,9 @@ async function readUnit(entry, driver) {
     try {
         sourceLines = fs.readFileSync(file, 'utf8').split('\n')
     } catch {
-        // The compile commands can name a file from another checkout; its absence here is not the
-        // reader stumbling, and the unit was never part of this reading.
-        return null
+        // The compile commands name a file this tree does not hold: the build was configured from
+        // another checkout. The unit was not read, so the reading is not this tree's.
+        return { absent: rel }
     }
     // A switch the dump places in a system header while the unit's own line has a `switch` is the
     // unit's: a switch written in the unit's source sometimes arrives with the header as its
@@ -706,6 +706,7 @@ const units = (() => {
 const perFile = new Map()
 const unreadable = []
 const census = { read: 0, withoutEnum: 0, prefiltered: 0 }
+const absent = []
 const cacheCount = { hits: 0, misses: 0 }
 
 /** A unit's own file, its flags once the build's `-c`/`-o` are gone, and the name this tree gives it. */
@@ -779,14 +780,18 @@ const outcomes = await mapConcurrent(work, width, async (unit) => {
     const result = await readUnit(unit.entry, driver)
     // A unit that could not be read is not stored: the next run has to try it again, not inherit a
     // reading that never happened.
-    if (result !== null && result.unreadable === undefined) storeCached(key, result.switches)
+    if (result !== null && result.unreadable === undefined && result.absent === undefined) storeCached(key, result.switches)
     return result
 })
 
 for (const result of outcomes) {
-    // A unit whose source is not in this tree was never part of this reading: the compile commands
-    // can name a file from another checkout, and its absence here is not the reader stumbling.
     if (result === null) continue
+    // A unit whose source this tree does not hold was not read: a count that left it out would be
+    // a number about part of the tree said as if it were about the whole.
+    if (result.absent !== undefined) {
+        absent.push(result.absent)
+        continue
+    }
     if (result.unreadable !== undefined) {
         unreadable.push(result.unreadable)
         continue
@@ -843,10 +848,11 @@ const knownArms = known.reduce((sum, [, entry]) => sum + armsOf(entry), 0)
  * census are still printed -- they are true statements about what happened -- but the counts are
  * withheld and the exit is 2.
  */
-const incomplete = unreadable.length > 0
+const incomplete = unreadable.length > 0 || absent.length > 0
 const unitCensus =
     `${NAME}: ${readSet.length} unit(s): ${census.read} read, ` +
-    `${census.withoutEnum} without ${STORED_KIND_ENUM}, ${unreadable.length} unreadable`
+    `${census.withoutEnum} without ${STORED_KIND_ENUM}, ${unreadable.length} unreadable, ` +
+    `${absent.length} not in this tree`
 // Two lines that say how the reading was taken, so that "faster" is a fact about the run and not a
 // guess: which units were never dumped, and how many answers came out of the cache.
 const prefilterLine =
@@ -865,7 +871,7 @@ if (asJson) {
                 compiler: version,
                 table: TABLE_PATH,
                 ...(touched === null ? {} : { changedSince: { ref: touched.ref, touched: touchedUnits.length, read: census.read } }),
-                units: { total: readSet.length, ...census, unreadable: unreadable.length },
+                units: { total: readSet.length, ...census, unreadable: unreadable.length, absent: absent.length },
                 cache: sample !== null || noCache ? { off: true } : { hits: cacheCount.hits, misses: cacheCount.misses },
                 lanes: width,
                 unreadable: unreadable.map((unit) => ({ unit: unit.rel, why: unit.why, diagnostics: unit.diagnostics })),
@@ -905,6 +911,12 @@ if (asJson) {
     for (const unit of unreadable) {
         console.error(`${NAME}: unreadable: ${unit.rel}: ${unit.why}`)
         for (const line of unit.diagnostics) console.error(`${NAME}:   ${line}`)
+    }
+    if (absent.length > 0) {
+        console.error(
+            `${NAME}: ${absent.length} unit(s) the compile commands name are not in this tree (${ROOT}); ` +
+                `the build was configured from another checkout. First: ${absent.slice(0, 5).join(', ')}`,
+        )
     }
     console.error(unitCensus)
     if (incomplete) {
