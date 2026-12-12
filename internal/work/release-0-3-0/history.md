@@ -3532,3 +3532,10 @@ the staging is not the repository tip and could not be made so:
 **二、"尖比你的基新几笔"这类话，别在派工里写具体数。** 我写"比你这条的基新 4 笔"，实读 **8 笔**（`dd7b089331..a808653805`，全是文档/记录批）——数是从我上一次读的时刻推的，**中间又落了几笔**。⇒ 与规则五十五同族：**派工里的数字一律写"推算"，并写"以 `rev-list --count` 现读为准"**；这种数对合并位没有用（它自己会核），写错了只会让它多核对一遍。
 
 **三、这批的正向读数（存档）**：`compile: 0 of 2`（用例与计划都不是构建输入）、`ast_hashes 1/0`（`5564→5565`，新增行 `+39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml`）、`coverage-table.json 668/668` 且 `--check exit 0`、`moved-entries 1 added`、`builds 0`、`total 151.1 s`（含宿主重生成）。
+### 12-12 19:40 两条读数纪律（`C-1210-1088` 换来）
+
+**一、milestone/perf 条目的读数必须写 `-Build profile`，Release 构建下它们必然红。** 那条红是 `stdout does not contain 'matmul'`，而 stdout 自己写着 `this build keeps no counts … kept only by a profile build (npm run profile), and this build is not one`。⇒ **派 perf/milestone 类活的判据一律写 `-Build profile`**；看到这类红先问"这个构型记不记账"，不要当回归。
+
+**二、"计划里 0 命中"要先问"这个字符串属于计划还是用例"。** 卡面写"锚点在计划里 0 命中"，而那条锚点**本来就不在 `test/plans`**，它在用例 `test/cases/perf/step_budget.py` 里——**用例里那份确实 0 次匹配**。⇒ 与规则十五同族：**"0 命中"必须带"量的字符串与范围"，而范围要选对层**（计划 / 用例 / 例子 / 源码是四个面）。
+
+**三、这条卡为什么漂了很久**：该条目在 `scripts/perf-gate.mjs:207` 是 `gateable: false`、`refusal: expensive`、tier milestone，**只有工作站测量线跑，快层永远不碰它** ⇒ 缩进一漂，没人看得见。⇒ **tier milestone 与 `gateable:false` 的条目要单独列一张"只在测量线跑、因此会漂"的清单**，发版前扫一遍。
