@@ -104,8 +104,8 @@ for (const l of [
 // The closure `let inc = (): void => sync { state::set(r, state::get(r) + 1) }` is an anonymous
 // graph, and its name is the number the compilation had reached when it was built -- how many
 // graphs were created before it, the imported modules' and the speculative instantiations'
-// included -- not a fact about the program (it was `__g_5__` while the `array` module was smaller
-// and is `__g_125__` with one declaration per element type in it). The footprint is the fact this
+// included -- not a fact about the program (the number it carries has moved as modules compiled
+// before it grew, and would move again on the next such change). The footprint is the fact this
 // test is about, so it is named by what it says: one graph, and the handle it writes. A pin on the
 // number would fail on any change to any module compiled before the closure, and would say nothing
 // more than this.

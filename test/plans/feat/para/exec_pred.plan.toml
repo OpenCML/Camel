@@ -238,7 +238,22 @@ const out = input.normalized.stdout
 const lines = out.split('\n')
 const start = lines.findIndex((line) => line.startsWith('# predecessors:'))
 assert(start >= 0, `the dump has no predecessor section: ${out.slice(0, 200)}`)
-const got = lines.slice(start).filter((line) => line.startsWith('#'))
+// The anonymous graph's name is how many graphs the compilation had built when it reached this
+// program, not a fact about the program (`agents/refactor.md`: an entry does not measure a count
+// that changes for reasons unrelated to its reading), so the dump is read with that name
+// canonicalized: the first anonymous graph it prints is `__g_1__` wherever the counter had got to.
+// A graph the source names is left alone -- `cost__g_1__` is a source name, not a stamp.
+const renumber = (text) => {
+    const names = new Map()
+    return text.split('\n').map((line) => {
+        if (!line.startsWith('# graph ')) return line
+        const name = line.slice('# graph '.length)
+        if (!/^__g_\d+__$/.test(name)) return line
+        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
+        return '# graph ' + names.get(name)
+    }).join('\n')
+}
+const got = renumber(lines.slice(start).filter((line) => line.startsWith('#')).join('\n')).split('\n')
 const want = `# predecessors: what each node that runs waits for, and the edge that says so
 # graph __root__
 # 0 <- []
@@ -262,7 +277,7 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 5 <- []
 # 6 <- [control:2, order:2, sync:2, data:4, data:5]
 # 7 <- [data:4, control:6, sync:6]
-# graph __g_62__
+# graph __g_1__
 # 0 <- []
 # 1 <- []
 # 2 <- [data:0, data:1]
@@ -291,7 +306,22 @@ const out = input.normalized.stdout
 const lines = out.split('\n')
 const start = lines.findIndex((line) => line.startsWith('# predecessors:'))
 assert(start >= 0, `the dump has no predecessor section: ${out.slice(0, 200)}`)
-const got = lines.slice(start).filter((line) => line.startsWith('#'))
+// The anonymous graph's name is how many graphs the compilation had built when it reached this
+// program, not a fact about the program (`agents/refactor.md`: an entry does not measure a count
+// that changes for reasons unrelated to its reading), so the dump is read with that name
+// canonicalized: the first anonymous graph it prints is `__g_1__` wherever the counter had got to.
+// A graph the source names is left alone -- `cost__g_1__` is a source name, not a stamp.
+const renumber = (text) => {
+    const names = new Map()
+    return text.split('\n').map((line) => {
+        if (!line.startsWith('# graph ')) return line
+        const name = line.slice('# graph '.length)
+        if (!/^__g_\d+__$/.test(name)) return line
+        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
+        return '# graph ' + names.get(name)
+    }).join('\n')
+}
+const got = renumber(lines.slice(start).filter((line) => line.startsWith('#')).join('\n')).split('\n')
 const want = `# predecessors: what each node that runs waits for, and the edge that says so
 # graph __root__
 # 0 <- []
@@ -328,7 +358,7 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 0 <- []
 # 1 <- []
 # 2 <- [data:0, data:1]
-# graph __g_62__
+# graph __g_1__
 # 0 <- []
 # 1 <- []
 # 2 <- []
