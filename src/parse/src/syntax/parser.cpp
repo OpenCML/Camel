@@ -311,7 +311,10 @@ bool ParserImpl::startsDecl(TK kind) const {
     case TK::Hash:
         return true;
     case TK::Identifier:
-        return atTagDecl(0) || atResourceDecl(0);
+        // The declarations that begin with a word rather than a reserved token: `tag x on type`,
+        // `resource fs`, and `native func` (the word is a word only in front of `func`, so a value
+        // or a function called `native` still reads as itself).
+        return atTagDecl(0) || atResourceDecl(0) || atNativeDecl();
     default:
         return false;
     }
@@ -381,7 +384,10 @@ uint32_t ParserImpl::afterModifiers() const {
 ///      | tagDecl | resourceDecl | dataDecl | funcDecl | typeDecl | ruleDecl | factDecl
 /// Decided on the first token; after `export` on the next one (`export let`, `export type`, ...).
 /// The word `tag` is not reserved: a declaration starts with it only when a tag name follows
-/// (`atTagDecl`), so a value called `tag` still reads as a value.
+/// (`atTagDecl`), so a value called `tag` still reads as a value. `native` is read the same way, in
+/// front of `func` and nowhere else (`atNativeDecl`), which is what lets a declaration of a C++
+/// module's operator be written without `export` -- the word the library migration starts a
+/// declaration with.
 void ParserImpl::parseDecl() {
     switch (cur_) {
     case TK::KwImport:
@@ -493,6 +499,12 @@ void ParserImpl::parseStmt() {
         }
         return parseStmtBlock();
     default:
+        // A declaration of a C++ module's operator written inside a block: `native func` is a
+        // declaration wherever a function may be declared, and the word is read before the
+        // expression it would otherwise be taken for.
+        if (atNativeDecl()) {
+            return parseFuncDecl();
+        }
         return parseExpr();
     }
 }
