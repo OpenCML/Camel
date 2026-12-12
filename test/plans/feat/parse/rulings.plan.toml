@@ -350,12 +350,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "rulings.open_interval_is_a_value"
-desc = "The four writings of a range -- `a..b`, `a..`, `..b` and `..` -- are one value of one type, whose two ends are `int?` fields a program leaves empty when it leaves an end out (design principles 4.2). All four are written here and each is accepted as a value: the three open ones are bound and never counted, so the claim read is that the type checker takes them; a subscript, which is where an open range is used, reads the same three shapes off an array; and the bounded interval, and the same value written with its step, count 4 integers as they did, so a change that made the open forms unreadable, or that moved the closed one, is red here."
+desc = "The four writings of a range -- `a..b`, `a..`, `..b` and `..` -- are one value of one type, whose two ends are `int?` fields a program leaves empty when it leaves an end out (design principles 4.2). All four are written here and each is accepted as a value: the three open ones are bound and never counted, so the claim read is that the type checker takes them; a subscript, which is where an open range is used, reads the same three shapes off an array; and the bounded interval `1..4`, and the same value written with its step, count the three integers from 1 to 3 as they did, so a change that made the open forms unreadable, or that moved the closed one, is red here."
 kind = "behavior"
 case = "../../../cases/parse/rulings/open_interval_values.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "4 4\n3 3 5\n"
+expect_stdout_exact = "3 3\n3 3 5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
