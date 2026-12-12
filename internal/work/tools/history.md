@@ -1009,3 +1009,9 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 这次做了一件小事：`git branch -f fsh-dev origin/fsh-dev`——**只动本地引用，不快进任何远端、不推任何东西**；前提先核过（本地是 origin 的祖先、本地领先 0 笔 ⇒ 纯快进，可逆）。结局：本地 `fsh-dev` 现在与 `origin/fsh-dev` 同点、并且是 integration 的祖先（工作确实都落尖了）。
 
 **不改工具**：`work.mjs` 该读 `origin/fsh-dev` 还是先 `fetch`，属于量具（元层），归决策者；本条只把"读数基准陈旧"这一半消掉。
+## 12-12 上午：事项停 9 小时 34 分的记录与处置
+
+- **为什么停**：本事项的判据大多数是**元层**（测试运行器、测试计划、钩子、合并工具），按铁律 18 归决策者；决策者 12-12 上午已 551 分钟未连上通道 ⇒ 那些格子没有任何人能合法动手。`branches` 里只有 `fsh-dev`，它承载的是文档与 `internal/`，本来就不产出本事项的代码格。
+- **唯一能动的一格**：`nojit-build-jitrefusal`（`ENABLE_FASTVM_JIT=OFF` 的整树构建必须 `exit 0`，现在 `fastvm.h` 里 `JitRefusal` 在无 JIT 分支不可见）。判据写死、修法两选一已写在 `item.toml`，不涉及工具怎么设计 ⇒ **已派一条车道**（枝 `lane/tools-nojit-refusal`，基在 `7f3d6e88d3`），要求先取"基上必须红"的读数，再改，再验默认构型没被搞坏。
+- **其余格子维持不动**：`case-threads`（python3 的 CPU 与令牌数）要工作站净窗、`vacuous-verdict`/`test-kinds`/`promote-tools` 是元层、`nojit-compile` 的 `namedOnly` 开关本身也是元层。**不为了"让事项有提交"去动归别人的格子。**
+- **下一步**：等决策者回来判元层那几格；车道交回后由协调者把读数摘要追加到本页。
