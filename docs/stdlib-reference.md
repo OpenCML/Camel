@@ -983,6 +983,19 @@ written.
 - Failure: fault `IndexOutOfRange` when the array is empty.
 - Example: `last([1, 2, 3])` gives `3`
 
+#### `last_or`
+
+```camel
+last_or: <dflt: T> (xs: T[]) => T
+```
+
+The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
+answers when it made no round, `dflt` being the state the loop started from. Unlike `last`,
+this is written where the array may be empty, so a reader does not test `len` itself.
+
+- Example: `[1, 2]->last_or<0>` gives `2`
+- Example: `([] as int[])->last_or<0>` gives `0`
+
 #### `slice`
 
 ```camel
@@ -4651,6 +4664,7 @@ All the elements, as an array. The stream must end: a stream without end never r
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `from_array([1, 2, 3])->collect` gives `[1, 2, 3]`
+- Example: `empty::<int>()->collect` gives `[]`
 
 <a id="math"></a>
 
