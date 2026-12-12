@@ -2107,11 +2107,11 @@ c90cd9046c60a9ed ok test/cases/compile/stream/comp_operand_not_unary.cml
 2c3677fb01804d82 ok test/cases/compile/stream/composition.cml
 37c8d3f8ade642c8 ok test/cases/compile/stream/composition_uses.cml
 4f172e81add7873c ok test/cases/compile/stream/comprehension_over_interval.cml
-2ff4bbaf49778312 ok test/cases/compile/stream/consumed_in_loop.cml
+cb49fd62ff00fe09 ok test/cases/compile/stream/consumed_in_loop.cml
 ca32b715b63fbbf4 ok test/cases/compile/stream/consumed_twice.cml
 d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 43991bea992cb478 ok test/cases/compile/stream/delivering_loop_positions.cml
-4c3aa63906923d9e ok test/cases/compile/stream/fanout_effects.cml
+965291600e6b861e ok test/cases/compile/stream/fanout_effects.cml
 303f252924315c96 ok test/cases/compile/stream/fanout_tuple.cml
 94a38dcaba34491a ok test/cases/compile/stream/for_consumes.cml
 8b268b2f968b991b ok test/cases/compile/stream/for_loop.cml
@@ -2147,7 +2147,7 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 2160bad239b315db ok test/cases/compile/stream/range_value_from_array.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 1134b6783d2c77b4 ok test/cases/compile/stream/step_value_signature.cml
-971561c200227afb ok test/cases/compile/stream/stream_of_sequence.cml
+0123099ab232c2a9 ok test/cases/compile/stream/stream_of_sequence.cml
 d04434516b9b3619 ok test/cases/compile/stream/take_short_stream.cml
 e62a71f5e7c4730e ok test/cases/compile/stream/take_terminates.cml
 eea7b295505b8cef ok test/cases/compile/stream/tuple_stream.cml
