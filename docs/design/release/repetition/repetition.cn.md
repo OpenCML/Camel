@@ -10,13 +10,13 @@
 |---|---|---|
 | 各轮之间 | 用状态串起来，有先后 | 不定先后 |
 | 提前结束或筛选 | `while`：条件变假就停 | `if`：只留下条件成立的轮 |
-| 值 | 各轮之后的状态按轮次排成的序列（`n` 轮 `n` 项，不含初始状态；`values.cn.md` 第 3.1 节） | 各轮的值按下标排成的序列（`values.cn.md` 第 3.2 节） |
-| 不写值 | 体的值是 `void` 时值是 `void` | 体的值是 `void` 时值是 `void` |
+| 值 | 各轮之后的状态按轮次排成的序列（`n` 轮 `n` 项，不含初始状态；几个状态时每项是元组；`values.cn.md` 第 3.1 节） | 各轮的值按下标排成的序列（`values.cn.md` 第 3.2 节） |
+| 不写值 | 不写状态时值是各轮体的值排成的序列；体的值是 `void` 时值是 `void` | 体的值是 `void` 时值是 `void` |
 | 图上 | `LOOP` | `EACH` |
 
 ```camel
 let accs     = loop acc = 0 for x in xs while acc < 100 do acc + x   // 各轮之后的 acc，按轮次排成序列
-let last_acc = accs->last                                            // 最后一轮的状态
+let last_acc = accs->last_or<0>                                      // 最后一轮的状态，零轮时是初值
 let squares  = each for x in xs if x > 0 do x * x                     // 各轮的值，按下标排好
 ```
 
