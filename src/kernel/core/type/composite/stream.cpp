@@ -110,8 +110,8 @@ CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
 }
 
 // `T..` accepts `T..` and nothing else: the element types are the same, and there is no
-// covariance on the element. Everything that used to make another value a stream is gone with
-// the second encoding -- a function value was the last of them, and it is not one any more.
+// covariance on the element. A stream is a recipe (see the class comment), so no value of
+// another type enters a stream position by conversion.
 bool StreamType::assignableFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;
