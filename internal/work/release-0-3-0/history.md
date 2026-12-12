@@ -2934,4 +2934,15 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 6. **元层**：钩子自检——钩子把 `check-process-traces` 拆成 `--messages-only`（扫 0 文件）与 `--lines-only`，而自检对每次调用都要求 `scanned > 0` ⇒ **按设计不可能成立**。只报不改。
 
 **派出去的**：期望侧六条（`1157` 新枝，`test/plans`+`test/cases`，`src/` 不动）；`1144` 拒绝表漏打印（`lane-streams`）。**冻着的**：`1146`（prl，按"P3 之前不动 prl 执行路径"）；`1147`/`1148`/`1149`（与 `1082` 同向，修前先核是不是同一笔）。
-**一条读数纪律**：`-NoBuild` 在一棵没有自己构建的树上产出的是**非读数**——`registry.verify_ops` 自己拒了（`refusing to measure an install that is not this tree's build`），那 12 条"模块找不到"全部作废。车道把它判成"非读数、不入账"是对的。
+**一条读数纪律**：`-NoBuild` 在一棵没有自己构建的树上产出的是**非读数**——`registry.verify_ops` 自己拒了（`refusing to measure an install that is not this tree's build`），那 12 条"模块找不到"全部作废。车道把它判成"非读数、不入账"是对的。### 12-12：`1144` 停在元层判据上——三条判据的交点
+
+`lane-streams` 两次构建把两条修法都跑死，这个组合比"修好"值钱：
+
+| 修法 | 结果 |
+|---|---|
+| A：`throwTransposeRefusal` 里加 `skip=` 行 | `reading_refusal_is_one_cause_in_one_table` 绿（`1 printed / 1 record`），但 `transpose_refusal_is_one_cause_in_four_places` 红：`a string literal spells skip= outside the one place that renders a refusal's word` |
+| B：表侧不要这条记录 | 两条都绿，但 `vjp_api.the_transpose_import_is_load_bearing` 红：`no READING_REFUSAL record matches {"transform":"transpose","cause":"rule"} (saw [])` |
+
+**三条判据同时成立时无解**：表检查器只认"一条记录配一行 `skip=`"，而 `readings.h:30-34` 明写转置拒绝是"**一次拒绝一句**、不是一步一行"，且那条记录被另一个计划读作"读数的载体"。⇒ **判据的模型比设计的模型窄**（同族于"判不出≈没读 verify"）。
+
+**处置**：停案，卡面写清三条与两种修法的读数；唯一自洽改法（把 `test/tools/reading_refusal/check.py` 的配平扩成"一行 `skip=` 或一句 `verdicts()` 判决"，**仍 1:1、仍同因**）属元层，已报决策者、未动。**不带进任何合并批，不挡发布**（不是用户可见缺陷）。
