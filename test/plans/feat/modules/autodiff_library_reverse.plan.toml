@@ -844,7 +844,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.loop_output_times_weight"
-desc = "The output of a `loop` over a tensor state multiplied by a weight the loop never reads (`sum(h * m.wo)`) under the library against the engine and a central difference on one entry of the weight. The tangent of that product reads the loop's value and the tangent of a parameter, so the backward half computes it after the loop and only the loop's value crosses the cut. It was refused with `the value half reads the tangent of parameter 0`."
+desc = "The output of a `loop` over a tensor state -- its last state, the sequence it leaves read by `->last` -- multiplied by a weight the loop never reads (`sum(h->last * m.wo)`) under the library against the engine and a central difference on one entry of the weight. The tangent of that product reads the loop's value and the tangent of a parameter, so the backward half computes it after the loop and only the loop's value crosses the cut. The value half does not read the tangent of a parameter; a program that does is refused with `the value half reads the tangent of parameter 0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_output_times_weight.cml"
 args = ["${case}", "${backend}"]

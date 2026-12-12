@@ -12,7 +12,9 @@ import { sum } from tensor
 with <lr: f16>
 func scalar_in_loop(w0: f16[...], n: int) => float {
     let w = loop w = w0 for i in range(0, n, 1) do w - w * f16(lr)
-    return float(sum(w))
+    // The loop's value is the sequence of the states its rounds leave: `sum` reads the last state,
+    // which is the `f16` tensor the kernels are asked about.
+    return float(sum(w->last))
 }
 
 func main() sync {

@@ -10,7 +10,9 @@ import { export_model } from onnx
 import { sum } from tensor
 
 func build(x: f32[4]) => (int[], int) {
-    return loop acc = [] as int[], k = 0 for v in x while k < int(sum(x)) do (acc->append<k>, k + 1)
+    // A loop leaves the sequence of the states its rounds leave, so the pair the model states is the
+    // one its last round leaves. The input here makes a round, so that sequence has a last entry.
+    return (loop acc = [] as int[], k = 0 for v in x while k < int(sum(x)) do (acc->append<k>, k + 1))->last
 }
 
 func main() => string! sync {

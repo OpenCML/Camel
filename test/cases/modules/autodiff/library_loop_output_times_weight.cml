@@ -1,6 +1,7 @@
 /**
- * The output of a `loop` over a tensor state multiplied by a weight the loop never reads (`sum(h * m.wo)`),
- * differentiated in reverse under the library against the engine and a central difference. The tangent of
+ * The output of a `loop` over a tensor state -- its last state, the sequence it leaves read by
+ * `->last` -- multiplied by a weight the loop never reads (`sum(h->last * m.wo)`), differentiated in
+ * reverse under the library against the engine and a central difference. The tangent of
  * that product reads the loop's value and the tangent of a parameter, so it is computed after the loop by the
  * backward half and only the loop's value crosses the cut: a node above the loop that is handed a tangent is a
  * tangent computation, however it reaches one.
@@ -14,7 +15,8 @@ type M = { w: f64[...], wo: f64[...] }
 with <m: M>
 func readout(h0: f64[...], n: int) => float {
     let h = loop h = h0 for i in range(0, n, 1) do tanh(h @ m.w)
-    return float(sum(h * m.wo))
+    // The loop's value is the sequence of the states its rounds leave: the product reads the last one.
+    return float(sum(h->last * m.wo))
 }
 
 func main() sync {

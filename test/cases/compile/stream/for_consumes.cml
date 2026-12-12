@@ -7,10 +7,12 @@
  */
 
 func count(n: int) => int.. {
-    return (loop st = n + 1 while st > 1 do st - 1)->last
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func total(s: int..) => int {
+    // The value a `for` over a stream leaves is the sequence of the states its rounds leave, so the
+    // sum comes to its last entry.
     return (loop acc = 0 for x in s do acc + x)->last
 }
 

@@ -14,13 +14,14 @@ import { sum } from tensor
 with <lr: float>
 func scalar_in_loop(w0: f64[...], n: int) => float {
     let w = loop w = w0 for i in range(0, n, 1) do w - w * f64(lr)
-    return float(sum(w))
+    // The loop's value is the sequence of the states its rounds leave: `sum` reads the last one.
+    return float(sum(w->last))
 }
 
 with <lr: f64[...]>
 func tensor_in_loop(w0: f64[...], n: int) => float {
     let w = loop w = w0 for i in range(0, n, 1) do w - w * lr
-    return float(sum(w))
+    return float(sum(w->last))
 }
 
 func main() sync {
