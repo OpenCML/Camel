@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 87 name(s)
+**`Built-in functions`** — no import — 88 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -114,6 +114,7 @@ format: <...args> (fmt: string) => string panic
 join: <sep: string> (xs: string[]) => string
 len: (x: string) => int
 len: (x: A) => int when is_array::<A>()
+shortest: (a: int, b: int) => int
 len: (x: Bytes) => int
 extent_of: () => int[] when is_array::<A>()
 copy: (x: T) => T
