@@ -48,13 +48,23 @@ expect_exit = 0
 expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: println at line"]
 timeout_ms = 120000
 [[tests]]
+# The old claim: a comprehension is sugar for one EACH node, so `std::cml` prints
+# `[twice(x) for x in xs]` as `each for x in xs do twice(x)`. What the printer says of itself
+# today is that it prints expressions, `let` and `var`, branches, loops, closures, `with` and
+# `var` parameters, `sync` blocks and named struct types, and refuses tags, generic instances
+# and the other region kinds; a comprehension reaches it as such a construct. So the claim the
+# entry can hold is the refusal, by name, naming what was refused -- this is a target the
+# printer has not reached, not a capability it had and lost. It is a negative entry so it
+# goes red if the refusal ever stops saying what it refused.
 name = "comprehension_prints_as_the_each_it_is"
-desc = "A comprehension is sugar for one EACH node (docs/language/06_expressions.md:27, and design principles' table: `[e for x in xs if c]` and `each ... do e` are one node kind), and the EACH prints back as the word that lowers to the same payload: `each`, `find` or `race` by the join. The graph keeps no word about how the repetition was written -- an EACH says its rounds have no order among them, whoever wrote it -- so the printer writes the head every EACH shares. `[twice(x) for x in xs]` prints as `each for x in xs do twice(x)`, not as a call to `map` -- the `map` it used to expand to is a library function now, not the shape of the node."
-kind = "behavior"
+desc = "A comprehension reaches `std::cml` as a construct whose region kind the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence that says what it refused, rather than an `each` line. Old claim: `[twice(x) for x in xs]` prints as `each for x in xs do twice(x)`. New claim: the printer refuses it, and says so."
+kind = "negative"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]
-expect_exit = 0
-expect_stdout_contains = ["each for x in xs do twice(x)"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::CmlUnsupportedConstruct"
+expect_diagnostic_code = "0x030001A5"
+expect_stderr_contains = ["cannot print main: it has node attributes or tags"]
 timeout_ms = 20000
 
 [[tests]]

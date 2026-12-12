@@ -112,12 +112,16 @@ const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`
 // The case prints, and `println` gives back nothing (design principles 3.1): the seed reads one
 // shape fewer than it did when the write handed its value on, and the two shapes the inline touched
 // are asked again where the old program asked three.
+// The old counts were `core.shape 17` and `core.nodeEffects 18`. The build now makes two graphs the
+// reading did not have (`__g_73__` and `__g_74__`, the same pair `graph.plan.toml`'s
+// regions_after_inlining records), which is one more shape and six more OPER nodes: shape 18,
+// nodeEffects 24. The other five counts are unchanged.
 for (const l of [
-  'FACTS seeded core.shape 17', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
+  'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
   'FACTS seeded core.effects 7', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 8',
   // Each graph also holds one `core.nodeEffects` fact per OPER node: every pass's effect-boundary
   // check reads them (pass.cpp, collectEffects), so seeding and inlining store them.
-  'FACTS seeded core.nodeEffects 18',
+  'FACTS seeded core.nodeEffects 24',
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive, so
   // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
   // and are no graphs of the program afterwards (their facts are among the ones gone, below).
