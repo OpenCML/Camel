@@ -4313,6 +4313,18 @@ class Builder {
     /// Returns `normTypes` itself, the same vector, when no position changes.
     camel::core::type::type_vec_t
     rangeEnteredTypes(const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes);
+    /// The non-`with` argument types of a call to a grouped set, with every operand that is
+    /// exactly the payload of a declared `T?` / `T!` parameter written as that form: the parameter
+    /// states the position a value of the payload enters by itself (design principles 3.8), so
+    /// asking the rules again with the parameter's own type is how such a rule is found. A call of
+    /// a function asks this question before its callee is known (`enteringTypes`,
+    /// builder_call.cpp); a built-in rule is asked with the types the call wrote and takes no
+    /// entering pass (`chooseOperatorOverload`, builder_operators.cpp), so this is where the
+    /// question reaches it. Only that direction changes: a value already of the form is not put
+    /// into it again (`int?` never becomes `float?`), and a `T?` never enters a `T`. Returns
+    /// `normTypes` itself, the same vector, when no position changes.
+    camel::core::type::type_vec_t
+    enteredFormTypes(const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes);
     /// The range `node` materialized as its array, by that same conversion. The call is written
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
