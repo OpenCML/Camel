@@ -1151,8 +1151,11 @@ function docDeclarationBelow(lines, start) {
         break
     }
     if (k >= lines.length) return null
-    const declaration = lines[k]
-    const func = /^\s*(?:export\s+)?func\s+([A-Za-z_]\w*)/.exec(declaration)
+    // A declaration that names its implementation writes the clause at the end of its signature, and
+    // `native` stands where `func` does: neither is part of the parameter list or the result the
+    // snippet is compared with, so both are read and then left out of the text below.
+    const declaration = lines[k].replace(/\s+from\s+'[^']*'\s*$/, '')
+    const func = /^\s*(?:export\s+)?(?:native\s+)?func\s+([A-Za-z_]\w*)/.exec(declaration)
     if (func) {
         let text = declaration
         let end = k

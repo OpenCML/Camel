@@ -238,6 +238,11 @@ class ParserImpl {
     void parseOperatorName();
     /// At the name `rule` (offset `n`) that starts a rule declaration.
     bool atRuleDecl(uint32_t n) const;
+    /// At the name `native` (offset `n`) in front of `func`: the declaration has no Camel body
+    /// and names the implementation that computes it (design principles 6.4).
+    bool atNativeDecl() const;
+    /// nativeFrom : 'from' STRING -- where a `native` declaration's implementation lives.
+    void parseNativeFrom();
     void parseRuleDecl();
     /// ruleDecl after the tag uses that may precede it; `m` marks where they began.
     void parseRuleDeclRest(size_t m);

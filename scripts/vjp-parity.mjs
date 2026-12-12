@@ -1546,7 +1546,10 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
             }
         }
     }
-    // A library operator states its answer on the declaration the annotation introduces.
+    // A library operator states its answer on the declaration the annotation introduces, or on the
+    // declaration that names its implementation in a clause -- the same fact written the other way.
+    // The answer type is read from the line the `func` stands on in both spellings, and a clause at
+    // the end of the signature is not part of it.
     for (const file of fs.readdirSync(path.join(ROOT, 'src', 'stdlib'), { recursive: true })) {
         const full = path.join(ROOT, 'src', 'stdlib', file.toString())
         if (!/\.cml$/.test(full)) {
@@ -1555,15 +1558,35 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
         const lines = fs.readFileSync(full, 'utf8').split('\n')
         for (let at = 0; at < lines.length; at += 1) {
             const annotation = lines[at].match(/#op\(\s*'([^']+)'\s*\)/)
-            if (annotation === null) {
+            if (annotation !== null) {
+                for (let ahead = at; ahead < Math.min(at + 5, lines.length); ahead += 1) {
+                    const declaration = lines[ahead].match(/export func[^(]*\([^)]*\)\s*=>\s*([^!{\n]+)/)
+                    if (declaration !== null) {
+                        note(annotation[1], declaration[1].trim())
+                        break
+                    }
+                }
                 continue
             }
-            for (let ahead = at; ahead < Math.min(at + 5, lines.length); ahead += 1) {
-                const declaration = lines[ahead].match(/export func[^(]*\([^)]*\)\s*=>\s*([^!{\n]+)/)
-                if (declaration !== null) {
-                    note(annotation[1], declaration[1].trim())
-                    break
+            if (!/^\s*(?:export\s+)?native\s+func\b/.test(lines[at])) {
+                continue
+            }
+            const declaration = lines[at].match(/(?:export\s+)?native\s+func[^(]*\([^)]*\)\s*=>\s*([^!{\n]+)/)
+            if (declaration === null) {
+                continue
+            }
+            const answer = declaration[1].replace(/\s+from\s+'[^']*'\s*$/, '').trim()
+            // The clause may stand on a line the signature continues on (a `when` clause written
+            // under the `func` line): the URI is read from those lines too.
+            let uri = (lines[at].match(/\bfrom\s+'([^']+)'\s*$/) || [])[1]
+            for (let ahead = at + 1; uri === undefined && ahead < Math.min(at + 8, lines.length); ahead += 1) {
+                const clause = lines[ahead].match(/\bfrom\s+'([^']+)'\s*$/)
+                if (clause !== null) {
+                    uri = clause[1]
                 }
+            }
+            if (uri !== undefined) {
+                note(uri, answer)
             }
         }
     }

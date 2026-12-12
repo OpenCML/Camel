@@ -1019,22 +1019,34 @@ function readDeclarations(file, module, options = {}) {
     // Camel name to list: `inspect --ops` hides those names, `--verify-ops` filters them out, and
     // the page introduces the operators of a type in the module's text. Reading the declaration as
     // an entry called `operator ==` would ask --verify-ops for an operator of that name, which
-    // does not exist.
-    if (/^export\s+func\s+operator\b/.test(trimmed)) {
+    // does not exist. The two spellings are skipped alike.
+    if (/^export\s+(?:native\s+)?func\s+operator\b/.test(trimmed)) {
         doc = []
         withText = ''
         pendingUri = null
         continue
     }
     if (trimmed.startsWith(keyword + ' ') ||
-        (options.kernels === true && /^func\s+\S/.test(trimmed))) {
-            const isKernel = !trimmed.startsWith(keyword + ' ')
+        /^(?:export\s+)?native\s+func\s+/.test(trimmed) ||
+        (options.kernels === true && /^(?:native\s+)?func\s+\S/.test(trimmed))) {
+            // The head the declaration is written with: `export func`, `func`, and the two spellings
+            // that add a word -- `export native func` and `native func` -- where `native` is the
+            // declaration saying it has no Camel body and names its implementation instead.
+            const head = /^(export\s+)?(native\s+)?func\s/.exec(trimmed)
+            const isKernel = head[1] === undefined
             // The whole declaration, joined when its parameter list runs over several lines.
             const one = declarationText(lines, i, trimmed)
-            const rest = one.text.slice(isKernel ? 'func'.length + 1 : keyword.length + 1)
+            const rest = one.text.slice(head[0].length)
             const name = rest.slice(0, rest.indexOf('(')).replace(/::<.*>$/, '')
             const args = bracketed(rest, rest.indexOf('('))
-            const after = rest.slice(args.end + 1)
+            // The clause that names the implementation: `from 'uri'` after the whole signature is the
+            // same fact the `#op` tag in front of the declaration writes (design principles 6.4). It
+            // is not part of the signature, so every reading below is made without it.
+            const clause = /\sfrom\s+'([^']*)'\s*$/.exec(one.text.slice(head[0].length + args.end + 1))
+            const after = clause
+                ? one.text.slice(head[0].length + args.end + 1, head[0].length + args.end + 1 + clause.index)
+                : one.text.slice(head[0].length + args.end + 1)
+            const declaredUri = clause ? clause[1] : null
             // A private function with a body is not an operator at all: it ends the pending
             // comment as any other private declaration of a library does.
             if (isKernel && declarationBody(after, lines, one.end)) {
@@ -1053,7 +1065,9 @@ function readDeclarations(file, module, options = {}) {
             // A pass has the shape of a function transform, `(f: F) => F!`; a declaration of
             // another shape that is conditioned the same way is an operator of a function value
             // (`graph_of::<F>(f: F) => Graph`), and one that names its operator with `#op` is an
-            // engine the module implements (`rewrite`, called as `f->rewrite<rules>`).
+            // engine the module implements (`rewrite`, called as `f->rewrite<rules>`). A declaration that
+            // names an operator -- with the tag above it or with the clause at its end -- is that
+            // operator and not a pass: `std.cml` registers its `std::cxx::*` passes as operators.
             const passShaped = (() => {
                 const one = /^\s*\w+\s*:\s*(\w+)\s*$/.exec(args.inner)
                 // A pass may name the resources it uses (`uses driver`) before its condition.
@@ -1066,7 +1080,8 @@ function readDeclarations(file, module, options = {}) {
                 return one !== null && answer !== null && one[1] === answer[1]
             })()
             if (!relative.startsWith('stdlib/signatures/') && !declarationBody(after, lines, i) &&
-                passShaped && pendingUri === null && !(options.registered?.get(module.name)?.has(name) ?? false) &&
+                passShaped && pendingUri === null && declaredUri === null &&
+                !(options.registered?.get(module.name)?.has(name) ?? false) &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(after)) {
                 doc = []
                 withText = ''
@@ -1122,8 +1137,9 @@ native: !declarationBody(after, lines, i),
             }
             // A native entry names its operator like a C++ module's declaration does.
             if (entry.native) {
-                // `module:function`, or what the `#op` tag above says.
-                entry.uri = pendingUri || `${module.name}:${name}`
+                // What the declaration's own `from` clause names, else `module:function`, else what
+                // the `#op` tag above says.
+                entry.uri = declaredUri || pendingUri || `${module.name}:${name}`
             }
             if (isKernel) {
                 kernels.push(entry)

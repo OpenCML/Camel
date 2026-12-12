@@ -353,6 +353,24 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     // function is compiled: a tag declared `on func` belongs to the declaration, one declared
     // `on nodes` to the nodes of its body (design principles 6.2).
     addTagUses(funcDeclNode, context);
+    // Where the implementation of a `native` declaration lives (design principles 6.4): the
+    // clause is carried as a repeated child of the declaration, the way a tag use is, and holds
+    // the URI as the string constant it is. The declaration's meaning is that implementation, so
+    // the readers of a declaration look for it the same way they look for the tag that used to
+    // spell it.
+    if (const auto nativeFrom = context->get<cst::NativeFrom>()) {
+        const syn::TokenRef uri = nativeFrom->lastToken();
+        if (uri && uri->is(TK::String) && uri->view().size() >= 2) {
+            const std::string text(uri->view().substr(1, uri->view().size() - 2));
+            unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setNativeFrom(text);
+            node_ptr_t clause = createNodeAs<RepeatedLoad>("NativeFrom");
+            setNodeTokenRangeByContext(clause, nativeFrom);
+            node_ptr_t literalNode = createNodeAs<LiteralLoad>(Literal(LiteralType::String, text));
+            setNodeTokenRangeByContext(literalNode, nativeFrom);
+            *clause << literalNode;
+            *funcDeclNode << clause;
+        }
+    }
     *funcDeclNode << funcNode;
     setNodeTokenRangeByContext(funcDeclNode, context);
     // Each parameter as written, with its own position and its slot in the signature: the

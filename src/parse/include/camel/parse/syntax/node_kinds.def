@@ -35,7 +35,8 @@ CAMEL_NODE(TagDecl, Other)             // 'export'? 'tag' identDef typeParams? p
 CAMEL_NODE(TagPositions, Other)        // identDef (',' identDef)* ','?
 CAMEL_NODE(TagUse, Other)              // '#' (tagRef | '[' tagRef (',' tagRef)* ','? ']')
 CAMEL_NODE(TagRef, Other)              // identRef parentArgues?
-CAMEL_NODE(FuncDecl, Other)            // frontMatter? ('with' angledParams)? 'export'? modifiers? 'func' (identRef | operatorName) parentParams (('=>' | ':') typeExpr)? resourceClause? whenClause? stmtBlock? (no block: the declaration of a C++ operator, design principles 6.4)
+CAMEL_NODE(FuncDecl, Other)            // frontMatter? ('with' angledParams)? 'export'? 'native'? modifiers? 'func' (identRef | operatorName) parentParams (('=>' | ':') typeExpr)? resourceClause? whenClause? nativeFrom? stmtBlock? (no block: the declaration of a C++ operator, design principles 6.4)
+CAMEL_NODE(NativeFrom, Other)          // 'from' STRING: the implementation a native declaration names
 CAMEL_NODE(ResourceClause, Other)      // ('uses' useEntry (',' useEntry)* | 'pure')+
 CAMEL_NODE(UsesEntry, Other)           // 'var'? identRef: one resource of a clause, read without 'var' and written with it
 CAMEL_NODE(WhenClause, Other)          // 'when' logicalOrExpr: a declaration's applicability condition (design principles 4.4)

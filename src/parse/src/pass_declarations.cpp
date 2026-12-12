@@ -46,14 +46,36 @@ ast::node_ptr_t funcDataOf(const ast::node_ptr_t &declare) {
     return nullptr;
 }
 
-/// The URI a declaration writes in `#op('module:name')`, when it writes one: the tag's first
-/// argument, as the text it is. Nothing here derives a URI -- a declaration with no `#op` has none,
-/// and the pipeline names that declaration's operator by its own `module:name`.
+/// The URI a declaration writes, when it writes one: the first argument of `#op('module:name')`,
+/// or the `from 'module:name'` of a `native` declaration, as the text it is. Both spellings say
+/// the same thing -- which implementation computes the declaration -- and they are read here as
+/// one fact, so a declaration that moves from one to the other keeps the operator it names.
+/// Nothing here derives a URI: a declaration with no `#op` and no `from` has none, and the
+/// pipeline names that declaration's operator by its own `module:name`.
 std::optional<std::string> operatorUriOf(const ast::node_ptr_t &declaration) {
     for (size_t i = 0; i < declaration->size(); ++i) {
         const ast::node_ptr_t &child = declaration->at(i);
-        if (child == nullptr || child->type() != ast::LoadType::Repeated ||
-            child->loadAs<ast::RepeatedLoad>()->nodeName() != "TagUse") {
+        if (child == nullptr || child->type() != ast::LoadType::Repeated) {
+            continue;
+        }
+        const std::string &childName = child->loadAs<ast::RepeatedLoad>()->nodeName();
+        if (childName == "NativeFrom") {
+            for (const ast::node_ptr_t &uri : *child) {
+                if (uri == nullptr || uri->type() != ast::LoadType::Data) {
+                    continue;
+                }
+                const auto literal = std::dynamic_pointer_cast<ast::LiteralLoad>(uri->load());
+                if (literal == nullptr || literal->value().type() != LiteralType::String) {
+                    continue;
+                }
+                const std::string &text = literal->value().data();
+                if (!text.empty()) {
+                    return text;
+                }
+            }
+            continue;
+        }
+        if (childName != "TagUse") {
             continue;
         }
         for (const ast::node_ptr_t &useAst : *child) {

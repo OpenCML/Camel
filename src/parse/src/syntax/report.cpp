@@ -639,6 +639,17 @@ void reportSyntaxErrors(const Tree &tree, Diagnostics &diagnostics) {
             continue;
         }
 
+        // 7b. `native func f(x) => int` with no `from 'module:name'`: the declaration says it has
+        //     no Camel body, so the implementation is the whole of its meaning and the clause
+        //     that names it is what the declaration is missing. Reporting it by name keeps the
+        //     program from being told that the token after the signature did not fit.
+        if (error.kind == SyntaxError::Kind::NativeNeedsFrom) {
+            if (once(SyntaxDiag::NativeNeedsFrom, offending)) {
+                diagnostics.of(SyntaxDiag::NativeNeedsFrom).at(at(offending)).commit();
+            }
+            continue;
+        }
+
         // 8. A '(' or '[' still open where a statement starts, a block ends or the file ends;
         // 6b. `x as int..5`: the interval reading of `...` written where a type stands. The type
         //     of an `as` ends at the stream mark, and what follows reads as the far end of an
