@@ -249,21 +249,46 @@ void ParserImpl::parseRelational() {
     }
 }
 
-/// rangeExpr : additiveExpr (('..' | '<>') additiveExpr)*
+/// rangeExpr : '..' additiveExpr?
+///           | additiveExpr (('..' | '<>') additiveExpr?)*
 /// The range of two numbers and the composition of two functions, one level: `1..n+1` is
 /// `1..(n+1)`, and both are looser than `->`, so `x->f <> g` is `(x->f) <> g` (`x->f->g` is the
 /// composition by pipe).
 /// `..` is the interval and `<>` is the composition; each has one reading (design principles
 /// 4.2), and the AST builder tells them apart by the operator token.
+/// An interval's two ends are both optional: `a..`, `..b` and `..` are the same value with one
+/// end, or both, left out (design principles 4.2). The value's two ends are the `int?` fields of
+/// its record, so an end that is not written is a field with no value and the forms are read here
+/// rather than refused; a reader that needs a finished end says so where it reads one. A
+/// composition has no open form: after `<>` the right operand is written, and a missing one is
+/// the error it always was.
 /// Inside a subscript the `..` is the slice's separator, and `noRange_` is on there: the
 /// dimension reads `a..b` as two ends, not as a range value (see `parseSliceIndices`).
 void ParserImpl::parseRange() {
     const size_t m = mark();
+    // An operand that continues the line: a `+` or `-` that starts one starts a statement
+    // instead (rule 2), so it is not the end the interval leaves out.
+    const auto startsOperand = [&]() {
+        return startsExpr(cur_) && !(lineBreak() && (cur_ == TK::Plus || cur_ == TK::Minus));
+    };
+    // `..b` and `..` begin with the separator: the start of the interval is left out.
+    if (cur_ == TK::DotDot && !noRange_ && !panic_) {
+        bump();
+        if (startsOperand()) {
+            parseAdditive();
+        }
+        close(m, NK::RangeExpr);
+        return;
+    }
     parseAdditive();
     bool any = false;
     while ((cur_ == TK::DotDot || cur_ == TK::LtGt) && !noRange_ && !panic_) {
+        const bool interval = cur_ == TK::DotDot;
         bump();
-        parseAdditive();
+        // A left-out end is the interval's (`a..`); the composition's right operand is written.
+        if (startsOperand() || !interval) {
+            parseAdditive();
+        }
         any = true;
     }
     if (any) {
@@ -746,13 +771,11 @@ void ParserImpl::parseSpreadValue() {
 
 /// indexValue : '...'? dataExpr
 /// `...e` is a rest argument: the arguments left over, as a compile-time tuple (design
-/// principles 5.5). A `...` here is reported as the spelling `...` and then read as the rest
-/// argument it was meant to be, so one mistake is one sentence.
+/// principles 5.5). A leading `..` is not that mark: `..b` and `..` are intervals leaving an end
+/// out (design principles 4.2), so they are read as the expression they start, and only the three
+/// dots are the rest argument.
 void ParserImpl::parseIndexValue() {
-    if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
-        if (cur_ == TK::DotDot) {
-            unexpected({e(TK::Ellipsis)});
-        }
+    if (cur_ == TK::Ellipsis) {
         parseSpreadValue();
         return;
     }

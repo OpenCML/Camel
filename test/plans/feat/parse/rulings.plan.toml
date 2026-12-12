@@ -349,18 +349,48 @@ expect_output_not_contains = ["UnknownInternalError", "expected '='"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 [[tests]]
-name = "rulings.open_range_not_in_language"
-desc = "There is no open interval `a..`: a range has only a bounded form, its result is an array, and no syntax is added for counting until a condition holds -- that is the counting `while` loop. `1..` has no right-hand side, and it is refused by name - SyntaxDiag::IntervalHasNoOpenForm, at the `..` itself (18:17) - instead of the parser taking the `return` of the following line for the missing operand and reporting `Unexpected 'return'; expected an expression` at 8:5, which is a token that is not wrong. The help gives the author's replacement wording, and what does have a second operand is accepted in the same program above the refusal: `1..4` is the interval and `inc <> dbl` is the composition, so a change that made `..` unreadable everywhere would be red here."
+name = "rulings.open_interval_values"
+desc = "A range written with an end left out is a value: `1..`, `..4` and `..` are the same record -- `Range = { start: int?, stop: int?, step: int }` -- with the field the missing end stands in having no value (design principles 4.2), so each form keeps the end it has: `1..` starts at 1, `..4` stops at 4 and `..` has neither, which the `??` reads tell apart. The step of an open form is the same 1 the bounded one has, and the slices `xs[1..]` and `xs[..2]` in the same program are the dimension filling a missing end in from the array, so the value form and the subscript form keep their own readings and neither is read as the other. A `..` that begins an argument is the value it begins (`ends(..4)`, `ends(1..)`, `ends(..)`), and the rest argument is still the three dots: `print(...xs)` writes the four elements."
+kind = "behavior"
+case = "../../../cases/parse/rulings/open_interval_values.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["1 4 1 4 0 1 3 2", "4 10 0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_counted"
+desc = "A reader that counts a range's integers has no end to count to when the range leaves one out: `len(1..)` stops with the runtime fault `RangeWithoutEnd`, whose message names the end that has no value, while the same program's `len(1..4)` counts the three integers of the bounded range and `len(xs[1..])` counts the slice the dimension fills in."
 kind = "negative"
-case = "../../../cases/parse/rulings/open_range.cml"
+case = "../../../cases/parse/rulings/open_interval_counted.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SyntaxDiag::IntervalHasNoOpenForm"
-expect_diagnostic_code = "0x02000015"
-expect_diagnostic_line = 18
-expect_diagnostic_column = 17
-expect_output_contains = ["An interval has two ends: 'a..' has no open form", "loop i = 0, … while condition do (i + 1, …)", "its result is an array", "no syntax is added for one"]
-expect_output_not_contains = ["UnknownInternalError", "Unexpected 'return'", "expected an expression"]
+expect_stderr_contains = ["RuntimeDiag::RangeWithoutEnd", "an open range has no rounds: stop is left out"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_walked"
+desc = "A walk over a range counts the integers it has: `loop s = 0 for x in 0..3 do s + x` adds the three of `0..3`, and the same walk over `1..` stops with the runtime fault `RangeWithoutEnd`, because the count it asks the range for has no end to stop at. The value `1..` is not refused where it is written, and the bounded walk beside it keeps its answer."
+kind = "negative"
+case = "../../../cases/parse/rulings/open_interval_walked.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::RangeWithoutEnd", "an open range has no rounds: stop is left out"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_mapped"
+desc = "A comprehension over a range iterates the range's integers: `[x * 2 for x in 0..3]` is the three doubled, and `[x * 2 for x in 1..]` stops with the runtime fault `RangeWithoutEnd`, because the stop it counts to has no value. The bounded comprehension beside it keeps its own, so what has no answer is counting the open range and not the form that writes it."
+kind = "negative"
+case = "../../../cases/parse/rulings/open_interval_mapped.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["RuntimeDiag::RangeWithoutEnd", "an open range has no rounds: stop is left out"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

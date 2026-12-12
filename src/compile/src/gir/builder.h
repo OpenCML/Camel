@@ -3414,12 +3414,17 @@ class Builder {
     node_handle_t composeFunctionValue(
         node_handle_t lhs, node_handle_t rhs, FunctionType *lhsType, FunctionType *rhsType,
         const GCT::node_ptr_t &gct);
-    /// The interval `a..b` of two integers as the range it is: the value of the library's type
-    /// `Range`, which is `to_range(a, b, 1)`; the array of the same integers is `range(a, b, 1)`
-    /// and is built only where one is asked for (design principles 4.2, 5.4). The form it is
-    /// written in is `a..b` and nothing else: there is no two-parameter `range(a, b)` as the same
-    /// operation.
-    node_handle_t intervalValue(node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr_t &gct);
+    /// The interval as the range it is: the value of the library's type `Range`, which is
+    /// `to_range(a, b, 1)` when both ends are written; the array of the same integers is
+    /// `range(a, b, 1)` and is built only where one is asked for (design principles 4.2, 5.4).
+    /// An end may be left out (`a..`, `..b`, `..`): the two ends are the record's `int?` fields,
+    /// so such a value is the record itself, with the field a written end stands in given the type
+    /// of its position and the field a left-out end stands in having no value. `openLeft` and
+    /// `openRight` say which ends were left out. The form it is written in is `..` and nothing
+    /// else: there is no two-parameter `range(a, b)` as the same operation.
+    node_handle_t intervalValue(
+        node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr_t &gct, bool openLeft = false,
+        bool openRight = false);
     node_handle_t visitWithNode(const GCT::node_ptr_t &gct);
     node_handle_t visitTypeApplication(const GCT::node_ptr_t &gct);
     /// The signature the arguments of a call take their expected types from. `withWritten` is the
