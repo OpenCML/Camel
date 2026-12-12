@@ -1847,8 +1847,14 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     for (const Reference &name : load->state()) {
         state.push_back(name.toString());
     }
-    node_ptr_t loopNode =
-        tree_->makeLoop(kind, state, hasFor ? load->binder().toString() : std::string());
+    // The element of a round takes one name, or one name per component of a space that pairs
+    // several sequences by position (`for (x, y) in (xs, ys)`); the names come in the order the
+    // pattern writes them, and `_` is the name of a position that binds nothing.
+    std::vector<std::string> elements;
+    for (const Reference &name : load->binders()) {
+        elements.push_back(name.toString());
+    }
+    node_ptr_t loopNode = tree_->makeLoop(kind, state, elements);
     setOriginFromAst(context_, loopNode, ast, camel::source::OriginKind::GctNode, "gct.loop");
     // The head may write the type of its states (`loop acc: int[] = []`): each is resolved where
     // the loop stands, in the order the states are written, and stands as a TYPE child after the

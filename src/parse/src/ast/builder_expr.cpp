@@ -1580,11 +1580,25 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     }
     const auto forClause   = context->get<cst::LoopFor>();
     const auto whileClause = context->get<cst::LoopWhile>();
-    Reference binder;
+    std::vector<Reference> binders;
     if (forClause) {
-        binder = Reference(forClause->get<cst::IdentDef>()->text());
+        if (const auto tuple = forClause->get<cst::EnumTuplePattern>()) {
+            // One name per sequence of a space that pairs several by position: the pattern the
+            // `each` head reads (`visitEachExpr`). A leaf that binds nothing takes its position
+            // like the names beside it and names nothing (`_`), so the positions after it still
+            // name the components they were written against.
+            for (const auto field : tuple->all<cst::Pattern>()) {
+                if (const auto name = field->get<cst::IdentRef>()) {
+                    binders.emplace_back(name->text());
+                } else {
+                    binders.emplace_back("_");
+                }
+            }
+        } else {
+            binders.emplace_back(forClause->get<cst::IdentDef>()->text());
+        }
     }
-    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binder, stateTypes);
+    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binders, stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
     node_ptr_t sequence = createNodeAs<OptionalLoad>("Data");

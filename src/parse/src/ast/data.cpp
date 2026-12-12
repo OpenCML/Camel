@@ -301,7 +301,12 @@ const std::string LoopExprLoad::toString() const {
         result += (i ? ", " : "") + state_[i].toString();
     }
     if (hasFor()) {
-        result += " for " + binder_.toString();
+        // One name reads as it was written; several are the tuple pattern of a paired space.
+        result += binders_.size() == 1 ? " for " : " for (";
+        for (size_t i = 0; i < binders_.size(); ++i) {
+            result += (i ? ", " : "") + binders_[i].toString();
+        }
+        result += binders_.size() == 1 ? "" : ")";
     }
     return result;
 }

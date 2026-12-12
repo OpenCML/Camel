@@ -301,17 +301,24 @@ class Node {
     /// LOOP: the number of names of the state (k).
     size_t loopStateCount() const {
         check(NodeKind::LOOP);
-        return payload_.names->count - (camel::core::loopHasIterable(loopKind()) ? 1 : 0);
+        return payload_.loopNames->stateCount;
     }
     /// LOOP: the j-th name of the state.
     const std::string &loopStateName(size_t j) const {
         ASSERT(j < loopStateCount(), "No state name at this index");
-        return *payload_.names->items[j];
+        return *payload_.loopNames->items[j];
     }
-    /// LOOP with `for`: the name of the element.
-    const std::string &loopElementName() const {
+    /// LOOP with `for`: how many names the element of a round is given. More than one means the
+    /// space pairs several sequences by position: a round's element is the tuple of the elements
+    /// those sequences have at that position, and each name is one field of it.
+    size_t loopElementCount() const {
         ASSERT(camel::core::loopHasIterable(loopKind()), "The loop has no element");
-        return *payload_.names->items[payload_.names->count - 1];
+        return payload_.loopNames->elementCount;
+    }
+    /// LOOP with `for`: the i-th name the element of a round is given.
+    const std::string &loopElementName(size_t i = 0) const {
+        ASSERT(i < loopElementCount(), "No element name at this index");
+        return *payload_.loopNames->items[loopStateCount() + i];
     }
     /// LOOP: the children, by role (see loopKind).
     node_ptr_t loopInitial(size_t j) const { return at(j); }
@@ -677,6 +684,22 @@ class Node {
         }
     };
 
+    /// The names of a LOOP node: a counted array in the tree's arena, the state's names first and
+    /// the element's after them. A loop with `for` gives the element of a round one name, or one
+    /// name per component when the space pairs several sequences by position, so the two counts
+    /// are kept: the names alone no longer tell the state's from the element's.
+    struct LoopNameLists {
+        uint32_t stateCount;
+        uint32_t elementCount;
+        const std::string *items[1]; // `stateCount + elementCount` entries
+
+        /// The size of a list of `count` names.
+        static size_t bytesFor(size_t count) {
+            return sizeof(LoopNameLists) +
+                   (count > 1 ? count - 1 : 0) * sizeof(const std::string *);
+        }
+    };
+
     /// The patterns of a TCASE that are not shapes: the identity types (`case int`) and the tag
     /// names (`case #leaf`). Both are kept in one block, because a case may write both
     /// (`case int | #leaf`) and a node's payload is one pointer shared by every kind -- two fields
@@ -704,6 +727,7 @@ class Node {
         const std::string *name;
         uint64_t number;
         const NameList *names;
+        const LoopNameLists *loopNames;
         const TypeCaseLists *caseLists;
         const EnumCase *enumCase;
     };

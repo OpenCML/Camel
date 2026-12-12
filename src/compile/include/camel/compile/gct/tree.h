@@ -232,11 +232,12 @@ class Tree {
     node_ptr_t makeExit(ExitType type = ExitType::Return);
     node_ptr_t makeExec(bool synced = false, bool operands = false);
     node_ptr_t makeExpt(const std::vector<Reference> &exports);
-    /// A LOOP node: `state` the names of the state, `element` the name of the element (empty
-    /// for a While loop). The children are appended by the caller (Node::loopKind).
+    /// A LOOP node: `state` the names of the state, `elements` the names the element of a round is
+    /// given (one name without a pair, one per component when the space pairs several sequences by
+    /// position, empty for a While loop). The children are appended by the caller (Node::loopKind).
     node_ptr_t makeLoop(
         camel::core::LoopKind kind, const std::vector<std::string> &state,
-        const std::string &element);
+        const std::vector<std::string> &elements);
     /// An EACH node: `element` the name of the element the rounds are given, `keep` how the rounds
     /// join (`Node::eachKeeps`). The children are appended by the caller: the iteration space, then
     /// an EXEC holding the condition when the rounds are told apart, then the EXEC of the body.
