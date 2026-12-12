@@ -9,12 +9,14 @@
 /// The copy is the holder's own storage (that is what `:struct/copy_arr` is declared for), so two
 /// calls of it are two values whatever they read, and the sweep leaves them apart.
 func pair(xs: float[3]) => (float[], float[]) {
-    let (a, ka) = loop acc = [] as float[], k = 0 as int while k < 3 do {
+    let rows_a = loop acc = [] as float[], k = 0 as int while k < 3 do {
         (acc->append<xs[k]>, k + 1)
     }
-    let (b, kb) = loop acc = [] as float[], k = 0 as int while k < 3 do {
+    let (a, ka) = rows_a->last
+    let rows_b = loop acc = [] as float[], k = 0 as int while k < 3 do {
         (acc->append<xs[k] * 2.0>, k + 1)
     }
+    let (b, kb) = rows_b->last
     let _ = ka
     let _ = kb
     return (a, b)

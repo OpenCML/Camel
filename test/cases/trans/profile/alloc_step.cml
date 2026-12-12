@@ -6,9 +6,10 @@ import { zeros } from tensor
 
 func main() sync {
     let start = zeros::<f32>([1024])
-    let (i, x) = loop i = 0, x = start while i < 8 do {
+    let rows = loop i = 0, x = start while i < 8 do {
         let y = x + 1.0
         (i + 1, y)
     }
+    let (i, x) = rows->last
     println(i, x[0])
 }

@@ -29,12 +29,13 @@ func main(rounds: int) sync {
         version: 0,
         stamps: [64, 0] as i64[2]
     }
-    let (trained, state, iter, curve) =
+    let rows =
         loop p = model, opt = initial(model), i = 0, values = [] as float[] while i < rounds do {
             let observed = loss(p)
             let next = step(p, gradient, opt)
             (next.0, next.1, i + 1, values->append<observed>)
         }
+    let (trained, state, iter, curve) = rows->last
     println(numel(trained.weights))
     println(iter)
     println(curve)
