@@ -20,6 +20,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 PROGRAM = HERE / "ort_time_axis.cml"
 TOL = 1e-5
 
@@ -45,14 +54,14 @@ def main() -> int:
     import onnxruntime as ort
 
     ort.set_default_logger_severity(4)
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     failures, worst = 0, 0.0
     with tempfile.TemporaryDirectory() as t:
         for steps in range(1, 8):
             for passes in ([], ["std::cxx::inline"]):
                 model = Path(t) / f"m{steps}_{len(passes)}.onnx"
                 env = {**os.environ, "ONNX_OUT": str(model), "STEPS": str(steps)}
-                env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+                env["CAMEL_HOME"] = INSTALL
                 proc = subprocess.run([str(exe), str(PROGRAM), *passes], env=env, capture_output=True, text=True)
                 label = f"length {steps} [{' '.join(passes) or 'default'}]"
                 if proc.returncode != 0:

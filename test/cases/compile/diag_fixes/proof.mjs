@@ -30,10 +30,16 @@ import os from 'os'
 import path from 'path'
 import url from 'url'
 import { spawnSync } from 'child_process'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
-const CAMEL = path.join(REPO_ROOT, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+
+function usage(message) {
+    process.stderr.write(`proof.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel: CAMEL } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 const CASE_DIR = path.join(REPO_ROOT, 'test', 'cases')
 const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-diag-fixes-'))
 
@@ -47,7 +53,7 @@ const check = (ok, label, detail) => {
     failed += 1
 }
 
-const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest') }
+const env = { ...process.env, CAMEL_HOME: path.dirname(path.dirname(CAMEL)) }
 
 // The registry the fixes are read from lives under the kernel's block directory, which is
 // `src/kernel/diagnostics/registry.tsv` since the move (`kernel/diagnostics/registry.tsv`

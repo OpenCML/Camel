@@ -21,6 +21,15 @@ import onnx
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[2]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 PROGRAM = HERE / "onnx_exported.cml"
 # The extra word the program is run with, per mode: std::prl schedules the graph on that back end.
 PASSES = {"default": [], "prl": ["std::prl"]}
@@ -39,11 +48,11 @@ def count_loops(graph) -> int:
 
 
 def run(mode: str) -> None:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     with tempfile.TemporaryDirectory() as scratch:
         model_path = Path(scratch) / "onnx_exported.onnx"
         env = {**os.environ, "ONNX_OUT": str(model_path)}
-        env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+        env["CAMEL_HOME"] = INSTALL
         proc = subprocess.run(
             [str(exe), str(PROGRAM), *PASSES[mode]],
             cwd=scratch,
@@ -86,9 +95,9 @@ def run(mode: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1] not in PASSES:
+    if len(ARGV) != 2 or ARGV[0] not in PASSES:
         raise SystemExit("usage: python onnx_exported.py default|prl")
-    run(sys.argv[1])
+    run(ARGV[0])
 
 
 if __name__ == "__main__":

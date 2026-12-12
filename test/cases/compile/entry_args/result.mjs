@@ -19,11 +19,17 @@ import os from 'os'
 import path from 'path'
 import url from 'url'
 import { spawnSync } from 'child_process'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
-const CAMEL = path.join(REPO_ROOT, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
-const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest') }
+
+function usage(message) {
+    process.stderr.write(`result.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel: CAMEL } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
+const env = { ...process.env, CAMEL_HOME: path.dirname(path.dirname(CAMEL)) }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-entry-result-'))
 const normalizeNewlines = (text) => text.replace(/\r\n/g, '\n')
 

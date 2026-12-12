@@ -23,6 +23,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 PROGRAM = HERE / "ort_loop_values.cml"
 TOL = 1e-5
 LIMIT = 6
@@ -59,9 +68,9 @@ MODELS = {"pair": 2, "tree": 2, "rec": 2, "three": 3, "nested": 4}
 
 
 def camel(cwd: Path, model: str, onnx_out: str) -> None:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     env = {**os.environ, "MODEL": model, "ONNX_OUT": onnx_out}
-    env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    env["CAMEL_HOME"] = INSTALL
     proc = subprocess.run([str(exe), str(PROGRAM)], cwd=cwd, env=env, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"camel failed ({model}):\n{proc.stdout}\n{proc.stderr}")

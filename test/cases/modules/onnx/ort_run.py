@@ -21,15 +21,24 @@ import onnxruntime as ort
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 PROGRAM = HERE / "ort_models.cml"
 
 
 def camel(model: str, x: np.ndarray, tmp: Path, export: Path | None = None) -> np.ndarray:
     xin, yout = tmp / "x.npy", tmp / "y.npy"
     np.save(xin, x)
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     env = {**os.environ, "MODEL": model, "X": str(xin), "Y": str(yout), "ONNX_OUT": str(export or "")}
-    env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    env["CAMEL_HOME"] = INSTALL
     proc = subprocess.run([str(exe), str(PROGRAM)], env=env, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"camel failed:\n{proc.stdout}\n{proc.stderr}")
@@ -49,7 +58,7 @@ def compare(label: str, ref: np.ndarray, got: np.ndarray) -> bool:
 
 
 def main() -> int:
-    mode = sys.argv[1]
+    mode = ARGV[0]
     ok = True
     with tempfile.TemporaryDirectory() as t:
         tmp, model = Path(t), Path(t) / "model.onnx"

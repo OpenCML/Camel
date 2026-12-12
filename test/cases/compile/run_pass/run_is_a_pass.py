@@ -38,6 +38,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 
 PROGRAM = """func work(n: int) => int {
     return n * n
@@ -53,9 +62,9 @@ func main() sync {
 
 
 def camel(cwd: Path, passes: list[str], entry: str = "program.cml") -> subprocess.CompletedProcess:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     env = {**os.environ}
-    env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    env["CAMEL_HOME"] = INSTALL
     return subprocess.run(
         [str(exe), entry, *passes], cwd=cwd, env=env, capture_output=True, text=True
     )

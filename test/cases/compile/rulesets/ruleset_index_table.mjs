@@ -14,6 +14,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { applyNormalizers } from '../../../tools/normalizers.mjs'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const NORMALIZERS = ['strip_ansi', 'normalize_newlines', 'trim_trailing_space']
 
@@ -51,7 +52,12 @@ function repositoryRoot(start) {
 }
 
 const root = repositoryRoot(here)
-const camel = join(root, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+
+function usage(message) {
+    process.stderr.write(`ruleset_index_table.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel } = takeCamel(process.argv.slice(2), root, usage)
 const program = join(here, 'ruleset_index_only.cml')
 const golden = join(root, 'test', 'plans', 'feat', 'compile', 'golden', 'rulesets', 'vmap_index_table.txt')
 const goldenLabel = relative(root, golden).split('\\').join('/')
