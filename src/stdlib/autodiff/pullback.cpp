@@ -29,6 +29,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
+#include "camel/core/type/text.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft.h"
@@ -2415,7 +2416,24 @@ void buildReverseClosure(
     // array per collection): the two are read differently, and a value whose places are only the
     // states' is the first case.
     bool seedIsTheStateValue = typeOf(transaction, dy) == stateTangent;
+    // A run is a collection of one state's values: the append that built it appended into that
+    // state, so the run's element type is that state's value and not the tuple of all of them.
+    // Reading the run's last element is a seed for the state value only when the element is
+    // exactly the state value's tangent; a loop that carries several states has one run at most,
+    // and what it holds cannot speak for the others. Those loops take each state's own place in
+    // the value's tangent instead -- the last round's state is the value that leaves the loop.
+    Type *runTangent = nullptr;
+    Type *runElement = nullptr;
     if (stateTangent != nullptr && !seedIsTheStateValue && loop.runPart != kNoSlot) {
+        ASSERT(
+            loop.dyType != nullptr && loop.dyType->code() == TypeCode::Tuple,
+            "autodiff: a loop value with a run is a tuple whose tangent keeps a place for it.");
+        runTangent = tt::as_ptr<TupleType>(loop.dyType)->typeAt(loop.runPart);
+        if (runTangent != nullptr && runTangent->code() == TypeCode::Array) {
+            runElement = tt::as_ptr<ArrayType>(runTangent)->elemType();
+        }
+    }
+    if (runElement != nullptr && typeEquals(runElement, stateTangent)) {
         // The state a reverse round starts from is the one the last round left, and that state is
         // the last place of the run: `last`'s adjoint is a write of one place (design
         // principles 9.9), so the reduction is a read of the run's cotangent at its last place --
@@ -2431,10 +2449,8 @@ void buildReverseClosure(
         //
         // What the read is typed with is the run's own place in the value's tangent: the tape's
         // element is not the run's, and only the value's type says which member a place holds.
-        ASSERT(
-            loop.dyType != nullptr && loop.dyType->code() == TypeCode::Tuple,
-            "autodiff: a loop value with a run is a tuple whose tangent keeps a place for it.");
-        Type *const runTangent  = tt::as_ptr<TupleType>(loop.dyType)->typeAt(loop.runPart);
+        // The access is typed with the member (an array), not with what the reduction returns:
+        // reading a member through its element type would read the wrong slot.
         const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
         const std::array<gc_node_ref_t, 1> places{run};
         seed = addOper(transaction, stateTangent, camel::core::uri::TangentLastArr, places);
