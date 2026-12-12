@@ -3473,7 +3473,7 @@ the staging is not the repository tip and could not be made so:
 **这段工作对发布的意义**：**没有一条新增的活进 `integration`**（冻结期），全部是账。唯一可能影响发布闸的结论是：**`fast` 层表看不见 `slow` 层（六条有卡的 slow 用例今天不可判）**，以及 **207 那批红今天仍在**（`transforms 25` / `autodiff_library_reverse 24` 两处最大）——**这些红都在卡上，按发布闸"红只要认领就可带着发"处理**。
 ### 12-12 18:45：晋级 211 —— 一次"批里编过、层里也不红"的完整印证
 
-`sdevelop` → 更正为 `develop` = **`d91e8d48ad`**（纯快进自 `a982e0cf4c`），`tag promotion/211` 同 sha；`test/tools` 那趟读数 `total 8288 / pass 7978 / fail 231 / skip 74 / known 5`，对 210 **`new_reds 0` / `vanished_reds 0` / `unread_reds 0` / `red_table_rows 231` / 新增崩溃 0**，**两侧红表逐行相同**。
+`develop` = **`d91e8d48ad`**（纯快进自 `a982e0cf4c`），`tag promotion/211` 同 sha；`test/tools` 那趟读数 `total 8288 / pass 7978 / fail 231 / skip 74 / known 5`，对 210 **`new_reds 0` / `vanished_reds 0` / `unread_reds 0` / `red_table_rows 231` / 新增崩溃 0**，**两侧红表逐行相同**。
 
 **这趟值钱的不是"绿了"，是它把一条因果链走完了**：`integration` 比 210 多 74 笔，其中**只有 1 笔动构建输入**（`caa50cf76d`，`C-1210-1153` 的棘轮修复重投，四个文件），其余 11 个路径全在 `internal/`。⇒ **"只动文档/记录不改变读数"这句话这次有了读数**；而那一笔**在批里只编过（`builds 1`、exit 0）、没在层里跑过**，这一趟是它第一次进层，结果一条新红也没有、也没有一条消失。
 
