@@ -1637,6 +1637,14 @@ $checkers = [ordered]@{
     # in seconds with zero units. The whole-tree reading is the checker run by hand.
     # `compiles` gives this one the run's job count: it starts one clang per translation unit it reads.
     'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red' }
+    # A diagnostic is raised by the stage that owns its rule: the registry's stage column is read
+    # against the source, and a name written outside its own stage's directory is the finding
+    # (`scripts/check-diagnostic-ownership.mjs`). `--enforce` is the tool's own mode -- without it the
+    # script exits 0 whatever it reads, so the row would carry no reading at all. Report-only because
+    # the rule has names raised outside their stage: the list coming down is the work item, not this
+    # run's verdict. It reads the registry and the source files and nothing this run builds, so a tree
+    # that has not been compiled measures the whole rule where `node-kind-switch` has nothing to read.
+    'diagnostic-ownership'  = @{ script = 'scripts/check-diagnostic-ownership.mjs'; args = @('--enforce'); compiler = $false; reportOnly = $true; reason = 'the tree still raises names outside the stage that owns them: the list is the work item, and the reading needs no build' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item' }
     # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
     # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
