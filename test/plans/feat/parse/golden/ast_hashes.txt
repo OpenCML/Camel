@@ -2112,7 +2112,7 @@ ca32b715b63fbbf4 ok test/cases/compile/stream/consumed_twice.cml
 d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 43991bea992cb478 ok test/cases/compile/stream/delivering_loop_positions.cml
 965291600e6b861e ok test/cases/compile/stream/fanout_effects.cml
-303f252924315c96 ok test/cases/compile/stream/fanout_tuple.cml
+22fde7cd1fa4dfd2 ok test/cases/compile/stream/fanout_tuple.cml
 94a38dcaba34491a ok test/cases/compile/stream/for_consumes.cml
 8b268b2f968b991b ok test/cases/compile/stream/for_loop.cml
 02e95e33ee6a95e8 ok test/cases/compile/stream/generic_stream.cml

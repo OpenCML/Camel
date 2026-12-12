@@ -3,13 +3,9 @@
 // is the call, not each other: the tuple is the value the call gave.
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+    // The rounds hand `n`, `n - 1`, ..., `1`: a repetition's value is the sequence of the states its
+    // rounds leave, and this one is read as the stream the declaration names.
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func pair(s: int..) => (int.., int..) {
@@ -18,6 +14,7 @@ func pair(s: int..) => (int.., int..) {
 
 func main() sync {
     let (left, right) = pair(count(3))
-    println(loop acc = 0 for x in left do acc + x)
-    println(loop acc = 0 for x in right do acc + x)
+    // A `for` over a stream leaves the sequence of its rounds, so the total is the last one.
+    println((loop acc = 0 for x in left do acc + x)->last)
+    println((loop acc = 0 for x in right do acc + x)->last)
 }
