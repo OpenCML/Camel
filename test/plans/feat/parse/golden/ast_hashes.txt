@@ -2777,6 +2777,8 @@ de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
+aa27b0016c19668b ok test/cases/consistency/comprehension/each_body_gives_no_value.cml
+9499bf24d65eb606 ok test/cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml
 593866478081bd24 ok test/cases/consistency/comprehension/each_body_shadowing_is_legal.cml
 961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
@@ -2796,7 +2798,6 @@ f4b783e80ced7226 ok test/cases/consistency/comprehension/each_zip_empty.cml
 5903257734246507 ok test/cases/consistency/comprehension/each_zip_unequal.cml
 ccf4a1a7591c7f5e ok test/cases/consistency/comprehension/each_zip_with_a_string.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
-0369fcca76f7e991 ok test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 c7f2a9388d572661 no test/cases/consistency/comprehension/err_each_do_omitted_two.cml
 f4303bddd522389e ok test/cases/consistency/comprehension/err_each_over_function.cml
 b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cml
@@ -2839,6 +2840,7 @@ ade6180475660c26 ok test/cases/consistency/comprehension/race_over_string.cml
 0ded90a552718153 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 025ac3a81e5042c0 ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
+d2f7a866f56429a0 ok test/cases/consistency/comprehension/subscript_body_gives_no_value.cml
 3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
 d9fb4faafb834926 ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
