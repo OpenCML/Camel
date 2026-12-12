@@ -4,6 +4,7 @@
 #include "camel/core/mm.h"
 
 #include "camel/core/mm/block.h"
+#include "camel/core/mm/deferred.h"
 
 #include <algorithm>
 #include <array>
@@ -366,7 +367,12 @@ void reportSpaceUsage(std::ostream &os) {
 void reportBlockUsage(std::ostream &os) {
     os << "[camel] blocks: live=" << blockLiveCount() << " bytes=" << blockBytesLive()
        << " peak=" << blockBytesPeak() << " created=" << blockCreations()
-       << " freed=" << blockFrees() << '\n';
+       << " freed=" << blockFrees() << " deferred_pending=" << deferredReleasePendingCount()
+       << '\n';
+    // The queue's own two totals beside the space's: a block that is unreachable but whose
+    // release has not run yet shows up here and not in `freed`.
+    os << "[camel] blocks-deferred: queued=" << deferredReleaseQueued()
+       << " ran=" << deferredReleaseRan() << " pending=" << deferredReleasePendingCount() << '\n';
     if (const uint64_t atPeak = blockTraceLiveAtPeak(); atPeak != 0) {
         os << "[camel] blocks-at-peak: blocks=" << atPeak << " of " << blockCreations()
            << " created\n";
@@ -374,8 +380,21 @@ void reportBlockUsage(std::ostream &os) {
     std::array<BlockTraceEntry, 8> entries{};
     const size_t written = blockTraceAtPeak(entries.data(), entries.size());
     for (size_t i = 0; i < written; ++i) {
-        os << "[camel] blocks-at-peak: size=" << (entries[i].bytesPerBlock / 1024) << "KB"
-           << " blocks=" << entries[i].blocks << " bytes=" << entries[i].bytes << '\n';
+        const BlockTraceEntry &entry = entries[i];
+        // A class is a range: `size=0KB..256KB` is the class that holds everything under 256 KB,
+        // and its first class starts at zero while its blocks hold real bytes. The per-block
+        // figure is therefore the class's mean, and `classBytes` is that mean times the count, so
+        // the line can be checked by multiplying: classBytes == blocks * bytesPerBlock, and bytes
+        // is what the class really held (between classBytes and classBytes + blocks, rounding).
+        const uint64_t perBlock = entry.blocks == 0 ? 0 : entry.bytes / entry.blocks;
+        os << "[camel] blocks-at-peak: size=" << (entry.sizeLoBytes / 1024) << "KB";
+        if (entry.sizeHiBytes != 0) {
+            os << ".." << ((entry.sizeHiBytes - 1) / 1024) << "KB";
+        } else {
+            os << "..larger";
+        }
+        os << " blocks=" << entry.blocks << " bytes=" << entry.bytes
+           << " bytesPerBlock=" << perBlock << " classBytes=" << (entry.blocks * perBlock) << '\n';
     }
 }
 

@@ -894,7 +894,8 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
         std::cerr << std::format(
             "[camel] gc collection: n={} cause=\"{}\" budget_mb={:.1f} since_sweep_mb={:.1f} "
             "large_before_mb={:.1f} large_live_mb={:.1f} large_live_objects={} "
-            "freed_large_objects={} next_budget_mb={:.1f}\n",
+            "freed_large_objects={} next_budget_mb={:.1f} blocks_created={} blocks_freed={} "
+            "deferred_pending={}\n",
             stats_.majorCollections,
             pendingCause_.empty() ? std::string_view{"explicit"} : pendingCause_,
             megabytes(budgetBefore),
@@ -903,7 +904,12 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
             megabytes(liveBytes),
             liveObjects,
             unreachable.size(),
-            megabytes(largeObjBudget_));
+            megabytes(largeObjBudget_),
+            // The block space's two totals at this collection, and what the deferral queue holds
+            // right now: two of these lines are a reading about deltas, not about a moment.
+            blockCreations(),
+            blockFrees(),
+            deferredReleasePendingCount());
     }
 }
 
