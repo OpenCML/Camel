@@ -34,7 +34,7 @@ using namespace camel::core::rtdata;
 using namespace camel::core::type;
 
 slot_t __is_null__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot<Bool>(isNullValue(norm.slot(0)));
+    return toSlot<Bool>(isNullWord(norm.slot(0)));
 }
 
 slot_t __null_value__(ArgsView &with, ArgsView &norm, Context &ctx) {

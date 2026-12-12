@@ -36,7 +36,7 @@ bool boundIsLeftOut(const type::Type *type, slot_t word) {
     // `asNullable` reads the type and writes nothing, so the constness of this reader's parameter
     // is not in its way; the callers that hand the type over hold it to read too.
     const type::TupleType *nullable = type::asNullable(const_cast<type::Type *>(type));
-    return nullable != nullptr && isNullValue(word);
+    return nullable != nullptr && isNullWord(word);
 }
 
 slot_t makeSome(slot_t value, const type::TupleType *nullableType) {

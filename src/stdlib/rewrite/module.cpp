@@ -1575,7 +1575,7 @@ ProofObject::Chain findChain(
 slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    if (isNullWord(field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
@@ -1594,7 +1594,7 @@ slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    if (isNullWord(field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
@@ -1640,7 +1640,7 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
 slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    if (isNullWord(field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",

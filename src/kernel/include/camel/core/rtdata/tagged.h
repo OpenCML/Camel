@@ -28,8 +28,13 @@
 
 namespace camel::core::rtdata {
 
-/// Tag of a `T?`.
-inline bool isNullValue(slot_t nullable) { return nullable == NullSlot; }
+/// Whether a word is the null slot: the representation a `T?` holds when it is null.
+///
+/// This reads the word alone, so it answers a question about the representation and not about a
+/// value: the null slot is the zero slot, so an `int` holding 0 is that same word. "This position
+/// holds no value" is a question about a position, and the type answers it first and the word
+/// second -- `boundIsLeftOut` is that judgement, and a reader that has the type asks there.
+inline bool isNullWord(slot_t nullable) { return nullable == NullSlot; }
 
 /// Whether a slice bound's word is the one a lowering writes where the program left the bound out:
 /// a `void` word (the null of no type) or a `T?` holding the null slot. A word of another type is a
