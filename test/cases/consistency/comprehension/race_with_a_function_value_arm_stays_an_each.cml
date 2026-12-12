@@ -12,7 +12,8 @@ func apply(f: (x: int) => int, x: int) => int {
 }
 
 func spin(n: int) => int {
-    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+    let states = loop s = 0, i = 0 while i < n do (s + i, i + 1)
+    return if len(states) == 0 then 0 else (states->last).0
 }
 
 func double(n: int) => int {

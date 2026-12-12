@@ -33,7 +33,7 @@ import { transpose } from transforms
 
 func carried_p(x: float) => float {
     let q = 2.0 * x
-    return (loop s = x, p = x for i in 0 .. 3 do (s + p, p + q)).1
+    return ((loop s = x, p = x for i in 0 .. 3 do (s + p, p + q))->last).1
 }
 
 func main() sync {

@@ -17,16 +17,16 @@ func sieve(size: int) => int sync {
         p + 1
     }
     let r = loop p = 2, count = 0 while p <= size do (p + 1, count + flags[p])
-    return r.1
+    return if len(r) == 0 then 0 else (r->last).1
 }
 
 func main(size: int, rounds: int) sync {
     let r = loop k = 0, total = 0 while k < rounds do (k + 1, total + sieve(size))
-    println(r.1)
+    println(if len(r) == 0 then 0 else (r->last).1)
 }
 
 // `rounds` sieves as one unit (see `count_queens`).
 export func sieve_rounds(size: int, rounds: int) => int sync {
     let r = loop k = 0, total = 0 while k < rounds do (k + 1, total + sieve(size))
-    return r.1
+    return if len(r) == 0 then 0 else (r->last).1
 }

@@ -23,15 +23,18 @@
 //   arrayLast    the appended array is the third state, the first two are constants (1 block)
 //   sameLiteral  two states from the same literal: each gets its own private copy (2 blocks)
 func threeTyped(n: int) => (int[], int, bool, float) {
-    return loop xs = [0], count = 0, flip = true, total = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
+    let states = loop xs = [0], count = 0, flip = true, total = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
+    return if len(states) == 0 then ([0], 0, true, 0.0) else ((states->last).0, (states->last).1, (states->last).2, (states->last).3)
 }
 
 func growMixed(n: int) => (int[], float[]) {
-    return loop xs = [0], ys = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
+    let states = loop xs = [0], ys = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
+    return if len(states) == 0 then ([0], [0.5]) else ((states->last).0, (states->last).1)
 }
 
 func growStructState(n: int) => (int, int) {
-    let s = loop s = { xs: [0], n: 0 } while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 }
+    let states = loop s = { xs: [0], n: 0 } while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 }
+    let s = if len(states) == 0 then { xs: [0], n: 0 } else states->last
     return (len(s.xs), s.n)
 }
 
@@ -45,11 +48,14 @@ func growFromElement(rows: int[][], n: int) => int[] {
 }
 
 func peekOld(n: int) => (int[], int) {
-    return loop xs = [0], seen = -1 while len(xs) < n do (xs->append<7>, len(xs))
+    let states = loop xs = [0], seen = -1 while len(xs) < n do (xs->append<7>, len(xs))
+    return if len(states) == 0 then ([0], -1) else ((states->last).0, (states->last).1)
 }
 
 func readStateAfter(n: int) => int {
-    let (xs, count) = loop xs = [0], c = 0 while len(xs) < n do (xs->append<c>, c + 1)
+    let states = loop xs = [0], c = 0 while len(xs) < n do (xs->append<c>, c + 1)
+    let xs = if len(states) == 0 then [0] else (states->last).0
+    let count = if len(states) == 0 then 0 else (states->last).1
     return xs[0] + xs[len(xs) - 1] + count
 }
 
@@ -62,7 +68,8 @@ func arrayLast(n: int) => (int, int, int[]) {
 }
 
 func sameLiteral(n: int) => (int[], int[]) {
-    return loop a = [0], b = [0] while len(a) < n do (a->append<1>, b->append<2>)
+    let states = loop a = [0], b = [0] while len(a) < n do (a->append<1>, b->append<2>)
+    return if len(states) == 0 then ([0], [0]) else ((states->last).0, (states->last).1)
 }
 
 func main() sync {

@@ -8,7 +8,7 @@ func work(x: f32) => f32 {
     let r = loop acc = f32(0.0), i = 0 while i < int(x) do {
         (acc + x, i + 1)
     }
-    return r.0
+    return if len(r) == 0 then f32(0.0) else (r->last).0
 }
 
 func main() sync {

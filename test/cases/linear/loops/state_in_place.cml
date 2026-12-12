@@ -29,23 +29,28 @@ func gather(xs: int[]) => int[] {
 }
 
 func growCounted(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    let states = loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
 }
 
 func countAndGrow(n: int) => (int, int[]) {
-    return loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
+    let states = loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
+    return if len(states) == 0 then (0, [0]) else ((states->last).0, (states->last).1)
 }
 
 func growBoth(n: int) => (int[], int[]) {
-    return loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
+    let states = loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
+    return if len(states) == 0 then ([0], [10]) else ((states->last).0, (states->last).1)
 }
 
 func growCountedFrom(seed: int[], n: int) => (int[], int) {
-    return loop xs = seed, rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    let states = loop xs = seed, rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    return if len(states) == 0 then (seed, 0) else ((states->last).0, (states->last).1)
 }
 
 func growAndPeek(n: int) => (int[], int) {
-    return loop xs = [0], last = 0 while len(xs) < n do (xs->append<7>, len(xs))
+    let states = loop xs = [0], last = 0 while len(xs) < n do (xs->append<7>, len(xs))
+    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
 }
 
 func growConst(n: int) => (int[], int) {
@@ -58,18 +63,20 @@ func growConst(n: int) => (int[], int) {
 // call returns is built by another graph, so it stays a copying append (cross-function, and a
 // loop state is only written in place when the graph returning it also builds it).
 func growNamed(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do sync {
+    let states = loop xs = [0], rounds = 0 while len(xs) < n do sync {
         let r = (xs->append<7>, rounds + 1)
         r
     }
+    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
 }
 
 func growNamedAlias(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do sync {
+    let states = loop xs = [0], rounds = 0 while len(xs) < n do sync {
         let step = (xs->append<7>, rounds + 1)
         let r = step
         r
     }
+    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
 }
 
 func stepOf(xs: int[], rounds: int) => (int[], int) {

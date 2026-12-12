@@ -28,7 +28,7 @@ func count_flips(var perm: int[], n: int) => int {
         }
         (f + 1, perm[0])
     }
-    return r.0
+    return if len(r) == 0 then 0 else (r->last).0
 }
 
 func fannkuch(n: int) => int[] {
@@ -51,7 +51,8 @@ func fannkuch(n: int) => int[] {
         let f = count_flips(perm, n)
 
         // One step of the generator: rotate the first r elements, then spend a counter.
-        let step = loop rr = reset.0, more = true while more do {
+        let rr0 = if len(reset) == 0 then r else (reset->last).0
+        let step = loop rr = rr0, more = true while more do {
             if rr >= n then (rr, false)
             else {
                 let p0 = perm1[0]
@@ -66,15 +67,15 @@ func fannkuch(n: int) => int[] {
         }
 
         (
-            step.0,
+            (step->last).0,
             nperm + 1,
             (if f > flips then f else flips),
             (if nperm % 2 == 0 then checksum + f else checksum - f),
-            step.0 >= n
+            (step->last).0 >= n
         )
     }
 
-    return [st.3, st.2]
+    return [(st->last).3, (st->last).2]
 }
 
 func main(n: int) sync {

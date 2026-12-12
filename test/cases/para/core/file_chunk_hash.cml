@@ -17,8 +17,8 @@ func input_text() => string {
 
 // SHA-256 applied `rounds` times, each to the hexadecimal text of the one before.
 func sha256_rounds(s: string, rounds: int) => string {
-    let (digest, done) = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
-    return digest
+    let states = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
+    return if len(states) == 0 then s else (states->last).0
 }
 
 func digest_chunk(path: string, offset: int, size: int) => string sync {

@@ -7,8 +7,8 @@
  */
 
 func both(n: int) => int {
-    let (a, b) = loop a = 0, b = 0 while b < n do (a + 1, b + 1)
-    return a
+    let s = loop a = 0, b = 0 while b < n do (a + 1, b + 1)
+    return if len(s) == 0 then 0 else (s->last).0
 }
 
 func main() sync {

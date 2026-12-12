@@ -23,11 +23,11 @@ import { jvp } from transforms
 type Pair = { a: float, b: float }
 
 func identity(s: Pair) => Pair {
-    return loop x = s for k in [1.0, 10.0] do x
+    return (loop x = s for k in [1.0, 10.0] do x)->last
 }
 
 func swap(s: Pair) => Pair {
-    return loop x = s for k in [1.0, 10.0] do { a: x.b, b: x.a + x.b * k }
+    return (loop x = s for k in [1.0, 10.0] do { a: x.b, b: x.a + x.b * k })->last
 }
 
 func main() sync {

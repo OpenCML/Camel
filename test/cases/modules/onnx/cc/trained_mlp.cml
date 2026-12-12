@@ -45,10 +45,11 @@ func descend(p: P, g: P, lr: float) => P {
 
 /// Three steps; `with_grad` over a struct model gives the gradient of every field.
 func train(p: P, x: float[3], y: float[1]) => P {
-    let (q, k) = loop q = p, k = 0 while k < 3 do {
+    let states = loop q = p, k = 0 while k < 3 do {
         let step = with_grad(loss)<q>(x, y)
         (descend(q, step.1, 0.1), k + 1)
     }
+    let (q, k) = states->last
     let _ = k
     return q
 }

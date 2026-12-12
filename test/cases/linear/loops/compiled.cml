@@ -12,8 +12,8 @@ func sum_squares(xs: int[]) => int {
 }
 
 func countdown(n: int) => int {
-    let (i, acc) = loop i = n, acc = 0 while i > 0 do (i - 1, acc + i)
-    return acc
+    let states = loop i = n, acc = 0 while i > 0 do (i - 1, acc + i)
+    return if len(states) == 0 then 0 else (states->last).1
 }
 
 func until_above(xs: int[], limit: int) => int {
@@ -32,7 +32,8 @@ func nested() => int {
 }
 
 func collects(n: int) => (int[], int) {
-    return loop xs = [] as int[], total = 0 while len(xs) < n do (xs->append<10>, total + 1)
+    let states = loop xs = [] as int[], total = 0 while len(xs) < n do (xs->append<10>, total + 1)
+    return if len(states) == 0 then ([] as int[], 0) else ((states->last).0, (states->last).1)
 }
 
 func row_sum(row: int[]) => int {
@@ -56,11 +57,11 @@ func through_call(xs: int[]) => int {
 
 // A body that is a `sync` block: its effects run every round, in order, in compiled code.
 func ticks(n: int) => int sync {
-    let (k, rounds) = loop k = n, rounds = 0 while k > 0 do sync {
+    let states = loop k = n, rounds = 0 while k > 0 do sync {
         println('tick', k)
         (k - 1, rounds + 1)
     }
-    return rounds
+    return if len(states) == 0 then 0 else (states->last).1
 }
 
 // A block whose `return` ends it with the next state (design principles 3.10, 39_loops.md 2.3).

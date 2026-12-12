@@ -16,7 +16,7 @@ func escapes(cr: float, ci: float) => int {
         let nzizi = nzi * nzi
         (z + 1, nzrzr, nzi, nzizi, if nzrzr + nzizi > 4.0 then 1 else 0)
     }
-    return r.4
+    return if len(r) == 0 then 0 else (r->last).4
 }
 
 /** The xor of the bytes of one row: eight flags to a byte, the last byte padded with zeros. */
@@ -35,11 +35,11 @@ func row_sum(y: int, size: int) => int {
 
 func main(size: int) sync {
     let r = loop y = 0, sum = 0 while y < size do (y + 1, bit_xor(sum, row_sum(y, size)))
-    println(r.1)
+    println(if len(r) == 0 then 0 else (r->last).1)
 }
 
 // The whole rows sweep as one unit (see `count_queens`).
 export func sweep_rows(size: int) => int sync {
     let r = loop y = 0, sum = 0 while y < size do (y + 1, bit_xor(sum, row_sum(y, size)))
-    return r.1
+    return if len(r) == 0 then 0 else (r->last).1
 }
