@@ -8,9 +8,10 @@
  * number of rounds is not known until the loop runs.
  *
  * The same program written without `var` is `loop_write_outside_read_let.cml`: the carried value is
- * the second state of the loop. The two writings must have one canonical graph
- * (`std::jgir canonical=true`), which is what `test/plans/feat/compile/var.plan.toml` measures;
- * `test/tools/writing-freedom.mjs` is the same comparison for the gradient-step pair.
+ * a declared state of the loop, and the read after the loop takes the last entry of that state's
+ * sequence. The two writings answer the same number and take different deliveries, so what
+ * `test/plans/feat/compile/var.plan.toml` measures is the answer they share;
+ * `test/tools/writing-freedom.mjs` reads the same pair for the delivery they part in.
  *
  * Run: camel test/cases/compile/var/loop_write_outside_read.cml std::nvm
  */
