@@ -1,17 +1,12 @@
 /**
  * Two `for`s over one stream value are two runs of it (design principles 5.4): a stream is a value,
  * so consuming it a second time starts it again from its first element, and both loops give the
- * same total. One `for` is one run: the machine it builds pulls the value once per round.
+ * same total. One `for` is one run: the repetition it walks runs once per round the consumer asks
+ * for.
  */
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func twice(s: int..) => int sync {

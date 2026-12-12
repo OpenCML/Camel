@@ -1,17 +1,13 @@
 /**
  * The other spelling (design principles 5.4): to read the stream to its end, write `for x in s`.
- * The stream stands outside the loop the `for` builds, and that loop is the one that pulls it, once
- * per round, so the value runs and the elements come out in order.
+ * The stream stands outside the loop the `for` builds, and that loop is the one that runs it, one
+ * round per element, so the value runs and the elements come out in order. The stream here is the
+ * sequence a repetition hands out (`count` below), not a function called once per element: the
+ * `for` reads the positions the repetition makes.
  */
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func total(s: int..) => int {

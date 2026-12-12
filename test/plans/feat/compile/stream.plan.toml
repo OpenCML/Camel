@@ -393,7 +393,7 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_not_materialised"
 tier = "slow"
-desc = "Two million rounds under an 8 MB heap cap: the loop walks the range's stream, where an `int[]` of the same interval (16 MB) is refused with RuntimeDiag::MemoryExhausted. This is the observable half of `for i in 0..n` builds no array."
+desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with RuntimeDiag::MemoryExhausted. This is the observable half of `a loop over two million rounds builds no array`. The counted range now hands the sequence of its states as an array (`docs/design/release/reference/repetition.cn.md`), so this case walks the stream its rounds make and reads the count one state leaves."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop_not_materialised.cml"
 args = ["--gc", "heap_limit_mb=8", "${case}", "std::nvm"]
@@ -482,13 +482,13 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_cml"
 tier = "slow"
-desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: since the rule on `a..b` such a loop walks the range's stream through the range's `operator for` in the prelude, whose return type is the stream type `int..`, and the printer does not print a stream type. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns `T..`, this entry becomes the `for i in a..b` spelling it had."
+desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: the loop collects the states its rounds leave into an array, which this version of the printer does not print. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns arrays collected by a repetition, this entry becomes the `for i in a..b` spelling it had."
 kind = "negative"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::CmlUnsupportedConstruct"
-expect_output_contains = ["prelude::operator for", "int.."]
+expect_output_contains = ["a loop that collects values into arrays"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -537,7 +537,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step_consumed"
-desc = "A `range(a, b, s)` call is consumed as a range value (design principles 4.2, 5.4): `for` walks it through its own `__iter__` one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
+desc = "A `range(a, b, s)` call is consumed as a range value (design principles 4.2, 5.4): `for` walks it by index, one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step_consumed.cml"
 args = ["${case}"]
@@ -617,18 +617,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
-name = "stream.step_value"
-desc = "A stream`s value is its step function with its state: a function value of the step signature `() => (T, T..)?` is a stream where a stream is expected, and a stream is read through that signature, where one pull answers the element with the rest of the stream. The consumer threads the rest it was handed, so the same closure answers the same element twice, and the stream ends with `null`."
-kind = "behavior"
-case = "../../../cases/compile/stream/step_value.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_matches = ["^6$"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "stream.step_value_other_signature"
 desc = "The step signature is the only function value that is a stream: a function value of any other signature is refused where a stream is expected, so the seam between a stream and a function value is exactly one signature wide. The lambda writes no resource clause, so its type carries what its body was measured to reach -- it touches nothing, which is `pure` -- and the refusal quotes the type it has."
 kind = "behavior"
@@ -640,19 +628,8 @@ expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 [[tests]]
-name = "stream.step_value_pull_type"
-desc = "One pull of a stream has the type of the step signature`s exit: the nullable pair of the element and the rest of the stream. The probe reads that type back out of a declared position, so the type a consumer takes apart is a reading rather than a belief."
-kind = "behavior"
-case = "../../../cases/compile/stream/probe_pull_type.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["has type '(int, int..)?'"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-[[tests]]
 name = "stream.for_loop"
-desc = "`for x in s` over a stream expands into the `while` the graph already has: the rounds are the pulls of the stream`s step function, the element is read out of the pull, the body gives the state of the next round and the round ends by pulling the element that follows. The case walks a hand-written stream through the three shapes (one state, the empty stream, and a head that wrote a condition) and through two states."
+desc = "`for x in s` over a stream expands into the `while` the graph already has: the rounds are the positions the repetition hands out, the body gives the state of the next round, and the round ends when the consumer asks for the next position. The case walks a hand-written stream through the three shapes (one state, the empty stream, and a head that wrote a condition) and through two states."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}"]
@@ -771,7 +748,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.while_effects"
-desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the step function is called only where it holds. `drain`'s iterable is a stream, and a loop over a stream hands the state today, where the design says a stream asks for a stream (`docs/design/release/repetition/values.cn.md:37`), so it keeps the old form until the product hands the stream; `drainArray`'s iterable is an array, whose loop hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so it reads that sequence's last entry, and answers the state the loop was written with where there is no round."
+desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the producer`s round runs only where it holds. `drain`'s iterable is a stream, and a loop over a stream hands the state today, where the design says a stream asks for a stream (`docs/design/release/repetition/values.cn.md:37`), so it keeps the old form until the product hands the stream; `drainArray`'s iterable is an array, whose loop hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so it reads that sequence's last entry, and answers the state the loop was written with where there is no round."
 kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
@@ -781,22 +758,22 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.pull_order"
-desc = "The order of a round is the array`s: `c` is judged first and the step function is called only where it holds. The step prints on every call, so the reading counts calls: a condition that accepts ten rounds reads ten elements and not eleven, and the plain `for` reads one per round plus the call that answers the stream is over."
+desc = "The order of a round is the array`s: `c` is judged first and the step function is called only where it holds. The producer prints on every round it runs, so the reading counts rounds: a condition that accepts ten rounds reads ten elements and not eleven, and the plain `for` reads one per element and stops where the stream ends."
 kind = "behavior"
 case = "../../../cases/compile/stream/pull_order.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\nread 0\n6\ndone\n"
+expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.consumed_twice"
-desc = "A stream is a value, so consuming it twice runs it twice: the `for` over `s` sums one run of `count(3)` and the pull `s()` reads the same value again from its first element, so the two consumers give 6 and 3. Neither place is refused -- a value consumed twice is two runs of it, not one buffer two places read."
+desc = "A stream is a value, so consuming it twice runs it twice: the two `for`s each sum one run of `count(3)` and each gives 6, so the second run begins at the first element again. Neither place is refused -- a value consumed twice is two runs of it, not one buffer two places read."
 kind = "behavior"
 case = "../../../cases/compile/stream/consumed_twice.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "6\n3\n"
+expect_stdout_exact = "6\n6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -813,23 +790,23 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.arms_consume_once"
-desc = "Two arms of one branch each consume the same stream value: only one arm runs on a path, so the value runs once (design principles 5.4). Covers both ways a stream is consumed, a pull and a `for`."
+desc = "Two arms of one branch each consume the same stream value: only one arm runs on a path, so the value runs once (design principles 5.4). A stream is consumed by repeating over it, so each arm is one such consumer, and the pair would be refused if it stood on one path."
 kind = "behavior"
 case = "../../../cases/compile/stream/arms_consume_once.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "3\n3\n3\n3\n"
+expect_stdout_exact = "6\n6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "stream.consumed_in_loop"
-desc = "A stream pulled in the body of a `while` is a value every round reads from its first element: each of the two rounds prints 3, and the loop counts to 2, which the program prints after them."
+desc = "A stream consumed in the body of a `while` is a value every round runs on its own: each of the two rounds reads all three elements, so both print 6, and the loop counts to 2, which the program prints after them. The pull that read one element of a second run retired with the step function that carried it; a stream is the sequence a repetition hands out and a `for` is what reads it."
 kind = "behavior"
 case = "../../../cases/compile/stream/consumed_in_loop.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "3\n3\n2\n"
+expect_stdout_exact = "6\n6\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -851,18 +828,18 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.loop_state_consumes"
-desc = "A stream carried as the loop's own state: each round pulls the port it was given and hands back the rest a pull answers. Two rounds of `count(3)` leave one element, which the `for` after the loop reads."
+desc = "A stream is the loop`s own iteration space: each round reads the next element and the loop`s own condition is what stops it after two, so the two rounds leave the first two elements of `count(3)` -- 2 of them, `[3, 2]`."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_state_consumes.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "2\n1\n"
+expect_stdout_exact = "2\n[3, 2]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "stream.for_consumes"
-desc = "`for x in s` is the consumer a stream written outside a loop takes, and the loop it builds is the one that pulls it."
+desc = "`for x in s` is the consumer a stream written outside a loop takes, and the loop it builds is the one that runs it."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_consumes.cml"
 args = ["${case}"]
@@ -1101,15 +1078,15 @@ assert(loop.collectionCount === 1, `the loop hands out one collected array, got 
 """
 timeout_ms = 20000
 
-# The negative control for the counted form: the two spellings that walk the same integers. The
-# interval's ends are in the graph only when the loop head writes them; a range held in a variable
-# is a value, and walking it asks its type for the stream `operator for` answers. So one of the two
-# loops is the counted form and the other is the stream loop -- the same number, two forms.
+# The two spellings that walk the same integers: the interval written in the head, and a range held
+# in a variable. A range is one iteration space however it is spelled (design principles 4.2), so
+# the two walks are the same counted form -- the rounds are the range's count and a round's element
+# is the range's integer of that round -- and the answer is 15 either way.
 [[tests]]
-name = "stream.interval_value_is_not_counted"
-desc = "A range held in a variable is a value the program names, not the interval a `for` head writes (design principles 4.2): `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` walks it as the stream `operator for` answers, so its LOOP is the stream loop -- no `iterable = interval`, a condition region, and the round's element read from the stream -- while the same integers written in the head (`for i in 0 .. n`) are the counted form, with no condition. Both answer 15, so the difference is the form and not the value: the counted form is the interval's two ends in the graph, and the ends of a value are not in the loop's head."
+name = "stream.interval_value_is_counted"
+desc = "A range held in a variable is walked by index, as the interval written in the head is (design principles 4.2): `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` reads the range's count for its rounds and the range's integer of each round for the element, so its LOOP is the counted form -- `iterable = interval`, no condition region -- exactly like `for i in 0 .. n` beside it. Both answer 15: what the loop walks is a range in both spellings, and a value of it is not a second kind of walk."
 kind = "behavior"
-case = "../../../cases/compile/stream/interval_value_is_a_stream.cml"
+case = "../../../cases/compile/stream/interval_value_is_counted.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["15", "15"]
@@ -1145,61 +1122,24 @@ const walk = (v) => {
 walk(doc)
 assert(loops.length === 2, `the program walks one range twice, by value and by interval, got ${loops.length} repetition(s): ${JSON.stringify(loops.map(n => n.loop))}`)
 const counted = loops.filter(n => n.loop.iterable === 'interval')
-const streamed = loops.filter(n => n.loop.iterable === undefined)
-assert(counted.length === 1, `exactly one of the two walks is the counted form, got ${counted.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
-assert(streamed.length === 1, `the walk of the range value must not be counted, got ${streamed.length} stream loop(s): ${JSON.stringify(loops.map(n => n.loop))}`)
-assert(counted[0].loop.conditionRegion === undefined, `the counted form asks no condition, got ${JSON.stringify(counted[0].loop)}`)
-assert(streamed[0].loop.conditionRegion !== undefined, `the stream loop asks a condition, got ${JSON.stringify(streamed[0].loop)}`)
+assert(counted.length === 2, `both walks of a range are the counted form, got ${counted.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
+assert(counted.every(n => n.loop.conditionRegion === undefined), `neither walk asks a condition, got ${JSON.stringify(counted.map(n => n.loop))}`)
 }
 """
 timeout_ms = 20000
 
-# And the range with no end: the counted form is the pair of ends, and this one has one. `Range`'s
-# `for` operator answers `range_from`, so the loop is the stream loop; the case is compiled and not
-# run, because the walk has no last round.
+# And the range with no end: it names no rounds, so the counted form has no count to read and the
+# walk refuses where it would have begun -- the same refusal `to_array` gives an open range.
 [[tests]]
-name = "stream.open_range_is_walked_as_a_stream"
-desc = "A range with no end is walked as the stream it is (design principles 4.2): the counted form is the interval's two ends and this range has one, so `Range`'s `for` operator answers `range_from` and the LOOP is the stream loop -- no `iterable = interval`, and a condition region where the program's walk ends. The program is compiled and not run: the walk has no last round, and what the entry reads is the form the compiler wrote."
+name = "stream.open_range_has_no_rounds"
+desc = "A range with no end names no rounds (design principles 4.2): a `for` over one asks the value how many integers it holds, and `range_count` faults `RangeWithoutEnd` at the end it does not have, so the loop refuses before its first round instead of counting on for ever. The refusal names the fault and the end that is missing, and no round of the loop runs."
 kind = "behavior"
-case = "../../../cases/compile/stream/open_range_is_a_stream.cml"
-args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const text = input.stdout
-const lines = text.split(/\r?\n/)
-const whole = lines.filter(line => line.trim().startsWith('{')).map(line => line.trim()).filter(line => { try { JSON.parse(line); return true } catch { return false } })
-let doc = whole.length > 0 ? JSON.parse(whole[whole.length - 1]) : null
-if (doc === null) {
-    const start = text.indexOf('{')
-    assert(start >= 0, `the canonical document must be printed: ${text.slice(0, 300)}`)
-    const BS = String.fromCharCode(92)
-    let depth = 0, end = -1, inString = false, escaped = false
-    for (let i = start; i < text.length; i++) {
-        const c = text[i]
-        if (inString) { if (escaped) escaped = false; else if (c === BS) escaped = true; else if (c === '"') inString = false; continue }
-        if (c === '"') { inString = true; continue }
-        if (c === '{') depth++
-        else if (c === '}') { depth--; if (depth === 0) { end = i; break } }
-    }
-    assert(end > start, 'the canonical document is not balanced')
-    doc = JSON.parse(text.slice(start, end + 1))
-}
-const loops = []
-const walk = (v) => {
-    if (Array.isArray(v)) { v.forEach(walk); return }
-    if (v && typeof v === 'object') {
-        if (v.loop) loops.push(v)
-        for (const k of Object.keys(v)) walk(v[k])
-    }
-}
-walk(doc)
-assert(loops.length === 1, `the program holds one repetition, got ${loops.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
-const loop = loops[0].loop
-assert(loop.iterable === undefined, `a range with no end must not be the counted form, got ${JSON.stringify(loop)}`)
-assert(loop.conditionRegion !== undefined, `the walk of a stream asks a condition, got ${JSON.stringify(loop)}`)
-}
-"""
+case = "../../../cases/compile/stream/open_range_has_no_rounds.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["an open range has no rounds: stop is left out"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
 [[tests]]

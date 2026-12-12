@@ -310,17 +310,12 @@ bool holdsSelf(const Type *member, const std::string &key, std::set<std::string>
         }
     }
     if (member->code() == TypeCode::Stream) {
-        // The value of `T..` is its step function `() => (T, T..)?` (design principles 5.4), and
-        // the tuple a pull answers carries the stream beside the element. The tuple therefore
-        // reaches itself through a function type: the stream is a handle there, so the walk can
-        // follow the answer without the tuple being written, and the tuple has to have its name
-        // before the member that spells the stream.
-        const FunctionType *step = static_cast<const StreamType *>(member)->stepType();
-        const TupleType *answer =
-            step != nullptr && step->hasExitType() ? asTuple(step->exitType()) : nullptr;
-        if (answer != nullptr && answer->isNullable()) {
-            return holdsSelf(answer->payloadType(), key, seen);
-        }
+        // A stream is a recipe, not a function, so nothing inside it reaches itself through a
+        // function type any more: the handle that made the answer tuple and the stream spell each
+        // other is gone with `stepType()`. A struct that holds a stream is not a shape this build
+        // writes (design/release streams 3): the emitter refuses the construct it stands in, and
+        // the refusal that names the stream belongs to the machine that still reads the old
+        // encoding.
     }
     return false;
 }
@@ -931,13 +926,12 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         declarations_ += decl;
         out = name;
     } else if (t->code() == TypeCode::Stream) {
-        // `T..`'s value is its step function `() => (T, T..)?` (design principles 5.4: a stream
-        // is a value, and its value is the step function together with the state it carries), and
-        // a function value is one handle: the C++ type of `T..` is the Fn spelling of that
-        // signature, not a wrapper around it. The signature names the tuple that answers one
-        // pull, and that tuple carries the stream back -- `holdsSelf` is what lets the two spell
-        // each other, since the stream itself is only ever held by the handle.
-        out = type(static_cast<const StreamType *>(t)->stepType());
+        // `T..` is a recipe and has no C++ spelling here: the function-value spelling it used to
+        // have (`() => (T, T..)?`) was the second encoding, which `T..` no longer is
+        // (design/release streams 3). A program that hands a stream to `std::cpp` is refused where
+        // the construct that holds one is written; naming that refusal is the follow-up of
+        // so until that refusal exists the type is simply one this emitter has no spelling for.
+        return std::nullopt;
     } else if (t->code() == TypeCode::Function) {
         const auto *fn = static_cast<const FunctionType *>(t);
         auto result    = type(fn->loweredExitType());

@@ -1,23 +1,19 @@
 /**
- * The order of a round: `c` is judged first and the step function is called only where `c` holds,
- * which is the array's order. The step prints on every call, and the call is the read, so a
- * condition that accepts ten rounds reads ten elements and not eleven -- the eleventh read is what
- * `for line in read_lines(f) while n < 10` must not cause -- while a condition that fails reads
- * nothing at all for that round.
+ * The order of a round: `c` is judged first and the producer's round runs only where `c` holds,
+ * which is the array's order. The producer prints on every round it runs, and a round is what a
+ * consumer's ask starts, so a condition that accepts ten rounds reads ten elements and not eleven
+ * -- the eleventh read is what `for line in read_lines(f) while n < 10` must not cause -- while a
+ * condition that fails reads nothing at all for that round.
  *
- * The plain `for` asks nothing, so it reads one element per round plus the call that answers "the
- * stream is over"; a `while` head reads once per round it accepts and nothing for the round it
+ * The plain `for` asks nothing, so it reads one element per round it accepts and stops where the
+ * stream ends; a `while` head reads once per round it accepts and nothing for the round it
  * refuses, which is the reading the language author asked for.
  */
 
-func lines(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () sync {
-        println('read', n)
-        if n > 0 then (n, step(n - 1)) else null
+func lines(n: int) => int.. sync {
+    return loop st = n + 1 while st > 1 do sync {
+        println('read', st - 1)
+        st - 1
     }
 }
 

@@ -1,30 +1,17 @@
 /**
  * A stream is a value (design principles 5.4): consuming it twice runs it twice, and each run reads
- * the elements from the start. The `for` here sums one run of `count(3)`, and the pull asks the
- * same value for its first element again, so it gives 3 -- the first element of a second run, not
- * the element after the loop's last one.
+ * the elements from the start. The two `for`s here each sum one run of `count(3)`, so the second
+ * run gives the same total as the first -- what one consumer read is not taken away from the next,
+ * and the second read of the value begins at its first element again.
  */
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
-}
-
-func firstOf(p: (int, int..)?) => int {
-    return match p {
-        case null => 0
-        case v => v.0
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func twice(s: int..) => int sync {
     let first = loop acc = 0 for x in s do acc + x
-    let second = firstOf(s())
+    let second = loop acc = 0 for x in s do acc + x
     println(first)
     println(second)
     return first + second
