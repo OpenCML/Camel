@@ -3122,4 +3122,21 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **中间自捉一条**：C 第一次用了未定义的 `is_arm_i32` ⇒ 条件求不出、走旧口径 `NativeDeclarationOverlap 0x03000180`（"can take the same call"），补上定义后才绿 ⇒ **"重叠"与"求不出"两种红长得不像，这正是 C 那条对照的价值**（少了它，B 的绿可能只是"没求出来"）。
 
-整份计划 `total 117, pass 117, fail 0`、`RUN_EXIT=0`、`summary.libraryReds: []`；两条老钉子（`native.when_declaration_overlap`、`array_sort_redeclaration`）同趟仍绿。构建 **2 次**（第 1 次唯一红是它自己漏写一个谓词，记在它账上）。
+整份计划 `total 117, pass 117, fail 0`、`RUN_EXIT=0`、`summary.libraryReds: []`；两条老钉子（`native.when_declaration_overlap`、`array_sort_redeclaration`）同趟仍绿。构建 **2 次**（第 1 次唯一红是它自己漏写一个谓词，记在它账上）。### 12-12：`1151` 第二次尝试——形状对了，代价是"整条 opt 家族换交接口径"
+
+**(4) 的做法**：把"收窄"从每一轮挪到**遍的返回处只做一次**。
+
+**转机**：内核的 `introducedGraphsViolation` **不再拦**（上一趟 51 红的机理判断成立——那是"两轮之间口径不一致"），`rounds.by_cpp` 回到期望的 `"nodes":12` ✓。
+
+**第三条契约，一半是机械缺陷**：
+> `[Error]: Pass 'std::opt' failed … the program the pass hands back holds 9 graph(s) it was not given, and no commit recorded the graphs it made … the first are named 'fib$spec124' … (code=0x0400000C)`
+
+卫星是 `*published = *program` 拷出来的，而 `Program::operator=` 清 `made_`（`program.h:58-62`）⇒ 本遍做出的特化图丢了"这是我改出来的"记录；`setMadeGraphs` 公开（`program.h:396`）⇒ **一行可修**。
+
+**剩下两类与契约无关**：① Camel 写的 `opt::*` 遍仍交全量 ⇒ 同表两侧读数不一致（5 条 `.by_camel` 红）；② 4 条形状未达期望（`dce` golden 仍带声明簇、`inline_figure1.by_cpp`、`spliced_body_chain`、`bounded`）。
+
+⇒ **11 条全绿等于"整个 opt 家族（C++ 与 Camel 两侧）统一交出只含可达闭包的程序并带 `made` 记录"**——改的是**交接契约的形状**，**不改程序输出**（`rounds` 与 `laws.execution` 的等式仍要对），而且 **`mm.writings` 这趟 0 红** ⇒ "提交保留声明"那条契约**没被破坏**。
+
+**裁决**：继续做（这是计划正文自己的话：`generic.plan.toml:1760`"binds the graphs the root reaches"、`:1842`"is not a graph of its own"）。要求：① 先修 `made_`；② 找**一个公共接缝**统一收窄，不散着加；③ `writings` 0 红、`rounds.by_cpp` 12 保持；④ 红 3 条以上停、贴原文；⑤ **不动 `execute/pass.cpp`**；⑥ 若只剩"golden 还是旧形状"⇒ 旧读数，重录要设计层点头。已报决策者。
+
+**成本**：3 次构建、0 行提交（51 红、22 红两趟都按"红三条就停"撤回、`porcelain 0`）。
