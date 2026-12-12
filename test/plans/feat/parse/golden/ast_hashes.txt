@@ -2847,6 +2847,7 @@ d9fb4faafb834926 ok test/cases/consistency/comprehension/imported_stream/for_ove
 b4e76ea8d2d7d71e ok test/cases/consistency/comprehension/imported_stream/lib.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml
+76118e817ab0e24d ok test/cases/consistency/entering/arg_payload.cml
 061afc7f5f452367 ok test/cases/consistency/entering/arm_cell.cml
 29d09ab986ce883d ok test/cases/consistency/entering/arm_cell_void.cml
 850f3780faf6f32d ok test/cases/consistency/entering/arms_folded.cml
