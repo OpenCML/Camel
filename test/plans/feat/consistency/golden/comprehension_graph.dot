@@ -10,7 +10,7 @@ digraph GraphIR {
         N05 [label="std:op/eq_l", type="OPER", origin=9401, span="2:40-2:42", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="bool"];
         N06 [label="std:op/mul_l", type="OPER", origin=9404, span="2:15-2:16", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="int"];
         N07 [label="std:struct/append_arr_owned", type="OPER", value_type="int[]"];
-        N08 [label="BRCH", type="BRCH", origin=9406, span="2:12-2:45", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="int[]"];
+        N08 [label="PICK", type="PICK", origin=9406, span="2:12-2:45", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="int[]"];
         N09 [label="LOOP for", type="LOOP", origin=9407, span="2:12-2:45", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="int[]", attrs="repetition.ordered=\"comprehension\""];
         N0A [label="std:struct/copy_arr", type="OPER", origin=9408, span="2:28-2:30", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="int[]"];
         N0B [label="std:io/println", type="OPER", origin=9409, span="2:4-2:11", srcfile="<ROOT>/test/cases/consistency/comprehension/graph_comprehension.cml", value_type="void"];

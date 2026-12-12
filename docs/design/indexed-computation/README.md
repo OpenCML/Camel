@@ -138,7 +138,7 @@ operator can avoid materializing it.
 Masking suppresses the specified memory access, not evaluation of arbitrary
 expressions used to compute the mask, index, or padding. Lazy per-element control
 flow is a separate lane-predicated subgraph operation: only active lanes evaluate
-its body, with explicit inactive results. A scalar `BRCH` remains a scalar branch;
+its body, with explicit inactive results. A scalar `PICK` remains a scalar branch;
 ordinary `where` remains eager selection and cannot hide a faulting input.
 
 `scatter_reduce` is a value operation, not a promise to use atomics. Its result
@@ -364,7 +364,7 @@ in the arithmetic policy, not hidden by a `pure = true` bit.
 ## 7. Graph representation and operator interfaces
 
 Retain the stable graph skeleton: `DATA`, `PORT`, `OPER`, `FUNC`, `CALL`, `FILL`,
-`ACCS`, `BRCH`, `JOIN`, `LOOP`, `GATE`, `SYNC`. A conversion and a copy are calls of
+`ACCS`, `PICK`, `JOIN`, `LOOP`, `GATE`, `SYNC`. A conversion and a copy are calls of
 `:op/cast` and `:op/copy`, an `OPER` node, not kinds of their own.
 Domains, layouts, output specifications, and numerical policies are typed values
 or interned descriptors. An operation containing bodies references callable

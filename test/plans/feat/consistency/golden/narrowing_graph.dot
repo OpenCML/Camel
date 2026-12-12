@@ -10,7 +10,7 @@ digraph GraphIR {
             N02 [label="0", type="DATA", origin=9299, span="3:21-3:22", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
             N03 [label="std:op/tag_null_value", type="OPER", origin=9302, span="4:8-4:24", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string"];
             N04 [label="std:struct/len_str", type="OPER", origin=9304, span="4:18-4:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
-            N05 [label="BRCH", type="BRCH", origin=9305, span="2:11-5:5", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
+            N05 [label="PICK", type="PICK", origin=9305, span="2:11-5:5", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
             F02 -> N00 [label="0", type="NORM_PORT"];
             N05 -> O02 [label="0", type="EXIT"];
             N00 -> N01 [label="0|0", type="NORM"];

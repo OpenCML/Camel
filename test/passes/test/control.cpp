@@ -91,18 +91,18 @@ void waitsOnAGate() {
 void branchBoundaries() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
     auto &draft = owner->edit();
-    GCBrchBody body{.armCount = 1};
+    GCPickBody body{.armCount = 1};
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
     const auto branch = draft.addNode(
         DraftNodeInit{
-            .kind    = GCNodeKind::Brch,
+            .kind    = GCNodeKind::Pick,
             .payload = bytes,
         });
     const auto inArm = node(*owner);
-    // What waits on a BRCH is in one of its arms: the arm is a region of the branch, and that
+    // What waits on a PICK is in one of its arms: the arm is a region of the branch, and that
     // membership is the place, so there is no edge to write.
-    check(!appendWait(*owner, branch, inArm), "a wait on a BRCH was written as an edge");
+    check(!appendWait(*owner, branch, inArm), "a wait on a PICK was written as an edge");
     check(
         draft.orderInputsOf(inArm).empty() && draft.syncInputsOf(inArm).empty(),
         "a node of an arm was ordered after its own branch");

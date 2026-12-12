@@ -33,11 +33,11 @@ bool refuseAt(
 }
 
 /// The condition of the branch whose Join is `join`, or `kInvalidNodeRef` when no branch names it:
-/// a `Brch` node holds the Join it fills and takes the condition as its input, so the condition of
+/// a `Pick` node holds the Join it fills and takes the condition as its input, so the condition of
 /// the branch is read off the graph and never guessed from the shape of the arms.
 gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 
-/// The `Brch` node that names `join` as its Join, or `kInvalidNodeRef`: a branch owns the arm
+/// The `Pick` node that names `join` as its Join, or `kInvalidNodeRef`: a branch owns the arm
 /// regions, so a walk that wants to enter an arm starts here.
 gc_node_ref_t branchNodeOf(const rt::GCGraph *graph, gc_node_ref_t join) {
     const camel::graph::GraphView &view = graph->view();
@@ -70,7 +70,7 @@ struct RegionWalk {
     uint32_t arm       = 0;
     size_t members     = 0;
     size_t ports       = 0;
-    size_t nestedBrchs = 0; // branches inside the region: a walk that enters one meets another
+    size_t nestedPicks = 0; // branches inside the region: a walk that enters one meets another
     size_t outside = 0; // distinct nodes it reads from outside itself -- what the cut must carry
 };
 
@@ -93,8 +93,8 @@ RegionWalk walkRegion(const rt::GCGraph *graph, uint32_t regionId) {
         if (node == nullptr) {
             continue;
         }
-        if (node->kind == rt::GCNodeKind::Brch) {
-            ++walk.nestedBrchs;
+        if (node->kind == rt::GCNodeKind::Pick) {
+            ++walk.nestedPicks;
         }
         for (gc_node_ref_t input : dataInputsOf(graph->view(), ref)) {
             // A ref that is not a node of this graph is not in any region, and the region query no
@@ -655,8 +655,8 @@ bool planBranch(
     plan      = BranchPlan{};
     plan.join = join;
     plan.home = function->nodeRegion(join);
-    plan.brch = branchNodeOf(function, join);
-    if (plan.brch == rt::kInvalidNodeRef) {
+    plan.pick = branchNodeOf(function, join);
+    if (plan.pick == rt::kInvalidNodeRef) {
         why = "the join names no branch";
         return false;
     }
@@ -692,7 +692,7 @@ bool planBranch(
     }
     for (uint32_t region = 1; region < function->regionCount(); ++region) {
         const rt::GCRegion *one = function->region(region);
-        if (one == nullptr || one->kind != rt::GCRegionKind::Arm || one->owner != plan.brch) {
+        if (one == nullptr || one->kind != rt::GCRegionKind::Arm || one->owner != plan.pick) {
             continue;
         }
         if (one->result >= function->nodeCount()) {
@@ -977,7 +977,7 @@ bool planBranch(
                     }
                     continue;
                 }
-                if (function->view().kindOf(ref) == camel::graph::NodeKind::Brch ||
+                if (function->view().kindOf(ref) == camel::graph::NodeKind::Pick ||
                     node->kind == rt::GCNodeKind::Loop) {
                     why = "an arm holds a branch or a loop of its own";
                     return false;
@@ -3227,9 +3227,9 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
 }
 
 /// The branch named by what a renumbering cannot move. A node ref is a creation-order number: a
-/// build that creates its Join and Brch in a different order numbers every node differently while
+/// build that creates its Join and Pick in a different order numbers every node differently while
 /// the graph reads the same, and a reading that names the branch by that number goes red for no
-/// change in what was read. What is left to name it by is what it *is* -- the graph's `Brch`, and
+/// change in what was read. What is left to name it by is what it *is* -- the graph's `Pick`, and
 /// the regions it owns, one per arm. (The origin column is the other candidate, and it is 0 for the
 /// graphs a transform builds: every branch read `o0` when this was tried, so it names nothing.)
 std::string branchName(const rt::GCGraph &graph, gc_node_ref_t branch) {
@@ -3240,7 +3240,7 @@ std::string branchName(const rt::GCGraph &graph, gc_node_ref_t branch) {
             ++arms;
         }
     }
-    return "brch/" + std::to_string(arms);
+    return "pick/" + std::to_string(arms);
 }
 
 namespace {
@@ -3498,7 +3498,7 @@ SplitGraph buildSplitGraph(
                 const RegionWalk walked = walkRegion(function, region);
                 os << "WALK half=backward region=" << region << " arm=" << walked.arm
                    << " branch=" << branchName(*function, branch) << " members=" << walked.members
-                   << " ports=" << walked.ports << " nested=" << walked.nestedBrchs
+                   << " ports=" << walked.ports << " nested=" << walked.nestedPicks
                    << " outside=" << walked.outside << '\n';
             }
             // The second step: what each arm *yields*. An arm ends in the Fill that writes the

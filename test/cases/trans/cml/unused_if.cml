@@ -6,7 +6,7 @@
  * by design, but a region is not a value: `spin` runs the comparison and the arm, and a print
  * that loses the `if` hands back a different program that happens to answer the same thing. The
  * round trip is what notices: a `JOIN` whose value is unread used to reach the printer's
- * `users == 0` branch with its kind named neither `Loop` nor `Brch`, and returned without writing
+ * `users == 0` branch with its kind named neither `Loop` nor `Pick`, and returned without writing
  * anything -- arms and all -- while the printed program still compiled and ran. The rule is the
  * graph's own: a region in the graph is a statement in the text.
  *

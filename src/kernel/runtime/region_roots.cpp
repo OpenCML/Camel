@@ -54,7 +54,7 @@ bool isDeciding(RegionKind kind) {
 
 RegionId decidingRegionOf(const GraphView &graph, camel::graph::NodeRef ref) {
     // A place the view holds is one the graph has a node at, whether or not the view prints that
-    // node: a merge is a place of its own (the view folds it into the BRCH) and it still runs
+    // node: a merge is a place of its own (the view folds it into the PICK) and it still runs
     // somewhere, so the walk starts from its region like any other node's. A ref the graph does not
     // hold has no region to start from.
     if (ref == kNoNode || ref >= graph.nodeSlotCount()) {
@@ -159,7 +159,7 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
             return kInvalidNodeRef;
         }
         if (const DraftNodeHeader *header = draft.header(owner);
-            header != nullptr && header->kind == GCNodeKind::Brch) {
+            header != nullptr && header->kind == GCNodeKind::Pick) {
             join = owner;
         }
         reader           = join != kInvalidNodeRef ? join : owner;
@@ -229,10 +229,10 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
         }
         return gate;
     }
-    // Who reads what the region hands out. For an arm, the region's `owner` is the BRCH -- the node
+    // Who reads what the region hands out. For an arm, the region's `owner` is the PICK -- the node
     // whose running is the arm's running -- while the value the arm hands out is read by the merge
     // the branch closes, as that merge's `with` input: an arm's value is nobody's norm input and
-    // the BRCH's inputs are the condition. A GATE hung on the BRCH would therefore be read by
+    // the PICK's inputs are the condition. A GATE hung on the PICK would therefore be read by
     // nothing, and the arm's writes would be laid on a carrier that never runs; the reader asked
     // here is the merge, which is the "the merge's `with`" this function's own rule names. The
     // region's value is re-pointed at the GATE in that input, so the arm runs -- and its writes run

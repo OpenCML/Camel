@@ -246,8 +246,8 @@
         },
         {
           "id": "g1n4",
-          "kind": "BRCH",
-          "label": "BRCH",
+          "kind": "PICK",
+          "label": "PICK",
           "origin": "<ORIGIN>",
           "outputType": "string",
           "roles": [

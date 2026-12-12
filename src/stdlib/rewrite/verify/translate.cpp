@@ -246,7 +246,7 @@ class SideWalker {
             case camel::graph::NodeKind::Func:
             case camel::graph::NodeKind::Call:
             case camel::graph::NodeKind::Bind:
-            case camel::graph::NodeKind::Brch:
+            case camel::graph::NodeKind::Pick:
             case camel::graph::NodeKind::Gate:
             case camel::graph::NodeKind::Loop:
             case camel::graph::NodeKind::Each:

@@ -34,7 +34,7 @@ using camel::core::type::Type;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
-bool MemberWalk::nodeBrch(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
+bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
     // The cotangent of a join is the cotangent of the chain downstream of it; which arm
     // produced the value decides which arm's chain receives it. Both arms are built,
     // each in its own region, and the join picks one -- so the two arms' cotangents are

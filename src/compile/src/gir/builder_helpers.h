@@ -748,7 +748,7 @@ inline bool dataPathReaches(node_handle_t from, node_handle_t to) {
     return false;
 }
 
-/// Whether `node` owns a control region -- a `BRCH`, a `LOOP` or an `EACH` whose arm or part is a
+/// Whether `node` owns a control region -- a `PICK`, a `LOOP` or an `EACH` whose arm or part is a
 /// region of this graph -- and so stands on the outside for what runs inside it
 /// (docs/design/effects/edges.cn.md 4.6): the region runs as a whole with its owner, so an order
 /// that would reach a node of the region is written on the owner instead. Such a node computes

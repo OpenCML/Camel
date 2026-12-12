@@ -65,7 +65,7 @@ timeout_ms = 20000
 [[tests]]
 name = "regions.exec_plan"
 tier = "slow"
-desc = "test::exec_plan prints the order the back ends run a graph in, with the region of each node and the entry and tail of each arm of its branches: the program has a BRCH with both arms."
+desc = "test::exec_plan prints the order the back ends run a graph in, with the region of each node and the entry and tail of each arm of its branches: the program has a PICK with both arms."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::exec_plan"]

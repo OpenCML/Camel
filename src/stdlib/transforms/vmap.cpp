@@ -433,10 +433,10 @@ class VmapHost final : public WalkHost {
         const auto *body            = function.nodeBodyAs<rt::GCOperBody>(ref);
         const std::string uri(body->uri());
         // An arm of a branch: `vmap` runs both arms of an elementwise choice over the whole batch,
-        // so an operator with an effect would run for the rows the mask did not choose. The check is
-        // made here, where the operator is met, because the walk lifts in dependency order: an arm's
-        // operators are met before the `Brch` itself. An operator that declares no effect at all is
-        // read as having one (design principles 3.3).
+        // so an operator with an effect would run for the rows the mask did not choose. The check
+        // is made here, where the operator is met, because the walk lifts in dependency order: an
+        // arm's operators are met before the `Pick` itself. An operator that declares no effect at
+        // all is read as having one (design principles 3.3).
         if (inArmRegion(function, ref) && camel::core::OperatorTable::instance().effectOf(uri) !=
                                               camel::core::sem::Effect::Pure) {
             st_.stop.construct = "a branch whose arm has an effect";
@@ -519,7 +519,7 @@ class VmapHost final : public WalkHost {
         // An arm that writes, prints or otherwise leaves the program with a fact of its own is not
         // lifted, and the check is made where the operator is met (`liftPrimitive` asks whether the
         // node it is lifting lies in an arm), because the walk lifts in dependency order: an arm's
-        // operators are met before the `Brch` itself, so a scan begun here would miss them.
+        // operators are met before the `Pick` itself, so a scan begun here would miss them.
         (void)walk;
         (void)ref;
         (void)out;

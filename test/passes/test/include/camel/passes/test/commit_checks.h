@@ -228,7 +228,7 @@ class CommitSiblingArmTestPass : public RuntimeGraphRewritePass {
  * whenever it runs", and it is written over the region tree -- so the body of a loop is a region of
  * the graph exactly as the arm of a branch is, and a read of a value the loop's body computes is the
  * same question as a read across two arms. What differed was only whether it was asked: the check
- * returned as soon as a graph had no BRCH, so the whole of a branch-less graph's cross-region reads
+ * returned as soon as a graph had no PICK, so the whole of a branch-less graph's cross-region reads
  * went unjudged.
  *
  * `test/cases/opt/commit_checks/loop_body_read.cml` is the fixture: a loop whose body computes a

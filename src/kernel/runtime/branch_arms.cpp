@@ -6,11 +6,11 @@
  * (docs/technical/17_graph_rewrite_api_contracts.md, section 4.1).
  *
  * Every back end runs a branch the same way: the execution order (ExecPlan::topo) lays out,
- * between a BRCH and its merge, one range per arm, the BRCH jumps to the range of the arm it
+ * between a PICK and its merge, one range per arm, the PICK jumps to the range of the arm it
  * selects and the end of the range jumps to the merge. The nodes of an arm are those of its Arm
  * region. That is an execution of the graph when the regions say what runs when: a node reads
  * only nodes that run whenever it runs (those of its own region or of the regions around it;
- * the merge also reads the results of its arms), and every node that waits on the BRCH is in an
+ * the merge also reads the results of its arms), and every node that waits on the PICK is in an
  * arm. A rewrite that breaks this leaves a graph that still looks well formed and silently
  * computes something else (code of an arm that is not taken runs, an effect or a value of the
  * taken arm is skipped). This file turns that into an error at the commit that produced the
@@ -22,7 +22,7 @@
  *
  * The read rule is a rule about a graph's *regions*, not about its branches: the body of a loop is
  * a region of the graph exactly as an arm is, and it runs only while the loop does, so a graph with
- * no BRCH at all has cross-region reads too and they are asked here as well. The walk below
+ * no PICK at all has cross-region reads too and they are asked here as well. The walk below
  * therefore does not stop at a graph that names no branch.
  */
 
@@ -67,7 +67,7 @@ std::string describe(const Program &program, const GCGraph *graph, gc_node_ref_t
     return text;
 }
 
-/// "the body (region 0)", "arm 1 of BRCH 7 (region 4)", "the body of LOOP 3 (region 5)".
+/// "the body (region 0)", "arm 1 of PICK 7 (region 4)", "the body of LOOP 3 (region 5)".
 std::string describeControl(const GCGraph *graph, uint32_t control) {
     if (control == 0) {
         return "the body (region 0)";
@@ -75,7 +75,7 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
     const GCRegion &region = *graph->region(control);
     switch (region.kind) {
     case GCRegionKind::Arm:
-        return std::format("arm {} of BRCH {} (region {})", region.index, region.owner, control);
+        return std::format("arm {} of PICK {} (region {})", region.index, region.owner, control);
     case GCRegionKind::LoopCond:
         return std::format("the condition of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::LoopBody:
@@ -107,12 +107,12 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
     const size_t slots = graph->nodeCount();
     std::vector<gc_node_ref_t> branches;
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        if (*it && (*it)->kind == GCNodeKind::Brch) {
+        if (*it && (*it)->kind == GCNodeKind::Pick) {
             branches.push_back(it.ref());
         }
     }
 
-    // No early return when the graph names no BRCH. A graph's regions are not a branch's regions:
+    // No early return when the graph names no PICK. A graph's regions are not a branch's regions:
     // the condition and the body of a LOOP are regions of the graph exactly as an arm is (design
     // principles 3.10), and a part runs only while its loop does. So a node of the function body
     // reading a value a loop's body computes is the same read as a node of one arm reading the
@@ -153,40 +153,40 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
 
     const ControlRegions regions(*graph);
     const auto controlOf = [&](gc_node_ref_t ref) { return regions.controlOf(ref); };
-    // The control region `c` lies in an arm of the BRCH `brch`.
-    const auto inArmOf = [&](uint32_t c, gc_node_ref_t brch) {
-        return regions.armOf(c, brch) >= 0;
+    // The control region `c` lies in an arm of the PICK `pick`.
+    const auto inArmOf = [&](uint32_t c, gc_node_ref_t pick) {
+        return regions.armOf(c, pick) >= 0;
     };
-    // The arm of `brch` that the control region `c` lies in, -1 for none.
-    const auto armOfControl = [&](uint32_t c, gc_node_ref_t brch) {
-        return regions.armOf(c, brch);
+    // The arm of `pick` that the control region `c` lies in, -1 for none.
+    const auto armOfControl = [&](uint32_t c, gc_node_ref_t pick) {
+        return regions.armOf(c, pick);
     };
     const auto within = [&](uint32_t inner, uint32_t outer) {
         return regions.within(inner, outer);
     };
 
-    for (const gc_node_ref_t brch : branches) {
-        if (!live[brch]) {
+    for (const gc_node_ref_t pick : branches) {
+        if (!live[pick]) {
             continue;
         }
-        const size_t arms     = graph->armCountOf(brch);
-        const auto armRegions = regions.armsOf(brch);
+        const size_t arms     = graph->armCountOf(pick);
+        const auto armRegions = regions.armsOf(pick);
         for (size_t k = 0; k < arms; ++k) {
             if (k >= armRegions.size() || armRegions[k] == 0) {
-                fail(graph, std::format("arm {} of BRCH {} has no region", k, brch));
+                fail(graph, std::format("arm {} of PICK {} has no region", k, pick));
             }
         }
         // The value each arm hands the branch is the result of that arm's region, and the branch
         // reads it as an input: the two say the same thing, so a rewrite that moves one and not
         // the other is refused here.
-        const auto armValues = graph->normInputsOf(brch);
+        const auto armValues = graph->normInputsOf(pick);
         if (armValues.size() != 1 + arms) {
             fail(
                 graph,
                 std::format(
-                    "BRCH {} owns {} arms and reads {} norm inputs: a branch reads its selector "
+                    "PICK {} owns {} arms and reads {} norm inputs: a branch reads its selector "
                     "and one result per arm",
-                    brch,
+                    pick,
                     arms,
                     armValues.size()));
         }
@@ -197,24 +197,24 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                 fail(
                     graph,
                     std::format(
-                        "arm {} of BRCH {} has the result {} and the branch reads {} for it",
+                        "arm {} of PICK {} has the result {} and the branch reads {} for it",
                         k,
-                        brch,
+                        pick,
                         arm->result,
                         armValues[1 + k]));
             }
         }
         // A branch waits on its arms (it reads their results), so nothing in an arm waits on the
         // branch: the arm would wait on the node that waits on the arm.
-        for (gc_node_ref_t user : graph->waitUsersOf(brch)) {
-            if (live[user] && inArmOf(controlOf(user), brch)) {
+        for (gc_node_ref_t user : graph->waitUsersOf(pick)) {
+            if (live[user] && inArmOf(controlOf(user), pick)) {
                 fail(
                     graph,
                     std::format(
-                        "{} runs in an arm of BRCH {} and waits on it: the branch waits on its "
+                        "{} runs in an arm of PICK {} and waits on it: the branch waits on its "
                         "arms",
                         describe(program, graph, user),
-                        brch));
+                        pick));
             }
         }
     }
@@ -265,7 +265,7 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             continue;
         }
         const uint32_t here        = controlOf(ref);
-        const bool isBranch        = graph->node(ref)->kind == GCNodeKind::Brch;
+        const bool isBranch        = graph->node(ref)->kind == GCNodeKind::Pick;
         std::vector<gc_node_ref_t> inputs;
         appendInputsOf(ref, inputs);
         for (gc_node_ref_t input : inputs) {
@@ -275,17 +275,17 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
 
             const uint32_t there = controlOf(input);
             if (there == 0) {
-                // A BRCH runs its value after every one of its arms (the arms' results are its
+                // A PICK runs its value after every one of its arms (the arms' results are its
                 // inputs), so a node inside an arm cannot read it: the arm would wait on the
                 // branch that waits on the arm. The arm is what makes the read ordinary looking --
                 // reading the body is allowed -- so the branch is named here.
-                if (here != 0 && graph->node(input)->kind == GCNodeKind::Brch) {
+                if (here != 0 && graph->node(input)->kind == GCNodeKind::Pick) {
                     const int64_t arm = regions.armOf(here, input);
                     if (arm >= 0) {
                         fail(
                             graph,
                             std::format(
-                                "{} runs in arm {} of BRCH {} and reads its value, which is made "
+                                "{} runs in arm {} of PICK {} and reads its value, which is made "
                                 "after every arm: the arm would wait on the node that waits on "
                                 "the arm",
                                 describe(program, graph, ref),
@@ -298,7 +298,7 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             if (within(here, there)) {
                 continue;
             }
-            // The BRCH reads the results of its arms (and what waits inside them), the LOOP
+            // The PICK reads the results of its arms (and what waits inside them), the LOOP
             // those of its parts.
             if (isBranch && inArmOf(there, ref)) {
                 continue;
@@ -337,7 +337,7 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                 fail(
                     graph,
                     std::format(
-                        "{} belongs to two arms of BRCH {}, {} and {}: it would run only when arm "
+                        "{} belongs to two arms of PICK {}, {} and {}: it would run only when arm "
                         "{} "
                         "is taken, and arm {} reads it",
                         describe(program, graph, input),

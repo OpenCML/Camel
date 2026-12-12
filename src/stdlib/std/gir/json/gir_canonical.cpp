@@ -1312,8 +1312,8 @@ class CanonicalDocument {
         // The kind is the view's; the seven kinds without a payload are written out instead of a
         // `default:`, so a kind added later stops the build here (-Wswitch).
         switch (graph->view().kindOf(ref)) {
-        case camel::graph::NodeKind::Brch: {
-            const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
+        case camel::graph::NodeKind::Pick: {
+            const auto *body = graph->nodeBodyAs<GCPickBody>(ref);
             if (body == nullptr)
                 return nullptr;
             return json{{"arms", body->armCount}};
@@ -1444,7 +1444,7 @@ class CanonicalDocument {
             }
             break;
         }
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Call:
         case camel::graph::NodeKind::Oper:
         case camel::graph::NodeKind::Bind:

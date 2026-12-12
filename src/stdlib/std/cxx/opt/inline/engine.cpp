@@ -110,7 +110,7 @@ uint64_t originKeyOf(
 }
 
 /// The function's own computation: the OPERs, the calls it makes and the structural nodes
-/// (BRCH/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
+/// (PICK/LOOP/FUNC) it is made of. A constant (DATA), a parameter (PORT), a GATE and the
 /// bookkeeping an inline splice adds (a GATE per argument, the nodes of a function the
 /// splice copied in) are not counted. This is the measure of "how small is the function"
 /// (InlineRewriteConfig::smallSubgraphMaxComputeNodes) and what a message about a callee's size
@@ -166,7 +166,7 @@ size_t inlinedComputeNodeCount(const GCGraph *graph, const camel::source::Source
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call:
         case camel::graph::NodeKind::Bind:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
             break;
@@ -266,7 +266,7 @@ bool bodyNeedsOrder(
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Port:
         case camel::graph::NodeKind::Bind:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
             break;
         }
@@ -1532,9 +1532,9 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
             // The call was the tail of an arm of this merge. What the call ran after is code
             // of that arm, and an arm is what its tail depends on: the wait belongs on the
             // tail. Put on the merge itself, it left the argument's code (which the inlined
-            // body may not read at all) between the BRCH and its merge in no arm; the back
+            // body may not read at all) between the PICK and its merge in no arm; the back
             // ends lay such code out behind the last arm and enter it by accident or never.
-            const gc_node_ref_t brch = user;
+            const gc_node_ref_t pick = user;
             for (size_t arm : asArm->second) {
                 // The branch reads its selector, then the value each arm hands on.
                 std::vector<gc_node_ref_t> branchInputs(
@@ -1548,21 +1548,21 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
                         .dataType     = tailHeader->dataType,
                         .kind         = GCNodeKind::Gate,
                         .runtimeFlags = 0,
-                        .region       = brch != kInvalidNodeRef ? draft.armRegionOf(brch, arm) : 0,
+                        .region       = pick != kInvalidNodeRef ? draft.armRegionOf(pick, arm) : 0,
                         .normInputs   = std::span<const gc_node_ref_t>(&tail, 1),
                     });
                 for (gc_node_ref_t source : sources) {
                     // The arm's tail is not made to wait for a branch: the call stood in this
                     // arm's chain, and the splice hands its place on by the chain (the tail gate
                     // is a place of that chain), so a wait on the branch says nothing more.
-                    if (draft.header(source)->kind == GCNodeKind::Brch) {
+                    if (draft.header(source)->kind == GCNodeKind::Pick) {
                         continue;
                     }
                     (void)camel::runtime::appendWait(transaction, source, gated);
                 }
                 branchInputs[1 + arm] = gated;
                 draft.setNormInputs(user, branchInputs);
-                if (const uint32_t armRegion = draft.armRegionOf(brch, arm); armRegion != 0) {
+                if (const uint32_t armRegion = draft.armRegionOf(pick, arm); armRegion != 0) {
                     draft.setRegionResult(armRegion, gated);
                 }
             }

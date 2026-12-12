@@ -71,7 +71,7 @@
 `transpose(f)`（`transpose/`、`transpose_operator.cpp`）接结果的余切，答每个参数的余切。
 
 - **签名**：`Transpose<F>` 由 `F` 定（`transpose/signature.cpp` 的 `transposeSignature`）：余切在前，后面为每个参数留一个值端口；规则没读到的端口在实例化后由删死代码删掉。`transposedPlacesOf`（`cotangent.h`）把提升后的参数表读成"哪个位置装余切，哪个位置是值"，读的是 `lift.h` 的 `liftedParametersOf`，与 `split` 的 `valuePortsOf` 是同一份读法。
-- **一个成员一次走**：`buildTransposeMember` 按图的节点种类各一处（`transpose/members/` 下按种类分文件：`port`、`data`、`oper`、`fill`、`access`、`cast_copy`、`gate`、`brch`、`loop`、`call_func`），共用的表与事实经 `walk_member.h` 的结构体按引用传入；这是接缝，不是新的设计：每个文件写同一个走法里该种节点的回答。
+- **一个成员一次走**：`buildTransposeMember` 按图的节点种类各一处（`transpose/members/` 下按种类分文件：`port`、`data`、`oper`、`fill`、`access`、`cast_copy`、`gate`、`pick`、`loop`、`call_func`），共用的表与事实经 `walk_member.h` 的结构体按引用传入；这是接缝，不是新的设计：每个文件写同一个走法里该种节点的回答。
 - **余切表**：每个节点一个余切，一个值被用几次就累加几份（`cotangent.cpp`：余切所在的类型、相加、零）；循环倒序、分支按前向半留下的同一个值选臂。
 - **规则**：转置规则集 `rulesets/transpose.cml`，取用与实例化走第 2 节，`transpose/rules.cpp` 先于建图回答"哪条规则答这一步、按什么类型实例化、端口是否合乎操作数"，只问类型与规则索引，不读图的结构。贴了 `#vjp` 的函数走 `reverse_rule.cpp`。
 - **没有转置规则**（线性与否靠它判）、读了非常量操作数的值（它是残差，归 `split`）的原语，按名拒绝；原因进一张表（`transposeRefusalWord`），一处改名全处跟着改。

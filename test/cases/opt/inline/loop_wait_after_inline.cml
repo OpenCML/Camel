@@ -1,6 +1,6 @@
 // The loop of an inlined body carries the call's wait: `addSpliceOrderEdges`
 // (src/runtime/draft_inline.cpp) writes the wait of the statement the call was written after on
-// the nodes of the body that own a region -- a BRCH or a LOOP "takes the incoming wait itself" --
+// the nodes of the body that own a region -- a PICK or a LOOP "takes the incoming wait itself" --
 // and that wait runs before the loop's first round.
 //
 // `w22` is recursive, so `std::cxx::inline` leaves its call in `main` and splices `f8` in the

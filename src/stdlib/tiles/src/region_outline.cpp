@@ -184,7 +184,7 @@ class EffectOrder {
         // `default` arm names an EACH and answers "not freely arrangeable"): the day that arm gives
         // an each the loop's answer, this list must name `Each` too, or the encoder drops the order
         // of a node it then arranges freely.
-        if (header->kind == runtime::GCNodeKind::Brch || header->kind == runtime::GCNodeKind::Loop)
+        if (header->kind == runtime::GCNodeKind::Pick || header->kind == runtime::GCNodeKind::Loop)
             for (uint32_t region = 1; region < draft.regionCount(); ++region)
                 if (draft.region(region).owner == id)
                     return true;
@@ -459,7 +459,7 @@ bool writeBlockObservations(
 }
 
 /// The node a block holds for a read of a value that happens under it: the reader itself when it is
-/// written in `where`, otherwise the owner (a BRCH or a LOOP) of the innermost region under `where`
+/// written in `where`, otherwise the owner (a PICK or a LOOP) of the innermost region under `where`
 /// that holds it -- that owner is the statement written in `where`. A transfer is written in
 /// `where`, and an ordering never leaves the region that holds it, so this is the node it can be
 /// ordered against for the read to wait for it.

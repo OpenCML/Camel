@@ -46,12 +46,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "match_type_has_no_branch_node"
-desc = "The selected case is straight-line code: the graph of a function whose body is only a `match type` contains no BRCH or CASE node."
+desc = "The selected case is straight-line code: the graph of a function whose body is only a `match type` contains no PICK or CASE node."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_shapes.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_output_not_contains = ["BRCH", "CASE"]
+expect_output_not_contains = ["PICK", "CASE"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -251,7 +251,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "comprehension_graph"
-desc = "The graph of a comprehension is straight-line: `t.[n].[m]` reads its parent once (one read by name, then the two reads by position), one FILL per struct or tuple, and no SFOR, SACC, LOOP, BRCH or CASE node."
+desc = "The graph of a comprehension is straight-line: `t.[n].[m]` reads its parent once (one read by name, then the two reads by position), one FILL per struct or tuple, and no SFOR, SACC, LOOP, PICK or CASE node."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -274,7 +274,7 @@ const labels = nodes
 assert(labels.join(",") === "std:op/access_key,std:op/access,std:op/access", `field accesses changed: ${labels.join(",")}`)
 const fills = nodes.filter((line) => /label=":op\/[^"]*fill"/.test(line)).length
 assert(fills === 2, `expected one FILL per struct/tuple, got ${fills}`)
-const left = nodes.filter((line) => /type="(SFOR|SACC|LOOP|BRCH|CASE)"/.test(line))
+const left = nodes.filter((line) => /type="(SFOR|SACC|LOOP|PICK|CASE)"/.test(line))
 assert(left.length === 0, `a static node was left in the graph: ${left[0]}`)
 }
 """
@@ -401,7 +401,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_graph_matches_unrolled"
-desc = "The graph of a `static loop` over three fields is the graph of the hand-written fold `((0 + t.a) + t.b) + t.c`: the same nodes and the same links, and no SLOOP, LOOP, SFOR, SACC, BRCH or CASE node."
+desc = "The graph of a `static loop` over three fields is the graph of the hand-written fold `((0 + t.a) + t.b) + t.c`: the same nodes and the same links, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -436,7 +436,7 @@ const unrolled = shapeOf("unrolled")
 assert(loop.length > 0, "the static loop graph has no nodes")
 assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
   `the static loop is not the hand-written fold: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|BRCH|CASE)"/.test(line))
+const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
 assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
 }
 """
@@ -502,7 +502,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_graph_matches_unrolled"
-desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: nothing of the interval is left in the graph (no array of its elements is made), and no SLOOP, LOOP, SFOR, SACC or BRCH node stands where the loop was written."
+desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: nothing of the interval is left in the graph (no array of its elements is made), and no SLOOP, LOOP, SFOR, SACC or PICK node stands where the loop was written."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -537,7 +537,7 @@ const unrolled = shapeOf("unrolled")
 assert(loop.length > 0, "the static loop graph has no nodes")
 assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
   `the sequence loop is not the hand-written expansion: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|BRCH|CASE)"/.test(line))
+const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
 assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
 }
 """
@@ -704,7 +704,7 @@ const unrolled = shapeOf("unrolled")
 assert(loop.length > 0, "the static loop graph has no nodes")
 assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
   `the static loop is not the hand-written expansion: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|BRCH|CASE)"/.test(line))
+const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
 assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
 }
 """

@@ -544,8 +544,8 @@ bool findRuleRightSide(
 std::vector<bool>
 portsReadByBody(const camel::graph::GraphView &body, const std::vector<bool> &keep) {
     // The nodes of the view, in number order: a place that is not a node is skipped, exactly as the
-    // walk skipped it. A joined BRCH is not a node of the view either; what the stored join holds
-    // is one ordinary input, the BRCH node it joins (`builder_control.cpp#linkNodes`), and this map
+    // walk skipped it. A joined PICK is not a node of the view either; what the stored join holds
+    // is one ordinary input, the PICK node it joins (`builder_control.cpp#linkNodes`), and this map
     // is read only at a **port** (where a capture is bound, and where the copy enters a port), so
     // leaving the join out marks no port read that the stored graph marked read.
     std::vector<bool> read(body.nodeSlotCount(), false);
@@ -843,7 +843,7 @@ gc_node_ref_t expandRuleRightSide(
         bool grew = true;
         while (grew) {
             grew = false;
-            // The places the view does not have -- a BRCH's merge, a draft's placeholder, a
+            // The places the view does not have -- a PICK's merge, a draft's placeholder, a
             // tombstone -- are not operators, carry no type and name no operator record, so
             // `isCollapsibleProduct` answers false for every one of them and no pass of this fixed
             // point could mark one. So the walk reads the nodes of the view, and the set it can
@@ -1062,24 +1062,24 @@ gc_node_ref_t expandRuleRightSide(
     // A branch is begun before the copy walks it and closed after its arms are copied: an arm
     // yields a value, the branch's value is the value of the arm taken, and the branch is wired to
     // the condition -- a value of the region the branch stands in, which the walk may not have
-    // reached when it meets the Brch. A consumer of the branch's value may be reached before its
+    // reached when it meets the Pick. A consumer of the branch's value may be reached before its
     // arms are, so the node exists from the start. The close checks the type, the condition and
     // the arm count.
     std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
-        branchOfBrch;
+        branchOfPick;
     for (gc_node_ref_t ref = 0; ref < body->nodeCount(); ++ref) {
-        const rt::GCNode *brch = body->node(ref);
-        if (brch == nullptr || brch->kind != rt::GCNodeKind::Brch) {
+        const rt::GCNode *pick = body->node(ref);
+        if (pick == nullptr || pick->kind != rt::GCNodeKind::Pick) {
             continue;
         }
-        if (!branchOfBrch.contains(ref)) {
-            branchOfBrch.try_emplace(ref, rt::beginBranch(draft));
+        if (!branchOfPick.contains(ref)) {
+            branchOfPick.try_emplace(ref, rt::beginBranch(draft));
         }
     }
     // Every exit that leaves the walk with a branch begun and not closed has to give the branch up
     // (`discard`): the draft it was writing is dropped, so there is no branch to close.
     const auto discardBranches = [&]() {
-        for (auto &entry : branchOfBrch) {
+        for (auto &entry : branchOfPick) {
             if (entry.second.state() == rt::BranchState::Open) {
                 entry.second.discard();
             }
@@ -1088,13 +1088,13 @@ gc_node_ref_t expandRuleRightSide(
     // Where a node of a region is written: the region a branch made for its arm. A node of a region
     // no branch made waits for the branch that owns it, like a node whose input is not copied yet.
     std::unordered_map<uint32_t, uint32_t> dstRegionOf;
-    // Arm `index` of branch `brch`, as the body's own region table records it: the region of kind
-    // `Arm` this Brch owns whose index is the arm's number.
-    const auto armRegionOfBody = [&](gc_node_ref_t brch, uint32_t index) -> uint32_t {
+    // Arm `index` of branch `pick`, as the body's own region table records it: the region of kind
+    // `Arm` this Pick owns whose index is the arm's number.
+    const auto armRegionOfBody = [&](gc_node_ref_t pick, uint32_t index) -> uint32_t {
         for (uint32_t r = 1; r < body->regionCount(); ++r) {
             const rt::GCRegion *region = body->region(r);
             if (region != nullptr && region->kind == rt::GCRegionKind::Arm &&
-                region->owner == brch && region->index == index) {
+                region->owner == pick && region->index == index) {
                 return r;
             }
         }
@@ -1156,7 +1156,7 @@ gc_node_ref_t expandRuleRightSide(
             // A node of a region is a node of an arm: the branch that owns the region made a region
             // of this graph for it, and the node is written there. Two facts about a branch are
             // asked in two places -- which region a node is in (here) and what kind of node it is
-            // (the switch below) -- and neither answers for the other: a Brch is refused by its
+            // (the switch below) -- and neither answers for the other: a Pick is refused by its
             // kind, not by the region it stands in, and an arm's node is copied by the region it is
             // in, not by the kind the branch has.
             const uint32_t srcRegion = body->nodeRegion(ref);
@@ -1186,7 +1186,7 @@ gc_node_ref_t expandRuleRightSide(
                 copied[ref] = at->second;
                 continue;
             }
-            if (node->kind == rt::GCNodeKind::Brch) {
+            if (node->kind == rt::GCNodeKind::Pick) {
                 // A branch on the rule's right side. The choice of arm is not a value a derivative
                 // flows through -- a branch chooses between two computations of the answer, and the
                 // answer is what the copy carries -- so the branch is copied as it stands: the same
@@ -1195,8 +1195,8 @@ gc_node_ref_t expandRuleRightSide(
                 // value of the region the branch stands in, so it is copied before the branch and
                 // read, never rewritten. The arms' values are written at the close, once each arm
                 // has been copied.
-                const auto branchAt = branchOfBrch.find(ref);
-                if (branchAt == branchOfBrch.end()) {
+                const auto branchAt = branchOfPick.find(ref);
+                if (branchAt == branchOfPick.end()) {
                     why = "the rule's right side has a branch the transform cannot begin";
                     discardBranches();
                     return rt::kInvalidNodeRef;
@@ -1213,9 +1213,9 @@ gc_node_ref_t expandRuleRightSide(
                     blocked = true;
                     continue;
                 }
-                copied[ref] = branchAt->second.brch();
+                copied[ref] = branchAt->second.pick();
                 // Each arm is a region of the body, taken from the branch's own record of them: the
-                // region this Brch owns whose index is the arm's number. The region is made here
+                // region this Pick owns whose index is the arm's number. The region is made here
                 // and the arm's nodes are written into it where the walk meets them.
                 for (uint32_t arm = 0; arm < body->view().armResultsOf(ref).size(); ++arm) {
                     const uint32_t srcArm = armRegionOfBody(ref, arm);
@@ -1438,14 +1438,14 @@ gc_node_ref_t expandRuleRightSide(
         } // the pass over the body's nodes
         // A branch whose arms have all been copied is closed: the arms' values are written into it
         // with the type, the condition and the arm count.
-        for (auto &[brchRef, handle] : branchOfBrch) {
-            if (handle.state() != rt::BranchState::Open || copied.find(brchRef) == copied.end()) {
+        for (auto &[pickRef, handle] : branchOfPick) {
+            if (handle.state() != rt::BranchState::Open || copied.find(pickRef) == copied.end()) {
                 continue;
             }
-            const size_t armCount = body->view().armResultsOf(brchRef).size();
+            const size_t armCount = body->view().armResultsOf(pickRef).size();
             std::vector<gc_node_ref_t> armResults;
             for (uint32_t arm = 0; arm < armCount; ++arm) {
-                const uint32_t srcArm      = armRegionOfBody(brchRef, arm);
+                const uint32_t srcArm      = armRegionOfBody(pickRef, arm);
                 const rt::GCRegion *region = srcArm == 0 ? nullptr : body->region(srcArm);
                 const auto result = region == nullptr ? copied.end() : copied.find(region->result);
                 if (result == copied.end()) {
@@ -1457,15 +1457,15 @@ gc_node_ref_t expandRuleRightSide(
                 continue;
             }
             for (uint32_t arm = 0; arm < armCount; ++arm) {
-                const uint32_t srcArm = armRegionOfBody(brchRef, arm);
+                const uint32_t srcArm = armRegionOfBody(pickRef, arm);
                 const uint32_t dstArm = dstRegionOf[srcArm];
                 GUARD(
                     dstArm != 0,
                     "the rule's right side has a branch whose arm has no region to close.");
                 handle.setArmResult(dstArm, armResults[arm]);
             }
-            const auto condition = copied.find(body->normInputsOf(brchRef).front());
-            handle.finishBranch(body->node(brchRef)->dataType(), condition->second);
+            const auto condition = copied.find(body->normInputsOf(pickRef).front());
+            handle.finishBranch(body->node(pickRef)->dataType(), condition->second);
         }
         progress = copied.size() > before;
         if (!progress && blocked) {
@@ -1507,7 +1507,7 @@ gc_node_ref_t expandRuleRightSide(
     // open here means the walk finished without reaching the end of an arm, and a branch without
     // its arms is not a branch. It is given up, and the transform refuses instead of handing it
     // on.
-    for (auto &entry : branchOfBrch) {
+    for (auto &entry : branchOfPick) {
         if (entry.second.state() == rt::BranchState::Open) {
             why = "the rule's right side has a branch whose arms the transform cannot read";
             discardBranches();

@@ -6,7 +6,7 @@
  *   tail depended on any more.
  * Pipeline: std::opt std::nvm (also std::opt)
  * Expected output: (nothing)
- * Actual: PassInternalError of the branch-arm check ("BRCH ... belongs to no arm") since that
+ * Actual: PassInternalError of the branch-arm check ("PICK ... belongs to no arm") since that
  *   check exists; before it the program happened to run (the stray code was laid out behind
  *   the last arm, and entered or skipped depending on which arm was taken).
  * Reduced by test/tools/progen from seed 7347 (generator version 2, all features).

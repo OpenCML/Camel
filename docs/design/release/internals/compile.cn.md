@@ -25,7 +25,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 | 声明与名字 | `DECL`（先于使用声明的函数或类型）、`FUNC`、`NREF`（把名字绑到孩子的值）、`DREF`（读一个名字）、`VARI`（`var`）、`EXPT`（导出名单）、`ANNO` |
 | 值与类型 | `DATA`（常量）、`TYPE`、`CAST`、`TAPP`（显式类型实参，无运行时的值） |
 | 调用与存取 | `LINK`（调用）、`WITH`（把 `with` 实参绑给被调者）、`ACCS`、`ASSIGN`（写；`AssignmentForm` 区分 `Plain`、`Compound`、`Rebuilt`）、`SPRD`（`..e`） |
-| 控制 | `EXEC`（块）、`BRCH` 与 `CASE`（分支；`BranchKind` 区分 `if`/`match`、`??`、`!!`、`&&`、`||`、`x!`）、`EXIT`、`LOOP`、`EACH`、`COMPREHENSION` |
+| 控制 | `EXEC`（块）、`PICK` 与 `CASE`（分支；`BranchKind` 区分 `if`/`match`、`??`、`!!`、`&&`、`||`、`x!`）、`EXIT`、`LOOP`、`EACH`、`COMPREHENSION` |
 | 编译期展开 | `TMTCH` 与 `TCASE`（`match type`）、`SFOR`、`SLOOP`、`SACC`、`SCOMP` |
 
 二元与一元运算降成对运算符的调用：`LINK` 以 `DREF __add__` 之类为被调者（运算符名字规则见 `names.cn.md`）。`&&`、`||` 不是运算符调用，是 `BranchKind::LogicalAnd/LogicalOr` 的分支（原则 4.2）。这些节点只记录写了什么，该怎样建图由 GIR 决定。
@@ -46,7 +46,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 
 - **类型名解析**：`lookupType`（`builder_type.cpp`）按唯一的层次表（`src/compile/src/name_layers.h`）解析写下的类型名，细则在 `names.cn.md`。类型表达式在这里变成 `Type`，类型函数的应用在这里求值（`visitSpecType`），函数头的类型参数在这里声明进类型作用域（`visitFuncType`）。
 - **声明先于函数体**：先声明本模块的类型（导出的类型立即导出），再把被导入的 Camel 模块编译到 `CompileStage::Declared`（`compileImportedModules`），之后才降低其余部分。互相导入的类型成环报 `ModuleTypeCycle`，列出整条环（原则 10.1）。
-- **脱糖**：格式化字符串降成 `format` 调用；推导式降成 `COMPREHENSION`；`a ?? b`、`a !! b`、`x!`、`&&`、`||` 降成 `BRCH`；复合赋值与路径写入降成带 `AssignmentForm` 的 `ASSIGN`；写在带类型变量的类型上的字面量转换留作 `CAST`，实例化时再算。
+- **脱糖**：格式化字符串降成 `format` 调用；推导式降成 `COMPREHENSION`；`a ?? b`、`a !! b`、`x!`、`&&`、`||` 降成 `PICK`；复合赋值与路径写入降成带 `AssignmentForm` 的 `ASSIGN`；写在带类型变量的类型上的字面量转换留作 `CAST`，实例化时再算。
 - **常量**：字面量按写下的值保存，类型到 GIR 才定（原则 5.1）；能在 GCT 阶段就确定的字面量转换在此完成，失败报语义错误。
 - **作废语法的拒绝**与**重复诊断的归属**见 `diagnostics.cn.md`。
 

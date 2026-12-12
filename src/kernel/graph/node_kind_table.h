@@ -7,7 +7,7 @@
  *
  * A node's data inputs are two runs, the *normal* run and the *context* (`with`) run
  * (`PortGroup::Normal` and `PortGroup::Context` of the view). What a position in a run means
- * depends on the kind: the callee of a CALL is the first context input, the selector of a BRCH is
+ * depends on the kind: the callee of a CALL is the first context input, the selector of a PICK is
  * the first normal input, the iterable of a LOOP is the first normal input when its form iterates.
  * Every reader used to know these positions for itself.
  *
@@ -54,9 +54,9 @@ enum class PortGroupId : uint8_t {
     ContextArgs,
     /// The function value a CALL calls.
     Callee,
-    /// What a BRCH chooses by: a bool, or the value a `match` is matched against.
+    /// What a PICK chooses by: a bool, or the value a `match` is matched against.
     Selector,
-    /// The value each arm of a BRCH hands it, in the arms' order: the branch's value is the one of
+    /// The value each arm of a PICK hands it, in the arms' order: the branch's value is the one of
     /// the arm taken.
     ArmResults,
     /// The values the cases of a `match` compare with, in the order they are written.
@@ -114,7 +114,7 @@ struct PortGroupDecl {
 
 inline constexpr size_t kMaxPortGroups = 6;
 
-/// A region a node of the kind owns, and whether it owns one per arm of the node (BRCH): every
+/// A region a node of the kind owns, and whether it owns one per arm of the node (PICK): every
 /// other region a structural node owns is at most one.
 struct RegionOwned {
     RegionKind kind;
@@ -123,7 +123,7 @@ struct RegionOwned {
 
 /// What the table says about one kind.
 struct NodeKindInfo {
-    /// A node of this kind owns regions (BRCH, LOOP, EACH): it stands for them on the outside.
+    /// A node of this kind owns regions (PICK, LOOP, EACH): it stands for them on the outside.
     bool ownsRegions   = false;
     /// The letter a reading prints for this kind on one line (`consistency.cpp`).
     char letter        = '?';
@@ -198,7 +198,7 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
             {{PortGroupId::Args, N, kPortRest},
              {PortGroupId::Callee, C, 1},
              {PortGroupId::ContextArgs, C, kPortRest}});
-    case NodeKind::Brch:
+    case NodeKind::Pick:
         return makeInfo(
             true,
             'B',
@@ -253,7 +253,7 @@ inline constexpr StoredKindPair kStoredKinds[] = {
     {camel::runtime::GCNodeKind::Data, NodeKind::Data, "DATA", "Data"},
     {camel::runtime::GCNodeKind::Port, NodeKind::Port, "PORT", "Port"},
     {camel::runtime::GCNodeKind::Bind, NodeKind::Bind, "BIND", "Bind"},
-    {camel::runtime::GCNodeKind::Brch, NodeKind::Brch, "BRCH", "Brch"},
+    {camel::runtime::GCNodeKind::Pick, NodeKind::Pick, "PICK", "Pick"},
     {camel::runtime::GCNodeKind::Call, NodeKind::Call, "CALL", "Call"},
     {camel::runtime::GCNodeKind::Func, NodeKind::Func, "FUNC", "Func"},
     {camel::runtime::GCNodeKind::Oper, NodeKind::Oper, "OPER", "Oper"},

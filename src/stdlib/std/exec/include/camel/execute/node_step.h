@@ -84,7 +84,7 @@ inline constexpr std::pair<camel::runtime::GCNodeKind, NodeStepFacts> kNodeSteps
     // A port: what it carries was computed by whoever wrote it.
     {camel::runtime::GCNodeKind::Port, NodeStepFacts{false, StepCounter::None}},
     {camel::runtime::GCNodeKind::Oper, NodeStepFacts{true, StepCounter::Operator}},
-    {camel::runtime::GCNodeKind::Brch, NodeStepFacts{true, StepCounter::Branch}},
+    {camel::runtime::GCNodeKind::Pick, NodeStepFacts{true, StepCounter::Branch}},
     // A call through a function value: the step is the call, and a reading counts it apart from
     // the direct call a `Func` node makes.
     {camel::runtime::GCNodeKind::Call, NodeStepFacts{true, StepCounter::IndirectCall}},
@@ -122,7 +122,7 @@ static_assert(
     nodeStepFactsOf(camel::runtime::GCNodeKind::Oper) ==
     NodeStepFacts{true, StepCounter::Operator});
 static_assert(
-    nodeStepFactsOf(camel::runtime::GCNodeKind::Brch) == NodeStepFacts{true, StepCounter::Branch});
+    nodeStepFactsOf(camel::runtime::GCNodeKind::Pick) == NodeStepFacts{true, StepCounter::Branch});
 static_assert(
     nodeStepFactsOf(camel::runtime::GCNodeKind::Call) ==
     NodeStepFacts{true, StepCounter::IndirectCall});

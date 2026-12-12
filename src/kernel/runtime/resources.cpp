@@ -635,7 +635,7 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
         // A copy is a new object nobody else refers to, and no other kind reaches a resource
@@ -1113,7 +1113,7 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
         }
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Bind:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Each:
             return ValueOrigin{ValueOrigin::Kind::Unknown, ref};
@@ -1197,7 +1197,7 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
         }
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Bind:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Each:
             return sem::ResultAlias{.kind = ResultAlias::Kind::Unknown};
@@ -1570,7 +1570,7 @@ namespace {
 /// Whether `a` and `b` lie in different arms of one branch: never both run. The arms a node is
 /// in are the Arm regions around it.
 bool exclusive(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
-    std::vector<std::pair<gc_node_ref_t, uint32_t>> armsOfA; // (BRCH, arm)
+    std::vector<std::pair<gc_node_ref_t, uint32_t>> armsOfA; // (PICK, arm)
     for (uint32_t r = graph.nodeRegion(a); r != 0 && r < graph.regionCount();
          r          = graph.region(r)->parent) {
         const GCRegion &region = *graph.region(r);
@@ -1584,8 +1584,8 @@ bool exclusive(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
         if (region.kind != GCRegionKind::Arm) {
             continue;
         }
-        for (const auto &[brch, arm] : armsOfA) {
-            if (brch == region.owner && arm != region.index) {
+        for (const auto &[pick, arm] : armsOfA) {
+            if (pick == region.owner && arm != region.index) {
                 return true;
             }
         }

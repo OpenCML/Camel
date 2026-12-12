@@ -70,13 +70,13 @@ using camel::core::type::TypeCode;
 using camel::runtime::createGraphDebugRecord;
 using camel::runtime::describeDraftNativePayload;
 using camel::runtime::emitDraftNativePayload;
-using camel::runtime::GCBrchBody;
 using camel::runtime::GCCallBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCGraphBuildAccess;
 using camel::runtime::GCGraphPayloadShape;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
+using camel::runtime::GCPickBody;
 using camel::runtime::shouldTraverseStaticSlotType;
 using camel::runtime::validateRuntimeGraphPayload;
 
@@ -672,21 +672,21 @@ class EncodeSession {
                             source->name()));
                 }
             }
-            if (header->kind == GCNodeKind::Brch) {
-                if (payload.size_bytes() < sizeof(GCBrchBody)) {
+            if (header->kind == GCNodeKind::Pick) {
+                if (payload.size_bytes() < sizeof(GCPickBody)) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared BRCH node {} in graph '{}' has truncated payload ({} bytes).",
+                            "Prepared PICK node {} in graph '{}' has truncated payload ({} bytes).",
                             nodeId,
                             source->name(),
                             payload.size_bytes()));
                 }
-                const auto *body = reinterpret_cast<const GCBrchBody *>(payload.data());
+                const auto *body = reinterpret_cast<const GCPickBody *>(payload.data());
                 // The selector, then one value per arm.
                 if (source->view().normInputsOf(nodeId).size() != 1u + body->armCount) {
                     throw std::runtime_error(
                         std::format(
-                            "Prepared BRCH node {} in graph '{}' has mismatched arm count: "
+                            "Prepared PICK node {} in graph '{}' has mismatched arm count: "
                             "body={}, normal inputs={}.",
                             nodeId,
                             source->name(),

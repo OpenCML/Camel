@@ -60,11 +60,11 @@ uint32_t GraphDraft::addInlineRegion(uint32_t parent, GraphId callee, gc_node_re
     return id;
 }
 
-void GraphDraft::noteBegunBranch(gc_node_ref_t brch) { begunBranches_.push_back(brch); }
+void GraphDraft::noteBegunBranch(gc_node_ref_t pick) { begunBranches_.push_back(pick); }
 
-void GraphDraft::noteFinishedBranch(gc_node_ref_t brch) { finishedBranches_.push_back(brch); }
+void GraphDraft::noteFinishedBranch(gc_node_ref_t pick) { finishedBranches_.push_back(pick); }
 
-void GraphDraft::noteDiscardedBranch(gc_node_ref_t brch) { discardedBranches_.push_back(brch); }
+void GraphDraft::noteDiscardedBranch(gc_node_ref_t pick) { discardedBranches_.push_back(pick); }
 
 const std::vector<gc_node_ref_t> &GraphDraft::begunBranches() const { return begunBranches_; }
 
@@ -167,10 +167,10 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     }
     DraftNode *reader     = node(user);
     const DraftNode *read = node(input);
-    // A BRCH reads the results of its arms, and a LOOP those of its parts; an EACH reads its body's
+    // A PICK reads the results of its arms, and a LOOP those of its parts; an EACH reads its body's
     // result the same way. None of them is pulled into the region it owns: the node stands in the
     // region around its repetition, and its own region's nodes are the rounds it runs.
-    if (reader == nullptr || read == nullptr || reader->header.kind == GCNodeKind::Brch ||
+    if (reader == nullptr || read == nullptr || reader->header.kind == GCNodeKind::Pick ||
         reader->header.kind == GCNodeKind::Loop || reader->header.kind == GCNodeKind::Each) {
         return;
     }
@@ -261,9 +261,9 @@ uint32_t GraphDraft::loopRegionOf(gc_node_ref_t loop, GCRegionKind part) const {
     return 0;
 }
 
-uint32_t GraphDraft::armRegionOf(gc_node_ref_t brch, size_t index) const {
+uint32_t GraphDraft::armRegionOf(gc_node_ref_t pick, size_t index) const {
     for (uint32_t r = 1; r < regions_.size(); ++r) {
-        if (regions_[r].kind == GCRegionKind::Arm && regions_[r].owner == brch &&
+        if (regions_[r].kind == GCRegionKind::Arm && regions_[r].owner == pick &&
             regions_[r].index == index) {
             return r;
         }

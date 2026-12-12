@@ -6,7 +6,7 @@
  *
  * The walk reaches the arms at all because they are regions of the same graph and a walk that copies
  * node by node does not see them through the edges: `branch_walk.h` makes one region per region of the
- * body and one branch per `Brch` before the walk begins, the arms are written into their own regions,
+ * body and one branch per `Pick` before the walk begins, the arms are written into their own regions,
  * and the branch is closed on the value that selects the arm.
  *
  * The reading names the rule the answer is made of: `vmap_rule_gt` batches the comparison into a

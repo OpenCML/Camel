@@ -107,7 +107,7 @@ verify_script = '''
  assert(g.normalPorts.length === 2, 'runtime inputs were specialized away')
  assert(g.nodes.some(n => n.label === 'std:op/mul_d'), 'gradient folded away')
  assert(unpaired.length <= 10, `data-covered controls outside the statement chain survived: ${unpaired.length}`)
- const joins = new Set(g.nodes.filter(n => n.kind === 'BRCH').map(n => n.id))
+ const joins = new Set(g.nodes.filter(n => n.kind === 'PICK').map(n => n.id))
  assert(joins.size === 1, 'the branch was lost')
  for (const e of controls) {
    if (joins.has(e.source)) assert(nodes.get(e.target).kind === 'GATE' ||
@@ -116,12 +116,12 @@ verify_script = '''
  }
  // No alternate path may use the candidate edge itself or a conditional arm.
  for (const edge of unpaired) {
-   if (nodes.get(edge.target).kind !== 'OPER' || nodes.get(edge.source).kind === 'BRCH') continue
+   if (nodes.get(edge.target).kind !== 'OPER' || nodes.get(edge.source).kind === 'PICK') continue
    const seen = new Set(), work = g.edges.filter(e => e.target === edge.target && e !== edge).map(e => e.source)
    while (work.length) {
      const n = work.pop()
      assert(n !== edge.source, 'ordinary operator retained a proven data-covered control')
-     if (seen.has(n) || ['BRCH', 'LOOP'].includes(nodes.get(n).kind)) continue
+     if (seen.has(n) || ['PICK', 'LOOP'].includes(nodes.get(n).kind)) continue
      seen.add(n)
      work.push(...g.edges.filter(e => e.target === n).map(e => e.source))
    }

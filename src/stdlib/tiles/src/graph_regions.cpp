@@ -410,7 +410,7 @@ SegmentAnalysis analyzeRegions(
                 SegmentAnalysis::RuntimeShapeInput{id, *operand}};
         }
     }
-    // Where each node runs (docs/design/gpu/README.cn.md 2.5): the body, an arm of a BRCH, or a
+    // Where each node runs (docs/design/gpu/README.cn.md 2.5): the body, an arm of a PICK, or a
     // part of a LOOP.
     const rt::ControlRegions control(graph);
 

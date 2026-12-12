@@ -39,7 +39,7 @@ namespace {
 string recordShape(camel::graph::NodeKind kind) {
     switch (kind) {
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Call:
     case camel::graph::NodeKind::Oper:
     case camel::graph::NodeKind::Gate:
@@ -67,7 +67,7 @@ string recordStyle(camel::graph::NodeKind kind) {
     case camel::graph::NodeKind::Func:
     case camel::graph::NodeKind::Call:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
         return "solid";

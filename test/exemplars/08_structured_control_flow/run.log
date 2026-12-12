@@ -20,7 +20,7 @@ digraph GraphIR {
             N02 [label=":op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="16:15-16:16", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32"];
             N03 [label="0.5", type="DATA", origin=<ORIGIN>, span="16:21-16:24", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32"];
             N04 [label=":op/gt_f", type="OPER", origin=<ORIGIN>, span="16:19-16:20", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="bool"];
-            N05 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="16:11-16:71", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32[4]"];
+            N05 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="16:11-16:71", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32[4]"];
             N06 [label="tensor:relu", type="OPER", origin=<ORIGIN>, span="16:30-16:34", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32[4]"];
             N07 [label="2.0", type="DATA", origin=<ORIGIN>, span="16:40-16:43", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32"];
             N08 [label="tensor:multiply", type="OPER", origin=<ORIGIN>, span="16:38-16:39", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="f32[4]"];
@@ -85,7 +85,7 @@ digraph GraphIR {
         N24 [label=":op/tag_is_null", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:50-23:52", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="bool"];
         N25 [label="DATA", type="DATA", origin=<ORIGIN>, span="23:53-23:55", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N26 [label=":op/tag_null_value", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:50-23:52", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
-        N27 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="23:50-23:52", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
+        N27 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="23:50-23:52", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N28 [label="Function(graph=__g_62__, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="23:57-25:5", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="(t: f32[...]) => f32[...] pure"];
         N29 [label="[]", type="DATA", origin=<ORIGIN>, span="48:41-48:43", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="int[]"];
         N2A [label="onnxruntime-cpu", type="DATA", origin=<ORIGIN>, span="48:62-48:79", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="string"];
@@ -99,7 +99,7 @@ digraph GraphIR {
         N32 [label=":io/println", type="OPER", role="effect;export-capability", accesses="write ambient console", origin=<ORIGIN>, span="32:12-32:19", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N33 [label="0", type="DATA", origin=<ORIGIN>, span="33:12-33:13", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="int"];
         N34 [label="GATE", type="GATE", value_type="int"];
-        N35 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="26:4-35:5", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="int"];
+        N35 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="26:4-35:5", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="int"];
         N36 [label="GATE", type="GATE", value_type="int"];
         N36 -> O01 [label="0", type="EXIT"];
         N13 -> N15 [label="0|0", type="WITH"];

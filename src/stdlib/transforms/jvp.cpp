@@ -1667,14 +1667,14 @@ struct JvpLift {
     std::vector<uint32_t> liftedRegion;
     std::unordered_map<
         gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(transaction.edit())>>>
-        branchOfBrch; // a Brch -> the branch it is (begun before the walk)
+        branchOfPick; // a Pick -> the branch it is (begun before the walk)
     std::unordered_map<gc_node_ref_t, Type *>
-        joinTypeOfBrch; // a Brch -> the type of the value its copy takes
+        joinTypeOfPick; // a Pick -> the type of the value its copy takes
     auto beginBranchesIn(uint32_t sourceRegion, uint32_t liftedIn) {
         transaction.edit().setInsertRegion(liftedIn);
         for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             const rt::GCNode *node = nodeOf(function, ref);
-            if (node == nullptr || node->kind != rt::GCNodeKind::Brch ||
+            if (node == nullptr || node->kind != rt::GCNodeKind::Pick ||
                 function.nodeRegion(ref) != sourceRegion) {
                 continue;
             }
@@ -1694,16 +1694,16 @@ struct JvpLift {
             Type *joinType      = joinPairType != nullptr    ? joinPairType
                                   : mixedJoinType != nullptr ? mixedJoinType
                                                              : join->dataType();
-            if (branchOfBrch.contains(ref)) {
-                // The same Brch met twice is one branch with one handle: a second handle would
+            if (branchOfPick.contains(ref)) {
+                // The same Pick met twice is one branch with one handle: a second handle would
                 // be begun and closed by nobody (the Join closes the first), and it would be
                 // left in the transaction.edit().
                 continue;
             }
             auto branch         = rt::beginBranch(transaction.edit());
-            joinTypeOfBrch[ref] = joinType;
-            if (!branchOfBrch.contains(ref)) {
-                branchOfBrch.try_emplace(ref, std::move(branch));
+            joinTypeOfPick[ref] = joinType;
+            if (!branchOfPick.contains(ref)) {
+                branchOfPick.try_emplace(ref, std::move(branch));
             }
             if (joinPairType != nullptr) {
                 // The Join carries the pair itself: an arm writes the pair into it, so a reader
@@ -1715,7 +1715,7 @@ struct JvpLift {
         transaction.edit().setInsertRegion(0);
     }
     auto discardBranches() {
-        for (auto &entry : branchOfBrch) {
+        for (auto &entry : branchOfPick) {
             if (entry.second.state() == rt::BranchState::Open) {
                 entry.second.discard();
             }
@@ -2028,7 +2028,7 @@ struct JvpLift {
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
     std::optional<bool>
     liftBind(gc_node_ref_t ref, const rt::GCNode *node, uint32_t region, NodeCase nodeCase);
-    std::optional<bool> liftBrch(
+    std::optional<bool> liftPick(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
     std::optional<bool> liftGate(
@@ -2831,20 +2831,20 @@ std::optional<bool> JvpLift::liftAccs(
     return std::nullopt;
 }
 
-std::optional<bool> JvpLift::liftBrch(
+std::optional<bool> JvpLift::liftPick(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
     // The condition is wired after the walk, because it is a value the walk has not
     // reached yet. What the branch does not change is the condition itself: it is
-    // copied as written and read by the Brch, never differentiated -- the choice of arm
+    // copied as written and read by the Pick, never differentiated -- the choice of arm
     // is not a value the derivative flows through.
-    const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-    const auto at    = branchOfBrch.find(ref);
-    if (body == nullptr || at == branchOfBrch.end()) {
+    const auto *body = nodeBodyOrNull<rt::GCPickBody>(function, ref);
+    const auto at    = branchOfPick.find(ref);
+    if (body == nullptr || at == branchOfPick.end()) {
         complete = false;
         return std::nullopt;
     }
-    copyOf[ref] = at->second.brch();
+    copyOf[ref] = at->second.pick();
     copied[ref] = true;
     ++copiedKinds;
     bool readByAnOperator = false;
@@ -2863,7 +2863,7 @@ std::optional<bool> JvpLift::liftBrch(
         // takes the value and the tangent apart: the two halves are projections of the
         // pair, the same reading a loop-carried state port gets. Without them a value
         // chosen by a branch and then used by an operator had no tangent to hand it.
-        const gc_node_ref_t joined = at->second.brch();
+        const gc_node_ref_t joined = at->second.pick();
         const gc_node_ref_t half   = transaction.edit().addMemberReadNode(node->dataType(), 0);
         transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
         const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
@@ -4374,9 +4374,9 @@ bool JvpLift::run() {
             // The branch's own region, made in arm order: `addArm` writes the same kind, the
             // same parent and the same number the generic clone below writes, and names the
             // owner the clone left unset.
-            const auto branchAt = branchOfBrch.find(from->owner);
+            const auto branchAt = branchOfPick.find(from->owner);
             GUARD(
-                branchAt != branchOfBrch.end(),
+                branchAt != branchOfPick.end(),
                 "an arm region whose branch is not a branch of this graph");
             liftedRegion[r] = branchAt->second.addArm(parent);
             beginBranchesIn(r, liftedRegion[r]);
@@ -4680,8 +4680,8 @@ bool JvpLift::run() {
                 return *stop;
             }
             break;
-        case NodeCase::Brch:
-            if (const std::optional<bool> stop = liftBrch(ref, node, region, nodeCase)) {
+        case NodeCase::Pick:
+            if (const std::optional<bool> stop = liftPick(ref, node, region, nodeCase)) {
                 return *stop;
             }
             break;
@@ -4823,12 +4823,12 @@ bool JvpLift::run() {
     transaction.edit().setInsertRegion(0);
     for (gc_node_ref_t ref = 0; complete && ref < function.nodeCount(); ++ref) {
         const rt::GCNode *node = nodeOf(function, ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Brch) {
+        if (node == nullptr || node->kind != rt::GCNodeKind::Pick) {
             continue;
         }
-        const auto *body         = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-        const gc_node_ref_t brch = copyOf[ref];
-        if (body == nullptr || brch == rt::kInvalidNodeRef) {
+        const auto *body         = nodeBodyOrNull<rt::GCPickBody>(function, ref);
+        const gc_node_ref_t pick = copyOf[ref];
+        if (body == nullptr || pick == rt::kInvalidNodeRef) {
             complete = false;
             break;
         }
@@ -4907,14 +4907,14 @@ bool JvpLift::run() {
             armResults.push_back(pair);
             // The handle keeps its own arm table: the close reads it, so the result is
             // recorded where the close will look for it, not only in this vector.
-            branchOfBrch.at(ref).setArmResult(liftedRegion[armRegion], pair);
+            branchOfPick.at(ref).setArmResult(liftedRegion[armRegion], pair);
         }
         if (!complete) {
             break;
         }
         // The close: the type the arms write, the condition that chooses, the arm count. The
         // arms' results were written into the Join here, one per arm, in arm order.
-        branchOfBrch.at(ref).finishBranch(joinTypeOfBrch.at(ref), condition);
+        branchOfPick.at(ref).finishBranch(joinTypeOfPick.at(ref), condition);
     }
     if (!complete) {
         if (refusal.stop.construct.empty()) {
@@ -5366,7 +5366,7 @@ bool JvpLift::run() {
     os << "REINTERP jvp built graph=" << rt::toValue(member)
        << " nodes=" << transaction.edit().nodeCount() << " exit=" << exit
        << " regions=" << transaction.edit().regionCount() << " function=" << name << '\n';
-    for (auto &entry : branchOfBrch) {
+    for (auto &entry : branchOfPick) {
         if (entry.second.state() == rt::BranchState::Open) {
             discardBranches();
             return fail(refusal);

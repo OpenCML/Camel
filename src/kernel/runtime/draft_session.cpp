@@ -558,27 +558,27 @@ GCGraph *encodeDraftGraph(
     // (`finishBranch`) records one and a give-up (`discard`) the other
     // (`camel/runtime/branch_draft.h`), and a branch begun and in neither list -- or given up and
     // then handed on anyway -- is refused here, naming the graph and the node. The question is
-    // asked about the begun branches and not about every `Brch` the draft holds: a graph the front
+    // asked about the begun branches and not about every `Pick` the draft holds: a graph the front
     // end wrote carries branches of its own, and asking about those would refuse a graph for a
     // branch no pass here touched.
     {
         const auto &begun     = draft.begunBranches();
         const auto &finished  = draft.finishedBranches();
         const auto &discarded = draft.discardedBranches();
-        const auto ended      = [](gc_node_ref_t brch, const std::vector<gc_node_ref_t> &list) {
-            return std::find(list.begin(), list.end(), brch) != list.end();
+        const auto ended      = [](gc_node_ref_t pick, const std::vector<gc_node_ref_t> &list) {
+            return std::find(list.begin(), list.end(), pick) != list.end();
         };
-        for (const gc_node_ref_t brch : begun) {
-            if (ended(brch, finished) || ended(brch, discarded)) {
+        for (const gc_node_ref_t pick : begun) {
+            if (ended(pick, finished) || ended(pick, discarded)) {
                 continue;
             }
             throw std::runtime_error(
                 std::format(
-                    "graph '{}' holds a Brch {} that was not written by a branch's close: it is a "
+                    "graph '{}' holds a Pick {} that was not written by a branch's close: it is a "
                     "branch begun and neither finished nor given up.",
                     identity.sourceGraph != nullptr ? identity.sourceGraph->name()
                                                     : std::string{"<built>"},
-                    brch));
+                    pick));
         }
     }
 

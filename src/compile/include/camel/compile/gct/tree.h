@@ -187,7 +187,7 @@ class Tree {
     node_ptr_t makeAssign(AssignmentForm form, std::string_view compoundGroup = {});
     node_ptr_t makeAccs(size_t index);
     node_ptr_t makeAccs(const std::string &key);
-    node_ptr_t makeBrch(BranchKind kind = BranchKind::Cond);
+    node_ptr_t makePick(BranchKind kind = BranchKind::Cond);
     node_ptr_t makeCase(CaseType type, const std::string &binding = {});
     /// `match type` (children: TYPE, TCASE...) and one of its cases (child: the body).
     node_ptr_t makeTypeMatch();

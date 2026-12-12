@@ -44,7 +44,7 @@
  *   --                     `oper_no_record`              an OPER node naming no operator: a FILL or
  *                                                        an ACCS (`graph/gc_graph_view.h`),
  * answered from the operation the node performs
- *   --                     `value`, `call`, `brch`,      the answer is not an operator record's: a
+ *   --                     `value`, `call`, `pick`,      the answer is not an operator record's: a
  *                          `loop`, `gate`, `each`        value is computed from what it reads, a
  *                                                        call and a gate are anchors, a branch, a
  * loop and an each stand for what runs inside them

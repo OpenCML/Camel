@@ -808,7 +808,7 @@ GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
     case camel::graph::NodeKind::Oper:
     case camel::graph::NodeKind::Call:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:

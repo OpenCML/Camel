@@ -130,7 +130,7 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         if (en.node->hasPayload()) {
             en.body = graph->nodePayloadBytes(ref).data();
         }
-        if (graph->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
+        if (graph->view().kindOf(ref) == camel::graph::NodeKind::Pick) {
             en.armCount = graph->armCountOf(ref);
         }
         en.shape = camel::runtime::inlineShapeOf(*graph, ref);
@@ -742,7 +742,7 @@ bool valueMadeHere(
     case camel::graph::NodeKind::Func:
     case camel::graph::NodeKind::Call:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Gate:
@@ -951,7 +951,7 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     // GATE passes its input through and a port hands on what it was given. Their node kind is the
     // fact -- there is no operator record for one, because a program cannot name one.
     //
-    // The view folds a merge into the kind of the BRCH it merges (`graph_view.h`: one kind for a
+    // The view folds a merge into the kind of the PICK it merges (`graph_view.h`: one kind for a
     // branch and its merge point) and answers "not a node of this graph" for it, because a
     // merge point takes no place of the numbering's own. So the two are told apart by
     // `isBranchValue`: the node that carries the branch's value hands one on.
@@ -959,7 +959,7 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     if (kind == ViewKind::Gate || kind == ViewKind::Port) {
         return true;
     }
-    if (kind == ViewKind::Brch) {
+    if (kind == ViewKind::Pick) {
         return graph.isBranchValue(at);
     }
     if (kind != ViewKind::Oper) {
@@ -1165,7 +1165,7 @@ bool passesWhatItReadsOn(
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Oper:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Gate:
@@ -1786,7 +1786,7 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             return true;
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Port:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
         case camel::graph::NodeKind::Gate:
@@ -2150,27 +2150,27 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     plan->step.assign(count, ExecStep::Node);
     plan->branchAt.assign(count, ExecPlan::kNoBranch);
     // A branch is in the order twice, with its arms between: where the arm is chosen (the head)
-    // and where the arms meet (the merge). The first position of a BRCH is its head, the last its
+    // and where the arms meet (the merge). The first position of a PICK is its head, the last its
     // merge.
     {
         // The slot in which a run keeps the arm each branch took: the plan's, found from the
         // branches' order in the frame.
         std::unordered_map<gc_node_ref_t, gc_slot_idx_t> choiceSlots;
-        for (const auto &[brch, slot] : graph.branchChoiceSlots()) {
-            choiceSlots.emplace(brch, slot);
+        for (const auto &[pick, slot] : graph.branchChoiceSlots()) {
+            choiceSlots.emplace(pick, slot);
         }
         std::unordered_map<gc_node_ref_t, uint32_t> branchOfHead;
         for (size_t idx = 0; idx < count; ++idx) {
             const gc_node_ref_t ref = plan->topo[idx];
             const GCNode *node      = graph.node(ref);
-            if (node == nullptr || graph.view().kindOf(ref) != camel::graph::NodeKind::Brch) {
+            if (node == nullptr || graph.view().kindOf(ref) != camel::graph::NodeKind::Pick) {
                 continue;
             }
             const auto at = branchOfHead.find(ref);
             if (at == branchOfHead.end()) {
                 branchOfHead.emplace(ref, static_cast<uint32_t>(plan->branches.size()));
                 ExecBranch branch;
-                branch.brch       = ref;
+                branch.pick       = ref;
                 branch.value      = ref;
                 branch.head       = static_cast<uint32_t>(idx);
                 branch.armCount   = graph.armCountOf(ref);
@@ -2233,8 +2233,8 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     for (ExecBranch &branch : plan->branches) {
         branch.armBegin = static_cast<uint32_t>(plan->branchArmEntries.size());
         for (size_t arm = 0; arm < branch.armCount; ++arm) {
-            plan->branchArmEntries.push_back(armEntries.entry(branch.brch, arm));
-            plan->branchArmTails.push_back(armEntries.tail(branch.brch, arm));
+            plan->branchArmEntries.push_back(armEntries.entry(branch.pick, arm));
+            plan->branchArmTails.push_back(armEntries.tail(branch.pick, arm));
         }
     }
     for (size_t idx = 0; idx < count; ++idx) {

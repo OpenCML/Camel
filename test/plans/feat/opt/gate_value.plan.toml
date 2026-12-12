@@ -294,13 +294,13 @@ args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
- const brch=g.nodes.find(n=>n.kind==='BRCH');
- assert(brch,'runtime branch disappeared');
- const arms=g.edges.filter(e=>e.target===brch.id&&e.kind==='normal'&&e.targetIndex>=1);
+ const pick=g.nodes.find(n=>n.kind==='PICK');
+ assert(pick,'runtime branch disappeared');
+ const arms=g.edges.filter(e=>e.target===pick.id&&e.kind==='normal'&&e.targetIndex>=1);
  assert(arms.length===2&&arms.every(e=>g.nodes.find(n=>n.id===e.source).kind==='GATE'),'branch exit gates lost');
  // A wait of an arm is a sync edge into the gate that hands the arm's value on.
  const armWaits=new Set(g.edges.filter(e=>e.kind==='sync'&&arms.some(a=>a.source===e.target)).map(e=>e.source));
  assert(armWaits.size>0,'the arms lost their waits');
- assert(!g.edges.some(e=>e.target===brch.id&&(e.kind==='sync'||e.kind==='order')&&armWaits.has(e.source)),'conditional wait made unconditional');
+ assert(!g.edges.some(e=>e.target===pick.id&&(e.kind==='sync'||e.kind==='order')&&armWaits.has(e.source)),'conditional wait made unconditional');
 }
 '''

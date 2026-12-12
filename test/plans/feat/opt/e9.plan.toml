@@ -10,9 +10,9 @@ desc = "The compiler answers what it cannot do with a diagnostic, not with a cra
 #
 #   rc01_seed47  `std::cxx::inline` up to `std::cxx::fold` aborted with "Region 2 yields node
 #                       8 and its owner 5 is in the execution, but that node is not"
-#   rc02_seed6          `std::opt` aborted in the fast VM's compile: a BRCH left with an unmatched
+#   rc02_seed6          `std::opt` aborted in the fast VM's compile: a PICK left with an unmatched
 #                       control output and no JOIN
-#   rc03_seed30         `std::opt` raised a `PassInternalError`: a DATA ran between a BRCH and its
+#   rc03_seed30         `std::opt` raised a `PassInternalError`: a DATA ran between a PICK and its
 #                       JOIN and belonged to no arm
 #   rc04_seed72         `std::cxx::inline` raised a `PassInternalError`: a node lay on a cycle of
 #                       inputs
@@ -99,7 +99,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "rc02_seed6.opt"
-desc = "The whole optimizer, on the program whose fast-VM compile used to abort on an unmatched BRCH."
+desc = "The whole optimizer, on the program whose graph holds an unmatched PICK: the fast-VM compile reads it and the run exits 0 with no output."
 case = "../../../cases/opt/e9/rc02_seed6.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
@@ -115,7 +115,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "rc03_seed30.opt"
-desc = "The whole optimizer, on the program whose branch-arm invariant used to be broken by a DATA between BRCH and JOIN."
+desc = "The whole optimizer, on the program where a DATA between PICK and JOIN belongs to no arm: the run exits 0 with no output."
 case = "../../../cases/opt/e9/rc03_seed30.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
@@ -953,7 +953,7 @@ expect_stdout_exact = "P 5\n"
 #     (`id=16 kind=10 -> statement=16 region=3 exit=18`), and then `gateOf` lays no GATE for it,
 #     because the arm's exit already reaches the write (`region=3 write=16 dropped: result already
 #     reaches it`) and nothing else makes that exit needed. The whole `match` is then unreachable when
-#     the graph is frozen -- the graph holds no `BRCH`, no `JOIN` and no call to `q`, and the run
+#     the graph is frozen -- the graph holds no `PICK`, no `JOIN` and no call to `q`, and the run
 #     prints the warning below instead of `P 5`.
 #   the owner  -- this change's rework: the exit `GATE` that reads the region's writes.
 #   the unhide -- when that rework is merged, delete the mark; the case prints `P 5` and reports
@@ -1185,7 +1185,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc28_seed484.inline_fold"
-desc = "`rc28_seed484` under `std::cxx::inline std::cxx::fold`: one blank line, as with no pass at all. Before the repair nothing was printed -- `fold` folds `true && true` (the JOIN and BRCH go with it) and the `:struct/concat_arr` of `concat([false], [false])` in the same stretch, and `q27`'s call, once the inline had moved it in, lost its place. `std::cxx::fold` alone reads it correctly (measured): the statement has to be inside an `Inline` region first."
+desc = "`rc28_seed484` under `std::cxx::inline std::cxx::fold`: one blank line, as with no pass at all. Before the repair nothing was printed -- `fold` folds `true && true` (the JOIN and PICK go with it) and the `:struct/concat_arr` of `concat([false], [false])` in the same stretch, and `q27`'s call, once the inline had moved it in, lost its place. `std::cxx::fold` alone reads it correctly (measured): the statement has to be inside an `Inline` region first."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc28_seed484.cml"
 args = ["${case}",  "std::cxx::inline", "std::cxx::fold", "${backend}"]
@@ -1342,7 +1342,7 @@ timeout_ms = 20000
 [[tests]]
 name = "reduced.rc03_seed30_std_opt"
 backends = ["nvm"]
-desc = "`rc03_seed30` under `std::opt`, the pipeline it was found with. Green: exits 0 and prints nothing. What it guards against is the refusal it used to meet -- the folding leaves a `DATA` between `BRCH 7` and its `JOIN 6` that belongs to no arm: `Runtime graph '__root__' breaks the branch-arm invariant: DATA 30 runs between BRCH 7 and its JOIN 6 and belongs to no arm: it waits on the BRCH and no arm's result depends on it` (17_graph_rewrite_api_contracts.md, 4.1 rule 2) -- and that sentence is in `expect_output_not_contains`, so a run that reports it again turns red here."
+desc = "`rc03_seed30` under `std::opt`, the pipeline it was found with. Green: exits 0 and prints nothing. The folding leaves a `DATA` between `PICK 7` and its `JOIN 6` that belongs to no arm: `Runtime graph '__root__' breaks the branch-arm invariant: DATA 30 runs between PICK 7 and its JOIN 6 and belongs to no arm: it waits on the PICK and no arm's result depends on it` (17_graph_rewrite_api_contracts.md, 4.1 rule 2) is in `expect_output_not_contains`, so a run that reports it turns red here."
 kind = "behavior"
 case = "../../../cases/opt/adb67e081/rc03_seed30.cml"
 args = ["${case}", "std::opt", "${run_nvm}"]

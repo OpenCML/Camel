@@ -19,7 +19,7 @@
  *   stored                                   view
  *   GCNodeKind::Data                         NodeKind::Data
  *   GCNodeKind::Port                         NodeKind::Port
- *   GCNodeKind::Brch                         NodeKind::Brch
+ *   GCNodeKind::Pick                         NodeKind::Pick
  *   GCNodeKind::Loop                         NodeKind::Loop
  *   GCNodeKind::Func / Call / Gate           NodeKind::Func / Call / Gate
  *   GCNodeKind::Bind                         NodeKind::Bind      (a closure: its context inputs are
@@ -148,7 +148,7 @@ class FrozenGraphAdapter final : public GraphView {
     bool isAncestorOf(RegionId ancestor, RegionId region) const override;
     std::vector<RegionId> regionsOwnedBy(NodeRef ref) const override;
 
-    NodeRef branchValueOf(NodeRef brch) const override;
+    NodeRef branchValueOf(NodeRef pick) const override;
     NodeRef branchOf(NodeRef ref) const override;
     bool isBranchValue(NodeRef ref) const override;
 

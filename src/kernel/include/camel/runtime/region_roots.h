@@ -5,7 +5,7 @@
 
 /*
  * Which region decides whether a node runs (design principles 3.1, 3.7; the region table of
- * camel/runtime/graph.h): the innermost arm or loop region the node sits in, and the BRCH or LOOP
+ * camel/runtime/graph.h): the innermost arm or loop region the node sits in, and the PICK or LOOP
  * whose running is that region's running.
  *
  * The *roots* a region has -- the nodes a running region runs although no value of theirs is
@@ -47,7 +47,7 @@ namespace camel::runtime {
 /// nowhere.
 camel::graph::RegionId decidingRegionOf(const camel::graph::GraphView &graph, camel::graph::NodeRef ref);
 
-/// The node whose running is the running of region `region`: the BRCH or the LOOP that region is
+/// The node whose running is the running of region `region`: the PICK or the LOOP that region is
 /// a part of (`RegionRecord::owner`), and `kNoNode` for the body, which runs whenever the graph
 /// does.
 camel::graph::NodeRef decidingOwnerOf(const camel::graph::GraphView &graph, camel::graph::RegionId region);

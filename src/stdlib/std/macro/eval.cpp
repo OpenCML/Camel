@@ -511,7 +511,7 @@ MacroEvaluator::tryEvaluate(const MacroCandidate &candidate, std::ostream &os) {
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Port:
         case camel::graph::NodeKind::Bind:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
@@ -626,7 +626,7 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
@@ -1366,7 +1366,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 break;
 
             case camel::graph::NodeKind::Bind:
-            case camel::graph::NodeKind::Brch:
+            case camel::graph::NodeKind::Pick:
                 // Both are taken above -- a BIND by `runBind`, a branch head or merge by the step
                 // of the plan -- so neither reaches this switch. Listed rather than left to a
                 // `default:`: `-Wswitch` is an error here, and a kind added to the view has to be
@@ -1433,7 +1433,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             // its tail; an arm with nothing to execute resumes at the merge.
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
             size_t jumpIdx = static_cast<size_t>(frame->get<Int32>(branch.choiceSlot));
-            GUARD(jumpIdx < branch.armCount, "Macro BRCH arm index is out of range.");
+            GUARD(jumpIdx < branch.armCount, "Macro PICK arm index is out of range.");
             const size_t entry = plan.armEntriesOf(branch)[jumpIdx];
             if (skipRuntimeIndex.has_value()) {
                 enclosingArms.emplace_back(*skipRuntimeIndex, joinRuntimeIndex);

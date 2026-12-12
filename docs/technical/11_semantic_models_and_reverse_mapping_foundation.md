@@ -147,7 +147,7 @@ GCT 是 AST 到 GIR 之间的过渡层，仍然是树，但节点已经转向“
 | `DATA` | 静态字面量或聚合常量 |
 | `ACCS` | 下标/字段访问 |
 | `CAST` | 运行时转换 |
-| `BRCH` | 条件或 match 分支入口 |
+| `PICK` | 条件或 match 分支入口 |
 | `CASE` | 分支体 |
 | `EXIT` | return / exit |
 | `VARI` | `var` 语义包装 |
@@ -164,8 +164,8 @@ GCT 是 AST 到 GIR 之间的过渡层，仍然是树，但节点已经转向“
 | `Bind` | `WITH(callee, args...)` | 重编码 |
 | `Access` | `ACCS(target)` | 重编码 |
 | `As` | `DATA` 或 `CAST` | 常量折叠 / 分流 |
-| `IfExpr` | `BRCH + CASE(True/Else)` | 1:N 拆分 |
-| `MatchExpr` | `BRCH + CASE(Value/Else)*` | 1:N 拆分 |
+| `IfExpr` | `PICK + CASE(True/Else)` | 1:N 拆分 |
+| `MatchExpr` | `PICK + CASE(Value/Else)*` | 1:N 拆分 |
 | `Array/Struct/Tuple` | `DATA` 或 `EXEC(temp..., DATA)` | 聚合 + synthetic 包装 |
 | `FuncDecl` | `FUNC`，并在模块层额外补 `DECL` | 1:N 拆分 |
 
@@ -179,7 +179,7 @@ GCT 是 AST 到 GIR 之间的过渡层，仍然是树，但节点已经转向“
 本轮改造后：
 
 - `DREF("__add__")` 这类 operator/callee 节点开始在创建时绑定自己的语义来源
-- `LINK / WITH / ACCS / CAST / BRCH / CASE / FUNC` 等主产物会在创建处登记 `SemanticBundle`
+- `LINK / WITH / ACCS / CAST / PICK / CASE / FUNC` 等主产物会在创建处登记 `SemanticBundle`
 - `GctSemanticMap` 挂在 `SourceContext`，按 `GCT node origin` 存：
   - `mainOrigin`
   - `semanticParts`
@@ -206,7 +206,7 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 | `PORT` | 形参与闭包入口 |
 | `FILL` | 聚合值或闭包值填充 |
 | `ACCS` | 访问 |
-| `BRCH` | 分支选择 |
+| `PICK` | 分支选择 |
 | `JOIN` | 分支结果汇合 |
 | `CALL` | 调用函数值 |
 | `FUNC` | 可调用图值 |
@@ -227,7 +227,7 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 | `WITH` | 给目标节点补 `With` 输入边 | 不触发调用 |
 | `ACCS` | `AccsNode` | 访问目标值 |
 | `CAST` | `OPER`（`:op/cast` 的调用） | 单值转换 |
-| `BRCH` | `BrchNode + JoinNode + 子图` | 分支体各自成为子图 |
+| `PICK` | `PickNode + JoinNode + 子图` | 分支体各自成为子图 |
 | `FUNC` | `Graph + FuncNode / FillNode / CallNode` | 闭包与函数值场景会分流 |
 
 ### 4.4 GIR 中最关键的多源节点簇
@@ -251,13 +251,13 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 
 `if / match` 最终至少拆成：
 
-- `BRCH`
+- `PICK`
 - `JOIN`
 - 每个分支子图的 `FUNC`
-- `Norm(cond -> BRCH)`
-- `With(caseValue -> BRCH)`
+- `Norm(cond -> PICK)`
+- `With(caseValue -> PICK)`
 - `With(func -> JOIN)`
-- `Norm(brch -> JOIN)`
+- `Norm(pick -> JOIN)`
 
 所以源码级 stepping 最少要区分：
 
@@ -313,7 +313,7 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 
 - 目前主要记录 node 级语义，尚未引入真正的 edge side table
 - `semanticRole` 目前由 debugger 端按节点类型和边位序推断，后续可下沉为显式 builder 产物
-- `CALL / FILL / BRCH / JOIN` 已有语义包，但未覆盖全部执行节点
+- `CALL / FILL / PICK / JOIN` 已有语义包，但未覆盖全部执行节点
 
 ### 6.4 debugger / runtime 缺口
 

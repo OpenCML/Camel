@@ -384,23 +384,23 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             groupStart[regions.tin(region) + 1] - groupStart[regions.tin(region)]);
     };
 
-    // The branch a node belongs to: the node is a BRCH, or a member of one of its arms. Anything
+    // The branch a node belongs to: the node is a PICK, or a member of one of its arms. Anything
     // else belongs to no branch and gets kInvalidNodeRef.
     const auto branchPieceOf = [&](gc_node_ref_t index) -> gc_node_ref_t {
         const auto *node = graph->node(index);
         if (node == nullptr) {
             return camel::runtime::kInvalidNodeRef;
         }
-        gc_node_ref_t brch = camel::runtime::kInvalidNodeRef;
-        if (node->kind == camel::runtime::GCNodeKind::Brch) {
-            brch = index;
+        gc_node_ref_t pick = camel::runtime::kInvalidNodeRef;
+        if (node->kind == camel::runtime::GCNodeKind::Pick) {
+            pick = index;
         } else if (const uint32_t control = regions.controlOf(index); control != 0) {
             const camel::runtime::GCRegion *region = graph->region(control);
             if (region != nullptr && region->kind == camel::runtime::GCRegionKind::Arm) {
-                brch = region->owner;
+                pick = region->owner;
             }
         }
-        return brch;
+        return pick;
     };
 
     // The repetition a node belongs to: the node is a LOOP or an EACH, or a member of one of its
@@ -428,7 +428,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         return inRepetition ? region->owner : camel::runtime::kInvalidNodeRef;
     };
 
-    // The owner of a region (a BRCH or a LOOP) takes the wait an order edge brings into it, so its
+    // The owner of a region (a PICK or a LOOP) takes the wait an order edge brings into it, so its
     // live order predecessors outside the region are laid out before it. One rule for both owners;
     // `inside` says which nodes are the region's own.
     const auto liveOrderPredsOutside = [&](gc_node_ref_t owner, const auto &inside) {
@@ -445,14 +445,14 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (!graph->containsNodeRef(index)) {
             return;
         }
-        // A branch is one piece: the head of the BRCH, the arms its regions hold, and the BRCH
+        // A branch is one piece: the head of the PICK, the arms its regions hold, and the PICK
         // again where the arms meet (it takes the place of the merge). A back end jumps into an
         // arm at the entry the plan gives it and lands on the merge at the end, so both ends have
         // to be in the plan whenever the branch is -- an arm with no member of its own has its
         // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
         // (docs/design/effects/edges.cn.md 5.2), so the piece is laid out as a whole here: whoever
-        // asks for the BRCH, for its merge or for a member of one of its arms gets all of it.
+        // asks for the PICK, for its merge or for a member of one of its arms gets all of it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
             visit(piece);
@@ -528,13 +528,13 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         stack.push_back(index);
 
         // Schedulers run a taken arm as the range of its region and skip everything else between
-        // the BRCH and its merge, so each arm is laid out as one piece, one after the other, and
-        // what an arm reads from outside the branch comes before the BRCH: it runs whether the
+        // the PICK and its merge, so each arm is laid out as one piece, one after the other, and
+        // what an arm reads from outside the branch comes before the PICK: it runs whether the
         // arm is taken or not.
         if (const auto *node = graph->node(index);
-            node && node->kind == camel::runtime::GCNodeKind::Brch) {
-            const gc_node_ref_t brch = index;
-            const auto arms          = regions.armsOf(brch);
+            node && node->kind == camel::runtime::GCNodeKind::Pick) {
+            const gc_node_ref_t pick = index;
+            const auto arms          = regions.armsOf(pick);
             for (uint32_t arm : arms) {
                 if (arm == 0) {
                     continue;
@@ -542,7 +542,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 for (gc_node_ref_t n : subtreeOf(arm)) {
                     for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                         for (gc_node_ref_t input : inputs) {
-                            if (input != brch && !regions.inBranch(input, brch)) {
+                            if (input != pick && !regions.inBranch(input, pick)) {
                                 visit(input);
                             }
                         }
@@ -553,12 +553,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // it is laid out before the arms (docs/design/effects/edges.cn.md 5.3).
             for (const gc_node_ref_t pred :
                  graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
-                if (!regions.inBranch(pred, brch)) {
+                if (!regions.inBranch(pred, pick)) {
                     visit(pred);
                 }
             }
             for (gc_node_ref_t pred : liveOrderPredsOutside(index, [&](gc_node_ref_t n) {
-                     return regions.inBranch(n, brch);
+                     return regions.inBranch(n, pick);
                  })) {
                 visit(pred);
             }
@@ -572,7 +572,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 visit(input);
             }
             for (size_t k = 1; k < normals.size(); ++k) {
-                if (!regions.inBranch(normals[k], brch)) {
+                if (!regions.inBranch(normals[k], pick)) {
                     visit(normals[k]);
                 }
             }
@@ -583,7 +583,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 if (arms[k] == 0) {
                     continue;
                 }
-                if (k + 1 < normals.size() && regions.inBranch(normals[k + 1], brch)) {
+                if (k + 1 < normals.size() && regions.inBranch(normals[k + 1], pick)) {
                     visit(normals[k + 1]);
                 }
                 // The nodes of the arm itself first, then those of the branches inside it.
@@ -882,7 +882,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // and
     // `[port, 1, add]`, and ExecPlan's loop tables refuse the plan ("The nodes
     // of a loop are not one range in the execution order"). The owner lays its region out as one
-    // range (the BRCH and LOOP cases above), so a member waits for it: the owner is in `live`
+    // range (the PICK and LOOP cases above), so a member waits for it: the owner is in `live`
     // whenever the seed reached the value the effect reads, and it is right here that the walk
     // would otherwise get ahead of it.
     for (gc_node_ref_t n = 0; n < live.size(); ++n) {
@@ -1055,24 +1055,24 @@ bool hasOnlyTrivialRuntimeTailSuffixAfter(
 }
 
 RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
-    camel::runtime::GCGraph *graph, gc_node_ref_t brchIndex, size_t armIndex) {
+    camel::runtime::GCGraph *graph, gc_node_ref_t pickIndex, size_t armIndex) {
     GUARD(graph != nullptr, "Runtime branch region collection requires a graph.");
-    GUARD(graph->node(brchIndex) != nullptr, "Runtime BRCH record is missing.");
+    GUARD(graph->node(pickIndex) != nullptr, "Runtime PICK record is missing.");
     GUARD(
-        graph->node(brchIndex)->kind == camel::runtime::GCNodeKind::Brch,
-        "Runtime branch region collection requires a BRCH node.");
+        graph->node(pickIndex)->kind == camel::runtime::GCNodeKind::Pick,
+        "Runtime branch region collection requires a PICK node.");
 
     const camel::runtime::ControlRegions regions(*graph);
-    const auto arms = regions.armsOf(brchIndex);
+    const auto arms = regions.armsOf(pickIndex);
     GUARD(
         armIndex < arms.size() && arms[armIndex] != 0,
         std::format(
             "Graph '{}': arm {} of branch {} has no region.",
             graph->name(),
             armIndex,
-            brchIndex));
+            pickIndex));
     const uint32_t armRegion = arms[armIndex];
-    const gc_node_ref_t branchValue = brchIndex;
+    const gc_node_ref_t branchValue = pickIndex;
 
     std::vector<uint8_t> member(graph->nodeCount(), 0);
     for (gc_node_ref_t n = 0; n < graph->nodeCount(); ++n) {
@@ -1081,7 +1081,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
         }
         member[n] = regions.within(regions.controlOf(n), armRegion);
     }
-    const auto joinInputs = graph->view().armResultsOf(brchIndex);
+    const auto joinInputs = graph->view().armResultsOf(pickIndex);
     RuntimeBranchArmRegion arm{
         .tailIndex =
             armIndex < joinInputs.size() ? joinInputs[armIndex] : graph->region(armRegion)->result,
@@ -1121,8 +1121,8 @@ BranchArmEntries::BranchArmEntries(
     // there before the node, so the first round of a loop can begin at a position whose node is
     // only a port or a constant that does nothing by itself (a loop in an arm). The nodes of
     // the regions inside an arm are its nodes too, so what is found for a region is handed to the
-    // region around it. A node of an arm laid out before its BRCH was needed by code outside the
-    // branch and runs whether the arm is taken or not: it is no part of the range the BRCH jumps
+    // region around it. A node of an arm laid out before its PICK was needed by code outside the
+    // branch and runs whether the arm is taken or not: it is no part of the range the PICK jumps
     // over.
     constexpr size_t kNone = std::numeric_limits<size_t>::max();
     std::vector<size_t> first(regions.size(), kNone), last(regions.size(), kNone);
@@ -1156,7 +1156,7 @@ BranchArmEntries::BranchArmEntries(
     std::vector<gc_node_ref_t> heads;
     for (size_t i = 0; i < topoOrder.size(); ++i) {
         const gc_node_ref_t ref = topoOrder[i];
-        if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Brch) {
+        if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Pick) {
             continue;
         }
         if (mergeAt.emplace(ref, i).second) {
@@ -1183,14 +1183,14 @@ BranchArmEntries::BranchArmEntries(
 }
 
 const camel::runtime::ExecBranch *
-runtimeBranchOf(const camel::runtime::GCGraph &graph, gc_node_ref_t brchRef) {
-    return graph.execPlan().branchOfNode(brchRef);
+runtimeBranchOf(const camel::runtime::GCGraph &graph, gc_node_ref_t pickRef) {
+    return graph.execPlan().branchOfNode(pickRef);
 }
 
 slot_t mergeRuntimeBranch(
     const camel::runtime::GCGraph &graph, const camel::runtime::ExecBranch &branch,
     const camel::runtime::GCNode &node, Frame &frame) {
-    const auto armResults = graph.view().armResultsOf(branch.brch);
+    const auto armResults = graph.view().armResultsOf(branch.pick);
     const int32_t chosen  = frame.get<int32_t>(branch.choiceSlot);
     GUARD(
         chosen >= 0 && static_cast<size_t>(chosen) < armResults.size(),
@@ -1209,13 +1209,13 @@ slot_t mergeRuntimeBranch(
 
 namespace {
 
-/// The arm a BRCH takes: `norm` and `with` are its inputs, `slotOf` gives the data slot of a node.
+/// The arm a PICK takes: `norm` and `with` are its inputs, `slotOf` gives the data slot of a node.
 template <typename SlotOf>
 size_t selectBranchArm(
     std::span<const gc_node_ref_t> norm, std::span<const gc_node_ref_t> with, SlotOf slotOf,
     Frame *frame) {
     GUARD(frame != nullptr, "Runtime branch selection requires a frame.");
-    GUARD(norm.size() == 1, "Runtime BRCH must have exactly one norm input.");
+    GUARD(norm.size() == 1, "Runtime PICK must have exactly one norm input.");
 
     const auto condIndex = slotOf(norm.front());
     if (with.empty()) {
@@ -1248,25 +1248,25 @@ size_t selectBranchArm(
 
 } // namespace
 
-size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t brchRef, Frame *frame) {
+size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t pickRef, Frame *frame) {
     GUARD(graph != nullptr, "Runtime branch selection requires a graph.");
     // The selector is the first normal input; the others are the values the arms hand on.
     return selectBranchArm(
-        graph->normInputsOf(brchRef).first(1),
-        graph->withInputsOf(brchRef),
+        graph->normInputsOf(pickRef).first(1),
+        graph->withInputsOf(pickRef),
         [&](gc_node_ref_t ref) {
             const auto *node = graph->node(ref);
-            GUARD(node != nullptr, "Runtime BRCH operand node is missing.");
+            GUARD(node != nullptr, "Runtime PICK operand node is missing.");
             return node->dataIndex;
         },
         frame);
 }
 
 size_t selectRuntimeBranchArm(
-    const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &brch, Frame *frame) {
+    const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &pick, Frame *frame) {
     return selectBranchArm(
-        brch.normInputs(),
-        brch.withInputs(),
+        pick.normInputs(),
+        pick.withInputs(),
         [&](gc_node_ref_t ref) { return plan.dataIndexByRef[ref]; },
         frame);
 }

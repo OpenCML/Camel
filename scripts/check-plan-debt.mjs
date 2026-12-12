@@ -430,7 +430,7 @@ function fixture(root) {
         '',
         '[[tests]]',
         'name = "probe.red"',
-        'desc = "The case still fails: the fold leaves a DATA between BRCH and its JOIN."',
+        'desc = "The case still fails: the fold leaves a DATA between PICK and its JOIN."',
         'case = "red.cml"',
         '',
         '[[tests]]',

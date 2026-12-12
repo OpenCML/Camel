@@ -317,7 +317,7 @@ class Flow {
                 copy({&graph, bind->captures[i]}, out, {}, i);
             return;
         }
-        if (node->kind == Kind::Brch) {
+        if (node->kind == Kind::Pick) {
             for (auto arm : graph.view().armResultsOf(id))
                 copy({&graph, arm}, out);
             return;

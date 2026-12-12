@@ -706,7 +706,7 @@ class GraphDraft : public camel::graph::Graph {
     gc_node_ref_t sourceRefOf(gc_node_ref_t draftId) const;
     std::span<const std::byte> payloadOf(gc_node_ref_t id) const;
     std::span<const std::byte> payloadOf(const DraftNode *node) const;
-    /// The number of arms of the BRCH `id` (0 for another node).
+    /// The number of arms of the PICK `id` (0 for another node).
     gc_cnt_t armCountOf(gc_node_ref_t id) const;
 
     gc_node_ref_t entryNode() const { return entry_; }
@@ -986,7 +986,7 @@ class GraphDraft : public camel::graph::Graph {
         GraphId target, camel::core::type::Type *type, std::span<const gc_node_ref_t> captures,
         gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t
-    addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex = 0);
+    addPickNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addCallNode(
         camel::core::type::Type *type, const GCCallBody &body = {}, gc_slot_idx_t dataIndex = 0);
     /// The graph FUNC node `id` calls: its id (invalid while it names none), and the graph the
@@ -1275,7 +1275,7 @@ class GraphDraft : public camel::graph::Graph {
     void replaceAllWithUses(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceAllOrderUses(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// The graph's own names for the point where a computation completes -- its entry and exit,
-    /// and the BRCH/JOIN pairing -- move from `oldId` to `newId`, for a node that stands where
+    /// and the PICK/JOIN pairing -- move from `oldId` to `newId`, for a node that stands where
     /// another one stood. The value names (`output`, `return`, a region's result) are
     /// `replaceAllValueUses`'s.
     void replaceCompletionRefs(gc_node_ref_t oldId, gc_node_ref_t newId);
@@ -1284,11 +1284,11 @@ class GraphDraft : public camel::graph::Graph {
     /// so its users read the value directly. Rewrites that remove what a gate waited on (a pruned
     /// branch, a constant an inlined gate was ordered after) leave them behind. A gate that is the
     /// head or tail of a branch arm is kept; when it waits on nothing it is made to wait on its
-    /// BRCH. Returns the number removed.
+    /// PICK. Returns the number removed.
     size_t dissolveUnorderedGates();
     /// Writes every order edge that reaches into a control region on the node that owns that
     /// region (docs/design/effects/edges.cn.md 4.6): an arm or a part of a loop runs as a whole
-    /// with its BRCH or LOOP, so the order it has with the code around it is an order on that
+    /// with its PICK or LOOP, so the order it has with the code around it is an order on that
     /// node. A rewrite that moves a node -- into an arm, into a part of a loop, out of one --
     /// moves the nodes its order edges name with it, and the two ends can end up in regions the
     /// other does not share; the edge keeps saying what it said, on the owner. An edge whose two
@@ -1411,9 +1411,9 @@ class GraphDraft : public camel::graph::Graph {
     /// begun and is in neither ending list is refused. The begun list is what the question is
     /// asked about -- a draft also holds branches the front end wrote, and those are not this
     /// primitive's to account for.
-    void noteBegunBranch(gc_node_ref_t brch);
-    void noteFinishedBranch(gc_node_ref_t brch);
-    void noteDiscardedBranch(gc_node_ref_t brch);
+    void noteBegunBranch(gc_node_ref_t pick);
+    void noteFinishedBranch(gc_node_ref_t pick);
+    void noteDiscardedBranch(gc_node_ref_t pick);
     const std::vector<gc_node_ref_t> &begunBranches() const;
     const std::vector<gc_node_ref_t> &finishedBranches() const;
     const std::vector<gc_node_ref_t> &discardedBranches() const;
@@ -1431,10 +1431,10 @@ class GraphDraft : public camel::graph::Graph {
     /// (inheritRegion). The front end places every node itself, so a read across the border
     /// of an arm is left for the validator to report.
     void setInheritsRegions(bool inherits) { inheritsRegions_ = inherits; }
-    /// Sets the owner of a control region made before its BRCH or LOOP node was.
+    /// Sets the owner of a control region made before its PICK or LOOP node was.
     void setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index);
-    /// The region of arm `index` of the BRCH `brch`; 0 when there is none.
-    uint32_t armRegionOf(gc_node_ref_t brch, size_t index) const;
+    /// The region of arm `index` of the PICK `pick`; 0 when there is none.
+    uint32_t armRegionOf(gc_node_ref_t pick, size_t index) const;
     /// The LoopCond or LoopBody region (`part`) of the LOOP node `loop`; 0 when it has none.
     uint32_t loopRegionOf(gc_node_ref_t loop, GCRegionKind part) const;
     /// Makes the region `id` the body of the graph: its nodes are in region 0, the regions in it

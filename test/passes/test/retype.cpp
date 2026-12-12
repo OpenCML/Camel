@@ -345,11 +345,11 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
             }
             ++joins;
             const TypeId joinType = table.canonicalIdOf((*it)->typeId);
-            const gc_node_ref_t brch = it.ref();
+            const gc_node_ref_t pick = it.ref();
             for (gc_cnt_t r = 0; r < graph->regionCount(); ++r) {
                 const camel::runtime::GCRegion *region = graph->region(r);
                 if (region == nullptr || region->kind != GCRegionKind::Arm ||
-                    region->owner != brch || region->result == kInvalidNodeRef) {
+                    region->owner != pick || region->result == kInvalidNodeRef) {
                     continue;
                 }
                 const GCNode *result = graph->node(region->result);

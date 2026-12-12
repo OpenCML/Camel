@@ -144,28 +144,28 @@ BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     for (auto *graph : program->graphs()) {
         // A branch that names one arm more than it reads values for: the draft is allowed to be
         // inconsistent, and the encoder is the place that refuses it.
-        gc_node_ref_t brch = kInvalidNodeRef;
+        gc_node_ref_t pick = kInvalidNodeRef;
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if ((*it)->kind != GCNodeKind::Brch || brch != kInvalidNodeRef) {
+            if ((*it)->kind != GCNodeKind::Pick || pick != kInvalidNodeRef) {
                 continue;
             }
-            brch = it.ref();
+            pick = it.ref();
         }
-        if (brch == kInvalidNodeRef) {
+        if (pick == kInvalidNodeRef) {
             continue;
         }
         RuntimeGraphDraftSession session(context_, program);
         auto &transaction = session.edit(graph);
         auto &draft       = transaction.edit();
-        GCBrchBody body;
-        std::memcpy(&body, draft.payloadOf(brch).data(), sizeof(body));
+        GCPickBody body;
+        std::memcpy(&body, draft.payloadOf(pick).data(), sizeof(body));
         ++body.armCount;
-        DraftNodeInit init = branch_draft_detail::snapshotOf(draft, brch);
+        DraftNodeInit init = branch_draft_detail::snapshotOf(draft, pick);
         init.payload       = std::span<const std::byte>(
             reinterpret_cast<const std::byte *>(&body),
             sizeof(body));
-        draft.rewriteNode(brch, init);
-        os << "test::break_join: branch " << static_cast<unsigned>(brch) << " now names "
+        draft.rewriteNode(pick, init);
+        os << "test::break_join: branch " << static_cast<unsigned>(pick) << " now names "
            << body.armCount << " arms\n";
         return session.commit();
     }

@@ -909,7 +909,7 @@ export rule jvp_tanh::<T>(x: T[...]) when is_float::<T>() { tanh(x) => func (dx:
 //
 // **Every right side below is a straight line and none of them branches.** A rule's right side is
 // expanded where the transform builds its graph, and a branch on it is refused by the expander
-// (`the rule's right side is not a straight line of computations`, `GCNodeKind::Brch` has no
+// (`the rule's right side is not a straight line of computations`, `GCNodeKind::Pick` has no
 // branch). So the sign of `abs` and the selection of `maximum`/`minimum` are written as a **mask**,
 // `where(cond, 1.0, -1.0)`, and never as `if` or as a three-operand `where` over the tangents: the
 // mask depends on the operands alone, so `split` computes it in the forward half and carries it,
