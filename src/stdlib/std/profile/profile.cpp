@@ -237,7 +237,7 @@ void ProfilePass::noteLoopsOf(const Program &program) {
                 if (record == nullptr) {
                     continue;
                 }
-                if (record->kind == GCNodeKind::Brch) {
+                if (record->kind == GCNodeKind::Pick) {
                     elementwise = false;
                     if (blocker.empty()) {
                         blocker = "the body branches";

@@ -650,7 +650,7 @@ NodePattern compilePattern(
         return pattern;
     }
     // The ten kinds are written out: a kind added later stops the build here (`-Wswitch`).
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Call:
     case camel::graph::NodeKind::Bind:
     case camel::graph::NodeKind::Func:

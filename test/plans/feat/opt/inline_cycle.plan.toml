@@ -18,7 +18,7 @@ tags = ["feat", "opt", "inline", "defects"]
 #
 #   - no statement is written before one it reads (`:struct/len_arr` moved after the body's tail is
 #     exactly that), and
-#   - no node but a `BRCH` hands the chain on to two statements (the body's head written beside the
+#   - no node but a `PICK` hands the chain on to two statements (the body's head written beside the
 #     argument instead of after it makes the argument's predecessor name two followers).
 #
 # Both are what the seal refuses, and the seal is what the pass hit before the commit; a drawing is
@@ -70,7 +70,7 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
-desc = "The same pair drawn with `std::gir`: the placed statements are read, not just counted. No statement is written before one it reads, and no node but a `BRCH` hands the chain on to two statements -- the argument keeps its own place and the body's head follows the argument, not the statement before it. `seed23_fold_inline` is refused by the closure rule before any pass runs, so this entry pins the refusal instead of the reading it used to pin (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure: the state rule of 2026-11-14 was withdrawn on 2026-11-16 and the write is what refuses the program now); the program is left in the corpus rather than edited, because hand-editing a seed replaces the shape it was generated for."
+desc = "The same pair drawn with `std::gir`: the placed statements are read, not just counted. No statement is written before one it reads, and no node but a `PICK` hands the chain on to two statements -- the argument keeps its own place and the body's head follows the argument, not the statement before it. `seed23_fold_inline` is refused by the closure rule before any pass runs, so this entry pins the refusal instead of a reading (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure: the write is what refuses the program); the program is left in the corpus rather than edited, because hand-editing a seed replaces the shape it was generated for."
 args = ["${case}"]
 verify_script = """
 ({ input, assert }) => {

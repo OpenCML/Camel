@@ -56,28 +56,28 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
         branches_.openRegions(source, lifted);
     }
     void writeIn(uint32_t region) override { draft_.setInsertRegion(region); }
-    void setArmResult(gc_node_ref_t brch, uint32_t arm, gc_node_ref_t result) override {
-        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+    void setArmResult(gc_node_ref_t pick, uint32_t arm, gc_node_ref_t result) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(pick);
         GUARD(branch != nullptr, "setArmResult on a node that is not a branch of this member");
         branch->setArmResult(arm, result);
     }
     gc_node_ref_t
-    closeBranch(gc_node_ref_t brch, Type *valueType, gc_node_ref_t condition) override {
-        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+    closeBranch(gc_node_ref_t pick, Type *valueType, gc_node_ref_t condition) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(pick);
         GUARD(branch != nullptr, "closeBranch on a node that is not a branch of this member");
         return branch->finishBranch(valueType, condition);
     }
-    void discardBranch(gc_node_ref_t brch) override {
-        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(brch);
+    void discardBranch(gc_node_ref_t pick) override {
+        typename BranchRegions<Draft>::Handle *branch = branches_.branchOf(pick);
         if (branch == nullptr) {
             return;
         }
-        const gc_node_ref_t node = branch->brch();
+        const gc_node_ref_t node = branch->pick();
         if (branch->state() == rt::BranchState::Open) {
             branch->discard();
         }
         // The node the branch was begun on is not the copy's value -- the host's node is -- and a
-        // `BRCH` left begun and unwritten reaches the graph as a branch with no arm, which the
+        // `PICK` left begun and unwritten reaches the graph as a branch with no arm, which the
         // runtime refuses. The erasure hands the arms' regions and what stands in them to the block
         // the branch was written in, so a value an arm yields is still a node the host can read.
         draft_.eraseNode(node);
@@ -187,7 +187,7 @@ bool ReinterpWalk::run() {
 
     // The copy's regions and the branches they hold, made before the walk: an arm is a region of
     // the same graph, so a walk that copies node by node reaches it through the region table
-    // rather than through an edge, and a branch has to exist before the walk gets to its `Brch`
+    // rather than through an edge, and a branch has to exist before the walk gets to its `Pick`
     // (`branch_walk.h`). A body with no region but its own copies nothing here.
     std::vector<uint32_t> liftedRegion;
     draft_->copyRegions(*function, liftedRegion);
@@ -197,7 +197,7 @@ bool ReinterpWalk::run() {
     } discardOnExit{*draft_};
 
     // The branches a host took: each is closed once its arms have yielded. A branch's value is not
-    // an input of the `Brch` -- the arms' results are -- so no order over the value edges puts it
+    // an input of the `Pick` -- the arms' results are -- so no order over the value edges puts it
     // before the nodes that read it, and a walk that closed branches only after its loop refused
     // the most ordinary body there is: `let y = if ...; return y * 2.0`.
     struct TakenBranch {
@@ -739,7 +739,7 @@ bool ReinterpWalk::run() {
                     ++copiedKinds;
                     break;
                 }
-                case camel::graph::NodeKind::Brch: {
+                case camel::graph::NodeKind::Pick: {
                     // A host that takes branches answers them; one that does not keeps the reading
                     // this tier has always given a body with a branch in it. A branch that is taken
                     // is closed as soon as its arms have yielded, which the sweep sees to after

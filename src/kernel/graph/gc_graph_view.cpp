@@ -427,8 +427,8 @@ bool FrozenGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const 
         static_cast<std::uint32_t>(region));
 }
 
-NodeRef FrozenGraphAdapter::branchValueOf(NodeRef brch) const {
-    return isBranchValue(brch) ? brch : kNoNode;
+NodeRef FrozenGraphAdapter::branchValueOf(NodeRef pick) const {
+    return isBranchValue(pick) ? pick : kNoNode;
 }
 
 NodeRef FrozenGraphAdapter::branchOf(NodeRef ref) const {
@@ -437,7 +437,7 @@ NodeRef FrozenGraphAdapter::branchOf(NodeRef ref) const {
 
 bool FrozenGraphAdapter::isBranchValue(NodeRef ref) const {
     const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
-    return node != nullptr && node->kind == GCNodeKind::Brch;
+    return node != nullptr && node->kind == GCNodeKind::Pick;
 }
 
 std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {

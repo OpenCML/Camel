@@ -59,7 +59,7 @@
 
 ### 1.2 节点种类的完整清单
 
-**现状（读码 `node_kind.h#GCNodeKind`）**：活的种类是 10 种——`DATA`、`PORT`、`OPER`、`FUNC`、`CALL`、`BIND`、`BRCH`、`LOOP`、`EACH`、`GATE`，另有删除墓碑 `DEAD`；`CAST`、`COPY`、`FILL`、`ACCS`、`JOIN`、`SYNC`、`DREF` 的编号空着、不复用。即 3.4.1 的目标 9 种加上后来进入的 `EACH`。下表是收拢之前的读数，作历史参考。
+**现状（读码 `node_kind.h#GCNodeKind`）**：活的种类是 10 种——`DATA`、`PORT`、`OPER`、`FUNC`、`CALL`、`BIND`、`PICK`、`LOOP`、`EACH`、`GATE`，另有删除墓碑 `DEAD`；`CAST`、`COPY`、`FILL`、`ACCS`、`JOIN`、`SYNC`、`DREF` 的编号空着、不复用。即 3.4.1 的目标 9 种加上后来进入的 `EACH`。下表是收拢之前的读数，作历史参考。
 
 `GCNodeKind` 今天有 14 个值【读码 `graph.h#GCNodeKind`；编译期的 `NodeType` 与它一一对应】：旧编号 2（`CAST`）与 3（`COPY`）空着，不复用——转换是 `:op/cast` 的调用、拷贝是 `:op/copy` 的调用，都由 `OPER` 节点承载（3.4.1、3.5）。下表的"占比"是 1.10 的普查结果（769 个程序，未加任何遍）。
 
@@ -70,8 +70,8 @@
 | `PORT` | 形参、`with` 形参、闭包捕获 | — | — | 无；属于哪一类由图的三张端口表决定 | 13.8% |
 | `FUNC` | 直接调用另一张图 | 普通实参 | `with` 实参（含传下去的捕获值） | 被调图指针 | 11.0% |
 | `CALL` | 经函数值调用 | 普通实参 | 第 0 条是被调的函数值，其余是 `with` 实参 | 只有保留字段 | 2.6% |
-| `BRCH` | 分支头 | 第 0 条是选择子 | `match` 各 case 的比较值 | 配对的 `JOIN`、臂表（每臂一对头/尾节点） | 2.5% |
-| `JOIN` | 分支汇合 | 第 0 条是配对的 `BRCH` | 各臂的臂尾，按臂序 | 配对的 `BRCH`、臂数 | 2.5% |
+| `PICK` | 分支头 | 第 0 条是选择子 | `match` 各 case 的比较值 | 配对的 `JOIN`、臂表（每臂一对头/尾节点） | 2.5% |
+| `JOIN` | 分支汇合 | 第 0 条是配对的 `PICK` | 各臂的臂尾，按臂序 | 配对的 `PICK`、臂数 | 2.5% |
 | `ACCS` | 取元组下标或结构体字段 | 被取的值 | — | 下标，或字段名字符串（内嵌） | 2.5% |
 | `GATE` | "值 + 顺序"的会合：把 Norm 输入原样送出，但排在 Ctrl 输入之后 | 值 | — | 无 | 2.3% |
 | `FILL` | 往一个常量模板里填入算出来的元素，得到元组/数组/结构体/闭包 | 第 0 条是模板（`DATA`） | 要填入的各个值 | 种类（Tuple/Array/Struct/FunctionClosure）与每个值填到哪个位置 | 1.9% |
@@ -88,8 +88,8 @@
 
 三种：`Norm`、`With`、`Ctrl`。【读码 `draft.h#Data`】
 
-- `Norm` 与 `With` 都是数据边，区别是"接在目标节点的哪一组输入上"；这两组输入在每种节点上的含义见上表。它们与语言里"普通参数 / `with` 参数"的区分对应（设计原则 4.4），但 `CALL`、`FILL`、`BRCH`、`JOIN` 借用了 `With` 这一组做别的事。
-- `Ctrl` 是控制边：目标排在源之后，不传值。来源有四处【读码 `compile/src/gir/builder.cpp`】：同步块里相邻表达式之间的链（`lastSyncedNode_`）；`wait` 与变量写入的排序（`recordWrite`/`orderAfterLastWriter`）；`BRCH` 指向各臂的入口；臂捕获的外部值指向 `BRCH`（"先于分支就绪"）。
+- `Norm` 与 `With` 都是数据边，区别是"接在目标节点的哪一组输入上"；这两组输入在每种节点上的含义见上表。它们与语言里"普通参数 / `with` 参数"的区分对应（设计原则 4.4），但 `CALL`、`FILL`、`PICK`、`JOIN` 借用了 `With` 这一组做别的事。
+- `Ctrl` 是控制边：目标排在源之后，不传值。来源有四处【读码 `compile/src/gir/builder.cpp`】：同步块里相邻表达式之间的链（`lastSyncedNode_`）；`wait` 与变量写入的排序（`recordWrite`/`orderAfterLastWriter`）；`PICK` 指向各臂的入口；臂捕获的外部值指向 `PICK`（"先于分支就绪"）。
 - **不变量**（提交时检查，1.7）：每条输入边在对端的输出表里出现，反之亦然；三种边合起来无环。
 - **节点是否执行由可达性决定**：所有后端共用一个取执行序的函数，从出口沿三种入边反向标出需要的节点【读码 `lib/std/exec/graph_runtime_support.cpp#GATE`】。"同步块之外没人用的效应不执行"（设计原则 3.1）在图上就是"出口到不了它"；同步块的效应会执行，是因为控制链最终接到出口的 `GATE` 上。
 - **每条边存两份**：`GCGraph` 的边表里，每个节点的输入与输出各占一段，16 位寻址的"边表项"上限数的是两份之和。【读码 `kernel/runtime/graph.cpp#GCGraph`："one for each input and one for each user of every node, that is two per edge"】而四个后端里只有任务流调度器有两处读输出表（1.8）。
@@ -130,7 +130,7 @@
 - **故障**：没有任何声明。哪些节点可能故障只能由读者自己按算子名判断。
 - **捕获**：闭包捕获的值是图上的一类端口（`closureNodes`）；函数第一次被直接调用时，捕获端口就地改成 `with` 端口，此后每个调用处按**名字**在调用处的作用域里再解析一次并连 `WITH` 边。（模块 root 设计稿 1.2）这段逻辑依赖"这张图用过没有"（`usedGraphs_`），函数被调用之后再发现新的捕获就是 `ClosureCaptureAfterSelfCall`。
 - **泛型**：模板是建图器里的一个对象（GCT 子树 + 声明处的四个作用域），不是图；每组类型建一张名为 `first<int>` 的普通图。【读码 `compile/src/gir/builder.h#GenericTemplate`；实测】
-- **分支臂是独立的图**：前端为每条臂建一张子图，外层图里是一个 `FUNC` 节点，既是臂头也是臂尾；臂用到的外层值是它的 `with` 端口。【读码 `compile/src/gir/builder_control.cpp#BRCH`；实测】内联之后臂的节点并进外层图，成为 `BRCH` 与 `JOIN` 之间的一段。
+- **分支臂是独立的图**：前端为每条臂建一张子图，外层图里是一个 `FUNC` 节点，既是臂头也是臂尾；臂用到的外层值是它的 `with` 端口。【读码 `compile/src/gir/builder_control.cpp#PICK`；实测】内联之后臂的节点并进外层图，成为 `PICK` 与 `JOIN` 之间的一段。
 
 ### 1.7 "提交"是什么，校验哪些不变量
 
@@ -138,10 +138,10 @@
 
 1. 锚点、端口、闭包节点、所有边的节点引用有效；槽位在范围内；没有残留的 `DREF`；
 2. 邻接表双向一致；
-3. `BRCH` 有唯一的选择输入，`BRCH`/`JOIN` 的臂数与负载一致；
+3. `PICK` 有唯一的选择输入，`PICK`/`JOIN` 的臂数与负载一致；
 4. `GATE` 同时有值输入与控制输入；
 5. `FUNC` 有被调图，`CALL` 有被调输入；
-6. 分支臂不变量（`BRCH` 与 `JOIN` 之间的每个活节点恰好属于一条臂）；
+6. 分支臂不变量（`PICK` 与 `JOIN` 之间的每个活节点恰好属于一条臂）；
 7. 一次提交的图全部编码后：每个 `FUNC` 的实参数等于被调图的端口数。
 
 没有检查的：类型（边两端的类型是否相容）、无环（靠取执行序时自然暴露）、图引用是否指向仍然存在的图。
@@ -360,7 +360,7 @@ Graph（一张图）
 
 1. 只有**活**节点可能执行：从 `exit` 沿三组输入可达的节点。
 2. 一个节点在它的全部输入（三组）执行完之后执行，至多一次。
-3. 位于某个 `BRCH` 与它的 `JOIN` 之间的节点，只在它所属的臂被选中时执行（3.5 的 `BRCH` 卡片）。
+3. 位于某个 `PICK` 与它的 `JOIN` 之间的节点，只在它所属的臂被选中时执行（3.5 的 `PICK` 卡片）。
 4. 除此之外没有顺序：互不可达的两个活节点可以按任意顺序或并行执行。
 
 `sync` 块、`wait`、"没人用的效应不执行"都是这四条的结果，没有另外的规则（R5）。
@@ -384,12 +384,12 @@ Graph（一张图）
 | | `FUNC` | 直接调用：节点记着被调图，图与图之间的结构关系，一眼看出调用了谁。`CALL` 的被调者若是已知的函数常量，规范化为 `FUNC` |
 | | `CALL` | 调用函数值：被调者在"被调者"端口组 |
 | | `BIND` | 绑定上下文参数，得到函数值：节点记着目标图，输入是要绑定的上下文实参。`f<w>` 与捕获了值的 lambda 都是它（捕获本来就作为上下文实参传给函数体），取代 `FILL` 的闭包构造。与 `FUNC` 对称：`FUNC` 填普通实参得结果，`BIND` 填上下文实参得函数 |
-| 结构 | `BRCH` | 分支：一个节点拥有它的各条臂（区域），端口是条件或选择子与 `match` 的比较值，值是被选中那条臂的结果。`JOIN` 并入，与 `LOOP` 同形（RVSDG 的 γ） |
+| 结构 | `PICK` | 分支：一个节点拥有它的各条臂（区域），端口是条件或选择子与 `match` 的比较值，值是被选中那条臂的结果。`JOIN` 并入，与 `LOOP` 同形（RVSDG 的 γ） |
 | | `LOOP` | 循环，各轮有先后 |
 | | `EACH` | 不定先后的重复（原则 3.6）：各轮之间不规定先后，与 `LOOP` 同形 |
 | 排序 | `GATE` | 同步链之后放行一个不归该块独有的值（`docs/design/effects/edges.cn.md` 第 5 节第 3 条） |
 
-删除：`JOIN`（并入 `BRCH`）、`CAST`/`FILL`/`ACCS`（并入 `OPER`）、`COPY`（见下）、`SYNC`、`BIND` 的旧占位定义（由上面的新 `BIND` 取代）、`DREF`（移出图模型，作为建图器内部的占位）。`DEAD` 保留为内部墓碑。
+删除：`JOIN`（并入 `PICK`）、`CAST`/`FILL`/`ACCS`（并入 `OPER`）、`COPY`（见下）、`SYNC`、`BIND` 的旧占位定义（由上面的新 `BIND` 取代）、`DREF`（移出图模型，作为建图器内部的占位）。`DEAD` 保留为内部墓碑。
 
 **`COPY` 的去处**：它解决的问题是真的——`var i = 0` 若让变量单元直接指向静态区的常量对象，之后的原地修改会改坏常量（所有运行共用它），`let a = i` 之后再改 `i` 也不能影响 `a`。但这是**值语义的实现**，不是程序的计算：按"`var` 化成 SSA、值不可变"（设计原则 3.5），读出的就是那个值，至于是写入时拷贝、写时复制（COW）还是靠唯一性分析省掉拷贝，属于内存规划。所以语义图里不放 `COPY`；需要显式拷贝时由优化之后的内存规划阶段插入（参照 Lean 4 / Koka 的 Perceus 在后期插入 dup/drop），优化遍看到的图上没有它。标量（如 `0`）本来就不需要拷贝。
 
@@ -559,24 +559,24 @@ subgraph "adder" {
 | 输出与类型 | 同类型的一份浅拷贝；非对象的值原样送出 |
 | 纯度与故障 | 纯；不故障 |
 
-#### `BRCH` 与 `JOIN` 分支
+#### `PICK` 与 `JOIN` 分支
 
-| | `BRCH` | `JOIN` |
+| | `PICK` | `JOIN` |
 |---|---|---|
-| 语法元素 | `if`、`match`、`a ?? b`、`a !! b`、`x -> f`、`a && b`、`a \|\| b`、可空收窄（3.6） | 同左，与 `BRCH` 成对 |
-| 输入 | `Norm` 第 0 条：选择子（`if` 与标记分支是 `bool`，`match` 是被匹配的值）；`With`：`match` 各 `case` 的比较值，按书写顺序；`Ctrl`：顺序，以及各臂捕获的外部值（保证它们先于分支就绪） | `Norm` 第 0 条：配对的 `BRCH`；`With`：各臂的臂尾，按臂序 |
-| 负载 | 配对的 `JOIN`；臂表：每臂一对（臂头，臂尾） | 配对的 `BRCH`；臂数 |
+| 语法元素 | `if`、`match`、`a ?? b`、`a !! b`、`x -> f`、`a && b`、`a \|\| b`、可空收窄（3.6） | 同左，与 `PICK` 成对 |
+| 输入 | `Norm` 第 0 条：选择子（`if` 与标记分支是 `bool`，`match` 是被匹配的值）；`With`：`match` 各 `case` 的比较值，按书写顺序；`Ctrl`：顺序，以及各臂捕获的外部值（保证它们先于分支就绪） | `Norm` 第 0 条：配对的 `PICK`；`With`：各臂的臂尾，按臂序 |
+| 负载 | 配对的 `JOIN`；臂表：每臂一对（臂头，臂尾） | 配对的 `PICK`；臂数 |
 | 输出与类型 | 被选中的臂的序号（内部用） | 被选中的那条臂的值；类型是各臂类型的汇合（一条臂可以装入另一条的形式，如 `int` 与 `null` 汇合成 `int?`）。没有 `else` 的 `if` 类型是 `void`，不取值 |
 | 纯度与故障 | 自身纯、不故障；整个分支的效应是各臂之并 | 同左 |
 | 求值约束 | 选出一条臂；只有这条臂的节点执行。`if`：真选第 0 臂，假选第 1 臂。`match`：与第 i 个比较值相等选第 i 臂，都不等选最后一臂 | 在被选中的臂的臂尾之后 |
-| 不变量 | 臂数：`if` 为 2，`match` 为 `With` 入边数 + 1；分支臂不变量（见下） | `With` 入边数等于臂数；`Norm` 是它的 `BRCH` |
+| 不变量 | 臂数：`if` 为 2，`match` 为 `With` 入边数 + 1；分支臂不变量（见下） | `With` 入边数等于臂数；`Norm` 是它的 `PICK` |
 
 **臂有两种合法的形态，模型都定义：**
 
-- **子图形态**（前端产生）：每条臂是一张 `role = Arm` 的图，外层图里是一个 `FUNC` 节点，`BRCH` 以一条 `Ctrl` 边指向它，它以一条 `With` 边进 `JOIN`；它既是臂头也是臂尾。臂用到的外层值是它的捕获端口。**这是语法到图的映射**：臂里写了什么不改变外层图的形状（R1）。
-- **区域形态**（内联之后）：臂的节点直接在外层图里，位于 `BRCH` 与 `JOIN` 之间。一条臂 = 从它的臂尾沿输入可达、且位于分支内部的节点。
+- **子图形态**（前端产生）：每条臂是一张 `role = Arm` 的图，外层图里是一个 `FUNC` 节点，`PICK` 以一条 `Ctrl` 边指向它，它以一条 `With` 边进 `JOIN`；它既是臂头也是臂尾。臂用到的外层值是它的捕获端口。**这是语法到图的映射**：臂里写了什么不改变外层图的形状（R1）。
+- **区域形态**（内联之后）：臂的节点直接在外层图里，位于 `PICK` 与 `JOIN` 之间。一条臂 = 从它的臂尾沿输入可达、且位于分支内部的节点。
 
-**分支臂不变量**沿用现有定义（`docs/technical/17_graph_rewrite_api_contracts.md` 4.1 的五条）：对每个活的 `BRCH`，分支内部的每个活节点恰好属于一条臂；臂以臂尾定义；两个分支要么不相交要么嵌套；臂读到的分支外的值排在 `BRCH` 之前、无条件执行。
+**分支臂不变量**沿用现有定义（`docs/technical/17_graph_rewrite_api_contracts.md` 4.1 的五条）：对每个活的 `PICK`，分支内部的每个活节点恰好属于一条臂；臂以臂尾定义；两个分支要么不相交要么嵌套；臂读到的分支外的值排在 `PICK` 之前、无条件执行。
 
 `abs(x) = if x < 0 then 0 - x else x`【实测】：
 
@@ -586,7 +586,7 @@ subgraph "abs" {
                          ARGS -> N00 [WITH_PORT 0]; N01 -> N02; N00 -> N02; N02 -> EXIT }
     subgraph "__g_6__" { N03 [PORT]  ARGS -> N03 [WITH_PORT 0]; N03 -> EXIT } // 臂 1：x
     N04 [PORT x]  N05 [DATA 0]  N06 [OPER :op/lt_l]
-    N07 [JOIN]  N08 [BRCH]  N09 [FUNC __g_4__]  N0A [FUNC __g_6__]
+    N07 [JOIN]  N08 [PICK]  N09 [FUNC __g_4__]  N0A [FUNC __g_6__]
     N04 -> N06 [NORM 0|0]; N05 -> N06 [NORM 0|1]
     N06 -> N08 [NORM 0|0]                      // 选择子
     N04 -> N08 [CTRL 0|0]                      // 臂捕获的 x 先于分支就绪
@@ -597,7 +597,7 @@ subgraph "abs" {
 }
 ```
 
-`match`【实测】多出的只是 `BRCH` 的 `With` 输入：`N06 [DATA 0] -> N05 [WITH 0|0]`、`N08 [DATA 1] -> N05 [WITH 0|1]`，三条臂。
+`match`【实测】多出的只是 `PICK` 的 `With` 输入：`N06 [DATA 0] -> N05 [WITH 0|0]`、`N08 [DATA 1] -> N05 [WITH 0|1]`，三条臂。
 
 #### `LOOP` 循环（新增）
 
@@ -700,11 +700,11 @@ subgraph "twice" {
 | `var x = v`、读、赋值 | `:var/new`、`:var/get`、赋值算子三种 `OPER`；`x` 这个名字绑定的是单元 | 建议写入 |
 | 函数 | 一张图 | 已有 |
 | lambda、函数作为值 | 无捕获：一个函数常量 `DATA`；有捕获：`DATA` 函数常量 + `FILL` | 建议写入 |
-| `if`、`match` | `BRCH`/`JOIN`，每条臂一张子图 | 建议写入（现表只在 `??` 一行顺带提到） |
-| `a ?? b`、`a !! b`、`x -> f` | 以标记为选择子的分支：`OPER :op/tag_is_null`（或 `tag_is_error`）→ `BRCH`；臂 0 是替代，臂 1 取出原值 | 已有 |
+| `if`、`match` | `PICK`/`JOIN`，每条臂一张子图 | 建议写入（现表只在 `??` 一行顺带提到） |
+| `a ?? b`、`a !! b`、`x -> f` | 以标记为选择子的分支：`OPER :op/tag_is_null`（或 `tag_is_error`）→ `PICK`；臂 0 是替代，臂 1 取出原值 | 已有 |
 | **`a && b`、`a \|\| b`** | 分支：`a && b` ≡ `if a then b else false`，`a \|\| b` ≡ `if a then true else b`；右边是一条臂的子图，只在被选中时求值。不可重载 | 建议写入 |
 | `a & b`、`a \| b` | 普通的 `OPER`，两边都求值，可重载 | 建议写入 |
-| **`if x != null then A else B`**（`x` 是 `let` 或形参，条件就是这个比较本身） | 与 `match x { case null => B  case v => A }` 同一张图：`OPER :op/tag_is_null` → `BRCH`；臂 0（空）是 `B`；臂 1 的子图以 `OPER :op/tag_null_value` 开头，臂内 `x` 这个名字绑定到拆开后的值 | 建议写入 |
+| **`if x != null then A else B`**（`x` 是 `let` 或形参，条件就是这个比较本身） | 与 `match x { case null => B  case v => A }` 同一张图：`OPER :op/tag_is_null` → `PICK`；臂 0（空）是 `B`；臂 1 的子图以 `OPER :op/tag_null_value` 开头，臂内 `x` 这个名字绑定到拆开后的值 | 建议写入 |
 | 值进入 `T?`/`T!` | 每层一次 `:op/cast` 调用（`OPER`） | 建议写入 |
 | `return e`（错误值） | 图的出口，与 `return` 相同 | 已有 |
 | `attempt(f, args…)` | `OPER :mark/isolate`：`Norm` 第 0 条是函数值，其余是实参；类型 `T!`。算子带 `callsGraphs` 标志 | 已有 |
@@ -732,7 +732,7 @@ subgraph "__g_4__" { N04 [DATA r1]  N05 [DATA true]  N06 [FUNC noisy]    // 臂 
                      N04 -> N06 [NORM 0|0]; N05 -> N06 [NORM 0|1]; N06 -> EXIT }
 subgraph "__g_6__" { N07 [DATA false]  N07 -> EXIT }                      // 臂 1：false
 N0E [FUNC noisy]                               // 左边，在外层图里求值一次
-N0F [JOIN]  N10 [BRCH]  N11 [FUNC __g_4__]  N12 [FUNC __g_6__]
+N0F [JOIN]  N10 [PICK]  N11 [FUNC __g_4__]  N12 [FUNC __g_6__]
 N0E -> N10 [NORM 0|0]
 N10 -> N11 [CTRL 0|0]; N10 -> N12 [CTRL 1|0]
 N11 -> N0F [WITH 0|0]; N12 -> N0F [WITH 0|1]; N10 -> N0F [NORM 0|0]
@@ -751,7 +751,7 @@ subgraph "len_or_zero" {
         N03 [OPER :struct/len_str]
         ARGS -> N01 [WITH_PORT 0]; N01 -> N02; N02 -> N03; N03 -> EXIT
     }
-    N04 [PORT s]  N05 [OPER :op/tag_is_null]  N06 [JOIN]  N07 [BRCH]
+    N04 [PORT s]  N05 [OPER :op/tag_is_null]  N06 [JOIN]  N07 [PICK]
     N08 [FUNC __g_4__]  N09 [FUNC __g_6__]
     N04 -> N05 [NORM 0|0]; N05 -> N07 [NORM 0|0]; N04 -> N07 [CTRL 0|0]
     N07 -> N08 [CTRL 0|0]; N07 -> N09 [CTRL 1|0]; N04 -> N09 [WITH 0|0]
@@ -837,7 +837,7 @@ N0D -> N0F [WITH 0|0]; N0E -> N0F [NORM 0|0]; N0F -> N10 [WITH 0|0]; N10 -> EXIT
 
 **"没有跨图的节点引用"怎样机械地校验**（R2）：
 
-1. 节点记录里能指向节点的字段只有输入表项与 `BRCH`/`JOIN` 负载里的配对与臂表，它们都是 16 位的图内序号；校验"小于本图节点数"即可。没有任何字段的位宽或类型能装下"图 + 节点"。
+1. 节点记录里能指向节点的字段只有输入表项与 `PICK`/`JOIN` 负载里的配对与臂表，它们都是 16 位的图内序号；校验"小于本图节点数"即可。没有任何字段的位宽或类型能装下"图 + 节点"。
 2. 能指向图的字段只有引用表项；校验"是图表里存在的编号"。`FUNC`、`LOOP`、函数常量里的是引用表下标，校验"小于引用表长度"。
 3. 实体表里"值"这一类表项记的是 root 上的节点序号。它在图的外面（是名字表的一项，不是某张图的一部分），只在链接步用来接边；链接之后图上只有普通的边与端口。
 
@@ -973,7 +973,7 @@ N0D -> N0F [WITH 0|0]; N0E -> N0F [NORM 0|0]; N0F -> N10 [WITH 0|0]; N10 -> EXIT
 **第三步：链接。**
 
 1. **算捕获的不动点**（C1）：每张新建的图传递地需要哪些实体。缓存来的图这一项已经在接口里。
-2. **接线**：给每张新建的图补上传递来的捕获端口，给每个 `FUNC` 与函数值的 `FILL` 补上对应的 `With` 边。分支臂的 `FUNC` 同时让被捕获的值以 `Ctrl` 边先于 `BRCH`。
+2. **接线**：给每张新建的图补上传递来的捕获端口，给每个 `FUNC` 与函数值的 `FILL` 补上对应的 `With` 边。分支臂的 `FUNC` 同时让被捕获的值以 `Ctrl` 边先于 `PICK`。
 3. **算效应摘要**的不动点；据此报告"带效应但不会执行"的警告与"写了捕获的变量却没声明 `sync`"的错误。
 4. **拼 root**：把各模块的顶层段接到一张图上，外部输入占位换成对应实体的 root 节点；建入口调用。
 5. **冻结**：每张图校验（3.10）并排成冻结块；root 上出口到不了的节点（没人用的顶层值）在这一步消失。
@@ -1002,7 +1002,7 @@ N0D -> N0F [WITH 0|0]; N0E -> N0F [NORM 0|0]; N0F -> N10 [WITH 0|0]; N10 -> EXIT
 - **I3** 三种边合起来无环。
 - **I4** 有 `exit`，`exit` 是活的；`result` 为空，或是 `exit` 本身，或 `exit` 是 `GATE` 且 `result` 经它的 `Norm` 输入可达。（现有：有出口）
 - **I5** `GATE` 恰有一条数据输入（值），并且至少一个同步前驱（同步块的链尾，或区域出口处区域里的写）。
-- **I6** `BRCH`/`JOIN` 配对，臂数一致。（现有）
+- **I6** `PICK`/`JOIN` 配对，臂数一致。（现有）
 - **I7** 分支臂不变量。（现有）
 - **I8** 没有保留的种类（`BIND`、`DREF`）与未知的种类。（现有：`DREF`）
 - **I9** 端口表的三段互不相交，每个 `PORT` 节点恰好在其中一段；捕获端口有绑定。
@@ -1090,7 +1090,7 @@ struct Node {
 |---|---|---|
 | 节点 | 16 字节 | 上述记录，节点数 + 1 项 |
 | 输入表 | 2 字节 | `NodeId`；每条边一项 |
-| 负载区 | 4 字节的字 | `FUNC`：引用表下标。`OPER`：`OperId`。`ACCS`：下标或 `SymId`（最高位区分）。`FILL`：种类与个数，后接各填充位置。`BRCH`：配对的 `JOIN` 与臂数，后接每臂的（臂头，臂尾）。`JOIN`：配对的 `BRCH`。`LOOP`：`kind`、条件图与循环体图的引用表下标 |
+| 负载区 | 4 字节的字 | `FUNC`：引用表下标。`OPER`：`OperId`。`ACCS`：下标或 `SymId`（最高位区分）。`FILL`：种类与个数，后接各填充位置。`PICK`：配对的 `JOIN` 与臂数，后接每臂的（臂头，臂尾）。`JOIN`：配对的 `PICK`。`LOOP`：`kind`、条件图与循环体图的引用表下标 |
 | 端口表 | 12 字节 | 节点序号、标志（`var`、绑定种类）、名字 `SymId`、绑定的 `EntityId`（`Local` 绑定为 0） |
 | 图引用表 | 4 字节 | `GraphId` |
 | 槽位类型表 | 4 字节 | 每个帧槽的 `TypeId`（帧布局；回收器按它追踪帧里的对象） |
@@ -1101,7 +1101,7 @@ struct Node {
 
 **使用者（输出）方向不存在冻结块里。** 后端几乎不用它（1.8）。需要它的消费者（改写遍在草稿上本来就有；只读的分析）调用 `uses(graph)` 取一个按需建立并缓存的反向索引，代价是一遍输入表。
 
-**执行计划也不在冻结块里。** 执行序、每个 `BRCH` 的各臂区间、每个调用的实参槽位表、解析好的被调图与算子函数指针，今天各后端各算一遍；改为每张图一份 `ExecPlan`，第一次有后端要时算出，按 `GraphId` 与快照版本缓存，四个后端与宏求值器共用。NodeVM 往冻结图里写算子指针的 `const_cast` 由此消失。
+**执行计划也不在冻结块里。** 执行序、每个 `PICK` 的各臂区间、每个调用的实参槽位表、解析好的被调图与算子函数指针，今天各后端各算一遍；改为每张图一份 `ExecPlan`，第一次有后端要时算出，按 `GraphId` 与快照版本缓存，四个后端与宏求值器共用。NodeVM 往冻结图里写算子指针的 `const_cast` 由此消失。
 
 ### 4.2 草稿
 
@@ -1149,7 +1149,7 @@ GraphDraft
 |---|---|---|
 | 节点 | 40 字节的头 + 负载（`OPER` 另加 16 字节与内嵌的 URI） | 16 字节 × 47,064 = 753 KB |
 | 边 | 每条 2 × 2 字节 | 2 字节 × 53,014 = 106 KB |
-| 负载 | 在节点里 | 约 108 KB（`OPER`、`FUNC`、`ACCS`、`JOIN` 各 4 字节，`BRCH` 12 字节，`FILL` 约 8 字节） |
+| 负载 | 在节点里 | 约 108 KB（`OPER`、`FUNC`、`ACCS`、`JOIN` 各 4 字节，`PICK` 12 字节，`FILL` 约 8 字节） |
 | 图头 | `GCGraph` 对象（含 8 个扩展槽 64 字节）+ 调试记录（三个字符串、一张哈希表） | 64 字节 × 6,513 = 417 KB |
 | 端口、引用表、槽位类型、常量池 | 分散在图对象、类型对象、静态区元组里 | 78 + 26 + 188 + 169 = 461 KB |
 | 源码位置 | 每图一张 `unordered_map`，在普通堆上【未量】 | 4 字节 × 47,064 = 188 KB |
@@ -1292,7 +1292,7 @@ NodeRef
     constant() -> (TypeId, 槽值)            // DATA
     field() -> 下标或 SymId                 // ACCS
     fill() -> (种类, 位置表)                // FILL
-    branch() -> (选择子, 各 case 值, 臂表, join)   // BRCH
+    branch() -> (选择子, 各 case 值, 臂表, join)   // PICK
     loop() -> (kind, cond, body, 状态初值, 捕获)   // LOOP
     // 按角色取输入，免得每个消费者自己记"CALL 的被调者是 With 第 0 条"
     calleeValue() args() withArgs()        // CALL
@@ -1307,7 +1307,7 @@ uses(GraphView) -> UseIndex                // 反向索引，按需建，缓存
 ```
 ExecPlan
     order() -> NodeId[]                    // 活节点的一个执行序（今天的 buildReachableExecutionTopoIndices）
-    armRange(brch, i) -> order 里的区间     // 每条臂
+    armRange(pick, i) -> order 里的区间     // 每条臂
     callTarget(i) -> 冻结图指针             // FUNC：已解析
     operImpl(i) -> 算子函数指针             // OPER：已解析
     argSlots(i) -> SlotId[]                // 调用与算子的实参槽位
@@ -1328,7 +1328,7 @@ GraphDraft                                 // 前端与遍共用
     // 转换与拷贝不是建节点的门：转换是 addOper 加 ':op/cast'（Builder::conversionNodeOf）。
     // 建图期不造拷贝节点：var 名字的自有存储与静态区常量在原地写时的复制，由执行计划安排
     // （静态区常量在原地写判定里算作被共享），不在图上留 ':op/copy'
-    addBranch(选择子, case 值, 臂) -> (brch, join)     // 成对地建，不出现"先建空的再整体重写"
+    addBranch(选择子, case 值, 臂) -> (pick, join)     // 成对地建，不出现"先建空的再整体重写"
     addLoop(kind, cond, body, 初值, 捕获) / addGate(值, 等待)
     // 同步不是建节点的门：`sync` 块里语句的先后是 Sync 的边，走下面的 link
     // （LinkType::Sync，冻结图里是节点输入表的 sync 组，没有 SYNC 节点）
@@ -1727,7 +1727,7 @@ func main() sync {}
 图上能出现的节点种类今天是 10 种（**现状（读码 `node_kind.h#GCNodeKind`）**：活的种类是 10 种——`DATA`、`PORT`、`OPER`、`FUNC`、`CALL`、`BIND`、`BRCH`、`LOOP`、`EACH`、`GATE`，另有删除墓碑 `DEAD`；`CAST`、`COPY`、`FILL`、`ACCS`、`JOIN`、`SYNC`、`DREF` 的编号空着、不复用。即 3.4.1 的目标 9 种加上后来进入的 `EACH`。）。以下是收拢过程中的记录：图上能出现的节点种类当时定为 14 种（3.5）；其中 `CAST`、`COPY`、`SYNC` 今已删除——转换是 `:op/cast` 的调用、拷贝是 `:op/copy` 的调用，都由 `OPER` 节点承载，`sync` 块里语句的先后是同步边（`docs/design/effects/edges.cn.md` 5.3）。今天能出现的是这 11 种：
 
 ```
-DATA  PORT  OPER  FUNC  CALL  FILL  ACCS  BRCH  JOIN  LOOP  GATE
+DATA  PORT  OPER  FUNC  CALL  FILL  ACCS  PICK  JOIN  LOOP  GATE
 ```
 
 三点需要点头：
@@ -1751,7 +1751,7 @@ let r = xs[i]          // OPER :op/idx_arr  pure, mayFault
 func abs(x: int) => int { return if x < 0 then 0 - x else x }
 ```
 
-前端给出的是"每条臂一张子图"（3.5 的图）；`std::cxx::inline` 之后臂的节点并进外层图，成为 `BRCH` 与 `JOIN` 之间的一段。两种形态今天都存在、都被校验。
+前端给出的是"每条臂一张子图"（3.5 的图）；`std::cxx::inline` 之后臂的节点并进外层图，成为 `PICK` 与 `JOIN` 之间的一段。两种形态今天都存在、都被校验。
 
 - 甲：两种都是模型的一部分。语法到图的映射是子图形态；区域形态是遍的产物，由分支臂不变量约束。
 - 乙：只承认子图形态，内联遍不得把臂并进外层图。

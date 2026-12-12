@@ -134,7 +134,7 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Func:
     case camel::graph::NodeKind::Call:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Gate:
@@ -270,7 +270,7 @@ bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Gate:
@@ -300,7 +300,7 @@ bool carriesObservedRunning(
     }
     const auto &draft  = transaction.graph();
     const auto *header = draft.header(id);
-    if (header != nullptr && header->kind == camel::runtime::GCNodeKind::Brch) {
+    if (header != nullptr && header->kind == camel::runtime::GCNodeKind::Pick) {
         // A branch runs what it reads: its selector and the values its arms hand on. One of them
         // that may fault or has an effect is a running the branch takes with it when it goes, even
         // where every arm gives a constant.
@@ -485,7 +485,7 @@ bool runsForItsEffect(const camel::runtime::GraphTransaction &transaction, gc_no
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Gate:
@@ -557,7 +557,7 @@ void replaceNode(
     // (`handOverSyncWait`).
     const auto chainWait = draft.waitsToInheritFrom(id);
     // The wait the removed node carried for its successor, when the chain does not hand one on.
-    // A branch is not one of them: what waits on a BRCH is in one of its arms, and the successor
+    // A branch is not one of them: what waits on a PICK is in one of its arms, and the successor
     // standing where the removed node stood keeps its own arm (src/runtime/branch_arms.cpp). The
     // wait is read in either kind: a node of a `sync` block waits through the sync edge as well as
     // through the control edge beside it, and the successor has to keep that wait whichever kind

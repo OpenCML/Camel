@@ -246,7 +246,7 @@ DivisionByZero at main.cml:1:40
 
 `a && b`、`a || b`、`!a`，操作数是 `bool`。
 
-**`&&`、`||` 是分支，不是运算符。** `a && b` 就是 `if a then b else false`，`a || b` 就是 `if a then true else b`：右侧是一条臂，只在左侧不能决定结果时求值，否则它的效应不发生、它的故障也碰不到（`n != 0 && 10 / n > 1` 是安全的）。在图上它们就是那个 `if` 的 `BRCH`/`JOIN`，右侧是一张自己的子图。两者都是保留的，不能重载；操作数不是 `bool` 是 `SemanticDiag::LogicalOperandNotBool`。因为 `a && b` 就是那个 `if`，左侧对空值的判断会收窄右侧（[6.8.1](#681-if)）：`x != null && x > 0`。
+**`&&`、`||` 是分支，不是运算符。** `a && b` 就是 `if a then b else false`，`a || b` 就是 `if a then true else b`：右侧是一条臂，只在左侧不能决定结果时求值，否则它的效应不发生、它的故障也碰不到（`n != 0 && 10 / n > 1` 是安全的）。在图上它们就是那个 `if` 的 `PICK`/`JOIN`，右侧是一张自己的子图。两者都是保留的，不能重载；操作数不是 `bool` 是 `SemanticDiag::LogicalOperandNotBool`。因为 `a && b` 就是那个 `if`，左侧对空值的判断会收窄右侧（[6.8.1](#681-if)）：`x != null && x > 0`。
 
 ```cml
 func noisy(tag: string, v: bool) => bool sync {

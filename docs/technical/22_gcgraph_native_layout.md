@@ -286,14 +286,14 @@ table and resolved through `GCAccsBody::key()`, which takes no lock.
 `FILL` stores the target fill category explicitly rather than forcing each
 runtime consumer to rediscover it from type structure on the hot path.
 
-### 11.7 `BRCH`
+### 11.7 `PICK`
 
-A branch is one node. Its payload is `GCBrchBody{armCount}`: the number of arms, each of
+A branch is one node. Its payload is `GCPickBody{armCount}`: the number of arms, each of
 which is an Arm region (section 12). The node reads its selector (norm input 0) and the
 result of each arm (norm input `1 + i` for arm `i`); the `with` inputs of a `match` are
 its case values. The node is the value of the arm taken. The slot in which a run keeps which
 arm it took is not in the payload: it is one of the last slots of the frame, one per
-`BRCH` in node order (`GCGraph::branchChoiceSlots()`), and the execution plan names it in
+`PICK` in node order (`GCGraph::branchChoiceSlots()`), and the execution plan names it in
 `ExecBranch::choiceSlot`.
 
 ### 11.8 The Reference Table
@@ -331,10 +331,10 @@ values name and rewrites each index through the graph id.
 
 ## 12. Branch arms
 
-The arms of a BRCH are Arm regions (section 5b), owned by the node (`armRegionOf`). The
-result of arm `i` is the region's `result` and is also the BRCH's norm input `1 + i`; the two are
+The arms of a PICK are Arm regions (section 5b), owned by the node (`armRegionOf`). The
+result of arm `i` is the region's `result` and is also the PICK's norm input `1 + i`; the two are
 checked to be the same node. There is no separate arena for arm metadata, and no edge goes
-from the BRCH into an arm.
+from the PICK into an arm.
 
 ## 13. Ports, Closure, and Return Metadata
 

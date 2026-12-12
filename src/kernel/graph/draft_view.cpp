@@ -527,8 +527,8 @@ bool DraftGraphAdapter::isAncestorOf(RegionId ancestor, RegionId region) const {
     }
 }
 
-NodeRef DraftGraphAdapter::branchValueOf(NodeRef brch) const {
-    return isBranchValue(brch) ? brch : kNoNode;
+NodeRef DraftGraphAdapter::branchValueOf(NodeRef pick) const {
+    return isBranchValue(pick) ? pick : kNoNode;
 }
 
 NodeRef DraftGraphAdapter::branchOf(NodeRef ref) const {
@@ -540,7 +540,7 @@ bool DraftGraphAdapter::isBranchValue(NodeRef ref) const {
         return false;
     }
     const DraftNodeHeader *head = graph_->header(sourceOf(ref));
-    return head != nullptr && head->kind == GCNodeKind::Brch;
+    return head != nullptr && head->kind == GCNodeKind::Pick;
 }
 
 std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {

@@ -151,7 +151,7 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         }
         return false;
     }
-    case runtime::GCNodeKind::Brch: {
+    case runtime::GCNodeKind::Pick: {
         // The branch is an effect when what an arm gives depends on one inside the arm.
         const auto &draft           = graph->transaction().graph();
         const draft_node_ref_t join = nodeIdOf(node);
@@ -322,7 +322,7 @@ bool Builder::bodyHoldsNoChainStatement(DraftGraphBuilder *graph) {
             // `effectSummaryOf`): nothing says it does not, so a body holding one is not arranged
             // freely. Its parts are nodes of this same draft and are walked as they come.
             return false;
-        case runtime::GCNodeKind::Brch:
+        case runtime::GCNodeKind::Pick:
             // A branch as a value: choosing an arm is nothing to keep. What the arms hold is nodes
             // of this draft, and they are walked as they come.
             break;
@@ -592,7 +592,7 @@ void Builder::layRegionWriteEdges() {
                 }
                 const runtime::gc_node_ref_t owner = runtime::decidingOwnerOf(view, region);
                 if (owner == runtime::kInvalidNodeRef || !draft.alive(owner) ||
-                    nodeKindOf(draft.ref(owner)) != runtime::GCNodeKind::Brch) {
+                    nodeKindOf(draft.ref(owner)) != runtime::GCNodeKind::Pick) {
                     return true;
                 }
                 // The arms' values follow the selector in the branch's normal inputs.
@@ -630,14 +630,14 @@ void Builder::layRegionWriteEdges() {
                 }
                 const auto ref = static_cast<runtime::gc_node_ref_t>(id);
                 // A branch written as a statement is a statement of the region it is written in,
-                // and it joins that region's chain as the merge that closes it: the BRCH stands
+                // and it joins that region's chain as the merge that closes it: the PICK stands
                 // outside its arms, so an edge from it would cross the branch's cut (the branch-arm
                 // invariant refuses that), while the merge is a node of the region and runs once
                 // the arm that is taken is done -- which is what orders the statements after the
                 // branch behind it (`region_roots.branch_statement_kinds`: the box an arm writes
                 // must hold its value by the time the next statement reads it).
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
-                if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Brch) {
+                if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Pick) {
                     // A branch that joins no value: the merge that closes it has no value type, so
                     // the branch is a statement of the region it is written in (design principles
                     // 3.1, 3.7). A branch whose merge joins a value nobody reads is not this shape
@@ -728,12 +728,12 @@ void Builder::layRegionWriteEdges() {
                 if (header == nullptr) {
                     return false;
                 }
-                // The merge and not the BRCH, for the reason the collection above names: the BRCH
+                // The merge and not the PICK, for the reason the collection above names: the PICK
                 // stands outside its arms and an edge that names it crosses the branch's cut, while
                 // the merge is a node of the region the branch is written in and runs once the arm
                 // that is taken is done.
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
-                if (header->kind == runtime::GCNodeKind::Brch) {
+                if (header->kind == runtime::GCNodeKind::Pick) {
                     statement = owner;
                 } else if (runtime::ownsControlRegions(header->kind)) {
                     // A LOOP and an EACH are the same statement in this reading: what they own --
@@ -743,7 +743,7 @@ void Builder::layRegionWriteEdges() {
                     // move with it). Asking `ownsControlRegions`, the predicate
                     // `GraphDraft::eraseNode` dissolves those regions by, rather than naming the
                     // kinds, is what keeps the next region owner from being forgotten here: this
-                    // list said `Brch` and `Loop` and the `EACH` was missing from it, which is the
+                    // list said `Pick` and `Loop` and the `EACH` was missing from it, which is the
                     // one kind of mistake a written list makes -- it compiles, it runs, and nothing
                     // reports that a region owner was left out.
                     statement = owner;
@@ -1406,7 +1406,7 @@ std::string Builder::describeEffect(
     case runtime::GCNodeKind::Func:
         subject = std::format("The call of '{}'", inside->funcTarget(effect)->name());
         break;
-    case runtime::GCNodeKind::Brch:
+    case runtime::GCNodeKind::Pick:
         subject = "The branch";
         break;
     case runtime::GCNodeKind::Loop:
@@ -1751,7 +1751,7 @@ void Builder::reportUnusedFallibleValues() {
             case runtime::GCNodeKind::Oper:
             case runtime::GCNodeKind::Func:
             case runtime::GCNodeKind::Call:
-            case runtime::GCNodeKind::Brch:
+            case runtime::GCNodeKind::Pick:
                 break;
             default:
                 continue; // not the result of an evaluation
@@ -1774,7 +1774,7 @@ void Builder::reportUnusedFallibleValues() {
             // The arms' values follow the selector in a branch's normal inputs.
             const auto branchInputs = draft.normInputsOf(id);
             const auto armValues    = branchInputs.empty() ? branchInputs : branchInputs.subspan(1);
-            if (nodeIsKind(node, runtime::GCNodeKind::Brch) &&
+            if (nodeIsKind(node, runtime::GCNodeKind::Pick) &&
                 isVoidGraphExitType(nodeTypeOf(node)) && (ordered || isExit(id)) &&
                 std::ranges::count_if(armValues, givesAValue) == 1) {
                 // An `if` without `else`: the join takes nothing, so what an arm gives is
@@ -1797,7 +1797,7 @@ void Builder::reportUnusedFallibleValues() {
             }
             if (isExit(id) || !draft.normUsersOf(id).empty() || !draft.withUsersOf(id).empty() ||
                 discardedValues_.contains(node) ||
-                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Brch))) {
+                (!ordered && nodeIsKind(node, runtime::GCNodeKind::Pick))) {
                 // A branch whose value nothing takes is answered where its arms end -- their
                 // exits are reported, and an `if` without `else` is answered above -- so what is
                 // reported here is the result of an evaluation: a call, an operator.

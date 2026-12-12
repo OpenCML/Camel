@@ -215,7 +215,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // two directions the commit's region check reads them (`validateRuntimeRegions`,
     // src/runtime/graph.cpp): a control region whose owner the graph no longer has, and a node
     // whose region the graph no longer has. Neither is reachable through the draft's own writers --
-    // erasing a BRCH or a LOOP dissolves its regions and hands what they held to the region around
+    // erasing a PICK or a LOOP dissolves its regions and hands what they held to the region around
     // them (`dissolveRegionsOf`, on the draft), and erasing any other node takes no region with it
     // -- so the only program that asks the commit to judge them is this pass. That is the point of
     // asking: with no case that asks, a check that had stopped reading either direction would look
@@ -577,7 +577,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // What the blocks may take: a node of the body that no node in a region reads. A region reads
     // the ports of the regions on its own chain (checked at commit), so a node another branch reads
     // cannot be worded inside a block; a port words a value the region is handed and the blocks
-    // word none; and a node that waits on a BRCH runs between a branch and its join and would
+    // word none; and a node that waits on a PICK runs between a branch and its join and would
     // belong to no arm. Everything else is the blocks'.
     const GCUseIndex uses(*largest);
     const auto readFromARegion = [&](gc_node_ref_t id) {

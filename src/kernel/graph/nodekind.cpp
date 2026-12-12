@@ -39,7 +39,7 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     case GCNodeKind::Data:
     case GCNodeKind::Port:
     case GCNodeKind::Bind:
-    case GCNodeKind::Brch:
+    case GCNodeKind::Pick:
     case GCNodeKind::Call:
     case GCNodeKind::Func:
     case GCNodeKind::Oper:

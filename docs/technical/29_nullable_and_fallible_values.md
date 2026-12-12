@@ -15,10 +15,10 @@ language author. Each is implemented the way section 10 recommends and marked in
 
 | Construct | On the graph |
 |---|---|
-| `a ?? b`, `a !! b` | `BRCH` on the tag of `a`; arm 0 is `b`, arm 1 is the value taken out of `a` |
-| `x -> f`, `x: T?` or `T!` that no overload of `f` takes whole | `BRCH` on the tag of `x`; arm 0 hands the null or the error on, arm 1 calls `f` with the value |
-| `match x { case null => A  case v => B }` | the same `BRCH`; arm 0 is `A`, arm 1 binds `v` and is `B` |
-| `match r { case error e => A  case v => B }` | the same `BRCH`; arm 0 binds `e` and is `A`, arm 1 binds `v` and is `B` |
+| `a ?? b`, `a !! b` | `PICK` on the tag of `a`; arm 0 is `b`, arm 1 is the value taken out of `a` |
+| `x -> f`, `x: T?` or `T!` that no overload of `f` takes whole | `PICK` on the tag of `x`; arm 0 hands the null or the error on, arm 1 calls `f` with the value |
+| `match x { case null => A  case v => B }` | the same `PICK`; arm 0 is `A`, arm 1 binds `v` and is `B` |
+| `match r { case error e => A  case v => B }` | the same `PICK`; arm 0 binds `e` and is `A`, arm 1 binds `v` and is `B` |
 | `return e` (an error value) | the exit of the graph, exactly where any `return` puts it; the value is the failed form of the declared `T!` (`OPER :op/tag_throw`, then the `:op/cast` call) |
 | `v as T?`, and a value that enters a `T?`/`T!` position by itself (an argument, an annotated `let`, an array element, a branch arm, `return`) | a call of `:op/cast` (an `OPER` node) per level |
 | `try`/`catch` | nothing: a diagnostic |
@@ -26,7 +26,7 @@ language author. Each is implemented the way section 10 recommends and marked in
 Section numbers below: 2 the tag, 3 the nodes, 4 types, 5 `try`, 6 faults, 7 passes, 8
 library, 9 a defect met in a pass, 10 questions.
 
-A branch is one `BRCH` node with one arm region per arm, the structure `if` has.
+A branch is one `PICK` node with one arm region per arm, the structure `if` has.
 Nothing in this table depends on what `a`, `b`, `f` or the arms contain, which is the
 criterion of section 1. The right-hand side of `??` and `!!` is an arm region of its own and
 is entered only when the branch selects it: that is the whole of "evaluated only when needed".
@@ -118,7 +118,7 @@ the review record).
 Allowed conversions (`castSafetyFrom`): `T -> T?`, `T -> T!`, `U! -> T!` for the failed case (compiler-made only, the error arm
 of `->`), and `null -> T?` (the null slot; nothing is allocated).
 
-**Choosing: `BRCH`.**
+**Choosing: `PICK`.**
 
 ### 3.1 `a ?? b` (and `a !! b` with `__is_error__` / `__error_value__`)
 
@@ -126,7 +126,7 @@ of `->`), and `null -> T?` (the null slot; nothing is allocated).
 main:
   a      : int?                       (whatever produces a)
   OPER   __is_null__   : bool   <- a
-  BRCH   : int                  <- [norm] OPER __is_null__, arm0 result, arm1 result
+  PICK   : int                  <- [norm] OPER __is_null__, arm0 result, arm1 result
   arm0   region                       (result: b)
   arm1   region                       (result: __null_value__(a))
 ```
@@ -287,7 +287,7 @@ into an error value at the boundary of one call; it is described in `33_fault_is
 
 Nothing in a pass, a backend or an exporter mentions the two forms. What they meet is
 
-- `BRCH` with two arm regions and a `bool` condition: an `if`;
+- `PICK` with two arm regions and a `bool` condition: an `if`;
 - `OPER` nodes of pure built-in operators;
 - calls of `:op/cast` whose target is a tuple type (`std::cxx::fold` folds a `:op/cast` between
   primitive types only, so these stay in the graph);

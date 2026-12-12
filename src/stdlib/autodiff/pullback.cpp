@@ -1883,7 +1883,7 @@ void ForwardRewrite::run() {
             continue;
         }
         switch (kindOf(transaction_, id)) {
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
             joins.push_back(id);
             for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
                 arms.insert(arm);
@@ -3007,7 +3007,7 @@ void ForwardRewrite::rewriteClosureCall(
     const PullbackPlan &plan = engine_.planForClosure(graph);
 
     // The call being replaced belongs to the region being rewritten; every node that replaces it
-    // must stay in that region (an arm's call must not end up between the BRCH and its merge).
+    // must stay in that region (an arm's call must not end up between the PICK and its merge).
     const uint32_t savedInsert = draft().insertRegion();
     if (part_ != 0) {
         draft().setInsertRegion(part_);
@@ -3167,14 +3167,14 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         return;
     }
     // The branch node is the value and owns the arms, which are regions of this graph.
-    const gc_node_ref_t brch = join;
+    const gc_node_ref_t pick = join;
     // Each arm is a region of this graph; the values the arms read from outside them are the
     // ports of the pullback the branch returns. An arm's rewrite can introduce new reads (a
     // closure called inside the arm reads what it captured, which the arm did not read before),
     // so the arms are rewritten first and the ports are collected afterwards.
     std::vector<uint32_t> regions;
     for (size_t i = 0; i < arms.size(); ++i) {
-        const uint32_t region = draft().armRegionOf(brch, i);
+        const uint32_t region = draft().armRegionOf(pick, i);
         if (region == 0) {
             fail("a branch arm is not a region of the graph; differentiate before lowering it");
         }
@@ -3564,7 +3564,7 @@ std::string Backward::producerOf(gc_node_ref_t gradient) const {
     case camel::graph::NodeKind::Bind:
         return "a closure of the derivative rule";
     case camel::graph::NodeKind::Func:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
@@ -3780,7 +3780,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
         const camel::graph::NodeKind kind = kindOf(forwardTransaction_, node);
         const Type *inputType             = typeOf(forwardTransaction_, input);
-        if (kind == camel::graph::NodeKind::Brch) {
+        if (kind == camel::graph::NodeKind::Pick) {
             // The selector and the values the cases compare with; the other inputs are the values
             // the arms hand on, which are data.
             const auto norm = forward.normInputsOf(node);
@@ -3837,9 +3837,9 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             return true;
         }
         if (forward.view().isBranchValue(read)) {
-            const gc_node_ref_t brch = forward.view().branchOf(read);
+            const gc_node_ref_t pick = forward.view().branchOf(read);
             for (size_t i = 0; i < forward.view().armResultsOf(read).size(); ++i) {
-                const uint32_t region = forward.armRegionOf(brch, i);
+                const uint32_t region = forward.armRegionOf(pick, i);
                 if (region == 0) {
                     continue;
                 }
@@ -3964,9 +3964,9 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             }
         }
         if (forward.view().isBranchValue(node)) {
-            const gc_node_ref_t brch = forward.view().branchOf(node);
+            const gc_node_ref_t pick = forward.view().branchOf(node);
             for (size_t i = 0; i < forward.view().armResultsOf(node).size(); ++i) {
-                const uint32_t region = forward.armRegionOf(brch, i);
+                const uint32_t region = forward.armRegionOf(pick, i);
                 if (region == 0) {
                     continue;
                 }
@@ -4236,7 +4236,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
                    "function that is named or built where it is passed";
         }
         break;
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
         return "the function is chosen by a branch at run time";
     case camel::graph::NodeKind::Oper:
         // Nothing here names the operator. Which operator computed a function value is
@@ -4328,7 +4328,7 @@ void Backward::visit(gc_node_ref_t node) {
         return;
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
         return;
     case camel::graph::NodeKind::Func:
         // Calls the forward rewrite left alone take no differentiable input: constants. Unless

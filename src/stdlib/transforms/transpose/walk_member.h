@@ -135,7 +135,7 @@ struct MemberWalk {
 
     // ---- facts the walk accumulates, written by the arms ----
     gc_node_ref_t &result;
-    /// Whether every arm of the branch under way could place its cotangents: `Brch` owns it.
+    /// Whether every arm of the branch under way could place its cotangents: `Pick` owns it.
     bool &complete;
     /// Whether a cotangent on a value outside a loop body's region may leave through the capture
     /// channel: on while a `Loop` body runs, off for a branch arm.
@@ -145,7 +145,7 @@ struct MemberWalk {
     /// reads it to tell a value computed by the body from a value the call owes.
     bool &stoppedAtARegion;
     gc_node_ref_t &lastValueCall;
-    /// What a branch's arms answer, when the join yields a tuple: set and cleared by `Brch`.
+    /// What a branch's arms answer, when the join yields a tuple: set and cleared by `Pick`.
     camel::core::type::Type *&branchAnswerType;
 
     // ---- the seams the walk owns and the arms call (the prologue's own lambdas) ----
@@ -263,7 +263,7 @@ struct MemberWalk {
     bool nodeFill(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeCastCopy(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeGate(gc_node_ref_t ref, const camel::runtime::GCNode *node);
-    bool nodeBrch(gc_node_ref_t ref, const camel::runtime::GCNode *node);
+    bool nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeCallFunc(gc_node_ref_t ref, NodeCase nodeCase, const camel::runtime::GCNode *node);

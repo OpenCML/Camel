@@ -81,7 +81,7 @@ bool integerMap(const rt::Program &program, const rt::GCGraph &graph, Node resul
             if (!touchesNothing(callback->nodeBodyAs<rt::GCOperBody>(id)->oper))
                 return false;
             break;
-        case Kind::Brch:
+        case Kind::Pick:
         case Kind::Data:
         case Kind::Port:
             break;
@@ -183,7 +183,7 @@ class MetadataProof {
                  return caller.view().constantOf(value).has_value();
              })))
             return Provenance::Constant;
-        if (header->kind == Kind::Brch)
+        if (header->kind == Kind::Pick)
             return combine(graph_.normInputsOf(node));
         if (header->kind != Kind::Oper)
             return Provenance::Unknown;
@@ -277,7 +277,7 @@ void appendShapeGuards(
     const auto live = rt::liveNodesOf(graph);
     bool any        = false;
     for (auto id : live) {
-        if (graph.node(id)->kind != Kind::Brch)
+        if (graph.node(id)->kind != Kind::Pick)
             continue;
         const auto args = graph.normInputsOf(id);
         if (!args.empty() && proof.guard(args.front())) {

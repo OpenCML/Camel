@@ -29,7 +29,7 @@ operation changes a map or a set that exists, so two values never alias observab
 ```
 OPER :coll/map_idx      : int?    <- m, k
 OPER :op/tag_is_null    : bool    <- OPER :coll/map_idx
-BRCH                    : int     <- OPER :op/tag_is_null, arm0 result, arm1 result
+PICK                    : int     <- OPER :op/tag_is_null, arm0 result, arm1 result
 arm0  region            (result: 0)
 arm1  region            (result: :op/tag_null_value of the lookup)
 ```

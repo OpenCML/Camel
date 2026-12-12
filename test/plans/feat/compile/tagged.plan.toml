@@ -976,7 +976,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "graph.null_then"
-desc = "`a ?? b` on the graph: one OPER reading the tag, one BRCH with two arms (regions of the graph, each result read by the BRCH; an arm that only gives a value computed outside the branch has no node), and the OPER that takes the value out inside an arm. No node kind of its own."
+desc = "`a ?? b` on the graph: one OPER reading the tag, one PICK with two arms (regions of the graph, each result read by the PICK; an arm that only gives a value computed outside the branch has no node), and the OPER that takes the value out inside an arm. No node kind of its own."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_null_then.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -992,15 +992,15 @@ const idOf = (text) => {
   assert(line, 'a node ' + text)
   return line.trim().split(' ')[0]
 }
-assert(count('type="BRCH"') === 1, 'one BRCH')
+assert(count('type="PICK"') === 1, 'one PICK')
 assert(count('type="JOIN"') === 0, 'no JOIN: the branch is one node')
 assert(count('label="std:op/tag_is_null"') === 1, 'one tag read')
 assert(count('label="std:op/tag_null_value"') === 1, 'one value read')
-const brch = idOf('BRCH'), tag = idOf('std:op/tag_is_null')
-assert(out.includes(tag + ' -> ' + brch + ' [label="0|0", type="NORM"]'), 'the tag is the condition')
+const pick = idOf('PICK'), tag = idOf('std:op/tag_is_null')
+assert(out.includes(tag + ' -> ' + pick + ' [label="0|0", type="NORM"]'), 'the tag is the condition')
 // The branch reads the result of each arm after the condition.
-const arms = lines.filter((l) => l.includes(' -> ' + brch + ' ') && /label="0\|[1-9]"/.test(l) && l.includes('type="NORM"')).map((l) => l.trim().split(' ')[0])
-assert(arms.length === 2, 'the BRCH has two arms')
+const arms = lines.filter((l) => l.includes(' -> ' + pick + ' ') && /label="0\|[1-9]"/.test(l) && l.includes('type="NORM"')).map((l) => l.trim().split(' ')[0])
+assert(arms.length === 2, 'the PICK has two arms')
 // The arm that takes the value out has code; the other gives `b`, which is computed outside the
 // branch, and has no node of its own.
 assert(arms.filter((node) => node === idOf('std:op/tag_null_value')).length === 1, 'one arm has code: the value read')
@@ -1023,7 +1023,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "graph.throw_and_pass"
-desc = "`return e` in a function declared `T!` is the exit of its graph (OPER, CAST, EXIT, no branch); `x -> f` is one BRCH."
+desc = "`return e` in a function declared `T!` is the exit of its graph (OPER, CAST, EXIT, no branch); `x -> f` is one PICK."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_throw_pass.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1039,7 +1039,7 @@ const idOf = (text) => {
   assert(line, 'a node ' + text)
   return line.trim().split(' ')[0]
 }
-assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch: the one of ->')
+assert(count('type="PICK"') === 1 && count('type="JOIN"') === 0, 'one branch: the one of ->')
 assert(count('label="std:op/tag_throw"') === 1, 'one throw')
 assert(count('label="std:op/tag_is_error"') === 1, 'one tag read')
 assert(count('label="std:op/tag_error_value"') === 1, 'one value read')
@@ -1059,7 +1059,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "graph.no_cost_without_tagged"
-desc = "A program that uses neither form has no node of them: an `if` compiles to the same BRCH and nothing else."
+desc = "A program that uses neither form has no node of them: an `if` compiles to the same PICK and nothing else."
 kind = "behavior"
 case = "../../../cases/compile/tagged/graph_plain_if.cml"
 args = ["${case}", "std::rgir", "std::nop"]
@@ -1069,7 +1069,7 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 const count = (text) => out.split(text).length - 1
-assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch')
+assert(count('type="PICK"') === 1 && count('type="JOIN"') === 0, 'one branch')
 // A conversion is a call of `:op/cast` (plan 2.3, step 1), and the rich dump wraps its label at
   // the slash (`:op/\ncast`), so the word is what is asked for: `type="CAST"` is no longer a
   // spelling any node has, and asking for it here would pass without looking at anything.

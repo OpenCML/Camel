@@ -855,7 +855,7 @@ loop_start: {
             skipPos  = tillPos == mergePos ? kNoPosition : currPlan->armTailsOf(branch)[jumpIdx];
             EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                 "NodeVM",
-                "BRCH ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
+                "PICK ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
                 nodeRef,
                 jumpIdx,
                 branch.armCount,

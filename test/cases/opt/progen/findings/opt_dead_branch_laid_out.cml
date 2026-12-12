@@ -2,7 +2,7 @@
  * progen finding F39 (branch arm). `f1` ignores its arguments, so after inlining the `if`
  *   that computed one of them is dead: nothing the exit depends on uses it. It still hangs off
  *   live nodes of the arm it was in. The execution order visited what such dead users read and
- *   laid out a dead BRCH without its JOIN; every scheduler then lost its way at it. The graph
+ *   laid out a dead PICK without its JOIN; every scheduler then lost its way at it. The graph
  *   is right (it satisfies the branch-arm invariant): the back ends misread it.
  * Pipeline: std::opt std::nvm (also std::cxx::inline)
  * Expected output: an empty line

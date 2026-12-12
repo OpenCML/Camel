@@ -2,7 +2,7 @@
  * The graph of a `static loop` over a sequence is the hand-written expansion of the same rounds:
  * `for i in 0..3 do acc + t.[i]` is `((0 + t.0) + t.1) + t.2`, one ACCS per round in order, and
  * nothing of the interval is left in the graph -- no array of the elements is made, and no SLOOP,
- * LOOP, SFOR, SACC or BRCH node stands where the loop was written.
+ * LOOP, SFOR, SACC or PICK node stands where the loop was written.
  */
 
 func loopSum(t: (int, int, int)) => int {

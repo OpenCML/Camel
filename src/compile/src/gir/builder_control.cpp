@@ -271,7 +271,7 @@ node_handle_t Builder::fillNodeOf(
     const std::vector<runtime::gc_slot_idx_t> &slots) {
     // The fill this builds is generated from a template, not a construction point the program
     // wrote: there is no GCT node here to derive an origin from, so nothing is registered. A caller
-    // that has one registers the label of its own construction after this returns (`gir.brch.case`,
+    // that has one registers the label of its own construction after this returns (`gir.pick.case`,
     // `gir.static.tuple.fill`). The name `gir.fill` is not kept: a call that records nothing reads
     // as a source that can be looked up, and there is none. `fill::<T, ...F>(template: T,
     // ...fields: ...F): T` says a construction is about the type it makes and the values it is made
@@ -468,7 +468,7 @@ node_handle_t loopStateValueOf(node_handle_t node, bool preserveWaits = true) {
 /// `match`), the result of each arm, looking through the JOINs of an `else if` chain.
 std::vector<node_handle_t> loopArmResultsOf(node_handle_t node) {
     node = loopStateValueOf(node, false);
-    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Brch)) {
+    if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Pick)) {
         return {node};
     }
     std::vector<node_handle_t> arms;
@@ -780,7 +780,7 @@ node_handle_t Builder::branchArmTuple(
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, tupleType));
     node_handle_t filled = fillNodeOf(source, tupleType, components);
     draft.setInsertRegion(outerRegion);
-    registerNodeOrigin(context_, filled, origin, "gir.brch.case");
+    registerNodeOrigin(context_, filled, origin, "gir.pick.case");
     return filled;
 }
 
@@ -913,7 +913,7 @@ Builder::arm_ptr_t Builder::buildArm(
             context_,
             exec,
             camel::source::OriginKind::Graph,
-            kind == runtime::GCRegionKind::Arm ? "gir.brch.case.graph" : "gir.loop.graph",
+            kind == runtime::GCRegionKind::Arm ? "gir.pick.case.graph" : "gir.loop.graph",
             {});
         if (origin != camel::source::kInvalidOriginId) {
             draft.setRegionOrigin(arm->region, static_cast<uint32_t>(origin));
@@ -987,7 +987,7 @@ void Builder::setArmResult(ArmBuild &arm, node_handle_t result) {
     arm.type            = nodeTypeOf(value);
 }
 
-node_handle_t Builder::visitTaggedBrchNode(const GCT::node_ptr_t &gct) {
+node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
     using Kind         = GCT::BranchKind;
     const Kind kind    = gct->branchKind();
     const bool onNull  = kind == Kind::NullThen;
@@ -1085,7 +1085,7 @@ node_handle_t Builder::visitTaggedBrchNode(const GCT::node_ptr_t &gct) {
 // a `T?` whose `null` becomes the fault `NullValue`, a `T!` whose error becomes a fault with that
 // error's own kind and message. The report is located at the `!`, where the program said the take
 // has to succeed.
-node_handle_t Builder::visitUnwrapBrchNode(const GCT::node_ptr_t &gct) {
+node_handle_t Builder::visitUnwrapPickNode(const GCT::node_ptr_t &gct) {
     node_handle_t subject = nullptr;
     {
         ExpectedValueScope subjectScope(expectedValueType_, nullptr);
@@ -1396,13 +1396,13 @@ bool isNullLiteral(const GCT::node_ptr_t &expr) {
 }
 
 bool isLogicalBranch(const GCT::node_ptr_t &expr, GCT::BranchKind kind) {
-    return expr->type() == GCT::NodeKind::BRCH && expr->branchKind() == kind;
+    return expr->type() == GCT::NodeKind::PICK && expr->branchKind() == kind;
 }
 
-/// The right side of the `&&` / `||` branch `brch` (see GCT::BranchKind for its layout).
-GCT::node_ptr_t rightSideOf(const GCT::node_ptr_t &brch) {
-    const bool isAnd = brch->branchKind() == GCT::BranchKind::LogicalAnd;
-    return brch->at(isAnd ? 1 : 2)->at(0)->at(0);
+/// The right side of the `&&` / `||` branch `pick` (see GCT::BranchKind for its layout).
+GCT::node_ptr_t rightSideOf(const GCT::node_ptr_t &pick) {
+    const bool isAnd = pick->branchKind() == GCT::BranchKind::LogicalAnd;
+    return pick->at(isAnd ? 1 : 2)->at(0)->at(0);
 }
 
 /// One comparison of a name with `null` inside a condition.
@@ -1560,7 +1560,7 @@ node_handle_t Builder::reopenKnownNotNull(
     return reopened;
 }
 
-node_handle_t Builder::visitConditionBrchNode(const GCT::node_ptr_t &gct) {
+node_handle_t Builder::visitConditionPickNode(const GCT::node_ptr_t &gct) {
     using Kind         = GCT::BranchKind;
     using CaseType     = GCT::CaseType;
     const Kind kind    = gct->branchKind();
@@ -1752,23 +1752,23 @@ node_handle_t Builder::visitConditionBrchNode(const GCT::node_ptr_t &gct) {
     return buildBranch(gct, condNode, &arms, valueless);
 }
 
-node_handle_t Builder::visitBrchNode(const GCT::node_ptr_t &gct) {
-    ENTER("BRCH");
+node_handle_t Builder::visitPickNode(const GCT::node_ptr_t &gct) {
+    ENTER("PICK");
     const auto kind = gct->branchKind();
     if (kind == GCT::BranchKind::NullThen || kind == GCT::BranchKind::ErrorThen) {
-        node_handle_t node = visitTaggedBrchNode(gct);
-        LEAVE("BRCH");
+        node_handle_t node = visitTaggedPickNode(gct);
+        LEAVE("PICK");
         return node;
     }
     if (kind == GCT::BranchKind::Unwrap) {
-        node_handle_t node = visitUnwrapBrchNode(gct);
-        LEAVE("BRCH");
+        node_handle_t node = visitUnwrapPickNode(gct);
+        LEAVE("PICK");
         return node;
     }
     // `&&`, `||`, and an `if` whose condition compares names with `null` (design principles
     // 3.8). Any other `if`, and every `match`, is built below.
-    if (node_handle_t node = visitConditionBrchNode(gct)) {
-        LEAVE("BRCH");
+    if (node_handle_t node = visitConditionPickNode(gct)) {
+        LEAVE("PICK");
         return node;
     }
     // The condition of an `if` is a `bool` (design principles 3.7), and the value a `match`
@@ -1787,7 +1787,7 @@ node_handle_t Builder::visitBrchNode(const GCT::node_ptr_t &gct) {
     // A `match` on a value that cannot be null is left to the plain match below: only the
     // narrowed name is put back into `T?` here, so that `case null` over it is still checked
     // as it is over a `T?` (`??` treats every value that cannot be null the same way, see
-    // visitTaggedBrchNode).
+    // visitTaggedPickNode).
     if (asTagged(valueTypeOf(nodeTypeOf(condNode))) == nullptr && isNarrowedName(gct->at(0))) {
         // `match x { case null => ...  case v => ... }` where an `if` around it already
         // narrowed `x` to a `T` (design principles 3.8): allowed, with a warning. A match
@@ -1822,7 +1822,7 @@ node_handle_t Builder::visitBrchNode(const GCT::node_ptr_t &gct) {
         requireMatchDefault(gct, condNode);
         node = buildBranch(gct, condNode);
     }
-    LEAVE("BRCH");
+    LEAVE("PICK");
     return node;
 }
 
@@ -2045,13 +2045,13 @@ node_handle_t Builder::buildBranch(
     // The branch is one node: it owns the arms, its inputs are the selector, the values the cases
     // compare with and the value each arm gives, and its value is the value of the arm taken. It
     // is typed from the arms as they are added (`joinType`), and written once all of them are.
-    node_handle_t brchNode = currGraph_->addBrchNode(nullptr, 0);
-    node_handle_t joinNode = brchNode; // the node that carries the branch's value
+    node_handle_t pickNode = currGraph_->addPickNode(nullptr, 0);
+    node_handle_t joinNode = pickNode; // the node that carries the branch's value
     registerNodeOrigin(
         context_,
-        brchNode,
+        pickNode,
         gct,
-        "gir.brch",
+        "gir.pick",
         {semanticPart(
             camel::source::SemanticRole::ValueProducer,
             camel::source::kInvalidOriginId,
@@ -2083,7 +2083,7 @@ node_handle_t Builder::buildBranch(
     // does write an `else` does not undo it.
     const bool joinsNoValue = dropsArmValues || branchTakesNoValue(gct);
 
-    linkNodes(LinkType::Norm, condNode, brchNode);
+    linkNodes(LinkType::Norm, condNode, pickNode);
     std::vector<arm_ptr_t> armList;
 
     // Makes `arm` the next arm of the branch.
@@ -2197,12 +2197,12 @@ node_handle_t Builder::buildBranch(
                         .commit(subjectType->toString(), caseType->toString());
                     throw BuildAbortException();
                 }
-                linkNodes(LinkType::With, valueNode, brchNode);
+                linkNodes(LinkType::With, valueNode, pickNode);
                 caseExecNode = caseNode->at(1);
                 break;
             }
             default:
-                throw std::runtime_error("Unknown case type in BRCH node.");
+                throw std::runtime_error("Unknown case type in PICK node.");
             }
 
             subGraph = buildArm(caseExecNode);
@@ -2372,41 +2372,41 @@ node_handle_t Builder::buildBranch(
         }
     }
     // The merge takes what each arm gives; each arm is the region it was built in, which the
-    // BRCH owns now that it is there.
+    // PICK owns now that it is there.
     auto &draft = currGraph_->transaction().edit();
     // What each arm gives, in arm order: the value the branch takes when that arm is taken.
     std::vector<draft_node_ref_t> joinWithInputs;
     for (size_t i = 0; i < armList.size(); ++i) {
         joinWithInputs.push_back(nodeIdOf(armList[i]->output));
-        draft.setRegionOwner(armList[i]->region, nodeIdOf(brchNode), static_cast<uint32_t>(i));
+        draft.setRegionOwner(armList[i]->region, nodeIdOf(pickNode), static_cast<uint32_t>(i));
         draft.setRegionResult(armList[i]->region, nodeIdOf(armList[i]->output));
     }
     const size_t armCount = armList.size();
     // The selector is the branch's one normal input so far; the arms' values follow it.
-    std::vector<draft_node_ref_t> brchNormInputs(
-        normInputsOf(brchNode).begin(),
-        normInputsOf(brchNode).end());
-    const size_t selectorCount = brchNormInputs.size();
-    std::vector<draft_node_ref_t> brchWithInputs(
-        withInputsOf(brchNode).begin(),
-        withInputsOf(brchNode).end());
-    const auto *brchHeader   = nodeHeaderOf(brchNode);
+    std::vector<draft_node_ref_t> pickNormInputs(
+        normInputsOf(pickNode).begin(),
+        normInputsOf(pickNode).end());
+    const size_t selectorCount = pickNormInputs.size();
+    std::vector<draft_node_ref_t> pickWithInputs(
+        withInputsOf(pickNode).begin(),
+        withInputsOf(pickNode).end());
+    const auto *pickHeader = nodeHeaderOf(pickNode);
     // The branch reads its selector and then the value each arm gives.
-    brchNormInputs.resize(selectorCount);
-    brchNormInputs.insert(brchNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
-    const auto brchDataIndex =
-        brchHeader->dataIndex != 0 ? brchHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
-    runtime::GCBrchBody brchBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
+    pickNormInputs.resize(selectorCount);
+    pickNormInputs.insert(pickNormInputs.end(), joinWithInputs.begin(), joinWithInputs.end());
+    const auto pickDataIndex =
+        pickHeader->dataIndex != 0 ? pickHeader->dataIndex : currGraph_->addRuntimeSlot(joinType);
+    runtime::GCPickBody pickBody{.armCount = static_cast<runtime::gc_cnt_t>(armCount)};
     currGraph_->edit().rewriteNode(
-        nodeIdOf(brchNode),
+        nodeIdOf(pickNode),
         runtime::DraftNodeInit{
-            .dataIndex    = brchDataIndex,
+            .dataIndex    = pickDataIndex,
             .dataType     = joinType,
-            .runtimeFlags = brchHeader->runtimeFlags,
-            .kind         = runtime::GCNodeKind::Brch,
-            .payload      = std::as_bytes(std::span{&brchBody, 1}),
-            .normInputs   = brchNormInputs,
-            .withInputs   = brchWithInputs});
+            .runtimeFlags = pickHeader->runtimeFlags,
+            .kind         = runtime::GCNodeKind::Pick,
+            .payload      = std::as_bytes(std::span{&pickBody, 1}),
+            .normInputs   = pickNormInputs,
+            .withInputs   = pickWithInputs});
     if (!ssaCarried.empty()) {
         // The join is what the branch brings out from here on: an arm that wrote a name hands that
         // value out, and the arm that wrote nothing hands out the value the name had before the
@@ -2427,27 +2427,27 @@ node_handle_t Builder::buildBranch(
                     ssaCarriedTypes[i],
                     static_cast<uint32_t>(first + i),
                     gct);
-                registerNodeOrigin(context_, value, gct, "gir.brch.join");
+                registerNodeOrigin(context_, value, gct, "gir.pick.join");
             }
             ssa_.rebind(nodeScope_, ssaCarried[i], value);
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
-    // graph reads which arm a read stands in from the region of the BRCH node, so nothing is
+    // graph reads which arm a read stands in from the region of the PICK node, so nothing is
     // recorded here.
 
     // The branch is the user of the variables its arms used, and the writer of those they wrote;
-    // it begins at BRCH and is complete at merge, and the merge is the version of the variable an
+    // it begins at PICK and is complete at merge, and the merge is the version of the variable an
     // arm wrote through its own value.
-    chainStatement(brchNode, joinNode);
+    chainStatement(pickNode, joinNode);
 
     if (ssaBranchValue) {
         // The branch's own value travelled as the tuple's first member: what the branch is worth to
         // whoever asked for it is that member, read through the ordinary access node -- so a branch
         // and a loop bring several values out the same way.
         node_handle_t branchValue = memberReadNodeOf(joinNode, ssaBranchType, 0, gct);
-        registerNodeOrigin(context_, branchValue, gct, "gir.brch.join");
+        registerNodeOrigin(context_, branchValue, gct, "gir.pick.join");
         return branchValue;
     }
     return joinNode;
@@ -5963,7 +5963,7 @@ void Builder::markLoopStateInPlaceOne(
                         }
                         examined.push_back(user);
                         if (nodeIsKind(user, runtime::GCNodeKind::Gate) ||
-                            nodeIsKind(user, runtime::GCNodeKind::Brch) || isConstruction(user) ||
+                            nodeIsKind(user, runtime::GCNodeKind::Pick) || isConstruction(user) ||
                             isMemberRead(user)) {
                             work.push_back(user); // assembles the value: ask its own readers
                             continue;

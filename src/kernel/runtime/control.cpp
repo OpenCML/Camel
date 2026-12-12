@@ -16,7 +16,7 @@ namespace {
 bool isBoundary(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
     const auto *h = draft.header(id);
-    return !h || h->kind == GCNodeKind::Brch;
+    return !h || h->kind == GCNodeKind::Pick;
 }
 
 bool waitPath(
@@ -121,7 +121,7 @@ bool appendWait(
     if (h && source && source->kind == GCNodeKind::Port && h->kind != GCNodeKind::Gate) {
         return false;
     }
-    if (h && source && source->kind != GCNodeKind::Brch && h->kind != GCNodeKind::Loop &&
+    if (h && source && source->kind != GCNodeKind::Pick && h->kind != GCNodeKind::Loop &&
         h->kind != GCNodeKind::Func && h->kind != GCNodeKind::Call &&
         !isBoundary(transaction, user) &&
         (h->kind != GCNodeKind::Gate ||

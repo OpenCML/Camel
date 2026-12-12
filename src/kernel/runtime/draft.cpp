@@ -447,10 +447,10 @@ std::span<const std::byte> GraphDraft::payloadOf(const DraftNode *nodePtr) const
 
 gc_cnt_t GraphDraft::armCountOf(gc_node_ref_t id) const {
     const DraftNode *draftNode = node(id);
-    if (draftNode == nullptr || draftNode->header.kind != GCNodeKind::Brch) {
+    if (draftNode == nullptr || draftNode->header.kind != GCNodeKind::Pick) {
         return 0;
     }
-    return DraftNodeView::payloadAs<GCBrchBody>(draftNode)->armCount;
+    return DraftNodeView::payloadAs<GCPickBody>(draftNode)->armCount;
 }
 
 const DraftNode *GraphDraft::node(gc_node_ref_t id) const {
@@ -774,8 +774,8 @@ size_t GraphDraft::payloadBytesForSourceNode(const GCGraph *graph, gc_node_ref_t
             "decoding source node {} of a graph being decoded, but that graph has no node there "
             "(its payload size is being read)",
             sourceRef));
-    if (sourceNode->kind == GCNodeKind::Brch) {
-        return sizeof(GCBrchBody);
+    if (sourceNode->kind == GCNodeKind::Pick) {
+        return sizeof(GCPickBody);
     }
     return graph->nodePayloadBytes(sourceRef).size();
 }
@@ -1041,7 +1041,7 @@ DraftNode *GraphDraft::rebuildNode(gc_node_ref_t id, const DraftNodeInit &init) 
         // `init` is often assembled from the current node through `makeInitFromNode`.
         // When we rebuild in place, its payload and adjacency spans may alias the same
         // tail block we are about to reinitialize. Snapshot them first so structured
-        // payloads such as merge/BRCH bodies survive in-place mutations.
+        // payloads such as merge/PICK bodies survive in-place mutations.
         std::vector<std::byte> payloadCopy(init.payload.begin(), init.payload.end());
         std::vector<gc_node_ref_t> normInputsCopy(init.normInputs.begin(), init.normInputs.end());
         std::vector<gc_node_ref_t> withInputsCopy(init.withInputs.begin(), init.withInputs.end());
@@ -2032,7 +2032,7 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     const GCNodeKind erasedKind = draftNode->header.kind;
     // The low-level entry of the edit record (src/kernel/runtime/draft_edit.cpp): the node goes and
     // the region it stood in changed, recorded before the body does -- an erased node has no region
-    // to read afterwards, and a `BRCH` or `LOOP` takes the regions under it with it.
+    // to read afterwards, and a `PICK` or `LOOP` takes the regions under it with it.
     noteEditedNode(id, false);
     // The rewrite record's other end: this value goes and nothing carries it, which is the "no
     // longer computed" answer a reader gives instead of "not computed yet" (provenance design 3).
@@ -2333,13 +2333,13 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
     if (std::ranges::find(syncInputsOf(user), pred) != syncInputsOf(user).end()) {
         return false;
     }
-    // What waits on a BRCH is in one of its arms, and an arm is a region of the branch: the
+    // What waits on a PICK is in one of its arms, and an arm is a region of the branch: the
     // membership is the place, so there is no edge to write.
-    // A GATE of the BRCH's own region is the exception: it waits for the statements of its block,
+    // A GATE of the PICK's own region is the exception: it waits for the statements of its block,
     // and the branch is one of them (a statement of a sync block, whose arms ran inside it) --
     // when it carries ordering. A branch whose arms hold no effect and no node that may fault
     // gives the gate nothing to wait for, as for any node nothing orders.
-    if (header(pred)->kind == GCNodeKind::Brch &&
+    if (header(pred)->kind == GCNodeKind::Pick &&
         !(header(user)->kind == GCNodeKind::Gate &&
           controlRegionOf(*this, pred) == controlRegionOf(*this, user) &&
           !camel::facts::nodeIsFreelyArrangeable(*this, pred))) {

@@ -40,8 +40,8 @@ std::string to_string(NodeKind kind) {
         return "TAPP";
     case NodeKind::ACCS:
         return "ACCS";
-    case NodeKind::BRCH:
-        return "BRCH";
+    case NodeKind::PICK:
+        return "PICK";
     case NodeKind::CASE:
         return "CASE";
     case NodeKind::CAST:

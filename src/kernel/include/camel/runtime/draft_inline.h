@@ -33,7 +33,7 @@ struct DraftInlineResult {
 void resolvePlaceForks(GraphDraft &draft);
 
 /// With `asArm`, `funcNodeId` is the call of a branch arm the front end built as a graph: its body
-/// becomes the Arm region of that arm (an arm index of the BRCH that orders the call), not an
+/// becomes the Arm region of that arm (an arm index of the PICK that orders the call), not an
 /// Inline region.
 DraftInlineResult inlineCallableInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,

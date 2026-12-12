@@ -363,7 +363,7 @@ class GctConstantEvaluator {
             return evalStaticFor(node);
         case Kind::SLOOP:
             return evalStaticLoop(node);
-        case Kind::BRCH:
+        case Kind::PICK:
             return evalBranch(node);
         case Kind::CASE:
             return eval(node->size() > 0 ? node->at(0) : nullptr);
@@ -1388,7 +1388,7 @@ WhenResult Builder::whenOf(const WhenFrame &frame, const GCT::node_ptr_t &node) 
         return node->size() == 1 ? whenOf(frame, node->at(0)) : WhenResult{};
     case GCT::NodeKind::CAST:
         return whenOf(frame, node->at(0));
-    case GCT::NodeKind::BRCH:
+    case GCT::NodeKind::PICK:
         return whenOfBranch(frame, node);
     case GCT::NodeKind::LINK:
         return whenOfCall(frame, node);

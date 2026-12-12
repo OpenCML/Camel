@@ -114,7 +114,7 @@ backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::cxx::inline", "${backend}"]
 
 # The timed loop sits in an arm of a branch, and the place the splice writes for the body's tail is
-# the one the branch's `brch` gave it. The program's own `println` is not in a sync block and nothing
+# the one the branch's `pick` gave it. The program's own `println` is not in a sync block and nothing
 # depends on it, so its value is never printed: stdout carries the helper's twenty measured rounds
 # and nothing else. What is compared is the shape of those lines -- the round they belong to and the
 # six decimals the timer reports, with the number itself swept out -- the exit code that says the

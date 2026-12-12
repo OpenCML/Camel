@@ -1248,9 +1248,9 @@ node_ptr_t Builder::visitLogicalExpr(const AST::node_ptr_t &ast) {
     const auto &logicalExpr = ast->loadAs<AST::BinaryExprLoad>();
     const bool isAnd        = logicalExpr->op() == AST::BinaryDataOp::LogicalAnd;
 
-    node_ptr_t brchNode = tree_->makeBrch(isAnd ? BranchKind::LogicalAnd : BranchKind::LogicalOr);
+    node_ptr_t pickNode = tree_->makePick(isAnd ? BranchKind::LogicalAnd : BranchKind::LogicalOr);
     // Located where the binary expression is, like the operators `&` and `|`.
-    setOriginFromAst(context_, brchNode, ast, camel::source::OriginKind::GctNode, "gct.logical");
+    setOriginFromAst(context_, pickNode, ast, camel::source::OriginKind::GctNode, "gct.logical");
 
     node_ptr_t lhsNode = visitData(ast->atAs<AST::DataLoad>(0));
     node_ptr_t rhsNode = visitData(ast->atAs<AST::DataLoad>(1));
@@ -1277,10 +1277,10 @@ node_ptr_t Builder::visitLogicalExpr(const AST::node_ptr_t &ast) {
         *caseNode << execNode;
         return caseNode;
     };
-    *brchNode << lhsNode << armOf(CaseType::True, isAnd ? rhsNode : decidedNode)
+    *pickNode << lhsNode << armOf(CaseType::True, isAnd ? rhsNode : decidedNode)
               << armOf(CaseType::Else, isAnd ? decidedNode : rhsNode);
 
-    node_ptr_t res = brchNode;
+    node_ptr_t res = pickNode;
     LEAVE("LogicalExpr");
     return res;
 }
@@ -1317,7 +1317,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         // principles 3.9). The graph builder knows the types; it adds the arm that takes the
         // value out of `a`.
         const bool onNull = reservedExpr->op() == AST::ReservedDataOp::NullThen;
-        res               = tree_->makeBrch(onNull ? BranchKind::NullThen : BranchKind::ErrorThen);
+        res               = tree_->makePick(onNull ? BranchKind::NullThen : BranchKind::ErrorThen);
         // The node is located at the operator.
         setOriginFromAst(
             context_,
@@ -1344,7 +1344,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         // principles 3.9). Whether `x` is a `T?` or a `T!` is a question of its type, which this
         // builder does not know, so the two arms are made by the graph builder; what is written
         // here is the branch and the value it takes apart. The node is located at the mark.
-        res = tree_->makeBrch(BranchKind::Unwrap);
+        res = tree_->makePick(BranchKind::Unwrap);
         setOriginFromAst(
             context_,
             res,
@@ -1735,8 +1735,8 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for IfExpr");
 
     // Create a branch node to represent the conditional expression
-    node_ptr_t brchNode = tree_->makeBrch();
-    setOriginFromAst(context_, brchNode, ast, camel::source::OriginKind::GctNode, "gct.if");
+    node_ptr_t pickNode = tree_->makePick();
+    setOriginFromAst(context_, pickNode, ast, camel::source::OriginKind::GctNode, "gct.if");
 
     // Whether this `if` is a statement whose value nothing takes: its arms are then lowered
     // as arms of an unused branch (see ValueUse).
@@ -1757,7 +1757,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
     // condition
     // Process the condition expression and attach it to the branch node
     node_ptr_t condNode = visitData(ast->atAs<AST::DataLoad>(0));
-    *brchNode << condNode;
+    *pickNode << condNode;
 
     // Process the "then" block and attach it as the "True" case
     const auto &thenBlock = ast->atAs<AST::StmtBlockLoad>(1);
@@ -1774,7 +1774,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
         camel::source::OriginKind::GctNode,
         "gct.if.then");
     *trueCase << thenNode;
-    *brchNode << trueCase;
+    *pickNode << trueCase;
 
     // Process the optional "else" block and attach it as the "Else" case
     const auto &elseNode = ast->optAtAs<AST::StmtBlockLoad>(2);
@@ -1788,7 +1788,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
             1),
         camel::source::OriginKind::GctNode,
         "gct.if.else");
-    *brchNode << elseCase;
+    *pickNode << elseCase;
     if (elseNode) {
         // If an "else" block exists, process and attach it
         enterArmOf(ast, valueUnused);
@@ -1801,7 +1801,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
     }
     registerGctSemantic(
         context_,
-        brchNode,
+        pickNode,
         ast,
         {
             semanticPart(
@@ -1822,7 +1822,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
         },
         {nodeOrigin(condNode), nodeOrigin(trueCase), nodeOrigin(elseCase)});
     LEAVE("IfExpr");
-    return brchNode;
+    return pickNode;
 }
 
 /*
@@ -1967,7 +1967,7 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
     const ValueUseScope valueUseScope(*this);
 
     node_ptr_t subjectNode = visitData(subjectAst);
-    node_ptr_t brchNode    = tree_->makeBrch();
+    node_ptr_t pickNode    = tree_->makePick();
     setOriginFromOrigin(
         context_,
         subjectNode,
@@ -1976,8 +1976,8 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             camel::source::SemanticRole::BranchCondition),
         camel::source::OriginKind::GctNode,
         "gct.match.scrutinee");
-    setOriginFromAst(context_, brchNode, ast, camel::source::OriginKind::GctNode, "gct.match");
-    *brchNode << subjectNode;
+    setOriginFromAst(context_, pickNode, ast, camel::source::OriginKind::GctNode, "gct.match");
+    *pickNode << subjectNode;
     const node_ptr_t dRefNode = subjectNode;
 
     std::vector<camel::source::SemanticPart> parts = {
@@ -2078,11 +2078,11 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             "case"));
 
         // Attach the case node to the branch node
-        *brchNode << gCaseNode;
+        *pickNode << gCaseNode;
     }
-    registerGctSemantic(context_, brchNode, ast, std::move(parts), std::move(mergedInputs));
+    registerGctSemantic(context_, pickNode, ast, std::move(parts), std::move(mergedInputs));
     LEAVE("MatchExpr");
-    return brchNode;
+    return pickNode;
 }
 
 /*

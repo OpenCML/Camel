@@ -118,7 +118,7 @@ TaskflowExecSchedPass::buildRuntimeBuildInfo(GCGraph *graph) {
 
     for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
         const auto *node = requireNode(graph, nodeRef);
-        if (node->kind != GCNodeKind::Brch) {
+        if (node->kind != GCNodeKind::Pick) {
             continue;
         }
         const size_t armCount = graph->armCountOf(nodeRef);
@@ -786,9 +786,9 @@ TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
         return LinearAction::Skip;
-    case GCNodeKind::Brch:
+    case GCNodeKind::Pick:
         // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
-        return step == camel::runtime::ExecStep::BranchHead ? LinearAction::Brch
+        return step == camel::runtime::ExecStep::BranchHead ? LinearAction::Pick
                                                             : LinearAction::LinearNode;
     case GCNodeKind::Oper: {
         const auto &table              = OperatorTable::instance();
@@ -1013,17 +1013,17 @@ void TaskflowExecSchedPass::printSegments(const GraphPlan &plan) const {
             continue;
         }
         const auto &parent = *plan.scopes[static_cast<size_t>(scope.parentScope)];
-        const gc_node_ref_t brch =
+        const gc_node_ref_t pick =
             scope.parentItem < parent.items.size() &&
                     parent.items[scope.parentItem].branch < plan.branches.size()
-                ? plan.branches[parent.items[scope.parentItem].branch].brch
+                ? plan.branches[parent.items[scope.parentItem].branch].pick
                 : kInvalidNodeRef;
         std::cerr << std::format(
             "[taskflow] segments '{}' segment {} (arm of #{}): {} item(s), {} chain(s), {}, after "
             "segment {} item {}\n",
             name,
             s,
-            brch,
+            pick,
             scope.items.size(),
             scope.chains.size(),
             scope.sequential ? "inline" : "as tasks",
@@ -1139,7 +1139,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
         return kind == GCNodeKind::Data || kind == GCNodeKind::Port;
     };
 
-    // Where each executable node lives: its scope and its item there. BRCH and its merge map to the
+    // Where each executable node lives: its scope and its item there. PICK and its merge map to the
     // item of their region.
     struct Loc {
         int32_t scope = -1;
@@ -1164,7 +1164,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
 
     // The scope tree, read off the linear order exactly as the node-by-node evaluator walks
     // it: an arm is the range from its entry to its tail, the merge follows the arms, and what
-    // lies between a BRCH and its merge outside every arm range never runs.
+    // lies between a PICK and its merge outside every arm range never runs.
     std::function<void(int32_t, size_t, size_t)> parse = [&](int32_t scopeIdx,
                                                              size_t lo,
                                                              size_t hi) {
@@ -1183,19 +1183,19 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
             if (graph->execPlan().step[i] == camel::runtime::ExecStep::BranchMerge) {
                 throw PlanMismatch{"the merge of a branch is reached outside its branch region"};
             }
-            if (node->kind == GCNodeKind::Brch) {
+            if (node->kind == GCNodeKind::Pick) {
                 const camel::runtime::ExecBranch *branch =
                     camel::execute::runtimeBranchOf(*graph, ref);
                 const gc_node_ref_t join = branch ? branch->value : kInvalidNodeRef;
                 if (join >= blocks || pos[join] == kNo) {
-                    throw PlanMismatch{"a BRCH has no reachable merge"};
+                    throw PlanMismatch{"a PICK has no reachable merge"};
                 }
                 const size_t joinPos = pos[join];
                 if (joinPos <= i || joinPos >= hi) {
-                    throw PlanMismatch{"a merge lies outside the range of its BRCH"};
+                    throw PlanMismatch{"a merge lies outside the range of its PICK"};
                 }
                 const auto branchIdx = static_cast<uint32_t>(plan.branches.size());
-                plan.branches.push_back(PlanBranch{.brch = ref, .join = join, .armScopes = {}});
+                plan.branches.push_back(PlanBranch{.pick = ref, .join = join, .armScopes = {}});
                 item.kind      = ItemKind::Branch;
                 item.branch    = branchIdx;
                 item.afterTail = plan.anchorOk && join == plan.lastNode;
@@ -1220,7 +1220,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                     const size_t tailPos  = pos[tail];
                     if (!(i < entryPos && entryPos <= tailPos && tailPos < joinPos)) {
                         throw PlanMismatch{
-                            "a branch arm is not a range between the head and merge of a BRCH"};
+                            "a branch arm is not a range between the head and merge of a PICK"};
                     }
                     const int32_t armScope = newScope(scopeIdx, itemIdx);
                     parse(armScope, entryPos, tailPos + 1);
@@ -1486,7 +1486,7 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 to   = parentOf(to);
             }
             if (from.item == to.item) {
-                continue; // inside one item: BRCH -> arm, arm -> merge, or two arms of one branch
+                continue; // inside one item: PICK -> arm, arm -> merge, or two arms of one branch
             }
             if (from.item > to.item) {
                 throw PlanMismatch{"an edge runs against the linear order"};
@@ -2311,12 +2311,12 @@ void TaskflowExecSchedPass::runItems(
             const PlanBranch &branch = plan.branches[item.branch];
             region.safepoint("taskflow branch boundary");
             region.enter();
-            const size_t arm = camel::execute::selectRuntimeBranchArm(graph, branch.brch, frame);
+            const size_t arm = camel::execute::selectRuntimeBranchArm(graph, branch.pick, frame);
             frame->set(
-                camel::execute::runtimeBranchOf(*graph, branch.brch)->choiceSlot,
+                camel::execute::runtimeBranchOf(*graph, branch.pick)->choiceSlot,
                 static_cast<Int32>(arm));
             if (arm >= branch.armScopes.size()) {
-                throw std::runtime_error("Taskflow BRCH arm index is out of range.");
+                throw std::runtime_error("Taskflow PICK arm index is out of range.");
             }
             if (const int32_t armScope = branch.armScopes[arm]; armScope >= 0) {
                 // An arm is never answered with "the caller has nothing else to run", and that is
@@ -2591,7 +2591,7 @@ void TaskflowExecSchedPass::runLinearBody(
 
             GUARD(
                 branch != nullptr && jumpIdx < branch->armCount,
-                "Taskflow linear BRCH arm index is out of range.");
+                "Taskflow linear PICK arm index is out of range.");
             // Same arm range as NodeVM: from the arm's first executable node in the linear
             // order (nodes of an inlined arm can precede its recorded head) through its tail.
             if (skipPos != kNoPosition) {
@@ -3284,7 +3284,7 @@ void TaskflowExecSchedPass::runNodesInRange(
             (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             region.leave();
             break;
-        case LinearAction::Brch: {
+        case LinearAction::Pick: {
             region.leave();
             region.poll("taskflow each branch boundary");
             region.enter();
@@ -3294,7 +3294,7 @@ void TaskflowExecSchedPass::runNodesInRange(
             frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
             GUARD(
                 branch != nullptr && jumpIdx < branch->armCount,
-                "Taskflow each BRCH arm index is out of range.");
+                "Taskflow each PICK arm index is out of range.");
             if (skipPos != kNoPosition) {
                 enclosingArms.emplace_back(skipPos, mergePos);
             }
@@ -3895,7 +3895,7 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return executePreparedOperator(graph, nodeRef, frame, plan);
     }
 
-    case GCNodeKind::Brch:
+    case GCNodeKind::Pick:
         return NullSlot;
 
     default: {
@@ -4150,17 +4150,17 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
 }
 
 slot_t TaskflowExecSchedPass::executePreparedBranchArm(
-    GCGraph *graph, gc_node_ref_t brchRef, size_t armIndex, Frame *frame, tf::Subflow &sf,
+    GCGraph *graph, gc_node_ref_t pickRef, size_t armIndex, Frame *frame, tf::Subflow &sf,
     const RuntimeBuildInfo *buildInfo) {
     GUARD(graph != nullptr, "Taskflow branch execution requires a graph.");
     RuntimeBranchArmRegion ownedArm;
     const RuntimeBranchArmRegion *arm = nullptr;
-    if (buildInfo != nullptr && brchRef < buildInfo->branchArms.size()) {
-        const auto &arms = buildInfo->branchArms[brchRef];
+    if (buildInfo != nullptr && pickRef < buildInfo->branchArms.size()) {
+        const auto &arms = buildInfo->branchArms[pickRef];
         GUARD(armIndex < arms.size(), "Taskflow branch arm index is out of range.");
         arm = &arms[armIndex];
     } else {
-        ownedArm = camel::execute::collectRuntimeBranchArmRegion(graph, brchRef, armIndex);
+        ownedArm = camel::execute::collectRuntimeBranchArmRegion(graph, pickRef, armIndex);
         arm      = &ownedArm;
     }
     GUARD(arm != nullptr, "Taskflow branch arm resolution failed.");
@@ -4269,7 +4269,7 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
         return executeLinearMarkedOperator(graph, nodeRef, frame);
     }
 
-    case GCNodeKind::Brch: {
+    case GCNodeKind::Pick: {
         const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
         frame->set(
             camel::execute::runtimeBranchOf(*graph, nodeRef)->choiceSlot,
@@ -4308,7 +4308,7 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
     std::vector<uint8_t> &taskBuilt) {
     for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
         const auto *node = requireNode(graph, nodeRef);
-        if (node->kind == GCNodeKind::Brch) {
+        if (node->kind == GCNodeKind::Pick) {
             buildRuntimeBranchJoinRegion(
                 flowLike,
                 graph,
@@ -4391,7 +4391,7 @@ void TaskflowExecSchedPass::connectRuntimeDependencies(
     };
     for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
         const auto *node = requireNode(graph, nodeRef);
-        if (node->kind == GCNodeKind::Brch) {
+        if (node->kind == GCNodeKind::Pick) {
             continue;
         }
         if (nodeRef < taskBuilt.size() && taskBuilt[nodeRef] == 0) {
@@ -4471,31 +4471,31 @@ template <typename FlowT>
 void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
     FlowT &flowLike, GCGraph *runtimeGraph, Frame *frame,
     const std::shared_ptr<const RuntimeBuildInfo> &buildInfo, std::vector<tf::Task> &taskMap,
-    std::vector<uint8_t> &taskBuilt, gc_node_ref_t brchRuntimeIndex) {
-    GUARD(runtimeGraph != nullptr, "Taskflow BRCH region requires a runtime graph.");
-    GUARD(brchRuntimeIndex < buildInfo->branchArms.size(), "Taskflow BRCH ref is out of range.");
-    const auto &arms = buildInfo->branchArms[brchRuntimeIndex];
-    GUARD(!arms.empty(), "Taskflow BRCH region has no branch arms.");
+    std::vector<uint8_t> &taskBuilt, gc_node_ref_t pickRuntimeIndex) {
+    GUARD(runtimeGraph != nullptr, "Taskflow PICK region requires a runtime graph.");
+    GUARD(pickRuntimeIndex < buildInfo->branchArms.size(), "Taskflow PICK ref is out of range.");
+    const auto &arms = buildInfo->branchArms[pickRuntimeIndex];
+    GUARD(!arms.empty(), "Taskflow PICK region has no branch arms.");
     const gc_node_ref_t joinRef = arms.front().joinIndex;
-    GUARD(joinRef != kInvalidNodeRef, "Taskflow BRCH region has no merge.");
+    GUARD(joinRef != kInvalidNodeRef, "Taskflow PICK region has no merge.");
 
     auto selector =
         flowLike
-            .emplace([this, runtimeGraph, brchRuntimeIndex, frame](tf::Subflow &sf) {
-                const auto brchSlot =
-                    camel::execute::runtimeBranchOf(*runtimeGraph, brchRuntimeIndex)->choiceSlot;
+            .emplace([this, runtimeGraph, pickRuntimeIndex, frame](tf::Subflow &sf) {
+                const auto pickSlot =
+                    camel::execute::runtimeBranchOf(*runtimeGraph, pickRuntimeIndex)->choiceSlot;
                 const size_t jumpIdx =
-                    camel::execute::selectRuntimeBranchArm(runtimeGraph, brchRuntimeIndex, frame);
-                frame->set(brchSlot, static_cast<Int32>(jumpIdx));
+                    camel::execute::selectRuntimeBranchArm(runtimeGraph, pickRuntimeIndex, frame);
+                frame->set(pickSlot, static_cast<Int32>(jumpIdx));
                 (void)executePreparedBranchArm(
                     runtimeGraph,
-                    brchRuntimeIndex,
+                    pickRuntimeIndex,
                     jumpIdx,
                     frame,
                     sf,
                     nullptr);
             })
-            .name("BRCH");
+            .name("PICK");
 
     auto joiner = flowLike
                       .emplace([this, runtimeGraph, joinRef, frame](tf::Subflow &sf) {
@@ -4515,22 +4515,22 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
         }
     };
 
-    // The BRCH waits for what every node waits for, from the one function that says what that
+    // The PICK waits for what every node waits for, from the one function that says what that
     // is (camel::execute::executionPredecessorsOf): the condition it reads, its control inputs,
     // and the statement written before the branch (docs/design/effects/edges.cn.md 1.5), the
     // order edge among them.
-    std::vector<gc_node_ref_t> brchPredecessors;
+    std::vector<gc_node_ref_t> pickPredecessors;
     for (const ExecutionPredecessor &predecessor :
-         camel::execute::executionPredecessorsOf(*runtimeGraph, brchRuntimeIndex)) {
-        brchPredecessors.push_back(predecessor.node);
+         camel::execute::executionPredecessorsOf(*runtimeGraph, pickRuntimeIndex)) {
+        pickPredecessors.push_back(predecessor.node);
     }
-    precedeFromInputs(brchPredecessors, selector);
+    precedeFromInputs(pickPredecessors, selector);
 
     selector.precede(joiner);
 
     // What reads the branch's value waits for the merge; the selector is the branch's own head.
-    taskMap[brchRuntimeIndex]   = joiner;
-    taskBuilt[brchRuntimeIndex] = 1;
+    taskMap[pickRuntimeIndex]   = joiner;
+    taskBuilt[pickRuntimeIndex] = 1;
 }
 
 // ---------------------------------------------------------------------------------------------

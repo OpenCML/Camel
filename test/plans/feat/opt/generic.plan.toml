@@ -205,7 +205,7 @@ const nodesOf = (text, name) => {
 }
 const own = nodesOf(input.normalized.stdout, 'main')
 assert(own.length > 0, 'no main graph in the dump')
-assert(!own.some(([kind]) => kind === 'BRCH' || kind === 'JOIN'), `main still branches: ${JSON.stringify(own)}`)
+assert(!own.some(([kind]) => kind === 'PICK' || kind === 'JOIN'), `main still branches: ${JSON.stringify(own)}`)
 }
 """
 timeout_ms = 10000
@@ -258,7 +258,7 @@ const nodesOf = (text, name) => {
 }
 const own = nodesOf(input.normalized.stdout, 'forward')
 assert(own.some(([kind]) => kind === 'OPER'), `forward has no operators: ${JSON.stringify(own)}`)
-for (const kind of ['FUNC', 'CALL', 'BRCH', 'JOIN']) {
+for (const kind of ['FUNC', 'CALL', 'PICK', 'JOIN']) {
   assert(!own.some(([k]) => k === kind), `forward still has ${kind}: ${JSON.stringify(own)}`)
 }
 }
@@ -300,7 +300,7 @@ assert(doc.graphs.length === 1, `the recursion is not all inlined: ${doc.graphs.
 // The one branch left is the one the case writes to make its input a run-time value.
 const left = nodes.filter((n) => ['FUNC', 'CALL'].includes(n.kind))
 assert(left.length === 0, `a call is left: ${JSON.stringify(left)}`)
-const branches = nodes.filter((n) => n.kind === 'BRCH').length
+const branches = nodes.filter((n) => n.kind === 'PICK').length
 assert(branches === 1, `the recursion's branches are not all folded: ${branches}`)
 // One step per index of the extent that was static: a slice, a reshape and an add each.
 const count = (label) => nodes.filter((n) => n.label === label).length
@@ -577,7 +577,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "cse_arm_constants.reference"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: no pass."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: no pass."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}"]
@@ -593,7 +593,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "cse_arm_constants.inline_cse.nvm"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::nvm"]
@@ -609,7 +609,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "cse_arm_constants.inline_cse.fvm"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse on FastVM."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::fvm"]
@@ -628,7 +628,7 @@ tier = "slow"
 
 [[tests]]
 name = "cse_arm_constants.inline_cse.jit"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse on the JIT."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: std::cxx::inline std::cxx::cse on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::jit"]
@@ -647,7 +647,7 @@ tier = "slow"
 
 [[tests]]
 name = "cse_arm_constants.inline_arm_cse.nvm"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: std::cxx::arm std::cxx::cse."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: std::cxx::arm std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::cxx::arm", "std::cxx::cse", "std::nvm"]
@@ -667,7 +667,7 @@ tier = "slow"
 [[tests]]
 name = "cse_arm_constants.simplify_cse.nvm"
 tier = "slow"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: std::opt std::cxx::cse (a condition simplify cannot fold)."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: std::opt std::cxx::cse (a condition simplify cannot fold)."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::opt", "std::cxx::cse", "std::nvm"]
@@ -684,7 +684,7 @@ timeout_ms = 10000
 [[tests]]
 name = "cse_arm_constants.inline_specialize_cse_devirtualize.nvm"
 tier = "slow"
-desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other BRCH: 'Cycle detected while building runtime execution topo'). Under: the experiment pipeline R06."
+desc = "Equal literals in arms of different branches stay separate nodes for std::cxx::cse after the arms are inlined (merging them made a node of one branch wait on the other PICK: 'Cycle detected while building runtime execution topo'). Under: the experiment pipeline R06."
 kind = "behavior"
 case = "../../../cases/opt/generic/cse_arm_constants.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::cse", "std::cxx::devirtualize", "std::nvm"]
@@ -1294,7 +1294,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "broken_branch.node_in_an_arm_waits_on_the_branch"
-desc = "The branch-arm invariant (docs/technical/17_graph_rewrite_api_contracts.md, 4.1) is checked when a rewrite is committed, in release builds too. The test-only pass test::leak_branch_arm puts a node in the first arm that waits on the BRCH, which itself waits on that node: the branch reads the results of its arms, so nothing in an arm may wait on it. The commit is rejected as PassInternalError naming the pass, the graph, the node and the BRCH, and nothing executes."
+desc = "The branch-arm invariant (docs/technical/17_graph_rewrite_api_contracts.md, 4.1) is checked when a rewrite is committed, in release builds too. The test-only pass test::leak_branch_arm puts a node in the first arm that waits on the PICK, which itself waits on that node: the branch reads the results of its arms, so nothing in an arm may wait on it. The commit is rejected as PassInternalError naming the pass, the graph, the node and the PICK, and nothing executes."
 kind = "behavior"
 case = "../../../cases/opt/generic/broken_branch.cml"
 args = ["--diag-format", "json", "${case}", "test::leak_branch_arm", "std::fvm"]
@@ -1306,7 +1306,7 @@ verify_script = """
 const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::leak_branch_arm"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::PassInternalError"'), `name missing: ${out}`)
-assert(/Runtime graph 'main' breaks the branch-arm invariant: [A-Z]+ \d+( \([^)]+\))? runs in an arm of BRCH \d+ and waits on it: the branch waits on its arms/.test(out), `reason missing: ${out}`)
+assert(/Runtime graph 'main' breaks the branch-arm invariant: [A-Z]+ \d+( \([^)]+\))? runs in an arm of PICK \d+ and waits on it: the branch waits on its arms/.test(out), `reason missing: ${out}`)
 assert(!out.includes('main start'), `the program ran: ${out}`)
 }
 """
@@ -1326,7 +1326,7 @@ verify_script = """
 const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::share_branch_arm"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::PassInternalError"'), `name missing: ${out}`)
-assert(/breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) belongs to two arms of BRCH \d+, 0 and 1/.test(out), `reason missing: ${out}`)
+assert(/breaks the branch-arm invariant: [A-Z]+ \d+ \([^)]+\) belongs to two arms of PICK \d+, 0 and 1/.test(out), `reason missing: ${out}`)
 assert(!out.includes('main start'), `the program ran: ${out}`)
 }
 """

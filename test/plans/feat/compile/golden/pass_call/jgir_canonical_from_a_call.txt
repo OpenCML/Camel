@@ -205,7 +205,7 @@
               "source": "n4"
             }
           ],
-          "kind": "BRCH",
+          "kind": "PICK",
           "payload": {
             "arms": 2
           },

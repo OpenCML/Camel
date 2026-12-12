@@ -75,18 +75,18 @@ NodeRoleRegistry::NodeRoleRegistry() {
              return std::string(camel::core::OperatorTable::instance().uri(*oper));
          }});
     // Where branch arms meet: every arm must produce the type the branch carries. The merge and the
-    // BRCH are one node -- a branch is one node that owns its arms and whose value is the value of
-    // the arm taken (`camel/runtime/node_kind.h`, `NodeKind::Brch`) -- so the node the arms meet at
+    // PICK are one node -- a branch is one node that owns its arms and whose value is the value of
+    // the arm taken (`camel/runtime/node_kind.h`, `NodeKind::Pick`) -- so the node the arms meet at
     // is the node that owns them, and this role belongs to it. The guard that used to stand here
-    // asked for a BRCH with no arms, on the reading that the merge was a second node that closed
+    // asked for a PICK with no arms, on the reading that the merge was a second node that closed
     // them; the kind they are now one entry under has no such node, and the guard excluded exactly
-    // the node the role is about: `role="branch-contract"` had left every annotated dump. A BRCH
+    // the node the role is about: `role="branch-contract"` had left every annotated dump. A PICK
     // that has lost its arms is still a branch: that is a reading of a degraded graph, and this
     // role is an annotation on a dump, not a fact anything runs by.
     entries_.push_back(
         {{"branch-contract", "branch contract (arms agree on the result type)", "#d9d2e9"},
          [](const NodeRoleSite &site, NodeRef ref) -> std::optional<std::string> {
-             if (site.view.kindOf(ref) != NodeKind::Brch) {
+             if (site.view.kindOf(ref) != NodeKind::Pick) {
                  return std::nullopt;
              }
              const core::type::Type *value = site.view.typeOf(ref);

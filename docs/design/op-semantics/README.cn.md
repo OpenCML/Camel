@@ -111,7 +111,7 @@ IC 稿（2026-10-15，`wzj-dev`）是一份**拟议的目标架构**：计算图
 | 数值 | NVRTC 选项 `--fmad=false`（禁止收缩）；`expf`、`logf`、`sqrtf`；`rsqrt` 写成 `1.0f/sqrtf(a)`；`relu` 走 `Maximum(a, 0)`；融合时每个节点保留 f32 舍入点；"测试用容差比较浮点" | `cuda_backend.cpp#NVRTC`；`lib/tiles/src/scalar_expr.cpp#ScalarExpr`；README |
 | 故障 | 标量 f64 除法：除数为 ±0 时 `atomicMin` 写一个设备上的故障字，完成时检查，发布结果之前报出；张量逐元素除法保持 IEEE 语义 | `lib/tiles/src/kernel_ir.cpp#printBlock`；；README |
 | 调用 | 直接调用递归展开；用 `active` 集合检测递归，深度上限 64；值的上限 4,096 | `compiler.cpp#active`、`compiler.cpp#active` |
-| 分支 | 只特化：条件在特化时已知才行，只翻译选中的臂 | `compiler.cpp` 的 `Brch`/`Join` |
+| 分支 | 只特化：条件在特化时已知才行，只翻译选中的臂 | `compiler.cpp` 的 `Pick`/`Join` |
 | 编译缓存 | 进程内、选定设备的上下文里，按**生成的源码文本**查，32 项，LRU | `cuda_backend.cpp#cuda_backend` |
 | 存储与生命周期 | 区间分配、单流有序复用、借用的设备输入不可写 | `schedule.cpp` |
 

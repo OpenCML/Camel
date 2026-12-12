@@ -173,7 +173,7 @@ bool mayFold(const GCGraph &graph) {
             continue;
         }
         switch (graph.view().kindOf(ref)) {
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
             if (norm.size() == 1 && isConstantLike(graph, norm[0])) {
                 return true; // a static condition: the branch is replaced by its arm
             }
@@ -278,17 +278,17 @@ bool mayRemoveDead(const GCGraph &graph) {
         return true;
     }
     const size_t count = graph.nodeCount();
-    // Per node: the value users (norm and with), whether one of them is a merge or a BRCH, and
+    // Per node: the value users (norm and with), whether one of them is a merge or a PICK, and
     // whether the node anchors the graph.
     std::vector<uint32_t> valueUsers(count, 0);
-    std::vector<bool> joinOrBrchUser(count, false), anchor(count, false);
+    std::vector<bool> joinOrPickUser(count, false), anchor(count, false);
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
-        const bool joinOrBrch   = graph.view().kindOf(ref) == camel::graph::NodeKind::Brch;
+        const bool joinOrPick   = graph.view().kindOf(ref) == camel::graph::NodeKind::Pick;
         for (auto inputs : {graph.normInputsOf(ref), graph.withInputsOf(ref)}) {
             for (gc_node_ref_t in : inputs) {
                 ++valueUsers[in];
-                joinOrBrchUser[in] = joinOrBrchUser[in] || joinOrBrch;
+                joinOrPickUser[in] = joinOrPickUser[in] || joinOrPick;
             }
         }
     }
@@ -308,7 +308,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         if (graph.view().kindOf(ref) == camel::graph::NodeKind::Gate &&
             graph.normInputsOf(ref).size() == 1 && graph.withInputsOf(ref).empty() &&
             !graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty() &&
-            valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
+            valueUsers[ref] > 0 && !joinOrPickUser[ref]) {
             return true;
         }
 
@@ -344,7 +344,7 @@ bool mayRemoveDead(const GCGraph &graph) {
             break;
         case camel::graph::NodeKind::Port:
         case camel::graph::NodeKind::Call:
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
             break;

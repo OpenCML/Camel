@@ -10,7 +10,7 @@ tags = ["feat", "opt", "fold", "branches", "defects"]
 # (`JOIN 113 reads GATE 217` there, `JOIN 30 reads GATE 41` here). It reproduces 10 times out of 10:
 #
 #   Pass 'std::opt' failed with an internal error: Runtime graph '__root__' breaks the branch-arm
-#   invariant: JOIN 30 reads GATE 41, which lies in an arm of BRCH 26 that may not be taken when
+#   invariant: JOIN 30 reads GATE 41, which lies in an arm of PICK 26 that may not be taken when
 #   JOIN 30 runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 #
 # Which rewrite: `std::cxx::fold`, in `pruneBranch` (src/passes/opt/generic/generic.cpp). A branch
@@ -56,11 +56,11 @@ args = ["${case}", "${backend}"]
 
 [[tests]]
 name = "progen8_arm.inline_then_fold"
-desc = "The pair that writes the illegal relation: `std::cxx::inline` then `std::cxx::fold`. Green today, measured 2026-11-05: exit 0 and no output. It guards the relation the pair used to write -- `Runtime graph 'main' breaks the branch-arm invariant: JOIN 29 reads GATE 42, which lies in an arm of BRCH 25 that may not be taken when JOIN 29 runs` (17_graph_rewrite_api_contracts.md, 4.1 rule 3) -- and the run asserts an empty stdout, so that sentence printing again turns red here."
+desc = "The pair that writes the illegal relation: `std::cxx::inline` then `std::cxx::fold`. Green: exit 0 and no output. It guards the relation this pair can write -- `Runtime graph 'main' breaks the branch-arm invariant: JOIN 29 reads GATE 42, which lies in an arm of PICK 25 that may not be taken when JOIN 29 runs` (17_graph_rewrite_api_contracts.md, 4.1 rule 3) -- and the run asserts an empty stdout, so that sentence printing turns red here."
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 
 [[tests]]
 name = "progen8_arm.std_opt"
 tier = "slow"
-desc = "The pipeline the batch found it with: `std::opt`, whose round runs the inlining and then the fold. Green today, measured 2026-11-05: exit 0 and no output. It guards the relation that round used to write -- `JOIN 30 reads GATE 41, which lies in an arm of BRCH 26 that may not be taken when JOIN 30 runs` -- and the run asserts an empty stdout, so that sentence printing again turns red here."
+desc = "The pipeline that reaches it: `std::opt`, whose round runs the inlining and then the fold. Green: exit 0 and no output. It guards the relation that round can write -- `JOIN 30 reads GATE 41, which lies in an arm of PICK 26 that may not be taken when JOIN 30 runs` -- and the run asserts an empty stdout, so that sentence printing turns red here."
 args = ["${case}", "std::opt", "${backend}"]

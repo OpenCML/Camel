@@ -54,7 +54,7 @@ std::vector<std::byte> bytesForOperPayload(
 }
 
 std::vector<std::byte> bytesForBranchPayload(gc_cnt_t armCount) {
-    GCBrchBody body;
+    GCPickBody body;
     body.armCount = armCount;
     return bytesForStruct(body);
 }
@@ -327,7 +327,7 @@ gc_node_ref_t GraphDraft::addConstruction(
 }
 
 gc_node_ref_t
-GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
+GraphDraft::addPickNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slot_idx_t dataIndex) {
     ++mutations_;
     // The value's slot is taken once the type is known (see `ensureValueSlot`).
     if (type != nullptr) {
@@ -338,7 +338,7 @@ GraphDraft::addBrchNode(camel::core::type::Type *type, gc_cnt_t armCount, gc_slo
         DraftNodeInit{
             .dataIndex = dataIndex,
             .dataType  = type,
-            .kind      = GCNodeKind::Brch,
+            .kind      = GCNodeKind::Pick,
             .payload   = payload,
         });
 }

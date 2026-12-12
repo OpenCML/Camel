@@ -311,7 +311,7 @@ int main(int argc, char **argv) { return camel::standalone::run(argc, argv, fib:
 
 ### 6.2 分支
 
-`BRCH`/`JOIN` 译成语句：
+`PICK`/`JOIN` 译成语句：
 
 ```cpp
 int64_t v4;                      // JOIN 的值；没有值（void）时不声明
@@ -324,12 +324,12 @@ if (cond) {
 }
 ```
 
-`match` 是一串 `if`/`else if`，比较用该类型的 `==`（字符串按内容，修 D3）。这个复合语句放在执行序里 `BRCH` 所在的位置，臂里的节点只出现在臂里：分支只执行一次（修 D4），分支之后的效应在分支之后（修 D5）。
+`match` 是一串 `if`/`else if`，比较用该类型的 `==`（字符串按内容，修 D3）。这个复合语句放在执行序里 `PICK` 所在的位置，臂里的节点只出现在臂里：分支只执行一次（修 D4），分支之后的效应在分支之后（修 D5）。
 
 臂的两种形态（图数据模型 3.5、设计原则 2.2）都认：
 
 - **子图形态**：臂是一个 `FUNC` 节点，被调图是臂图。把臂图的语句并入当前函数，臂图的端口绑定到 `FUNC` 节点的实参。并入是递归的（臂里还有分支）。
-- **区域形态**（`std::cxx::inline` 之后）：臂的节点在当前图里，位于 `BRCH` 与 `JOIN` 之间，按执行序里的区间取出（修 D11）。
+- **区域形态**（`std::cxx::inline` 之后）：臂的节点在当前图里，位于 `PICK` 与 `JOIN` 之间，按执行序里的区间取出（修 D11）。
 
 不能并入的 `FUNC`（具名函数、泛型实例、`std::cxx::inline` 留下的普通调用）是 C++ 的函数调用。
 
@@ -583,7 +583,7 @@ python3 test/tools/cppexec/run.py [--passes "std::cxx::inline"] [--jobs N] 程�
 
 - **图的存储。** 算子以 `OperId` 识别：变量与 `:mark/` 算子按 `oper::VarNew`、`oper::VarGet`、`oper::MapArr` 等与 `OperatorTable::isAssignment` 认，不再比较 URI 文字；译法表（第 8 节）仍以 URI 为键，那是算子的公开名字，模块算子也没有固定的 id。函数类型不再带捕获的名字，捕获形参的名字取 `graph->captureNames()`（与 `std::gir` 相同）。帧布局的改动不影响转译器（它不读帧）。
 - **模块。** 所有模块的顶层值在同一个根图里，根图的出口是对入口 `main` 的调用；转译器本来就这样找入口，算出来的顶层值照旧写成 `top_level`，导入的字面量值作为实参传给 `main_`（`module_root.plan.toml` 的 `root.values_cpp` 改为检查 `main_(0, 3.14159)`）。
-- **`&&`/`||` 是分支、`x == null`、窄化。** 都落在已有的 `BRCH`/`JOIN` 与 `:op/tag_*` 上，生成代码的写法不用改；清单加入 `consistency/logical/short_circuit.cml`、`pure.cml` 与 `consistency/narrowing/narrow.cml`，与 `std::fvm` 相同【实测】。
+- **`&&`/`||` 是分支、`x == null`、窄化。** 都落在已有的 `PICK`/`JOIN` 与 `:op/tag_*` 上，生成代码的写法不用改；清单加入 `consistency/logical/short_circuit.cml`、`pure.cml` 与 `consistency/narrowing/narrow.cml`，与 `std::fvm` 相同【实测】。
 - **`any`。** `TypeCode::Any` 已删除；`Json` 类型不翻译（拒绝，语料里 3 个程序）。
 - **随机数。** 见第 8 节：与 `random` 模块同一套算法，种子相同时输出相同。
 - **浮点。** 运行时以 `-ffp-contract=off` 构建（`3af224da`），生成程序的构建命令（文件头注释、`camel-cpp`、`cppexec`、`docs/cpp_export_build.md`）也加上，否则有 FMA 的平台上 `a * b + c` 可能合并而与解释器差最后一位。顺带修了要链接运行时的程序的文件头注释：构建命令里原来写出了字面的 `\n`。

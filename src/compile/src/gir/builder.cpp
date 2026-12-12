@@ -259,7 +259,7 @@ controlRegionChainOf(const runtime::GraphTransaction &transaction, draft_node_re
 }
 
 /// Where the ends of one order edge stand: the node itself when its region holds it, and the owner
-/// of the region (the `BRCH` or the `LOOP`) when the other end is outside that region. Returns
+/// of the region (the `PICK` or the `LOOP`) when the other end is outside that region. Returns
 /// false when an owner cannot be named -- a region nothing owns yet -- and the edge is then left
 /// where it was written rather than moved onto a node that is not there.
 bool orderEndsOnOneRegion(
@@ -922,8 +922,8 @@ any Builder::dispatch(const GCT::node_ptr_t &node) {
         return visitTypeApplication(node);
     case GCT::NodeKind::ACCS:
         return visitAccsNode(node);
-    case GCT::NodeKind::BRCH:
-        return visitBrchNode(node);
+    case GCT::NodeKind::PICK:
+        return visitPickNode(node);
     case GCT::NodeKind::ANNO:
         return visitAnnoNode(node);
     case GCT::NodeKind::EXIT:

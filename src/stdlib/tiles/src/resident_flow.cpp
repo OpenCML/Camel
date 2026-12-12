@@ -342,7 +342,7 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
         edge({&graph, rt::forwardedInputOf(graph, id)}, out);
         return;
     }
-    if (node->kind == Kind::Brch) {
+    if (node->kind == Kind::Pick) {
         if (!norm.empty())
             observe({&graph, norm.front()}, id, rt::PortRole::Normal);
         for (auto key : with)

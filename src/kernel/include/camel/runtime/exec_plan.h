@@ -47,7 +47,7 @@ class Frame; // the slots a back end reads a node's values from (camel/core/cont
 namespace camel::runtime {
 
 /// A node of the plan with what a back end reads of it while running, resolved once: the record,
-/// the input runs, the payload and the arms of a BRCH. They point into the frozen graph, which
+/// the input runs, the payload and the arms of a PICK. They point into the frozen graph, which
 /// does not move, so running a node does not look anything up in the graph.
 struct ExecNode {
     gc_node_ref_t ref         = kInvalidNodeRef;
@@ -57,7 +57,7 @@ struct ExecNode {
     const std::byte *body     = nullptr; // the payload; null when the node has none
     uint32_t normCount        = 0;
     uint32_t withCount        = 0;
-    uint32_t armCount         = 0; // BRCH only
+    uint32_t armCount         = 0; // PICK only
     /// The operation a back end runs inline for this node, None when it runs as the operator it
     /// names (`inlineShapeOf`, camel/runtime/node_operator.h).
     camel::ops::OperShape shape = camel::ops::OperShape::None;
@@ -80,8 +80,8 @@ enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
 /// merge are in the order, where each arm starts and ends, and which slot carries the choice from
 /// the head to the merge. A back end does not look at how the graph stores a branch; it reads this.
 struct ExecBranch {
-    gc_node_ref_t brch  = kInvalidNodeRef; // the BRCH: its inputs are the selector and the cases
-    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's: the BRCH
+    gc_node_ref_t pick  = kInvalidNodeRef; // the PICK: its inputs are the selector and the cases
+    gc_node_ref_t value = kInvalidNodeRef; // the node whose value is the branch's: the PICK
     uint32_t head       = 0;               // the position where the arm is chosen
     uint32_t merge      = 0;               // the position where the arms meet
     uint32_t armCount   = 0;
@@ -284,7 +284,7 @@ enum class ExecLoopEvent : uint8_t {
 class ExecPlan {
   public:
     /// The live nodes in the order they run (every node after its inputs; an arm of a branch is
-    /// one range between the BRCH and its merge).
+    /// one range between the PICK and its merge).
     std::vector<gc_node_ref_t> topo;
     /// The nodes of `topo`, in the same order: what a back end that walks the nodes while it runs
     /// reads. Built when it is asked for and handed over by value, because a plan is a value and
@@ -635,9 +635,9 @@ class ExecPlan {
             directCallArgSlots.data() + directCallArgOffsets[topoIndex],
             directCallArgOffsets[topoIndex + 1] - directCallArgOffsets[topoIndex]};
     }
-    /// The branch of the BRCH node `brch`; null when it is not in the plan.
-    const ExecBranch *branchOfNode(gc_node_ref_t brch) const {
-        const auto at = branchIndexByNode.find(brch);
+    /// The branch of the PICK node `pick`; null when it is not in the plan.
+    const ExecBranch *branchOfNode(gc_node_ref_t pick) const {
+        const auto at = branchIndexByNode.find(pick);
         return at == branchIndexByNode.end() ? nullptr : &branches[at->second];
     }
     /// The branch whose head or merge is at position `topoIndex`; null for any other position.

@@ -29,7 +29,7 @@ add_camel_module(
     transpose/signature.cpp
     transpose/walkmachinery.cpp
     transpose/members/access.cpp
-    transpose/members/brch.cpp
+    transpose/members/pick.cpp
     transpose/members/call_func.cpp
     transpose/members/cast_copy.cpp
     transpose/members/data.cpp

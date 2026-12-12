@@ -132,8 +132,8 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             case camel::graph::NodeKind::Bind:
                 h.u64(graph.withInputsOf(ref).size());
                 break;
-            case camel::graph::NodeKind::Brch:
-                h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
+            case camel::graph::NodeKind::Pick:
+                h.u64(graph.nodeBodyAs<GCPickBody>(ref)->armCount);
                 break;
             case camel::graph::NodeKind::Call:
                 h.u64(static_cast<uint64_t>(graph.nodeBodyAs<GCCallBody>(ref)->callKind));

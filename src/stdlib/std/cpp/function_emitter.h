@@ -8,10 +8,10 @@
  * The statements follow the execution order std::fvm compiles the graph in
  * (ExecPlan::topo): only live nodes, every edge (data, `with`, control)
  * respected, the arms of each branch laid out as contiguous ranges. A branch is an if /
- * else-if / else statement at the place of its BRCH, its arms the statements of their nodes:
+ * else-if / else statement at the place of its PICK, its arms the statements of their nodes:
  * in the form the front end gives (each arm a graph of its own, called by a FUNC node) the arm
  * graph is lowered into the function in place of the call; in the form std::cxx::inline leaves (the
- * arm's nodes between the BRCH and its merge) the range of the arm is.
+ * arm's nodes between the PICK and its merge) the range of the arm is.
  *
  * A call of the function itself whose value is the function's value, with nothing after it, is
  * a jump back to the start: the body is a loop and the call assigns the parameters. Every
@@ -166,7 +166,7 @@ class FunctionEmitter {
     bool
     lowerNode(Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail);
     bool lowerBranch(
-        Frame &frame, gc_node_ref_t brch, const std::vector<gc_node_ref_t> &order, Block &out,
+        Frame &frame, gc_node_ref_t pick, const std::vector<gc_node_ref_t> &order, Block &out,
         bool joinIsTail, const Tail &tail);
     /// A loop whose condition and body are regions of the graph: its state in variables, and its
     /// rounds in a `for (;;)`. The nodes of its regions are in `order`, before the LOOP node.

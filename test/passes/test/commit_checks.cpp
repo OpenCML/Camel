@@ -351,7 +351,7 @@ BranchArm findBranchArm(const Program &program) {
 /// arm this reading can use.
 struct SiblingArms {
     const GCGraph *graph        = nullptr;
-    gc_node_ref_t brch          = kInvalidNodeRef;
+    gc_node_ref_t pick          = kInvalidNodeRef;
     gc_node_ref_t join          = kInvalidNodeRef;
     uint32_t firstArm           = 0; // the arm the copy lands in
     uint32_t secondArm          = 0; // the arm the value is read from
@@ -366,7 +366,7 @@ SiblingArms findSiblingArms(const Program &program) {
         }
         for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
             const GCNode *node = graph->node(ref);
-            if (node == nullptr || node->kind != GCNodeKind::Brch) {
+            if (node == nullptr || node->kind != GCNodeKind::Pick) {
                 continue;
             }
             const gc_node_ref_t value = graph->view().branchValueOf(ref);
@@ -375,7 +375,7 @@ SiblingArms findSiblingArms(const Program &program) {
             }
             SiblingArms found;
             found.graph = graph;
-            found.brch  = ref;
+            found.pick  = ref;
             found.join  = value;
             for (uint32_t region = 1; region < graph->regionCount(); ++region) {
                 const GCRegion *record = graph->region(region);
@@ -736,7 +736,7 @@ CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::o
     }
     out << "commit_loop_body_read: graph '" << found.graph->name() << "' has LOOP " << found.loop
         << " with its body at region " << found.bodyRegion
-        << " and no BRCH anywhere; the body computes node " << found.bodyValue
+        << " and no PICK anywhere; the body computes node " << found.bodyValue
         << ", the function body computed node " << found.outerValue << ", and node " << found.place
         << " of the body reads it\n"
         << std::flush;
@@ -825,7 +825,7 @@ CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ost
         auto &transaction = session.edit(const_cast<GCGraph *>(arms.graph));
         const gc_node_ref_t copy = spliceCopyBetweenArms(transaction, arms, arms.secondResult);
         out << "commit_sibling_arm: graph '" << arms.graph->name() << "' arm " << arms.firstArm
-            << " of BRCH " << arms.brch << " now ends in node " << copy
+            << " of PICK " << arms.pick << " now ends in node " << copy
             << ", which reads node " << arms.secondResult << " of arm " << arms.secondArm
             << "\n"
             << std::flush;
@@ -849,7 +849,7 @@ CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ost
     auto &transaction = session.edit(const_cast<GCGraph *>(arms.graph));
     const gc_node_ref_t copy = spliceCopyBetweenArms(transaction, arms, arms.firstResult);
     out << "commit_sibling_arm: graph '" << arms.graph->name() << "' arm " << arms.firstArm
-        << " of BRCH " << arms.brch << " now ends in node " << copy << ", which reads node "
+        << " of PICK " << arms.pick << " now ends in node " << copy << ", which reads node "
         << arms.firstResult << " of the same arm\n"
         << std::flush;
     const Program *committed = session.commit();

@@ -258,8 +258,8 @@ DraftGraphBuilder::addMemberReadNode(camel::core::type::Type *type, std::string 
 }
 
 runtime::DraftNodeRef
-DraftGraphBuilder::addBrchNode(camel::core::type::Type *type, runtime::gc_cnt_t armCount) {
-    return ref(draft().addBrchNode(type, armCount));
+DraftGraphBuilder::addPickNode(camel::core::type::Type *type, runtime::gc_cnt_t armCount) {
+    return ref(draft().addPickNode(type, armCount));
 }
 
 runtime::DraftNodeRef

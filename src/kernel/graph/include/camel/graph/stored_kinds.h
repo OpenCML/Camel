@@ -36,8 +36,8 @@ enum class GCNodeKind : uint8_t {
     // 5 was the ACCS node, deleted: a member read is a call of `:op/access` (by place) or
     // `:op/access_key` (by name), the operators `lib/std/prelude.cml` declares for them, the member
     // being the call's `with` argument. The number is not reused.
-    Brch = 6,
-    // 7 was the merge node, merged into BRCH: a branch is one node that owns its arms and whose
+    Pick = 6,
+    // 7 was the merge node, merged into PICK: a branch is one node that owns its arms and whose
     // value is the value of the arm taken. The number is not reused -- an encoded kind is a byte of
     // the graph's format -- and a graph that still holds it is the graph an older build wrote.
     Call = 8,
@@ -93,7 +93,7 @@ enum class GCNodeKind : uint8_t {
 /// (runtime/atomic_region.h).
 enum class GCRegionKind : uint8_t {
     Root     = 0,
-    Arm      = 1,   // an arm of a BRCH node (owner), `index` the arm
+    Arm      = 1,   // an arm of a PICK node (owner), `index` the arm
     LoopCond = 2,   // the condition of a LOOP node (owner)
     LoopBody = 3,   // the body of a LOOP node (owner)
     Inline   = 4,   // the body of a function inlined here: inlineOf, called at callSite

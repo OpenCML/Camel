@@ -43,13 +43,13 @@ void reportGraphs(std::span<camel::runtime::GCGraph *const> graphs, size_t inlin
     size_t index     = 0;
     for (const auto *graph : graphs) {
         size_t calls          = 0;
-        size_t brch           = 0;
+        size_t pick           = 0;
         size_t loops          = 0;
         std::string_view name = "?";
         if (graph != nullptr) {
             // Three of the nine kinds are counted, so the walk is the view's: it enumerates every
             // node that is one of the nine and drops the merge and the tombstone, none of
-            // which is a Call, a Brch or a Loop -- and the four stored kinds it folds into Oper are
+            // which is a Call, a Pick or a Loop -- and the four stored kinds it folds into Oper are
             // not one of the three either. No one of the three counts can therefore change.
             const camel::graph::GraphView &view = graph->view();
             name                                = view.name();
@@ -58,8 +58,8 @@ void reportGraphs(std::span<camel::runtime::GCGraph *const> graphs, size_t inlin
                 case camel::graph::NodeKind::Call:
                     ++calls;
                     break;
-                case camel::graph::NodeKind::Brch:
-                    ++brch;
+                case camel::graph::NodeKind::Pick:
+                    ++pick;
                     break;
                 case camel::graph::NodeKind::Loop:
                     ++loops;
@@ -70,7 +70,7 @@ void reportGraphs(std::span<camel::runtime::GCGraph *const> graphs, size_t inlin
             }
         }
         os << "M[ACRO] graph=" << index << " name=" << name << " calls=" << calls
-           << " inlined=" << inlined << " brch=" << brch << " loops=" << loops << "\n";
+           << " inlined=" << inlined << " pick=" << pick << " loops=" << loops << "\n";
         ++index;
     }
     // A run that hangs must have this on the terminal, not in a buffer: the line is the only thing

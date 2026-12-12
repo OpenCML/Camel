@@ -128,8 +128,8 @@ string recordLabel(
         return portLabel(graph, nodeRef, record);
     case camel::graph::NodeKind::Bind:
         return record.dataType() ? record.dataType()->toString() : "BIND";
-    case camel::graph::NodeKind::Brch:
-        return "BRCH";
+    case camel::graph::NodeKind::Pick:
+        return "PICK";
     case camel::graph::NodeKind::Call:
         return "CALL";
     case camel::graph::NodeKind::Func: {
@@ -176,8 +176,8 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
         return "PORT";
     case camel::graph::NodeKind::Bind:
         return "BIND";
-    case camel::graph::NodeKind::Brch:
-        return "BRCH";
+    case camel::graph::NodeKind::Pick:
+        return "PICK";
     case camel::graph::NodeKind::Call:
         return "CALL";
     case camel::graph::NodeKind::Func:

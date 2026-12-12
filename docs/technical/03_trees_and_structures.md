@@ -142,7 +142,7 @@ Module: main
 | **DREF** | 对符号的解引用（如 println、fib、__add__、format） |
 | **DATA** | 编译期常量（地址、类型、字面量） |
 | **EXIT** | 返回（return） |
-| **BRCH** | 条件分支 |
+| **PICK** | 条件分支 |
 | **CASE** | 分支分支（(true)/(else)/(value)） |
 | **ACCS** | 下标/字段访问，子节点 0 为被访问对象 |
 | **CAST** | 运行时类型转换，子节点 0 为待转换的值 |
@@ -165,13 +165,13 @@ EXEC
 
 ### 4.5 示例（fib.cml 的 GCT 片段）
 
-- **FUNC: fib** 下 **EXEC** → **EXIT: return** → **BRCH**：
+- **FUNC: fib** 下 **EXEC** → **EXIT: return** → **PICK**：
   - **LINK**（argcnt=2）：**DREF: __le__**，**DREF: n**，**DATA: 1L**（条件 n <= 1）。
   - **CASE: (true)**：**EXEC** → **DREF: n**（then 分支）。
   - **CASE: (else)**：**EXEC** → **LINK**（**DREF: __add__**，两次 **LINK** 调用 fib(n-1)、fib(n-2)）。
 - **FUNC: main** 下 **SYNC**：多个 **GATE**（idx, start, res, duration）各自绑定 **DATA** 或 **LINK**（now、fib、format、println），最后 **EXIT: return** → **DATA: 0L**。
 
-GCT 中的 **DREF** 对应算子或函数符号，**LINK/WITH** 表示参数传递与调用关系，**BRCH/CASE** 对应 if-then-else 或 match，为后续转为 GIR 的节点与边做准备。
+GCT 中的 **DREF** 对应算子或函数符号，**LINK/WITH** 表示参数传递与调用关系，**PICK/CASE** 对应 if-then-else 或 match，为后续转为 GIR 的节点与边做准备。
 
 ### 4.6 特殊语义：`as` 关键字与类型转换
 

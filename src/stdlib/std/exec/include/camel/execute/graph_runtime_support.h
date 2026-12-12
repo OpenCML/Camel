@@ -229,11 +229,11 @@ std::vector<camel::runtime::gc_node_ref_t> collectRuntimeTailBranchArmValues(
 bool hasOnlyTrivialRuntimeTailSuffixAfter(
     const camel::runtime::GCGraph *graph, std::span<const camel::runtime::gc_node_ref_t> topoOrder,
     size_t anchorIndex);
-/// The nodes of the arm `armIndex` of the BRCH `brchIndex`: those of its region, in the order they
+/// The nodes of the arm `armIndex` of the PICK `pickIndex`: those of its region, in the order they
 /// depend on one another (the region of the arm names them; see GCRegion).
 RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
-    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchIndex, size_t armIndex);
-/// Where each arm of each BRCH of `graph` starts in the execution order `topoOrder`, as a position
+    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickIndex, size_t armIndex);
+/// Where each arm of each PICK of `graph` starts in the execution order `topoOrder`, as a position
 /// of that order: the first node of the arm region that runs something, the merge of the branch
 /// when none does.
 class BranchArmEntries {
@@ -241,33 +241,33 @@ class BranchArmEntries {
     BranchArmEntries(
         const camel::runtime::GCGraph &graph,
         std::span<const camel::runtime::gc_node_ref_t> topoOrder);
-    uint32_t entry(camel::runtime::gc_node_ref_t brch, size_t arm) const {
-        return entries_.at(brch)[arm];
+    uint32_t entry(camel::runtime::gc_node_ref_t pick, size_t arm) const {
+        return entries_.at(pick)[arm];
     }
     /// The last position of the arm in the order; the merge when the arm has none.
-    uint32_t tail(camel::runtime::gc_node_ref_t brch, size_t arm) const {
-        return tails_.at(brch)[arm];
+    uint32_t tail(camel::runtime::gc_node_ref_t pick, size_t arm) const {
+        return tails_.at(pick)[arm];
     }
 
   private:
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> entries_;
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> tails_;
 };
-/// The branch of the BRCH `brchRef` in the execution plan of `graph`; null when it is not in the
+/// The branch of the PICK `pickRef` in the execution plan of `graph`; null when it is not in the
 /// plan.
 const camel::runtime::ExecBranch *
-runtimeBranchOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t brchRef);
+runtimeBranchOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t pickRef);
 /// Runs the merge of a branch: copies the value of the arm the head chose into the slot of the
 /// branch's value node `node`, and returns it (a null slot when the branch carries no value).
 slot_t mergeRuntimeBranch(
     const camel::runtime::GCGraph &graph, const camel::runtime::ExecBranch &branch,
     const camel::runtime::GCNode &node, camel::core::context::Frame &frame);
 size_t selectRuntimeBranchArm(
-    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchRef,
+    camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickRef,
     camel::core::context::Frame *frame);
-/// The same for a BRCH of the execution plan, without looking anything up in the graph.
+/// The same for a PICK of the execution plan, without looking anything up in the graph.
 size_t selectRuntimeBranchArm(
-    const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &brch,
+    const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &pick,
     camel::core::context::Frame *frame);
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, camel::core::context::Frame *frame);
 

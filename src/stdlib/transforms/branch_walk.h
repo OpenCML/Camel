@@ -5,7 +5,7 @@
  * The regions a branch's arms live in, and the branch itself, written before a walk reaches it.
  *
  * A branch's arms are regions of the same graph, and a region is a property of the graph rather
- * than of a node: the value an arm yields is the region's result, not an input of the `Brch`, so a
+ * than of a node: the value an arm yields is the region's result, not an input of the `Pick`, so a
  * walk that copies node by node does not reach the arms through the graph's edges
  * (`docs/design/program-transforms/README.cn.md` 4.1). The arms are therefore made first, one
  * region per region of the body, and the branch is begun there; the walk writes each arm's nodes
@@ -14,7 +14,7 @@
  * How a branch is written -- begin it, add one region per arm in arm order, close it -- is
  * `camel/runtime/branch_draft.h`, and it stays there. What this type answers is the two things a
  * walk would otherwise answer for itself: which region of the copy is which arm, and which branch
- * is which `Brch`. Both walks that lift a body with branches read it (the walk every rule set
+ * is which `Pick`. Both walks that lift a body with branches read it (the walk every rule set
  * shares, and the forward lift's own), so neither keeps a second table of those two.
  */
 
@@ -44,7 +44,7 @@ template <class Draft> class BranchRegions {
 
     explicit BranchRegions(Draft &draft) : draft_(draft) {}
 
-    /// One region of the copy per region of `source`, and one branch begun per `Brch`.
+    /// One region of the copy per region of `source`, and one branch begun per `Pick`.
     ///
     /// `lifted` is filled with the copy's region of every source region; region 0 is the graph
     /// itself and is the caller's `member`. An arm region is opened on its branch (`addArm`, which
@@ -54,7 +54,7 @@ template <class Draft> class BranchRegions {
     /// the condition selects an arm by that number, so a copy that numbers them in region order
     /// answers another arm than the one written. `onBegin`, when given, is told each branch's node
     /// once, before the walk, so a caller can record what it decides about a branch without
-    /// scanning the graph a second time. A `Brch` met twice is one branch with one handle: a second
+    /// scanning the graph a second time. A `Pick` met twice is one branch with one handle: a second
     /// handle would be begun and closed by nobody.
     void openRegions(
         const camel::runtime::GCGraph &source, std::vector<uint32_t> &lifted,
@@ -121,9 +121,9 @@ template <class Draft> class BranchRegions {
         }
     }
 
-    /// The branch `brch` is, or nullptr when the copy has no branch for it.
-    Handle *branchOf(camel::runtime::gc_node_ref_t brch) {
-        const auto at = branches_.find(brch);
+    /// The branch `pick` is, or nullptr when the copy has no branch for it.
+    Handle *branchOf(camel::runtime::gc_node_ref_t pick) {
+        const auto at = branches_.find(pick);
         return at == branches_.end() ? nullptr : &at->second;
     }
 
@@ -144,7 +144,7 @@ template <class Draft> class BranchRegions {
 
     /// How many branches are begun and not yet closed or given up. A walk that reaches its exit
     /// with any of them open stopped somewhere before a close, and says so rather than encoding a
-    /// draft that holds a `Brch` whose arms were never named.
+    /// draft that holds a `Pick` whose arms were never named.
     size_t openCount() const {
         size_t open = 0;
         for (const auto &entry : branches_) {
@@ -165,7 +165,7 @@ template <class Draft> class BranchRegions {
         draft_.setInsertRegion(liftedIn);
         for (camel::runtime::gc_node_ref_t ref = 0; ref < source.nodeCount(); ++ref) {
             const camel::runtime::GCNode *node = source.node(ref);
-            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Brch ||
+            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Pick ||
                 source.nodeRegion(ref) != sourceRegion) {
                 continue;
             }

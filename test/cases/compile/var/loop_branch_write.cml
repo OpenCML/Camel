@@ -5,7 +5,7 @@
  *
  * It does not compile today: the compiler stops with `Runtime graph 'main' breaks the branch-arm
  * invariant: OPER
- * (:io/println) reads JOIN ..., which lies in an arm of BRCH ... that may not be taken`, and says
+ * (:io/println) reads JOIN ..., which lies in an arm of PICK ... that may not be taken`, and says
  * itself that the shape is a defect of the compiler rather than an error of the program. The entry in
  * `test/plans/feat/compile/var.plan.toml` pins that message as a known failure, so a fix makes it
  * unexpectedly pass instead of quietly changing a number.

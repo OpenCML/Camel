@@ -1,10 +1,10 @@
 // The branch structure of `cases/opt/generic/equal_branch_values.cml`, asserted as a comparison of
-// the branches themselves rather than as counts of BRCH and multiply nodes.
+// the branches themselves rather than as counts of PICK and multiply nodes.
 //
 // The source has three conditional expressions (and the `??` that defaults the environment read, which is left out). Each must still be one branch, recognized by the
 // values its arms join over and by its condition being the runtime `env:get_env` read (a folded
 // condition, a swapped arm, an extra branch and a lost branch all fail), and the two effects of the
-// first branch's arms must still be controlled by that branch. The BRCH total follows from
+// first branch's arms must still be controlled by that branch. The PICK total follows from
 // that classification; it is not the assertion.
 //
 // What the pipeline does to the first branch's value is the property that separates the entries:
@@ -85,27 +85,27 @@ const readOf = (branch) => {
 }
 
 // The `??` of the read is a branch of its own: its condition is a null test.
-const isDefault = (brch) => {
-    const condition = inputs(brch.id, 'normal')[0]
+const isDefault = (pick) => {
+    const condition = inputs(pick.id, 'normal')[0]
     return condition && condition.label === 'std:op/tag_is_null'
 }
 
 const branches = main.nodes
-    .filter((n) => n.kind === 'BRCH' && !isDefault(n))
-    .map((brch) => {
+    .filter((n) => n.kind === 'PICK' && !isDefault(n))
+    .map((pick) => {
         // The branch is one node: it reads its selector, then the value of each arm, and its value
         // is the value of the arm taken.
-        const arms = inputs(brch.id, 'normal').slice(1).map(armValue)
+        const arms = inputs(pick.id, 'normal').slice(1).map(armValue)
         assert(
             arms.length === 2 && arms.every(Boolean),
             `a branch joins ${arms.length} values, not two`,
         )
         return {
-            brch,
-            join: brch,
+            pick,
+            join: pick,
             // The two arm values in the order the branch takes them (`then`, then `else`).
             arms: arms.map((n) => n.label).join('|'),
-            read: readOf(brch),
+            read: readOf(pick),
         }
     })
 
@@ -127,7 +127,7 @@ const zeros = branches.find((branch) => branch.arms === '0.0|-0.0')
 // `if flag then left() else right()` prints in both arms: the branch must still carry both effects,
 // whichever node the arm values ended up on.
 const printText = (print) => (inputs(print.id, 'normal')[0] || {}).label
-const armRegions = (main.regions || []).filter((r) => r.owner === equal.brch.id).map((r) => r.id)
+const armRegions = (main.regions || []).filter((r) => r.owner === equal.pick.id).map((r) => r.id)
 // A node is in an arm when its region is one of the branch's arms or lies inside one (an inlined
 // call stands in the region of the arm it was written in).
 const regionById = new Map((main.regions || []).map((r) => [r.id, r]))

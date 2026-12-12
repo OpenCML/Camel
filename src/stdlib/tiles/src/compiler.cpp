@@ -1213,7 +1213,7 @@ class Compiler {
                 if (!ins.empty())
                     out = eval(f, ins.front());
                 break;
-            case rt::GCNodeKind::Brch: {
+            case rt::GCNodeKind::Pick: {
                 if (!g->withInputsOf(id).empty())
                     throw UnsupportedComputation("tiles match lowering is not implemented");
                 const auto condition = eval(f, ins.front());

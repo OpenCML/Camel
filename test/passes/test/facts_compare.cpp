@@ -295,7 +295,7 @@ size_t nodeKindIndex(camel::graph::NodeKind kind) {
         return 4;
     case NodeKind::Bind:
         return 5;
-    case NodeKind::Brch:
+    case NodeKind::Pick:
         return 6;
     case NodeKind::Loop:
         return 7;
@@ -322,8 +322,8 @@ const char *nodeKindName(camel::graph::NodeKind kind) {
         return "call";
     case camel::graph::NodeKind::Bind:
         return "bind";
-    case camel::graph::NodeKind::Brch:
-        return "brch";
+    case camel::graph::NodeKind::Pick:
+        return "pick";
     case camel::graph::NodeKind::Loop:
         return "loop";
     case camel::graph::NodeKind::Gate:
@@ -349,7 +349,7 @@ constexpr const char *kFamilyNames[kFamilyCount] = {
     "oper_not_free",
     "oper_no_record",
     "call",
-    "brch",
+    "pick",
     "loop",
     "gate"};
 
@@ -382,7 +382,7 @@ size_t familyIndex(
     case NodeKind::Call:
     case NodeKind::Func:
         return 5;
-    case NodeKind::Brch:
+    case NodeKind::Pick:
         return 6;
     case NodeKind::Loop:
         return 7;
@@ -719,7 +719,7 @@ FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream
     // missing line as agreement. `kept_example` names the first node of the row the fact kept, so a
     // split row carries a node to look at and not only a count.
     static const char *kKindNames[kNodeKindCount] =
-        {"data", "port", "oper", "func", "call", "bind", "brch", "loop", "gate", "each"};
+        {"data", "port", "oper", "func", "call", "bind", "pick", "loop", "gate", "each"};
     for (size_t row = 0; row < answers.byKind.size(); ++row) {
         const AnswerCell &cell = answers.byKind[row];
         if (cell.nodes == 0) {

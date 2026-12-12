@@ -922,12 +922,12 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                         ref));
             }
         }
-        if (node->kind == GCNodeKind::Brch) {
-            const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
+        if (node->kind == GCNodeKind::Pick) {
+            const auto *body = graph->nodeBodyAs<GCPickBody>(ref);
             if (!body) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has BRCH node {} without branch payload.",
+                        "Runtime graph '{}' has PICK node {} without branch payload.",
                         graph->name(),
                         ref));
             }
@@ -936,7 +936,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             if (normInputs.size() != 1u + body->armCount) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has BRCH node {} with {} norm inputs for {} arms: a "
+                        "Runtime graph '{}' has PICK node {} with {} norm inputs for {} arms: a "
                         "branch reads its selector and one result per arm.",
                         graph->name(),
                         ref,
@@ -1230,7 +1230,7 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
             [&](const auto &planned) {
                 const DraftNodeHeader *header = draft.header(planned.draftId);
                 return !planned.dead && header != nullptr &&
-                       draft.view().kindOf(planned.draftId) == camel::graph::NodeKind::Brch;
+                       draft.view().kindOf(planned.draftId) == camel::graph::NodeKind::Pick;
             })),
         .base            = draft.baseGraph(),
     };
@@ -1449,14 +1449,14 @@ void emitDraftPayload(
                     payloadBytes.size_bytes());
             }
             break;
-        case NodeBody::BrchBody: {
+        case NodeBody::PickBody: {
             GUARD(
-                payloadBytes.size_bytes() >= sizeof(GCBrchBody),
+                payloadBytes.size_bytes() >= sizeof(GCPickBody),
                 std::format(
-                    "emitting a BRCH node: its payload holds no GCBrchBody, so the arms it owns "
+                    "emitting a PICK node: its payload holds no GCPickBody, so the arms it owns "
                     "cannot be read (it needs {} bytes of it)",
-                    sizeof(GCBrchBody)));
-            GCBrchBody body;
+                    sizeof(GCPickBody)));
+            GCPickBody body;
             std::memcpy(&body, payloadBytes.data(), sizeof(body));
             writeBody(payload.payload, header, body);
         } break;
@@ -1533,21 +1533,21 @@ void emitDraftPayload(
 
     for (const PlannedDraftNode &planned : plan.nodes) {
         const DraftNodeHeader *draftHeader = draft.header(planned.draftId);
-        if (draftHeader == nullptr || draftHeader->kind != GCNodeKind::Brch) {
+        if (draftHeader == nullptr || draftHeader->kind != GCNodeKind::Pick) {
             continue;
         }
         const auto payloadBytes = draft.payloadOf(planned.draftId);
-        if (payloadBytes.size_bytes() < sizeof(GCBrchBody)) {
+        if (payloadBytes.size_bytes() < sizeof(GCPickBody)) {
             throw std::runtime_error(
-                "Draft BRCH payload became truncated during runtime payload verification.");
+                "Draft PICK payload became truncated during runtime payload verification.");
         }
-        const auto *expected = reinterpret_cast<const GCBrchBody *>(payloadBytes.data());
-        const auto *written  = reinterpret_cast<const GCBrchBody *>(
+        const auto *expected = reinterpret_cast<const GCPickBody *>(payloadBytes.data());
+        const auto *written  = reinterpret_cast<const GCPickBody *>(
             payload.payload + payload.nodes[planned.ref].payload);
         if (expected->armCount != written->armCount) {
             throw std::runtime_error(
                 std::format(
-                    "BRCH payload corruption after emit: draftId={} runtimeRef={} "
+                    "PICK payload corruption after emit: draftId={} runtimeRef={} "
                     "expectedArmCount={} writtenArmCount={}.",
                     planned.draftId,
                     planned.ref,
@@ -1934,7 +1934,7 @@ namespace {
 /// The one walk behind both faces of a graph, with the smallest shim each side needs: a draft
 /// spells its edges with `syncInputsOf` and its region ports `regionPortsOf`, a frozen graph spells
 /// them `syncInputsOf` and `regionPorts`, and a branch's join lives in
-/// `DraftBrchPayload` on one side and in `GCBrchBody` on the other. Everything else -- what makes a
+/// `DraftPickPayload` on one side and in `GCPickBody` on the other. Everything else -- what makes a
 /// node alive, what the roots are, which inputs carry reachability -- is written once, below.
 struct DraftLiveFace {
     const GraphDraft &draft;
@@ -3431,7 +3431,7 @@ std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> GCGraph::branchChoiceSlots(
     std::vector<gc_node_ref_t> branches;
     for (gc_node_ref_t ref = 0; ref < nodeCount(); ++ref) {
         const GCNode *record = node(ref);
-        if (record != nullptr && record->kind == GCNodeKind::Brch) {
+        if (record != nullptr && record->kind == GCNodeKind::Pick) {
             branches.push_back(ref);
         }
     }
@@ -3890,10 +3890,9 @@ std::span<const gc_node_ref_t> GCGraph::closureNodes() const {
     return {payload.closure, payload.closureCount};
 }
 
-
-gc_cnt_t GCGraph::armCountOf(gc_node_ref_t brchRef) const {
-    const GCNode *n = node(brchRef);
-    return n && n->kind == GCNodeKind::Brch ? nodeBodyAs<GCBrchBody>(brchRef)->armCount : 0;
+gc_cnt_t GCGraph::armCountOf(gc_node_ref_t pickRef) const {
+    const GCNode *n = node(pickRef);
+    return n && n->kind == GCNodeKind::Pick ? nodeBodyAs<GCPickBody>(pickRef)->armCount : 0;
 }
 
 bool GCGraph::equals(

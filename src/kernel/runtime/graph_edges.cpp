@@ -751,7 +751,7 @@ class EdgeChecker {
     /// is the finished graph, executed by the seal check at commit, not the draft's writers. An
     /// order edge orders two nodes that both run, and an arm or a part of a loop runs as a whole
     /// with the node that owns it: the order such a region has with the code around it is an order
-    /// on the owner (the `BRCH` or the `LOOP`), never one that reaches inside the region
+    /// on the owner (the `PICK` or the `LOOP`), never one that reaches inside the region
     /// (docs/design/effects/ edges.cn.md 4.6; the builder puts them there in
     /// Builder::rehomeOrderEdges). A region that only records where code came from -- an inlined
     /// body, a tagged block -- is looked through: it holds no execution of its own (section 5.8).
@@ -935,7 +935,7 @@ class EdgeChecker {
                     std::format("forwards a {} as a {}", show(typeOf(norm.front())), show(type)));
             }
             break;
-        case GCNodeKind::Brch:
+        case GCNodeKind::Pick:
             if (type && type != Type::Void()) {
                 // The arms' values follow the selector.
                 for (size_t i = 1; i < norm.size(); ++i) {
@@ -943,7 +943,7 @@ class EdgeChecker {
                         report(
                             ref,
                             std::format(
-                                "arm {} yields a {}, the BRCH is a {}",
+                                "arm {} yields a {}, the PICK is a {}",
                                 i - 1,
                                 show(typeOf(norm[i])),
                                 show(type)));

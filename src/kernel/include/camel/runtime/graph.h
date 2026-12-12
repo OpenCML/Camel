@@ -196,7 +196,7 @@ namespace graph {
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
-/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `BRCH`, a `LOOP` or an `EACH` that carries
+/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `PICK`, a `LOOP` or an `EACH` that carries
 /// an arm, a part of a loop, or the body (and condition) of a repetition. Such a node computes
 /// nothing itself and still carries an order edge -- an each's rounds have no order among them, and
 /// the region it stands for is still a statement of the graph.
@@ -496,10 +496,10 @@ struct GCCallBody {
 };
 static_assert(std::is_trivially_copyable_v<GCCallBody>);
 
-struct GCBrchBody {
+struct GCPickBody {
     gc_cnt_t armCount = 0;
 };
-static_assert(std::is_trivially_copyable_v<GCBrchBody>);
+static_assert(std::is_trivially_copyable_v<GCPickBody>);
 
 // Payload of an OPER node. Fixed size: the operator is named by its index in the operator
 // table (camel/core/operator_table.h), which holds the URI and the declared traits once per
@@ -537,7 +537,7 @@ inline constexpr uint32_t kNodeChunkShift = 8;
 inline constexpr uint32_t kNodeChunkNodes = 1u << kNodeChunkShift;
 
 /// Whether a region is executed, or skipped, as a whole with the node that owns it: an arm of a
-/// BRCH, a LOOP's condition or body, an EACH's condition or body. An annotation region (`Inline`,
+/// PICK, a LOOP's condition or body, an EACH's condition or body. An annotation region (`Inline`,
 /// `Block`, `Atomic`) only records where nodes came from and is looked through; `Dead` is the place
 /// an id keeps after its region is removed. This is the one reading of "control region" on the
 /// payload side -- the validator, the payload encode and the draft's region dissolving ask it, so
@@ -558,7 +558,7 @@ constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
            kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond;
 }
 
-/// Whether a node takes the regions it owns with it when it leaves the graph -- a BRCH's arms, a
+/// Whether a node takes the regions it owns with it when it leaves the graph -- a PICK's arms, a
 /// LOOP's condition and body, an EACH's condition and body. `GraphDraft::eraseNode` dissolves them
 /// through this, so a draft never keeps a control region whose owner is gone; the node kinds here
 /// and the region kinds in `isControlRegionKind` are the two halves of the same rule. Which kinds
@@ -573,7 +573,7 @@ struct GCRegion {
     uint8_t reserved0      = 0;
     uint16_t reserved1     = 0;
     uint32_t parent        = 0;               // the region it is in; 0 for the body
-    gc_node_ref_t owner    = kInvalidNodeRef; // control regions: the BRCH, LOOP or EACH node
+    gc_node_ref_t owner    = kInvalidNodeRef; // control regions: the PICK, LOOP or EACH node
     uint32_t index         = 0;               // Arm: which arm
     gc_node_ref_t result   = kInvalidNodeRef; // the node whose value the region yields, if any
     uint32_t portBegin     = 0; // its form ports: regionPorts[portBegin ..< +portCount]
@@ -1024,7 +1024,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::optional<std::pair<int64_t, int64_t>> intervalPairValuesOf(gc_node_ref_t ref) const;
 
     /// The payload of node `ref` as a `Body` (see the payload structs above). The node must
-    /// have one: every node of the kinds FUNC, CALL, BRCH, OPER and LOOP does.
+    /// have one: every node of the kinds FUNC, CALL, PICK, OPER and LOOP does.
     template <typename Body> const Body *nodeBodyAs(gc_node_ref_t ref) const {
         static_assert(
             std::is_trivially_copyable_v<Body>,
@@ -1157,8 +1157,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const gc_node_ref_t> normPorts() const;
     std::span<const gc_node_ref_t> withPorts() const;
     std::span<const gc_node_ref_t> closureNodes() const;
-    /// The number of arms of the BRCH `brchRef` (0 for another node).
-    gc_cnt_t armCountOf(gc_node_ref_t brchRef) const;
+    /// The number of arms of the PICK `pickRef` (0 for another node).
+    gc_cnt_t armCountOf(gc_node_ref_t pickRef) const;
     /// The frame slot in which a run keeps the arm each branch took, per branch (by node reference,
     /// in node order). They are the last slots of the frame, one per branch: the frame is the
     /// graph's, but which arm ran is state of a run, so no node's payload names its slot.

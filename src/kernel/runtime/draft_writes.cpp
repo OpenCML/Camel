@@ -367,7 +367,7 @@ bool namesOf(
 }
 
 /// Whether a region of `kind` is one the graph enters with a port list: the condition and the body
-/// of a LOOP, and the arm of a BRCH (see `namesOf`).
+/// of a LOOP, and the arm of a PICK (see `namesOf`).
 bool kindsRegionEntersWithPorts(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
            kind == GCRegionKind::LoopBody;

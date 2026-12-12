@@ -23,7 +23,7 @@
  *     ASSIGN            children: the target, the value; tag: AssignmentForm; payload: the group
  *                       of the compound operator a `Compound` write follows (`__assn_add__`)
  *     ACCS              payload: the index, or the key when the flag is clear
- *     BRCH              tag: BranchKind
+ *     PICK              tag: BranchKind
  *     CASE              payload: the name bound; tag: CaseType
  *     CAST              payload: the target type; flag: written on a declaration
  *     EXIT              tag: ExitType
@@ -411,9 +411,9 @@ class Node {
         return *payload_.name;
     }
 
-    /// BRCH: what selects the arm.
+    /// PICK: what selects the arm.
     BranchKind branchKind() const {
-        check(NodeKind::BRCH);
+        check(NodeKind::PICK);
         return static_cast<BranchKind>(tag_);
     }
     /// CASE: the pattern, and the name it binds (Bind and Error; empty otherwise).

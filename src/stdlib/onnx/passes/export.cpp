@@ -324,7 +324,7 @@ std::optional<gc_node_ref_t> runtimeBranchOver(GCGraph *g, gc_node_ref_t node) {
     size_t foundSize = 0;
     for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
         const auto *n = *it;
-        if (!n || n->kind != GCNodeKind::Brch) {
+        if (!n || n->kind != GCNodeKind::Pick) {
             continue;
         }
         const auto cond = g->normInputsOf(it.ref());
@@ -378,16 +378,16 @@ Request readEntryRequest(
     // Whether the arm runs is decided at run time: the pass cannot tell whether the request is
     // made, so a readable request in such an arm is refused too. Its arguments are constants of
     // the arm, not of the graph, and would otherwise look like a request made unconditionally.
-    const auto brch = runtimeBranchOver(g, node);
-    if (!brch) {
+    const auto pick = runtimeBranchOver(g, node);
+    if (!pick) {
         if (unreadable) {
             throw *unreadable;
         }
         return *request;
     }
-    const auto cond            = g->normInputsOf(*brch);
+    const auto cond            = g->normInputsOf(*pick);
     const std::string location = locationOf(ctx, originNear(g->view(), node));
-    uint64_t origin            = originNear(g->view(), *brch);
+    uint64_t origin            = originNear(g->view(), *pick);
     if (origin == camel::source::kInvalidOriginId) {
         origin = originNear(g->view(), node);
     }
