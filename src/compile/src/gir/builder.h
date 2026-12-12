@@ -3547,23 +3547,9 @@ class Builder {
         runtime::EachJoin join;
     };
     EachCombiner eachJoinOf(const GCT::node_ptr_t &gct);
-    /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the
-    /// rounds are the pulls of the stream's step function, so the loop is the `while` the graph
-    /// already has, whose state is the pull together with the state the program wrote. `sequence`
-    /// is the stream value, `initial` the program's first values (in the head's order),
-    /// `stateTypes` their types and `carried` the `var`s the body writes. The first
-    /// `declaredStates` of those states are the ones the head declares -- the value the program's
-    /// body gives is their next values -- and the rest are the `var`s, whose next values are the
-    /// writes the round made (visitLoopNode, "The next state the body hands on").
-    node_handle_t buildStreamLoop(
-        const GCT::node_ptr_t &gct, node_handle_t sequence,
-        const std::vector<node_handle_t> &initial,
-        const std::vector<camel::core::type::Type *> &stateTypes, size_t declaredStates,
-        std::vector<LoopCarriedState> &carried);
-    /// The value a LOOP hands the program, once the loop is built (visitLoopNode, buildStreamLoop):
-    /// the states its head declares, and nothing of the loop's own -- not the collection slots
-    /// beside a state (collectLoopAppends), not the `var`s the body wrote, and not the machine's
-    /// parts (the stream a `for` pulls from and the flag that says it is over). `states` are the
+    /// The value a LOOP hands the program, once the loop is built (visitLoopNode): the states its
+    /// head declares, and nothing of the loop's own -- not the collection slots beside a state
+    /// (collectLoopAppends), not the `var`s the body wrote. `states` are the
     /// declared states' types, in order, and `firstState` is the index of the first of them among
     /// the LOOP's With inputs. One state is its own value; several are a tuple whose FILL reads
     /// the state components and leaves what else the loop carries to autodiff and the exporter.
@@ -3580,13 +3566,11 @@ class Builder {
         node_handle_t loopNode, const std::vector<camel::core::type::Type *> &states,
         uint32_t firstCollection, const GCT::node_ptr_t &gct);
     /// The value a loop leaves each carried `var` with, once the loop is built: the component of
-    /// the loop's value at the state's position among the loop's states (visitLoopNode,
-    /// buildStreamLoop). `states` are the loop's state types in order, so `firstState` is the index
-    /// of the first carried `var` among them, and `firstMember` is where the first of them sits in
-    /// the loop's value. `wrapped` says whether that value is a tuple of the states at all: a loop
-    /// of several states has one, and so does a loop over a stream, whose machine keeps the stream
-    /// and the flag that says it is over in front of the states (buildStreamLoop, `firstMember` =
-    /// 2). A loop of one state in none of those shapes has the state itself as its value, and
+    /// the loop's value at the state's position among the loop's states (visitLoopNode). `states`
+    /// are the loop's state types in order, so `firstState` is the index of the first carried `var`
+    /// among them, and `firstMember` is where the first of them sits in the loop's value. `wrapped`
+    /// says whether that value is a tuple of the states at all: a loop of several states has one. A
+    /// loop of one state has the state itself as its value, and
     /// reading a component out of it would read a member of whatever that one value is. A `var` the
     /// body wrote a value for is a state of the head, so the name is rebound to what the head hands
     /// out and the write is recorded where the loop is written (noteLoopStateWrite); a `var` still
@@ -3595,8 +3579,8 @@ class Builder {
         node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
         const std::vector<camel::core::type::Type *> &states, size_t firstState,
         uint32_t firstMember, bool wrapped, const GCT::node_ptr_t &gct);
-    /// The tail every LOOP node shares once its node and its parts are built (visitLoopNode,
-    /// buildStreamLoop): the With inputs are the parts' results (the body's, then the condition's)
+    /// The tail every LOOP node shares once its node and its parts are built (visitLoopNode):
+    /// the With inputs are the parts' results (the body's, then the condition's)
     /// and the slot the rounds are counted in, the parts are its regions, and running the loop is
     /// like entering an arm, so it uses every variable its parts used and writes those they wrote.
     /// What is left to report is a write by a callee the parts call to a variable that callee
