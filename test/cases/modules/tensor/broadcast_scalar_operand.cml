@@ -27,14 +27,24 @@ func main() sync {
     let w = [0.5, 1.5, 2.5, 3.5] as f32[]
     let x = [1.0, 2.0, 3.0, 4.0] as f32[]
     let a: f32 = 2.0
-    let total = loop t = 0.0 for i in 0 .. 3 do t + loss(w, x)
+    // A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), so each sum printed below is its last
+    // entry. Every loop here runs over `x`, which has four elements, or over `0 .. 3`, three rounds,
+    // so `->last` never meets an empty sequence. The old claim was that the loop handed that last
+    // state as its value.
+    let total = (loop t = 0.0 for i in 0 .. 3 do t + loss(w, x))->last
+    // The round of `for v in x` is one operand of `v * w`, and the sum over the rounds is read the
+    // same way: the loop's value is the sequence, and the number wanted is its last entry.
+    let left = (loop s = 0.0 for v in x do s + float(sum(v * w)))->last
+    let right = (loop s = 0.0 for v in x do s + float(sum(w * v)))->last
+    let zeroed = (loop s = 0.0 for v in x do s + float(sum(v * zeros::<f32>([4]) + 1.0)))->last
     'scalar param={}'->format<scale(w, a)>->println
     'scalar local={}'->format<sum(a * w + 0.5)>->println
     'round loss={}'->format<loss(w, x)>->println
     'round total={}'->format<total>->println
-    'round left={}'->format<loop s = 0.0 for v in x do s + float(sum(v * w))>->println
-    'round right={}'->format<loop s = 0.0 for v in x do s + float(sum(w * v))>->println
-    'round zeros={}'->format<loop s = 0.0 for v in x do s + float(sum(v * zeros::<f32>([4]) + 1.0))>->println
+    'round left={}'->format<left>->println
+    'round right={}'->format<right>->println
+    'round zeros={}'->format<zeroed>->println
     'tensor tensor={}'->format<sum(x * w)>->println
     'tensor literal={}'->format<sum(x * 0.5)>->println
     'literal tensor={}'->format<sum(0.5 * x)>->println

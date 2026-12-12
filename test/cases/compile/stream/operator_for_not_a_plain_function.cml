@@ -28,8 +28,14 @@ func iter(r: Range) => int.. {
 }
 
 func main() sync {
-    // The range's own operator answers: the rounds are 0, 1, 2.
-    println(loop acc = 0 for i in 0 .. 3 do acc * 10 + i)
-    // The ordinary function is called where it is written, and only there.
+    // The range's own operator answers: the rounds are 0, 1, 2. A loop hands the sequence of the
+    // states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so the number
+    // read here is its last entry; the rounds are three, so `->last` never meets an empty sequence.
+    // The old claim was that the loop handed that last state as its value.
+    println((loop acc = 0 for i in 0 .. 3 do acc * 10 + i)->last)
+    // The ordinary function is called where it is written, and only there. Its iterable is a
+    // stream: a loop over one hands the state today, where the design says a stream asks for a
+    // stream (`docs/design/release/repetition/values.cn.md:37`), so this site keeps the old form
+    // until the product hands the stream, and the reading here is the sum of the ten rounds.
     println(loop s = 0 for i in iter(0 .. 0) do s + i)
 }

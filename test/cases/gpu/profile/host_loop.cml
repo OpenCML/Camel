@@ -9,12 +9,17 @@
 import { sum, zeros } from tensor
 
 func loss(w: f32[...], x: f32[...]) => float {
-    return loop s = 0.0 for v in x do s + float(sum(v * w + 0.5))
+    // A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), so the loss read here is its last
+    // entry; `x` has four elements, so `->last` never meets an empty sequence. The old claim was
+    // that the loop handed that last state as its value.
+    return (loop s = 0.0 for v in x do s + float(sum(v * w + 0.5)))->last
 }
 
 func main() sync {
     let w = [0.5, 1.5, 2.5, 3.5] as f32[]
     let x = [1.0, 2.0, 3.0, 4.0] as f32[]
-    let total = loop a = 0.0 for i in 0 .. 3 do a + loss(w, x)
+    // Three rounds, so the same reading; the total is a sum of three losses.
+    let total = (loop a = 0.0 for i in 0 .. 3 do a + loss(w, x))->last
     println(int(total))
 }

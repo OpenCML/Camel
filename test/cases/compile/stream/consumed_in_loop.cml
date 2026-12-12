@@ -23,10 +23,14 @@ func firstOf(p: (int, int..)?) => int {
 }
 
 func twice(s: int..) => int sync {
-    return loop acc = 0 while acc < 2 do {
+    // A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), so the count read here is its last
+    // entry; `acc = 0` with `while acc < 2` runs two rounds, so `->last` never meets an empty
+    // sequence. The old claim was that the loop handed that state as its value.
+    return (loop acc = 0 while acc < 2 do {
         println(firstOf(s()))
         acc + 1
-    }
+    })->last
 }
 
 func main() sync {

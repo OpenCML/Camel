@@ -4,19 +4,27 @@
 // of the interval gave.
 
 func main() sync {
-    // The rounds are a, a + 1, ..., b - 1.
-    println(loop acc = 0 for i in 0 .. 5 do acc * 10 + i)
+    // The rounds are a, a + 1, ..., b - 1. A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), so the number read here is its last
+    // entry; the rounds are five, so `->last` never meets an empty sequence. The old claim was that
+    // the loop handed that last state as its value.
+    println((loop acc = 0 for i in 0 .. 5 do acc * 10 + i)->last)
     
     // An interval that ends where it starts runs no round, and so does one whose end is below its
-    // start: b <= a is the empty interval, as `range(a, b)` was.
-    println(loop n = 0 for i in 3 .. 3 do n + 1)
-    println(loop n = 0 for i in 5 .. 1 do n + 1)
+    // start: b <= a is the empty interval, as `range(a, b)` was. No round leaves the sequence empty,
+    // and a value with no round answers the state the loop was written with
+    // (`docs/design/release/repetition/values.cn.md:99`), so the empty case is written out
+    // and the last entry answers otherwise -- `->last` alone meets an empty sequence here.
+    let stopped = loop n = 0 for i in 3 .. 3 do n + 1
+    println(if len(stopped) == 0 then 0 else stopped->last)
+    let below = loop n = 0 for i in 5 .. 1 do n + 1
+    println(if len(below) == 0 then 0 else below->last)
     
     // The bounds are the operands `...` takes, so an expression is parenthesised.
     let n = 4
-    println(loop acc = 0 for i in 0 .. (n + 1) do acc + i)
-    println(loop last = -1 for i in (-2) .. 3 do i)
+    println((loop acc = 0 for i in 0 .. (n + 1) do acc + i)->last)
+    println((loop last = -1 for i in (-2) .. 3 do i)->last)
     
     // Half-open: the end takes no round.
-    println(loop hits = 0 for i in 1 .. 4 do if i == 4 then hits + 1 else hits)
+    println((loop hits = 0 for i in 1 .. 4 do if i == 4 then hits + 1 else hits)->last)
 }

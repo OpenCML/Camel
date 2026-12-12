@@ -20,7 +20,7 @@ import { transpose } from transforms
 
 func read_outer(x: float) => float {
     let k = x * x
-    return loop s = x for i in 0 .. 3 do 2.0 * s + k + x
+    return (loop s = x for i in 0 .. 3 do 2.0 * s + k + x)->last
 }
 
 func main() sync {
