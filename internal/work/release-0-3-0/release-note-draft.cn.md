@@ -111,3 +111,12 @@
 1. **生成器 / `yield`**：`docs/language/07_statements.md:94` 是"生成器是出口是流的普通函数，返回类型必须在函数头写成流类型（`func pairs(n: int) => (int, int).. { loop for i in 0..n do (i, i) }`）"；`git grep -F 'yield' -- docs/language` **只命中语法规则名**（`08_top_level_and_grammar.md:47`），**正文无 `yield` 一词**。
 2. **版本戳与 tag**：`git tag --list 'v[0-9]*' --sort=-v:refname` 末三 = `v0.2.51` / `v0.2.50` / `v0.2.49` ⇒ **无 `v0.2.52`**；树里写 `0.2.52` 的位置含 `CHANGELOG.md:1` 的标题。**发布说明必须说清"0.2.52 未发布过"**，否则读者会以为它发过。
 3. **`docs/design/release/` 标 reviewed 的：0 份**——状态表原文 `principles.cn.md 设计原则 → 草稿`、`主题文档组（16 组，见下表）→ 开写中`。⇒ 按 `agents/` 的口径，**尚未 reviewed 的部分以旧文档为准**；这一条**不进发布说明**（设计页是内部文件），但发版前要知道：**0.3.0 发布时，设计依据仍是"旧文档 + 已裁定的口径"，不是 `docs/design/release/` 全套。**
+### 12-12 18:45 晋级 211：`develop` 前进到 `d91e8d48ad`（本节上面写的"新边界现在是 `a982e0cf4c`"已被本小节取代）
+
+- **`develop` = `d91e8d48ad`**（纯快进，`a982e0cf4c` 是它的祖先），`tag promotion/211` 同 sha；记录提交 `7373d6c3a9`，`integration` 现尖 `7373d6c3a9`。
+- 读数：`tier fast`、`host tangshan88`、`measured_at 2026-12-12T10:45:28Z`（= `18:45:28 +08:00`）、`backends.read = all`（因为 `opt/config.h`、`inline/engine.cpp`、`draft_inline.cpp` 有改动）：
+  **`total 8288 / pass 7978 / fail 231 / skip 74 / known 5`**。
+- 对 210：`new_reds 0`、`vanished_reds 0`、`unattributed 0`、`unread_reds 0`、`red_table_rows 231`、**新增崩溃 0**；**两侧红表 `Compare-Object` = 空**（逐行相同）。
+- **这 74 笔里唯一的构建输入是 `caa50cf76d`**（`C-1210-1153` 的棘轮修复重投：`draft_inline.h` 4/0、`draft_inline.cpp` 88/3、`opt/config.h` 8/0、`inline/engine.cpp` 24/2），其余 11 个路径全在 `internal/`。⇒ **这是它第一次进整层，而层里一条新红都没有**——"批里编过"到这里才变成"层里不红"。
+- 耗时：`build 15.1 s`、`test 137.3 s`、`checks 1 run / 0 failed (41 s)`、`gpu-plans exit 1`（transfer 19.5 / build 22.4 / plan 183.0，total 256 s）、整作业 `5m42s`；`[provenance]` **无 `discarding`**（槽位干净）。
+- **发布闸**：两条在 208 / 209 / 210 / 211 四次读数上都成立；**组装六步仍一条未执行**（等授权与三句确认）。
