@@ -1,0 +1,1985 @@
+{
+  "kind": "promotion",
+  "promotion": 212,
+  "tip": "dbfda02bbab8c7fcb802222a54a4cd9cb46c1862",
+  "tier": "fast",
+  "reading_source": "layer run",
+  "scope": "test/plans (the whole plan tree)",
+  "backends": {
+    "read": "all",
+    "why": "all (because src/stdlib/std/fvm/bytecode_semantics.h (fvm), src/compile/src/gir/builder_control.cpp (shared), src/kernel/runtime/draft_inline.cpp (shared) changed)",
+    "note": "1130 entries of the fast layer declare more than one back end (3816 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1130,
+    "copies": 3816,
+    "names": [
+      "fvm",
+      "inline_fvm",
+      "inline_jit",
+      "inline_jit_hot_threshold0",
+      "inline_nvm",
+      "jit",
+      "jit_hot_threshold0",
+      "nvm",
+      "prl",
+      "prl_no_bytecode"
+    ]
+  },
+  "plans": {
+    "scope": "test/plans (the whole plan tree), tier fast",
+    "list": [
+      "test/plans/feat/benchmarks/smoke.plan.toml",
+      "test/plans/feat/bindings/python_binding.plan.toml",
+      "test/plans/feat/capture/lang_column.plan.toml",
+      "test/plans/feat/compile/access_const.plan.toml",
+      "test/plans/feat/compile/array_alias.plan.toml",
+      "test/plans/feat/compile/array_shape/array_shape.plan.toml",
+      "test/plans/feat/compile/atomic.plan.toml",
+      "test/plans/feat/compile/blockscope.plan.toml",
+      "test/plans/feat/compile/branch_exit.plan.toml",
+      "test/plans/feat/compile/broadcast_product_gradient.plan.toml",
+      "test/plans/feat/compile/call_syntax.plan.toml",
+      "test/plans/feat/compile/capture_order.plan.toml",
+      "test/plans/feat/compile/casts.plan.toml",
+      "test/plans/feat/compile/chain.plan.toml",
+      "test/plans/feat/compile/check_command.plan.toml",
+      "test/plans/feat/compile/collections.plan.toml",
+      "test/plans/feat/compile/comprehension_context.plan.toml",
+      "test/plans/feat/compile/constas.plan.toml",
+      "test/plans/feat/compile/contextual_empty_array.plan.toml",
+      "test/plans/feat/compile/conversions.plan.toml",
+      "test/plans/feat/compile/copy_identity.plan.toml",
+      "test/plans/feat/compile/core.plan.toml",
+      "test/plans/feat/compile/cpp_timed.plan.toml",
+      "test/plans/feat/compile/decorators.plan.toml",
+      "test/plans/feat/compile/diag_json.plan.toml",
+      "test/plans/feat/compile/diag_options.plan.toml",
+      "test/plans/feat/compile/diag_render.plan.toml",
+      "test/plans/feat/compile/diag_streams.plan.toml",
+      "test/plans/feat/compile/edit_view.plan.toml",
+      "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "test/plans/feat/compile/edit_view_draft.plan.toml",
+      "test/plans/feat/compile/edit_view_regions.plan.toml",
+      "test/plans/feat/compile/edit_view_semantics.plan.toml",
+      "test/plans/feat/compile/effects_syntax.plan.toml",
+      "test/plans/feat/compile/entry_args.plan.toml",
+      "test/plans/feat/compile/enum.plan.toml",
+      "test/plans/feat/compile/equality.plan.toml",
+      "test/plans/feat/compile/escapes.plan.toml",
+      "test/plans/feat/compile/expected_type_loop.plan.toml",
+      "test/plans/feat/compile/expected_type_through_calls.plan.toml",
+      "test/plans/feat/compile/extent_expressions.plan.toml",
+      "test/plans/feat/compile/extent_of.plan.toml",
+      "test/plans/feat/compile/fold_arms.plan.toml",
+      "test/plans/feat/compile/fold_calls.plan.toml",
+      "test/plans/feat/compile/frame_header.plan.toml",
+      "test/plans/feat/compile/fstring.plan.toml",
+      "test/plans/feat/compile/function_value_positions.plan.toml",
+      "test/plans/feat/compile/function_values.plan.toml",
+      "test/plans/feat/compile/generic_head.plan.toml",
+      "test/plans/feat/compile/generic_join.plan.toml",
+      "test/plans/feat/compile/generics.plan.toml",
+      "test/plans/feat/compile/generics_rank_zero.plan.toml",
+      "test/plans/feat/compile/gir.plan.toml",
+      "test/plans/feat/compile/graph_read.plan.toml",
+      "test/plans/feat/compile/higher_order_clause.plan.toml",
+      "test/plans/feat/compile/impl.plan.toml",
+      "test/plans/feat/compile/index_axis.plan.toml",
+      "test/plans/feat/compile/inferred_resources.plan.toml",
+      "test/plans/feat/compile/int_compare.plan.toml",
+      "test/plans/feat/compile/lambda_inference.plan.toml",
+      "test/plans/feat/compile/lambda_tuple_param.plan.toml",
+      "test/plans/feat/compile/literal_context.plan.toml",
+      "test/plans/feat/compile/literals.plan.toml",
+      "test/plans/feat/compile/long_expression.plan.toml",
+      "test/plans/feat/compile/loop_value_states.plan.toml",
+      "test/plans/feat/compile/match_guard.plan.toml",
+      "test/plans/feat/compile/match_type_array.plan.toml",
+      "test/plans/feat/compile/match_type_guard.plan.toml",
+      "test/plans/feat/compile/module_cache_readback.plan.toml",
+      "test/plans/feat/compile/module_imports.plan.toml",
+      "test/plans/feat/compile/module_load.plan.toml",
+      "test/plans/feat/compile/module_operators.plan.toml",
+      "test/plans/feat/compile/module_root.plan.toml",
+      "test/plans/feat/compile/modules_213.plan.toml",
+      "test/plans/feat/compile/n4_accept_chain.plan.toml",
+      "test/plans/feat/compile/namespace.plan.toml",
+      "test/plans/feat/compile/namespace_rules.plan.toml",
+      "test/plans/feat/compile/native_declarations.plan.toml",
+      "test/plans/feat/compile/native_types.plan.toml",
+      "test/plans/feat/compile/not_supported.plan.toml",
+      "test/plans/feat/compile/nullable_assign.plan.toml",
+      "test/plans/feat/compile/numeric_permissions.plan.toml",
+      "test/plans/feat/compile/operators.plan.toml",
+      "test/plans/feat/compile/overload_guard.plan.toml",
+      "test/plans/feat/compile/overloads.plan.toml",
+      "test/plans/feat/compile/param_defaults.plan.toml",
+      "test/plans/feat/compile/pass_call.plan.toml",
+      "test/plans/feat/compile/pipe_propagation.plan.toml",
+      "test/plans/feat/compile/precedence.plan.toml",
+      "test/plans/feat/compile/prelude_signatures.plan.toml",
+      "test/plans/feat/compile/range_as_array.plan.toml",
+      "test/plans/feat/compile/range_functions.plan.toml",
+      "test/plans/feat/compile/range_shared_names.plan.toml",
+      "test/plans/feat/compile/recursive_struct.plan.toml",
+      "test/plans/feat/compile/ref.plan.toml",
+      "test/plans/feat/compile/refwrite.plan.toml",
+      "test/plans/feat/compile/region_effects_each.plan.toml",
+      "test/plans/feat/compile/region_roots.plan.toml",
+      "test/plans/feat/compile/rest_params.plan.toml",
+      "test/plans/feat/compile/return_after.plan.toml",
+      "test/plans/feat/compile/return_type.plan.toml",
+      "test/plans/feat/compile/rules_angle_args.plan.toml",
+      "test/plans/feat/compile/rulesets.plan.toml",
+      "test/plans/feat/compile/run_pass.plan.toml",
+      "test/plans/feat/compile/slot_encoding.plan.toml",
+      "test/plans/feat/compile/ssa_lowering.plan.toml",
+      "test/plans/feat/compile/ssa_residue/extract_cycle_wait_closure.plan.toml",
+      "test/plans/feat/compile/ssa_residue/extract_sync_fork.plan.toml",
+      "test/plans/feat/compile/state_escape.plan.toml",
+      "test/plans/feat/compile/stated_extents.plan.toml",
+      "test/plans/feat/compile/static_expansion.plan.toml",
+      "test/plans/feat/compile/static_field_tags.plan.toml",
+      "test/plans/feat/compile/stream.plan.toml",
+      "test/plans/feat/compile/struct_entry.plan.toml",
+      "test/plans/feat/compile/struct_join.plan.toml",
+      "test/plans/feat/compile/surface.plan.toml",
+      "test/plans/feat/compile/tag_permissions.plan.toml",
+      "test/plans/feat/compile/tagged.plan.toml",
+      "test/plans/feat/compile/tags.plan.toml",
+      "test/plans/feat/compile/transforms.plan.toml",
+      "test/plans/feat/compile/transpose_array_product.plan.toml",
+      "test/plans/feat/compile/transpose_product_fixed_shape.plan.toml",
+      "test/plans/feat/compile/type_array.plan.toml",
+      "test/plans/feat/compile/type_identity.plan.toml",
+      "test/plans/feat/compile/type_packs.plan.toml",
+      "test/plans/feat/compile/typing_any.plan.toml",
+      "test/plans/feat/compile/unused_values.plan.toml",
+      "test/plans/feat/compile/utf8_strings.plan.toml",
+      "test/plans/feat/compile/var.plan.toml",
+      "test/plans/feat/compile/var_closure.plan.toml",
+      "test/plans/feat/compile/var_param_alias.plan.toml",
+      "test/plans/feat/compile/var_param_function.plan.toml",
+      "test/plans/feat/compile/when.plan.toml",
+      "test/plans/feat/compile/when_arity.plan.toml",
+      "test/plans/feat/compile/when_import.plan.toml",
+      "test/plans/feat/compile/when_overloads.plan.toml",
+      "test/plans/feat/compile/with_arguments.plan.toml",
+      "test/plans/feat/compile/with_defaults.plan.toml",
+      "test/plans/feat/compile/with_overloads.plan.toml",
+      "test/plans/feat/consistency/attempt.plan.toml",
+      "test/plans/feat/consistency/cleanup.plan.toml",
+      "test/plans/feat/consistency/comprehension.plan.toml",
+      "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+      "test/plans/feat/consistency/declared_type.plan.toml",
+      "test/plans/feat/consistency/entering.plan.toml",
+      "test/plans/feat/consistency/entry.plan.toml",
+      "test/plans/feat/consistency/fail_never.plan.toml",
+      "test/plans/feat/consistency/faults.plan.toml",
+      "test/plans/feat/consistency/faults_optimized.plan.toml",
+      "test/plans/feat/consistency/function_value_sites.plan.toml",
+      "test/plans/feat/consistency/generic_values.plan.toml",
+      "test/plans/feat/consistency/if_without_else.plan.toml",
+      "test/plans/feat/consistency/imported_value.plan.toml",
+      "test/plans/feat/consistency/limits.plan.toml",
+      "test/plans/feat/consistency/logical_branch.plan.toml",
+      "test/plans/feat/consistency/match.plan.toml",
+      "test/plans/feat/consistency/narrowing.plan.toml",
+      "test/plans/feat/consistency/new_values.plan.toml",
+      "test/plans/feat/consistency/operator_overloads.plan.toml",
+      "test/plans/feat/consistency/partial_application.plan.toml",
+      "test/plans/feat/consistency/print_formats.plan.toml",
+      "test/plans/feat/consistency/snapshot_state.plan.toml",
+      "test/plans/feat/consistency/unused_fallible.plan.toml",
+      "test/plans/feat/consistency/unwrap.plan.toml",
+      "test/plans/feat/consistency/values.plan.toml",
+      "test/plans/feat/docs_headers.plan.toml",
+      "test/plans/feat/effects/commit_tier_inplace.plan.toml",
+      "test/plans/feat/effects/function_value_clause.plan.toml",
+      "test/plans/feat/effects/masking_transition.plan.toml",
+      "test/plans/feat/format/comments.plan.toml",
+      "test/plans/feat/format/core.plan.toml",
+      "test/plans/feat/format/tags.plan.toml",
+      "test/plans/feat/linear/basic_runtime.plan.toml",
+      "test/plans/feat/linear/captured_writes.plan.toml",
+      "test/plans/feat/linear/closures_and_state.plan.toml",
+      "test/plans/feat/linear/collections_and_structs.plan.toml",
+      "test/plans/feat/linear/control_flow_and_ops.plan.toml",
+      "test/plans/feat/linear/effects_model_edges.plan.toml",
+      "test/plans/feat/linear/faults.plan.toml",
+      "test/plans/feat/linear/fvm_config.plan.toml",
+      "test/plans/feat/linear/fvm_nvm_agree.plan.toml",
+      "test/plans/feat/linear/hof_declared.plan.toml",
+      "test/plans/feat/linear/jit_framed.plan.toml",
+      "test/plans/feat/linear/jit_native.plan.toml",
+      "test/plans/feat/linear/jit_without_codegen.plan.toml",
+      "test/plans/feat/linear/loop_collect.plan.toml",
+      "test/plans/feat/linear/loops.plan.toml",
+      "test/plans/feat/linear/loops_in_arms.plan.toml",
+      "test/plans/feat/linear/match_patterns.plan.toml",
+      "test/plans/feat/linear/operators.plan.toml",
+      "test/plans/feat/linear/order_edges.plan.toml",
+      "test/plans/feat/linear/order_edges_regions.plan.toml",
+      "test/plans/feat/linear/recursion_and_calls.plan.toml",
+      "test/plans/feat/linear/ref_handle_capture.plan.toml",
+      "test/plans/feat/linear/runtime_negative.plan.toml",
+      "test/plans/feat/linear/same_resource_order.plan.toml",
+      "test/plans/feat/linear/subscript.plan.toml",
+      "test/plans/feat/linear/sync_order.plan.toml",
+      "test/plans/feat/linear/var_in_sync.plan.toml",
+      "test/plans/feat/linear/var_path_argument.plan.toml",
+      "test/plans/feat/linear/var_read_before_region.plan.toml",
+      "test/plans/feat/linear/var_read_before_write.plan.toml",
+      "test/plans/feat/linear/var_reference.plan.toml",
+      "test/plans/feat/mm/blocks.plan.toml",
+      "test/plans/feat/mm/complex.plan.toml",
+      "test/plans/feat/mm/host_array_access.plan.toml",
+      "test/plans/feat/mm/retype.plan.toml",
+      "test/plans/feat/mm/writings.plan.toml",
+      "test/plans/feat/modules/array_conversion.plan.toml",
+      "test/plans/feat/modules/array_kernels.plan.toml",
+      "test/plans/feat/modules/array_merge_kernels.plan.toml",
+      "test/plans/feat/modules/array_reduction_kernels.plan.toml",
+      "test/plans/feat/modules/array_sort_kernels.plan.toml",
+      "test/plans/feat/modules/array_sum_rounding.plan.toml",
+      "test/plans/feat/modules/array_whole.plan.toml",
+      "test/plans/feat/modules/autodiff.plan.toml",
+      "test/plans/feat/modules/autodiff_inspection.plan.toml",
+      "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+      "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "test/plans/feat/modules/autodiff_value_with.plan.toml",
+      "test/plans/feat/modules/bytes.plan.toml",
+      "test/plans/feat/modules/checkpoints.plan.toml",
+      "test/plans/feat/modules/ckpt.plan.toml",
+      "test/plans/feat/modules/conv2d_shaped_extent.plan.toml",
+      "test/plans/feat/modules/ddpm_primitives.plan.toml",
+      "test/plans/feat/modules/debug_observation.plan.toml",
+      "test/plans/feat/modules/definitions.plan.toml",
+      "test/plans/feat/modules/dup_protocol.plan.toml",
+      "test/plans/feat/modules/fusion_group.plan.toml",
+      "test/plans/feat/modules/graph.plan.toml",
+      "test/plans/feat/modules/graph_edits.plan.toml",
+      "test/plans/feat/modules/graph_entry_graph.plan.toml",
+      "test/plans/feat/modules/graph_facts.plan.toml",
+      "test/plans/feat/modules/graph_function.plan.toml",
+      "test/plans/feat/modules/graph_inline.plan.toml",
+      "test/plans/feat/modules/graph_outline.plan.toml",
+      "test/plans/feat/modules/graph_pass_function.plan.toml",
+      "test/plans/feat/modules/graph_scope.plan.toml",
+      "test/plans/feat/modules/graph_values.plan.toml",
+      "test/plans/feat/modules/impl_body_effect_beyond_type.plan.toml",
+      "test/plans/feat/modules/import_cost.plan.toml",
+      "test/plans/feat/modules/import_unused_error.plan.toml",
+      "test/plans/feat/modules/index_semantics.plan.toml",
+      "test/plans/feat/modules/install_diag.plan.toml",
+      "test/plans/feat/modules/interpreter_first_use.plan.toml",
+      "test/plans/feat/modules/io.plan.toml",
+      "test/plans/feat/modules/jax_alignment.plan.toml",
+      "test/plans/feat/modules/json_accessor_error.plan.toml",
+      "test/plans/feat/modules/json_typed.plan.toml",
+      "test/plans/feat/modules/json_value.plan.toml",
+      "test/plans/feat/modules/math_kernels.plan.toml",
+      "test/plans/feat/modules/module_cache_numbers.plan.toml",
+      "test/plans/feat/modules/module_cache_ownership.plan.toml",
+      "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "test/plans/feat/modules/module_resolution.plan.toml",
+      "test/plans/feat/modules/naive_in_expert_out.plan.toml",
+      "test/plans/feat/modules/nn.plan.toml",
+      "test/plans/feat/modules/nn_laws.plan.toml",
+      "test/plans/feat/modules/onnx.plan.toml",
+      "test/plans/feat/modules/onnx_c7_in_program.plan.toml",
+      "test/plans/feat/modules/onnx_cc_backward.plan.toml",
+      "test/plans/feat/modules/onnx_loop_collect.plan.toml",
+      "test/plans/feat/modules/onnx_with_forms.plan.toml",
+      "test/plans/feat/modules/op_record.plan.toml",
+      "test/plans/feat/modules/operator_faults.plan.toml",
+      "test/plans/feat/modules/operator_group_name.plan.toml",
+      "test/plans/feat/modules/operator_semantics.plan.toml",
+      "test/plans/feat/modules/optim.plan.toml",
+      "test/plans/feat/modules/pass_as_value.plan.toml",
+      "test/plans/feat/modules/pass_not_found.plan.toml",
+      "test/plans/feat/modules/pass_params_defaults.plan.toml",
+      "test/plans/feat/modules/placement_fact.plan.toml",
+      "test/plans/feat/modules/random.plan.toml",
+      "test/plans/feat/modules/random_reference.plan.toml",
+      "test/plans/feat/modules/random_shuffle_kernels.plan.toml",
+      "test/plans/feat/modules/remat.plan.toml",
+      "test/plans/feat/modules/rename.plan.toml",
+      "test/plans/feat/modules/rename_identity.plan.toml",
+      "test/plans/feat/modules/resources.plan.toml",
+      "test/plans/feat/modules/rewrite_function.plan.toml",
+      "test/plans/feat/modules/rules.plan.toml",
+      "test/plans/feat/modules/rules_conditions.plan.toml",
+      "test/plans/feat/modules/rules_differential.plan.toml",
+      "test/plans/feat/modules/rules_libraries.plan.toml",
+      "test/plans/feat/modules/rules_proofs.plan.toml",
+      "test/plans/feat/modules/rules_quant.plan.toml",
+      "test/plans/feat/modules/selected_protection.plan.toml",
+      "test/plans/feat/modules/std.plan.toml",
+      "test/plans/feat/modules/stdlib_faults.plan.toml",
+      "test/plans/feat/modules/stdlib_reduced.plan.toml",
+      "test/plans/feat/modules/stdlib_registry.plan.toml",
+      "test/plans/feat/modules/stdlib_values.plan.toml",
+      "test/plans/feat/modules/stream_library.plan.toml",
+      "test/plans/feat/modules/tensor.plan.toml",
+      "test/plans/feat/modules/tensor/axis_negative.plan.toml",
+      "test/plans/feat/modules/tensor/bounds.plan.toml",
+      "test/plans/feat/modules/tensor/comparison.plan.toml",
+      "test/plans/feat/modules/tensor/compound_assign.plan.toml",
+      "test/plans/feat/modules/tensor/dtype.plan.toml",
+      "test/plans/feat/modules/tensor/named_dims.plan.toml",
+      "test/plans/feat/modules/tensor/shape_diagnostics.plan.toml",
+      "test/plans/feat/modules/tensor/shape_inference.plan.toml",
+      "test/plans/feat/modules/tensor/shape_types.plan.toml",
+      "test/plans/feat/modules/tensor/subscript.plan.toml",
+      "test/plans/feat/modules/tensor_int_division.plan.toml",
+      "test/plans/feat/modules/threads.plan.toml",
+      "test/plans/feat/modules/tiles.plan.toml",
+      "test/plans/feat/modules/tiles_comparison_literal.plan.toml",
+      "test/plans/feat/modules/tiles_shapes.plan.toml",
+      "test/plans/feat/modules/tuple_fill.plan.toml",
+      "test/plans/feat/modules/types_shapes.plan.toml",
+      "test/plans/feat/modules/unicode_paths.plan.toml",
+      "test/plans/feat/modules/with_after_norm.plan.toml",
+      "test/plans/feat/opt/algebra.plan.toml",
+      "test/plans/feat/opt/algebra_rules.plan.toml",
+      "test/plans/feat/opt/analysis.plan.toml",
+      "test/plans/feat/opt/budget_bound.plan.toml",
+      "test/plans/feat/opt/camel_inline.plan.toml",
+      "test/plans/feat/opt/camel_inline_order_edge.plan.toml",
+      "test/plans/feat/opt/camel_optimize.plan.toml",
+      "test/plans/feat/opt/camel_passes.plan.toml",
+      "test/plans/feat/opt/commit_checks.plan.toml",
+      "test/plans/feat/opt/commit_fault_shapes.plan.toml",
+      "test/plans/feat/opt/commit_refusal.plan.toml",
+      "test/plans/feat/opt/control.plan.toml",
+      "test/plans/feat/opt/control_data.plan.toml",
+      "test/plans/feat/opt/cost.plan.toml",
+      "test/plans/feat/opt/cxx_isolation.plan.toml",
+      "test/plans/feat/opt/defun.plan.toml",
+      "test/plans/feat/opt/devirtualize_callee.plan.toml",
+      "test/plans/feat/opt/e9.plan.toml",
+      "test/plans/feat/opt/each_find_value_slot.plan.toml",
+      "test/plans/feat/opt/each_node.plan.toml",
+      "test/plans/feat/opt/edges.plan.toml",
+      "test/plans/feat/opt/effects_kept.plan.toml",
+      "test/plans/feat/opt/equal_branch.plan.toml",
+      "test/plans/feat/opt/fault_preservation.plan.toml",
+      "test/plans/feat/opt/figure1_pipeline.plan.toml",
+      "test/plans/feat/opt/fold_nonfinite.plan.toml",
+      "test/plans/feat/opt/fold_source.plan.toml",
+      "test/plans/feat/opt/fold_warning.plan.toml",
+      "test/plans/feat/opt/gate_value.plan.toml",
+      "test/plans/feat/opt/generic.plan.toml",
+      "test/plans/feat/opt/graph_faces.plan.toml",
+      "test/plans/feat/opt/graph_identity.plan.toml",
+      "test/plans/feat/opt/inline.plan.toml",
+      "test/plans/feat/opt/inline_cycle.plan.toml",
+      "test/plans/feat/opt/inline_rule_tag.plan.toml",
+      "test/plans/feat/opt/jit_compile.plan.toml",
+      "test/plans/feat/opt/loop_collect_copy.plan.toml",
+      "test/plans/feat/opt/never_exit.plan.toml",
+      "test/plans/feat/opt/node_ports.plan.toml",
+      "test/plans/feat/opt/operator_records.plan.toml",
+      "test/plans/feat/opt/pass_function.plan.toml",
+      "test/plans/feat/opt/pass_op_lookup.plan.toml",
+      "test/plans/feat/opt/pass_params.plan.toml",
+      "test/plans/feat/opt/progen8_arm.plan.toml",
+      "test/plans/feat/opt/progen_simplify.plan.toml",
+      "test/plans/feat/opt/regions.plan.toml",
+      "test/plans/feat/opt/rewrite_application.plan.toml",
+      "test/plans/feat/opt/rounds_warning.plan.toml",
+      "test/plans/feat/opt/rule_branch.plan.toml",
+      "test/plans/feat/opt/savepoint.plan.toml",
+      "test/plans/feat/opt/screens.plan.toml",
+      "test/plans/feat/opt/special_values.plan.toml",
+      "test/plans/feat/opt/splice_place.plan.toml",
+      "test/plans/feat/opt/struct_keyed_access.plan.toml",
+      "test/plans/feat/opt/sync_chain.plan.toml",
+      "test/plans/feat/opt/unread_gate.plan.toml",
+      "test/plans/feat/opt/unused_value_chain.plan.toml",
+      "test/plans/feat/para/core.plan.toml",
+      "test/plans/feat/para/handoff.plan.toml",
+      "test/plans/feat/para/plan_counts.plan.toml",
+      "test/plans/feat/para/prl_handoff_functional.plan.toml",
+      "test/plans/feat/para/prl_stats.plan.toml",
+      "test/plans/feat/parse/constructs.plan.toml",
+      "test/plans/feat/parse/core.plan.toml",
+      "test/plans/feat/parse/frontend.plan.toml",
+      "test/plans/feat/parse/numbers.plan.toml",
+      "test/plans/feat/parse/rules.plan.toml",
+      "test/plans/feat/parse/rulings.plan.toml",
+      "test/plans/feat/parse/tuples.plan.toml",
+      "test/plans/feat/probe/refleak.plan.toml",
+      "test/plans/feat/runtime/add_param.plan.toml",
+      "test/plans/feat/runtime/adopt_chain.plan.toml",
+      "test/plans/feat/runtime/attempt_in_loop.plan.toml",
+      "test/plans/feat/runtime/block_body.plan.toml",
+      "test/plans/feat/runtime/block_identity.plan.toml",
+      "test/plans/feat/runtime/block_scheduler.plan.toml",
+      "test/plans/feat/runtime/cost_probes.plan.toml",
+      "test/plans/feat/runtime/cost_probes_profile.plan.toml",
+      "test/plans/feat/runtime/draft_erase_unread.plan.toml",
+      "test/plans/feat/runtime/draft_node_owner.plan.toml",
+      "test/plans/feat/runtime/draft_origin_identity.plan.toml",
+      "test/plans/feat/runtime/edit_origin.plan.toml",
+      "test/plans/feat/runtime/edit_record.plan.toml",
+      "test/plans/feat/runtime/exit_type.plan.toml",
+      "test/plans/feat/runtime/fastvm_invoke.plan.toml",
+      "test/plans/feat/runtime/graph_draft_ledger.plan.toml",
+      "test/plans/feat/runtime/held_graphs.plan.toml",
+      "test/plans/feat/runtime/invariants.plan.toml",
+      "test/plans/feat/runtime/jit_refusal.plan.toml",
+      "test/plans/feat/runtime/jit_rounds.plan.toml",
+      "test/plans/feat/runtime/oper_selection.plan.toml",
+      "test/plans/feat/runtime/oper_shape.plan.toml",
+      "test/plans/feat/runtime/pass_call_in_program.plan.toml",
+      "test/plans/feat/runtime/program_graphs.plan.toml",
+      "test/plans/feat/runtime/range_function_value.plan.toml",
+      "test/plans/feat/runtime/range_rounds.plan.toml",
+      "test/plans/feat/runtime/timed.plan.toml",
+      "test/plans/feat/tools/argv.plan.toml",
+      "test/plans/feat/tools/arrangeable.plan.toml",
+      "test/plans/feat/tools/arrangeable_families.plan.toml",
+      "test/plans/feat/tools/cli.plan.toml",
+      "test/plans/feat/tools/cli_removed_options.plan.toml",
+      "test/plans/feat/tools/debugger.plan.toml",
+      "test/plans/feat/tools/facts.plan.toml",
+      "test/plans/feat/tools/facts_compare.plan.toml",
+      "test/plans/feat/tools/grammar.plan.toml",
+      "test/plans/feat/tools/inspect_copies.plan.toml",
+      "test/plans/feat/tools/inspect_reuse.plan.toml",
+      "test/plans/feat/tools/lsp.plan.toml",
+      "test/plans/feat/tools/portability.plan.toml",
+      "test/plans/feat/tools/selfchecks.plan.toml",
+      "test/plans/feat/tools/selftest.plan.toml",
+      "test/plans/feat/tools/unitcache.plan.toml",
+      "test/plans/feat/trans/annotated_dump.plan.toml",
+      "test/plans/feat/trans/canon_order.plan.toml",
+      "test/plans/feat/trans/canonical_opt_export.plan.toml",
+      "test/plans/feat/trans/cml.plan.toml",
+      "test/plans/feat/trans/cpp.plan.toml",
+      "test/plans/feat/trans/effect_trace.plan.toml",
+      "test/plans/feat/trans/hand_on.plan.toml",
+      "test/plans/feat/trans/macro.plan.toml",
+      "test/plans/feat/trans/pass_dump.plan.toml",
+      "test/plans/feat/trans/profile_alloc.plan.toml",
+      "test/plans/feat/trans/spelling.plan.toml",
+      "test/plans/feat/trans/topo_node_seq.plan.toml",
+      "test/plans/feat/transforms/compositions.plan.toml",
+      "test/plans/feat/transforms/cotangent_enter.plan.toml",
+      "test/plans/feat/transforms/floatgate.plan.toml",
+      "test/plans/feat/transforms/loop_gradient.plan.toml",
+      "test/plans/feat/transforms/nested.plan.toml",
+      "test/plans/feat/transforms/split.plan.toml",
+      "test/plans/feat/transforms/vmap_rows.plan.toml",
+      "test/plans/gpu/block_residency.plan.toml",
+      "test/plans/gpu/hotspot.plan.toml",
+      "test/plans/gpu/profile.plan.toml",
+      "test/plans/gpu/reading.plan.toml",
+      "test/plans/gpu/tiles.plan.toml",
+      "test/plans/probe/lease-width/lease_width.plan.toml",
+      "test/plans/regress/nested_loop_stale_read.plan.toml",
+      "test/plans/smoke/core.plan.toml"
+    ],
+    "count": 453,
+    "hash": "694849e4796400518bfbfaea9b0410cf99576788c9d0c9ee934d20bda714f9f6"
+  },
+  "jobs": 8,
+  "measured_at": "2026-12-12T12:24:28.554Z",
+  "readings": {
+    "total": 8290,
+    "pass": 7765,
+    "fail": 441,
+    "skip": 75,
+    "known": 5,
+    "host": "tangshan88",
+    "known_names": [
+      "compositions compositions.grad_of_grad_quartic.fvm",
+      "compositions compositions.grad_of_grad_quartic.nvm",
+      "compositions compositions.grad_vmap_f.fvm",
+      "compositions compositions.grad_vmap_f.nvm",
+      "modules.graph view_node_count_builds"
+    ],
+    "crashed": 0,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 4
+  },
+  "comparison": {
+    "against": "2026-12-12-promotion-211-reds.tsv",
+    "baseline_note": null,
+    "new_reds": 174,
+    "not_judged_twice": 0,
+    "attributed_reds": 0,
+    "unattributed_reds": [
+      "benchmarks.smoke benchmarks.rq1.a2_binary_trees",
+      "benchmarks.smoke benchmarks.rq1.a3_queens",
+      "benchmarks.smoke benchmarks.rq1.a4_permute",
+      "benchmarks.smoke benchmarks.rq1.b1_mandelbrot",
+      "benchmarks.smoke benchmarks.rq1.b2_nbody",
+      "benchmarks.smoke benchmarks.rq1.b4_sieve",
+      "benchmarks.smoke benchmarks.rq1.fannkuch_redux",
+      "compile.expected_type_loop expected_type_loop.parts.fvm",
+      "compile.expected_type_loop expected_type_loop.parts.nvm",
+      "compile.gir canonical.recursive_program_terminates",
+      "compile.native_declarations native.hash_declaration_import",
+      "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.fvm",
+      "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.nvm",
+      "compile.ssa_lowering probe.corpus_arm.fannkuch_model",
+      "compile.state_escape compile.state_escape.capture_within",
+      "compile.var_param_function var_param.hot_stages_timed_permute",
+      "compile.var_param_function var_param.hot_stages_timed_queens",
+      "consistency.comprehension each.race_an_error_value_is_a_value.fvm",
+      "consistency.comprehension each.race_an_error_value_is_a_value.nvm",
+      "consistency.comprehension each.race_an_error_value_is_a_value.prl",
+      "consistency.comprehension each.race_answers_the_non_null_arm.fvm",
+      "consistency.comprehension each.race_answers_the_non_null_arm.jit",
+      "consistency.comprehension each.race_answers_the_non_null_arm.nvm",
+      "consistency.comprehension each.race_answers_the_non_null_arm.prl",
+      "consistency.comprehension each.race_counts_the_rounds_it_starts.fvm",
+      "consistency.comprehension each.race_counts_the_rounds_it_starts.nvm",
+      "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl",
+      "consistency.comprehension each.race_counts_the_rounds_it_starts.prl",
+      "consistency.comprehension each.race_fastest_falls_back_to_first_on_one_thread.prl",
+      "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+      "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+      "consistency.comprehension each.race_with_a_function_value_arm_answers_on_one_thread.prl",
+      "consistency.comprehension each.race_with_a_function_value_arm_stays_an_each.nvm",
+      "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.fvm",
+      "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.jit",
+      "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.nvm",
+      "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+      "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+      "consistency.values value.deep_json_depth.fvm",
+      "consistency.values value.deep_json_depth.jit",
+      "consistency.values value.deep_json_depth.nvm",
+      "consistency.values value.deep_json_depth.prl",
+      "feat.modules.onnx_c7_in_program cc_trained_mlp_as_model",
+      "feat.runtime.jit_rounds jit_direct_call.fault.fvm",
+      "feat.runtime.jit_rounds jit_direct_call.fault.jit",
+      "feat.runtime.jit_rounds jit_direct_call.fault.nvm",
+      "feat.runtime.jit_rounds jit_direct_call.values.fvm",
+      "feat.runtime.jit_rounds jit_direct_call.values.jit",
+      "feat.runtime.jit_rounds jit_direct_call.values.nvm",
+      "feat.runtime.jit_rounds jit_rounds.values.fvm",
+      "feat.runtime.jit_rounds jit_rounds.values.jit",
+      "feat.runtime.jit_rounds jit_rounds.values.nvm",
+      "linear.hof_declared macro_rounds.option",
+      "linear.jit_framed framed.loops.regions.compiled",
+      "linear.jit_framed framed.loops.regions.compiled.inline",
+      "linear.loop_collect loops.collect.macro",
+      "linear.loops loops.captures.fvm",
+      "linear.loops loops.captures.jit",
+      "linear.loops loops.captures.nvm",
+      "linear.loops loops.captures.prl",
+      "linear.loops loops.compiled.fvm",
+      "linear.loops loops.compiled.inline_jit_hot_threshold0",
+      "linear.loops loops.compiled.jit_hot_threshold0",
+      "linear.loops loops.compiled.native.fvm",
+      "linear.loops loops.compiled.native.inline_jit_hot_threshold0",
+      "linear.loops loops.compiled.native.jit_hot_threshold0",
+      "linear.loops loops.compiled.native.nvm",
+      "linear.loops loops.compiled.nvm",
+      "linear.loops loops.iterate_map.fvm",
+      "linear.loops loops.iterate_map.jit",
+      "linear.loops loops.iterate_map.nvm",
+      "linear.loops loops.iterate_map.prl",
+      "linear.loops loops.iterate_string.fvm",
+      "linear.loops loops.iterate_string.jit",
+      "linear.loops loops.iterate_string.nvm",
+      "linear.loops loops.iterate_string.prl",
+      "linear.loops loops.macro",
+      "linear.loops loops.passes.inline.fvm",
+      "linear.loops loops.passes.inline.jit",
+      "linear.loops loops.passes.inline.nvm",
+      "linear.loops loops.shapes.fvm",
+      "linear.loops loops.shapes.jit",
+      "linear.loops loops.shapes.nvm",
+      "linear.loops loops.shapes.prl",
+      "linear.loops loops.state_in_place.fvm",
+      "linear.loops loops.state_in_place.jit",
+      "linear.loops loops.state_in_place.multi.fvm",
+      "linear.loops loops.state_in_place.multi.jit",
+      "linear.loops loops.state_in_place.multi.nvm",
+      "linear.loops loops.state_in_place.multi.prl",
+      "linear.loops loops.state_in_place.nvm",
+      "linear.loops loops.state_in_place.prl",
+      "linear.loops loops.stats",
+      "linear.loops loops.struct_state.fvm",
+      "linear.loops loops.struct_state.jit",
+      "linear.loops loops.struct_state.nvm",
+      "linear.loops loops.struct_state.opt_jit",
+      "linear.loops loops.struct_state.prl",
+      "linear.loops loops.tuple_state.fvm",
+      "linear.loops loops.tuple_state.jit",
+      "linear.loops loops.tuple_state.nvm",
+      "linear.loops loops.tuple_state.prl",
+      "linear.loops_in_arms loops_in_arms.compiled.inline_jit_hot_threshold0",
+      "linear.loops_in_arms loops_in_arms.compiled.jit_hot_threshold0",
+      "linear.loops_in_arms loops_in_arms.fvm",
+      "linear.loops_in_arms loops_in_arms.inline.inline_fvm",
+      "linear.loops_in_arms loops_in_arms.inline.inline_nvm",
+      "linear.loops_in_arms loops_in_arms.inline.prl_no_bytecode",
+      "linear.loops_in_arms loops_in_arms.jit",
+      "linear.loops_in_arms loops_in_arms.nvm",
+      "linear.loops_in_arms loops_in_arms.prl",
+      "linear.loops_in_arms loops_in_arms.regions",
+      "lit2.node_ports node_ports.loops",
+      "loop_gradient loop_gradient.loop_array_append_gradient.fvm",
+      "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+      "loop_gradient loop_gradient.mixed_loop_answer_gradient.fvm",
+      "loop_gradient loop_gradient.mixed_loop_answer_gradient.nvm",
+      "modules.fusion_group fusion_group.profile.group",
+      "modules.fusion_group fusion_group.profile.none",
+      "modules.graph constant_folding_makes_a_value",
+      "modules.graph constants_of_every_type",
+      "modules.json_accessor_error json.accessor_error.fvm",
+      "modules.json_accessor_error json.accessor_error.jit",
+      "modules.json_accessor_error json.accessor_error.nvm",
+      "modules.json_accessor_error json.accessor_error.opt",
+      "modules.json_accessor_error json.accessor_error.prl",
+      "modules.json_accessor_error json.depth_limit.fvm",
+      "modules.json_accessor_error json.depth_limit.jit",
+      "modules.json_accessor_error json.depth_limit.nvm",
+      "modules.json_accessor_error json.depth_limit.prl",
+      "modules.nn adam_update_bits.fvm",
+      "modules.nn adam_update_bits.jit",
+      "modules.nn adam_update_bits.nvm",
+      "modules.nn adam_update_bits.prl",
+      "modules.rename rename.hash_new_name",
+      "modules.rules opt_saturate_loop_with_an_unread_state.fvm",
+      "modules.rules opt_saturate_loop_with_an_unread_state.nvm",
+      "modules.tiles loop_structure_closure_fvm",
+      "modules.tiles loop_structure_closure_nvm",
+      "modules.tiles loop_structure_closure_prl",
+      "opt.budget_bound budget_bound.1024",
+      "opt.budget_bound budget_bound.2048",
+      "opt.budget_bound budget_bound.4096",
+      "opt.commit_refusal commit_refusal.inline_region_root_unordered",
+      "opt.inline b4_sieve.inline.commits",
+      "opt.inline loop_wait_after_inline.inline.runs.fvm",
+      "opt.inline loop_wait_after_inline.inline.runs.jit",
+      "opt.inline loop_wait_after_inline.inline.runs.nvm",
+      "opt.inline loop_wait_after_inline.inline.runs.prl",
+      "opt.inline loop_wait_after_inline.reference",
+      "opt.inline_cycle inline_cycle.within_call_no_pass",
+      "para.core file_chunk_hash.fvm",
+      "para.core file_chunk_hash.nvm",
+      "para.core file_chunk_hash.prl",
+      "parse.rulings rulings.count_until_by_while.fvm",
+      "parse.rulings rulings.count_until_by_while.jit",
+      "parse.rulings rulings.count_until_by_while.nvm",
+      "parse.rulings rulings.count_until_by_while.prl",
+      "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_macro_commit",
+      "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+      "runtime.program_graphs runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches",
+      "split split_loop_two_collections_not_lifted.nvm",
+      "trans.cpp recursive_enum_types",
+      "trans.macro round_budget.default",
+      "trans.macro round_budget.error",
+      "transforms jvp_loop.struct_state_is_lifted.nvm",
+      "transforms transpose_loop_condition_reads_state",
+      "transforms transpose_loop_escape.second_state_of_the_same_loop.nvm",
+      "transforms transpose_loop_escape.two_states_before_the_escape.nvm",
+      "var_closure ok.a_closure_made_in_each_turn_of_a_loop",
+      "vmap_rows vmap_rows.loop_constant_count.fvm",
+      "vmap_rows vmap_rows.loop_constant_count.nvm",
+      "vmap_rows vmap_rows.loop_count_from_row.fvm",
+      "vmap_rows vmap_rows.loop_count_from_row.nvm"
+    ],
+    "vanished_reds": 2,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
+    "unjudgeable_reds": 0,
+    "unjudgeable_red_names": [],
+    "known_by_card": [
+      {
+        "case": "compile.expected_type_loop expected_type_loop.stated_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.expected_type_loop expected_type_loop.stated_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.ssa_lowering ssa_lowering.fannkuch",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.modules.onnx_cc_backward cc_backward_residuals.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.struct_weight.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.struct_weight.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_states.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_states.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_tangent_states.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_tangent_states.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_composite_read.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_composite_read.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_tuple_state",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_residual_grad.macro.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_residual_grad.runtime.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.struct_loop_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.struct_loop_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.analysis analysis.parallelism.fvm",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "opt.analysis analysis.parallelism.nvm",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.default_cost",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.nodes",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.plain",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n2",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n3",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n4",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n5",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n6",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n7",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.block_identity runtime.block_identity.a_body_names_its_content",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.block_scheduler runtime.block_scheduler.the_block_answers_through_a_scheduler",
+        "card": "C-1210-1080"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "compile.expected_type_loop expected_type_loop.stated_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.expected_type_loop expected_type_loop.stated_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.ssa_lowering ssa_lowering.fannkuch",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.modules.onnx_cc_backward cc_backward_residuals.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.struct_weight.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.struct_weight.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_states.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_states.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_tangent_states.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.two_tangent_states.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_composite_read.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_composite_read.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_struct_state.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_grad_tuple_state",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_residual_grad.macro.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff loop_residual_grad.runtime.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.struct_loop_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.struct_loop_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.analysis analysis.parallelism.fvm",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "opt.analysis analysis.parallelism.nvm",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.default_cost",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.nodes",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.extract_cycle_wait_closure extract.cycle_wait_closure.plain",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n2",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n3",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n4",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n5",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n6",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "regress.nested_loop_stale_read fannkuch_n7",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.block_identity runtime.block_identity.a_body_names_its_content",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.block_scheduler runtime.block_scheduler.the_block_answers_through_a_scheduler",
+        "card": "C-1210-1080"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-12-promotion-212-reds.tsv"
+  },
+  "timeouts_rerun": {
+    "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
+    "promotion_reran_plans": false,
+    "count": 4,
+    "run_alone": true,
+    "limit_factor": 2,
+    "green": [],
+    "still_red_not_timeout": [
+      {
+        "case": "consistency.values/value.deep_nested_enum.nvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.fvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.jit",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.prl",
+        "reason": "timed out again at the doubled limit"
+      }
+    ]
+  },
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": [
+      {
+        "case": "consistency.values/value.deep_nested_enum.nvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.fvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.jit",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "consistency.values/value.deep_nested_enum.prl",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      }
+    ]
+  },
+  "red_table": "internal/reports/2026-12-12-promotion-212-reds.tsv",
+  "red_table_rows": 441,
+  "durations_file": "internal/reports/2026-12-12-promotion-212-durations.tsv",
+  "durations_on": "record/promotion-212-dbfda02bbab8",
+  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-212-reds.tsv",
+  "new_red_names": [
+    "benchmarks.smoke benchmarks.rq1.a2_binary_trees",
+    "benchmarks.smoke benchmarks.rq1.a3_queens",
+    "benchmarks.smoke benchmarks.rq1.a4_permute",
+    "benchmarks.smoke benchmarks.rq1.b1_mandelbrot",
+    "benchmarks.smoke benchmarks.rq1.b2_nbody",
+    "benchmarks.smoke benchmarks.rq1.b4_sieve",
+    "benchmarks.smoke benchmarks.rq1.fannkuch_redux",
+    "compile.expected_type_loop expected_type_loop.parts.fvm",
+    "compile.expected_type_loop expected_type_loop.parts.nvm",
+    "compile.gir canonical.recursive_program_terminates",
+    "compile.native_declarations native.hash_declaration_import",
+    "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.fvm",
+    "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.nvm",
+    "compile.ssa_lowering probe.corpus_arm.fannkuch_model",
+    "compile.state_escape compile.state_escape.capture_within",
+    "compile.var_param_function var_param.hot_stages_timed_permute",
+    "compile.var_param_function var_param.hot_stages_timed_queens",
+    "consistency.comprehension each.race_an_error_value_is_a_value.fvm",
+    "consistency.comprehension each.race_an_error_value_is_a_value.nvm",
+    "consistency.comprehension each.race_an_error_value_is_a_value.prl",
+    "consistency.comprehension each.race_answers_the_non_null_arm.fvm",
+    "consistency.comprehension each.race_answers_the_non_null_arm.jit",
+    "consistency.comprehension each.race_answers_the_non_null_arm.nvm",
+    "consistency.comprehension each.race_answers_the_non_null_arm.prl",
+    "consistency.comprehension each.race_counts_the_rounds_it_starts.fvm",
+    "consistency.comprehension each.race_counts_the_rounds_it_starts.nvm",
+    "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl",
+    "consistency.comprehension each.race_counts_the_rounds_it_starts.prl",
+    "consistency.comprehension each.race_fastest_falls_back_to_first_on_one_thread.prl",
+    "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+    "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+    "consistency.comprehension each.race_with_a_function_value_arm_answers_on_one_thread.prl",
+    "consistency.comprehension each.race_with_a_function_value_arm_stays_an_each.nvm",
+    "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.fvm",
+    "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.jit",
+    "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.nvm",
+    "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+    "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+    "consistency.values value.deep_json_depth.fvm",
+    "consistency.values value.deep_json_depth.jit",
+    "consistency.values value.deep_json_depth.nvm",
+    "consistency.values value.deep_json_depth.prl",
+    "feat.modules.onnx_c7_in_program cc_trained_mlp_as_model",
+    "feat.runtime.jit_rounds jit_direct_call.fault.fvm",
+    "feat.runtime.jit_rounds jit_direct_call.fault.jit",
+    "feat.runtime.jit_rounds jit_direct_call.fault.nvm",
+    "feat.runtime.jit_rounds jit_direct_call.values.fvm",
+    "feat.runtime.jit_rounds jit_direct_call.values.jit",
+    "feat.runtime.jit_rounds jit_direct_call.values.nvm",
+    "feat.runtime.jit_rounds jit_rounds.values.fvm",
+    "feat.runtime.jit_rounds jit_rounds.values.jit",
+    "feat.runtime.jit_rounds jit_rounds.values.nvm",
+    "linear.hof_declared macro_rounds.option",
+    "linear.jit_framed framed.loops.regions.compiled",
+    "linear.jit_framed framed.loops.regions.compiled.inline",
+    "linear.loop_collect loops.collect.macro",
+    "linear.loops loops.captures.fvm",
+    "linear.loops loops.captures.jit",
+    "linear.loops loops.captures.nvm",
+    "linear.loops loops.captures.prl",
+    "linear.loops loops.compiled.fvm",
+    "linear.loops loops.compiled.inline_jit_hot_threshold0",
+    "linear.loops loops.compiled.jit_hot_threshold0",
+    "linear.loops loops.compiled.native.fvm",
+    "linear.loops loops.compiled.native.inline_jit_hot_threshold0",
+    "linear.loops loops.compiled.native.jit_hot_threshold0",
+    "linear.loops loops.compiled.native.nvm",
+    "linear.loops loops.compiled.nvm",
+    "linear.loops loops.iterate_map.fvm",
+    "linear.loops loops.iterate_map.jit",
+    "linear.loops loops.iterate_map.nvm",
+    "linear.loops loops.iterate_map.prl",
+    "linear.loops loops.iterate_string.fvm",
+    "linear.loops loops.iterate_string.jit",
+    "linear.loops loops.iterate_string.nvm",
+    "linear.loops loops.iterate_string.prl",
+    "linear.loops loops.macro",
+    "linear.loops loops.passes.inline.fvm",
+    "linear.loops loops.passes.inline.jit",
+    "linear.loops loops.passes.inline.nvm",
+    "linear.loops loops.shapes.fvm",
+    "linear.loops loops.shapes.jit",
+    "linear.loops loops.shapes.nvm",
+    "linear.loops loops.shapes.prl",
+    "linear.loops loops.state_in_place.fvm",
+    "linear.loops loops.state_in_place.jit",
+    "linear.loops loops.state_in_place.multi.fvm",
+    "linear.loops loops.state_in_place.multi.jit",
+    "linear.loops loops.state_in_place.multi.nvm",
+    "linear.loops loops.state_in_place.multi.prl",
+    "linear.loops loops.state_in_place.nvm",
+    "linear.loops loops.state_in_place.prl",
+    "linear.loops loops.stats",
+    "linear.loops loops.struct_state.fvm",
+    "linear.loops loops.struct_state.jit",
+    "linear.loops loops.struct_state.nvm",
+    "linear.loops loops.struct_state.opt_jit",
+    "linear.loops loops.struct_state.prl",
+    "linear.loops loops.tuple_state.fvm",
+    "linear.loops loops.tuple_state.jit",
+    "linear.loops loops.tuple_state.nvm",
+    "linear.loops loops.tuple_state.prl",
+    "linear.loops_in_arms loops_in_arms.compiled.inline_jit_hot_threshold0",
+    "linear.loops_in_arms loops_in_arms.compiled.jit_hot_threshold0",
+    "linear.loops_in_arms loops_in_arms.fvm",
+    "linear.loops_in_arms loops_in_arms.inline.inline_fvm",
+    "linear.loops_in_arms loops_in_arms.inline.inline_nvm",
+    "linear.loops_in_arms loops_in_arms.inline.prl_no_bytecode",
+    "linear.loops_in_arms loops_in_arms.jit",
+    "linear.loops_in_arms loops_in_arms.nvm",
+    "linear.loops_in_arms loops_in_arms.prl",
+    "linear.loops_in_arms loops_in_arms.regions",
+    "lit2.node_ports node_ports.loops",
+    "loop_gradient loop_gradient.loop_array_append_gradient.fvm",
+    "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+    "loop_gradient loop_gradient.mixed_loop_answer_gradient.fvm",
+    "loop_gradient loop_gradient.mixed_loop_answer_gradient.nvm",
+    "modules.fusion_group fusion_group.profile.group",
+    "modules.fusion_group fusion_group.profile.none",
+    "modules.graph constant_folding_makes_a_value",
+    "modules.graph constants_of_every_type",
+    "modules.json_accessor_error json.accessor_error.fvm",
+    "modules.json_accessor_error json.accessor_error.jit",
+    "modules.json_accessor_error json.accessor_error.nvm",
+    "modules.json_accessor_error json.accessor_error.opt",
+    "modules.json_accessor_error json.accessor_error.prl",
+    "modules.json_accessor_error json.depth_limit.fvm",
+    "modules.json_accessor_error json.depth_limit.jit",
+    "modules.json_accessor_error json.depth_limit.nvm",
+    "modules.json_accessor_error json.depth_limit.prl",
+    "modules.nn adam_update_bits.fvm",
+    "modules.nn adam_update_bits.jit",
+    "modules.nn adam_update_bits.nvm",
+    "modules.nn adam_update_bits.prl",
+    "modules.rename rename.hash_new_name",
+    "modules.rules opt_saturate_loop_with_an_unread_state.fvm",
+    "modules.rules opt_saturate_loop_with_an_unread_state.nvm",
+    "modules.tiles loop_structure_closure_fvm",
+    "modules.tiles loop_structure_closure_nvm",
+    "modules.tiles loop_structure_closure_prl",
+    "opt.budget_bound budget_bound.1024",
+    "opt.budget_bound budget_bound.2048",
+    "opt.budget_bound budget_bound.4096",
+    "opt.commit_refusal commit_refusal.inline_region_root_unordered",
+    "opt.inline b4_sieve.inline.commits",
+    "opt.inline loop_wait_after_inline.inline.runs.fvm",
+    "opt.inline loop_wait_after_inline.inline.runs.jit",
+    "opt.inline loop_wait_after_inline.inline.runs.nvm",
+    "opt.inline loop_wait_after_inline.inline.runs.prl",
+    "opt.inline loop_wait_after_inline.reference",
+    "opt.inline_cycle inline_cycle.within_call_no_pass",
+    "para.core file_chunk_hash.fvm",
+    "para.core file_chunk_hash.nvm",
+    "para.core file_chunk_hash.prl",
+    "parse.rulings rulings.count_until_by_while.fvm",
+    "parse.rulings rulings.count_until_by_while.jit",
+    "parse.rulings rulings.count_until_by_while.nvm",
+    "parse.rulings rulings.count_until_by_while.prl",
+    "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_macro_commit",
+    "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+    "runtime.program_graphs runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches",
+    "split split_loop_two_collections_not_lifted.nvm",
+    "trans.cpp recursive_enum_types",
+    "trans.macro round_budget.default",
+    "trans.macro round_budget.error",
+    "transforms jvp_loop.struct_state_is_lifted.nvm",
+    "transforms transpose_loop_condition_reads_state",
+    "transforms transpose_loop_escape.second_state_of_the_same_loop.nvm",
+    "transforms transpose_loop_escape.two_states_before_the_escape.nvm",
+    "var_closure ok.a_closure_made_in_each_turn_of_a_loop",
+    "vmap_rows vmap_rows.loop_constant_count.fvm",
+    "vmap_rows vmap_rows.loop_constant_count.nvm",
+    "vmap_rows vmap_rows.loop_count_from_row.fvm",
+    "vmap_rows vmap_rows.loop_count_from_row.nvm"
+  ],
+  "merges_in_range": [
+    "dbfda02bba board: four dispatches recorded while the task board is full",
+    "e81da90fb4 generated files checked and regenerated on the merged tree",
+    "142295ff00 Merge lane/C-1210-1042-each-wildcard-slot into integration",
+    "5a5b935132 Merge the batch built at a126365167ae: lane/C-1210-1042-loop-value-cleanup",
+    "a2b2a9a9c3 record: the batch that landed, and three counts it corrected",
+    "9b370e342f Merge origin/fsh-dev into integration",
+    "cdee64d10e Merge lane/C-1210-1251-diag-ownership-check into integration",
+    "f0f67308cc Merge lane/C-1210-1254-read-naming into integration",
+    "dcbb8264f4 Merge lane/C-1210-1207-traces-c into integration",
+    "9f90d3a1db record: five rulings from the review and two mistakes to avoid",
+    "003e95dcd0 board: the item lists the six branches it is carrying",
+    "1a020234b5 record: three pairs the stream work cannot split",
+    "19dd1a605f record: three premises the code rewrote in the first round",
+    "080d5eab2e Merge origin/fsh-dev into integration",
+    "84c23d11c8 record: three corrections from the review's first hour",
+    "f7176f88f8 board: the range space hands a run, and the card it rereads",
+    "1cc07a371c board and record: the card that was already closed, and the reuse that failed on itself",
+    "6308cfb57b record: the hash table covers cases, and a batch re-merges itself over documents",
+    "edd068f27e Merge the batch built at f0f4961d5373: lane/C-1210-1088-perf-anchor",
+    "193109e15a board and record: an anchor nobody reads until the measuring line runs",
+    "0b5b5535c6 board and release note: the known difference a while-only loop carries",
+    "a1765509e6 record: which of the four readings a new entry changes",
+    "68470780bf generated files checked and regenerated on the merged tree",
+    "e98307da1f Merge lane/C-1210-1160-func-clause-case into integration",
+    "a808653805 board: two cards get the measurements that tell their shapes apart",
+    "77981e37f2 record: which copy of the tool a probe should call",
+    "df51d57550 board: a card whose premise the tree refuses in both directions",
+    "23a9a91177 record: a stale tree, not the tool, is what refused the staging",
+    "dd7b089331 board: four cards whose faces were older than the tree",
+    "7007a8de44 Merge lane/C-1210-766-dead-vars into integration",
+    "9319530863 record: the one host setting the whole bench waits on",
+    "f5b7b263ed item: the branch list keeps only names that exist",
+    "53ce7b3b1d release: what the version writer does and does not write",
+    "f1ac6f3467 record: a word that should not have been there",
+    "05cf731e8f record: promotion 211 and what it settles",
+    "7373d6c3a9 Merge record/promotion-211-d91e8d48addc into integration"
+  ],
+  "cards_read_at": "6e85a48cd1afed977f559a4e1afa200e754fc3e4",
+  "cards_at_publish": {
+    "read_at": "6e85a48cd1afed977f559a4e1afa200e754fc3e4",
+    "known_by_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.a2_binary_trees",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.a3_queens",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.a4_permute",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.b1_mandelbrot",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.b2_nbody",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.b4_sieve",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq1.fannkuch_redux",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.expected_type_loop expected_type_loop.parts.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.expected_type_loop expected_type_loop.parts.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.gir canonical.recursive_program_terminates",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.native_declarations native.hash_declaration_import",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.rulesets vmap_does_not_batch_a_loop_whose_round_count_reads_the_row.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.ssa_lowering probe.corpus_arm.fannkuch_model",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.state_escape compile.state_escape.capture_within",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.var_param_function var_param.hot_stages_timed_permute",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.var_param_function var_param.hot_stages_timed_queens",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_answers_the_non_null_arm.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_answers_the_non_null_arm.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_answers_the_non_null_arm.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_answers_the_non_null_arm.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_counts_the_rounds_it_starts.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_counts_the_rounds_it_starts.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_counts_the_rounds_it_starts.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_fastest_falls_back_to_first_on_one_thread.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_answers_on_one_thread.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_stays_an_each.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.values value.deep_json_depth.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.values value.deep_json_depth.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.values value.deep_json_depth.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.values value.deep_json_depth.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.modules.onnx_c7_in_program cc_trained_mlp_as_model",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.fault.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.fault.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.fault.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.values.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.values.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_direct_call.values.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_rounds.values.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_rounds.values.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "feat.runtime.jit_rounds jit_rounds.values.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.hof_declared macro_rounds.option",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.jit_framed framed.loops.regions.compiled",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.jit_framed framed.loops.regions.compiled.inline",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loop_collect loops.collect.macro",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.captures.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.captures.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.captures.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.captures.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.inline_jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.native.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.native.inline_jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.native.jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.native.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.compiled.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_map.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_map.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_map.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_map.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_string.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_string.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_string.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.iterate_string.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.macro",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.passes.inline.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.passes.inline.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.passes.inline.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.shapes.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.shapes.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.shapes.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.shapes.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.multi.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.multi.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.multi.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.multi.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.state_in_place.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.stats",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.struct_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.struct_state.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.struct_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.struct_state.opt_jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.struct_state.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.tuple_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.tuple_state.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.tuple_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops loops.tuple_state.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.compiled.inline_jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.compiled.jit_hot_threshold0",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.inline.inline_fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.inline.inline_nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.inline.prl_no_bytecode",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.loops_in_arms loops_in_arms.regions",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "lit2.node_ports node_ports.loops",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.loop_array_append_gradient.fvm",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "loop_gradient loop_gradient.mixed_loop_answer_gradient.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "loop_gradient loop_gradient.mixed_loop_answer_gradient.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.fusion_group fusion_group.profile.group",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "modules.fusion_group fusion_group.profile.none",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "modules.graph constant_folding_makes_a_value",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "modules.graph constants_of_every_type",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "modules.json_accessor_error json.accessor_error.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.accessor_error.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.accessor_error.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.accessor_error.opt",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.accessor_error.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.depth_limit.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.depth_limit.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.depth_limit.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.json_accessor_error json.depth_limit.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.nn adam_update_bits.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.nn adam_update_bits.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.nn adam_update_bits.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.nn adam_update_bits.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.rename rename.hash_new_name",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.rules opt_saturate_loop_with_an_unread_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.rules opt_saturate_loop_with_an_unread_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.tiles loop_structure_closure_fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.tiles loop_structure_closure_nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.tiles loop_structure_closure_prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.budget_bound budget_bound.1024",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.budget_bound budget_bound.2048",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.budget_bound budget_bound.4096",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.commit_refusal commit_refusal.inline_region_root_unordered",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline b4_sieve.inline.commits",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline loop_wait_after_inline.inline.runs.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline loop_wait_after_inline.inline.runs.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline loop_wait_after_inline.inline.runs.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline loop_wait_after_inline.inline.runs.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline loop_wait_after_inline.reference",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "opt.inline_cycle inline_cycle.within_call_no_pass",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "para.core file_chunk_hash.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "para.core file_chunk_hash.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "para.core file_chunk_hash.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "parse.rulings rulings.count_until_by_while.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "parse.rulings rulings.count_until_by_while.jit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "parse.rulings rulings.count_until_by_while.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "parse.rulings rulings.count_until_by_while.prl",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_macro_commit",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "runtime.program_graphs runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "split split_loop_two_collections_not_lifted.nvm",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "trans.cpp recursive_enum_types",
+        "card": "C-1210-1164"
+      },
+      {
+        "case": "trans.macro round_budget.default",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "trans.macro round_budget.error",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "transforms jvp_loop.struct_state_is_lifted.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "transforms transpose_loop_condition_reads_state",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "transforms transpose_loop_escape.second_state_of_the_same_loop.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "transforms transpose_loop_escape.two_states_before_the_escape.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "var_closure ok.a_closure_made_in_each_turn_of_a_loop",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "vmap_rows vmap_rows.loop_constant_count.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "vmap_rows vmap_rows.loop_constant_count.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "vmap_rows vmap_rows.loop_count_from_row.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "vmap_rows vmap_rows.loop_count_from_row.nvm",
+        "card": "C-1210-1074"
+      }
+    ],
+    "unowned": []
+  },
+  "pushed_as": "develop",
+  "develop_before": "d91e8d48addc34c12d485af1439b6599470ae433",
+  "pushed_develop_sha": "dbfda02bbab8c7fcb802222a54a4cd9cb46c1862",
+  "published_by": "promote.mjs publish, after the measurement"
+}
