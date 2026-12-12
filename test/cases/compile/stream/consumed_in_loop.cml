@@ -6,6 +6,8 @@
  * its own condition (`loop_state_consumes`).
  */
 
+import stream
+
 func count(n: int) => int.. {
     return loop st = n + 1 while st > 1 do st - 1
 }
@@ -16,7 +18,7 @@ func twice(s: int..) => int sync {
     // entry; `acc = 0` with `while acc < 2` runs two rounds, so `->last` never meets an empty
     // sequence. The old claim was that the loop handed that state as its value.
     return (loop acc = 0 while acc < 2 do {
-        println((loop a = 0 for x in s do a + x)->last)
+        println((loop a = 0 for x in s do a + x)->stream::collect->last)
         acc + 1
     })->last
 }

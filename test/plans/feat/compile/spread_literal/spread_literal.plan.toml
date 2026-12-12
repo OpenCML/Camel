@@ -58,3 +58,25 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadElementType"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "loop_body_spread_state"
+desc = "A loop whose head declares a state hands on one state a round, so a spread written where the body's value goes has no position: `do ...[acc + x]` is read as a spread and reported by name, instead of being accepted as a body or refused as syntax."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_loop_body_spread_state.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopStateBodySpread"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "loop_body_spread_join_not_built"
+desc = "A loop whose head declares no state hands the rounds' values out, so the body's spread has a position there; the join that puts a round's segment in it is not built yet, so the shape is reported by name rather than as an unknown node."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopBodySpreadNeedsJoin"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

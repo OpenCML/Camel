@@ -60,7 +60,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 258
+**Semantic — errors** (`SemanticDiag`) — 260
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -320,6 +320,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
 | `ArrayLiteralSpreadNeedsJoin` | The '...' in this array literal spreads a '{0}', not an array. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
+| `LoopBodySpreadNeedsJoin` | The '...' this repetition's body writes stands for its operand's elements where the round's value goes. |
+| `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 

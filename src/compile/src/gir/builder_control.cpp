@@ -3454,16 +3454,38 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // Whether the space this loop walks is a stream, set where the space is built. Such a loop
     // reads its space through the loop's own framework (the plan gives it a cursor slot), so the
-    // rounds are pulls of the space and the loop's value is its state: nothing collects the rounds'
-    // states into an array, because a stream's rounds are read where they are made and not after
-    // the loop
-    // (`sequenceDelivery` below).
+    // rounds are pulls of the space, and the value it hands on is the stream those rounds make:
+    // nothing collects them, because a stream's positions are read where they are made
+    // (`deliversStream` below).
     bool streamRecipeSpace = false;
     ENTER("LOOP");
     using camel::core::LoopKind;
     const LoopKind kind    = gct->loopKind();
     const size_t k         = gct->loopStateCount();
     const bool hasIterable = camel::core::loopHasIterable(kind);
+
+    // A spread written where the body's value goes asks the repetition to put the round's whole
+    // segment into what it hands out, where the round stands (design/release pick-join `join` 2).
+    // A loop whose head declares a state has no such position: every round hands on the next
+    // state, and a state is one value. A loop without one has the position, and joining a round's
+    // segment is not in this compiler yet, so the shape is refused by name rather than built as
+    // something else. The body is a block whose value is its last statement, and a spread in any
+    // other position is a call's rest argument or an array literal's item, which have their own
+    // positions and their own rules -- so only the body's value is asked here.
+    if (const GCT::node_ptr_t body = gct->loopBody(); body != nullptr) {
+        const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
+                                              ? body->at(body->size() - 1)
+                                              : body;
+        if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
+            diags_
+                ->of(
+                    k == 0 ? SemanticDiag::LoopBodySpreadNeedsJoin
+                           : SemanticDiag::LoopStateBodySpread)
+                .atOrigin(bodyValue->origin())
+                .commit();
+            throw BuildAbortException();
+        }
+    }
 
     // The names of the head are declared once, together (design principles 3.10).
     {
@@ -4577,17 +4599,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     };
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
-    // out one array per state, and a struct state hands out an array of the struct. The position a
-    // loop stands in decides only how that value is delivered -- the stream, or the array -- so the
-    // state is not split into parts here: the delivery reads one collection slot per declared
-    // state.
-    const bool deliversStream   = !hasIterable && !stateTypes.empty() &&
-                                  expectedValueType_ != nullptr &&
-                                  expectedValueType_->code() == camel::core::type::TypeCode::Stream;
-    // A loop's value is the sequence of its states whatever its space is: a space that is a stream
-    // is walked one pull a round, and the rounds still leave a sequence behind them, which is what
-    // the position the loop stands in reads (design/release reference `repetition` 2.1). Only a
-    // loop written where the program asked for a stream delivers one (`deliversStream`).
+    // out one sequence per state, and a struct state hands out a sequence of the struct. The space
+    // decides the shape that sequence takes (design/release reference `repetition` 3.3): an array
+    // of the states, or -- where the space is a stream -- the stream the rounds make.
+    const bool deliversStream =
+        !stateTypes.empty() &&
+        (streamRecipeSpace || (!hasIterable && expectedValueType_ != nullptr &&
+                               expectedValueType_->code() == camel::core::type::TypeCode::Stream));
+    // A `while` form has no space: its rounds are the repetition's own count, and it delivers a
+    // stream where the position the loop stands in asks for one. A space that is a stream hands
+    // its positions on as its rounds make them, so nothing is collected for it either.
     const bool sequenceDelivery = !deliversStream && declaredStates > 0;
     splitStructState(sequenceDelivery || deliversStream);
     if (splitApplied) {

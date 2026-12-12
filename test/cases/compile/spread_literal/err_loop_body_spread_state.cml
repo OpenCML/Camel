@@ -1,0 +1,6 @@
+// A loop whose head declares a state hands on the next state every round, and a state is one
+// value: a spread written where the body's value goes has no position to stand in, so it is
+// reported by name rather than read as something else.
+func main() sync {
+    println(loop acc = 0 for x in [1, 2] do ...[acc + x])
+}
