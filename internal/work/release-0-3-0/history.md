@@ -3632,3 +3632,25 @@ the staging is not the repository tip and could not be made so:
 **派工四（读数活）**：量 `1042` 是否加重 `C-1210-1081`——`modules.std/array.sort_reference` 在含 `1042` 的尖与父尖 `9b370e342f` 上各跑一次，`-Build release`、`-Jobs` 两次相同，并列报 `used/limit`、`allocation of N KB`、`13 segment(s)`。结论三选一（加重/未变/说不清）。
 
 **证物枝**：`lane/C-1210-1102-stream-one-encoding @ ed2c670aa1` 保留、不落、不删、不 rebase。**任务板满（`Team task limit 256 reached`）⇒ 这四条派工按规则 19 记在本页与派工消息里，不另建任务。**
+
+### 12-12 21:25 `develop` 前进了：卡表上尖之后 `publish --job` 通过（212 那趟）
+
+**读数**：`promote.mjs publish --job 20261212-121452-dbfda02b` 先 `exit 2`、卡表推到尖上后 `exit 0`，原文 `published dbfda02bbab8 to develop (job …, promotion 212)`；`develop` = `dbfda02bba`（**被测尖，不是现尖**）。中间只多了 174 行 `internal/reports/2026-12-12-promotion-reds-cards.tsv`，工具一个字没改、`develop` 没有手推。
+
+**拒绝原话就是口径**：`refused: it found 174 new red(s), and no card on the integration tip it would build on owns <174 个名字>` ⇒ 它拒的是"**落点上的尖没有卡认领**"，不是"有 new red"。以后同样局面：**写卡表 → 推上尖 → 再 `publish --job`（同一个 job，不重测）**，不重跑晋级。
+
+**卡的分配**：166 → `C-1210-1074`（用例仍写着 `loop` 的旧主张）；8 → 新卡 `C-1210-1164`（诊断正文读不到、可能是真退化，已派车道点名取回原文）。
+
+**同夜两批落尖**：`1102-region-sync-chain`（`2cb575b632` → `4ac0e2d6ae`，`compile 1 of 1`）；`1257-each-over-stream`（S3 编译侧，`4ac0e2d6ae` → `6e85a48cd1`，`compile 1 of 1`、`ast_hashes` 未动、`moved-entries 0/0/0`、`builds 1, 75.5 s`；撞尖自愈一次，只补跑 `check-doc-links` 与 `reports-index --check`）。
+
+### 12-12 21:25 用例迁移：形状口径被证伪一次，三条车道各自纠偏
+
+**决策者裁定**（`D-1207-958`）：`ReturnTypeMismatch` 里"用例把 loop 的值当最终状态"那一族**不是代码缺陷**，是 `1042` 改了语义没迁的用例；**按家族认领、先开卡再试 `publish`、真缺陷各自开卡**；并立新规矩——**改语义的那一枝，要在同一枝里跑受影响的整层、把用例迁完再交，不靠晋级去发现**。
+
+**形状（三处独立确认）**：新语义下循环的值是**每个状态一条序列** ⇒ **单状态**值是 `T[]`，整体 `->last` 对；**多状态**值是 `(T[], U[])`，**整体 `->last` 被拒**（`NoMatchingFunction … ((int[], int[])) … last_arr: (xs: T[]) => T`，`prelude.cml` 的 `last::<T>(xs: T[])` 只收 `T[]`），必须**按成员** `.N->last`；多状态下 `let (a,b) = loop …` 解构拿到的是**两条序列**。零轮不许包 `->last`（`if len(s.N) == 0 then <初值> else s.N->last`，或断言空序列）。
+
+**代价**：`lane-slimming` 改到第 36 份时收到更正，**把 34 份按错形状写的全部 `git checkout --` 退回重写**——今晚省得最多的一次处置。
+
+**三条车道**：`lane-streams` 12 条已全绿（`total 46 / pass 34 / fail 12`，少掉的 12 条正好是它那 12 条，`tree.appeared = []`）并转复核者（26 处 / 12 文件：15 处会按错形状写、11 处已对、0 处判不了）；`lane-each-strings` 43 条 / 14 份；`lane-slimming` 93 条（清单里的 `tile_inspect_closure` 现尖 0 命中，名字不成立 ⇒ 94 改 93）。
+
+**两处题眼**：`saturate_loop_unread_state` 的题意是"某状态未被读"，迁移时**不许**把 `s.1` 读出来；`loop_parts.cml:17` 的 `let xs: (int, int)` 是**声明本身**写着旧主张。
