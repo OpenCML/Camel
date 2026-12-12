@@ -1409,6 +1409,56 @@ gc_node_ref_t resolveValueCandidate(
     return resolved;
 }
 
+/// The same question as `resolveValueCandidate`, asked through the callee's formals.
+///
+/// A body that executes nothing -- a lift of a captured value, a function that hands its parameter
+/// back -- answers through a GATE whose input is one of the callee's formals. The splice binds a
+/// formal to its argument and then erases the formal node (`bindPortValueUses` rewrote every use,
+/// and this gate is the only reader left), so by the time the answer is read the node the gate
+/// forwards from is gone: `resolveForwardedValueRef` stops at a dead id and the splice returns as
+/// if the call had never been examined: such calls are named by nothing. What the
+/// gate forwarded is the argument the formal was bound to, so the dead id is mapped back through
+/// the formal list and the walk goes on from there.
+gc_node_ref_t resolveValueCandidateThroughFormals(
+    const GraphTransaction &transaction, gc_node_ref_t candidate,
+    const DraftGraphCloneResult &cloned, const GCGraph *calleeGraph,
+    const GraphTransaction *calleeTransaction, std::span<const gc_node_ref_t> boundActualInputs) {
+    const auto &draft     = transaction.graph();
+    gc_node_ref_t current = candidate;
+    // A gate chain is as long as the draft's nodes and a formal is erased once, so the bound is a
+    // guard against a draft that names itself rather than a limit a program reaches.
+    for (size_t step = 0; step < 32; ++step) {
+        if (current == kInvalidNodeRef) {
+            return kInvalidNodeRef;
+        }
+        const DraftNodeHeader *header = draft.header(current);
+        if (header == nullptr) {
+            // A node the splice erased: it is a formal, and its value is the argument.
+            current = remapFormalNodeToActual(
+                current,
+                cloned,
+                calleeGraph,
+                calleeTransaction,
+                boundActualInputs);
+            continue;
+        }
+        if (header->kind == GCNodeKind::Gate && !draft.hasWaits(current)) {
+            const auto inputs = draft.normInputsOf(current);
+            if (inputs.empty()) {
+                return header->dataIndex != 0 ? current : kInvalidNodeRef;
+            }
+            current = inputs.front();
+            continue;
+        }
+        if (candidate == current) {
+            // Not a forwarded value: the ordinary reading has already answered this one.
+            return kInvalidNodeRef;
+        }
+        return header->dataIndex != 0 ? current : kInvalidNodeRef;
+    }
+    return kInvalidNodeRef;
+}
+
 /// The value a nested control region hands to the region around it: the region's owner -- the EACH,
 /// LOOP or BRCH node, which runs there and reads its own parts' results (`branch_arms.cpp`, the
 /// exemption that lets a control region's owner read what it owns). A callee whose answer is
@@ -1471,7 +1521,8 @@ RegionExit exitThroughNestedControlRegions(
 RegionExit resolveInlineValueExit(
     const GraphTransaction &transaction, const DraftGraphCloneResult &cloned,
     const GCGraph *calleeGraph, const GraphTransaction *calleeTransaction,
-    std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl) {
+    std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl,
+    bool bodyExecutesNothing) {
     std::array<gc_node_ref_t, 3> candidates{
         cloned.returnNode,
         cloned.outputNode,
@@ -1501,6 +1552,27 @@ RegionExit resolveInlineValueExit(
             }
             if (exit.node != kInvalidNodeRef) {
                 return exit;
+            }
+        } else if (bodyExecutesNothing) {
+            // A body that executes nothing hands its answer back through a GATE whose input is a
+            // formal the splice has already bound and erased: read it through the formals, or the
+            // call is left as a call with nothing said about why.
+            if (gc_node_ref_t resolved = resolveValueCandidateThroughFormals(
+                    transaction,
+                    current,
+                    cloned,
+                    calleeGraph,
+                    calleeTransaction,
+                    boundActualInputs);
+                resolved != kInvalidNodeRef) {
+                const RegionExit exit =
+                    exitThroughNestedControlRegions(transaction.graph(), resolved, intoControl);
+                if (exit.broken != 0) {
+                    return exit;
+                }
+                if (exit.node != kInvalidNodeRef) {
+                    return exit;
+                }
             }
         }
     }
@@ -2707,7 +2779,8 @@ DraftInlineResult inlineCallableInDraft(
         calleeGraph,
         calleeTransaction,
         boundActualInputs,
-        callBlockRegion);
+        callBlockRegion,
+        entryRoots.empty());
     GUARD(
         valueExit.broken == 0,
         std::format(
@@ -2720,7 +2793,19 @@ DraftInlineResult inlineCallableInDraft(
             valueExit.brokenOwner));
     result.valueExit = valueExit.node;
     if (result.valueExit == kInvalidNodeRef) {
-        return DraftInlineResult{};
+        // The splice copied the body and found no answer to hand back: the call is left as a call,
+        // and the engine is told which call and why, rather than a `continue` that says nothing
+        // (a program can hold many such calls, and none of them reaches a report).
+        result.gaveUpOnValueExit = true;
+        CAMEL_LOG_INFO_S(
+            "DraftInline",
+            "Inline splice node {} gave up: callee '{}' cloned {} nodes, collected {} executable "
+            "entry roots, and its answer is not one the caller holds.",
+            funcNodeId,
+            calleeGraph ? calleeGraph->name() : "<null>",
+            draft.nodeSlotCount() - slotsBefore,
+            entryRoots.size());
+        return result;
     }
     {
         ASSERT(

@@ -728,6 +728,9 @@ struct DeclinedCall {
     /// Where the call is written (see InlineDeclined::origin): taken here, because the graphs the
     /// position is read from are replaced by the commit that follows the run.
     camel::source::origin_id_t origin;
+    /// The call node in the caller graph, for a reason the splice decided at the node itself
+    /// (`InlineDecline::ValueExit`); `0` for the reasons decided before a call node is examined.
+    gc_node_ref_t callNode = 0;
 };
 
 /// Where the call `id` of the draft being examined is written: the call node's own position, or the
@@ -1295,7 +1298,25 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                          leftCallOrigin(context.get(), draft, funcNodeId, callee)});
                     continue;
                 }
-                if (!camel::passes::opt::inlineCallInOrder(session, transaction, funcNodeId)) {
+                const camel::runtime::DraftInlineResult inlineResult =
+                    camel::passes::opt::inlineCallInOrder(session, transaction, funcNodeId);
+                if (!inlineResult) {
+                    if (inlineResult.gaveUpOnValueExit) {
+                        // The splice copied the body and found no answer to hand back: the call is
+                        // left as it is, and this is the one way the engine learned nothing about a
+                        // call it examined. Name it, with the node, so the program's remaining
+                        // calls are all accounted for.
+                        declined.push_back(
+                            {nextGraph,
+                             callee,
+                             InlineDecline::ValueExit,
+                             copied,
+                             inlinedComputeNodeCount(callee, source),
+                             draft.nodeCount(),
+                             callBook.calls(callee),
+                             leftCallOrigin(context.get(), draft, funcNodeId, callee),
+                             static_cast<uint32_t>(funcNodeId)});
+                    }
                     continue;
                 }
                 growthSpent += copied;
@@ -1392,7 +1413,8 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
              call.calleeComputeNodes,
              call.callerNodes,
              call.callSites,
-             call.origin});
+             call.origin,
+             call.callNode});
     }
 
     if (!changed) {
