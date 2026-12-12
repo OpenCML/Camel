@@ -148,8 +148,12 @@ func relax(weights: int[], deps: int[][], start: int[]) => int[] {
     var d = start
     loop i = 0 while i < len(weights) do {
         let before = deps[i]
-        let best = loop j = 0, m = 0 while j < len(before) do (j + 1, later(m, d[before[j]]))
-        d[i] = weights[i] + best.1
+        // The inner loop hands on the sequence of its two states, one entry per dependency. A node
+        // with no dependency makes no round, and its chain ends at itself: the longest chain is
+        // the initial `m`, which is `0`.
+        let (_, ms) = loop j = 0, m = 0 while j < len(before) do (j + 1, later(m, d[before[j]]))
+        let best = if len(ms) == 0 then 0 else ms->last
+        d[i] = weights[i] + best
         i + 1
     }
     return d
