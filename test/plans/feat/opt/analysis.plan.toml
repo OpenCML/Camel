@@ -21,7 +21,7 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 case = "../../../cases/opt/analysis/parallelism_counts.cml"
 expect_exit = 0
-expect_stdout_exact = "{ nodes: 3, path: 2, ratio: 1.5, unbounded: 0 }\n{ nodes: 5, path: 3, ratio: 1.6666666666666667, unbounded: 0 }\n{ nodes: 2, path: 2, ratio: 1.0, unbounded: 0 }\n{ nodes: 5, path: 3, ratio: 1.6666666666666667, unbounded: 0 }\n{ nodes: 10, path: 10, ratio: 1.0, unbounded: 0 }\n{ nodes: 10, path: 10, ratio: 1.0, unbounded: 0 }\n{ nodes: 3, path: 2, ratio: 1.5, unbounded: 1 }\n{ nodes: 7, path: 5, ratio: 1.4, unbounded: 1 }\n"
+expect_stdout_exact = "{ nodes: 3, path: 2, ratio: 1.5, unbounded: 0 }\n{ nodes: 5, path: 3, ratio: 1.6666666666666667, unbounded: 0 }\n{ nodes: 2, path: 2, ratio: 1.0, unbounded: 0 }\n{ nodes: 5, path: 3, ratio: 1.6666666666666667, unbounded: 0 }\n{ nodes: 16, path: 16, ratio: 1.0, unbounded: 0 }\n{ nodes: 16, path: 16, ratio: 1.0, unbounded: 0 }\n{ nodes: 6, path: 5, ratio: 1.2, unbounded: 1 }\n{ nodes: 7, path: 5, ratio: 1.4, unbounded: 1 }\n"
 
 [[tests]]
 name = "analysis.hot_functions"
