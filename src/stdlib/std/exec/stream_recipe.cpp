@@ -3,6 +3,7 @@
 
 #include "camel/execute/stream_recipe.h"
 
+#include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
@@ -43,8 +44,20 @@ void writeRegionRecipe(
     if (program == nullptr || graph == nullptr) {
         return;
     }
-    const camel::runtime::gc_node_ref_t loopRef = plan.topo[construct.position];
-    const camel::runtime::gc_data_idx_t slot    = graph->node(loopRef)->dataIndex;
+    // The place the recipe stands in is the construct's own, recorded when the plan laid the graph
+    // out: the plan already says which data slot the loop's value is, so this asks nothing of the
+    // graph's node table. A plan that holds no position for the construct is a fault of the plan
+    // and says so; the graph's table is not where this asks.
+    if (construct.position >= plan.topo.size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a repetition that delivers its product as a stream has no place in the plan of the "
+             "graph that runs it: the plan records no position for the construct whose rounds "
+             "would "
+             "become a recipe, so the recipe has no slot to stand in. This is a gap of the "
+             "execution layer, not an error of the program."});
+    }
+    const camel::runtime::gc_data_idx_t slot = construct.stateSlot;
     if (slot == 0) {
         return;
     }

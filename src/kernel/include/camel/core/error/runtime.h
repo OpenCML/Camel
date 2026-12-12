@@ -290,4 +290,22 @@ template <typename... Args>
     throw RuntimeFault::make(diag, std::forward<Args>(args)...);
 }
 
+/// A call through a function value reaches a graph this run holds no code for: the value names a
+/// graph whose runtime form was never materialized. One wording for every back end, because which
+/// back end ran is not what the program did -- the program called a value, and the graph that value
+/// names was never planned, so nothing can say what entering it would run. Which graphs a run
+/// materializes, and where it does so, is the execution layer's own arrangement; a value that names
+/// a graph outside that arrangement is a gap there and not an error of the program.
+[[noreturn]] inline void throwUnmaterializedCallTarget() {
+    throw RuntimeFault(
+        RuntimeDiag::RuntimeError,
+        {"a call through a function value reaches a graph whose runtime form was never "
+         "materialized: the value names a graph this run holds no code to enter. A run "
+         "materializes "
+         "the graphs it plans, and the graph this value names was never planned, so nothing can "
+         "say "
+         "what entering it would run. This is a gap of the execution layer, not an error of the "
+         "program."});
+}
+
 } // namespace camel::core::error

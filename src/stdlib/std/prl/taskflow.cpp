@@ -3367,6 +3367,12 @@ void TaskflowExecSchedPass::executeCallNode(
         Function *func = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
         targetGraph    = func ? programs_.graphOf(func) : nullptr;
     }
+    // A call through a value names a graph this run never planned: the one wording every back end
+    // shares. A FUNC node names its callee in the graph, so a null there is a different fault and
+    // keeps its own message.
+    if (targetGraph == nullptr && node->kind == GCNodeKind::Call) {
+        camel::core::error::throwUnmaterializedCallTarget();
+    }
     GUARD(targetGraph != nullptr, "Taskflow call target graph is null.");
     auto &thread = region.thread();
     requireCallRoom(thread, graph, nodeRef);
@@ -3459,6 +3465,12 @@ bool TaskflowExecSchedPass::startPendingCall(
         GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
         Function *func = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
         targetGraph    = func ? programs_.graphOf(func) : nullptr;
+    }
+    // A call through a value names a graph this run never planned: the one wording every back end
+    // shares. A FUNC node names its callee in the graph, so a null there is a different fault and
+    // keeps its own message.
+    if (targetGraph == nullptr && node->kind == GCNodeKind::Call) {
+        camel::core::error::throwUnmaterializedCallTarget();
     }
     GUARD(targetGraph != nullptr, "Taskflow call target graph is null.");
     requireCallRoom(region.thread(), graph, item.node);
