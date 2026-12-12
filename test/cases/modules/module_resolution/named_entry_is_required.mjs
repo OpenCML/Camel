@@ -15,21 +15,27 @@
  * committed as a fixture: the copy lives in a temporary directory and the program is written beside
  * it, so the lookup resolves the module to that copy.
  *
- * Usage: node named_entry_is_required.mjs <camel> (the plan passes ${camel}).
+ * Usage: node named_entry_is_required.mjs (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+function usage(message) {
+    process.stderr.write(`named_entry_is_required.mjs: ${message}\n`)
+    process.exit(2)
+}
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const home = process.env.CAMEL_HOME
 if (!home) {
     console.log('FAIL the runner did not name an installation')
