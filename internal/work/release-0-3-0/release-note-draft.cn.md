@@ -73,3 +73,21 @@
 **三、`setver.js` 的行为**（读过源码，避免"半途而废的版本号"）：它对每个路径都按"历史上有过的名字"查找（`CHANGELOG.md`/`changes.log`、`packaging/pypi/…`/`pypi/…`），**找不到就抛错，不会写一半停住**——脚本注释里记的正是 0.2.47 那次"package.json 与 config.h 写了、随后抛错，树里到处是 0.2.47、唯独读者最先翻的两个文件不是"的事故。⇒ 跑完**要回读四处**，不能只看脚本打印。
 
 **四、授权到手后的执行顺序**（仍在 `agents/branching.md` L76–L89 的六步内）：从 `develop` 尖端切发布枝 → `node scripts/setver.js 0.3.0` 并回读四处 → 提交 → **先推发布枝让 CI 测** → `main` 上 `git merge --ff-only` → 打 `v0.3.0` → 删发布枝并 `--no-ff` 合回 `develop` → 只 bump `develop`。
+### 18:21 发布路径复核（只读，`origin/develop` 上的读数）
+
+合并位在它自己座位上逐项量了一遍，**四处版本戳与第五处的行为都还成立**，另有一条**必须更正的事实**：
+
+| 项 | 读数 |
+|---|---|
+| `--ff-only` 通不通 | **通**：`origin/main = 675aa363b1`、`origin/develop = a982e0cf4c`，`merge-base --is-ancestor origin/main origin/develop` ⇒ **rc=0**；`rev-list --count origin/main..origin/develop` = **5593** |
+| `CHANGELOG.md:1` | `[0.2.52]`（第 3 行 `[0.2.51]`、第 23 行 `[0.2.50]`） |
+| `package.json:4` | `    "version": "0.2.52",` |
+| `packaging/pypi/camel-lang/pyproject.toml:7` | `version = "0.2.52"` |
+| `src/tools/camel-cli/config.h:8` | `#define VERSION "0.2.52"` |
+| 第五处 `__init__.py` | `:46 __version__ = _distribution_version("camel-lang")`，`:43` 注释"发行版自己的版本，不是第二份字面量"⇒ **不需要改**；`setver.js:52-64` 现在走 else 分支、打印 `nothing to write`（已核） |
+| `v0.3*` tag | **0 条** |
+| `v0.2*` tag | **52 个**；按版本序最后三条 `v0.2.49`/`v0.2.50`/`v0.2.51`；`v0.2.51` 的 `^{}` 就是当前 `origin/main` 的尖 |
+
+**必须更正的一条**：**远端没有 `v0.2.52` 这个 tag**（全部 250 个 tag ref 里搜 `0.2.52` 零命中）⇒ 版本戳写着 `0.2.52`，而 `0.2.52` **从未发布**。这与"`0.3.0` 待授权"是自洽的：**树上的 `0.2.52` 是"下一个版本号已写、未落 tag"的状态**。
+
+**两条操作提醒**：① `git ls-remote --tags` 的默认顺序是**字典序**，`v0.2.52` 会排在 `v0.2.6` 前面——**取"最后三条"必须按版本序排，不能按输出顺序**；② 5593 是"`main` 落后 `develop` 的提交数"，**不是快进的判据**，快进的判据只有 `merge-base --is-ancestor` 的 `rc=0`。
