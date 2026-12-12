@@ -3200,6 +3200,22 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))})))) {
         intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
         intervalTo   = currGraph_->normInputNodeOf(spaceNode, 1);
+        // The bounds of a range value are the two ends its declaration takes — `int?` — so the
+        // number a round counts from is the payload of the optional, read the way `??` reads one
+        // (`tag_null_value`). Reading the slot as an integer instead would count from the box:
+        // the same read the scalar form of a loop makes, not a second one.
+        const auto boundNumber = [&](node_handle_t bound) -> node_handle_t {
+            if (bound == nullptr) {
+                return nullptr;
+            }
+            Type *boundType = valueTypeOf(nodeTypeOf(bound));
+            if (boundType == nullptr || asNullable(boundType) == nullptr) {
+                return bound;
+            }
+            return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(bound), gct);
+        };
+        intervalFrom = boundNumber(intervalFrom);
+        intervalTo   = boundNumber(intervalTo);
     }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
