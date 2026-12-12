@@ -3379,7 +3379,7 @@ c62c548838d0a572 ok test/cases/linear/loops/err_repeated_name.cml
 ffa0d77e0b7723ce ok test/cases/linear/loops/fault.cml
 750a016dcd49684b ok test/cases/linear/loops/fault_tensor_rank0.cml
 c4492db171d34dc0 ok test/cases/linear/loops/grad_array_index.cml
-530f6b4d6b04464a ok test/cases/linear/loops/grad_array_loop.cml
+0c5944609a08f45f ok test/cases/linear/loops/grad_array_loop.cml
 501b5c9cac71fb78 ok test/cases/linear/loops/grad_loop_collect.cml
 009795c10b16cbdb ok test/cases/linear/loops/grad_through_loop.cml
 fd858b3c9903562b ok test/cases/linear/loops/hof_block_alloc.cml
@@ -5266,7 +5266,7 @@ ac33b9ebc26b6f3f ok test/cases/tools/debugger/fixtures/explain.cml
 0f0ec8b78c36ad5e ok test/cases/tools/debugger/fixtures/fusion_group.cml
 ca85d2da41e1e929 ok test/cases/tools/debugger/fixtures/generic.cml
 9d6890d5ac31b155 ok test/cases/tools/debugger/fixtures/loop_forever.cml
-61320fd8610a47a6 ok test/cases/tools/debugger/fixtures/loops.cml
+a796cc4630aa666f ok test/cases/tools/debugger/fixtures/loops.cml
 cc3c1663de83785f ok test/cases/tools/debugger/fixtures/names.cml
 42cd928cb760c5d9 ok test/cases/tools/debugger/fixtures/names_lib.cml
 aa67df2325e27944 ok test/cases/tools/debugger/fixtures/names_other.cml
