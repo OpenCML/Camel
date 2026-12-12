@@ -66,7 +66,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Group | Word | Where it is a keyword |
 |---|---|---|
 | Declaration heads | `tag` | a tag declaration: `tag` followed by a name and then `::`, `(`, `=` or `on` (`tag leaf on type`, `tag finite = [...]`) |
-| Declaration heads | `native` | a declaration with no Camel body: `native` directly followed by `func`, and a `from 'module:name'` after the signature names the implementation that computes it (`native func plus(a: int, b: int) => int from 'std::op/add_i'`) |
+| Declaration heads | `native` | a declaration with no Camel body: `native` directly followed by `func`, and a `from 'module:name'` after the signature names the implementation that computes it (`native func plus(a: int, b: int) => int from 'std:op/add_i'`) |
 | Declaration heads | `rule` | a rule declaration: `rule` followed by a name and then `(`, `::` or `<` |
 | Declaration heads | `fact` | a fact declaration: `fact` followed by a name and then `(`, `:` or `::` |
 | Declaration heads | `resource` | a resource declaration: `resource` followed by a name (`export resource fs`) |

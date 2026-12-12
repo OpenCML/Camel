@@ -66,7 +66,7 @@ let c = a + b
 | 分组 | 词 | 在哪里是关键字 |
 |---|---|---|
 | 声明头 | `tag` | 标签声明：`tag` 后面跟名字，再跟 `::`、`(`、`=` 或 `on`（`tag leaf on type`、`tag finite = [...]`） |
-| 声明头 | `native` | 没有 Camel 体的声明：`native` 后面紧跟 `func`，签名之后写 `from '模块:名字'` 说有哪个实现来算（`native func plus(a: int, b: int) => int from 'std::op/add_i'`） |
+| 声明头 | `native` | 没有 Camel 体的声明：`native` 后面紧跟 `func`，签名之后写 `from '模块:名字'` 说有哪个实现来算（`native func plus(a: int, b: int) => int from 'std:op/add_i'`） |
 | 声明头 | `rule` | 规则声明：`rule` 后面跟名字，再跟 `(`、`::` 或 `<` |
 | 声明头 | `fact` | 事实声明：`fact` 后面跟名字，再跟 `(`、`:` 或 `::` |
 | 声明头 | `resource` | 资源声明：`resource` 后面跟名字（`export resource fs`） |

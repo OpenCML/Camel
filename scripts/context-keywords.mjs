@@ -90,8 +90,8 @@ export const CONTEXT_KEYWORDS = [
     {
         word: 'native',
         group: 'declaration',
-        zh: '没有 Camel 体的声明：`native` 后面紧跟 `func`，签名之后写 `from \'模块:名字\'` 说有哪个实现来算（`native func plus(a: int, b: int) => int from \'std::op/add_i\'`）',
-        en: 'a declaration with no Camel body: `native` directly followed by `func`, and a `from \'module:name\'` after the signature names the implementation that computes it (`native func plus(a: int, b: int) => int from \'std::op/add_i\'`)',
+        zh: '没有 Camel 体的声明：`native` 后面紧跟 `func`，签名之后写 `from \'模块:名字\'` 说有哪个实现来算（`native func plus(a: int, b: int) => int from \'std:op/add_i\'`）',
+        en: 'a declaration with no Camel body: `native` directly followed by `func`, and a `from \'module:name\'` after the signature names the implementation that computes it (`native func plus(a: int, b: int) => int from \'std:op/add_i\'`)',
         evidence: ['return atWord(0, "native") && peek(1) == TK::KwFunc;'],
     },
     {
