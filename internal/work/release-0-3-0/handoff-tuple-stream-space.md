@@ -75,3 +75,26 @@ L3962  if (!intervalIterable && !streamRecipeSpace) { … 落到 iterableElement
 **第四条读数（接手必读）**：**`:3941` 的 `k > 0` 是"空间是流"今天唯一的闸。**
 
 **要做的事**：放宽这道闸之前先读两处（零构建）——① `sequence` 在 `k == 0` 时是否仍存在（`:3951-3958` 依赖它）；② `exec_plan.cpp` 给"无 state 的流循环"发的游标（`streamLoops` 计数是**空间**的属性，与 state 个数无关，按此它应当已经发）。**两处都成立 ⇒ 放宽 `k > 0` 属于 `1224` 这一枝**（设计原文没有"必须有 state"这一条）；**任一处不成立 ⇒ 停手报协调者**，不自己补机器。
+
+## 怎么核一个页面在不在尖上（读不到 ≠ 没有）
+
+远端 ref 是本地缓存：**过期时 `git grep <ref>` 不报错，只安静地回答"没有"**。所以"这一页不在"这句话，只能由下面两条命令给出，不能由 `git grep` 或工作树里的 `ls` 给出。
+
+```bash
+# 1) 先把要问的那条线取新（integration 为例）
+git fetch origin '+refs/heads/integration:refs/remotes/origin/integration'
+
+# 2) 问这一页在不在：退出 0 = 在；非 0 = 不在（fatal: path ... does not exist）
+git cat-file -e refs/remotes/origin/integration:internal/work/release-0-3-0/handoff-tuple-stream-space.md; echo $?
+
+# 3) 在的话读它（或整页导出给别的机器核）
+git show refs/remotes/origin/integration:internal/work/release-0-3-0/handoff-tuple-stream-space.md | head -40
+```
+
+要回答"某一族页只有哪几页"，同样先钉住 ref 再列目录，别列工作树：
+
+```bash
+git ls-tree --name-only refs/remotes/origin/integration:docs/design/release/repetition/
+```
+
+两句话记住：**工作树里没有 ≠ 那条线上没有**（检出的可能不是那条线）；**`git grep <ref>` 说没有 ≠ 那条线上没有**（ref 可能过期）。两种"读不到"都先按上面把 ref 取新、把路径钉死，再下"没有"的结论。
