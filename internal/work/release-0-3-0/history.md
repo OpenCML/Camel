@@ -3165,4 +3165,10 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **第二轮派工（已发，一次到位，不成即定论）**：名字 + 最外层两个条件同时满足才收窄；判据钉四条——`mm.writings` **0 红**、`rounds.by_cpp` 12 保持、v4 那 5 条差分红仍消失、**`cse.after_inline.by_cpp` 的 `nodes` 不许退化成 2**；本趟若 writings 0 红，同趟用 `-NoBuild` 单跑 `mm/writings/rules_int.cml` 把 `RULES again fault_case present=1` 原文取回（**不重建基线二进制**）。
 
-**成本**：`1151` 至今 **4 次构建、0 行提交**。这一版若仍不成，就按"设计层"上报并停在"bug 定位到接缝与条件"的状态，不再试第三版。
+**成本**：`1151` 至今 **4 次构建、0 行提交**。这一版若仍不成，就按"设计层"上报并停在"bug 定位到接缝与条件"的状态，不再试第三版。### 12-12：`1160` 落尖（`8908eec2a8`），并记一条"宿主槽留陈生成物"的处置
+
+批：`compile: 1 of 1`（`src/kernel/runtime/resources.cpp` build-input）✅、`ast_hashes` **0 行** ✅（两端 blob 同值 `98116b1d8a04…`）、`coverage-table.json` **0 行** ✅（推送前后 `--check` 各一次 exit 0）、`moved-entries 0/0/0` ✅（`8191 → 8191`，基数比上批多 1 条是中间别的落点加的，这批 `0 added`）；`builds 1, 57.9 s`；`total 203.9 s`；`merge-tree rc=0`；区间**只有两笔**（枝 + 合并），**零生成物提交**——与"两处 0 行"自洽。
+
+**一条值得记的槽读数**：宿主槽里留着一份**陈的** `ast_hashes`（属于上一批的合并点 `8a311d0e29`，里面 `branch_value_dropped.cml` 还是旧散列 `00fb570b…`），工具的处置是 `kept from host tree …; discarded, not written back` —— **丢弃陈份、用树上那份**。座位核了三处取值（`base 557d75a511 ⇒ 8e68276d`、`tip 8908eec2a8 ⇒ 8e68276d`、宿主那份 `⇒ 00fb570b`）确认推出去的是对的。⇒ **"槽里的生成物可能是陈的"不是异常，是常态**；它的危险在与 `-NoBuild` 组合（规则四十六/七十七），单看这一批不危险。
+
+**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。
