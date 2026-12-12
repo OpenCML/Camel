@@ -41,7 +41,13 @@ func addsIn(d: Graph, function: string) => Node[] spelling {
 export func report::<F>(p: F) => F! spelling sync {
     let counts = view d = p {
         let adds = addsIn(d, 'target')
-        [loop t = 0 for n in adds do t + depthOfWritten(n), loop t = 0 for n in adds do t + depthOfBare(n)]
+        // A loop hands the sequence of the states after its rounds
+        // (`docs/design/release/reference/repetition.cn.md:36`), so the two depths read here are the
+        // last entries. `target` is `a + (b + 1)`, whose `add_l` nodes are two, so `->last` never
+        // meets an empty sequence. The old claim was that the loop handed the last state as its value.
+        let written = loop t = 0 for n in adds do t + depthOfWritten(n)
+        let bare = loop t = 0 for n in adds do t + depthOfBare(n)
+        [written->last, bare->last]
     }
     println('written', counts[0], 'bare', counts[1])
     return p
