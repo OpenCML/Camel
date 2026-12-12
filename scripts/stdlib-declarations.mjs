@@ -672,8 +672,10 @@ function declarationModules(loadedBy = LOADED_BY) {
 }
 
 // The declarations of a file: each `#op('uri')` binds the next `func`, and a default URI is
-// `<module>:<name>`. `// dynamic func` records a signature C++ computes (math); a body-less
-// `func` is the same declaration without an export.
+// `<module>:<name>`. A declaration that names its implementation in a clause instead --
+// `native func f(x: T) => T when c from 'uri'` -- carries the same fact, so the clause is read where
+// the tag is read, and a file may hold both spellings at once. `// dynamic func` records a signature
+// C++ computes (math); a body-less `func` is the same declaration without an export.
 function readDeclarations(file, moduleName, allowPass = true) {
     const lines = read(file).split('\n')
     const declarations = []
@@ -692,22 +694,26 @@ function readDeclarations(file, moduleName, allowPass = true) {
             pendingUri = null
             continue
         }
-        const declaration = trimmed.match(/^(?:export\s+)?func\s+([A-Za-z_]\w*)\s*(?:::<[^>]*>)?\s*\(/)
+        const declaration = trimmed.match(/^(?:export\s+)?(?:native\s+)?func\s+([A-Za-z_]\w*)\s*(?:::<[^>]*>)?\s*\(/)
         if (declaration) {
+            // `from 'uri'` at the end of the line is the declaration naming its implementation: the
+            // same URI the tag in front of the declaration writes.
+            const clause = /\sfrom\s+'([^']*)'\s*$/.exec(trimmed)
+            const signature = clause ? trimmed.slice(0, clause.index) : trimmed
             // A pass declaration (design principles 9.3): a body-less function whose condition is
             // the pass applicability. It is a function the pipeline applies to the program, not
             // an operator of the module, so it has no registered operator to agree with. Only a
             // compiled declaration can declare a pass; a file under stdlib/signatures/ is
             // reference text, and there the same condition is the type's
             // (`grad::<F>(f: F): Gradient<F> when is_function::<F>()`).
-            if (allowPass && /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(trimmed) &&
-                ordinaryParameterCount(trimmed) === 1) {
+            if (allowPass && /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(signature) &&
+                ordinaryParameterCount(signature) === 1) {
                 pendingUri = null
                 continue
             }
             declarations.push({
                 name: declaration[1],
-                uri: pendingUri || `${moduleName}:${declaration[1]}`,
+                uri: (clause && clause[1]) || pendingUri || `${moduleName}:${declaration[1]}`,
                 line: i + 1,
             })
             pendingUri = null

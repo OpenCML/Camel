@@ -1027,14 +1027,26 @@ function readDeclarations(file, module, options = {}) {
         continue
     }
     if (trimmed.startsWith(keyword + ' ') ||
-        (options.kernels === true && /^func\s+\S/.test(trimmed))) {
-            const isKernel = !trimmed.startsWith(keyword + ' ')
+        /^(?:export\s+)?native\s+func\s+/.test(trimmed) ||
+        (options.kernels === true && /^(?:native\s+)?func\s+\S/.test(trimmed))) {
+            // The head the declaration is written with: `export func`, `func`, and the two spellings
+            // that add a word -- `export native func` and `native func` -- where `native` is the
+            // declaration saying it has no Camel body and names its implementation instead.
+            const head = /^(export\s+)?(native\s+)?func\s/.exec(trimmed)
+            const isKernel = head[1] === undefined
             // The whole declaration, joined when its parameter list runs over several lines.
             const one = declarationText(lines, i, trimmed)
-            const rest = one.text.slice(isKernel ? 'func'.length + 1 : keyword.length + 1)
+            const rest = one.text.slice(head[0].length)
             const name = rest.slice(0, rest.indexOf('(')).replace(/::<.*>$/, '')
             const args = bracketed(rest, rest.indexOf('('))
-            const after = rest.slice(args.end + 1)
+            // The clause that names the implementation: `from 'uri'` after the whole signature is the
+            // same fact the `#op` tag in front of the declaration writes (design principles 6.4). It
+            // is not part of the signature, so every reading below is made without it.
+            const clause = /\sfrom\s+'([^']*)'\s*$/.exec(one.text.slice(head[0].length + args.end + 1))
+            const after = clause
+                ? one.text.slice(head[0].length + args.end + 1, head[0].length + args.end + 1 + clause.index)
+                : one.text.slice(head[0].length + args.end + 1)
+            const declaredUri = clause ? clause[1] : null
             // A private function with a body is not an operator at all: it ends the pending
             // comment as any other private declaration of a library does.
             if (isKernel && declarationBody(after, lines, one.end)) {
@@ -1122,8 +1134,9 @@ native: !declarationBody(after, lines, i),
             }
             // A native entry names its operator like a C++ module's declaration does.
             if (entry.native) {
-                // `module:function`, or what the `#op` tag above says.
-                entry.uri = pendingUri || `${module.name}:${name}`
+                // What the declaration's own `from` clause names, else `module:function`, else what
+                // the `#op` tag above says.
+                entry.uri = declaredUri || pendingUri || `${module.name}:${name}`
             }
             if (isKernel) {
                 kernels.push(entry)
