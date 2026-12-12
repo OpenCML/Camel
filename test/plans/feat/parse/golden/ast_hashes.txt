@@ -3257,7 +3257,7 @@ e7e62d5a7e158bdd ok test/cases/linear/hof_calls.cml
 f8fdaf9cfbfa20b8 ok test/cases/linear/backend_agree/ordered_effects.cml
 4d06414222b3640b ok test/cases/linear/backend_agree/sort4.cml
 383b2b105414e346 ok test/cases/linear/backend_agree/sort5.cml
-8d1ba2b0c4ce5068 ok test/cases/linear/backend_agree/walk_state.cml
+1c8fbb3900226251 ok test/cases/linear/backend_agree/walk_state.cml
 c455beb10d6ce0af ok test/cases/linear/byref/element_assigned.cml
 10923a71b93ecff7 ok test/cases/linear/byref/element_assigned_append.cml
 79c59a313ac186aa ok test/cases/linear/byref/element_assigned_copy.cml
