@@ -1025,3 +1025,25 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 ⇒ **两条的判据文字都还写着"现在如何不对"**，而树里已经是对的。**这不是"事项停了"，是"判据没有跟着读数更新"**。按这个形状去催办，只会让人去改已经改好的东西（今天那次构建就是这么花掉的）。
 
 **处置**：已派一条只读车道把 `criteria` 逐条核一遍现尖（分类"已满足 / 未满足 / 无法判定"，每条要一处能贴的原文），回来之后**由协调者按读数改判据**——判据只写两种东西：**工具原文**，或**某次复核的时刻与读数**；不写行号、不写"现在报错"。
+## 12-12 上午（再补）：28 条判据逐条核过现尖 —— 已满足 16、未满足 1、无法判定 11
+
+只读核查（`git show`/`git grep`/`git ls-tree` 对 `origin/integration`，不读工作树，0 构建、`test/plans` 一次没跑）。全部证据在下面，按"这条判据今天成立不成立"分类。
+
+**已满足 16 条**（读数或代码事实，逐条有出处）：`test-throughput` 的池等待读数（848→121 ms、474 例 61.3→16.1 s）、`case-threads`（`run-tests.mjs:4334-4336` 把 `OMP/MKL/OPENBLAS_NUM_THREADS` 设成 `caseThreads`）、`work-items` 的 `work.mjs` 行为、`traces-prose` 的元层 0 文件与两检查器 rc 0、`traces-prose` 的 193 文件三类、`vacuous-verdict` 的 `var.plan.toml:746` 整行正则、`local-seat` 的空跑到比完、`test-kinds` 的三条（整树定义只在 `plan-kinds.mjs`、构建机读数不含 `perf/`/`stress/`）、`ort-bundle`（`fetch-ort` + `collect-out.js:358` 的 `collectOnnxRuntimeLibrary` + 钉版本的 `ort-release.json`）、`nojit` 四条（`-Check nojit-compile` 现尖 `exit 0`/936 目标/226 s；`fastvm.h:300` 的 `JitRefusal` 已在 `#if` 之外）、写输出失败口径（`fastvm_stats.cpp:229-237` 已打成一行 stderr 且退出码仍是程序的）、令牌池无泄漏。
+
+**未满足 1 条**：`merge-throughput` 的"构建机 fetch 不再因 `refs/remotes/origin/tmp` 冲突失败"——现尖 `camel-remote.ps1:5826-5835` **只把这种情形分成 `exit 8`**，没有清掉或绕过 stale ref 的代码 ⇒ **冲突照旧发生**。这是本事项**唯一的真代码活**，且它在**合并工具**里（铁律 18 归决策者），不是车道能改的。
+
+**无法判定 11 条**，分三种缺法：
+- **缺一条读数**：`vacuous-verdict` 的反面读数（要故意改坏再跑＝构建）、`traces-prose` 的去注释逐字符证明（`scripts/` 无此类检查器，零命中）、`traces-prose` 的 `--changed` 新增红 0、`promote.test.mjs` 全过、`test-kinds` 的"迁移前后总数相等"（缺迁移前基线；**这一条最脆**——它要求的是**不变**，任何新用例都破坏它，正确的写法是"差值与新增条数一致"）；
+- **缺一份流程记录**：`merge-throughput` 的装车记录、`traces-tools` 的三条（逐笔目的与读数、装车前过目、不改工具行为的部分不入本事项）、`vacuous-verdict` 的"不动别的用例"（缺那笔的 `--stat`）；
+- **缺外部名单**：`work-items` 的"现有在办的事都立成事项"（现尖 `internal/work/` 有 54 个事项目录，但"哪些在办"只在协调者/决策者手里）。
+
+**结论与建议**：
+1. **这个事项还差 1 条代码活（`exit 8` 那条，归决策者）+ 5 条读数**，不是"20 多条没做"；
+2. **6 条流程裁定不该留在 `criteria` 里**（装车记录、逐笔过目、入不入本事项、在办名单、`--stat`）——它们**永远不会"满足"，只会"这一刻合规"**，留在判据里等于让事项永远显示未完成。建议挪到一个"流程"字段（归决策者，因为 `item.toml` 的结构属元层）；
+3. 判据的写法统一成两种：**工具原文**，或**某次复核的时刻与读数**；**不写行号、不写"此刻如何不对"**。本事项里 `[26]` 的 11 处行号已经因修复**整条过期**（现尖 `fastvm_stats.cpp:229-237` 就是它要的形状），`[27]` 的 `free=16/24` 与某个 PID 是"某一刻"的现状断言，都被写成了判据。
+## 12-12 上午（再补二）：两条读数各自定位了
+
+**`promote.test.mjs` 全过**（现尖 `3c93c7cc3c`，纯 node 单测、stub 掉层/清理/发布）：`node test/tools/promote.test.mjs` → `exit 0`，末行 **`promote: 177 checks, 0 failed`**，日志 178 行 = 177 条 `ok` + 1 行汇总，失败行 0。跑之前扫过红线词（`git push`/`conan`/`cmake`/`npm run` 全 0 命中；`camel-remote` 三处命中都是 stub 脚本照它的口吻打印一行，不是真调）⇒ **判据满足**，且零构建。**注意**：这是"这个工具自己的单测全过"，不是"合并队列的装车行为已被验证"——后者要真装一次车才有读数。
+
+**`work.mjs` 的运行读数：本机读不到，按环境缺记。** `--no-fetch --json` 跑了 90 s 未返回、stdout/stderr 都 0 字节；`--no-fetch --log none --json` 跑 45 s 同样静默。`scripts/work.mjs:7-25` 的选项里**没有超时开关**。⇒ 代码事实（它列出在办事项与算出的分支状态）成立，**运行读数缺**，卡点未定位（不是报错，是静默阻塞）。**这一条不算"未满足"**：判据的失败形态是"列不出来/列错"，不是"跑不完"。
