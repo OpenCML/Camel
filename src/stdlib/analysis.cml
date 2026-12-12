@@ -88,12 +88,24 @@ func rounds_by(ns: Node[], l: Node, fill: Node, cond: Node) => int {
 }
 
 // The next value of the variable is the variable plus a positive constant.
+//
+// The fill names a slot's next value once for every slot the value travels in: a state travels in
+// itself and, where the loop hands out the states after its rounds, in the array that collects it,
+// so the same node is named twice. The states are therefore the values the fill names, not the
+// components it lists: two components naming one value are one state. A loop whose fill names more
+// than one value is still not read -- the condition's ports do not say which is which.
 func rounds_step(ns: Node[], body: Region, init: int?, bound: int?, nexts: Node[], inclusive: bool) => int {
-    let next = nexts[0]
+    let first = id(nexts[0])
+    let same = nexts->map<func (m: Node) => int { id(m) }>->filter<func (v: int) => bool { v == first }>
+    return if len(same) != len(nexts) then 0 else rounds_through(ns, body, init, bound, nexts[0], inclusive)
+}
+
+// The one state the fill names: its next value is the variable plus a positive constant.
+func rounds_through(ns: Node[], body: Region, init: int?, bound: int?, next: Node, inclusive: bool) => int {
     let step_in = inputs(next)
     let ports = ports_of(ns, body)
     let step = if len(step_in) == 2 then int_constant(step_in[1]) else null
-    let valid = len(nexts) == 1 && len(ports) == 1 && init != null && bound != null && step != null && op_text(next) == 'std:op/add_l' && len(step_in) == 2
+    let valid = len(ports) == 1 && init != null && bound != null && step != null && op_text(next) == 'std:op/add_l' && len(step_in) == 2
     return if !valid || (step ?? 0) <= 0 || step_in[0] != ports[0] then 0 else counted(init ?? 0, step ?? 1, bound ?? 0, inclusive)
 }
 
