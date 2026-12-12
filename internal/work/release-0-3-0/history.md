@@ -3018,4 +3018,14 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **口径更正（重要，六十二要补一句）**：**`src/stdlib/` 下的 `.cml` 是构建输入**——它被编进 `tensor.cmo`／注册生成物（工具自己打了 `(build-input)`）。所以"`.cml` 不改 TU"这个假设只对 `test/cases/**` 成立，**对 `src/stdlib/**` 不成立**。下一个判 `0 of N` 之前先看那个 `.cml` 在不在 `src/stdlib/` 的编译目标里。**这条是我今天第三处"把推算当读数"**（前两处：`all 对 fvm` 的口径差、`T[...]` 律的因果），三次都是同一个错：**用一条记忆里的性质代替当场读数**。
 
-**另记两条工具事实**（座位 2 顺带读的）：这个构建的工具里**没有** `MERGE_BATCH_RESULT.tip` 文件（`grep RESULT.tip` 0 处）、**没有** `collision` 概念（`grep collision` 0 处），所以"四路一致"是 `RESULT.tip` JSON／`ls-remote`／`pushed` 行／座位 `HEAD` 这四条，计数按 0。
+**另记两条工具事实**（座位 2 顺带读的）：这个构建的工具里**没有** `MERGE_BATCH_RESULT.tip` 文件（`grep RESULT.tip` 0 处）、**没有** `collision` 概念（`grep collision` 0 处），所以"四路一致"是 `RESULT.tip` JSON／`ls-remote`／`pushed` 行／座位 `HEAD` 这四条，计数按 0。### 12-12：`1150` 改判"旧读数"——那条绿是一处记账缺口，不是设计
+
+三份只读核查（零构建、零运行）把这件事查穿了：
+
+1. **当年靠什么绿**：12-10 之前 `Builder::layRegionWriteEdges` 里有 `if (exit == statement && exitIsRead) { continue; // a write that is what the region hands out already runs with it }` —— **不记账、没人点名 owner** ⇒ 那条 BRCH 从没进外层区域的写链 ⇒ 臂的 GATE 只被"没人读的 JOIN"读 ⇒ 整支不跑。**没有"丢弃"这一步，只有"不记账"这个缺口**（定位在 `0cda9070d0^`：该笔之前 `carriedByOwner` 0 次、之后 3 次）。
+2. **那个跳过是顺手的，而且作者当时就写成"没够到"**：`20888fd753` 的说明原文 "Still out of reach, unchanged: a branch whose value is taken by nobody (`let unused = if ...`), which `region_roots.branch_value_dropped` pins"。那笔设计的是**反方向**（值无人取的**语句**分支要跑）。`7dc8da7bf0` 也承认 "the diagnostic … went with the region roots (the author's ruling of 2026-11-17)" ⇒ **11-17 之后这条用例后面没有设计句子撑着**。
+3. **今天还有谁依赖这个判定**：`unusedStatement_` **20 处**（块遍历、调用、写、装饰块、组合体、静态体，以及把它折成"汇合 void"的 `branchTakesNoValue`）、`dropsArmValues` **5 处**（只服务"没有 `else` 的 `if`"）、读"JOIN 是 void"这个载体的还有 `isVoidGraphExitType` 10 处 ⇒ **记录这个事实本身有独立正当用途**，与语义裁定可分开。
+
+**改判：`C-1210-1150` 从"回归"改为"旧读数"**（回归数 27 → **26**），用例改成钉真行为（`out === "a"`，旧主张/新主张写进 `desc`）；**不改产品**。另开 `C-1210-1159` 记那件更值得作者看一眼的事：**12-10 的 `carriedByOwner` 定点把"区域出口就是它的写"的区域也送去点名 owner ⇒ 连汇合 `int`、没人读的分支今天也会执行**——行为变了，而设计页 L235/L236 只写了两格、这一格没写。**默认：这是对的（值被丢弃不丢副作用），但要在设计页补上那一格**。
+
+**顺带更正**：车道上一份交回把函数名写成 `layRegionWrites`，实际是 **`Builder::layRegionWriteEdges`**（它自己更正的，记一笔）。
