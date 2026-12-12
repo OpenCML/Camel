@@ -1015,3 +1015,13 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 - **唯一能动的一格**：`nojit-build-jitrefusal`（`ENABLE_FASTVM_JIT=OFF` 的整树构建必须 `exit 0`，现在 `fastvm.h` 里 `JitRefusal` 在无 JIT 分支不可见）。判据写死、修法两选一已写在 `item.toml`，不涉及工具怎么设计 ⇒ **已派一条车道**（枝 `lane/tools-nojit-refusal`，基在 `7f3d6e88d3`），要求先取"基上必须红"的读数，再改，再验默认构型没被搞坏。
 - **其余格子维持不动**：`case-threads`（python3 的 CPU 与令牌数）要工作站净窗、`vacuous-verdict`/`test-kinds`/`promote-tools` 是元层、`nojit-compile` 的 `namedOnly` 开关本身也是元层。**不为了"让事项有提交"去动归别人的格子。**
 - **下一步**：等决策者回来判元层那几格；车道交回后由协调者把读数摘要追加到本页。
+## 12-12 上午（补）：这个事项"停着"很可能不是没干活，是判据写了过去时
+
+插件的"9 小时多没有新提交"报了两轮之后，我核了两条判据，**两条都已经在现尖上满足**：
+
+- `nojit-build-jitrefusal`：`-Check nojit-compile` 在现尖 `exit 0`（nojit 构型 226 s、936/936 目标全过），修它的是 `9ea375b2bc`；本页 12-07 那条已经写了结项。
+- `ort-bundle`：`scripts/ort-release.json` 钉着 `1.30.0` 与每平台 sha256，`scripts/fetch-ort.mjs` 校验下载，`scripts/collect-out.js` 的 `collectOnnxRuntimeLibrary()`（`findFetchedLibrary(BASEDIR) ?? findOnnxRuntimeLibrary()`）把它拷进产物。
+
+⇒ **两条的判据文字都还写着"现在如何不对"**，而树里已经是对的。**这不是"事项停了"，是"判据没有跟着读数更新"**。按这个形状去催办，只会让人去改已经改好的东西（今天那次构建就是这么花掉的）。
+
+**处置**：已派一条只读车道把 `criteria` 逐条核一遍现尖（分类"已满足 / 未满足 / 无法判定"，每条要一处能贴的原文），回来之后**由协调者按读数改判据**——判据只写两种东西：**工具原文**，或**某次复核的时刻与读数**；不写行号、不写"现在报错"。
