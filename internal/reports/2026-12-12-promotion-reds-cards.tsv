@@ -376,7 +376,7 @@ modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	C-121
 modules.graph_outline	outline_delivers_the_graph_it_makes	C-1210-1113
 modules.rules	rules.accuracy_check_compares_error	C-1210-1114
 modules.rules	rules.accuracy_library_passes_the_check	C-1210-1114
-opt.camel_inline_order_edge	camel_inline.fs_copies_order	C-1210-1115
+opt.camel_inline_order_edge	camel_inline.fs_copies_order	C-1210-1152
 opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	C-1210-1115
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	C-1210-1116
 opt.camel_passes	camel_passes.dce.by_cpp	C-1210-1116
@@ -400,7 +400,7 @@ modules.operator_semantics	registration_and_queries	C-1210-1132
 modules.stdlib_registry	registry.verify_ops	C-1210-1133
 opt.algebra	library.laws.graph	C-1210-1134
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	C-1210-1135
-opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1210-1136
+opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1210-1153
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	C-1210-1137
 runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	C-1210-1138
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1210-1139
