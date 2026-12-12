@@ -2,6 +2,8 @@
 // own value, so each runs it on its own and both print the same total. What the two prints wait on
 // is the call, not each other: the tuple is the value the call gave.
 
+import stream
+
 func count(n: int) => int.. {
     // The rounds hand `n`, `n - 1`, ..., `1`: a repetition's value is the sequence of the states its
     // rounds leave, and this one is read as the stream the declaration names.
@@ -14,7 +16,7 @@ func pair(s: int..) => (int.., int..) {
 
 func main() sync {
     let (left, right) = pair(count(3))
-    // A `for` over a stream leaves the sequence of its rounds, so the total is the last one.
-    println((loop acc = 0 for x in left do acc + x)->last)
-    println((loop acc = 0 for x in right do acc + x)->last)
+    // A `for` over a stream leaves the stream of its rounds, so the total is its last position.
+    println((loop acc = 0 for x in left do acc + x)->stream::collect->last)
+    println((loop acc = 0 for x in right do acc + x)->stream::collect->last)
 }
