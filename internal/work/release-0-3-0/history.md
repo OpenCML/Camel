@@ -2849,4 +2849,10 @@ known 与 back end not selected 在这张表里都是 0 行（表头自述的 3 
 - **⇒ 我先前"`1078` 是库层一族一刀、发版后第一件做它"的说法作废**：这一刀下去 **0 行会绿**。卡面已改：留在表里只为守住"每条红有卡"，等 `1082`/`1084` 落地时改挂。
 - **一条口径**："声明体不给值"当年是**故意暂缓**（`3e1c8cd363` 的提交说明原话：等"每轮收集的交付形状"定案），后来用已声明的 `stream()` 接上、**没改语义**——所以它不是"漏了一个 `return`"这类缺陷，读卡面时要先分清"暂缓"与"漏写"。
 
-**顺带**：`check-plan-fields` 这一批没跑（`planFieldsAdded` 未触发），按"没跑就是没跑"记，不记成 exit 0。
+**顺带**：`check-plan-fields` 这一批没跑（`planFieldsAdded` 未触发），按"没跑就是没跑"记，不记成 exit 0。### 12-12：发版候选的三件事核过；主检出里躺着 4 处来源不明的东西
+
+**一、发布链的形状（只读 git，未推未打 tag）**：`release/0.3.0 = 3a9bef5a8c` 是 **develop `24d1113989` 之上的一笔**（`release..develop = 0`、`develop..release = 1`、`merge-base = 24d1113989`）⇒ 发版枝的内容就是那一笔：`CHANGELOG.md` 的 `[0.3.0]` 段 + `package.json`、`packaging/pypi/camel-lang/pyproject.toml`、`src/tools/camel-cli/config.h` 三处版本号 `0.2.52 → 0.3.0`。`develop..main = 0`（main 是 develop 的祖先，`main..develop = 5453`）⇒ 发版时 `main` 可快进。`v0.3*` 标签：**0 个**。**下一版的改点因此明确**：`setver 0.3.1` 就是那三处（CHANGELOG 另写一段）。
+
+**二、发版说明里那两个数经我逐名核过**：`[0.3.0]` 段写"与 205 号相比**新红 0 条、19 条旧红消失**"。按 (plan, entry) 去后端后缀比两张表：205 有 **177** 个不同条目、207 有 **158** 个，**新增 0、消失 19**，与说明逐字相符；消失的 19 条正是说明里点的那些名（`jvp_loop.*` 六条、`each.*` 两条、`open_rank_round_2`、`split_loop_taped_rounds`、`loop_over_interval_is_counted`、`loop_grad_struct_state`、`loop_grad_composite_read` 等）。⇒ **发版说明不是印象，是可复核的读数**；这条要在负责人确认内容时给出来。
+
+**三、主检出不干净（新开卡 `C-1210-1143`）**：`D:\Projects\Camel` HEAD `ef92ba1adf`（12-10 23:28）、落后 develop 1453 笔，却有 `M growable.cpp`(+25/−6)、`M stream.cml`(−11)、`M loop_parts.cml`(+5)、`?? scripts/check-builtin-operator-trait-coverage.mjs`。四个名字都落在今晚几条车道动过的范围里 ⇒ 最可能是**某次"写主检出"的失误留下的过期副本**（规则三十七、四十九各记过一次同类）。**已派只读车道去判"过期副本还是孤儿改动"**，并**明令不许写那棵树**（它是负责人的）。处置等读数：过期副本 ⇒ 记一笔；孤儿改动 ⇒ 按规则五十六，不删不 `--force`，找出源头点名认领。
