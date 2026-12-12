@@ -55,3 +55,23 @@ stream.cml:136:31  The source of this list comprehension has type '(int.., strin
 1. **入口条件唯一落点**：`:3091`（`node_handle_t count = nullptr;`）之后加 `const bool hasStreamComponent = <遍历分量判 TypeCode::Stream>;`，随后 `if (hasStreamComponent) { …新路径… } else { …今天这条… }`。**它在 `:3094` 的 `for (size_t i = 0; i < spaceTuple->size(); ++i)` 之前。**
 2. **一字不改**：`:3048` `tupleComponentRead` 容器；`:3103-3131` 三个读法（array `:3107-3114`、string `:3118-3125`、range `:3128-3131`，**它们是就地 push 进 `tupleComponentRead` 的匿名 lambda，没有名字**）；`:3140-3144` 的 `count = min(...)`；`:3156-3160` 的 `0..count-1` 区间；`iterableElements` 元组支整段（除已落的那条流分量元素类型）。
 3. **唯一约定**：`tupleComponentRead` 的**第 i 项 = 第 i 个分量的读法**。新路径与那三个匿名 lambda **并列**（同样 push 一个"按端口取值"的读法），**不改它们**。
+## 12-13 补二：`:44` 的落点定到 `k > 0` 这道闸（比代码值钱的一条读数）
+
+**结论（二选一已答）**：`spaceDeclaredType` **取到了**、类型**就是** `StreamType`；把它排除在"空间是流"分支之外的唯一条件在 `builder_control.cpp:3941` 末尾的 **`&& k > 0`**（`k` = 循环的 state 个数）。
+
+```
+L3940  if (!intervalIterable && spaceDeclaredType != nullptr &&
+L3941      spaceDeclaredType->code() == TypeCode::Stream && k > 0) {
+L3951      streamRecipeSpace = true;
+L3953      elementType = static_cast<StreamType *>(spaceDeclaredType)->elemType();
+L3961  }
+L3962  if (!intervalIterable && !streamRecipeSpace) { … 落到 iterableElements … :3971 LoopSequenceNotIterable }
+```
+
+`stream.cml:44` 的 `let kept = loop for q in pairs while q != null do q` **头里没有 state**（值由体给；`stream.cml:41-44` 的注释自己写着 "a loop whose head carries no state hands out the values its body gives"）⇒ **`k == 0`** ⇒ 整条流分支被跳过 ⇒ 落到 `iterableElements`，而它对**纯流**没有分支（`:2677` 之后走 `__iter__` → 空）⇒ `:3971`。
+
+⇒ **`:44` 的落点是「LOOP 头（无 state 的 `loop for`）」这一层，不是 `iterableElements`**。那另一条岔路（`iterableElements` 对纯流没分支）是 `take`/`zip` 走的，别混。
+
+**第四条读数（接手必读）**：**`:3941` 的 `k > 0` 是"空间是流"今天唯一的闸。**
+
+**要做的事**：放宽这道闸之前先读两处（零构建）——① `sequence` 在 `k == 0` 时是否仍存在（`:3951-3958` 依赖它）；② `exec_plan.cpp` 给"无 state 的流循环"发的游标（`streamLoops` 计数是**空间**的属性，与 state 个数无关，按此它应当已经发）。**两处都成立 ⇒ 放宽 `k > 0` 属于 `1224` 这一枝**（设计原文没有"必须有 state"这一条）；**任一处不成立 ⇒ 停手报协调者**，不自己补机器。
