@@ -3500,6 +3500,13 @@
           "plan": "test/plans/feat/compile/stream.plan.toml",
           "removed": true,
           "why": "It pinned what one pull of a stream has, the type `(int, int..)?`, and that type is what the step function carried: with a stream a recipe there is no pull to name, so the probe's subject went with the encoding. The absence of the pull is itself read by `stream.step_value_other_signature`, which pins that a function value is refused where a stream is expected."
+        },
+        {
+          "old": "consistency.comprehension/each.err_source_is_a_stream",
+          "new": "consistency.comprehension/each.over_a_stream_one_round_a_pull",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

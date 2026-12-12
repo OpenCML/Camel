@@ -134,7 +134,9 @@ struct ExecLoop {
     /// -- never a frame slot and never a pointer: the collector follows the frame, and the
     /// activation is the frame's, not the value's (a `Stream` is an unexecuted computation and
     /// holds no state of a consumption, camel/core/rtdata/stream.h). Two kinds of space, one slot:
-    /// the kind is read from the node's input type, so the slot does not say it.
+    /// the kind is read from the node's input type, so the slot does not say it. A LOOP and an
+    /// EACH over a stream both read through one: the repetition differs in what it does with the
+    /// element, not in how the element arrives.
     uint32_t cursorSlot = UINT32_MAX;
     /// Whether this repetition's own value is the recipe of the sequence its rounds make: the
     /// construct *delivers* its sequence as a stream instead of collecting it into an array
