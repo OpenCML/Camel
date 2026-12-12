@@ -1292,6 +1292,16 @@ export func operator for(r: Range) => int.. {
 #op('std:struct/last_arr')
 export func last::<T>(xs: T[]) => T panic
 
+/// The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
+/// answers when it made no round, `dflt` being the state the loop started from. Unlike `last`,
+/// this is written where the array may be empty, so a reader does not test `len` itself.
+/// @example [1, 2]->last_or<0>    // 2
+/// @example ([] as int[])->last_or<0>    // 0
+with <dflt: T>
+export func last_or::<T>(xs: T[]) => T {
+    return if len(xs) == 0 then dflt else xs->last
+}
+
 /// The part of x from start up to, not including, end along one axis, taking every step-th
 /// position (a step of 1 by default, any non-zero value allowed). x is an array of any rank, a
 /// string (by code point) or a `Bytes`; this is the same node the subscript `x[range(a, b, s)]` builds, so
