@@ -61,7 +61,11 @@ func update(s: State) => State {
     }
 }
 func advance(s: State, count: int) => State {
-    return loop state = s for i in 0 .. count do update(state)
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space can be empty, so the empty sequence answers the initial state -- the old value.
+    let states = loop state = s for i in 0 .. count do update(state)
+    return if len(states) == 0 then s else states->last
 }
 func show(s: State) => int sync {
     println(s.step)

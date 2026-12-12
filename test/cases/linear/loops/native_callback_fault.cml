@@ -1,9 +1,12 @@
 func native_callback(f: (x: int) => int, x: int) => int {
     return f(x)
 }
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); this case's old claim was the other one.
+// The space is `[1, 2]` and cannot be empty, so `->last` meets no empty sequence.
 func make(denominator: int) => (x: int) => int {
     return func (x: int) => int {
-        loop s = x for k in [1, 2] do s / denominator
+        return (loop s = x for k in [1, 2] do s / denominator)->last
     }
 }
 func main() sync {

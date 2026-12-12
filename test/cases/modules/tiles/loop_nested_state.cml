@@ -9,13 +9,19 @@ func advance(s: State) => State {
 
 func twice(a: float, b: float, c: float) => State {
     let initial: State = ({left: a, right: b}, c)
-    return loop s = initial for k in [1, 2] do advance(s)
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = initial for k in [1, 2] do advance(s))->last
 }
 
 func empty(a: float, b: float, c: float) => State {
     let initial: State = ({left: a, right: b}, c)
     let domain: int[] = []
-    return loop s = initial for k in domain do advance(s)
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty.
+    return domain->fold<func (s, k) { advance(s) }, initial>
 }
 
 func main(device: bool = false) sync {
