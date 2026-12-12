@@ -3217,4 +3217,16 @@ total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
 
 **落点**：`develop` = `a982e0cf4c`（`merge-base --is-ancestor 4e959a64a1` = True ⇒ **纯快进**）；`tag promotion/210` 同值；记录以 `115cded7767a` 落 integration ⇒ **`integration` 现尖 = `115cded7767a`**。
 
-**发布就绪度**：发布闸两条在 **208（all）、209（fvm）、210（all）** 三次读数上都成立，且 210 的 `unread_reds` 是 0 —— **没有"没读过的那一块"**。发布只差授权与三句确认。
+**发布就绪度**：发布闸两条在 **208（all）、209（fvm）、210（all）** 三次读数上都成立，且 210 的 `unread_reds` 是 0 —— **没有"没读过的那一块"**。发布只差授权与三句确认。### 12-12：`1152` 收到此为止——两个空结果钉出结构性根，另开两卡
+
+**两次空结果（各 1 次构建，读数逐数相同）**：
+- **B1**：`transforms/transpose/signature.cpp:293` 给合成的 pullback 类型补 `withResources(backward->resources())` ⇒ 8 份计划 **409 条一条未变**，主判据仍红；
+- **B8**：`split_reverse.cpp:39` 改取**前半**的 clause（依据 `split.cpp:1908-1909`"两半各做源的一部分、各发表源的效应"）⇒ **409 条逐数相同、报错逐字相同**。
+
+**两次一交叉得到硬事实**：`backward->resources()` 与 `forward->resources()` **在被读的那一刻都是 Generic** ⇒ `splitHalvesWith` 的 `withResources(function->resources())` 是忠实的，**损失在它上游**：`cross_entropy`（`fs_copies_order.cml:61-66`）**没写 `uses`**，按设计 `:165`"没写就是推断的结果"，而 `vjp.cml:203-211` 的 `#macro with_grad` **建程序当时就地展开、就地造类型**，那一刻推断还没跑；此后 `measureInferredResources` 只把结果发表到**图签名**，**发表不进"出口元组里的那个函数成员"** ⇒ 链一路 open。
+
+**一个必须记住的读数陷阱**：打印里 `forward` 外层那个 `pure` 是**发表给图签名的值**，**不是** `forward->resources()` 在当时那一刻的值——所以它既不能当"前半有子句"的证据，也不能被下游元组成员搭车。
+
+**拆出的两张卡**：`C-1210-1161`（结构：给被捕获/被元组包着的函数值一条"推断发表后再读"的通道）、`C-1210-1162`（保守侧：`Resolver::call` 对静态可解析闭包是否应按被调图测量——**先读设计页再决定是否实现**）。**两条都不是发布阻塞项**（三条红均有卡）。
+
+**账**：`1152` 累计 **6 次构建、0 提交**；A/B1/B8 三个补丁全撤、候选 B1/B2/B3/B8 全否，理由都已写进卡面。
