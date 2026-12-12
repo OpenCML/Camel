@@ -113,10 +113,10 @@ export func erfc(t: float[...]) => float[...]
 
 // ---- arithmetic and comparison, written as signs ----
 
-// The signs a program writes -- `a + b`, `a < b`, `-a`, `!mask` -- answer operators of this module. Their
-// element type is the promoted one of the operands (or the operand's own, for a unary sign), so no
-// body-less declaration can state them: they are recorded here as the operators they are, with the
-// numeric stand-in the other computed entries use.
+// The signs a program writes -- `a + b`, `a < b`, `-a`, `!mask` -- answer operators of this module.
+// A binary sign's element type is the promoted one of its operands, so no body-less declaration can
+// state it: those are recorded with the numeric stand-in the other computed entries use. The unary
+// signs state their own parameter: `neg` is generic over `is_numeric` and `not` takes a `bool` mask.
 
 /// Elementwise `lhs + rhs`, with NumPy broadcasting: a numeric operand spreads over the other side,
 /// and the result's element type is the wider of the two. `a + b` is this operator.

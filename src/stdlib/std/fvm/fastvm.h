@@ -92,10 +92,10 @@ struct FastVMConfig {
     JitMode jitMode        = JitMode::Disabled;
     size_t jitHotThreshold = 1;
     bool enableJitTraceMir = false;
-    /// File that receives per-graph bytecode and execution counts at the end of the run
-    /// (`std::fvm stats="file"`); empty: none.
     /// The pass this run is (`std::fvm` or `std::jit`), so a compile a run refuses says who did.
     std::string_view passName;
+    /// File that receives per-graph bytecode and execution counts at the end of the run
+    /// (`std::fvm stats="file"`); empty: none.
     std::string statsPath;
     /// Print the run's settings on standard error before the program runs (`config=true` on the
     /// declaration). Off by default: a run that did not ask prints nothing.

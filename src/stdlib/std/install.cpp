@@ -60,13 +60,11 @@ extern "C" void camel_install_std() {
         // before any declaration that names one of those passes is compiled.
         declareStdPassCallTraits();
         camel::registrations::std::installGraphCallers();
-        // The reference executor's answer to a region recipe's consumption (`streams note 2.2`):
-        // the back end that runs a consumer opens the producer it reads, and this is the one the
-        // standard library installs. A run that never reached here finds the slot empty and a loop
-        // over a region says so where it is written (`camel/execute/loop_frame.h`, `loopBegin`).
-        // And its answer to one pull of `T..`'s other encoding, a value that is a function value:
-        // one pull is one call of it, and calling a value here is running a graph
-        // (`camel/execute/stream_value_pull.h`).
+        // The reference executor's answer to one pull of a stream value that is a function value,
+        // the other encoding `T..` has: one pull is one call of it, and calling a value here is
+        // running a graph (`camel/execute/stream_value_pull.h`). The region opener is not a slot
+        // this entry fills: the back end sets it where it opens a consumption
+        // (`nvm/nodevm.cpp#openRegionOnReferenceExecutor`, `fvm/gotovm.cpp#openRegionOnFastVm`).
         camel::execute::setStreamValuePull(&pullStreamValueOnReferenceExecutor);
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
