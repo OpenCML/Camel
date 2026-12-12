@@ -2653,3 +2653,16 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 - **GPU 观测行红，主机原因**：卡 0 的 24576 MiB 里 23118 MiB 被别人的 pid 710049 占着（0% 利用率）、load 20.29/32；另 1 条 `GpuScopeUnsupported` 是机器拒资源。按例外表不重复计成用例红；红表里 9 条 GPU 行全有卡。
 - **推的形状**：`develop fcdc255596..1b8aa80955` 快进；`record/promotion-202-1b8aa8095536` 与 tag `promotion/202` 也推了；`--force`/`--accept-missing` 命中 0；四笔 push 各一次接受；`porcelain` 0。计时：measure 5m23.5s / compare 1.7s / records 2.2s / publish 62.3s（总 6m30s）。
 - **快进不变式已核**（另一格只读）：`develop` 是 `integration` 的祖先（exit 0），二者差 2 笔且 `diff --stat` 只有 `internal/reports`（新记录 + 留存窗口把 199 降下去），没有 `src/`、`test/`、`scripts/`。
+### 204 号晋级发布（12-12 上午），以及本版迁移的效果读数
+
+**回执原文**（`job 20261212-023228-fa4f747b`，`phase done`、`verdict: no new red`）：`tip` = `fa4f747b88`、红表 `internal/reports/2026-12-12-promotion-204-reds.tsv` **191 行**、`readings` 5610 / 5373 过 / 191 红 / 43 skip / 3 按已知收下、`new_reds 0`（against 203）、**`vanished_reds 21`**、`unread_reds 102`（nvm 52 / jit 24 / prl 26）、崩溃与超时各 0（`[SUMMARY]` 无 `killed by a signal`、`not_run 9`）。已发布：`develop` `bb149b341d` → `fa4f747b88`；`integration` 记录提交 `56515b24ea`。
+
+**范围限制（写进来，免得以后被读成"整层干净"）**：这一趟 `backends.read = "fvm"`（`why: default (fvm)`）——用例与计划改动不涉及 `src/`，工具按默认只读 fvm 一份。⇒ `new_reds 0` 只成立在**读到的 5610 条**上；203 基线红里 **102 条非 fvm 副本本趟未读**。**未读既不是红也不是绿。** 已另起一趟 `-Backends all` 补读（不发布）回答"非 fvm 副本上有没有新红"。
+
+**21 条旧红消失 = 那条迁移的 21 条，逐名核对全命中**：`vanished` 集合 = 缺席 123 − 未读 102 = 21，与迁移前那张 21 行预测表**双向相等**（表里有它没有 0 条、它有表里没有 0 条）。这 21 条全是**单副本条目**（块里没有 `backends =`）⇒ 消失的就是默认 fvm 那一份，不存在"其余副本没读"的口子。**等式 `314 = 191 + 102 + 21` 逐字对上** ⇒ 比较窗口本身没漏。
+
+**两个顺带查出的口径**：
+- **红表把"没跑"也收进去**：`191 = durations 的 fail 182 + notrun 9`（`modules.rules` 4 条、`opt.algebra_rules` 5 条）。⇒ 说"191 红"会把 9 条未跑数成红；正在核这 9 条在 203 里是红还是未跑——**若有一条是"203 红 → 204 未跑"，那是"红变成了不再读它"，不能算进"新红 0"**。
+- **带 `.nvm/.jit` 后缀不等于就是 runner 的多后端副本**：按名字后缀粗分缺席集得 nvm 55 / jit 25，而回执未读是 52 / 24，差 4 条正是 `host_loop.nvm`、`host_loop.jit`、`json.nvm`、`off.nvm`——它们的后缀是 **args 里点名的程序后端**，本来就该被读。⇒ 判"副本"要按条目块里有没有 `backends =`，不按名字。
+
+**判错 0 行**：四类（表过时 / 迁移没生效 / 被别的计划钉住 / 表本身错）各 0。**12 行"绿但脆"的判法是 `durations` 里有 `pass` 行**，不是"没出现在红表里"——后者在只有 fvm 一份的窗口里读不出真话。
