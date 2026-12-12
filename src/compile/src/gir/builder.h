@@ -1936,6 +1936,11 @@ class Builder {
     /// elements of the rest parameter it names.
     std::vector<node_handle_t> expandRestArgument(
         const GCT::node_ptr_t &operand, const std::string &written, const GCT::node_ptr_t &call);
+    /// An array literal with an item written `...e`: the items around the spreads as arrays, joined
+    /// left to right by `concat` with each spread's own value where it stands
+    /// (docs/design-principles-log.cn.md). A spread whose value is not an array has no such join,
+    /// so it is reported by name.
+    node_handle_t visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct);
     /// Expands `tmpl`, a rest function, at `call`: binds its type variables and fixed
     /// parameters, checks the arguments, and builds its body in the caller's graph.
     node_handle_t inlineRestCall(

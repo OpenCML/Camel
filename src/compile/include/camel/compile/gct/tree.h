@@ -295,6 +295,20 @@ class Tree {
     void setLiteralElements(const data_ptr_t &data, std::vector<LiteralElement> elements);
     const std::vector<LiteralElement> *literalElementsOf(const data_ptr_t &data) const;
 
+    /// An item of an array literal that is written `...e`: it stands for the elements of `e`, not
+    /// for one element, so the literal's data holds a place for it and no value. The index is the
+    /// item's position among the items the literal was written with, which is the slot of that
+    /// place, and the node is the operand `e` -- what the graph builder reads the elements from.
+    struct SpreadItem {
+        size_t index       = 0;
+        node_ptr_t operand = nullptr;
+    };
+
+    /// The items of an array literal that are spreads, in the order they were written. A literal
+    /// with no `...e` item has no entry here.
+    void setSpreadItems(const data_ptr_t &data, std::vector<SpreadItem> items);
+    const std::vector<SpreadItem> *spreadItemsOf(const data_ptr_t &data) const;
+
     /// A parameter of a lambda whose type is left out (design principles 5.9): its index among
     /// the parameters (`with` parameters first) and the origin of the pair, where the
     /// diagnostic goes when the expected function type does not determine it. The signature
@@ -511,6 +525,9 @@ class Tree {
     // nested literal keeps its own entry.
     std::unordered_map<const camel::core::data::Data *, std::vector<LiteralElement>>
         literalElements_;
+    // Keyed the same way: the items of an array literal that are spreads, which have a place in the
+    // data and no value of their own.
+    std::unordered_map<const camel::core::data::Data *, std::vector<SpreadItem>> spreadItems_;
 };
 
 } // namespace camel::compile::gct

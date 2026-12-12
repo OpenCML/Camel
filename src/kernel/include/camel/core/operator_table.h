@@ -187,9 +187,10 @@ inline constexpr std::string_view Println = "std:io/println";
 
 /**
  * The operators the compiler itself writes when it lowers a construct, with the ids the table
- * gave them: a copy, a fill, an entering, a conversion, a failure, and the check of an extent
- * that a call site makes (`:op/copy`, `:op/fill`, `:op/enter`, `:op/cast`, `:op/fail`,
- * `:op/refine_extent`).
+ * gave them: a copy, a fill, an entering, a conversion, a failure, the check of an extent that a
+ * call site makes, and the join that puts the pieces of an array literal with a spread together
+ * (`:op/copy`, `:op/fill`, `:op/enter`, `:op/cast`, `:op/fail`, `:op/refine_extent`,
+ * `:struct/concat_arr`).
  *
  * **Why these and not the subscript forms.** The builder has to *make* these nodes, and making
  * one means naming the operator it runs: there is no declaration in scope to resolve when the
@@ -201,7 +202,7 @@ inline constexpr std::string_view Println = "std:io/println";
  * case by name that it exists to replace.
  *
  * **Where the resolve happens.** On the first call, from `OperatorTable`: each URI is interned,
- * which is the one operation that seats an operator's entry, so the six are the entries the
+ * which is the one operation that seats an operator's entry, so these are the entries the
  * built-in group's URIs name whether or not the module has declared them yet -- an id is a
  * position in the table, not a claim that the operator exists. The answer is kept in a function
  * -local static for the life of the process, and every reader takes it from here: nothing is
@@ -225,6 +226,11 @@ struct ConstructedOperators {
     /// (`OperShape::Access`).
     OperId access;
     OperId accessKey;
+    /// `:struct/concat_arr`: the join the pieces of an array literal with a spread are put
+    /// together by. A program may call `concat_arr` by name; what the compiler answers here is the
+    /// id of the operator it writes itself, so that the pieces of a literal are joined by an
+    /// operator the table names rather than by a URI spelled at the site.
+    OperId concatArr;
 };
 
 /// The ids above, resolved on the first call and kept (see the struct's comment).

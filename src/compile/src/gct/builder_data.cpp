@@ -10,6 +10,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/tags.h"
@@ -314,7 +315,29 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     std::vector<Tree::LiteralElement> literalElements;
     literalElements.reserve(items->size());
 
+    // `[0, ...xs, 9]`: an item written `...e` stands for the elements of `e`, not for one element,
+    // so the data cannot hold a value for it. The item keeps its slot (a place, not a value) and
+    // the operand is recorded beside the data, for the graph builder: that is the stage that knows
+    // the type of `e`, and so whether this literal delivers an array (the items are then joined by
+    // `concat`) or a stream (there the joining operator does not exist yet).
+    std::vector<Tree::SpreadItem> spreadItems;
+    const auto isSpreadItem = [](const AST::node_ptr_t &item) {
+        return item->type() == AST::LoadType::Data &&
+               item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::SpreadArg;
+    };
+
     for (const auto &item : *items) {
+        const size_t itemIndex = literalElements.size();
+        if (isSpreadItem(item)) {
+            const std::string id = std::to_string(idIndex_++);
+            factory.add(std::make_shared<RefData>(id));
+            Tree::LiteralElement written;
+            written.origin = item->load()->origin();
+            literalElements.push_back(written);
+            spreadItems.push_back(
+                Tree::SpreadItem{itemIndex, visitData(item->atAs<AST::DataLoad>(0))});
+            continue;
+        }
         node_ptr_t dataNode = visitData(item);
         if (hasImaginary && writtenNumberKind(item) != literal::Kind::Imaginary) {
             // An integer or decimal literal beside an imaginary one is a complex value.
@@ -351,6 +374,9 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     // `expected-type-through-literals-and-calls`, item 3). A computed element has no value of
     // its own, but it keeps its position, which is where it is reported.
     tree_->setLiteralElements(arrayData, std::move(literalElements));
+    if (!spreadItems.empty()) {
+        tree_->setSpreadItems(arrayData, std::move(spreadItems));
+    }
     node_ptr_t res = tree_->makeData(arrayData);
 
     if (dangling) {

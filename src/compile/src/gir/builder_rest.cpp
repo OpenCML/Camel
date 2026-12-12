@@ -16,8 +16,13 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/tuple.h"
+#include "camel/core/operator.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
@@ -26,6 +31,7 @@
 
 namespace camel::compile::gir {
 
+using namespace camel::core::data;
 using namespace camel::core::error;
 using namespace camel::core::type;
 
@@ -133,6 +139,211 @@ std::vector<node_handle_t> Builder::expandRestArgument(
         .atOrigin(operand->origin() != 0 ? operand->origin() : call->origin())
         .commit(written);
     throw BuildAbortException();
+}
+
+node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) {
+    // `[0, ...xs, 9]` (docs/design-principles-log.cn.md): the spread stands for its operand's
+    // elements where it is written, so the literal is not one construction with computed slots --
+    // it is the items it wrote, in order, with each spread's elements where it stands. When the
+    // spreads are arrays, every item is a value the literals around the spreads make and the
+    // spreads themselves are arrays already, so the whole is `concat` over those pieces, left to
+    // right. When a spread is not an array, the pieces cannot be joined: the value written before
+    // a spread is an array that must be placed in front of a stream, which is the operator the
+    // graph does not have yet, so the shape is reported by name instead of being built.
+    const data_ptr_t &data = gct->data();
+    const auto *spreads    = GCT::Tree::of(gct)->spreadItemsOf(data);
+    auto arrayData         = tt::as_shared<ArrayData>(data);
+    auto composedData      = tt::as_shared<CompositeData>(data);
+    const auto holes       = composedData->holes();
+    const auto refs        = composedData->refs();
+
+    std::unordered_map<size_t, size_t> spreadAt;
+    for (size_t i = 0; i < spreads->size(); ++i) {
+        spreadAt[(*spreads)[i].index] = i;
+    }
+    std::unordered_map<size_t, std::string> refOfSlot;
+    for (size_t h = 0; h < holes.size() && h < refs.size(); ++h) {
+        refOfSlot[holes[h]] = std::string(refs[h]);
+    }
+
+    const size_t itemCount = arrayData->raw().size();
+    // What each item is: the value it stands for, and the type of that value. A spread's type is
+    // the array type of its operand, because the item stands for that whole sequence.
+    std::vector<node_handle_t> values(itemCount, nullptr);
+    std::vector<Type *> types(itemCount, nullptr);
+    std::vector<GCT::node_ptr_t> spreadOperands(itemCount, nullptr);
+    for (size_t i = 0; i < itemCount; ++i) {
+        const auto spreadIt = spreadAt.find(i);
+        if (spreadIt != spreadAt.end()) {
+            const GCT::node_ptr_t &operand = (*spreads)[spreadIt->second].operand;
+            spreadOperands[i]              = operand;
+            values[i]                      = valueNodeOf(visit(operand));
+            types[i] = values[i] != nullptr ? valueTypeOf(nodeTypeOf(values[i])) : nullptr;
+            continue;
+        }
+        const auto refIt = refOfSlot.find(i);
+        if (refIt != refOfSlot.end()) {
+            values[i] = elementNodeOf(refIt->second, gct);
+        } else {
+            const data_ptr_t &constant = arrayData->raw()[i];
+            values[i] = constant != nullptr ? currGraph_->addStaticDataNode(constant) : nullptr;
+        }
+        types[i] = values[i] != nullptr ? valueTypeOf(nodeTypeOf(values[i])) : nullptr;
+    }
+
+    // The element type of the whole: what the position states; else the one type the items written
+    // out and the elements of every array spread join to. A spread's elements stand in the same
+    // array the written items do, so both sides go into that join together: a spread that gives the
+    // element type does not leave the written items out of it, and a written item of another type
+    // is not taken to be the whole.
+    Type *elemType = nullptr;
+    if (Type *position = expectedValueType_;
+        position != nullptr && !containsTypeVar(position) && position->code() == TypeCode::Array) {
+        if (const auto *arrayType = tt::as_ptr<ArrayType>(position);
+            arrayType != nullptr && arrayType->elemType() != nullptr) {
+            elemType = arrayType->elemType();
+        }
+    }
+    const auto joinType = [&elemType](Type *type) {
+        if (type == nullptr) {
+            return;
+        }
+        elemType = elemType == nullptr ? type : joinTypes(elemType, type);
+    };
+    for (size_t i = 0; i < itemCount; ++i) {
+        if (!spreadAt.contains(i)) {
+            joinType(types[i]);
+            continue;
+        }
+        if (types[i] != nullptr && types[i]->code() == TypeCode::Array) {
+            joinType(tt::as_ptr<ArrayType>(types[i])->elemType());
+        }
+    }
+
+    // A spread whose value is not an array: the shape is allowed and building it needs the operator
+    // that places the items already written in front of a stream, which the graph does not have, so
+    // the shape is reported by name instead of being built.
+    const auto spreadOriginOf = [&](size_t item) {
+        const GCT::node_ptr_t &operand = spreadOperands[item];
+        return operand != nullptr && operand->origin() != 0 ? operand->origin() : gct->origin();
+    };
+    const auto refuseSpread = [&](size_t item) {
+        diags_->of(SemanticDiag::ArrayLiteralSpreadNeedsJoin)
+            .atOrigin(spreadOriginOf(item))
+            .commit(types[item] != nullptr ? types[item]->toString() : std::string("this value"));
+        throw BuildAbortException();
+    };
+    const auto refuseSpreadElementType = [&](size_t item) {
+        diags_->of(SemanticDiag::ArrayLiteralSpreadElementType)
+            .atOrigin(spreadOriginOf(item))
+            .commit(types[item] != nullptr ? types[item]->toString() : std::string("this value"));
+        throw BuildAbortException();
+    };
+    GUARD(itemCount > 0, "An array literal with a spread has an item.");
+    for (size_t i = 0; i < itemCount; ++i) {
+        if (spreadAt.contains(i) && (types[i] == nullptr || types[i]->code() != TypeCode::Array)) {
+            refuseSpread(i);
+        }
+    }
+    // No element type at all: the items written out and the spreads' elements join to no one type,
+    // so there is no array the literal could be and no operator turns one side into the other.
+    if (elemType == nullptr) {
+        for (size_t i = 0; i < itemCount; ++i) {
+            if (spreadAt.contains(i)) {
+                refuseSpreadElementType(i);
+            }
+        }
+    }
+    Type *arrayType = ArrayType::create(elemType);
+
+    // The pieces of the result, left to right: a run of the items that are not spreads becomes one
+    // array of that run, and a spread is its operand. A run of one item written out still has to be
+    // an array there (`[0, ...xs]` is `concat` of `[0]` and `xs`), because `concat` takes arrays;
+    // the run is built by the fill the literal's other elements are built with, so every element is
+    // converted to the element type here and not left as the type it was written with.
+    std::vector<node_handle_t> pieces;
+    for (size_t i = 0; i < itemCount;) {
+        if (spreadAt.contains(i)) {
+            node_handle_t operand = values[i];
+            if (operand != nullptr && types[i] != nullptr && !types[i]->equals(arrayType)) {
+                if (node_handle_t entered = coerceTo(operand, arrayType, gct); entered != nullptr) {
+                    operand = entered;
+                }
+            }
+            GUARD(
+                operand != nullptr && nodeTypeOf(operand) != nullptr &&
+                    valueTypeOf(nodeTypeOf(operand)) != nullptr,
+                "A spread in an array literal is a value.");
+            // The spread's elements have to be elements of the literal's array: an array of another
+            // element type would have to have its elements turned into this one, one at a time, and
+            // the graph has no operator that does that.
+            if (!valueTypeOf(nodeTypeOf(operand))->equals(arrayType)) {
+                refuseSpreadElementType(i);
+            }
+            pieces.push_back(operand);
+            ++i;
+            continue;
+        }
+        const size_t start = i;
+        while (i < itemCount && !spreadAt.contains(i)) {
+            ++i;
+        }
+        const size_t runLength = i - start;
+        std::vector<data_ptr_t> entries;
+        std::vector<node_handle_t> runValues;
+        std::vector<runtime::gc_slot_idx_t> slots;
+        entries.reserve(runLength);
+        runValues.reserve(runLength);
+        for (size_t k = 0; k < runLength; ++k) {
+            const size_t item   = start + k;
+            node_handle_t value = values[item];
+            GUARD(value != nullptr, "The items of an array literal are values.");
+            Type *valueType = valueTypeOf(nodeTypeOf(value));
+            if (valueType != nullptr && !valueType->equals(elemType)) {
+                value = coerceTo(value, elemType, gct);
+            }
+            // An item of another element type that the literal's array cannot hold: reported at the
+            // item, as a written element of the wrong type is in any literal.
+            if (value == nullptr) {
+                const auto *written    = GCT::Tree::of(gct)->literalElementsOf(data);
+                const bool writtenHere = written != nullptr && item < written->size() &&
+                                         (*written)[item].origin != camel::source::kInvalidOriginId;
+                diags_->of(SemanticDiag::ElementTypeMismatch)
+                    .atOrigin(writtenHere ? (*written)[item].origin : gct->origin())
+                    .commit(
+                        "array literal",
+                        valueType != nullptr ? valueType->toString() : std::string("this value"),
+                        elemType->toString());
+                throw BuildAbortException();
+            }
+            // The template keeps the slot's original data: a constant for an item written out, the
+            // place a computed item kept. Every slot is filled, so neither is read at runtime.
+            entries.push_back(arrayData->raw()[item]);
+            runValues.push_back(value);
+            slots.push_back(static_cast<runtime::gc_slot_idx_t>(k));
+        }
+        auto runData          = std::make_shared<ArrayData>(elemType, entries);
+        node_handle_t runNode = currGraph_->addStaticDataNode(runData, arrayType);
+        pieces.push_back(fillNodeOf(runNode, arrayType, runValues, slots));
+    }
+
+    // One piece is the value (`[...xs]` is `xs`); more than one are joined left to right, so the
+    // items written before a spread stand in front of it and the ones after it behind it.
+    GUARD(!pieces.empty(), "An array literal with a spread has at least one piece.");
+    node_handle_t result = pieces.front();
+    for (size_t i = 1; i < pieces.size(); ++i) {
+        GUARD(
+            result != nullptr && pieces[i] != nullptr,
+            "Every piece of an array literal is a value.");
+        node_handle_t concat =
+            currGraph_->addOperNode(arrayType, camel::core::constructedOperators().concatArr);
+        GUARD(concat != nullptr, "The operator that joins two arrays is in the graph.");
+        stampPermissions(concat);
+        linkNodes(LinkType::Norm, result, concat);
+        linkNodes(LinkType::Norm, pieces[i], concat);
+        result = concat;
+    }
+    return result;
 }
 
 node_handle_t Builder::inlineRestCall(
