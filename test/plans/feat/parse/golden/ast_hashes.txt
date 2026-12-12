@@ -3787,6 +3787,7 @@ e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 b3a29a17602316af ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 b122d576960cf169 ok test/cases/modules/graph_function/commit_effect.cml
+39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml
 36a4c3a621a5defb ok test/cases/modules/graph_function/commit_refused_is_the_blocks_value.cml
 176260f40c2f61ab ok test/cases/modules/graph_function/edit.cml
 43b57542103384b7 ok test/cases/modules/graph_function/edit_block_spelling.cml
