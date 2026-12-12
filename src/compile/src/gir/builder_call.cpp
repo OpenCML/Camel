@@ -55,6 +55,23 @@ namespace camel::compile::gir {
 
 namespace {
 
+/// Whether `expr` is an interval written with an end left out: the `..` link of `a..b`, `a..`,
+/// `..b` or `..`, whose missing end is the null literal the AST put in the tree (`a..`/`..b`/`..`
+/// are values with one end, or both, left out; design principles 4.2). The end is a data node with
+/// no type of its own yet, because the place it stands in gives it `int?`.
+bool isOpenInterval(const GCT::node_ptr_t &expr) {
+    if (expr == nullptr || expr->type() != GCT::NodeKind::LINK || expr->size() != 3 ||
+        expr->at(0)->type() != GCT::NodeKind::DREF ||
+        expr->at(0)->name() != camel::core::kCompositionCall) {
+        return false;
+    }
+    const auto leftOut = [](const GCT::node_ptr_t &operand) {
+        return operand != nullptr && operand->type() == GCT::NodeKind::DATA &&
+               operand->data() != nullptr && operand->data()->type()->code() == TypeCode::Void;
+    };
+    return leftOut(expr->at(1)) || leftOut(expr->at(2));
+}
+
 /// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
 /// or the ordinary one) to a function the operator itself calls: the parameter is declared as a
 /// function type. An argument at a parameter the rule declares as a type variable is a value the
@@ -237,6 +254,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return visitPipeLink(gct, nullptr);
     }
     ENTER("LINK");
+    // A range with an end left out names no integers, and the prelude's two readers of a range's
+    // ends are `to_array` and `len`: each of them is written over the value it reads, so the
+    // mistake is named at the call that reads one (design principles 4.2). The value itself is not
+    // refused: a subscript fills the missing end in from the array it slices, and counting until a
+    // condition holds is a counting `while` loop.
+    if (gct->size() == 2 && isOpenInterval(gct->at(1))) {
+        std::string callee =
+            gct->at(0)->type() == GCT::NodeKind::DREF ? gct->at(0)->name() : std::string();
+        if (callee == "to_array" || callee == "len") {
+            diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+                .atOrigin(gct->origin())
+                .commit(callee);
+            throw BuildAbortException();
+        }
+    }
     Type *expectedResult = expectedValueType_;
     ExpectedValueScope callScope(expectedValueType_, nullptr);
     // Whether this call is a statement whose value nothing takes; the calls inside it are not.

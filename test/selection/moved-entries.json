@@ -3532,6 +3532,36 @@
           "plan": "test/plans/feat/compile/range_shared_names.plan.toml",
           "added": true,
           "why": "The reading `last` needs on a range: the last element a range names is the last element of the array `to_array` builds, and a range that names none takes the empty array's fault from the same throw point."
+        },
+        {
+          "old": "parse.rulings/rulings.open_range_not_in_language",
+          "removed": true,
+          "plan": "test/plans/feat/parse/rulings.plan.toml",
+          "why": "The refusal it pinned was the one a range with an end left out got before the ruling: `1..` was read as an operator with no right-hand side and reported as an interval that has no open form. An end left out is a value's empty field now, so the program it ran (`test/cases/parse/rulings/open_range.cml`) is a program the language accepts, and the file is gone with the entry; what stays is the reading the four forms give, which the entries below hold."
+        },
+        {
+          "new": "parse.rulings/rulings.open_interval_is_a_value",
+          "plan": "test/plans/feat/parse/rulings.plan.toml",
+          "added": true,
+          "why": "The reading the deleted refusal could not express: the four writings of a range are one value, all four are accepted as values, and the bounded interval and the same value written with its step still count the integers they counted."
+        },
+        {
+          "new": "parse.rulings/rulings.open_interval_read_by_len",
+          "plan": "test/plans/feat/parse/rulings.plan.toml",
+          "added": true,
+          "why": "A reader that counts a range's integers refuses a value with an end left out by name at the call, which is the mistake the deleted entry's construct was thought to be about: not the value, but the reader that needs both ends."
+        },
+        {
+          "new": "parse.rulings/rulings.open_interval_read_by_to_array",
+          "plan": "test/plans/feat/parse/rulings.plan.toml",
+          "added": true,
+          "why": "The same refusal for the second reader of a range's ends, written with the other open spelling: `to_array` of `..b`, so the two spellings are one fact in the reading a negative entry pins."
+        },
+        {
+          "new": "parse.rulings/rulings.open_interval_prints_as_written",
+          "plan": "test/plans/feat/parse/rulings.plan.toml",
+          "added": true,
+          "why": "A range value is printed back as the interval the program wrote, with an end that is empty written as the end that is left out, so a printed program that holds an open range re-parses to the same value under the same spelling."
         }
       ]
 }

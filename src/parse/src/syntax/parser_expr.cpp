@@ -249,21 +249,41 @@ void ParserImpl::parseRelational() {
     }
 }
 
-/// rangeExpr : additiveExpr (('..' | '<>') additiveExpr)*
+/// rangeExpr : '..' additiveExpr?
+///           | additiveExpr (('..' | '<>') additiveExpr?)*
 /// The range of two numbers and the composition of two functions, one level: `1..n+1` is
 /// `1..(n+1)`, and both are looser than `->`, so `x->f <> g` is `(x->f) <> g` (`x->f->g` is the
 /// composition by pipe).
 /// `..` is the interval and `<>` is the composition; each has one reading (design principles
 /// 4.2), and the AST builder tells them apart by the operator token.
+/// An interval's two ends are both optional: `a..`, `..b` and `..` name the same value with one
+/// end, or both, left out (design principles 4.2). The value keeps the ends it has in its own
+/// fields, so the forms are read here and not refused; the forms that need a finished end say so
+/// where they read one. A composition has no open form: after `<>` the right operand is written,
+/// and a missing one is the error it always was.
 /// Inside a subscript the `..` is the slice's separator, and `noRange_` is on there: the
 /// dimension reads `a..b` as two ends, not as a range value (see `parseSliceIndices`).
 void ParserImpl::parseRange() {
     const size_t m = mark();
+    // `..b` and `..` begin with the separator: the start of the interval is left out.
+    if (cur_ == TK::DotDot && !noRange_ && !panic_) {
+        bump();
+        if (startsExpr(cur_)) {
+            parseAdditive();
+        }
+        close(m, NK::RangeExpr);
+        return;
+    }
     parseAdditive();
     bool any = false;
     while ((cur_ == TK::DotDot || cur_ == TK::LtGt) && !noRange_ && !panic_) {
+        const bool interval = cur_ == TK::DotDot;
         bump();
-        parseAdditive();
+        // A left-out end is the interval's (`a..`); the composition's right operand is written,
+        // and reading it here is what reports it when it is missing.
+        if (startsExpr(cur_) || !interval) {
+            parseAdditive();
+        }
         any = true;
     }
     if (any) {

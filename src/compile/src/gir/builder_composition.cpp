@@ -159,12 +159,41 @@ node_handle_t Builder::buildCompositionWith(
         }
         return composeFunctionValue(lhs, rhs, lhsFunc, rhsFunc, gct);
     }
-    // Two integers are the interval `[a, b)` (design principles 4.2). `int` is the language's
-    // integer type (`Type::Int()` is `Int64`), and the interval is the array of them. `<>` does
-    // not have this reading: an interval is written `a..b`.
-    if (intervalOnly && lhsType != nullptr && rhsType != nullptr &&
-        lhsType->code() == TypeCode::Int64 && rhsType->code() == TypeCode::Int64) {
-        return intervalValue(lhs, rhs, gct);
+    // Two integers are the interval `[a, b)` (design principles 4.2): `int` is the language's
+    // integer type (`Type::Int()` is `Int64`), and the value is the prelude's `to_range` with the
+    // step of 1 written out. Either end may be the null literal the program left out (`a..`,
+    // `..b`, `..`), and an end that is written may itself be an `int?`: `to_range` declares both
+    // ends `int?`, and the value keeps the ends it has. A reader that needs both ends says so
+    // where it reads one; this form does not. `<>` has no such reading: an interval is written
+    // `..`.
+    if (intervalOnly) {
+        // An end is an integer or an optional integer. `int?` is the declaration's own type, so an
+        // end the program computed as an optional is one too; anything else is the mismatch below.
+        const auto isEnd = [](Type *type) {
+            if (type == nullptr) {
+                return false;
+            }
+            if (type->code() == TypeCode::Int64) {
+                return true;
+            }
+            TupleType *tagged = asNullable(type);
+            if (tagged == nullptr) {
+                return false;
+            }
+            Type *payload = tagged->payloadType();
+            return payload != nullptr && payload->code() == TypeCode::Int64;
+        };
+        // The null literal the AST writes where an end is left out: a data node with no type of
+        // its own yet, because the place it stands in gives it `int?`.
+        const auto isLeftOutEnd = [](const GCT::node_ptr_t &expr) {
+            return expr != nullptr && expr->type() == GCT::NodeKind::DATA &&
+                   expr->data() != nullptr && expr->data()->type()->code() == TypeCode::Void;
+        };
+        const bool openStart = gct->size() >= 3 && isLeftOutEnd(gct->at(1));
+        const bool openEnd   = gct->size() >= 3 && isLeftOutEnd(gct->at(2));
+        if ((openStart || isEnd(lhsType)) && (openEnd || isEnd(rhsType))) {
+            return intervalValue(lhs, rhs, gct);
+        }
     }
     // A name of a generic function that neither the position nor the other operand settles: the
     // composition is refused by that name, together with the two ways to settle it (

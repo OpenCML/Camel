@@ -166,11 +166,11 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             },
         },
         {
-            SyntaxDiag::IntervalHasNoOpenForm,
+            SyntaxDiag::OpenIntervalHasNoFinishedEnd,
             {
-                "IntervalHasNoOpenForm",
-                "An interval has two ends: 'a..' has no open form, and this '..' has no right-hand side.",
-                "A range has only a bounded form (design principles 4.2): an interval is written 'a..b', it is half-open like the slice 't[a..b]', and its result is an array. There is no 'a..' that counts on forever, and no syntax is added for one. Counting until a condition holds is written as a counting 'while' loop -- loop i = 0, … while condition do (i + 1, …) -- and a step is written 'range(a, b, step)'. '<>' composes two functions and names both of them, so an operand a composition is missing is not an interval with one end.",
+                "OpenIntervalHasNoFinishedEnd",
+                "This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers.",
+                "A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.",
             },
         },
         {

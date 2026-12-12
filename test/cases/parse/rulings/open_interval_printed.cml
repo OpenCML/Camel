@@ -1,0 +1,17 @@
+// A range is printed back as the program wrote it (design principles 4.2, 5.4): a value built with
+// the step of one is written as an interval, and an end that is empty is written as the end that is
+// left out -- `a..`, `..b`, `..` -- rather than as a bound the program never wrote or as the
+// `to_range` call the graph holds. The program is not run here (the graph is dropped after the
+// print), so what is read is the text alone.
+//
+// A line that ends on `..` is visibly unfinished, so the line after it is read as the missing end
+// when it starts an expression: the two lines whose value is written with no end at all come last,
+// where what follows them is `}`.
+
+func main() sync {
+    let bounded = 1..4
+    let openStart = ..3
+    println(len(bounded))
+    let openEnd = 2..
+    let open = ..
+}

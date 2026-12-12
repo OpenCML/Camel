@@ -1,0 +1,21 @@
+// The four writings of a range are one value (design principles 4.2): `a..b` is the same kind of
+// value as `a..`, `..b` and `..`, whose two ends are `int?` fields, so a program leaves an end out
+// by leaving the field empty. The four are written here and every one of them is accepted as a
+// value; what an open one cannot do is name its integers -- a reader that counts them needs both
+// ends -- so the writing an open range is for is a subscript, which fills the missing end in from
+// the array it slices. The bounded interval, and the same value written with its step, count as
+// they did: this is the reading a change to the open forms must not move.
+//
+// A line that ends on `..` is visibly unfinished, so the line after it is read as the missing end
+// when it starts an expression: the two lines whose value is written with no end at all come last,
+// where what follows them is `let` and `}`.
+
+func main() sync {
+    let bounded = 1..4
+    let openStart = ..3
+    println(len(bounded), len(to_range(1, 4, 1)))
+    let xs = [10, 20, 30, 40, 50]
+    println(len(xs[2..]), len(xs[..3]), len(xs[..]))
+    let openEnd = 2..
+    let open = ..
+}

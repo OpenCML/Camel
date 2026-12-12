@@ -336,7 +336,6 @@ SyntaxDiag::ComparisonNeedsSpace	test/cases/parse/syntax/comparison_needs_space.
 SyntaxDiag::EmptyInterpolation	test/cases/compile/fstring/empty_interpolation.cml
 SyntaxDiag::ExtraSemicolon	test/cases/parse/syntax/extra_semicolon.cml
 SyntaxDiag::FuncTypeNeedsNames	test/cases/parse/rulings/function_type_needs_names.cml
-SyntaxDiag::IntervalHasNoOpenForm	test/cases/parse/rulings/open_range.cml
 SyntaxDiag::KeywordAsIdentifier	test/cases/parse/syntax/try_is_not_a_name.cml
 SyntaxDiag::LambdaParametersNeedParentheses	test/cases/parse/rulings/lambda_without_parentheses.cml
 SyntaxDiag::LineStartsWithOperator	test/cases/parse/syntax/line_starts_with_operator.cml
@@ -345,6 +344,7 @@ SyntaxDiag::MissingComma	test/cases/compile/lambda_inference/func_type.cml
 SyntaxDiag::MissingInitializer	test/cases/parse/syntax/missing_initializer.cml
 SyntaxDiag::MissingThen	test/cases/parse/syntax/missing_then.cml
 SyntaxDiag::MissingToken	test/cases/modules/rules/fact_no_type.cml
+SyntaxDiag::OpenIntervalHasNoFinishedEnd	test/cases/parse/rulings/open_interval_read_len.cml
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
 SyntaxDiag::UnmatchedClosingDelimiter	test/cases/parse/syntax/unmatched_closing_delimiter.cml

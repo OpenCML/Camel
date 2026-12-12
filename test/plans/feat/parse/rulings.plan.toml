@@ -349,18 +349,53 @@ expect_output_not_contains = ["UnknownInternalError", "expected '='"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 [[tests]]
-name = "rulings.open_range_not_in_language"
-desc = "There is no open interval `a..`: a range has only a bounded form, its result is an array, and no syntax is added for counting until a condition holds -- that is the counting `while` loop. `1..` has no right-hand side, and it is refused by name - SyntaxDiag::IntervalHasNoOpenForm, at the `..` itself (18:17) - instead of the parser taking the `return` of the following line for the missing operand and reporting `Unexpected 'return'; expected an expression` at 8:5, which is a token that is not wrong. The help gives the author's replacement wording, and what does have a second operand is accepted in the same program above the refusal: `1..4` is the interval and `inc <> dbl` is the composition, so a change that made `..` unreadable everywhere would be red here."
+name = "rulings.open_interval_is_a_value"
+desc = "The four writings of a range -- `a..b`, `a..`, `..b` and `..` -- are one value of one type, whose two ends are `int?` fields a program leaves empty when it leaves an end out (design principles 4.2). All four are written here and each is accepted as a value: the three open ones are bound and never counted, so the claim read is that the type checker takes them; a subscript, which is where an open range is used, reads the same three shapes off an array; and the bounded interval, and the same value written with its step, count 4 integers as they did, so a change that made the open forms unreadable, or that moved the closed one, is red here."
+kind = "behavior"
+case = "../../../cases/parse/rulings/open_interval_values.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "4 4\n3 3 5\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_read_by_len"
+desc = "A reader that counts a range's integers needs both ends, so `len` of a range written with an end left out is refused by name at the call -- SyntaxDiag::OpenIntervalHasNoFinishedEnd, naming the call -- rather than being told that a token did not fit or failing later when the walk finds no end to stop at (design principles 4.2). The reading is of the written form: a value the program holds in a name is not refused here, because the end that name holds is not known before the value is read, which is the runtime fault's place."
 kind = "negative"
-case = "../../../cases/parse/rulings/open_range.cml"
+case = "../../../cases/parse/rulings/open_interval_read_len.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SyntaxDiag::IntervalHasNoOpenForm"
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
 expect_diagnostic_code = "0x02000015"
-expect_diagnostic_line = 18
-expect_diagnostic_column = 17
-expect_output_contains = ["An interval has two ends: 'a..' has no open form", "loop i = 0, … while condition do (i + 1, …)", "its result is an array", "no syntax is added for one"]
-expect_output_not_contains = ["UnknownInternalError", "Unexpected 'return'", "expected an expression"]
+expect_output_contains = ["This range leaves an end out", "'len' reads a range's ends", "names no integers"]
+expect_output_not_contains = ["UnknownInternalError", "expected an expression"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_read_by_to_array"
+desc = "`to_array` names the array of a range's integers, and a range with an end left out names none: the refusal is the same one by name -- SyntaxDiag::OpenIntervalHasNoFinishedEnd, at the call and naming it -- for the `..b` spelling as for `a..`, the two being one fact (design principles 4.2)."
+kind = "negative"
+case = "../../../cases/parse/rulings/open_interval_read_to_array.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
+expect_diagnostic_code = "0x02000015"
+expect_output_contains = ["This range leaves an end out", "'to_array' reads a range's ends", "names no integers"]
+expect_output_not_contains = ["UnknownInternalError", "expected an expression"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_prints_as_written"
+desc = "A range value is printed back as the program wrote it (design principles 4.2, 5.4): a value whose step is one is written as an interval, and an end that is empty is written as the end that is left out -- `a..`, `..b`, `..` -- rather than as a bound the program never wrote or as the `to_range` call the graph holds. The graph is dropped after the print, so the reading is the text alone."
+kind = "behavior"
+case = "../../../cases/parse/rulings/open_interval_printed.cml"
+args = ["${case}", "std::cml", "std::nop"]
+expect_exit = 0
+expect_output_contains = ["let bounded = 1..4", "let openEnd = 2..", "let openStart = ..3", "let open = .."]
+expect_output_not_contains = ["to_range"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
