@@ -2977,4 +2977,19 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **三、`1151` 的定位（`lane-rules-engine`，零构建）**：`std::opt` 交出去的是 `RuntimeGraphDraftSession::commit()`（`draft_session.cpp:1777`），它把会话里的图**整体**绑给程序、**没有从根可达闭包过滤**；而 `inline/engine.cpp:531-543`／`:942`／`:1310` 的 reachable closure **本来就在**（每轮 inline 后重扫）。⇒ **最小改法是"同一个闭包，提交时只绑它"**；`generic.cpp` 里 `commit` 只出现在注释，opt 层没有一处"可达才绑"。**上一位窗口用尽、代码未动**，按"交回即换手"改派给 `lane-witness`（它刚做完 `1145`，地基现成）。
 
-**四、`1157` 期望侧六条（`lane-each-strings`，1 次构建）**：**4 绿 2 红**。绿的：`operator_name_has_a_graph`、`native.graph_declaration_import`、`registration_and_queries`、`rulesets … rules=424`。红的两条是**两条 overlap 用例**，且**红得有道理**：把 `#op` 换成本模块自己的算子之后，先撞上 `NativeDeclarationNotLoaded 0x00017C`（"no loaded module implements"）——因为 **body-less 声明只能指代已加载 C++ 模块的算子**，而 program 里没有 C++ 模块注册表 ⇒ **`WhenDeclarationOverlap` 对 body-less 形态从用例侧不可达**（写别模块的 ⇒ `0x000181`；写自己的 ⇒ `0x00017C`），绿条目 `native.when_declaration_overlap.shape` 早已钉住同一事实。**裁定：改用例为普通 `when` 泛型函数**（仍须红在 `WhenDeclarationOverlap`），并把"body-less 形态的重叠检查"另开卡（给 `test_support` 加一对声明 + 注册），**不悄悄放弃那条覆盖**。
+**四、`1157` 期望侧六条（`lane-each-strings`，1 次构建）**：**4 绿 2 红**。绿的：`operator_name_has_a_graph`、`native.graph_declaration_import`、`registration_and_queries`、`rulesets … rules=424`。红的两条是**两条 overlap 用例**，且**红得有道理**：把 `#op` 换成本模块自己的算子之后，先撞上 `NativeDeclarationNotLoaded 0x00017C`（"no loaded module implements"）——因为 **body-less 声明只能指代已加载 C++ 模块的算子**，而 program 里没有 C++ 模块注册表 ⇒ **`WhenDeclarationOverlap` 对 body-less 形态从用例侧不可达**（写别模块的 ⇒ `0x000181`；写自己的 ⇒ `0x00017C`），绿条目 `native.when_declaration_overlap.shape` 早已钉住同一事实。**裁定：改用例为普通 `when` 泛型函数**（仍须红在 `WhenDeclarationOverlap`），并把"body-less 形态的重叠检查"另开卡（给 `test_support` 加一对声明 + 注册），**不悄悄放弃那条覆盖**。### 12-12：`1157` 交回，六条期望侧收尾——两条 overlap 用例的红是"有道理的红"
+
+`lane-each-strings` 枝尖 `4d98e82c92`，9 文件 `52+/36−`，`porcelain` 空，**整卡累计 1 次构建**（后三趟全 `-NoBuild`，安装指纹命中 `built 15:32:50`，日志自标 `NOT REBUILT -- may be stale`，已披露）。
+
+**读数**：`total 268, pass 232, **fail 0**`；`array_sort_kernels` 5/5、`array_reduction_kernels` 4/4、`native_declarations` 115/115、`parse` 108/108；`[TREE] clean`、`checks 1 run 0 failed`。两条钉子（`array_sort_redeclaration` 的 0x000181 阴性例、`native.when_declaration_overlap` 的形状钉子）都绿。
+
+**两条 overlap 用例的改写**：从 body-less 声明改成**普通 `when` 泛型函数**，实测仍红在 `WhenDeclarationOverlap`：
+```
+Two declarations of 'sort_kernel' both apply to the type 'int': '(xs: T[]) => T[] — when is_integer::<T>()' and '(xs: T[]) => T[] — when is_ordered::<T>()'.  → :34:1
+Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer / is_numeric  → :29:1
+```
+`#op`/`#impl` 已全部去掉（`grep` = 0），计划的位置钉同步到 `:34`／`:29`，旧主张→新主张写进注释与 `desc`。
+
+**留下的覆盖缺口开卡 `C-1210-1158`**：body-less 声明在 program 里两种拼写都被更早的诊断挡掉（`0x000181` 别的模块 / `0x00017C` 没有已加载的 C++ 模块）⇒ 那个形态的重叠检查只能从**模块注册**那侧覆盖（`test_support` 加一对声明 + 注册）。**这不是回归，是覆盖缺口**；重叠检查本身仍被 `when` 泛型函数覆盖着，所以不是"悄悄放弃"。
+
+**已进合并队列**：`1157` 给座位 1（预测 `compile: 0 of 9`、`ast_hashes` 动 2 行、`moved-entries 0/0/0`）；`1134` 给座位 2（预测 `compile: 0 of 1`、`ast_hashes` 动 1 行）。**两条都不碰构建输入 ⇒ 重合不重编**，符合"两格不同时起碰构建输入的批"。
