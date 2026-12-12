@@ -160,14 +160,15 @@ export func pow(lhs: float[...] | number, rhs: float[...] | number) => float[...
 /// this operator.
 /// @pure
 /// @example neg([1.0, -2.0] as float[])    // [-1.0, 2.0]
-export func neg(t: float[...]) => float[...]
+export func neg::<T>(t: T[...]) => T[...] when is_numeric::<T>()
 
-/// Elementwise `!t` on a mask: `true` where the mask is false and the same shape back. `!a` is this
+/// Elementwise `!t` on a mask: `true` where the mask is false and the same shape back, which is why the
+/// parameter is a plain `bool` array rather than a tensor. `!a` is this
 /// operator; a `bool` array is not a numeric tensor, so this is the one unary sign whose parameter
 /// admits a plain mask.
 /// @pure
 /// @example not([true, false] as bool[])    // [false, true]
-export func not(t: bool[...]) => bool[...]
+export func not(t: bool[]) => bool[...]
 
 /// Elementwise `lhs < rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a < b` is
 /// this operator.
