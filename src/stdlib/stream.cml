@@ -133,10 +133,13 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 
 /// All the elements, as an array. The stream must end: a stream without end never returns.
 /// @example from_array([1, 2, 3])->collect    // [1, 2, 3]
+/// @example empty::<int>()->collect    // []
 export func collect::<T>(s: T..) => T[] {
     let none: T[] = []
-    // The loop hands the sequence of its states, and the collector returns the last one: the
-    // array the rounds grew. `fold` would answer the same state; the sequence named here is the
-    // one the declaration of `loop` gives, and `->last` is the read of its final element.
-    return (loop out = none for x in s do out->append<x>)->last
+    // The loop hands the sequence of its states, and the collector answers its last one: the array
+    // the rounds grew. A stream with no element makes no round, and the sequence such a loop leaves
+    // is empty, so the answer is the state the loop started from -- the empty array. `last_or` says
+    // that without asking `->last` for an element an empty sequence has not got.
+    let runs = loop out = none for x in s do out->append<x>
+    return runs->last_or<none>
 }

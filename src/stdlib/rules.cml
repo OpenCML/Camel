@@ -533,10 +533,11 @@ with <stages: Rule[][], rounds: int = 16, strict: bool = false>
 export func seq::<F>(f: F) => Run<F>! when is_function::<F>() {
     // A schedule of no stage applies nothing: the loop makes no round, the sequence it leaves is
     // empty, and what the schedule hands back is the run it would have started from.
-    let runs = loop r = start(f) as Run<F>! for s in stages do r->func (x) {
+    let seed = start(f) as Run<F>!
+    let runs = loop r = seed for s in stages do r->func (x) {
         stage(x, s, rounds, strict)
     }
-    return if len(runs) == 0 then start(f) as Run<F>! else runs->last
+    return runs->last_or<seed>
 }
 
 /// `first`: the stages tried in the written order, and the first one that rewrites something is
@@ -549,10 +550,11 @@ with <stages: Rule[][], rounds: int = 16, strict: bool = false>
 export func first::<F>(f: F) => Run<F>! when is_function::<F>() {
     // A choice of no stage chooses nothing and the function comes back unchanged: the loop makes no
     // round, and the run it would have started from is that unchanged function.
-    let runs = loop r = start(f) as Run<F>! for s in stages while untouched(r) do r->func (x) {
+    let seed = start(f) as Run<F>!
+    let runs = loop r = seed for s in stages while untouched(r) do r->func (x) {
         stage(x, s, rounds, strict)
     }
-    return if len(runs) == 0 then start(f) as Run<F>! else runs->last
+    return runs->last_or<seed>
 }
 
 /// `repeat`: one round of the rule set at a time, until a round applies nothing or `rounds`
@@ -565,10 +567,11 @@ with <rules: Rule[], rounds: int = 16, strict: bool = false>
 export func repeat::<F>(f: F) => Run<F>! when is_function::<F>() {
     // A round budget of none makes no round, so the sequence is empty and the schedule is the run
     // before its first round.
-    let runs = loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
+    let seed = start(f) as Run<F>!
+    let runs = loop r = seed for i in 0 .. rounds while !settled(r) do r->func (x) {
         stage(x, rules, 1, strict)
     }
-    return if len(runs) == 0 then start(f) as Run<F>! else runs->last
+    return runs->last_or<seed>
 }
 
 /// `until`: a round at a time, while `done` is false for the function; stops at a fixpoint, at
@@ -581,10 +584,11 @@ with <rules: Rule[], done: (q: F) => bool, rounds: int = 16, strict: bool = fals
 export func until::<F>(f: F) => Run<F>! when is_function::<F>() {
     // `done` holding for `f` already, and a round budget of none, both stop the schedule before a
     // round: the sequence is empty and the schedule is the run before its first round.
-    let runs = loop r = start(f) as Run<F>! for i in 0 .. rounds while !finished(r, done) do r->func (x) {
+    let seed = start(f) as Run<F>!
+    let runs = loop r = seed for i in 0 .. rounds while !finished(r, done) do r->func (x) {
         stage(x, rules, 1, strict)
     }
-    return if len(runs) == 0 then start(f) as Run<F>! else runs->last
+    return runs->last_or<seed>
 }
 
 /// `alternate`: one round of `left`, then one round of `right`, until a full pair applies nothing
@@ -596,10 +600,11 @@ with <left: Rule[], right: Rule[], rounds: int = 16, strict: bool = false>
 export func alternate::<F>(f: F) => Run<F>! when is_function::<F>() {
     // A pair budget of none makes no pair, so the sequence is empty and the schedule is the run
     // before its first pair.
-    let runs = loop r = start(f) as Run<F>! for i in 0 .. rounds while !settled(r) do r->func (x) {
+    let seed = start(f) as Run<F>!
+    let runs = loop r = seed for i in 0 .. rounds while !settled(r) do r->func (x) {
         pair(x, left, right, strict)
     }
-    return if len(runs) == 0 then start(f) as Run<F>! else runs->last
+    return runs->last_or<seed>
 }
 
 // One round of `left` and one round of `right`, in that order; `fixpoint` says whether the pair

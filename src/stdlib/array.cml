@@ -72,7 +72,7 @@ export func enumerate::<T>(xs: T[]) => (int, T)[] {
 /// @example [[1, 2], [3]]->flatten    // [1, 2, 3]
 export func flatten::<T>(xss: T[][]) => T[] {
     let none: T[] = []
-    return if len(xss) == 0 then none else (loop flat = none for xs in xss do concat(flat, xs))->last
+    return (loop flat = none for xs in xss do concat(flat, xs))->last_or<none>
 }
 
 /// The elements of an array of any rank, in row-major order, as an array of one dimension.
@@ -88,7 +88,7 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
-    return if len(xs) == 0 then none else (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last
+    return (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last_or<none>
 }
 
 // ---- searching ----
@@ -105,7 +105,7 @@ export func find_index::<T>(xs: T[]) => int? {
     // below turns the first of them into null. The predicate is asked only where the round asks it,
     // once for each element the search reaches.
     let i = loop i = 0 while i < len(xs) && !pred(xs[i]) do i + 1
-    let at = if len(i) == 0 then 0 else i->last
+    let at = i->last_or<0>
     return if at < len(xs) then at else null
 }
 
@@ -146,7 +146,7 @@ export func all::<T>(xs: T[]) => bool {
 /// @example [3, 9, 2]->count<func (x) { x > 2 }>    // 2
 with <pred: (x: T) => bool>
 export func count::<T>(xs: T[]) => int {
-    return if len(xs) == 0 then 0 else (loop n = 0 for x in xs do if pred(x) then n + 1 else n)->last
+    return (loop n = 0 for x in xs do if pred(x) then n + 1 else n)->last_or<0>
 }
 
 // ---- reducing ----
