@@ -3196,4 +3196,25 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **判：①漏了**。依据 `docs/design-principles.cn.md:166/165/162/400`（"没写资源子句的函数类型……按实例化确定；**值的类型打印推断出的子句**"）。**落点**：`instantiateGenericCall` 在 `builder_generics.cpp:2204`/`:2213` **跳过 `$resources:<param>` 绑定** ⇒ 实例化时没填资源变量。**方向与 A 相反——不是把类型说少，是把类型说全。**
 
-**两条合起来的一句话**：今晚两次"我提的机理"都被零构建的读数推翻（`1152` 的"缺 access 记录"、在此之前 `1151` 的"收窄宽度"）——**先量再判**这一条现在有两次实证了。
+**两条合起来的一句话**：今晚两次"我提的机理"都被零构建的读数推翻（`1152` 的"缺 access 记录"、在此之前 `1151` 的"收窄宽度"）——**先量再判**这一条现在有两次实证了。### 12-12：晋级 210 —— `verdict: no new red`，`develop` 前进到 `a982e0cf4c`（纯快进）
+
+**口径第一行**：`record.backends.read = "all"`，原文 `"why":"all (because src/kernel/runtime/resources.cpp (shared) changed)"`——由 `1160` 那笔触发，不是有意的选择。
+
+```
+total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
+```
+`8288` = 208 的 `8287` **+1**，多出来的正是 `1158` 新增的 `native.when_declaration_overlap.body_less` —— **新用例确实进了整层**，这是"新增覆盖真的生效"的读数。
+
+**发布闸两条**：**新增崩溃（signal）= 0**（无 `[crashed]` 行、`host_fate` null；`para.core concurrent_alloc.prl_rounds` 是 `[PASS] 84.31 ms`，卡 `C-1210-1157` 那条**第二次未复现**，同文件的 `nvm/fvm/prl` 与 `_fanout.prl` 也全 PASS）；**无卡新红 = 0**（`new_reds 0`、`attributed 0`、`unattributed` 空、`unjudgeable 0`）。
+
+**逐条差（两层，别混）**：工具自己跳过只读 `fvm` 的 209、拿 **208** 当基线（`baseline_note` 原话），**对 208：消失 10、新增 0**（红表 `241 → 231`）。消失的 10 条里前 7 条是本轮改动的成果（`compile.rulesets …_twice_is_idempotent`、`modules.array_sort_kernels …overlap`、`modules.stdlib_registry registry.verify_ops`、`compile.native_declarations native.graph_declaration_import`、`modules.operator_semantics registration_and_queries`、`compile.function_values operator_name_has_a_graph`、`modules.array_reduction_kernels array_sum_kernel_overlap`、`compile.region_roots region_roots.branch_value_dropped`），另两条是 `.nvm`/`.fvm` 副本、一条是 `concurrent_alloc.prl_rounds`。**对 209 直接比只能当清单**：`209 有、210 无 = 7`；`210 有、209 无 = 83`，**全是 209 没读的 `.nvm/.prl/.jit` 副本，不是新红**。
+
+`unread_reds = 0`（this run read `all`, 208's all baseline covers it fully — 209 那 84 条未读是口径差造成的，本趟没有）。
+
+**耗时**：`measure` build 15.1 s / test 126.7 s / total 141.8 s；`checks` 1 run 0 failed（38 s）；`gpu-plans` exit 1（transfer 11.7 s、build 22.1 s、plan 168.9 s，**不计入出口码**）；整作业 **5m09s**。
+
+**`discarding`：这趟没有**（`[provenance]` 整行到 `jobs 8` 结束）。
+
+**落点**：`develop` = `a982e0cf4c`（`merge-base --is-ancestor 4e959a64a1` = True ⇒ **纯快进**）；`tag promotion/210` 同值；记录以 `115cded7767a` 落 integration ⇒ **`integration` 现尖 = `115cded7767a`**。
+
+**发布就绪度**：发布闸两条在 **208（all）、209（fvm）、210（all）** 三次读数上都成立，且 210 的 `unread_reds` 是 0 —— **没有"没读过的那一块"**。发布只差授权与三句确认。
