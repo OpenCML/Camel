@@ -5583,10 +5583,24 @@ std::vector<Type *> Builder::collectLoopAppends(
     // the loop's own value would both lose the append (nothing would use it) and hand the
     // driver the state it started with.
     if (stateCount > 1) {
+        // A state the body leaves at a constant -- a literal, or a value folded to one -- is not
+        // one of the construction's values: the constant is the construction's template, at that
+        // slot (`constructionValuesOf` says why). The round leaves the state at it all the same,
+        // so the state's next value this round is the template's member there. What a round
+        // writes is not the shape of the value: the value of a loop of several states is one
+        // array of the tuples its rounds leave, and a constant element is part of a round's tuple
+        // like any other (design/release reference `repetition` 2.1).
+        const auto fill = camel::runtime::fillPayloadOf(*nodeDraftOf(returned), nodeIdOf(returned));
+        const node_handle_t tmpl =
+            fill.has_value() ? nodeDraftOf(returned)->ref(fill->tmpl) : nullptr;
         for (size_t j = 0; j < stateCount; ++j) {
-            if (next[j] == nullptr) {
-                return {}; // a constant component the body does not give us as a value
+            if (next[j] != nullptr) {
+                continue;
             }
+            if (tmpl == nullptr) {
+                return {}; // a constant component with no template to read it from
+            }
+            next[j] = memberReadNodeOf(tmpl, stateTypes[j], static_cast<uint32_t>(j));
         }
     }
     if (forceStates > 1) {

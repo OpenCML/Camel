@@ -1,0 +1,72 @@
+// The shape of a repetition's value does not depend on what the round's tuple holds: the value is
+// the sequence of the states the rounds leave (design/release reference `repetition` 2.1), so a
+// tuple with an element written as a constant still hands out one array of tuples. The constant
+// only says what the round leaves that state at -- it is not a reason to hand out the final state
+// instead of the sequence.
+//
+// Each function below is one shape: the first four write a constant element (a literal, and one
+// that is not related to any state), the next three write the states themselves, and `appended`
+// is the shape whose elements are neither a bare state reference nor a constant -- the append is
+// part of the round's value -- which already hands out the sequence and must keep doing so.
+
+func whileConstFirst(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 while c < n do (12, c + 1)
+    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+}
+
+func whileConstSecond(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 while c < n do (s + 1, 7)
+    return if len(states) == 0 then (0, 7) else ((states->last).0, (states->last).1)
+}
+
+func whileConstFloat(n: int) => (float, int) {
+    let states = loop s = 0.0, c = 0 while c < n do (10.0, c + 1)
+    return if len(states) == 0 then (0.0, 0) else ((states->last).0, (states->last).1)
+}
+
+func forConstFirst(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 for i in 0 .. n do (12, c + 1)
+    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+}
+
+func whileBothStates(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 while c < n do (s + 1, c + 1)
+    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+}
+
+func matchCondition(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 while (match c {
+        case 0 => true
+        case _ => c < n
+    }) do (s + 1, c + 1)
+    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+}
+
+func forBothStates(n: int) => (int, int) {
+    let states = loop s = 0, c = 0 for i in 0 .. n do (s + 1, c + 1)
+    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+}
+
+func appended(n: int) => (float[], int) {
+    let states = loop acc = [] as float[], k = 0 while k < n do (acc->append<float(k) * 0.5>, k + 1)
+    return if len(states) == 0 then ([] as float[], 0) else ((states->last).0, (states->last).1)
+}
+
+func main() sync {
+    let (a1, b1) = whileConstFirst(3)
+    println(a1, b1)
+    let (a2, b2) = whileConstSecond(3)
+    println(a2, b2)
+    let (a3, b3) = whileConstFloat(2)
+    println(a3, b3)
+    let (a4, b4) = forConstFirst(3)
+    println(a4, b4)
+    let (a5, b5) = whileBothStates(3)
+    println(a5, b5)
+    let (a6, b6) = matchCondition(3)
+    println(a6, b6)
+    let (a7, b7) = forBothStates(3)
+    println(a7, b7)
+    let (xs, k) = appended(2)
+    println(len(xs), xs[0], xs[1], k)
+}

@@ -926,3 +926,30 @@ expect_exit = 0
 expect_stdout_exact = "0\n1\n2\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The shape of a repetition's value is the shape of its states, not of what a round writes into
+# them: a tuple with a constant element still leaves the rounds' tuples as one array
+# (docs/design/release/reference/repetition.cn.md 2.1). The decision that builds that array reads
+# the components the round's construction states as values, and a component the body writes as a
+# constant is not one of them: it is the construction's template, at that slot
+# (`Builder::collectLoopAppends`). Reading it from there is the whole of this entry's subject --
+# before that the loop handed out the final state instead of the sequence, and a reader taking
+# `->last` was diagnosed against the tuple (`No candidate of 'len' applies to ((int, int))`).
+# The four shapes the reading calls green -- both elements the states, a `match` condition, `for`,
+# and the append case -- are here for the other half of the judgement: a wider rule ("an element
+# that is not a bare state reference keeps the old shape") would turn them red, and the append
+# case's elements are neither a state reference nor a constant while it already hands out the
+# sequence.
+
+[[tests]]
+name = "loops.value_with_a_constant_element"
+desc = "The value of a loop of several states is one array of the tuples its rounds leave, and an element a round writes as a constant belongs to a round's tuple like any other: `(12, c + 1)`, `(s + 1, 7)` and `(10.0, c + 1)` under `while`, and `(12, c + 1)` under `for`, hand out the array, so `->last` reads the last round's state and `len` counts the rounds. The values are hand-computed: 3 rounds of `(12, c + 1)` leave `(12, 3)`; `(s + 1, 7)` leaves `s` at 1 after one round, because the second state is 7 and 7 is not below 3; `(10.0, c + 1)` leaves `(10.0, 2)`; the three shapes whose elements are the states themselves (under `while`, under a `match` condition and under `for`) leave `(3, 3)`. `appended` is the shape whose elements are neither a state reference nor a constant, `(acc->append<float(k) * 0.5>, k + 1)`: it already hands out `(float[], int)[]` and must keep doing so -- a judgement that kept the old shape for any element that is not a bare state reference would turn it red."
+kind = "behavior"
+case = "../../../cases/linear/loops/loop_value_with_a_constant_element.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "12 3\n1 7\n10.0 2\n12 3\n3 3\n3 3\n3 3\n2 0.0 0.5 2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
