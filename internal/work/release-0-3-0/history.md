@@ -3619,3 +3619,16 @@ the staging is not the repository tip and could not be made so:
 **六、`static loop` 已排除**：`SLOOP` 与 `LOOP` 是两个 `NodeKind`、两条 visitor（`builder.cpp:938-939` / `:949-950`），`builder_static.cpp:1252-1259` 原注释"built once per round … No LOOP node, no region, and nothing of the state or the generator left in the graph" ⇒ 编译期展开成普通节点，收不到那套判据。
 
 **七、`ast_hashes` 8 行待重记（规则五十第四处第二次立功）**：`1042` 那 4 笔动了 3 个 `src/stdlib/*.cml` + 4 个 `compile.var` 用例 + `hash/basic.cml`，实读 `8 file(s) read, 8 stale (8 mismatch)`。车道按纪律**没有**提交 `ast_hashes.txt`，重记归合并批的生成物步骤；判据是落点那趟报 `N recorded line(s)` 且 `stale 0`。
+### 12-13 00:15 派工：S3 与 fvm 生产者两半并行（任务板满，派工记在这里）
+
+**背景读数**：`1102` 的阶段 1 在车道树上跑出 `total 94, pass 62, fail 32`、`libraryReds = 0`、`crashed = 0`；32 红 = 21 条旧一编码用例 + 10 条 `stream.cml` 库条目 + 1 条计数形。两个硬阻塞：① `src/stdlib/stream.cml` 在树上编不过（`each for st in <repetition>` 报 `The source of this list comprehension has type '((int, int)?, bool)', which has no elements to take`）⇒ S3；② 交付流只有 `std::nvm` 能跑（`std::fvm` 报 `a stream loop over a delivered loop product has no producer`）⇒ `C-1210-1252` 的 fvm 生产者那一半。**决策者定：streams 进 0.3.0，两半并行起车道，都落后 `1102` 那块玻璃一次落。**
+
+**派工一（S3）**：`each` 的迭代空间可以是流，使 `stream.cml` 在新编码下编译通过。枝 `lane/C-1210-1257-each-over-stream`，基 = 起活时 `origin/integration` 尖。判据：那条诊断消失且 `libraryReds` 无 `stream`；`feat/consistency/comprehension` 新增红 0；最小 `each` 遍历流在 nvm 上按轮输出、`killed by a signal: 0`；`porcelain` 空。边界：不迁 31 条用例、不碰 fvm 生产者、不改 `stream.cml` 的设计、不删 `stepType`。
+
+**派工二（fvm 生产者）**：让交付流在 `std::fvm` 上能跑、输出与 `std::nvm` 逐字相同。枝 `lane/C-1210-1252-fvm-stream-producer`。判据：那条 `has no producer` 消失；两后端 stdout 相同；`stream_of_sequence.cml std::fvm` 仍 `6/123/0`；`killed by a signal: 0`；`porcelain` 空。边界：不碰 EACH 入口、不改库语义、不删 `stepType`/`CalledStreamActivity`/`setStreamValuePull`、动 GIR 形状要先报。
+
+**派工三（能单独落的那一处）**：`buildArm` 的区域同步链——前端把 Range 接进 `LOOP` 后，`Builder::buildArm` 先 `declare` 端口、后清 `synced_`/`lastSyncedNode_`，端口里建的 `range_nth` 挂到外层块同步边，报 `sync edge 14 -> 20 joins two blocks`；`EACH` 同路一起修。枝 `lane/C-1210-1102-region-sync-chain`，从尖 `5a5b9351325e` 起，判据：复现 → 不再报 + `compile/stream`、`consistency/comprehension`、`opt/regions` 三份点名计划新增红 0。
+
+**派工四（读数活）**：量 `1042` 是否加重 `C-1210-1081`——`modules.std/array.sort_reference` 在含 `1042` 的尖与父尖 `9b370e342f` 上各跑一次，`-Build release`、`-Jobs` 两次相同，并列报 `used/limit`、`allocation of N KB`、`13 segment(s)`。结论三选一（加重/未变/说不清）。
+
+**证物枝**：`lane/C-1210-1102-stream-one-encoding @ ed2c670aa1` 保留、不落、不删、不 rebase。**任务板满（`Team task limit 256 reached`）⇒ 这四条派工按规则 19 记在本页与派工消息里，不另建任务。**
