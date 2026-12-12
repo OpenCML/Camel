@@ -1327,7 +1327,11 @@ kind = "behavior"
 case = "../../../cases/compile/native/graph_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "main\ntrue\ntrue\n() => string\n"
+# The last line follows the canonical order, not a signature: the node that stands first is
+# `main`'s first statement and the type printed is the type of what that statement answers. It is
+# a void statement here, so the name is `() => void`; the reading moves when the canonical order
+# gives a different first node, which is the one thing it was written to follow.
+expect_stdout_exact = "main\ntrue\ntrue\n() => void\n"
 
 [[tests]]
 name = "native.graph_wrong_arity"

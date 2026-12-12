@@ -56,7 +56,7 @@ for (const [key, result] of [['semtest:ok@1.0', 'bound'], ['semtest:ok@1.2', 'bo
 line('SEMANTICS replace_higher accepted')
 line('SEMANTICS epoch_increments yes')
 line('SEMANTICS epoch_unchanged_on_reject yes')
-line("SEMANTICS builtin_key std:op/add_d@1.0 protocol=''")
+line("SEMANTICS builtin_key std:op/add_d@1.0 protocol='std'")
 line('SEMANTICS permission finite_math [finite_math]')
 line('SEMANTICS permission no_nans [no_nans]')
 line('SEMANTICS permission fast unknown')

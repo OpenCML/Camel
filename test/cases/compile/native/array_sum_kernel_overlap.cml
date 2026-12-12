@@ -1,8 +1,8 @@
 /**
  * The spelling the array reductions must not be written in, refused where the second declaration is
- * written (design principles 4.3, 4.4,
- * 5.1): two same-named body-less
- * declarations whose `when` conditions are not mutually exclusive.
+ * written (design principles 4.3, 4.4, 5.1):
+ * two same-named declarations of one signature
+ * whose `when` conditions are not mutually exclusive.
  *
  * `is_integer::<T>()` holds for `i32` and `int`, and `is_numeric::<T>()` holds for those and for
  * `float`, `f32`, `bf16`, `f16`, `c64` and `c128`, so `i32` and `int` satisfy both conditions and
@@ -11,24 +11,26 @@
  * declarations avoid it by naming an element type (`is_elem_i32::<T>()`, stdlib/array.cml), one
  * declaration per element type, which is what its executors take: a declaration conditioned on a
  * family would cover several executors at once, which is the run-time switch the rule deletes.
+ *
+ * The form here is `when` on ordinary functions, and that is the form the check is reached with: a
+ * body-less kernel declaration cannot be written for a reduction in a program, because the operator
+ * it names belongs to another module (`NativeDeclarationForeignOperator`) or to no loaded C++ module
+ * (`NativeDeclarationNotLoaded`) -- `native.when_declaration_overlap.shape` pins that first refusal.
+ * The overlap is a property of the two conditions, so the report is the same whichever form carries
+ * them, and the conditions are what this case is about.
  */
 
 import { is_integer, is_numeric } from types
 
-#op('std:op/add_i')
-func sum_kernel::<T>(xs: T[]) => T when is_integer::<T>()
+func sum_kernel::<T>(xs: T[]) => T when is_integer::<T>() {
+    return xs[0]
+}
 
-#op('std:op/add_l')
-func sum_kernel::<T>(xs: T[]) => T when is_numeric::<T>()
-
-#impl(sum_kernel)
-func total::<T>(xs: T[]) => T {
-    return xs->fold<func (a, b) {
-        a + b
-    }, 0>
+func sum_kernel::<T>(xs: T[]) => T when is_numeric::<T>() {
+    return xs[0]
 }
 
 func main() sync {
     let small: i32[] = [1, 2, 3]
-    println(total(small))
+    println(sum_kernel(small))
 }

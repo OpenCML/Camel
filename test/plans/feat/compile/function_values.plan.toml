@@ -364,5 +364,9 @@ kind = "behavior"
 case = "../../../cases/compile/function_values/operator_name_has_a_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["type=\"CALL\", value_type=\"int\""]
+# The binding is folded to the operator it names: `p('abc')` is one `std:struct/len_str` inside
+# `main`, and the graph's only CALL is the entry's own call of `main`, whose result is void. The
+# value the binding holds is still what the value path built and the call through it is still a
+# call -- it is the operator that answers it now, so the call leaves no CALL node of its own.
+expect_stdout_contains = ["label=\"std:struct/len_str\", type=\"OPER\"", "type=\"CALL\", value_type=\"void\""]
 timeout_ms = 20000

@@ -1,8 +1,8 @@
 /**
  * The spelling the sorting family must not be written in, refused where the second declaration is
- * written (design principles 4.3, 4.4,
- * 5.1): two same-named body-less
- * declarations whose `when` conditions are not mutually exclusive.
+ * written (design principles 4.3, 4.4, 5.1):
+ * two same-named declarations of one signature
+ * whose `when` conditions are not mutually exclusive.
  *
  * `is_integer::<T>()` holds for `i32` and `int`, and `is_ordered::<T>()` holds for those and for
  * the floating-point types, the two ordered non-numeric types and the complex ones, so `i32`
@@ -10,9 +10,16 @@
  * `i32[]`: the pair is an overlap, and the report names the type both conditions hold for and both
  * declarations.
  *
+ * The form here is `when` on ordinary functions, and that is the form the check is reached with: a
+ * body-less kernel declaration cannot be written for an array in a program, because the operator it
+ * names belongs to another module (`NativeDeclarationForeignOperator`) or to no loaded C++ module
+ * (`NativeDeclarationNotLoaded`) -- `native.when_declaration_overlap.shape` pins that first refusal.
+ * The overlap is a property of the two conditions, so the report is the same whichever form carries
+ * them, and the conditions are what this case is about.
+ *
  * `stdlib/array.cml` does not write the sorts this way. It names one element type per declaration
  * and takes that element type in the signature (`(xs: i32[]) => i32[]`), because a `when` on a
- * body-less declaration is checked for overlap but is not what a call is resolved by: the operator
+ * declaration is checked for overlap but is not what a call is resolved by: the operator
  * group takes the first rule whose parameter types accept the arguments, `when` or not
  * (src/core/operator_group: resolveForCall; the sort arm of each element type is what
  * the declarations above state).
@@ -20,18 +27,15 @@
 
 import { is_integer, is_ordered } from types
 
-#op('std:op/add_i')
-func sort_kernel::<T>(xs: T[]) => T[] when is_integer::<T>()
+func sort_kernel::<T>(xs: T[]) => T[] when is_integer::<T>() {
+    return xs
+}
 
-#op('std:op/add_l')
-func sort_kernel::<T>(xs: T[]) => T[] when is_ordered::<T>()
-
-#impl(sort_kernel)
-func sort_camel::<T>(xs: T[]) => T[] {
+func sort_kernel::<T>(xs: T[]) => T[] when is_ordered::<T>() {
     return xs
 }
 
 func main() sync {
     let small: i32[] = [1, 2, 3]
-    println(sort_camel(small))
+    println(sort_kernel(small))
 }
