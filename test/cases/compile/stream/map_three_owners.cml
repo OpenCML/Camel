@@ -11,13 +11,7 @@ func dbl(x: int) => int {
 }
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func main() sync {

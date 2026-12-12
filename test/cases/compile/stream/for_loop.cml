@@ -1,21 +1,14 @@
 /**
- * `for x in s` where `s` is a stream (design principles 5.4): the rounds are the pulls of the
- * stream's step function, so the loop is the `while` the graph already has -- the driver and
- * every back end see the same LOOP node they always did. The state of the loop is the pull
- * together with the state the program wrote: the element is read out of the pull, the program's
- * body gives the next state, and the round ends by pulling the element that follows. A stream
- * that answers `null` at once is the empty stream, and `for ... while c` folds `c` in after the
- * test that the pull has a value.
+ * `for x in s` where `s` is a stream (design principles 5.4): the rounds are the positions the
+ * repetition hands out, so the loop is the `while` the graph already has -- the driver and every
+ * back end see the same LOOP node they always did. The state of the loop is what the program wrote:
+ * the body gives the next state, and the repetition the stream is makes one position per round. A
+ * stream of no position is the empty stream, and `for ... while c` folds `c` in after the round's
+ * condition, so the round it refuses reads nothing.
  */
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func total(s: int..) => int {

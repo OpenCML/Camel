@@ -3488,6 +3488,18 @@
           "plan": "test/plans/feat/compile/stream.plan.toml",
           "split": false,
           "why": "A range with no end names no rounds: the counted form reads the count from the value and refuses where the count cannot be read. The entry reads that refusal, so the name states it."
+        },
+        {
+          "old": "compile.stream/step_value",
+          "plan": "test/plans/feat/compile/stream.plan.toml",
+          "removed": true,
+          "why": "The judgment it pinned -- a stream's value is its step function, `T..` holds a function value of the signature `() => (T, T..)?`, and a stream is read through that signature -- retired with the encoding itself: `T..` holds a recipe and a stream is not a function any more. What a stream is read through now is a `for` over a repetition, which `for_consumes` and `for_loop` read."
+        },
+        {
+          "old": "compile.stream/step_value_pull_type",
+          "plan": "test/plans/feat/compile/stream.plan.toml",
+          "removed": true,
+          "why": "It pinned what one pull of a stream has, the type `(int, int..)?`, and that type is what the step function carried: with a stream a recipe there is no pull to name, so the probe's subject went with the encoding. The absence of the pull is itself read by `stream.step_value_other_signature`, which pins that a function value is refused where a stream is expected."
         }
       ]
 }

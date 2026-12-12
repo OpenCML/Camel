@@ -1,43 +1,27 @@
 /**
  * One stream, two arms: only one arm of a branch runs, so each arm consuming the stream once is one
- * consumer on each execution path, not two (design principles 5.4). Both ways of consuming a stream
- * are here -- a pull and a `for` over it -- and the arms of either function are the pair that would
- * be refused if they stood on one path.
+ * consumer on each execution path, not two (design principles 5.4). A stream is consumed by
+ * repeating over it -- a `for` runs the value -- so each arm below is one such consumer, and the
+ * pair of arms would be refused if they stood on one path.
  */
 
 func count(n: int) => int.. {
-    return step(n)
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
+func total(s: int..) => int {
+    return loop acc = 0 for x in s do acc + x
 }
 
-func firstOf(p: (int, int..)?) => int {
-    return match p {
-        case null => -1
-        case v => v.0
-    }
-}
-
-func pullOrPull(flag: bool, s: int..) => int {
-    let p = if flag then s() else s()
-    return firstOf(p)
-}
-
-func pullOrLoop(flag: bool, s: int..) => int {
+func oneArm(flag: bool, s: int..) => int sync {
     if flag then {
-        return firstOf(s())
+        return total(s)
     } else {
-        return loop acc = 0 for x in s while acc < 2 do acc + x
+        return loop acc = 0 for x in s do acc + x
     }
 }
 
 func main() sync {
-    println(pullOrPull(true, count(3)))
-    println(pullOrPull(false, count(3)))
-    println(pullOrLoop(true, count(3)))
-    println(pullOrLoop(false, count(3)))
+    println(oneArm(true, count(3)))
+    println(oneArm(false, count(3)))
 }
