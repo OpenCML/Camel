@@ -572,11 +572,30 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
     }
 }
 
+/// Whether the repetition's value is `void`: an EACH whose body gives no value keeps nothing, so
+/// no round writes anything into the value's slot. The graph says so once -- the type of the EACH
+/// node is the type of its value, and the plan puts that type on the slot -- so every reader of the
+/// value asks here rather than reading the join again. `false` for a LOOP.
+inline bool
+eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const auto *valueType = frame.typeAt<camel::core::type::Type>(loop.stateSlot);
+    return valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Void;
+}
+
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
 /// (the iteration space decides how many there are) and each round writes its own position; `Keep`
 /// starts it empty and appends the elements the rounds keep.
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (eachGivesNothing(frame, loop)) [[unlikely]] {
+        // A walk whose body gives no value keeps nothing: the rounds run for their effects and the
+        // value is `void`, so there is no array to start and no count to give one. The slot stays
+        // the null slot the whole repetition leaves it as, which is what a `void` value is.
+        ASSERT(
+            frame.get<slot_t>(loop.stateSlot) == NullSlot,
+            "An EACH whose value is `void` starts with the null slot and nothing writes it.");
+        return;
+    }
     if (loop.delivers) {
         // A construct that delivers its sequence as a stream keeps no value of its own: the node's
         // slot holds one round's element at a time (joinEachRound), and a consumer reads the
@@ -636,6 +655,16 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
+    if (eachGivesNothing(frame, loop)) [[unlikely]] {
+        // A walk whose body gives no value joins nothing: the round's result is dropped where it
+        // was made and the value is `void`, so no position is written and nothing is appended. The
+        // slot is still the null slot `startEachValue` left, which is what makes the drop visible
+        // to a later reader of the value.
+        ASSERT(
+            frame.get<slot_t>(loop.stateSlot) == NullSlot,
+            "An EACH whose value is `void` keeps nothing, and its slot is the null slot.");
+        return;
+    }
     if (loop.delivers) {
         // A construct that delivers its sequence as a stream hands one round out at a time: the
         // node's own slot holds this round's element, not an array of every round, and the
@@ -946,10 +975,12 @@ inline bool loopEnd(
                 camel::core::context::FrameActivities::close(&frame, loop.cursorSlot + component);
             }
         }
-        if (loop.join == camel::runtime::ExecLoop::Join::Keep) {
+        if (loop.join == camel::runtime::ExecLoop::Join::Keep &&
+            !detail::eachGivesNothing(frame, loop)) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
-            // when its rounds are over.
+            // when its rounds are over. An EACH whose value is `void` kept nothing and has no array
+            // to trim -- its rounds wrote no value at all.
             frame.get<::Array *>(loop.stateSlot)
                 ->shrinkToFit(frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot));
         }

@@ -1,0 +1,13 @@
+/**
+ * A comprehension whose element gives no value keeps nothing either: it is the ordered walk, so its
+ * rounds run in the order it wrote them, and its value is `void`.
+ */
+
+func shout(x: int) { println(x) }
+
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = [shout(x) for x in xs]
+    let z: void = ys
+    z
+}

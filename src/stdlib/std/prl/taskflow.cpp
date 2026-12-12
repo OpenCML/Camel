@@ -2763,6 +2763,11 @@ bool TaskflowExecSchedPass::runEachInBlocks(
 
     const bool keep     = loop.join == ExecLoop::Join::Keep;
     const bool oneRound = eachJoinsOneRound(loop.join);
+    // A walk whose body gives no value keeps nothing: the value is `void`, so no block starts an
+    // array for it and the merge has nothing to join. The type the plan puts on the value's slot is
+    // the graph's own answer (loop_frame.h, `eachGivesNothing`), read once for the whole
+    // repetition.
+    const bool eachGivesNothing = camel::execute::detail::eachGivesNothing(*frame, loop);
     const size_t blocks = std::min(rounds, slots);
     const size_t grain  = (rounds + blocks - 1) / blocks;
 
@@ -2935,7 +2940,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
                     child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
                 }
-                if (keep) {
+                if (keep && !eachGivesNothing) {
                     auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
                     child->set(
                         loop.stateSlot,
@@ -3002,7 +3007,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     break; // the one-round joins stop here
                 }
             }
-            if (keep) {
+            if (keep && !eachGivesNothing) {
                 block.kept = child->get<::Array *>(loop.stateSlot);
             }
         } catch (...) {
@@ -3110,7 +3115,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         releaseFrames();
         return true;
     }
-    if (keep) {
+    if (keep && !eachGivesNothing) {
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame->get<::Array *>(loop.stateSlot);
         for (const Block &block : blockRecords) {
