@@ -3065,4 +3065,29 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **过程里一条好读数**：首笔提交被 `check-process-traces-commits` 拒，原文 `branch_value_dropped.cml:8: * This case used to pin the opposite reading…` —— "**used to** pin" 正是这条闸要禁的**过去状态叙述**；车道把它改成"这条用例所反对的主张是……"后本地 `exit 0` 再 amend。⇒ **"写清旧主张/新主张"与"不许写过程痕迹"这两条会正面撞上**，正解是**只写"现在主张什么、反对什么"，把出处留在交回里**——这条要进交回规范。
 
-**AST 未重录**，判据是一条先例：`e3095acc11` 改 60 个 `.cml` 的**注释**却没碰 `ast_hashes.txt` ⇒ 注释不进那个散列。**这条先例已被我当作"该不该动 ast_hashes"的第三类判据**（六十六的三分法之外补一类：**只改注释 ⇒ 不该动**），批上若动了 1 行，那就是"散列包含注释"的新读数，我要知道。
+**AST 未重录**，判据是一条先例：`e3095acc11` 改 60 个 `.cml` 的**注释**却没碰 `ast_hashes.txt` ⇒ 注释不进那个散列。**这条先例已被我当作"该不该动 ast_hashes"的第三类判据**（六十六的三分法之外补一类：**只改注释 ⇒ 不该动**），批上若动了 1 行，那就是"散列包含注释"的新读数，我要知道。### 12-12：晋级 209 —— `no new red`，红表 241 → 155，新增崩溃 0，无卡新红 0
+
+**第一行口径**：`record.backends.read = "fvm"`（`"read":"fvm","why":"default (fvm)"`，如预判：这批不再动 `src/kernel/core/mm`）。**读数尖 `4e959a64a1`**；`total 5610 / pass 5402 / fail 155 / skip 50 / known 3`（`158 failed; 3 taken in as known; 155 left`）。
+
+**关键：口径差这次不脏**。208 是 `all`、这趟是 `fvm`，工具按 `backendsCover` 拿**覆盖得住**的 208 当基线，把口径差记在 `unread_reds = 84`（208 红表里落在其它后端、这趟没读的），`baseline_note` **空**。241 = 155（读过的红）+ 84（未读）+ 2（消失）✓ ⇒ **不是"两次不同口径硬比"，是"同基线、只比共同读过的部分、84 条明示未读"**，比我预想的干净。
+
+**与 208 逐条差**：
+- **消失 2**：`modules.stdlib_registry registry.verify_ops`（**就是 `1134` 那条**，整层 `[PASS] 998.66 ms`）；`para.core concurrent_alloc.prl_rounds`（上趟那条 SIGSEGV 这趟 `[PASS] 119.08 ms`，同文件 `.fvm` 也 PASS ⇒ **崩溃 0 是真的，不是没读**；属已卡 `C-1210-1157` 的既有崩溃，**一趟读数说不清是稳定还是间歇，只报现象**）。
+- **新增 0**、**新增崩溃 0**、**无卡新红 0**、`unjudgeable 0`。
+- `opt.algebra library.laws.graph` **仍红、形态 `assertion`**（209 红表里 `opt.algebra` 仅此 1 行）⇒ **声明补齐没有把它变绿，与我今天的因果更正在整层上一致**。
+
+**`develop`**：`4e959a64a1`（`ls-remote` 同），旧 `1031b8f9` 经 `merge-base --is-ancestor` = True ⇒ **纯快进**；工具仍是 push（原文 `git -C "…publish" push origin 4e959a64a1…:refs/heads/develop`），**没有 `--ff-only` 可抄**。记录以 `09937abaeb63` 落 integration；`tag promotion/209` 指向 `4e959a64a1`。
+
+**`discarding` 行（按规矩不属"必须停"那一类）**：丢的 3 个全是生成物（`docs/reference/camel-for-ai-stdlib-signatures.md`、`docs/stdlib-reference.md`、`ast_hashes.txt`），**没有一个在 `src/` 下**，内容已随 1134 那批落进 integration ⇒ 槽位残留，不是源码丢失。
+
+**耗时**：measure 105.0 s（build 15.1 / test 89.9）、checks 19 s、gpu-plans 195 s（读数不计入出口码）、整作业 4m33s。### 12-12：`1153` 第 4 次构建——失败点在 `resolveInlineValueExit`，而那一句没有日志
+
+`--log-include OptimizePass,DraftInline` 之后：`Inline splice begin` **57** 条、`finished` **47** 条、`rebound` 47 条。**只开始没完成的 10 条，节点号全是 349**（`main → __g_92__$lift3` 的调用点），每次都是 `cloned 2 nodes from callee` + `collected 0 executable entry roots`，随后**没有 `finished`、没有任何拒绝/守卫/diagnostic**，扫描直接走到 `__root__`（无 round 重启 ⇒ `engine.cpp:1298` 的 `if (!inlineCallInOrder(...)) continue;` 吃掉了它）。
+
+**位置（读代码，不是猜）**：`inlineCallInOrder`（`engine.cpp:1408`）→ `inlineCallableInDraft`（`draft_inline.cpp:2341`）；`:2624` 那条 `rebound` 日志之后到结尾，只有 `resolveInlineValueExit`（`:1471-1508`，**整段无一行日志**）、一个会报 diagnostic 的 `GUARD`（`:2711`）、以及**`:2722-2723` 的裸 `return DraftInlineResult{}`**（条件 `result.valueExit == kInvalidNodeRef`）。⇒ **卡面收窄成**："splice 被调用；克隆 2 节点、重绑 2 个形参之后 `resolveInlineValueExit` 得不到值出口，`:2722` 静默返回；`engine.cpp:1298` 只 `continue`。**不是'没吭声'，是'失败那一句没有可打的日志'**——splice 五条 INFO 都在。"
+
+**顺带解释 47/57**：同一趟里另外 47 次 splice 正常 `finished`，只有"提升出来、体内没有可执行入口的闭包"反复失败 10 次。**`entryRoots=0` 是它自己报出的现成信号。**
+
+**下一手（不在本卡做）**：让 `resolveInlineValueExit` 认"出口是被转发/捕获值、体内无可执行入口"的闭包，或在候选筛选里用 `entryRoots=0` 排除这类 callee。**等下 `1151` (B) 的读数**：若 (B) 落地后 `direct_calls` 仍 4，问题在 (B) 或在这条，都要单独派。
+
+**四趟的五个数逐字相同**（`graphs=32 nodes=876 direct_calls=4 closures=9 specializations=7`），每趟只回答一个互斥问题：① 提升图里的活调用是哪个 ② `1→4` 的因 ③ 是不是预算 ④ splice 走到哪一步。**构建 4 次、0 行改动、0 个临时文件**；期望、计划、内联判据、`std::stats` 计数口径**一律未动**。
