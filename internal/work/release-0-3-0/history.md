@@ -3654,3 +3654,21 @@ the staging is not the repository tip and could not be made so:
 **三条车道**：`lane-streams` 12 条已全绿（`total 46 / pass 34 / fail 12`，少掉的 12 条正好是它那 12 条，`tree.appeared = []`）并转复核者（26 处 / 12 文件：15 处会按错形状写、11 处已对、0 处判不了）；`lane-each-strings` 43 条 / 14 份；`lane-slimming` 93 条（清单里的 `tile_inspect_closure` 现尖 0 命中，名字不成立 ⇒ 94 改 93）。
 
 **两处题眼**：`saturate_loop_unread_state` 的题意是"某状态未被读"，迁移时**不许**把 `s.1` 读出来；`loop_parts.cml:17` 的 `let xs: (int, int)` 是**声明本身**写着旧主张。
+
+### 12-12 22:50 形状翻转：多状态 loop 的值是元组的数组（决策者撤回 949 ②）
+
+**裁定**（`D-1207-960`）：`docs/design/release/reference/repetition.cn.md:35-36` ⇒ **多状态 loop 的值是元组的数组 `(A, B)[]`**，`->last` 对整体成立、给出末轮元组；按列存放只是执行计划布局。**昨晚“按成员 `.N->last`”的口径作废**（见 `collab/rules.md` 新加的第八十一条）。
+
+**真因**：`builder_control.cpp` 的 `attachVisibleLoopSequence` 在多状态时拼 `TupleType(每状态 ArrayType)` 并逐列 `memberReadNodeOf`，交出去的正是 `(A[], B[])`。改动点：该函数 `else` 分支；多状态调用点在 `tupleDelivery` 分支、单状态在另一分支，循环后读 `var` 走 `handCarriedStatesOut`。
+
+**两条候选路线**（由接活的车道判并说明为什么）：甲 = 每轮把该轮的元组收进**一个**收集槽（列存降级为布局）；乙 = 保留列收集、建“列→行”视图（不许新增节点种类）。
+
+**代价与处置**：`lane-slimming` 已提交的 36 份按 `.N->last` 写的用例**全部机械改回整体 `->last`**（`X.N->last` → `X->last.N`，`len(X.N)` → `len(X)`，解构先 `->last` 再解）；`lane-each-strings` 剩 5 份直接按新口径写；两边的“A/B/C 三处真缺陷”**按住不修**——形状一改报错形式就变，**不许对着旧报错改**。`lane-streams` 读完代码**停手报**（拒按三行改），理由正确：合成“每轮一个元组”要么改收集方式、要么新增构造点，是设计题。
+
+**教训写进口径**：编译器接受什么**不是**语义证据；报错原文、库签名、类型检查是**同一条实现**的三面，不算三次独立确认。今晚我为这三面付的代价是三条车道各返工一次。
+
+### 12-12 22:50 卫生：本地 `lane/*` 33 → 19，`item.toml` 名单对齐
+
+按“先找树的占用、再按 `develop` 判已合、`-d` 不许 `-D`”的顺序：**删 14 条**（各条 `merge-base --is-ancestor <枝> refs/remotes/origin/develop` = exit 0、无树占用），**跳过 19 条**——10 条被工作树占用（逐条记了树名），9 条未合（`1042` 三条、`1082`、`1102` 两条、`1164`、`1252`、`1257`）。`item.toml` 的 `branches` 21 列 → 15 列，删掉 6 个“内容已在 develop、枝已不存在”的名字；改前改后都 9 行，末 100 字符核过方括号闭合。
+
+**插件告警两条的处置**：① “`develop` 落后 92 笔、129 分钟没前进”——HTTPS 读 `develop = dbfda02bba`，**25 分钟前刚由 `publish --job` 前进**，按规则九不追；② “在跑未绑 1 个”——已补绑到 `dev` / 事项 `release-0-3-0`。
