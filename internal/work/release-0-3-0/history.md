@@ -3558,3 +3558,10 @@ the staging is not the repository tip and could not be made so:
 **二、我 949 里"② 必须先于 ③"的排序理由作废。** 方向对（`->last` 不能在"交状态"时加），但真正要落的是**范围空间也交序列**这一层，而不是只加 `->last`；`809` 那条实测（`ReturnTypeMismatch: float vs float[]`）只证明了"今天不能加"，没证明"该往哪个方向改"。⇒ **与规则五十五同族**：一次实测能证否，不能证方向；方向要裁定的那句话。
 
 **三、三件已派**：A3（`each` 元组头 `_` 不占位 ⇒ 名字错位，`lane-witness`，先修）、A1（流的第二编码 ⇒ 删拉取者与全局槽、生产侧交配方，`lane-streams`）、A2（范围空间交序列 + 加回 `->last`，并入 `lane-each-strings` 的 `C-1210-1042`）。E 的 `check-node-kind-switch` 由合并位 2 在构建机上跑并回 hostname。
+### 12-12 21:40 三条：镜像只在"推送确实成功"之后前移；提交说明里的"谁裁的"也是痕迹；任务板满了
+
+**一、我把宿主镜像移到了一个 GitHub 上没有的提交上（我的错，当轮退回）。** 顺序错了：先 `push` 到 GitHub（**钩子拒了，`husky - pre-push script failed`**），我却已经把 `new` 推去 `refs/camel-mirror/…` 并 `update-ref` 了宿主 `integration` ⇒ **镜像领先 origin 一个不存在的提交**。处置：`ssh … update-ref refs/heads/integration <GitHub 的尖>` 退回，改提交说明重推，两处 `ls-remote` 核到同值 `f7176f88f8`。⇒ **口径**：**镜像前移必须以"这一次推送的退出码与 `ls-remote` 结果"为前置**，不是以"我打算推"为前置；`push` 的 stderr 要读到最后一行（`husky - pre-push script failed (code 1)` 之上还有 5 行才是原因）。
+
+**二、提交说明里写"谁裁的"也被判痕迹。** 说明写"…the card that read the tree instead of **the ruling**"，`check-process-traces` 判 `process traces in commit messages: 1`——它的口径是"说明里不该有**谁裁的**"。改成"…the card that recorded the old reading" 即 0。⇒ 与"说明里不写角色、日期、派工号"同族，**多一条：不写"裁决/裁定"这类归属**。
+
+**三、任务板满（`Team task limit 256 reached`）** ⇒ 铁律 19"派一条车道 = 建一条任务"**今天建不出新任务**。处置：本轮的派工仍按"派工消息 + 事项 `history.md` 摘要"记；**清板本身是一件活**（结掉已交回/已合入的任务），记进 `misc`，**不抬上限**（与 `internal/` 上限同一条规矩）。
