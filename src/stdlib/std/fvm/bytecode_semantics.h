@@ -6,8 +6,7 @@
  *
  * Two loops run bytecodes: the interpreter's dispatch (gotovm.cpp) and the helper framed code calls
  * when an instruction is left out of machine code (jit/runtime/trampoline.cpp). The instructions
- * below stood twice, once in each loop and with the same body in both; they stand here once and
- * both loops read them.
+ * below are written once here, with one body for both loops, and both loops read them.
  *
  * A function here computes the value the instruction makes and nothing else. It does not write the
  * result slot, does not count the instruction and does not apply the plan's rows at its position:

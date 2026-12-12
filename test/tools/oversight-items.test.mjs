@@ -293,7 +293,7 @@ const rule = (id) => RULES.find((r) => r.id === id)
 
 // ---- a local branch that fell behind its remote is not read as the branch ----------------------
 // A tree that has not pulled keeps an old local copy of a branch the remote has moved on; reading the
-// local one made a lane that landed three batches today look idle for a day.
+// local copy would make a lane that has landed work read as idle, so the reading takes the remote's.
 {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-refs-'))
     const run = (args, when) => {
