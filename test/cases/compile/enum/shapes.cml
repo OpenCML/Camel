@@ -57,8 +57,12 @@ func main() => void sync {
     
     // An array of enums, read back and matched.
     let shapes: Shape[] = [a, b, c]
-    let total = loop sum = 0.0 for shape in shapes do {
+    // A loop hands the sequence of the states after its rounds, the k-th entry being the state after
+    // the k-th round and no initial state among them (`docs/design/release/reference/repetition.cn.md:36`),
+    // so the sum read here is its last entry; `shapes` has three elements, so `->last` never meets an
+    // empty sequence. The old claim was that the loop handed that last state as its value.
+    let totals = loop sum = 0.0 for shape in shapes do {
         sum + area(shape)
     }
-    println(total)
+    println(totals->last)
 }
