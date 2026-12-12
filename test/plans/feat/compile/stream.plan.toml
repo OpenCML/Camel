@@ -446,6 +446,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "stream.len_of_range"
+desc = "The length of a range is the number of integers its record names, read from its three fields (design principles 4.2): `1..4` names 3, `range(0, 10, 3)` names 4 and `range(10, 0, -3)` names 4 as well -- both directions of the step -- and a range whose ends meet names none, which is the answer `is_empty` gives the same value. The count is `range_count`'s and not an array's: `len` and `is_empty` both ask it, so neither builds an array to measure a range and the two cannot disagree about a range with no rounds."
+kind = "behavior"
+case = "../../../cases/compile/stream/len_of_range.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n4\n4\ntrue\n"
+timeout_ms = 10000
+
+[[tests]]
 name = "stream.nullable_value_cml"
 desc = "Accepting a `T?` is accepting a type and a value, and the value is the payload (design principles 3.9): `let a: int? = 3` prints `let a: int? = (3 as int?)` -- the type is named because `T?` is a type the language writes, the value is the payload that enters it, and the position boxes the payload -- and `let b: string? = 'q'` prints the same shape. What is *not* printed is a tuple: `(3,)` is a one-element tuple and not a `T?`. The payload is checked by the same `checkType`, so a payload the printer cannot write is still refused: what changed is the tuple's own answer, not the answer for what it carries."
 kind = "behavior"

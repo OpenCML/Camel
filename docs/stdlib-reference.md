@@ -854,6 +854,11 @@ How many integers r names: the rounds of an `each` over it, which takes them fro
 `range_nth` instead of an array. A range whose end is left out names no integers, as in
 `to_array`.
 
+This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
+the record's three fields are read here -- the two ends through `??`, which is what says an end
+is left out, and the step as it is written. A range is a value, so how many integers it names is
+a fact of the record (design principles 4.2) and every reader of that fact reads it here.
+
 - Failure: fault `RangeWithoutEnd` when start or stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `range_count(to_range(1, 8, 3))` gives `3`
@@ -874,8 +879,11 @@ The integer of round k of r: start + k * step.
 is_empty: (r: Range) => bool
 ```
 
-Whether r holds no integer.
+Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
+place a range is counted -- so this asks it and builds no array to measure either.
 
+- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `InvalidArgument` when the step is 0.
 - Example: `to_range(3, 3, 1)->is_empty()` gives `true`
 
 #### `map`
@@ -952,8 +960,13 @@ brackets, as `fold` on an array writes them.
 len: (r: Range) => int
 ```
 
-How many integers r names.
+How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
+place a range is counted, read from the record's own three fields (design principles 4.2). The
+count is not taken from an array: a range is a value, so measuring it would be a walk of integers
+the question did not ask for.
 
+- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `InvalidArgument` when the step is 0.
 - Example: `(0 .. 5)->len()` gives `5`
 
 #### `print`
