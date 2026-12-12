@@ -2730,7 +2730,7 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 **206**：尖 `81c856b77c`，**红表 162 行**（`# 165 failed in this layer; 3 taken in as known; 162 left`），`new_reds 0 / vanished_reds 19 / unread_reds 0`，`pass 5399 / fail 162 / skip 46 / known 3`，`181 − 19 + 0 = 162`。消失的 19 条**正是 `loop` 旧主张那族**：`comprehension_context.annotated.fvm`、`stream.loop_over_interval_is_counted`、`struct_join.arms.fvm`、`each.accumulates_through_a_resource.fvm`、`each.race_reports_the_earlier_round`（两条）、`find.fault_propagates.fvm`、`loops.open_rank_round_rank2.fvm`、`loop_grad_composite_read.fvm`、`loop_grad_struct_state.fvm`、`para.handoff fault_slow_earliest`（两条）、`split_loop_taped_rounds.nvm`、`jvp_loop.*`（六条）、`jvp_range_loop_is_lifted.nvm`。它们在上一个周期里以 **`class = exit`** 的形态存在（编译红），**所以"`ReturnTypeMismatch` 在表里出现 0 次"不能反推"没有旧主张红"**。
 
-**class 分组**：206 `exit 99 / assertion 63`，205′ `exit 115 / assertion 66`；消失那 19 条是 13 `exit` + 6 `assertion`。**另有 3 条仍在表里、class 从 `exit` 变 `assertion`**（`loops.grad_array_loop`、`…_fvm`、`loop_grad_closure_in_body.fvm`）：从"挂掉"收窄成"跑出来了但输出不符"——它们正是那条**静默错值**的读数（闭包携带 `struct` 状态时切线被当作不存在、取零元且不报错；`pullback.cpp:4688` 的 `const bool used = …` 是它唯一看得见的地方，真因是反向遍没为 struct 状态发出累加，仍按未定记）。**发版说明按"收窄"写，不按"少了一条红"写。**
+**class 分组**：206 `exit 99 / assertion 63`，205′ `exit 115 / assertion 66`；消失那 19 条是 13 `exit` + 6 `assertion`。**另有 3 条仍在表里、class 从 `exit` 变 `assertion`**（`loops.grad_array_loop`、`…_fvm`、`loop_grad_closure_in_body.fvm`）：从"挂掉"收窄成"跑出来了但输出不符"——它们正是那条**静默错值**的读数（闭包携带 `struct` 状态时切线被当作不存在、取零元且不报错；`pullback.cpp:4688` 的 `const bool used = …` 是它唯一看得见的地方，真因仍未定；早先我记的"反向遍没为 struct 状态发出累加"经第 4 趟打点**已被推翻**（见下））。**发版说明按"收窄"写，不按"少了一条红"写。**
 
 **206 是带着一条红检查发布的**：`check-doc-links` 红在尖上（两处注释引了裸文件名 `repetition.cn.md`），而 **`publish` 闸只读 `newReds`、不读 checks** ⇒ `verdict = no new red` 与"这一趟有一条红检查"同时成立。**两把尺子，闸只读一把。**处置：`lane/C-1210-1074-doc-link-paths@804a1229b9` 一笔改两行注释 → 单枝急批 → **207** → 发布枝重放到新 `develop`。**公开说明里不写这条**（检查器的红是内务），只写进本页。
 
@@ -2760,3 +2760,20 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **说明里改过的第三处（除版本戳与红表数字外）**：红表逐名名单**写在 `integration` 上而不是发布树上**——那份 tsv 随晋级记录提交落在 `integration`（`0000b9a38d`），发布树没有它。**没有把记录提交搬上发布枝**：那会让 `main` 有一笔 `develop` 没有的提交，发布树与 `develop` 不再同一棵树，而"发布枝 == `develop`"正是重放的全部意义。`check-doc-links` 不扫 `.tsv`，所以这一处**不是检查报出来的，是读说明时看见的**——**检查绿不等于引用真**。
 
 **发版仍只差负责人的三句确认与授权**（`agents/branching.md:45`）。默认：**不发**，枝停本地，同时继续推 0.3.1 的队列。
+### 静默错值：打点四趟后的判读（12-12 13:50），以及我自己被推翻的一句话
+
+**链条**：`rewriteClosureCall` 的 `carriesFlow` 早退（`exitTangent=1 portsTangent=1`，没走）→ 梯度确实回到参数（`reached=1`）→ 不是补零函数造（`[PB4]` 0 条）→ `finishCaptures` 的 `used` 是**痕迹**（`in` 有 `P`、`kept` 只剩两个 `float`）→ 反向环状态通道全通（`carries=1 pos=0 dyType≠null tainted=0`；`:2281` 因 `k=1` 走单状态分支未到）→ 种子形状对（`elements=2`）→ 体计划有种子 → 调用被访问（`site=19`）→ 累加落上（`landed=1 elements=2`）。
+
+**第 4 趟（`run …134736…`）把两个候选机制都否了**，`Backward::gradient()` `:3669` 处打点原文：
+```
+[PB12] gradient(agg) type={ a: float, b: float } before: elements=2 materialized=0
+[PB12] gradient(agg) type={ a: float, b: float } after:  static=0 normInputs=3
+```
+⇒ **不是"缓存零抢先"**（`materialized=0`，缓存空）；**也不是"成员没累积"**（`elements=2` 且 `static=0`、`normInputs=3`，是一个算出来的聚合）。**结构切线装得对，零在成员的值里。**
+
+**我自己写错的一句，作废**：本页先前写"真因是反向遍没为 struct 状态发出累加"——**那是把上一趟看到的 `static=1 normInputs=0` 当成了稳定读数**；第 4 趟在同一位置别的时机物化出的是 `elements=2 static=0`。⇒ **同一处代码在不同时机物化出两种形态，只取一次读数就会把它读成结论。**留存的接手句改为：**struct 的切线组件装得对，零在成员值里；下一步查"每个成员的切线谁把它做成零"**，两处入口 `visitAccs` 的 `mergeInto`（`:4601-4607`）与 `visitCallSite` 的 `addAccs`（`:4386-4396`）。
+
+### 两件超过停留上限的事项：一件被闸挡住、一件派了能派的那块
+
+- **release-0-3-0 的"两小时没有新提交"不是停摆**：`develop` 有意冻在 `24d1113989`——**发布正停在负责人授权前**（`release/0.3.0 = 3a9bef5a8c` 已备好，未推、无 tag）。这期间任何推进 `develop` 的晋级都会让发布枝的基与 `develop` 分叉，**所以这条告警的正确处置是"记下原因、继续等授权"**，不是"找点活提交上去"。
+- **tools 事项**：主人是决策者（掉线 796 分钟），本体是元层（测试运行器、计划、钩子、合并工具），**我没有权限派**。里面唯一**测试侧、不碰元层**的一块已派给 `lane-misc`：9 个把 `out/latest` 写死、忽略 `--camel` 的 `.py` 用例（`internal/work/tools/item.toml` 里 10:57 的扫描；**现尖上 `out/latest` 字样在 77 个 `test/cases/*.py` 里出现，所以第一件事是逐条分类而不是按字样一刀切**）。改法是取本次安装或自拷快照（照 `test/tools/check-vjp-ruleset.mjs:98-100`）。**剩下的仍归决策者。**
