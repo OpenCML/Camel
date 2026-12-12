@@ -53,7 +53,11 @@ func branch() => float {
 // A fixed-count loop: adds i*w*w each round, 10 w^2 in all, 20 w.
 with <w: float>
 func rounds() => float {
-    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + w * w * i
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // entry, and the old claim here was the other one: the loop handed that state itself.
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + w * w * i)->last
 }
 
 

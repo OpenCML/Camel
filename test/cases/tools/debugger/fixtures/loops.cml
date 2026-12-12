@@ -6,7 +6,9 @@ func squares(xs: int[]) => int {
         let sq = x * x // mark:body
         acc + sq
     }
-    return total // mark:ret
+    // A loop's value is the sequence of the states after its rounds (repetition.cn.md 36), so the
+    // total is its last entry; the empty sequence answers the initial state.
+    return if len(total) == 0 then 0 else total->last // mark:ret
 }
 
 func main() sync {

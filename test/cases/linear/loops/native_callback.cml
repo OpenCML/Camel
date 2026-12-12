@@ -3,16 +3,22 @@ func native_callback(f: (x: int) => int, x: int) => int {
     return f(x)
 }
 func make(bias: int) => (x: int) => int {
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); this case's old claim was the other one.
+    // The space is `[1, 2, 3]` and cannot be empty, so `->last` meets no empty sequence.
     return func (x: int) => int {
-        loop s = x for k in [1, 2, 3] do s + bias + k
+        return (loop s = x for k in [1, 2, 3] do s + bias + k)->last
     }
 }
 func main() sync {
     let f = make(7)
     let g = make(11)
     println(native_callback(f, 3), native_callback(g, 3), native_callback(f, 3))
+    // The condition can stop this loop before the first round, so the empty sequence answers the
+    // initial state -- the value the loop answered before.
     let w = func (x: int) => int {
-        loop s = x while s < 20 do s + 7
+        let states = loop s = x while s < 20 do s + 7
+        return if len(states) == 0 then x else states->last
     }
     println(native_callback(w, 3))
     let results = (0 .. 64)->map<func (i: int) => int {

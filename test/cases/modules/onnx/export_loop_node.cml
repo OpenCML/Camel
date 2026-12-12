@@ -17,7 +17,10 @@ import { load_npy, reshape, save_npy, sum } from tensor
 
 // for: a tensor state, one round per element of the tensor.
 func total(x: f32[?]) => f32[?] {
-    return loop acc = x * 0.0 for v in x do acc + v
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty.
+    return x->fold<func (acc, v) { acc + v }, x * 0.0>
 }
 
 // for over an interval: the rounds and the element are the interval's, nothing is enumerated.
@@ -27,7 +30,11 @@ func sweep(x: f32[?]) => (int, f32[?]) {
 
 // while: the state is the value and the round's data decides where the loop ends.
 func halve(x: f32[?]) => f32[?] {
-    return loop h = x while float(sum(h * h)) > 1.0 do h * 0.5
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space can be empty, so the empty sequence answers the initial state -- the old value.
+    let states = loop h = x while float(sum(h * h)) > 1.0 do h * 0.5
+    return if len(states) == 0 then x else states->last
 }
 
 // for ... while: a sequence and a condition, and two state values.

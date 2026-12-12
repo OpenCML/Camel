@@ -7,7 +7,10 @@
 type Point = { x: int, y: int }
 
 func sum(ps: Point[]) => int {
-    return loop acc = 0 for p in ps do acc + p.x + p.y
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty.
+    return ps->fold<func (acc, p) { acc + p.x + p.y }, 0>
 }
 
 func main() sync {

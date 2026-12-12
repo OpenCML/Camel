@@ -12,7 +12,11 @@ import rulesets.jvp
 import { jvp } from transforms
 
 func f(xs: float[]) => float {
-    return loop s = 0.0 for e in xs do s + e
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty --
+    // which the space here can be.
+    return xs->fold<func (s, e) { s + e }, 0.0>
 }
 
 func main() sync {

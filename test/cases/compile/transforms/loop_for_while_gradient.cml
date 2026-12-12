@@ -11,11 +11,21 @@ import { grad } from vjp
 
 with <x: float>
 func f() => float {
-    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // The condition can stop it before the first round, so an empty sequence answers the initial
+    // state -- exactly the value the loop answered before.
+    let states = loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+    return if len(states) == 0 then x else states->last
 }
 
 func f_plain(x: float) => float {
-    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // The condition can stop it before the first round, so an empty sequence answers the initial
+    // state -- exactly the value the loop answered before.
+    let states = loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+    return if len(states) == 0 then x else states->last
 }
 
 func close(a: float, b: float) => bool {

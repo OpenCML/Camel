@@ -2,15 +2,24 @@ import { benchmark } from tiles
 
 #[contract]
 func relaxed(a: float) => float {
-    return loop s = a for k in [1, 2] do s * a + a
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = a for k in [1, 2] do s * a + a)->last
 }
 func strict(a: float) => float {
-    return loop s = a for k in [1, 2] do s * a + a
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = a for k in [1, 2] do s * a + a)->last
 }
 #[contract]
 func empty(a: float) => float {
     let domain: int[] = []
-    return loop s = a for k in domain do s * a + a
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // `fold` is the shape for a final state and answers the initial one where the space is empty.
+    return domain->fold<func (s, k) { s * a + a }, a>
 }
 func pair(a: float) => (float, float, float) {
     return (strict(a), relaxed(a), empty(a))

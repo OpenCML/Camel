@@ -32,8 +32,13 @@
 import rulesets.jvp
 import { jvp, split } from transforms
 
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36), so the row this case projects is the last
+// entry's; the old claim here was that the loop handed that state itself. The space is
+// `[1.0, 10.0]` and cannot be empty, so `->last` meets no empty sequence.
 func g(s: float[]) => float {
-    let y = loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k]
+    let rounds = loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k]
+    let y = rounds->last
     return y[1]
 }
 

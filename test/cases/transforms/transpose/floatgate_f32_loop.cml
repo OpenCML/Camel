@@ -21,7 +21,11 @@ import rulesets.transpose
 import { transpose } from transforms
 
 func f(x: f32) => f32 {
-    return loop a = x for i in 0 .. 3 do a * 3.0
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // entry, and the old claim here was the other one: the loop handed that state itself.
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    return (loop a = x for i in 0 .. 3 do a * 3.0)->last
 }
 
 func main() sync {

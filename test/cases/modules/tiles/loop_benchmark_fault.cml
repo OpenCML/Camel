@@ -1,7 +1,10 @@
 import { benchmark } from tiles
 
 func divide(x: float) => float {
-    return loop s = 1.0 for k in [1, 2] do s / x
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = 1.0 for k in [1, 2] do s / x)->last
 }
 func main() sync {
     println('benchmark before fault once')

@@ -20,14 +20,20 @@
 import { grad, vjp } from vjp
 
 func f(x: float) => float {
-    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // entry, and the old claim here was the other one: the loop handed that state itself.
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    return (loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i)->last
 }
 
 // `grad` differentiates the first `with` parameter (design principles 9.9), so its leg is read
 // through one; the loop, and the tape it leaves, are `f`'s own.
 with <x: float>
 func f_at() => float {
-    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i
+    // The loop hands the sequence of its rounds' states (see above); this space cannot be empty, so
+    // `->last` is the state the case read before.
+    return (loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i)->last
 }
 
 func main() sync {

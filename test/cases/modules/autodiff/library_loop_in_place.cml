@@ -18,13 +18,21 @@ import { grad, with_grad } from vjp
 
 with <w: float>
 func growLiteral() => float {
-    let xs = loop xs = [0.0] while len(xs) < 3 do xs->append<w>
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The condition can stop the loop before the first round, so the empty sequence answers
+    // the initial state -- the list holding 0.0.
+    let rounds = loop xs = [0.0] while len(xs) < 3 do xs->append<w>
+    let xs = if len(rounds) == 0 then [0.0] else rounds->last
     return xs[1] + xs[2]
 }
 
 with <w: float>
 func growSeed(seed: float[]) => float {
-    let xs = loop xs = seed while len(xs) < 3 do xs->append<w>
+    // The condition can stop the loop before the first round, so the empty sequence answers the
+    // initial state -- the seed.
+    let rounds = loop xs = seed while len(xs) < 3 do xs->append<w>
+    let xs = if len(rounds) == 0 then seed else rounds->last
     return xs[1] + xs[2]
 }
 

@@ -40,27 +40,35 @@ func sumC(c: Counter) => float {
 // The body reads the state as a whole (`sumP(q)`), so the state stays one struct.
 with <x: float>
 func whole() => float {
-    let q = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do { a: q.a + d * sumP(q), b: q.b }
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The space is `[1.0, 2.0, 3.0]` and cannot be empty.
+    let rounds = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do { a: q.a + d * sumP(q), b: q.b }
+    let q = rounds->last
     return q.a
 }
 
 // The same, one level down: the state's `p` field is a struct and the body uses it as a whole.
 with <x: float>
 func nested() => float {
-    let q = loop q = { p: { a: x, b: 0.0 }, c: 1.0 } for d in [1.0, 2.0, 3.0] do {
+    // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
+    let rounds = loop q = { p: { a: x, b: 0.0 }, c: 1.0 } for d in [1.0, 2.0, 3.0] do {
         p: { a: q.p.a + d * sumT(q), b: q.p.b },
         c: q.c
     }
+    let q = rounds->last
     return q.p.a
 }
 
 // A struct state with a field that has no tangent: `n` is carried, but the tangent is `{a}`.
 with <x: float>
 func counter() => float {
-    let q = loop q = { a: x, n: 0 } for d in [1.0, 2.0, 3.0] do {
+    // The same claim; the space is `[1.0, 2.0, 3.0]` and cannot be empty.
+    let rounds = loop q = { a: x, n: 0 } for d in [1.0, 2.0, 3.0] do {
         a: q.a * (1.0 + d) + 0.0 * sumC(q),
         n: q.n + 1
     }
+    let q = rounds->last
     return q.a + 0.0 * sumC(q)
 }
 
@@ -73,7 +81,9 @@ func sumOne(o: One) => float {
 
 with <x: float>
 func oneField() => float {
-    let q = loop q = { a: x } for d in [1.0, 2.0, 3.0] do { a: q.a + d * sumOne(q) }
+    // The same claim, and the same non-empty space.
+    let rounds = loop q = { a: x } for d in [1.0, 2.0, 3.0] do { a: q.a + d * sumOne(q) }
+    let q = rounds->last
     return q.a
 }
 

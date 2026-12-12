@@ -32,8 +32,8 @@ kind = "negative"
 case = "../../../cases/linear/loops/native_callback_fault.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl"]
 expect_exit = 1
-expect_diagnostic_line = 6
-expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:6:41"]
+expect_diagnostic_line = 9
+expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:9:49"]
 expect_output_not_contains = ["native after fault"]
 timeout_ms = 20000
 
@@ -44,8 +44,8 @@ kind = "negative"
 case = "../../../cases/linear/loops/native_callback_fault.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl bytecode=false"]
 expect_exit = 1
-expect_diagnostic_line = 6
-expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:6:41"]
+expect_diagnostic_line = 9
+expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:9:49"]
 expect_output_not_contains = ["native after fault"]
 timeout_ms = 20000
 

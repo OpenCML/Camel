@@ -48,7 +48,11 @@ func add_pairs::<T>(p: (T, T)) => T {
 
 /// The loop's condition reads the state's name, and its body the element.
 func any_above::<T>(xs: T[], k: T) => bool {
-    return loop hit = false for x in xs while !hit do x > k
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one. The condition reads the state, so the
+    // loop can stop before the first round and the empty sequence answers `false`.
+    let states = loop hit = false for x in xs while !hit do x > k
+    return if len(states) == 0 then false else states->last
 }
 
 /// A generic function declared in a generic body, its own type parameter and this one's.

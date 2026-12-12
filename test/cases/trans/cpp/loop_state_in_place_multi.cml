@@ -16,12 +16,21 @@ func growStructState(n: int) => (int, int) {
 }
 
 func growPairs(n: int) => (int, int) {
-    let ps = loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); this function's old claim was the other
+    // one. The condition can stop the loop before the first round, so the empty sequence answers the
+    // initial state -- the list holding the first pair.
+    let states = loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>
+    let ps = if len(states) == 0 then [{ a: 0 }] else states->last
     return (len(ps), ps[n - 1].a)
 }
 
 func growFromElement(rows: int[][], n: int) => int[] {
-    return loop xs = rows[0] while len(xs) < n do xs->append<7>
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); this case's old claim was the other one.
+    // The space can be empty, so the empty sequence answers the initial state -- the old value.
+    let states = loop xs = rows[0] while len(xs) < n do xs->append<7>
+    return if len(states) == 0 then rows[0] else states->last
 }
 
 func peekOld(n: int) => (int[], int) {

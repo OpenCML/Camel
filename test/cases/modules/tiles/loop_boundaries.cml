@@ -5,17 +5,21 @@ import { reshape, sum } from tensor
 #gpu
 func effect(x: f32[3]) => f32[3] {
     let pre = x + x
-    let y = loop s = pre for k in [1, 2] do sync {
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The space is `[1, 2]` and cannot be empty.
+    let states = loop s = pre for k in [1, 2] do sync {
         println('cpu round', k)
         s + pre
     }
-    return y * y
+    return states->last * states->last
 }
 #gpu
 func crosslane(x: f32[3]) => f32[3] {
+    // The same claim; the space is `[1, 2]` and cannot be empty.
     let pre = x + x
-    let y = loop s = pre for k in [1, 2] do s + f32(sum(s))
-    return y * y
+    let states = loop s = pre for k in [1, 2] do s + f32(sum(s))
+    return states->last * states->last
 }
 // Not marked: a `#gpu` scope is checked against the device operator set before anything runs, and
 // that set has no floating-point comparison (the run refuses this function with

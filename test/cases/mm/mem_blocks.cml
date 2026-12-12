@@ -4,7 +4,11 @@
 // `allocs - frees == live` is the counter identity; growing an array that needs a block moves
 // `allocs`, `live` and `bytes` by that one block.
 func make(n: int) => int[] {
-    return loop xs = [0] while len(xs) < n do xs->append<7>
+    // A loop's value is the sequence of the states after its rounds, not the state it ends at
+    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // The space can be empty, so the empty sequence answers the initial state -- the old value.
+    let states = loop xs = [0] while len(xs) < n do xs->append<7>
+    return if len(states) == 0 then [0] else states->last
 }
 
 func main() sync {
