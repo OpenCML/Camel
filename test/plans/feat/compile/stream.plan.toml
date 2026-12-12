@@ -911,7 +911,7 @@ timeout_ms = 10000
 # how a loop walks it, and a plain function named `iter` no longer stands where the operator stands.
 [[tests]]
 name = "stream.operator_for_user_type"
-desc = "A named type says how a `for` walks it with `func operator for(v: V): T..` (design principles 4.3): the declaration lands in the operator group `__iter__`, as `func operator []` lands in `__idx__`, and `for x in v` is the call that group resolves for `v`'s type. The operator is a generator, so its body runs once per pull and a second loop starts it over: the program counts 2, 3, 4 and prints 234, then walks it again and counts the three rounds, printing 3. It also pins that the loop reaches the type`s own operator at all, which is what the requirement asked for."
+desc = "A named type says how a `for` walks it with `func operator for(v: V): T..` (design principles 4.3): the declaration lands in the operator group `__iter__`, as `func operator []` lands in `__idx__`, and `for x in v` is the call that group resolves for `v`'s type. The operator answers the walk as a stream (design principles 5.4): the range repeated over leaves the rounds 2, 3, 4 as its sequence and `stream` hands that sequence on, so the rounds run once per pull and a second loop starts the stream over. A loop over a stream leaves the state its last round left: the program prints 234, then walks the type again and counts the three rounds, printing 3. It also pins that the loop reaches the type`s own operator at all, which is what the requirement asked for."
 kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_user_type.cml"
 args = ["${case}"]
