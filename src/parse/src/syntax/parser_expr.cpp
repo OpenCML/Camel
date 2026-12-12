@@ -754,13 +754,11 @@ void ParserImpl::parseLiteral() {
 
 /// indexValue : '...'? dataExpr
 /// `...e` is a rest argument: the arguments left over, as a compile-time tuple (design
-/// principles 5.5). A `...` here is reported as the spelling `...` and then read as the rest
-/// argument it was meant to be, so one mistake is one sentence.
+/// principles 5.5). A leading `..` is not that mark: `..b` is a range that leaves its start out
+/// (design principles 4.2), so it is read as the expression it starts, and only the three dots
+/// are the rest argument.
 void ParserImpl::parseIndexValue() {
-    if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
-        if (cur_ == TK::DotDot) {
-            unexpected({e(TK::Ellipsis)});
-        }
+    if (cur_ == TK::Ellipsis) {
         const size_t m = mark();
         bump();
         parseExpr();

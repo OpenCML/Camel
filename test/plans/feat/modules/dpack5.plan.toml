@@ -50,15 +50,3 @@ expect_output_contains = ["expected '...'"]
 expect_output_not_contains = ["cannot write a type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-
-[[tests]]
-name = "shape5_spread"
-desc = "Shape 5, a spread call `q(...t)`."
-kind = "behavior"
-case = "../../../cases/modules/dpack5/dpack5_spread.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["expected '...'"]
-expect_output_not_contains = ["cannot write a type"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

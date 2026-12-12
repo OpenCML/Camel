@@ -311,8 +311,14 @@ Builder::intervalValue(node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr
         return node;
     };
     const auto nameNode = [&](const std::string &name) { return make(tree_->makeDRef(name)); };
-    const std::string lhsName = bindTemporary(lhs);
-    const std::string rhsName = bindTemporary(rhs);
+    // Each end is the record's own `int?` field (`to_range(start: int?, stop: int?, step: int)`),
+    // and the operator's rule matches its operands by type: a written end is an `int` and an end
+    // the program left out is a `void` word, so each is boxed into that field's type before it is
+    // bound, and the boxed value is the operand the call reads. The same box is what the runtime
+    // and the C++ back end read as one field, so the four spellings build one call.
+    Type *const endType       = TupleType::nullable(Type::Int64());
+    const std::string lhsName = bindTemporary(coerceTo(lhs, endType, gct));
+    const std::string rhsName = bindTemporary(coerceTo(rhs, endType, gct));
     GCT::node_ptr_t call      = make(tree_->makeLink(3));
     *call << make(tree_->makeDRef(std::string(kRangeCall))) << nameNode(lhsName)
           << nameNode(rhsName)

@@ -3562,6 +3562,12 @@
           "plan": "test/plans/feat/parse/rulings.plan.toml",
           "added": true,
           "why": "A range value is printed back as the interval the program wrote, with an end that is empty written as the end that is left out, so a printed program that holds an open range re-parses to the same value under the same spelling."
+        },
+        {
+          "old": "modules.dpack5/shape5_spread",
+          "removed": true,
+          "plan": "test/plans/feat/modules/dpack5.plan.toml",
+          "why": "The refusal it pinned was the spelling `q(..t)` read as a rest argument written with two dots, which the parser reported as `expected '...'`. A leading `..` in an argument is the open-start range now -- `..b` is a value whose start is empty -- so the two-dot spelling is not a token to report but another writing of the range, and the file is gone with the entry: a call that passes a range where a pack is expected is refused by the signature, not by the token."
         }
       ]
 }
