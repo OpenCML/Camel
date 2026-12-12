@@ -1654,6 +1654,8 @@ a642ecf59899c33d ok test/cases/compile/native/math_sqrt_type.cml
 b41fbffde6bc76fe ok test/cases/compile/native/math_type.cml
 7d3124fadab770aa ok test/cases/compile/native/missing.cml
 d44ce2d19ac9369a ok test/cases/compile/native/missing_module.cml
+4e82f0743189734a ok test/cases/compile/native/native_from_missing_module.cml
+e50e5c8b4327dc3c no test/cases/compile/native/native_from_without_from.cml
 9e99020f23c1fbf4 ok test/cases/compile/native/native_not_pass_shaped.cml
 4bf1a4db21e46f70 ok test/cases/compile/native/native_not_pass_shaped_lib.cml
 ef36c1b13aaf19b4 ok test/cases/compile/native/nn_arity.cml

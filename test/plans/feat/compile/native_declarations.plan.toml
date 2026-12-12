@@ -1409,3 +1409,44 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeDeclarationNotLoaded"
 expect_output_contains = ["names the operator 'native_not_pass_shaped_lib:twice'", "Unresolved reference: 'twice'"]
+
+# ---- The implementation is named after the signature: `native … from 'module:name'` ----
+#
+# A declaration with no Camel body writes `native` in front of `func` and names the implementation
+# after its signature. The clause and the tag say one thing -- which operator computes the
+# declaration -- so the two spellings are one fact, read by one reader: the graph a call compiles to
+# names the same operator, character for character, and a declaration whose implementation is
+# absent is refused by the same rule.
+
+[[tests]]
+name = "native.from_uri_builds_the_same_graph"
+desc = "One program in both spellings of the same declaration: `#op('math:sqrt')` before it, and `from 'math:sqrt'` after its signature. Both compile, both build a graph, and the operator a call reaches is printed with the same URI -- the clause is not a second mechanism beside the tag."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/native/native_from.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+timeout_ms = 120000
+
+[[tests]]
+name = "native.from_missing_module"
+desc = "The declaration names `nowhere:absent`, which no loaded module implements: refused where it is written, when the module is loaded, with the diagnostic the tag spelling of the same declaration gets."
+kind = "negative"
+case = "../../../cases/compile/native/native_from_missing_module.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NativeDeclarationNotLoaded"
+expect_diagnostic_code = "0x0300017C"
+expect_output_contains = ["native_from_missing_module.cml:", "nowhere:absent", "which no loaded module implements"]
+
+[[tests]]
+name = "native.from_clause_missing"
+desc = "`native` without the clause is a declaration that says it has no Camel body and names nothing that computes it: refused where the clause belongs, by name (`SyntaxDiag::NativeNeedsFrom`), not as a token that did not fit."
+kind = "negative"
+case = "../../../cases/compile/native/native_from_without_from.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::NativeNeedsFrom"
+expect_diagnostic_code = "0x02000016"
+expect_output_contains = ["native_from_without_from.cml:7:41", "A 'native func' declaration names the implementation that computes it", "write from 'module:name' after the signature"]
