@@ -2197,8 +2197,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // (`enteringTypes` and the conversion). Tried here, after the first resolution
                 // failed, so a call that already has an answer keeps it; the direction that
                 // enters is the one the form states, so a `T?` operand in a `T` position is not
-                // this question and a value already of the form is not put into it again.
-                type_vec_t formTypes = enteredFormTypes(ops, normInputTypes);
+                // this question and a value already of the form is not put into it again. A
+                // position the call writes a constant at keeps the type it wrote, because the
+                // rule's checks read that constant as the word the type states
+                // (`enteredFormTypes`).
+                type_vec_t formTypes =
+                    enteredFormTypes(ops, normInputTypes, resolutionInputs.statics);
                 if (formTypes != normInputTypes) {
                     auto held      = normInputTypes;
                     normInputTypes = formTypes;
