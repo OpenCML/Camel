@@ -1936,21 +1936,37 @@ std::string unnamedReasonOf(const Program &program, const GCGraph &graph, gc_nod
         }
         return "its declaration names no resource the analysis can read";
     }
-    if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func ||
-        graph.view().kindOf(ref) == camel::graph::NodeKind::Call) {
-        const auto with = graph.withInputsOf(ref);
-        const core::type::FunctionType *type =
-            with.empty() ? nullptr : functionTypeOfValue(graph, valueBehindGates(graph, with[0]));
-        if (type == nullptr) {
-            return "the function value it runs has no function type, so no clause says what it "
-                   "reaches";
+    const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+    if (kind == camel::graph::NodeKind::Func || kind == camel::graph::NodeKind::Call) {
+        // A node keeps what it runs in the place its kind keeps it, and the two places are not the
+        // same: a call site runs the function value in `with` 0, while a function node runs the
+        // body its payload names -- its `with` inputs are the parameters and the captures the
+        // defunctionalized form moved to the tail, so no function value is among them. Asking a
+        // function node for `with` 0 answers a value that never was a function, and the reading
+        // then says the graph has no function type where the fault is the question.
+        // `declaredClauseAt` reads the same two places.
+        const auto *callee                   = program.calleeOf(graph, ref);
+        const core::type::FunctionType *type = nullptr;
+        if (kind == camel::graph::NodeKind::Func) {
+            if (callee == nullptr || callee->funcType() == nullptr) {
+                return "the body it runs is not one the graph names, so nothing says what it "
+                       "reaches";
+            }
+            type = callee->funcType();
+        } else {
+            const auto with = graph.withInputsOf(ref);
+            type = with.empty() ? nullptr
+                                : functionTypeOfValue(graph, valueBehindGates(graph, with[0]));
+            if (type == nullptr) {
+                return "the function value it runs has no function type, so no clause says what it "
+                       "reaches";
+            }
         }
         const sem::ResourceSignature &clause = type->resources();
         if (clause.mode == sem::ResourceSignature::Mode::Generic) {
             return "the function value it runs publishes no resource clause (its type promises "
                    "nothing), so nothing says what it reaches";
         }
-        const auto *callee = program.calleeOf(graph, ref);
         if (callee == nullptr) {
             return "the body behind the function value it runs is not one the graph names, so "
                    "nothing says what it reaches";
