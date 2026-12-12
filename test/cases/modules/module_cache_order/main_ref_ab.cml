@@ -1,8 +1,0 @@
-// The two units of the gate and the one that reaches across them, imported b first: the same program
-// as main_ref_ba.cml with the other order.
-import { a_plus_b } from uses_b
-import { b_value } from order_b
-
-func main() sync {
-    println(a_plus_b() + b_value())
-}

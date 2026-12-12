@@ -583,7 +583,7 @@ one reduction; shape-changing consumers and multiple reductions remain separate.
 The ordered reduction uses 32-thread blocks; expensive math is kept in a separate
 pointwise stage when fewer than 2048 output rows exist, to avoid serializing it into
 too few lanes. Shared results and observable producer outputs remain boundaries.
-`reduction_benchmark.cml` measures three shapes and two affine epilogues against the unfused CUDA schedule;
+Three shapes and two affine epilogues were measured against the unfused CUDA schedule;
 this heuristic is not an autotuner and does not guarantee every shape improves.
 
 Rank-two row-local DAGs can now share intermediate values across multiple reductions
