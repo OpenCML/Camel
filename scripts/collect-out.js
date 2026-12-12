@@ -581,8 +581,8 @@ function collect(config, tag) {
 
     for (const includeSrc of includeSrcs) {
         if (!fs.existsSync(includeSrc)) {
-            // Said out loud: a missing tree used to leave an empty `out/<tag>/include` behind with
-            // nothing in the build log, and `camel-cpp` then failed on
+            // Said out loud: a tree that is not there is named here, because a build that lost it
+            // fails later on
             // `camel/standalone/runtime.h` with no hint of why.
             logWarn(`[collect-out] include tree missing: ${includeSrc}`)
             continue
