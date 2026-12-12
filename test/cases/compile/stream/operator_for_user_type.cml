@@ -3,30 +3,19 @@
 // and `for x in v` is the call `__iter__(v)` whose answer the loop reads round by round.
 //
 // What it answers is what the loop reads, so the answer is a stream (design principles 5.4), and a
-// second loop runs it again from its first element. A closure cannot capture a stream, so one round
-// of the walk is a function of its own and the stream is the `match` over it -- the shape the
-// consistency case beside this one writes.
+// second loop runs it again from its first element: the operator answers a fresh stream each call,
+// the one `stream` makes of the comprehension over the counter's own range.
 
 type Counter = {
     lo: int,
     hi: int
 }
 
-func counter_round(i: int, hi: int) => (int, int..)? {
-    return if i < hi then (i, counter_upto(i + 1, hi)) else null
-}
-
-func counter_upto(i: int, hi: int) => int.. {
-    return func () {
-        match counter_round(i, hi) {
-            case null => null
-            case pair => pair
-        }
-    }
-}
-
 func operator for(c: Counter) => int.. {
-    return counter_upto(c.lo, c.hi)
+    // The rounds are the integers from `lo` up to `hi`, exclusive of `hi`
+    // (`docs/design/release/reference/repetition.cn.md`, 3.3: a comprehension over a range is an
+    // array of the rounds' results, and `stream` hands that array out one position at a time).
+    return stream([i for i in c.lo .. c.hi])
 }
 
 func main() sync {
