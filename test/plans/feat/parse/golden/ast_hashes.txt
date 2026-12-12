@@ -337,7 +337,7 @@ b8cd6a6a0515bd22 ok benchmarks/cc/hot/a1_fib_hotstages.cml
 1b929c4db0f4e563 ok benchmarks/cc/hot/a1_fib_hotstages_timed.cml
 865eeeb68791ac0d ok benchmarks/cc/hot/a1_fib_timed.cml
 595ba0f6163310c4 ok benchmarks/cc/hot/a3_queens_hotstages.cml
-934c28cbd4d9b832 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
+fbaaaa58a988acbe ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
 b810b877e4080470 ok benchmarks/cc/hot/a3_queens_timed.cml
 c4b9536c08aadcc5 ok benchmarks/cc/hot/a4_permute_hotstages.cml
 9c50a63d69059228 ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
@@ -452,7 +452,7 @@ e97c803b6cd7c796 ok benchmarks/rq1/binary-trees/model.cml
 d9da67af166ee5ce ok benchmarks/rq1/fannkuch-redux/model.cml
 e07d576a4ec64f5d ok benchmarks/rq1/mandelbrot/model.cml
 dad8385ad4d1e78d ok benchmarks/rq1/matrix/a1_fib.cml
-f2e6199dbeac040d ok benchmarks/rq1/matrix/a3_queens.cml
+04a1e566ed5d2f63 ok benchmarks/rq1/matrix/a3_queens.cml
 2b76c1ab4295c63c ok benchmarks/rq1/matrix/a4_permute.cml
 8d8c9fc6d58672ed ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 bfd02c9dd407bb04 ok benchmarks/rq1/matrix/b4_sieve.cml
@@ -3351,7 +3351,7 @@ ce8ff4e23db33990 ok test/cases/linear/jit/operator_branch_mix.cml
 29c944a9b118d662 ok test/cases/linear/jit/struct_match.cml
 853c889a50d98e39 ok test/cases/linear/jit/tail_accumulate.cml
 6ba1d7b70f3cb532 ok test/cases/linear/jit/tuple_pipeline.cml
-786d9680897ba615 ok test/cases/linear/loops/arm_loops.cml
+8c682ff9d711887e ok test/cases/linear/loops/arm_loops.cml
 89ab6671b0882338 ok test/cases/linear/loops/arm_loops_edges.cml
 72d8b601c214f2e2 ok test/cases/linear/loops/captures.cml
 4e5c4e6a1eb95c89 ok test/cases/linear/loops/captures_constants.cml
