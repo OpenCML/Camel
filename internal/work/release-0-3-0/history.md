@@ -3546,3 +3546,8 @@ the staging is not the repository tip and could not be made so:
 **二、生成物步骤会"证明自己不必跑"并说明理由**（这是这批最有用的一句原文）：`not running the generated-file step (…): the batch changes no generator script, nothing a generator loads and no declared input of a generated file, so no generated file can have gone stale for a reason it brought`。⇒ **"生成物步骤跑了但没变化"与"步骤自己判定不必跑"是两种形状**，报读数时不要混；两种都与"生成物 0 行"自洽。
 
 **三、修正我今晚自造的一条过严的规矩。** 我先前说"合并批在飞时不要推文档批"——**过严**：`merge-batch` 的 `arrivalClass` 在"新到的提交不碰构建输入"时会**自己重合、不重编**（座位 1 这次撞尖自愈原文：`the tip moved from 0b5b5535c6d1 to 193109e15a58, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs; skipped: …`）。⇒ **正确的规矩是**：**文档批照推**（它们不碰构建输入，批会重合）；**但推完必须立刻把宿主镜像前移**（`refs/camel-mirror/<name>` + `update-ref`，回读核对）——**否则下一个车道 run 的 `Sync-StagingIntegration` 会拿镜像与 `origin` 比、比不齐就 `exit 2`**。今晚那次"全队停半小时"的真因是**镜像落后**，不是"批在飞"。
+### 12-12 19:50 两处读数口径 + 一个元层缺陷（`C-1210-1158` 结卡、池工具 `-Reuse` 假失败）
+
+**一、`ast_hashes.txt` 的收录面是 `.cml`，`.mjs` 用例不在其中。** `C-1210-1158` 的用例是 Node 脚本（`tool = "node"`，`when_arms_overlap_module.mjs`），批里 `ast_hashes` **不动**；而我按"用例批 ⇒ +1"给了预期 —— **不适用于 `.mjs`**。⇒ 以后写"这批该不该动 `ast_hashes`"，要带"**加的是 `.cml` 还是 `.mjs`**"（与六十六那条三分法并列：用例 `.cml` / `src/stdlib/*.cml` / 两者都没改）。
+
+**二、`-Reuse` 在"本树自带机器本地设置"的格子上会假失败**：`new-worktree.ps1` 的 `settingsSource` 与 `settingsDest` 在这一格里解析成**同一个文件**（`internal/tools/camel-gate.local.json`），于是 `Copy-Item` 报 `无法用自身覆盖项`、**exit 1（= 树在、但守卫未证）**。**不是缺文件，是复制自己。** 车道按工具契约补跑 `-VerifyOnly` 得到 `VERIFY_EXIT=0`、`push guard at …: guarded` ⇒ 守卫会说话。⇒ 这是元层（工具行为），**已报决策者**；在它修之前，遇到这个 `exit 1` 的处置是**补跑 `-VerifyOnly`**，不要把 `exit 1` 当"树不可用"再放再取（会白等一轮）。
