@@ -215,8 +215,8 @@ std::optional<ConstArg> constArgOf(slot_t slot, type::Type *type) {
     // A null of a nullable type is a value the program wrote, and saying so is what an operator
     // with an optional operand reads: `slice`'s bound is `int?` and a bound the source left out is
     // that null, which tells the kernel's own reading from a value only the run knows. Which word
-    // it is, `boundIsLeftOut` answers; what this reader adds is the constant form a kernel takes.
-    if (rtdata::boundIsLeftOut(type, slot)) {
+    // it is, `isAbsent` answers; what this reader adds is the constant form a kernel takes.
+    if (rtdata::isAbsent(type, slot)) {
         return ConstArg{std::monostate{}};
     }
     const TypeCode code = type->code();

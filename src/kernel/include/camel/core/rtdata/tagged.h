@@ -33,15 +33,19 @@ namespace camel::core::rtdata {
 /// This reads the word alone, so it answers a question about the representation and not about a
 /// value: the null slot is the zero slot, so an `int` holding 0 is that same word. "This position
 /// holds no value" is a question about a position, and the type answers it first and the word
-/// second -- `boundIsLeftOut` is that judgement, and a reader that has the type asks there.
+/// second -- `isAbsent` is that judgement, and a reader that has the type asks there.
 inline bool isNullWord(slot_t nullable) { return nullable == NullSlot; }
 
-/// Whether a slice bound's word is the one a lowering writes where the program left the bound out:
-/// a `void` word (the null of no type) or a `T?` holding the null slot. A word of another type is a
-/// bound the program wrote, whatever it holds -- the null slot is the zero slot, so the type
-/// decides first and the word second. The run-time reader, the compiler's constant reader, the ONNX
-/// lowering and the tensor kernels' argument reader all answer that one question here.
-bool boundIsLeftOut(const type::Type *type, slot_t word);
+/// Whether a position holds no value: a position with no type at all, a `void` position (the null
+/// of no type), or a `T?` holding the null slot. A position of another type holds a value,
+/// whatever the word is -- the null slot is the zero slot, so the type decides first and the word
+/// second, and an `int` holding 0 is a value that happens to be zero.
+///
+/// This is the one judgement of absence: a slice bound the program left out, a struct field an
+/// optional never carried, and a value a program asks about with `??` all ask it here. Callers that
+/// already know the position is a `T?` may read the word with `isNullWord` instead, which is a
+/// question about the representation rather than about a value.
+bool isAbsent(const type::Type *type, slot_t word);
 
 /// The value of a `T?`; the zero slot when it is null.
 slot_t nullablePayload(slot_t nullable);
