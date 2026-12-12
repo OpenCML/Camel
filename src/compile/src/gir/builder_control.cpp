@@ -927,9 +927,14 @@ Builder::arm_ptr_t Builder::buildArm(
     if (kind == runtime::GCRegionKind::Arm) {
         ssa_.beginArm(&arm->writes, nodeScope_);
     }
-    // A body given by the caller is a body of its own like any other (see visitBodyNode).
+    // A body given by the caller is a body of its own like any other (see visitBodyNode). The
+    // block's chain starts empty here too: the ports a body declares are built before its body
+    // is, and a statement built there is the region's first, not a continuation of the one the
+    // enclosing block stopped at -- a sync edge from that one would join two blocks.
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
+    synced_                       = false;
+    lastSyncedNode_               = {};
     const auto finish             = [&] {
         synced_         = outerSynced;
         lastSyncedNode_ = outerLast;
@@ -945,8 +950,6 @@ Builder::arm_ptr_t Builder::buildArm(
             declare(*arm);
         }
         if (body) {
-            synced_         = false;
-            lastSyncedNode_ = {};
             setArmResult(*arm, body());
         } else {
             setArmResult(*arm, visitBodyNode(exec));
