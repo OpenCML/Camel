@@ -56,6 +56,9 @@
  *   node scripts/check-diagnostic-ownership.mjs --derive   name, stage, stages seen, sites (one line
  *                                                          per name) -- the form the registry column
  *                                                          is written from
+ *
+ * The last line of a report is `guard-count: check-diagnostic-ownership <n>`: names raised off
+ * their owner plus registry rows that cannot name one, the number a daily reading records.
  *   node scripts/check-diagnostic-ownership.mjs --name X   every site of one diagnostic, and whether
  *                                                          each one is off its stage
  */
@@ -337,14 +340,18 @@ function main() {
         for (const row of neverRaised) console.log(`    never raised: ${row.name} | ${row.stage}`)
     }
 
-    if (ARG.has('--enforce') && (stageViolations.length || runtimeViolations.length || problems.length || empties)) {
+    // The count a daily reading records: every name raised off its owner and every registry row
+    // that cannot say its owner. It is the last line, in the shape the guard readers parse.
+    const findings = stageViolations.length + runtimeViolations.length + problems.length + empties
+    const failed = ARG.has('--enforce') && findings > 0
+    if (failed) {
         console.log(
             `[FAIL] ${stageViolations.length} name(s) off a compile stage, ` +
                 `${runtimeViolations.length} runtime name(s) in the front end, ${problems.length} registry problem(s)`
         )
-        return 1
     }
-    return 0
+    console.log(`guard-count: check-diagnostic-ownership ${findings}`)
+    return failed ? 1 : 0
 }
 
 process.exit(main())
