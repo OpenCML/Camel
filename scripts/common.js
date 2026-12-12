@@ -18,10 +18,15 @@ export const libName = isWindows
         ? 'libcamel.dylib'
         : 'libcamel.so'
 
-// The library each component of `cmake/components.json` builds, under the target name it is built as.
-export const componentLibNames = ['libcamel_kernel', 'libcamel_std', 'libcamel_compiler'].map((base) =>
-    isWindows ? `${base}.dll` : process.platform === 'darwin' ? `${base}.dylib` : `${base}.so`
-)
+// The library each component of `cmake/components.json` builds, under the target name it is built as
+// (`libcamel_<name>`, cmake/component-libs.cmake), in the table's order. Read from the table, as the
+// build reads it, so that the two cannot list different libraries.
+export const componentLibNames = JSON.parse(
+    fs.readFileSync(path.join(BASEDIR, 'cmake', 'components.json'), 'utf8'),
+).components.map(({ name }) => {
+    const base = `libcamel_${name}`
+    return isWindows ? `${base}.dll` : process.platform === 'darwin' ? `${base}.dylib` : `${base}.so`
+})
 
 const colors = {
     reset: '\x1b[0m',
