@@ -180,6 +180,20 @@ const std::vector<Tree::LiteralElement> *Tree::literalElementsOf(const data_ptr_
     return it == literalElements_.end() ? nullptr : &it->second;
 }
 
+void Tree::setSpreadItems(const data_ptr_t &data, std::vector<SpreadItem> items) {
+    if (data != nullptr && !items.empty()) {
+        spreadItems_[data.get()] = std::move(items);
+    }
+}
+
+const std::vector<Tree::SpreadItem> *Tree::spreadItemsOf(const data_ptr_t &data) const {
+    if (data == nullptr) {
+        return nullptr;
+    }
+    const auto it = spreadItems_.find(data.get());
+    return it == spreadItems_.end() ? nullptr : &it->second;
+}
+
 void Tree::setUnwrittenParams(const Node *func, std::vector<UnwrittenParam> params) {
     if (func != nullptr && !params.empty()) {
         unwrittenParams_[func] = std::move(params);

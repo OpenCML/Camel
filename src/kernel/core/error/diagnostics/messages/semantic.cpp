@@ -2070,6 +2070,22 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ArrayLiteralSpreadNeedsJoin,
+            {
+                "ArrayLiteralSpreadNeedsJoin",
+                "The '...' in this array literal spreads a '{0}', not an array.",
+                "The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.",
+            },
+        },
+        {
+            SemanticDiag::ArrayLiteralSpreadElementType,
+            {
+                "ArrayLiteralSpreadElementType",
+                "The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'.",
+                "The items written around a spread and the spread's own elements make one array, so every one of them is an element of the same type -- the type the literal's items and all its spreads join to. A spread whose array holds another element type would have to have its elements turned into that type one at a time, and no operator does that yet. Write the spread's operand as an array of the type the other items have, or write those items as elements of the spread's element type.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

@@ -125,6 +125,20 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
     ENTER("DATA");
     const data_ptr_t &data = gct->data();
 
+    // `[0, ...xs, 9]`: an array literal with an item written `...e` is not one value with computed
+    // elements -- a spread stands for the elements of `e`, however many there are, and one slot of
+    // the data cannot hold them. Its value is the concatenation of the items it wrote around the
+    // spreads, built below from the operands the data recorded. A literal with no spread item is
+    // not affected: it keeps the construction it always had.
+    if (data != nullptr) {
+        if (const auto *spreads = GCT::Tree::of(gct)->spreadItemsOf(data);
+            spreads != nullptr && !spreads->empty()) {
+            node_handle_t built = visitArrayLiteralWithSpreads(gct);
+            LEAVE("DATA");
+            return built;
+        }
+    }
+
     node_handle_t node{};
     TypeCode dataType = data->type()->code();
     if (isComposite(dataType)) {
