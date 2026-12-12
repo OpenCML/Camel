@@ -79,3 +79,25 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["calls: 2", "refused:", "graph.inline", "a call has no place of its own for a body to take over"]
 timeout_ms = 20000
+
+# The refusal that names a function node reads the clause of the body that node names, not a
+# function value out of the node's `with` inputs: a function node's `with` inputs are the
+# parameters and the captures the defunctionalized form moved to the tail, so no function value is
+# among them, and the body it runs is named by its payload (`src/kernel/runtime/resources.cpp`,
+# `unnamedReasonOf`; `declaredClauseAt` reads the same two places).
+#
+# The spliced body holds a direct call of `apply1`, whose own measured set cannot be written as a
+# clause -- it calls through a function-typed parameter -- so its type publishes none. The refusal
+# therefore says the value publishes no clause, which is the sentence the function node's payload
+# owes; asking `with` 0 instead answers a value that never was a function and says the node runs no
+# function type at all, whatever its own clause says. The half sentence is what is pinned: the whole
+# message is not, so a later rewording moves the case with it.
+[[tests]]
+name = "a_function_nodes_refusal_reads_the_clause_of_the_body_it_names"
+desc = "an edit splices a direct call of a function whose type publishes no clause into a pure graph: the refusal answers for the function node and says the value it runs publishes no clause -- the sentence the node's own payload owes, not the `with` 0 value's"
+kind = "behavior"
+case = "../../../cases/modules/graph_function/commit_effect_function_node.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[commit] refused:", "publishes no resource clause"]
+timeout_ms = 20000
