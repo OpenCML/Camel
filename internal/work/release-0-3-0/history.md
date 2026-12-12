@@ -2909,4 +2909,8 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 **我错在哪**：上一轮我把"11 条同源"当成"设计问题待定"并上报决策者要口径——**而口径就在计划正文里**。判"旧读数还是回归"的第一处读数**不是实测数，是计划 `desc` 与 verify 注释里写下的那条性质**。这条写进口径：以后派这类活，先读正文再读数。
 **另一条**：车道用 `-NoBuild` 复核"这 11 条在 205/206/207 三张表里都在" ⇒ **不是今晚这批改动弄红的**；它自己那条检索 bug（`[regex]::Escape` 配 `-SimpleMatch`）也一并纠正了。
 
-**同批另两条**：`opt.cxx_isolation/inline_figure1.by_cpp` 归入 1151（它的"1 个调用点"读数是对的，错的只是"图集里还剩几幅"）；`fanout_tuple.opt.fvm` 新开 `C-1210-1155`——`std::opt` 遇"空间是状态序列（`(int, int..)?`）"的 LOOP 直接 `PassInternalError`，连图都没优化完就挂了，**与"少做"（1153）不是同一层**。
+**同批另两条**：`opt.cxx_isolation/inline_figure1.by_cpp` 归入 1151（它的"1 个调用点"读数是对的，错的只是"图集里还剩几幅"）；`fanout_tuple.opt.fvm` 新开 `C-1210-1155`——`std::opt` 遇"空间是状态序列（`(int, int..)?`）"的 LOOP 直接 `PassInternalError`，连图都没优化完就挂了，**与"少做"（1153）不是同一层**。**同日补（47 条的判词进度与两条卡表修正）**：`opt.algebra/library.laws.graph` 判到"哪一问"为止——**规则库没跟上张量算子**：两条张量律在默认集里（`rules.cml:346-378`、`:407-409`），`std::cxx::algebra` 就是那个库遍（`algebra.cpp:5-10`，C++ 那份只剩 `neutral_only`），而实读图里仍是 `tensor:divide` 与 `tensor:neg`×2 ⇒ 规则选对了、遍跑了、**匹不上 `tensor:` 那族**；`array_neg_neg` 不涉及常量，排除"`1.0` 字面量类型问题"。停在"匹配器不认 `tensor:` 还是 `T[...]` 只覆盖数组"，按 `C-1210-1134` 记，不停案。
+
+**卡表两处修正**：`consistency.entering/entering.fallback_chain.fvm` 与 `consistency.entry/entry.error_json.fvm` 今晚被当成"无卡"各开了一张，其实它们是**已卡条目的后端副本**（`C-1204-259`／`C-1204-260`）⇒ 按"先剥 `.<backend>` 后缀再找卡"的口径改回。**判"无卡"前剥后缀这条口径，今晚又救了一条。**
+
+**剩 12 条进最后一批**（`modules.rules` 两条 accuracy、`stdlib_registry`、`operator_semantics`、`onnx.export_each_if`、`index_semantics`、`compile.function_values`、两个 array kernel、`selftest.hook_checker_contract`、`compile.rulesets`、`compile.native_declarations`），已派给 `lane-each-strings`；**`hook_checker_contract` 特别注明属元层，只报不改**。
