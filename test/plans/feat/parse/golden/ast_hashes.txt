@@ -720,7 +720,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 c71cf5f0da1045f8 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 fd26eff5587b41b9 ok src/stdlib/laws.cml
-fc598c75a6555a6c ok src/stdlib/math.cml
+b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
 7f30a88b947bdc28 ok src/stdlib/opt.cml
