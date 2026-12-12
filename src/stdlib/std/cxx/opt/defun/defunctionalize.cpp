@@ -835,30 +835,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                     continue;
                 }
                 ty::Type *calleeType = typeOf(withs.front());
-                if (calleeType != nullptr && calleeType->code() == TypeCode::Stream) {
-                    // A stream's value is its step function and its state, and it has no other
-                    // runtime representation (design principles 5.4): the call through a stream is
-                    // the pull of the value the step function returns, which is a call through a
-                    // value of the family that names the step signature. The callee is written as
-                    // a stream rather than as that signature, so the tag is only known where the
-                    // pull runs: the site is recorded as one whose variant the run time decides,
-                    // and the rewrite below lowers it to one match on the tag like any other.
-                    auto *stream   = static_cast<ty::StreamType *>(calleeType);
-                    TypePlan *plan = nullptr;
-                    for (auto &entry : plans) {
-                        if (sameFamily(entry.second.type, stream->stepType())) {
-                            plan = &entry.second;
-                            break;
-                        }
-                    }
-                    if (plan != nullptr) {
-                        ++plan->calls;
-                        CallSite site;
-                        site.ref = ref;
-                        callsites[toValue(graph->id())].push_back(site);
-                    }
-                    continue;
-                }
                 if (calleeType == nullptr || calleeType->code() != TypeCode::Function) {
                     continue;
                 }
@@ -894,29 +870,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             const auto checkReader = [&](std::span<const gc_node_ref_t> inputs) {
                 for (gc_node_ref_t input : inputs) {
                     ty::Type *inputType = typeOf(input);
-                    // A stream's value is its step function and its state, and it has no other
-                    // runtime representation (design principles 5.4), so an input of a stream type
-                    // is a value of the family that names the step signature, read wherever the
-                    // graph keeps it -- as a parameter, in a tuple, in a loop's state. It is
-                    // checked like any other value of the family: a reader that does not take the
-                    // tag (a pull the pass does not rewrite, a node that carries the stream
-                    // somewhere the signature would not follow) leaves the family as written.
-                    //
-                    // What is skipped for it is the widening below: a stream carried as it stands
-                    // is not a value handed to a parameter of another signature.
+                    // A value of a stream type is a recipe and holds no function value (design
+                    // principles 5.4), so it is no value of any family this pass rewrites: it is
+                    // carried as it stands, whatever the graph keeps it in.
                     ty::Type *signature = inputType;
-                    bool fromStream     = false;
-                    if (inputType != nullptr && inputType->code() == TypeCode::Stream) {
-                        auto *stream = static_cast<ty::StreamType *>(inputType);
-                        signature    = nullptr;
-                        for (const auto &entry : plans) {
-                            if (sameFamily(entry.second.type, stream->stepType())) {
-                                signature = entry.second.type;
-                                break;
-                            }
-                        }
-                        fromStream = true;
-                    }
                     if (signature == nullptr || signature->code() != TypeCode::Function) {
                         continue;
                     }
@@ -949,31 +906,12 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                         // carried, not called: a closure's construction keeps what it captures in
                         // the slots its function names, and the family that owns the closure
                         // carries those same slots as the variant's payload, so a captured value
-                        // goes in as whatever it becomes. A stream is carried the same way inside
-                        // a tuple, an array or another stream: a substitution rebuilds those
-                        // composites component by component, so the slot names what the value
-                        // becomes too. Only a composite the substitution does not reach (a named
-                        // type) would hand the tag to a slot that still says the signature.
-                        const ty::Type *built = node.dataType();
-                        const bool capturedIntoClosure = node.kind == GCNodeKind::Bind;
-                        const bool intoAComposite =
-                            capturedIntoClosure || (fromStream && built != nullptr &&
-                                                    (built->code() == TypeCode::Tuple ||
-                                                     built->code() == TypeCode::Array ||
-                                                     built->code() == TypeCode::Stream ||
-                                                     built->code() == TypeCode::Function) &&
-                                                    mentions(built, inputType, 0));
-                        if (!intoAComposite) {
-                            std::string why = "the value is read by a node that is not a call";
-                            if (fromStream) {
-                                why += ": a stream of this signature is carried where the pass "
-                                       "would have to change the type that names it";
-                            }
-                            refuseIfUnsaid(planned->second, std::move(why));
+                        // goes in as whatever it becomes.
+                        if (node.kind != GCNodeKind::Bind) {
+                            refuseIfUnsaid(
+                                planned->second,
+                                "the value is read by a node that is not a call");
                         }
-                    }
-                    if (fromStream) {
-                        continue;
                     }
                     // A value handed to a parameter declared as another function type is a widening
                     // at the call: a lambda that returns the value of its write is written where
@@ -1412,25 +1350,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         if (type == nullptr) {
             return;
         }
-        // A stream's value is its step function and its state, and it has no other runtime
-        // representation (design principles 5.4), so a stream of one of these signatures *is* a
-        // value of the family that names it: the object that names the stream is replaced by the
-        // family's enum too, and the pull reads the tag where it read the stream. Both halves are
-        // one change -- retyping only the signature leaves the graph handing an enum where it
-        // declares the stream, which the exit check refuses.
-        ty::Type *step = type->code() == TypeCode::Stream
-                             ? static_cast<ty::StreamType *>(type)->stepType()
-                             : nullptr;
         for (Family *family : accepted) {
             for (TypePlan *member : family->members) {
                 // A family is its signature with every resource clause it is written with (design
                 // principles 5.2), so an object that differs from a member only in the clause is a
                 // member too: a call would otherwise hand the tag to a signature that still says
                 // the function type.
-                const bool memberOf =
-                    type->equals(member->type) || sameFamily(type, member->type) ||
-                    (step != nullptr &&
-                     (step->equals(member->type) || sameFamily(step, member->type)));
+                const bool memberOf = type->equals(member->type) || sameFamily(type, member->type);
                 if (memberOf) {
                     equivalents[member->type->typeId()].insert(type);
                 }

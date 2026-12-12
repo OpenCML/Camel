@@ -3,7 +3,7 @@
 这一页把三样东西摆在一起，都取自同一趟读数（下文的汇总行、PASS 原文与 AST 记录同出这一趟；那之后再落进枝里的改动不回写这一节）：
 
 1. **事实**：`each` 与 `for` 的「一个值按什么元素被走」出自**同一处** —— `Builder::iterableElements`；
-2. **对照**：两种重复共用的只有**解析**，诊断各归各，所以它们不会对同一个值说两种话；「接不接受流」**不是**分工 —— EACH 今天拒绝流是**现状缺口**，裁定是 EACH 也走流、`find`/`race` 同头（`docs/design-principles-log.cn.md` 的待定清单第 27 条），随流核心落地（见第 2 节与第 5 节）；
+2. **对照**：两种重复共用的只有**解析**，诊断各归各，所以它们不会对同一个值说两种话；「接不接受流」**不是**分工 —— EACH 也走流，与 `for` 是同一个消费开场（`loop_frame.h#openStreamConsumption`）；`find`/`race` 同头（`docs/design-principles-log.cn.md` 的待定清单第 27 条）还没走流（见第 2 节与第 5 节）；
 3. **读数**：新条目在四个后端的 PASS 原文，以及计划里那条既有的红（`each.race_with_a_function_value_arm_stays_an_each.nvm`）**与本条无关**的论证与原文。
 
 这一页不是设计文档，是**读数页**：每一条断言都跟着它在树里的符号（`path#符号`）或它在构建机上的输出（原样引用）。
@@ -47,7 +47,7 @@
 
 这张表就是「共用解析、各自报错」的全部内容：一个值「按什么元素被走」属于**值的类型**，与「哪一种重复在读它」无关；而「没有元素可取怎么说」属于**重复**，所以 `for` 能说出那个值写在哪、`each` 只说得出类型。两条报告的**文本与位置与共用之前逐字相同**：这一笔只把解析挪进一个函数，诊断 id、提交位置与实参一个没动。
 
-「源答一段流」那一行不属于上面那句话：它**不是**分工，是**还没实现的形状**。已裁定的口径是 `each`、`find`、`race` 都走 `for` 走的每个空间，流在内（`docs/design-principles-log.cn.md` 的待定清单第 27 条），随流核心落地。到那时 `each for x in s` 与 `for x in s` 走同一个流，`ComprehensionSourceRefused` 对流不再出现；用例该钉的是正面行为（下标 = 元素在流里的位置），不是今天的拒绝。
+「源答一段流」那一行 LOOP 写「接受」、EACH 写「拒绝 —— 现状」：空间类型是流时，计划给这个循环一个游标槽（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`），轮次从 `src/stdlib/std/exec/include/camel/execute/loop_frame.h#openOneStreamConsumption` 开出的那一份消费里拉。EACH 随流核心落地后也走流（`docs/design-principles-log.cn.md` 的待定清单第 27 条），今天用的是「没有元素可取」那条报告。用例该钉的是正面行为（下标 = 元素在流里的位置），不是任何一种拒绝。
 
 ## 3. 读数：四个后端
 
@@ -107,4 +107,4 @@ consistency.comprehension	each.race_with_a_function_value_arm_stays_an_each.nvm	
 
 - **不修那条红**：它在一张既有红卡名下，改它要走那张卡，不在这条活里。
 - **不改期望**：两条负例与四后端条目的期望文本都是这一笔钉下的，读数对的就是它们。
-- **EACH 走流尚未实现**：`builder_control.cpp#visitEachNode` 的拒绝分支今天对「源答一段流」与「源没有元素」走同一条报告，钉住它的用例只有后者（number / function 两条）。裁定是 EACH 也走流、`find`/`race` 同头（`docs/design-principles-log.cn.md` 第 27 条），随流核心落地；到那时这支分支与那条报告一起消失。**在那之前不为「今天拒绝」开条目**：那会把未实现钉成期望。注释里已经按两句事实写好（`builder_control.cpp#visitEachNode` 上方）。
+- **EACH 走流已实现，`find`/`race` 尚未**：EACH 的流空间与 `for` 是同一个开场（`loop_frame.h#openStreamConsumption`），`builder_control.cpp#visitEachNode` 的拒绝分支如今只剩「源没有元素可取」，钉住它的是 number / function 两条负例，不再兼管流。`find`/`race` 同头（`docs/design-principles-log.cn.md` 第 27 条）还没走流。**不为未实现的形状开条目**：那会把未实现钉成期望。

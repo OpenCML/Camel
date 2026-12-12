@@ -20,7 +20,3 @@
 std::unique_ptr<camel::core::exec::StreamActivity>
 openRegionOnReferenceExecutor(const ::Stream &recipe);
 
-/// The reference executor's answer to one pull of a stream value that is a function value, the
-/// other encoding `T..` has (`camel/execute/stream_value_pull.h`): the value is called once, with
-/// nothing, and what it answers is the pull's `(element, rest)?`.
-slot_t pullStreamValueOnReferenceExecutor(slot_t value);

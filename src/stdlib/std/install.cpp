@@ -7,7 +7,6 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
-#include "camel/execute/stream_value_pull.h"
 #include "exec/std_pass_call.h"
 #include "nvm/region_opener.h"
 #include "pass_kernels.std_module.generated.h"
@@ -60,12 +59,6 @@ extern "C" void camel_install_std() {
         // before any declaration that names one of those passes is compiled.
         declareStdPassCallTraits();
         camel::registrations::std::installGraphCallers();
-        // The reference executor's answer to one pull of a stream value that is a function value,
-        // the other encoding `T..` has: one pull is one call of it, and calling a value here is
-        // running a graph (`camel/execute/stream_value_pull.h`). The region opener is not a slot
-        // this entry fills: the back end sets it where it opens a consumption
-        // (`nvm/nodevm.cpp#openRegionOnReferenceExecutor`, `fvm/gotovm.cpp#openRegionOnFastVm`).
-        camel::execute::setStreamValuePull(&pullStreamValueOnReferenceExecutor);
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
         // The reader behind the kernel's early question about a pipeline

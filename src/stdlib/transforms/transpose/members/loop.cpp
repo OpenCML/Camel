@@ -78,10 +78,9 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // takes the cotangent of each array at the round's own position as a seed for the
     // value that round collected; it collects nothing itself.
     const uint32_t collections = rt::loopBodyOf(*function, ref).collectionCount;
-    // The round a loop the front end built is a machine of its own: the stream it pulls
+    // The round of the pull encoding was a machine of its own: the stream it pulled
     // from, the flag that says that stream is over, and then the states the program
-    // wrote, one port each (`src/compile/src/gir/builder_control.cpp`,
-    // `buildStreamLoop`: `machineTypes{stream, Type::Bool()}`, then the states).
+    // wrote, one port each (`machineTypes{stream, Type::Bool()}`, then the states).
     // Neither machine value is a state a rule can ask a cotangent of -- no rule
     // differentiates a stream or a flag -- so neither is carried by the reverse loop.
     // A loop that iterates a sequence carries the element first and its states after
@@ -299,8 +298,9 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // The round is the control's own judgement, not an arithmetic step. The
         // pull answers an optional pair, so a round whose pull answered null has no
         // rest of the stream, and the forward loop keeps its stream and sets its flag
-        // on exactly that round (`builder_control.cpp`, the two arms of
-        // `buildStreamLoop`). So the round here is that branch -- over: keep the
+        // on exactly that round: this branch is the pull encoding's own, and no build
+        // writes that machine now (`loop_frame.h`, `ExecLoop::cursorSlot`). So the
+        // round here is that branch -- over: keep the
         // stream; not over: take the rest out of the pair -- and either way it counts.
         // That is why this loop pulls once more than it has elements: the round that
         // reads null is a round, and the count is what the reverse pass starts from

@@ -24,7 +24,6 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/loop_driver.h"
-#include "camel/execute/stream_value_pull.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/brpred.h"
@@ -260,31 +259,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
     auto *stream = dynamic_cast<::Stream *>(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
-    if (stream == nullptr && spaceValue != NullSlot) {
-        // The space is `T..`'s other encoding: one pull is one call of the value, and what the
-        // answer's second component names is what the next pull reads. Both belong to this
-        // consumption and live in its activity, so two loops over one value each read it from
-        // the value itself (design principles 5.4: the value is a recipe and the state of a
-        // consumption is its reader's). Making the call is running a graph, which is the back
-        // end's work: the back end that runs a loop installs the puller where it begins a loop,
-        // beside the opener it installs in the same place, and a run that installed none says
-        // so where the loop is written instead of pulling nothing (a loop of no round reads
-        // exactly like a stream that ended).
-        const camel::execute::StreamValuePull pull = camel::execute::streamValuePull();
-        if (pull == nullptr) {
-            throw camel::core::error::RuntimeFault(
-                camel::core::error::RuntimeDiag::RuntimeError,
-                {"a stream loop over a value that is a function value has no caller in this "
-                 "run: one pull is one call of it, and this back end installed no puller"},
-                "",
-                nullptr,
-                camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-        }
-        camel::core::context::FrameActivities::open(
-            &frame,
-            activation,
-            std::make_unique<camel::execute::CalledStreamActivity>(pull, spaceValue));
-    } else if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
+    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
         // Neither form: the space holds no stream value at all. A construction whose own value
         // is a stream was planned to hand one over, so this value is one the plan did not make
         // for this space -- and either way the loop has nothing to read, which is said here

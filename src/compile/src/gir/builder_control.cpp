@@ -3926,6 +3926,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         if (!intervalIterable && !streamRecipeSpace) {
             node_handle_t streamed = nullptr;
             elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
+            // A walk that answers a stream is walked as that stream: the answer is the recipe and a
+            // round is one pull of it, which is the machine a space whose type is a stream takes,
+            // and the machine an `each` reads the same answer with (visitEachNode). Nothing in the
+            // standard library answers a stream -- a range declares no `for` and is walked by index
+            // -- so this form is one a module writes, and it is the form the loop reads it by.
+            if (streamed != nullptr) {
+                sequence          = streamed;
+                streamRecipeSpace = true;
+            }
             if (elementType == nullptr) {
                 diags_->of(SemanticDiag::LoopSequenceNotIterable)
                     .atOrigin(expr->origin())
