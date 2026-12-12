@@ -3709,3 +3709,14 @@ the staging is not the repository tip and could not be made so:
 - **新故障**：delivering EACH 的 body 里只要有一次函数调用（`bump(x)`、`println` 也算）就 `MaxRecursionDepthExceeded` 后 core dump；内联算术正常 ⇒ 机制目前只在玩具程序上成立，判据“每拉一个元素开一轮”必须有可观测副作用，这条挡在它前面。
 - **`loop` 值的用例迁移**两份五补：`465bbdb406` 括号修正（12 条）+ `ad017c2800` 迁移（25 条）⇒ 全 fast 层 `412 → 376`；另一枝 39 份 ⇒ 新尖基线 `207 → 119`。两枝互补（唯一重叠的 `held_graphs` 由后者收，它多了零轮守卫）。仍未红 8 条各有卡（结构体状态原地改、转置的 `last_arr` 规则、autodiff 的 `readings`）。
 - **两条新开**：`onnx/loop_collect` 还漏迁两条同族用例；三条 `ExportUnsupported` 是导出层缺口（长度不可命名、collecting loop 之外的 append 未降）。
+## 12-12 深夜：两支迁移批进尖，执行层的 EACH 落了第一笔，元组空间拆成两半
+
+- **`loop` 值的用例迁移两支都进尖**：39 份那支（`compile 0`、`ast_hashes 36/36`、`moved 0/0/0`）、18 份那支（`compile 0`、`ast_hashes 17/17`、`moved 0/0/0`）；两枝唯一重叠的 `held_graphs` 由前者收（它多了零轮守卫），方向是"后者丢、前者收"。
+- **一支批被共享 ref 拒、重试后干净落**：`refs/merge-batch/integration-tip` 在共同 git 目录里是**一个共享 ref**，两座位同时起批 ⇒ 后推的一方 `incorrect old value provided` ⇒ `exit=3` 整批原子中止。**同枝同 sha 的第二次（无并发）干净落** ⇒ 批从此刻起**串行**（"不碰构建输入就可以并行"那条被推翻）。
+- **`one-definition` 被"噪聲提交"拒过一次**：枝上有一笔只改 `ast_hashes.txt`（把生成的表改回基线）。**"改回原状"也是一笔修改** ⇒ 正确做法是 `git checkout <基> -- <路径>`、不产生提交。车主整理时发现**单摘一笔会把树面变成重录版**，改为逐笔重放时把该文件一律回到基线内容，于是**范围内没有一笔碰它**；净面 20 files +148/−308 不变。
+- **两份交回读数的写法值得留下**：`migration-d` 主动写明"`modules.optim` 的精确数值是被重新断言通过、不是被放宽"，并单列第 27 条（`inspect_copies` 与 `training.cml` 共用文件、连带转绿）；`one-definition` 的 13 条残余红**逐条有归属**（成对源 9、执行层/prl 1、自己名下未完成 3），并写明 `operator_for_user_type` 的三种写法各让编译器 SIGSEGV、**已换回基线原文以守住"新增崩溃为 0"**。
+- **执行层的 EACH over a stream 落了第一笔**（`each-exec`）：`[PASS] …{nvm,fvm,jit}`、`[2, 3, 4]`、"空间 3 元素、消费端第 2 轮停 ⇒ 只开 2 轮"的读数；负例四处同笔（用例改名、条目改成 `behavior`、desc、金标路径），`moved-entries 1 moved`。
+- **判别实验把崩溃赶出了执行层**：纯 LOOP（空间不存在）＋ body 里一次调用就 `MaxRecursionDepthExceeded → exit 139`，而那条路上它的四个函数一行不跑 ⇒ 根因在"delivering 构造的 region receiver 与 body 内调用共用一个 recipe begin"。**没提高递归上限、没抹症状**，开卡记。
+- **元组迭代空间拆成两半**：`eachSpace()` 是单数、元组空间在 GCT 里已经是**一个元组类型的空间节点**（报错来自 `iterableElements` 不认 Tuple，不是缺第二个空间参数）。**数组/区间分量可以按下标同步取**（min 轮数、空边 0 轮）；**流分量不能按下标读、要按 pull + 每分量一个游标**（执行层，估 60–90 行）。`zip` 短边结束的语义**已有裁定**，实施无需再问。
+- **`paired-space` 那枝零构建交回了一次**：余量装不下"三件必须同落"的结构改动，车主**不交半成品**；落点与顺序写清后转给同一函数区的另一条车道。**"装不下"是一种合格的交回**，比"语法过了、图不对"好。
+- **三条新卡**：`C-1210-1195`（delivering + 调用 ⇒ 区域重入）、`C-1210-1196`（流分量元组空间要多游标）、`C-1210-1191/1192/1193`（prl 排不了流空间循环、收参数 recipe 无消费路、`operator for` 里写 `loop while` 让编译器 SIGSEGV）。
