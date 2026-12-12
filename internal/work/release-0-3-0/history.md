@@ -2776,4 +2776,12 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 ### 两件超过停留上限的事项：一件被闸挡住、一件派了能派的那块
 
 - **release-0-3-0 的"两小时没有新提交"不是停摆**：`develop` 有意冻在 `24d1113989`——**发布正停在负责人授权前**（`release/0.3.0 = 3a9bef5a8c` 已备好，未推、无 tag）。这期间任何推进 `develop` 的晋级都会让发布枝的基与 `develop` 分叉，**所以这条告警的正确处置是"记下原因、继续等授权"**，不是"找点活提交上去"。
-- **tools 事项**：主人是决策者（掉线 796 分钟），本体是元层（测试运行器、计划、钩子、合并工具），**我没有权限派**。里面唯一**测试侧、不碰元层**的一块已派给 `lane-misc`：9 个把 `out/latest` 写死、忽略 `--camel` 的 `.py` 用例（`internal/work/tools/item.toml` 里 10:57 的扫描；**现尖上 `out/latest` 字样在 77 个 `test/cases/*.py` 里出现，所以第一件事是逐条分类而不是按字样一刀切**）。改法是取本次安装或自拷快照（照 `test/tools/check-vjp-ruleset.mjs:98-100`）。**剩下的仍归决策者。**
+- **tools 事项**：主人是决策者（掉线 796 分钟），本体是元层（测试运行器、计划、钩子、合并工具），**我没有权限派**。里面唯一**测试侧、不碰元层**的一块已派给 `lane-misc`：9 个把 `out/latest` 写死、忽略 `--camel` 的 `.py` 用例（`internal/work/tools/item.toml` 里 10:57 的扫描；**现尖上 `out/latest` 字样在 77 个 `test/cases/*.py` 里出现，所以第一件事是逐条分类而不是按字样一刀切**）。改法是取本次安装或自拷快照（照 `test/tools/check-vjp-ruleset.mjs:98-100`）。**剩下的仍归决策者。**### 12-12 下午：`1076`/`1108` 落尖，`1077` 拿到"不是超量、是记账漏"的读数
+
+**落批（`ad39f46b19`，座 1）**：三文件 `src/stdlib/onnx/{module.cpp, proto/onnx_writer.cpp, proto/onnx_writer.h}`，`+22/−7`，`compile: 3 of 3`、`ast_hashes` 未动（5564 行）、`moved-entries 0/0/0`、`builds 1, 71.2 s`（偏长有原文原因：槽属于另一棵树，清空重建，不是批变慢）、`coverage-table --check` 推送前后各 `exit 0`。
+
+**一次"枝面假分母"（本页铁律第七十八条的来历）**：座 1 先按两点 diff 报"枝面 4 文件"，多出的 `internal/backlog.md | +3/−4` 是**我落在尖上的记录提交被两点 diff 反向减出来的**，枝自己只碰 3 个文件。⇒ 读枝面用三点 diff 或 `git log --name-only <尖>..<枝>`。
+
+**`C-1210-1077`（`bootstrap_medians` 三后端耗尽）第一步读数**：现尖三条全红、同句同处。用量随上限走、不随程序走——2048 MB 时 `live=16377 bytes=1072758984 created=32749 freed=16372`；抬到 8192（只作测量）时 `live` 4.29 GB、请求 128 KB→257 KB、两次 `reserved` 都恰好等于上限，而用例自身数据约 4 MB。⇒ **不是"用例要超量资源"，是回收/记账漏**。抛出点 `src/kernel/core/mm/growable.cpp:125-135`，块释放走延迟队列（`deferred.h:27/:31`）。**判别尚未完成**：要分"已 free 未 release"与"仍被持有"两种机理，两者的修法相反。
+
+**一条要盯的因果**：`bootstrap_medians` 只在 205/206/207 三张红表里出现，而 `1043` 阶段 1（每轮收集一份）刚落 ⇒ 若这 1 GB 是序列收集造成的，它就不是一条用例的缺陷，而是那次改动的副作用，属发布口径的事。
