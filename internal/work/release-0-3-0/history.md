@@ -2855,4 +2855,35 @@ known 与 back end not selected 在这张表里都是 0 行（表头自述的 3 
 
 **二、发版说明里那两个数经我逐名核过**：`[0.3.0]` 段写"与 205 号相比**新红 0 条、19 条旧红消失**"。按 (plan, entry) 去后端后缀比两张表：205 有 **177** 个不同条目、207 有 **158** 个，**新增 0、消失 19**，与说明逐字相符；消失的 19 条正是说明里点的那些名（`jvp_loop.*` 六条、`each.*` 两条、`open_rank_round_2`、`split_loop_taped_rounds`、`loop_over_interval_is_counted`、`loop_grad_struct_state`、`loop_grad_composite_read` 等）。⇒ **发版说明不是印象，是可复核的读数**；这条要在负责人确认内容时给出来。
 
-**三、主检出不干净（新开卡 `C-1210-1143`）**：`D:\Projects\Camel` HEAD `ef92ba1adf`（12-10 23:28）、落后 develop 1453 笔，却有 `M growable.cpp`(+25/−6)、`M stream.cml`(−11)、`M loop_parts.cml`(+5)、`?? scripts/check-builtin-operator-trait-coverage.mjs`。四个名字都落在今晚几条车道动过的范围里 ⇒ 最可能是**某次"写主检出"的失误留下的过期副本**（规则三十七、四十九各记过一次同类）。**已派只读车道去判"过期副本还是孤儿改动"**，并**明令不许写那棵树**（它是负责人的）。处置等读数：过期副本 ⇒ 记一笔；孤儿改动 ⇒ 按规则五十六，不删不 `--force`，找出源头点名认领。
+**三、主检出不干净（新开卡 `C-1210-1143`）**：`D:\Projects\Camel` HEAD `ef92ba1adf`（12-10 23:28）、落后 develop 1453 笔，却有 `M growable.cpp`(+25/−6)、`M stream.cml`(−11)、`M loop_parts.cml`(+5)、`?? scripts/check-builtin-operator-trait-coverage.mjs`。四个名字都落在今晚几条车道动过的范围里 ⇒ 最可能是**某次"写主检出"的失误留下的过期副本**（规则三十七、四十九各记过一次同类）。**已派只读车道去判"过期副本还是孤儿改动"**，并**明令不许写那棵树**（它是负责人的）。处置等读数：过期副本 ⇒ 记一笔；孤儿改动 ⇒ 按规则五十六，不删不 `--force`，找出源头点名认领。### 12-12：47 条无卡红的第一批判词——18 条里 11 条是回归、6 条是旧读数
+
+两条车道各判一族（`lane-streams` 18 条、`lane-each-strings` 15 条在跑），这一节记已完成的那族。**读数基线 `ffa57d1635`、1 次构建、run `20261212_152104_17320_zejk`。**
+
+**一、回归 11 条，分两种账**：
+- **4 条归 `C-1210-1105`**：`autodiff.loop_branch_in_machine.fvm`（`transpose has no transpose` + `uri":"std:struct/last_arr"`）、`autodiff.loop_in_place.fvm` 与 `autodiff.two_loops.fvm`（`jvp has no rule for 'std:struct/last_arr'`）、`transforms/vjp_loop_escape.reads_outer.fvm`（`LAW_APPLIED law=jvp_last_arr` 之后**仍**失败）。**这四条与"闭包切线取零"那条静默错值不是一条账**——它们红在 `exit`／拒绝。
+- **7 条各开一张卡**：`1144` 拒绝表打印侧 0 条对不上记录侧 1 条；`1145` `graph-diff` 的 `removed` 只剩 `FUNC add_one`、另外 5 个节点不再出现（快照清单两边逐字一致 ⇒ 红在产品侧）；`1146` **只有 `non-inlined prl` 一行 `same False`**（`p=2` 跑到 `p=1` 前面）；`1147` `DEFUNCTIONALIZE types=0 values=0 calls=0` 且 `eaches:0 loops:1`；`1148` `:op/access*` 3→0；`1149` FILL 1→0（与 1148 同族，一起判）；`1150` 丢值的分支仍执行、`out` 读出 `a`。
+
+**二、旧读数 6 条（改用例侧，已批准，一笔提交、不带生成物）**：`graph_outline` 两条只改 `new_id=94 → 92`（666 字符其余逐字相同）；`regions_after_inlining` 改那串数并在注释里写清"多出 `6 5 0 6` 是因为建图多了 `__g_73__`／`__g_74__`"；`add_param` 三处措辞（`the graph takes`／`port 0`／`is one`）保留"必须出现在某一行"的强度；`trans.cml comprehension_prints_as_the_each_it_is` **改成负例**（断言 `CmlUnsupportedConstruct`，注释写"旧主张是目标、今天是能力边界"）；`graph_draft_ledger` 的 `baseline.json` 重录（3 entered／1 left，`graph_validate` 那对是新连接，不是新头）。
+
+**三、两条踩出来的口径**：
+1. **"判不出"要多半先问"是不是没读那个 verify"**——6 条"判不出"里 5 条靠**零构建读 `verify_script`** 解出，且 5 条全是回归（断言拼出来的标签是**空串**、FILL 计数 0、`out` 非空，这些在一处就能读出来）。⇒ 判词卡住时，**先读判据自己的取数代码**，再谈要不要跑。
+2. **"清单一致"与"红在别处"要分开报**——`pass_dump` 起初被归成旧读数（快照清单变短），复核发现清单两边逐字一致、真正的 FAIL 是 `graph-diff` 的 `removed` 集合。⇒ **一条用例里"哪一段在响"必须读到那一行原文**，按"整条用例过期"概括会把产品侧的红记到用例头上。### 12-12：主检出那四处不是同一种东西——一处真孤儿、一处破损、一处空壳、一处混合
+
+`lane-witness` 只读判完（`git -C D:\Projects\Camel`，主检出一个字节没写；补丁落在 `D:\Temp`）：
+
+- **`test/cases/compile/expected_type_loop/loop_parts.cml` 是真孤儿**：新增的 `through_arm(a, c, f) => int[][]`（arm 里直接写 `loop`、值当数组）在任何 ref 的历史里 **0 笔**（`-S'through_arm'`、`-S'its value an array there'` 都空），邻座 `through_branch` 已被改成 `(loop …)->last`。**这是唯一不能 `checkout --` 清掉的东西**；5 行已逐字抄进本节（见下），补丁 `D:\Temp\orphan-through-arm.patch`（790 字节）。待认领人：`expected_type_loop` 这族用例迁移的经手人。
+- **`src/stdlib/stream.cml` 是破损副本**：12-10 的旧文件被剪掉 `no_elements`／`pull_chunk` 的函数头、插进尖 `:141` 那一行，`match` 头没了、`case` 悬空 ⇒ **"旧文件 + 尖上一行"只有一个解释：某个工具/脚本在过期树上做过字符串替换**。
+- **`scripts/check-builtin-operator-trait-coverage.mjs` 是空壳**：工作区 0 字节（blob `e69de29bb2…`），内容在尖上（`beb3cbb79f`）。
+- **`growable.cpp` 是混合**：措辞那半是过期副本（`6d0de60fe4` 已在尖上），`PROBE mm space=` 那 13 行是孤儿；而 `C-1210-1089` 的卡面自己写着"探针已撤、`porcelain 0`" ⇒ **卡面说撤了，别人的树里还留着**。
+
+**`through_arm` 的 5 行（原文照抄，防树被清后丢失）**：
+```
+func through_arm(a: int, c: float, f: bool) => int[][] {
+    // A loop written straight in an arm, its value an array there: the loop sits in the arm itself,
+    // with nothing wrapped around it.
+    return [if f then loop s = a for q in [c, 2.5] do s + 1 else [0]]
+}
+```
+
+**判"过期副本／孤儿／破损"的三条读数（第二条是今晚新加的）**：① `git merge-base --is-ancestor <来源笔> origin/integration`；② **工作区 blob 在不在该文件的历史 blob 集合里**——在 ⇒ 某枝的整文件拷贝，不在 ⇒ 拼出来的（`stream.cml` 正是靠这条才没被误判成过期副本）；③ `git log --all -S'<特征串>'` 是否 0 笔。
+**处置**：清那棵树归负责人，协调者只报不改；`through_arm` 的内容在本节与补丁里各留一份。
