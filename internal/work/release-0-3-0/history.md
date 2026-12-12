@@ -3245,7 +3245,7 @@ total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
 
 **读点全表**：建图器侧 `reachOfFunc`/`reachOfCall`/`readFunctionOperandReach`/`readCalleeSignature`/`adoptCallbackClauses`/`checkInferredResources`，运行期 `Resolver::call`/`declaredClauseAt`/`effectBeyondDeclaration`——**全部读"类型或声明"，没有一处读"发表后的测量表"来给某个值的类型补 clause。这条通道从来没写过。**
 
-**三条候选**：**D1a** 发表后按**类型出现处**重写（`retype.cpp` 的 `GraphTypeSubstitution`/`retypeGraph` 正是这台机器，**目前零调用者**；合规但是程序级）；**D1b** 让算子造的图也进测量表（排序问题，范围更大）；**D1c** 声明侧显式写子句——**类型别名写不出"F 的子句"，是语言层问题，得问负责人**。
+**三条候选**：**D1a** 发表后按**类型出现处**重写（`retype.cpp` 的 `GraphTypeSubstitution`/`retypeGraph` 正是这台机器，**而且它已经在用**（`defunctionalize.cpp:1643` 的 `retypeDraft`；测试 pass `test::retype_f64_i64` 有覆盖）；合规但是程序级）；**D1b** 让算子造的图也进测量表（排序问题，范围更大）；**D1c** 声明侧显式写子句——**类型别名写不出"F 的子句"，是语言层问题，得问负责人**。
 
 **决定**：不在本条枝上再花构建（"给 `transposeSignature` 的输入争 clause 来源"正是 B1/B8 已证否的那条）。`1161` 按"排序/发表通道缺失"重述，`1162` 已按设计结案。
 
