@@ -37,8 +37,7 @@ export type Key = { hi: int, lo: int }
 // The four 32-bit words (each in 0..2^32 - 1) of Philox4x32-10 for the key and the 64-bit
 // counter. The draws use counters from 0 up; the derived keys use the negative counters, so a
 // key's draws and its children never share a word.
-#op('rand:philox')
-func philox(k: Key, counter: int) => int[]
+native func philox(k: Key, counter: int) => int[] from 'rand:philox'
 
 // ---- keys ----
 
@@ -94,12 +93,10 @@ export func uniform::<T>(k: Key) => T when is_float::<T>() {
 
 // The kernels of the whole-array draws: the bits of element i are those of the scalar draw from
 // `fold(k, i)`, in whatever order or partition they are made (CPU and Tiles alike).
-#op('rand:uniform_array')
 with <shape: int[]>
-func uniform_array_kernel::<T>(k: Key) => T[...] when is_float::<T>()
-#op('rand:normal_array')
+native func uniform_array_kernel::<T>(k: Key) => T[...] when is_float::<T>() from 'rand:uniform_array'
 with <shape: int[]>
-func normal_array_kernel::<T>(k: Key) => T[...] when is_float::<T>()
+native func normal_array_kernel::<T>(k: Key) => T[...] when is_float::<T>() from 'rand:normal_array'
 
 /// An array of the given shape; element i (row-major) is the scalar `uniform` of `fold(k, i)`.
 /// @example key(42)->uniform::<f32><shape: [3, 4]>
@@ -167,18 +164,14 @@ export func permutation(k: Key, n: int) => int[] {
 
 // The kernels of the shuffle of numbers: the same permutation as the body, made without the
 // array of draws and the array of positions.
-#op('rand:shuffle_i')
 with <k: Key>
-func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, i32>()
-#op('rand:shuffle_l')
+native func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, i32>() from 'rand:shuffle_i'
 with <k: Key>
-func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, int>()
-#op('rand:shuffle_f')
+native func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, int>() from 'rand:shuffle_l'
 with <k: Key>
-func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, f32>()
-#op('rand:shuffle_d')
+native func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, f32>() from 'rand:shuffle_f'
 with <k: Key>
-func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, float>()
+native func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, float>() from 'rand:shuffle_d'
 
 /// The elements of xs in a random order, as a new array; xs is not changed. The meaning is
 /// `xs[permutation(k, len(xs))]`; numbers are shuffled by a kernel that makes the same
@@ -212,13 +205,11 @@ export func sample::<T>(xs: T[]) => T[] {
 
 /// Starts the global stream: the same seed gives the same sequence of keys.
 /// @example seed(42)
-#op('rand:seed')
-export func seed(value: int) => void uses var rng
+export native func seed(value: int) => void uses var rng from 'rand:seed'
 
 /// The next key of the global stream, and the stream moves on: two calls give two keys.
 /// @example next_key()
-#op('rand:next_key')
-export func next_key() => Key uses var rng
+export native func next_key() => Key uses var rng from 'rand:next_key'
 
 /// A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
 /// @example rand()
