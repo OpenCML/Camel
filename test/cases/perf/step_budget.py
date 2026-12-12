@@ -229,7 +229,7 @@ def generate(cell: dict, steps: int, warmup: int = 3, phase: str = "full",
     if not prints:
         for block in ("if bench && i >= warmup then {\n"
                       "    `naive bench step=${i} ms=${elapsed * 1000.0:.6f}`->println\n"
-                      "    }\n",
+                      "}\n",
                       "`naive step=${i} loss=${value:.9f}`->println\n"):
             text = replace_block(text, block, "")
     if phase == "forward":
