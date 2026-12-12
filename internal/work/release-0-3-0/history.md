@@ -3100,4 +3100,13 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 ⇒ **修正后的口径**：**`ast_hashes` 对 `test/cases/**` 与 `src/stdlib/*.cml` 都是"文件内容变了就变"，不区分注释与代码**；批的预测里写"只改注释 ⇒ 0 行"是错的，**应写"0 或 1 行，取决于注释是否在被散列的区段，以重生成的真值为准"**。**这是今天第五次"拿记忆里的性质当读数"**——而且这次错在**我刚写进事项记录的一条判据**上，比错在派工里更值得记。
 
-**另**：尖在批中途又前进（`67a73474b8` → `d108e20775`，7 笔文档提交、不碰构建输入）⇒ 工具**重合后一次推成功、没重编**（`builds 0`），这正是"只动文档的批直接推"的那条路径，第一次完整走通。
+**另**：尖在批中途又前进（`67a73474b8` → `d108e20775`，7 笔文档提交、不碰构建输入）⇒ 工具**重合后一次推成功、没重编**（`builds 0`），这正是"只动文档的批直接推"的那条路径，第一次完整走通。### 12-12：`1152` 的因分两层——检查读对了效果，诊断读错了对象
+
+`lane-enter-shape` 两次构建（都 `BUILD_EXIT=0`，0 行产品改动）：
+
+1. **复现**：`camel … fs_copies_order.cml std::opt std::nop` ⇒ exit 1，`error[RuntimeDiag::PassEffectBeyondType]: 'std::opt' committed a graph that reaches past the effect its own type declares: node 3 of graph 'time::timed<int, Net>' (a call of '__g_795__') …`，位置 `stdlib/time.cml:80:17`。
+2. **"没有函数类型"那句不是图的问题，是诊断读错对象**：`resources.cpp:1939-1947` 的 `unnamedReasonOf` 对 `FUNC` 与 `CALL` 一律读 `with_inputs[0]`，而 `FUNC` 把被调图写在 **payload** 里（同文件 `:2006-2013` 读得对）⇒ **从 `FUNC` 走出来的这句话必然说"没有函数类型"**。⇒ 开卡 `C-1210-1160`（诊断缺陷，`1152` 的车道只报不改）。
+3. **真正越界的那处**（`std::jgir` dump，无 opt，222 张图）：`timed` 的实例有两种——通过的带**回调类型作第三实例参数**（`time::timed<int, f32[...], (x: T) => R uses var clock>`），失败的是裸的 **`time::timed<int, Net>`**（signature 只有 `uses var clock`）。`std::opt` 里的 `std::defunctionalize`（`opt.cpp:25`）把"经参数 `f` 的调用"改写成**对变体图的直接 `FUNC` 调用** ⇒ 该实例的 body 真的 reach 到那些 lambda 的 `fs`/`console` ⇒ **commit 说"超出自己的声明"这一句是读对的**；欠的是计划 L202-203 自己写的："A pass that splices a body into that instance owes the instance's own declared type what the body reaches"。
+   **为什么这个实例的声明里没有 fs**：实例键就是证据——`instantiateGenericCall` 的普通参数循环（`builder_generics.cpp:2193-2220`）在 `actualResources.mode != Concrete`（`:2204`）或 `adopted == declaredResources`（`:2213`）时 `continue`，两条路都不写 `$resources:<param>` 绑定 ⇒ 实例按模板写死的 `uses var clock` 建出来。
+
+**改法已批 A**：让 `std::defunctionalize` 在把变体调用写进某个图时，**按被调变体的 clause 并集加宽那张图的声明**（复用 `draft_inline.cpp:1035-1071` 的 `setRenumberedClause`，并集用 `sem::both`）；只动被 defun 改写过的图的 `funcType().resources()`，不动节点/调用方/`expect_exit`，不松检查。另批一次定性构建（`std::defunctionalize std::nop` 单跑，跑前写预测），**两个构建不许并成一个**——并了以后红起来分不清是 A 错还是元凶在 inline。若 A 之后 commit 仍以 `(write unknown)` 拒绝，停下来报，那才是 B（补效果归属）。
