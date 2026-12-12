@@ -190,6 +190,17 @@ backends = ["nvm"]
 golden = "golden/each_names_stay_names.txt"
 
 [[tests]]
+name = "each.head_leaf_binds_nothing"
+desc = "A leaf of an `each` head that binds nothing takes its own position: `(a, _)` reads the first field, `(_, c)` the second, and `(a, _, c)` the first and the third of a three-field tuple. Two leaves that bind nothing are two positions and not one name written twice."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_head_wildcard.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stdout_exact = "[1]\n[2]\n[103]\n[9]\n"
+
+[[tests]]
 name = "each.zip_unequal"
 desc = "A space walked several at a time pairs its sequences by position and ends with the shortest, as `zip` does: two sequences of two and one elements give one round, and nothing is reported. This asserts the shape the pairing is to have; the round machinery of such a space does not exist yet, so the entry is red until it does."
 kind = "behavior"

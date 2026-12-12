@@ -2778,6 +2778,7 @@ b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.c
 961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 50dd86f92204aa4e ok test/cases/consistency/comprehension/each_forms.cml
+af83f3408c1d0a13 ok test/cases/consistency/comprehension/each_head_wildcard.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 45b151d0af8044c3 ok test/cases/consistency/comprehension/each_order_over_map.cml
 899fca94f22b214d ok test/cases/consistency/comprehension/each_order_over_string.cml

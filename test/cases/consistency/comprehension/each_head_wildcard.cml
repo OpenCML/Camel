@@ -1,0 +1,10 @@
+// A leaf of an `each` head that binds nothing: `_` is a leaf of the pattern like the names
+// around it, so it takes its own position and the names beside it still name the tuple's fields
+// by position. A head that drops the position binds a name to the wrong field, and two `_` are
+// two positions that bind nothing rather than one name written twice.
+func main() sync {
+    println(each for (a, _) in [(1, 2)] do a)
+    println(each for (_, c) in [(1, 2)] do c)
+    println(each for (a, _, c) in [(1, 2, 3)] do a * 100 + c)
+    println(each for (_, _) in [(7, 8)] do 9)
+}

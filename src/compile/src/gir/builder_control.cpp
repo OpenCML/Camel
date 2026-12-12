@@ -2901,6 +2901,11 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     {
         std::unordered_set<std::string> seen;
         for (size_t i = 0; i < nameCount; ++i) {
+            // A leaf that binds nothing takes a position and names nothing, so two of them are
+            // not one name written twice (GCT::kDiscardName marks such a leaf).
+            if (gct->eachElementName(i) == GCT::kDiscardName) {
+                continue;
+            }
             if (!seen.insert(gct->eachElementName(i)).second) {
                 diags_->of(SemanticDiag::LoopNameRepeated)
                     .atOrigin(gct->origin())
@@ -3033,6 +3038,12 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         if (nameCount > 1) {
             const auto *tuple = tt::as_ptr<TupleType>(elementType);
             for (size_t i = 0; i < nameCount; ++i) {
+                // The field a round is given at this position is the one the head names there. A
+                // leaf that binds nothing has no name to give it, and the position it takes is
+                // still the position of the field: the index walks the elements, not the names.
+                if (gct->eachElementName(i) == GCT::kDiscardName) {
+                    continue;
+                }
                 node_handle_t access = memberReadNodeOf(port, tuple->typeAt(i), i, gct);
                 registerNodeOrigin(context_, access, gct, "gir.each.element");
                 insertNode(gct->eachElementName(i), access);

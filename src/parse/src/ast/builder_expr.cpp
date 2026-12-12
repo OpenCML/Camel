@@ -1628,8 +1628,14 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
         if (const auto tuple = clause->get<cst::EnumTuplePattern>()) {
             lastName = tuple;
             for (const auto field : tuple->all<cst::Pattern>()) {
+                // A leaf that binds nothing is a leaf of the pattern like the names beside it: it
+                // takes its own position, and the names after it still name the fields they were
+                // written against. Dropping it here would shorten the head and move every name
+                // after it onto the field before its own.
                 if (const auto name = field->get<cst::IdentRef>()) {
                     names.emplace_back(name->text());
+                } else {
+                    names.emplace_back("_");
                 }
             }
         } else {
