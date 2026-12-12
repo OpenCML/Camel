@@ -2967,4 +2967,14 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **prl 那一问的答案**：`1082` 已落地的 38 个文件里，`prl` 关键字的改行数 **0**、`src/stdlib/std/exec/**` 一个文件没碰 ⇒ "P3 之前不动 prl 的执行路径"**仍然成立**，`1146` 继续冻着（这与"1082 不碰 prl"是两件事，别混）。
 
-**已派**：`1151`（11 条一处因，最大一件）、`1150`、`1152`、`1153` 各一条车道；`1133` 已在 `lane-streams` 手里（`tensor.cml` 14 处注册未声明）。**没派**：`1146`（冻）、`1147`/`1148+1149`（先与那条线经手人核）、`1155`/`1156`（等 A1b）。
+**已派**：`1151`（11 条一处因，最大一件）、`1150`、`1152`、`1153` 各一条车道；`1133` 已在 `lane-streams` 手里（`tensor.cml` 14 处注册未声明）。**没派**：`1146`（冻）、`1147`/`1148+1149`（先与那条线经手人核）、`1155`/`1156`（等 A1b）。### 12-12：三份交回——声明补上了，律仍然不响；`1145` 归 `1151`；`1151` 的定位到手
+
+**一、`1134` 的声明补齐（`lane-streams`，2 次构建）**：`registry.verify_ops` 的 `14 problem(s)` **降到 0**，14 个逐个分类**全是"该有声明、漏了"**（add／subtract／multiply／divide／mod／pow／neg／not／lt／gt／le／ge／strict_eq／strict_neq），落在 `src/stdlib/tensor/signatures/tensor.cml`（自述"for reference only，不参与编译"）新增 96 行；`neg`／`not` 两处形状是**检查器读数逼出来的**（`declares float[...], the operator says T[...]`、`tensor:not takes bool[]`）⇒ 不是空壳。
+
+**但律仍然不响**：`opt.algebra/library.laws.graph` 仍红，`array_div_one: law did not fire (1 operators left)`。⇒ **昨夜"规则库没跟上张量算子"这一解释被推翻掉一半**：算子确实有注册没声明，**可补齐声明之后律还是匹不上** ⇒ 缺的那一环在**匹配器**，不在声明表。这条比修好它值钱——它把 `1134` 与那张律卡**拆成了两件事**。另：`rules.accuracy_*` 两条的红是 **log1p 在 `1e-300` 的精度命题**（`its error 1 exceeds the left side's 5e-301`），与声明无关，属 `1081` 族。
+
+**二、`1145` 定域（`lane-witness`，零构建）**：`01_std.macro.gir.dot` 里 `add_one` 的 6 个节点**还剩 5 个**（只有 `FUNC add_one` 消失）⇒ **归 `1151`**。可复用口径：**`removed` 少报时先看被删方的节点还在不在——在 ⇒ 剪枝的事，不在 ⇒ 构造的事。**
+
+**三、`1151` 的定位（`lane-rules-engine`，零构建）**：`std::opt` 交出去的是 `RuntimeGraphDraftSession::commit()`（`draft_session.cpp:1777`），它把会话里的图**整体**绑给程序、**没有从根可达闭包过滤**；而 `inline/engine.cpp:531-543`／`:942`／`:1310` 的 reachable closure **本来就在**（每轮 inline 后重扫）。⇒ **最小改法是"同一个闭包，提交时只绑它"**；`generic.cpp` 里 `commit` 只出现在注释，opt 层没有一处"可达才绑"。**上一位窗口用尽、代码未动**，按"交回即换手"改派给 `lane-witness`（它刚做完 `1145`，地基现成）。
+
+**四、`1157` 期望侧六条（`lane-each-strings`，1 次构建）**：**4 绿 2 红**。绿的：`operator_name_has_a_graph`、`native.graph_declaration_import`、`registration_and_queries`、`rulesets … rules=424`。红的两条是**两条 overlap 用例**，且**红得有道理**：把 `#op` 换成本模块自己的算子之后，先撞上 `NativeDeclarationNotLoaded 0x00017C`（"no loaded module implements"）——因为 **body-less 声明只能指代已加载 C++ 模块的算子**，而 program 里没有 C++ 模块注册表 ⇒ **`WhenDeclarationOverlap` 对 body-less 形态从用例侧不可达**（写别模块的 ⇒ `0x000181`；写自己的 ⇒ `0x00017C`），绿条目 `native.when_declaration_overlap.shape` 早已钉住同一事实。**裁定：改用例为普通 `when` 泛型函数**（仍须红在 `WhenDeclarationOverlap`），并把"body-less 形态的重叠检查"另开卡（给 `test_support` 加一对声明 + 注册），**不悄悄放弃那条覆盖**。
