@@ -150,12 +150,12 @@ timeout_ms = 60000
 
 [[tests]]
 name = "array_sum_kernel_overlap"
-desc = "Two same-named body-less declarations of a reduction whose conditions are not mutually exclusive are refused where the second is written, and the report names the type both hold for and both declarations. `is_integer::<T>()` covers `i32` and `int` and `is_numeric::<T>()` covers those and the floating-point and complex types, so `i32` satisfies both and no order of the declarations could decide a call with an `i32[]`. This is the spelling the array module does not use: it names one element type per declaration (`is_elem_i32::<T>()`), which is what its one executor per element type takes."
+desc = "Two same-named functions of one signature whose conditions are not mutually exclusive are refused where the second is written, and the report names the type both hold for and both declarations. `is_integer::<T>()` covers `i32` and `int` and `is_numeric::<T>()` covers those and the floating-point and complex types, so `i32` satisfies both and no order of the declarations could decide a call with an `i32[]`. The form is `when` on ordinary functions because that is the form the check is reached with: a body-less kernel declaration cannot be written for a reduction in a program at all -- the operator it names belongs to another module (`NativeDeclarationForeignOperator`) or to no loaded C++ module (`NativeDeclarationNotLoaded`), and `native.when_declaration_overlap.shape` pins that first refusal. The overlap is a property of the conditions, so the report is the same whichever form carries them. This is the spelling the array module does not use: it names one element type per declaration (`is_elem_i32::<T>()`), which is what its one executor per element type takes."
 kind = "negative"
 case = "../../../cases/compile/native/array_sum_kernel_overlap.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
-expect_output_contains = ["array_sum_kernel_overlap.cml:21", "Two declarations of 'sum_kernel' both apply to the type 'int'", "(xs: T[]) => T — when is_integer::<T>()", "(xs: T[]) => T — when is_numeric::<T>()"]
+expect_output_contains = ["array_sum_kernel_overlap.cml:29", "Two declarations of 'sum_kernel' both apply to the type 'int'", "(xs: T[]) => T — when is_integer::<T>()", "(xs: T[]) => T — when is_numeric::<T>()"]
 timeout_ms = 20000

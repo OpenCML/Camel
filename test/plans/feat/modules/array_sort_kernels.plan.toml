@@ -97,14 +97,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "array_sort_kernel_overlap"
-desc = "Two same-named body-less declarations whose `when` conditions are not mutually exclusive are refused where the second is written, and the report names the type both hold for and both declarations. `is_integer::<T>()` covers `i32` and `int` and `is_ordered::<T>()` covers those and every ordered type, so `i32` satisfies both and no order of the declarations could decide a call with an `i32[]`. This is the spelling the array module does not use for the sorts: it names one element type per declaration and takes it in the signature. It is also why it does not: a `when` on a body-less declaration is not what a call is resolved by ."
+desc = "Two same-named functions of one signature whose `when` conditions are not mutually exclusive are refused where the second is written, and the report names the type both hold for and both declarations. `is_integer::<T>()` covers `i32` and `int` and `is_ordered::<T>()` covers those and every ordered type, so `i32` satisfies both and no order of the declarations could decide a call with an `i32[]`. The form is `when` on ordinary functions because that is the form the check is reached with: a body-less kernel declaration cannot be written for an array in a program at all -- the operator it names belongs to another module (`NativeDeclarationForeignOperator`) or to no loaded C++ module (`NativeDeclarationNotLoaded`), and `native.when_declaration_overlap.shape` pins that first refusal. The overlap is a property of the conditions, so the report is the same whichever form carries them. This is the spelling the array module does not use for the sorts: it names one element type per declaration and takes it in the signature. It is also why it does not: a `when` on a declaration is not what a call is resolved by ."
 kind = "negative"
 case = "../../../cases/compile/native/array_sort_kernel_overlap.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
-expect_output_contains = ["array_sort_kernel_overlap.cml:26:1", "Two declarations of 'sort_kernel' both apply to the type 'int'", "(xs: T[]) => T[] — when is_integer::<T>()", "(xs: T[]) => T[] — when is_ordered::<T>()"]
+expect_output_contains = ["array_sort_kernel_overlap.cml:34", "Two declarations of 'sort_kernel' both apply to the type 'int'", "(xs: T[]) => T[] — when is_integer::<T>()", "(xs: T[]) => T[] — when is_ordered::<T>()"]
 timeout_ms = 20000
 
 [[tests]]

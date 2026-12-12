@@ -768,7 +768,9 @@ args = ["${case}", "test::rule_heads_twice", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=422"]
+# The count is the size of the `rulesets.jvp` table the program imports, so it follows that
+# table: it is one more reading of the table's own size, beside the two reads the case is about.
+expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=424"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

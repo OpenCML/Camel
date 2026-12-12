@@ -1590,10 +1590,10 @@ a034441c36c3dbb5 ok test/cases/compile/namespace_rules/p36_own_value_before_prel
 f7e81c2cfebb889c ok test/cases/compile/native/array_arity.cml
 12261f8d71608eca ok test/cases/compile/native/array_declaration_import.cml
 1497b99ab7c58bea ok test/cases/compile/native/array_sort_arity.cml
-d8d2599fec72813b ok test/cases/compile/native/array_sort_kernel_overlap.cml
+9b301838e79c22a2 ok test/cases/compile/native/array_sort_kernel_overlap.cml
 823632c473a010b2 ok test/cases/compile/native/array_sort_redeclaration.cml
 8ea9ac17523ee823 ok test/cases/compile/native/array_sort_type.cml
-75fb2daecd11d0e5 ok test/cases/compile/native/array_sum_kernel_overlap.cml
+a37e7a0f437bfb81 ok test/cases/compile/native/array_sum_kernel_overlap.cml
 b39cdd81a3c9060a ok test/cases/compile/native/array_type.cml
 b9bffa4368e0252d ok test/cases/compile/native/autodiff_arity.cml
 2d57a68e85a68e8e ok test/cases/compile/native/autodiff_declaration_import.cml
