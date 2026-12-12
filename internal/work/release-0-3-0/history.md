@@ -3413,4 +3413,25 @@ the staging is not the repository tip and could not be made so:
 
 ⇒ 与今晚另外两次同型（拿 fast 表判 slow 卡；`git ls-remote --tags` 的默认顺序是字典序）合起来一条：**先问"这张表/这条命令该不该给出这个答案"，再问"它给了什么"。** 一张表覆盖不到的东西，在它里面永远是"没红"。
 
-**三、三张卡的卡面过期，已按读数改行**：`755`（`camel_install_builtin` 在 `src/stdlib/std/install.cpp:46` 按设计 3.6 的次序调内核入口，**不是 prelude 的 `load` 触发**；`.cml` 侧 0 命中）、`620`（`test/plans/feat/opt/jit_compile.plan.toml:51-53` 有 `expect_diagnostic_name`/`expect_diagnostic_code = "0x04000228"`/行列/输出断言）、`621`（`test/plans/feat/compile/atomic.plan.toml:201` 的 `expect_stdout_contains` 里钉着 `diag=RuntimeDiag::PassAtomicOutsideEachBody`——**钉在 stdout 面，不在 diagnostic 面**）。
+**三、三张卡的卡面过期，已按读数改行**：`755`（`camel_install_builtin` 在 `src/stdlib/std/install.cpp:46` 按设计 3.6 的次序调内核入口，**不是 prelude 的 `load` 触发**；`.cml` 侧 0 命中）、`620`（`test/plans/feat/opt/jit_compile.plan.toml:51-53` 有 `expect_diagnostic_name`/`expect_diagnostic_code = "0x04000228"`/行列/输出断言）、`621`（`test/plans/feat/compile/atomic.plan.toml:201` 的 `expect_stdout_contains` 里钉着 `diag=RuntimeDiag::PassAtomicOutsideEachBody`——**钉在 stdout 面，不在 diagnostic 面**）。### 12-12：发布闸的读数面是 fast 层——slow 层的红与绿都不是"没红"
+
+**读数**：210 那趟（`-Tier fast`）的红表里，有一批用例**条目都在计划里、测试名一字未改，却逐名 0 命中**。逐条读 `tier` 行后确认它们**声明在 `slow` 层**：
+
+| 用例 | 计划:行 | 计划自己的理由 |
+|---|---|---|
+| `print_and_recompile` | `test/plans/feat/trans/cml.plan.toml:20` | `# Slow layer: over the 2 s the fast layer allows -- 8.08 s of child wall clock.` |
+| `print_then_run_agrees_with_the_origin` | 同文件 `:39` | `2.22 s` |
+| `every_expect_program_links_no_runtime` | `test/plans/feat/trans/cpp.plan.toml:328` | `78.64 s` |
+| `canonical_document_and_equivalence` | `test/plans/feat/trans/canonical_gir.plan.toml:6` | 文件级 `tier = "slow"` |
+| `tools.member_init.sweep` | `test/plans/feat/tools/member_init.plan.toml:19` | — |
+| `agree_with_fvm` | `test/plans/feat/trans/cpp.plan.toml` 同族 | — |
+
+同类共 **10 条**（另 `C-1210-608`/`666` 的 `attempt.library.*`、`657` 的 `gir_snapshot`、`601` 的 `map_result_order.tf`、`607` 的 perf `training_steps`）。
+
+**同一个表里还有反例**：`para.core` 在 210 里 **3 行**、`library.laws.graph` **1 行** ⇒ **这张表对同类条目既看得见又看不见，差别只在 `tier`**，不是这些用例坏了。
+
+**口径**：
+1. **"fast 表里逐名 0 命中"对 slow 条目永远是"没红"，不是"绿了"**；判死活只能靠一次 slow 读数。
+2. 一次 slow 读数**要负责人批准**（铁律廿三，决策者的派工号不能顶）⇒ 这些条目今天**不下结论**：既不记"已修复"，也不记"无卡"。
+3. 对"闸覆盖了哪一层"的唯一正确说法是：**fast 层全量 + slow 层按改动点名；slow 层未被点名的位置，红与绿都不可知。**
+4. 与另外两次同型合起来一条：**先问"这张表该不该看得见它"，再问"它给了什么答案"**（另两次：拿 fast 表判 slow 卡；`git ls-remote --tags` 默认按字典序）。
