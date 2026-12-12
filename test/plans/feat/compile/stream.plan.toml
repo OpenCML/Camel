@@ -771,7 +771,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.while_effects"
-desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the step function is called only where it holds."
+desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the step function is called only where it holds. `drain`'s iterable is a stream, and a loop over a stream hands the state today, where the design says a stream asks for a stream (`docs/design/release/repetition/values.cn.md:37`), so it keeps the old form until the product hands the stream; `drainArray`'s iterable is an array, whose loop hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so it reads that sequence's last entry, and answers the state the loop was written with where there is no round."
 kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
@@ -945,7 +945,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.operator_for_not_a_plain_function"
-desc = "A plain function named `iter` is a name like any other and does not stand where the operator stands: `for` calls the operator group `__iter__` (design principles 4.3), and the ordinary function is called only where a program writes its name. The program declares `iter(r: Range)` that always answers ten rounds from 100; the loop over `0 .. 3` still walks the range's own operator and prints 0, 1, 2 as the digits they are built into, 12, while the explicit call to `iter(0 .. 0)` reads the function's ten rounds."
+desc = "A plain function named `iter` is a name like any other and does not stand where the operator stands: `for` calls the operator group `__iter__` (design principles 4.3), and the ordinary function is called only where a program writes its name. The program declares `iter(r: Range)` that always answers ten rounds from 100; the loop over `0 .. 3` still walks the range's own operator and prints 0, 1, 2 as the digits they are built into, 12, while the explicit call to `iter(0 .. 0)` reads the function's ten rounds. The loop over the range hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so the digits read there are that sequence's last entry; the loop over `iter(0 .. 0)` has a stream for its iterable, and a loop over a stream hands the state today, where the design says a stream asks for a stream (`docs/design/release/repetition/values.cn.md:37`), so that line keeps the old form until the product hands the stream."
 kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_not_a_plain_function.cml"
 args = ["${case}"]

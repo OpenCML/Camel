@@ -26,11 +26,21 @@ func asked(acc: int) => bool sync {
 }
 
 func drain(s: int..) => int {
+    // The iterable is a stream: a loop over one hands the state today, where the design says a
+    // stream asks for a stream (`docs/design/release/repetition/values.cn.md:37`), so this function
+    // keeps the old form until the product hands the stream. There is no sequence to be empty here,
+    // and an interval that runs no round hands the state the loop was written with.
     return loop acc = 0 for x in s while asked(acc) do acc + x
 }
 
 func drainArray(xs: int[]) => int {
-    return loop acc = 0 for x in xs while asked(acc) do acc + x
+    // The iterable is an array: the loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), and `xs` can be empty, which runs no
+    // round. A value with no round answers the state the loop was written with
+    // (`docs/design/release/repetition/values.cn.md:99`), so the empty case is written out and the
+    // last entry answers otherwise. The old claim was that the loop handed that last state.
+    let sums = loop acc = 0 for x in xs while asked(acc) do acc + x
+    return if len(sums) == 0 then 0 else sums->last
 }
 
 func main() sync {

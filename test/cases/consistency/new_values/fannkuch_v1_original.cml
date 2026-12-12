@@ -22,6 +22,12 @@
 
 /** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
 func count_flips(var perm: int[], n: int) => int {
+    // A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`). A permutation whose first element is
+    // already 0 runs no round, and a value with no round answers the state the loop was written
+    // with (`docs/design/release/repetition/values.cn.md:99`), so no round is written out
+    // as the zero flips it is and the last entry answers otherwise. The old claim was that the loop
+    // handed that last state as its value.
     let r = loop f = 0 while perm[0] != 0 do {
         let k = perm[0]
         // Reverse perm[0 .. k]: the flip the benchmark counts.
@@ -33,7 +39,7 @@ func count_flips(var perm: int[], n: int) => int {
         }
         f + 1
     }
-    return r
+    return if len(r) == 0 then 0 else r->last
 }
 
 func fannkuch(n: int) => int[] {
