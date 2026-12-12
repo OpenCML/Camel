@@ -152,8 +152,9 @@ const CAMEL = argv.has('--camel')
 /// Every group names its cases in the order it compares them: the first one is the reference, and
 /// each of the others is compared against it. `phases` are the pipelines a case is run in, and
 /// `expect` is `identical` (the default: the other writings change no meaning, so the documents are
-/// the same bytes) or `differs` (the counterexample: this group's two writings order something
-/// observable, so the documents must part).
+/// the same bytes), `differs` (this group's two writings order something observable, or ask for two
+/// deliveries, so the documents must part), or `same-graph` (they cannot share bytes because the
+/// dump numbers its nodes in the order they are written, and the graph is one).
 const GROUPS = {
     // One gradient step, two writings: the two spellings of the same straight-line program, so the
     // graph and the derivative graph must each be one document.
@@ -167,11 +168,16 @@ const GROUPS = {
             ['let', 'test/cases/compile/var/step_let.cml'],
         ],
     },
-    // The same accumulation written two ways: a `var` written inside a loop body, and the loop's
-    // own carried value. The pair says whether a write inside the loop body is the state the head
-    // hands to the next round (design principles 3.5).
+    // The same accumulation written two ways: a `var` written inside a loop body, and a declared
+    // state whose sequence the loop hands out. The pair says whether a write inside the loop body is
+    // the state the head hands to the next round (design principles 3.5). The documents part, and
+    // they part in the delivery: this side carries the value as a loop state the read after the loop
+    // takes, and the other side reads the last entry of the state's sequence, so its loop hands out
+    // one collection slot per declared state and the value is taken through `last` after the
+    // collection (design/release reference `repetition` 2.1). The group reads that difference.
     loop: {
         phases: [['graph', ['std::jgir', 'canonical=true']]],
+        expect: 'differs',
         cases: [
             ['var', 'test/cases/compile/var/loop_var.cml'],
             ['let', 'test/cases/compile/var/loop_let.cml'],
@@ -772,8 +778,9 @@ function checkDisjoint(phase, label, document) {
 const [referenceLabel, referenceCase] = cases[0]
 // What this group's readings must be, and the reading it is checked against: `identical` for a
 // writing that changes no meaning, `same-graph` for one whose two sides cannot share bytes because
-// the dump numbers its nodes in the order they are written, `differs` for the counterexample that
-// orders something observable. A group says one and never two, so "the two documents are the same"
+// the dump numbers its nodes in the order they are written, `differs` for the pair that orders
+// something observable or asks for two deliveries. A group says one and never two, so "the two
+// documents are the same"
 // is a claim about this pair and not a claim about every pair.
 const expectation = group.expect || 'identical'
 const expectVerdicts =

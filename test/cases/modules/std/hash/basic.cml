@@ -4,9 +4,12 @@
 
 import { sha256 } from hash
 
-// SHA-256 applied `rounds` times, each to the hexadecimal text of the one before.
+// SHA-256 applied `rounds` times, each to the hexadecimal text of the one before. The loop hands
+// on the sequence of its two states, one entry per round; a count of zero rounds leaves no entry,
+// and the text stays the one the first state begins with.
 func sha256_rounds(s: string, rounds: int) => string {
-    let (digest, done) = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
+    let (digests, _) = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
+    let digest = if len(digests) == 0 then s else digests->last
     return digest
 }
 

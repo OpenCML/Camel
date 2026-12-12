@@ -70,7 +70,11 @@ export func find_all(text: string) => Match[] {
 /// @example 'a1b22'->replace_with<'[0-9]+', func (m: Match) => string { '<' + m.text + '>' }>    // 'a<1>b<22>'
 with <pattern: string, by: (m: Match) => string>
 export func replace_with(text: string) => string {
-    let (out, at) = loop out = '', at = 0 for m in text->find_all<pattern> do (out + text[at..m.start] + by(m), m.end)
+    let (outs, ats) = loop out = '', at = 0 for m in text->find_all<pattern> do (out + text[at..m.start] + by(m), m.end)
+    // A text with no match makes no round: the rewritten text stays as it is and the read starts
+    // at its first position, which is where the two states begin.
+    let out = if len(outs) == 0 then '' else outs->last
+    let at = if len(ats) == 0 then 0 else ats->last
     return out + text[at..]
 }
 

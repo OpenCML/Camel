@@ -2,13 +2,15 @@
  * The same accumulation written two ways: a `var` written inside a loop body.
  *
  * This is one side of the pair `loop_var.cml` / `loop_let.cml`; the two files are one program in
- * two writings, and `std::jgir canonical=true` must print the same bytes for both (design
- * principles 3.5: a `var` is a name for values, and a write to an outer `var` in a loop body becomes
- * the loop's carried state).
+ * two writings (design principles 3.5: a `var` is a name for values, and a write to an outer `var`
+ * in a loop body becomes the loop's carried state).
  *
  * The accumulation is the loop's carried state: `total = total + 1` inside the body is the round's
- * next value, which the loop head hands to the next round and to the read after the loop, so the
- * `var` writing and the `let` writing that spells the same state out build one graph.
+ * next value, which the loop head hands to the next round and to the read after the loop. The
+ * `let` writing spells the same state out as a declared state whose sequence the loop hands out, so
+ * the two writings answer the same number and part in the delivery alone: this one carries the
+ * value as a loop state, the other reads the last entry of the state's sequence. The difference is
+ * a delivery and not a value, which is what `test/tools/writing-freedom.mjs --group loop` reads.
  *
  * Run: camel test/cases/compile/var/loop_var.cml
  */

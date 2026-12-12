@@ -131,7 +131,12 @@ func bits62(k: Key, counter: int) => int {
 // 2^62 is thrown away and the next counter is tried.
 func below(k: Key, span: int) => int {
     let limit = 4611686018427387904 / span * span
-    let (c, v) = loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1))
+    // The loop hands on the sequence of its two states, one entry per draw. A first draw below
+    // `limit` needs no further one: the loop makes no round and the answer is that first draw,
+    // which is where `v` begins. `bits62` is a pure function, so asking it again costs a draw and
+    // not an effect.
+    let (_, draws) = loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1))
+    let v = if len(draws) == 0 then bits62(k, 0) else draws->last
     return v % span
 }
 

@@ -3988,7 +3988,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         return access;
     };
 
-    const auto splitStructState = [&]() -> bool {
+    const auto splitStructState = [&](bool valueIsSequence) -> bool {
+        // A loop whose value is the sequence of its states hands out an array of the state, so the
+        // state stays whole: its parts are not what the program reads, and an array of the parts
+        // would not be the array of the struct.
+        if (valueIsSequence) {
+            return false;
+        }
         if (k != 1 || stateTypes.size() != 1 || bodyPart->returned || bodyPart->value == nullptr ||
             bodyPart->output == nullptr || !isSplittableAggregate(stateType)) {
             return false;
@@ -4243,7 +4249,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         return true;
     };
-    splitStructState();
+    // The value a loop hands the program is the sequence of the states after its rounds, wherever
+    // the loop is written (design/release reference `repetition` 2.1): several declared states hand
+    // out one array per state, and a struct state hands out an array of the struct. The position a
+    // loop stands in decides only how that value is delivered -- the stream, or the array -- so the
+    // state is not split into parts here: the delivery reads one collection slot per declared
+    // state.
+    const bool deliversStream   = !hasIterable && !stateTypes.empty() &&
+                                  expectedValueType_ != nullptr &&
+                                  expectedValueType_->code() == camel::core::type::TypeCode::Stream;
+    const bool sequenceDelivery = !deliversStream && !streamRecipeSpace && declaredStates > 0;
+    splitStructState(sequenceDelivery || deliversStream);
     if (splitApplied) {
         // The empty-array collection is a slot beside one state; a struct state's parts are not
         // empty literals, so there is nothing to collect once it is split.
@@ -4251,38 +4267,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     markLoopStateInPlace(bodyPart, gct, initial);
-    // A LOOP that is only a `while` and has no `for` delivers a stream when the position it stands
-    // in asks for one: the rounds' values are the positions of the stream, so the loop's value type
-    // is `T..` (design/release streams 1.1: the delivery follows the space and the loop's form; a
-    // `while` form delivers). The delivery is read off the value type and nothing else is stored
-    // for it, so the plan and a back end ask the graph the same question the builder decided here
-    // (design principles 2.3, "structure, not a flag").
-    const bool deliversStream = !hasIterable && !stateTypes.empty() && !splitApplied &&
-                                expectedValueType_ != nullptr &&
-                                expectedValueType_->code() == camel::core::type::TypeCode::Stream;
-    // An empty-array state whose only use is `append` also becomes a collection slot: the loop
-    // then hands out the appended values as one array, built by the driver in one pass, beside
-    // the state the program sees (design principles 3.10; the tape autodiff and the exporter
-    // read). The state stays the program's value and its gradient channel; the slot is
-    // internal, and the FILL below hides it from the loop's users.
     // A delivering loop collects nothing: its positions are handed out one at a time, and the
     // construct the outer walk skips has no array to fill (design/release streams 2.4).
     //
-    // The value the program reads is the states after the rounds, in round order (design/release
-    // reference `repetition` 2.1), delivered in the form the position it stands in asks for
-    // (design/release streams 1.1: the delivery follows the space and the loop's form). A position
-    // that declares `T[]` asks for one state per round, so the collection above -- which served the
-    // append shape alone -- serves the delivery too: the rounds fill the slot, and the value the
-    // program reads is the array beside the state. A position that asks for the state itself -- a
-    // `return` of the scalar, a destructuring, an array literal holding the loop beside elements --
-    // reads the final state, the loop's own value, and collects nothing. Several declared states
-    // and a struct state keep the final-state value until the tuple form is written.
-    // The value a loop hands the program is the sequence of the states after its rounds, wherever
-    // the loop is written: the position decides only how that value is delivered -- the stream
-    // above, or the array here (design/release reference `repetition` 2.1).
-    const bool sequenceDelivery =
-        !deliversStream && !splitApplied && declaredStates == 1 && !streamRecipeSpace;
-    const size_t sequenceStates = sequenceDelivery ? 1 : 0;
+    // An empty-array state whose only use is `append` becomes a collection slot: the loop then
+    // hands out the appended values as one array, built by the driver in one pass, beside the state
+    // the program sees (design principles 3.10; the tape autodiff and the exporter read). The state
+    // stays the program's value and its gradient channel; the slot is internal, and the FILL below
+    // hides it from the loop's users. A declared state the program reads as a sequence is one
+    // collection slot of its own, whatever its shape: a loop of several states hands out one array
+    // per state, and a struct state an array of the struct (attachVisibleLoopSequence).
+    const size_t sequenceStates = sequenceDelivery ? declaredStates : 0;
     std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream
                                               ? std::vector<Type *>()
@@ -4294,8 +4289,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     emptyInitial,
                                                     sequenceStates,
                                                     &sequenceCollected);
-    // The collection slot the value is delivered from: the one the collection marked, and the
-    // decision above reads a loop as a sequence only when exactly one slot is marked.
+    // The collection slot the value is delivered from: the one the collection marked. A loop of
+    // several declared states marks one slot per state, in the states' order, and its value is the
+    // tuple of those arrays; a state the body grows by `append` is the array itself, so a loop with
+    // one of those keeps the slot of the state it grows.
     size_t deliveryCount = 0;
     size_t deliverySlot  = sequenceCollected.size();
     for (size_t i = 0; i < sequenceCollected.size(); ++i) {
@@ -4304,7 +4301,18 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             deliverySlot = i;
         }
     }
-    if (deliveryCount != 1) {
+    bool tupleDelivery = false;
+    if (sequenceDelivery && deliveryCount > 1) {
+        bool grownByAppend = false;
+        for (size_t j = 0; j < declaredStates && j < emptyInitial.size(); ++j) {
+            if (emptyInitial[j]) {
+                grownByAppend = true;
+                break;
+            }
+        }
+        tupleDelivery = deliveryCount == declaredStates && !grownByAppend;
+    }
+    if (deliveryCount != 1 && !tupleDelivery) {
         deliverySlot = sequenceCollected.size();
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
@@ -4359,6 +4367,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
+    } else if (tupleDelivery) {
+        // The value is one array per declared state, in the states' order: the rounds fill one
+        // collection slot per state, and the slots come after every state in the LOOP's With inputs
+        // (collectLoopAppends), so the first of them sits at the state count.
+        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
+        loopValue = attachVisibleLoopSequence(
+            loopNode,
+            visible,
+            static_cast<uint32_t>(stateTypes.size()),
+            gct);
     } else if (declaredStates == 1 && deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds. Which of the collections is
         // that sequence is a question the collection answered (deliverySlot); the slots before it
