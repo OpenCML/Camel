@@ -728,7 +728,7 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-099fa9351f0d3b71 ok src/stdlib/prelude.cml
+4d299e51428fae0d ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
@@ -2786,7 +2786,10 @@ e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
 aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
 be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
 e6f1dc96b0896810 ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
+3fd3e8460ff0ec9b ok test/cases/consistency/comprehension/each_zip_array_and_range.cml
+f4b783e80ced7226 ok test/cases/consistency/comprehension/each_zip_empty.cml
 5903257734246507 ok test/cases/consistency/comprehension/each_zip_unequal.cml
+ccf4a1a7591c7f5e ok test/cases/consistency/comprehension/each_zip_with_a_string.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 0369fcca76f7e991 ok test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 c7f2a9388d572661 no test/cases/consistency/comprehension/err_each_do_omitted_two.cml
