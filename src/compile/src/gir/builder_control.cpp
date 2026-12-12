@@ -2929,10 +2929,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // a loop's sequence.
     node_handle_t sequence  = nullptr;
     node_handle_t spaceNode = nullptr;
+    Type *spaceDeclaredType = nullptr;
     {
         ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
         spaceNode = valueNodeOf(visit(gct->eachSpace()));
-        sequence  = functionValueOf(spaceNode, gct->eachSpace());
+        // The type the space declares, read before its runtime form: a stream value is encoded as
+        // a function value, and the encoding is not the type. This is the type the port carries
+        // and the one a reader of the graph asks for the space.
+        spaceDeclaredType = nodeTypeOf(spaceNode);
+        sequence          = functionValueOf(spaceNode, gct->eachSpace());
     }
     Type *spaceType = valueTypeOf(nodeTypeOf(sequence));
 
@@ -2950,30 +2955,49 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // other lowering, which is the one wrong answer a test cannot see.
     const bool intervalSpace =
         spaceType != nullptr && rangeValueType() != nullptr && spaceType->equals(rangeValueType());
-    // The space is an array, a range, or a value `for` walks (design principles 3.10): a string's
-    // code points, a map's pairs in key order, a tensor's rows, a value of a named type whose
-    // module declares `operator for`. An array and a range keep the two forms of the node -- a
-    // range's element is computed from its bounds and the round's number, and no array of it is
+    // The space is an array, a range, a stream, or a value `for` walks (design principles 3.10): a
+    // string's code points, a map's pairs in key order, a tensor's rows, a value of a named type
+    // whose module declares `operator for`. An array and a range keep the two forms of the node --
+    // a range's element is computed from its bounds and the round's number, and no array of it is
     // built. Anything else is resolved by the one lookup a loop's `for` makes
     // (`iterableElements`), and the rounds are the elements of the array it answers.
-    // A value that answers with a stream is refused: that is a gap, not a shape. A stream is one of
-    // the spaces an EACH walks, as it is one a `for` walks -- `each`, `find` and `race` take every
-    // space a `for` takes, the stream included -- and this branch goes with the stream core. The
-    // refusal is the report a source without elements gets, which is also the report a value with
-    // nothing to take gets.
+    //
+    // A space whose type is a stream is walked as one (design principles 5.4;
+    // docs/design/release/reference/streams.cn.md sections 2 and 3): the port keeps the type it
+    // declares, the element of a round is one element as it arrives, and its index is the
+    // element's position in the stream (design principles 3.6). Nothing is added to the node for
+    // it: the space port's type says the walk is over a stream, and the form of the iteration
+    // space stays the array one, because a stream is not one of the forms that enumeration names.
+    // A value that is not a stream but answers `for` with one is a space of the same shape, and
+    // the node it answers takes the space port.
+    const bool streamSpace =
+        spaceDeclaredType != nullptr && spaceDeclaredType->code() == TypeCode::Stream;
+    bool streamWalk        = streamSpace;
     node_handle_t streamed = nullptr;
     node_handle_t space    = sequence;
     Type *spaceElements    = nullptr;
     if (!intervalSpace) {
-        spaceElements =
-            iterableElements(space, spaceType, gct->eachSpace(), streamed, "gir.each.space");
-        if (spaceElements == nullptr || streamed != nullptr) {
-            diags_->of(SemanticDiag::ComprehensionSourceRefused)
-                .atOrigin(gct->eachSpace()->origin())
-                .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
-            throw BuildAbortException();
+        if (!streamSpace) {
+            spaceElements =
+                iterableElements(space, spaceType, gct->eachSpace(), streamed, "gir.each.space");
+            if (spaceElements == nullptr) {
+                diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                    .atOrigin(gct->eachSpace()->origin())
+                    .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
+                throw BuildAbortException();
+            }
+            if (streamed != nullptr) {
+                streamWalk = true;
+                sequence   = streamed;
+            } else {
+                sequence = space;
+            }
+        } else {
+            spaceElements = tt::as_ptr<StreamType>(spaceDeclaredType)->elemType();
+            if (spaceType == nullptr || !spaceType->equals(spaceDeclaredType)) {
+                setNodeType(sequence, spaceDeclaredType);
+            }
         }
-        sequence = space;
     }
     // A range that is not written `a .. b` (a parameter, a call's answer, a range built by
     // `to_range`) has no pair of bounds among its inputs: the rounds are then the integers
@@ -3121,6 +3145,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
 
+    // A comprehension over a stream stays refused here, and its report is the one a source without
+    // elements gets: a comprehension is built as the LOOP that collects its rounds in order, and
+    // that node's delivery is the LOOP's own rule, not this one's. Opening it means opening the
+    // LOOP's stream delivery for a collected sequence, which is where a space that is a stream is
+    // consumed.
+    if (streamWalk && gct->eachForm() == camel::core::RepetitionForm::Comprehension) {
+        diags_->of(SemanticDiag::ComprehensionSourceRefused)
+            .atOrigin(gct->eachSpace()->origin())
+            .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
+        throw BuildAbortException();
+    }
     // A comprehension is the sugar for "the value of each round, by position", and its rounds are
     // ordered: it is built as the LOOP that collects them, and the unordered shape is a pass's
     // answer for the rounds it can show do not meet (design principles 3.6). Nothing is reported:
@@ -3165,9 +3200,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // the two shapes apart from the node's type alone. Only `collect` and `keep` reach this builder
     // in this tree -- `find`/`race` need the front end that writes them -- so the branch is the
     // shape the rule asks for, waiting on the join that uses it.
-    Type *valueType        = runtime::eachJoinStopsWhenFound(join)
-                                 ? static_cast<Type *>(TupleType::nullable(resultType))
-                                 : static_cast<Type *>(ArrayType::create(resultType));
+    //
+    // Delivery follows the space (design principles 5.4;
+    // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as
+    // they arrive, so the sequence is a stream and its type is `T..`, not an array of them. A join
+    // that answers one round's result is not a sequence, so a stream space leaves it as it is.
+    Type *valueType = runtime::eachJoinStopsWhenFound(join)
+                          ? static_cast<Type *>(TupleType::nullable(resultType))
+                          : (streamWalk ? static_cast<Type *>(StreamType::create(resultType))
+                                        : static_cast<Type *>(ArrayType::create(resultType)));
     node_handle_t eachNode =
         currGraph_->addRegionEachNode(combiner.join, intervalSpace ? 1 : 0, valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
