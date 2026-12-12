@@ -1,9 +1,12 @@
 func f1(a2: string, a3: float[]) => int {
-    return (loop s11 = (['']->fold<func (p6: int, p7: string) => int {
+    // The loop's value is the sequence of the states its rounds leave, so the caller reads the last
+    // state of that sequence; `len` guards the sequence a loop need not have written into.
+    let states = loop s11 = (['']->fold<func (p6: int, p7: string) => int {
         10
     }, 31>), c12 = ([1.0]->fold<func (p8: int, p9: float) => int {
         0
-    }, -3>) for q13 in [1.0] do (c12 - c12, 0)).0
+    }, -3>) for q13 in [1.0] do (c12 - c12, 0)
+    return if len(states) == 0 then 0 else (states->last).0
 }
 
 func main() sync {

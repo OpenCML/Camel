@@ -250,7 +250,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc11_seed352.without_the_pass"
-desc = "`rc11_seed352` without any pass: the reading the two optimized runs must reproduce. Exit 0 and no output -- the program computes its loop's value and prints nothing."
+desc = "`rc11_seed352` without any pass: the reading the two optimized runs must reproduce. The program reads the first component of the last state of its loop's value -- the sequence of the states the rounds leave, `len`-guarded because a loop need not write a round -- and prints nothing, so exit 0 and no output."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc11_seed352.cml"
 args = ["${case}", "${backend}"]
@@ -267,7 +267,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc11_seed352.algebra"
-desc = "`rc11_seed352` under `std::cxx::algebra`, the pass it was found with, in one pass and with no accumulated prefix: exit 0 and the same stdout as the reference. This is the run that used to be refused -- the fold of `c12 - c12` left the loop body reading none of its ports, the erasure of the unread port node left the body region naming a node the graph did not have, and the commit refused the graph before any back end saw it."
+desc = "`rc11_seed352` under `std::cxx::algebra`, the pass it was found with, in one pass and with no accumulated prefix: exit 0 and the same stdout as the reference, that stdout being empty because the program reads a loop's value and prints nothing. The refusal this entry answers is the fold of `c12 - c12`: a fold that leaves the loop body reading none of its ports, and an erasure of the unread port node that would leave the body region naming a node the graph does not have, both end at the commit's own check."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc11_seed352.cml"
 args = ["${case}", "std::cxx::algebra", "${backend}"]
@@ -286,7 +286,7 @@ timeout_ms = 20000
 [[tests]]
 name = "rc11_seed352.std_opt"
 tier = "slow"
-desc = "The same program under the whole `std::opt` pipeline: exit 0 and the same stdout as the reference. The same refusal, under the pipeline the seed was found with."
+desc = "The same program under the whole `std::opt` pipeline: exit 0 and the same stdout as the reference -- empty, since the program reads the first component of the last state of its loop's value and prints nothing. The same refusal, under the pipeline the seed was found with."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc11_seed352.cml"
 args = ["${case}", "std::opt", "${backend}"]
