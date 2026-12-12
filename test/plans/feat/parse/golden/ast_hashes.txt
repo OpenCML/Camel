@@ -770,7 +770,7 @@ e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
-a1044e65884eae2c ok test/cases/bindings/python_rules.cml
+0f44ac425b64b908 ok test/cases/bindings/python_rules.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
 2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml

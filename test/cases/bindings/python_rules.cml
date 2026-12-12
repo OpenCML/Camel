@@ -27,7 +27,7 @@ export func scale(xs: f32[], k: f32) => f32[] {
 
 /// A number rather than an array: the sum of the squares, accumulated in f64.
 export func energy(xs: f32[]) => float {
-    return loop total = 0.0 for v in xs do total + float(v) * float(v)
+    return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
 }
 
 /// An error value: a negative factor gives a Python exception whose file, line and column are
