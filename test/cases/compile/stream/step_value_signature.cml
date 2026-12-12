@@ -1,8 +1,7 @@
 /**
- * The step signature is the only function value that is a stream (design principles 5.4): a
- * stream holds a function value of `() => (T, T..)?`, so a function value of any other
- * signature is not one, and the seam between a function value and a stream is exactly one
- * signature wide.
+ * No function value is a stream (design principles 5.4): `T..` names the sequence a repetition
+ * leaves, or a view of a sequence, and a function value is neither -- so a function value where a
+ * stream is expected is refused whatever its signature, the step shape a stream once held included.
  */
 
 func main() sync {

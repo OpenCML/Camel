@@ -6,10 +6,12 @@
  */
 
 func count(n: int) => int.. {
-    return (loop st = n + 1 while st > 1 do st - 1)->last
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func twice(s: int..) => int sync {
+    // Each `for` over the stream is one run of it, and the value it leaves is the sequence of its
+    // rounds, so the total of a run is that sequence's last entry.
     let first = (loop acc = 0 for x in s do acc + x)->last
     let second = (loop acc = 0 for x in s do acc + x)->last
     println(first)

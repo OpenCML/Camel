@@ -2,11 +2,12 @@
  * One stream, two arms: only one arm of a branch runs, so each arm consuming the stream once is one
  * consumer on each execution path, not two (design principles 5.4). A stream is consumed by
  * repeating over it -- a `for` runs the value -- so each arm below is one such consumer, and the
- * pair of arms would be refused if they stood on one path.
+ * pair of arms would be refused if they stood on one path. The value a `for` over a stream leaves is
+ * the sequence of the states its rounds leave, so each arm reads that sequence's last entry.
  */
 
 func count(n: int) => int.. {
-    return (loop st = n + 1 while st > 1 do st - 1)->last
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func total(s: int..) => int {

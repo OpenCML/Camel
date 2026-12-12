@@ -1022,7 +1022,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.imported_stream_for_walks"
-desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers -- the range repeated over leaves the rounds 2, 3, 4 as its sequence and `stream` hands it on -- and a loop over a stream leaves the state its last round left: 234, then a second loop starting the stream over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. EACH over the same space reads it the same way and is pinned by `each_over_stream`."
+desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop consuming the stream again from its first element and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. EACH over the same space reads it the same way and is pinned by `each_over_stream`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

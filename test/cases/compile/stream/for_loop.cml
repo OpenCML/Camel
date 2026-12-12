@@ -5,21 +5,31 @@
  * the body gives the next state, and the repetition the stream is makes one position per round. A
  * stream of no position is the empty stream, and `for ... while c` folds `c` in after the round's
  * condition, so the round it refuses reads nothing.
+ *
+ * What the loop leaves is the sequence of the states its rounds leave
+ * (`docs/design/release/reference/repetition.cn.md:36`), so a program that wants one state reads
+ * the sequence's last entry. A stream that runs no round leaves the empty sequence, which has no
+ * last entry: a reading that has to answer something writes that case out
+ * (`docs/design/release/repetition/values.cn.md:99`), and the state a loop is written with is the
+ * answer the program gives it.
  */
 
 func count(n: int) => int.. {
-    return (loop st = n + 1 while st > 1 do st - 1)->last
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func total(s: int..) => int {
-    return (loop acc = 0 for x in s do acc + x)->last
+    let sums = loop acc = 0 for x in s do acc + x
+    return if len(sums) == 0 then 0 else sums->last
 }
 
 func bounded(s: int..) => int {
+    // This one is asked of a stream with three rounds, so the last entry is there to read.
     return (loop acc = 0 for x in s while acc < 3 do acc + x)->last
 }
 
 func counted(s: int..) => (int, int) {
+    // Three rounds again, so the sequence of the two states has a last entry.
     return (loop n = 0, acc = 0 for x in s do (n + 1, acc + x))->last
 }
 

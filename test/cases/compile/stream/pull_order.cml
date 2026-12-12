@@ -11,12 +11,14 @@
  */
 
 func lines(n: int) => int.. sync {
-    return (loop st = n + 1 while st > 1 do sync {
+    return loop st = n + 1 while st > 1 do sync {
         println('read', st - 1)
         st - 1
-    })->last
+    }
 }
 
+// A `for` over a stream leaves the sequence of the states its rounds leave, so each count below is
+// the last entry of that sequence.
 func ten() => int {
     return (loop k = 0 for x in lines(10) while k < 10 do k + 1)->last
 }

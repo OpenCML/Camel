@@ -13,7 +13,11 @@ func down(n: int) => (int, int)? {
 }
 
 func total(s: int..) => int {
-    return (loop acc = 0 for x in s do acc + x)->last
+    // A `for` over a stream leaves the sequence of the states its rounds leave, so a sum of it is
+    // that sequence's last entry; `unfold(0, down)` runs no round, so the empty case answers the
+    // state the loop was written with (`docs/design/release/repetition/values.cn.md:99`).
+    let sums = loop acc = 0 for x in s do acc + x
+    return if len(sums) == 0 then 0 else sums->last
 }
 
 func main() sync {
