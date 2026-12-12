@@ -3347,4 +3347,17 @@ discarding      没有
 
 **两次"读不出"照原样报**（合并位自报，未凑数）：`totalSeconds` 在它的捕获里截断（只给 `buildSeconds 63.901`）；本批告警行被它自己的管道过滤掉了——**它没有拿上一批"0 条告警"的数冒充**。这一条与今晚反复出现的那条同根：**"读不出"是读数，"拿上一次的数顶上"不是**。
 
-**交付内容**：`engine.cpp` 的静默 `continue` 变成 `InlineDecline::ValueExit` + `callNode`，10 次失败现在全部打出 `Inline splice node 349 gave up: callee '__g_92__$lift3' …`；退化拼接分支留着（这一版没吃到该形状，无副作用）。`direct_calls` 仍 4（**活跃 1**），与基线持平——**349 拼不上不归本卡**，根因（区域结果契约）已开 `C-1210-1163`。
+**交付内容**：`engine.cpp` 的静默 `continue` 变成 `InlineDecline::ValueExit` + `callNode`，10 次失败现在全部打出 `Inline splice node 349 gave up: callee '__g_92__$lift3' …`；退化拼接分支留着（这一版没吃到该形状，无副作用）。`direct_calls` 仍 4（**活跃 1**），与基线持平——**349 拼不上不归本卡**，根因（区域结果契约）已开 `C-1210-1163`。### 12-12：老队列审计——插件催的 16 条里只有 1 条还活着
+
+插件按"backlog 还有 1912 条没做完"催补派开发槽，并点名 16 条（`C-1124-*`/`C-1123-*`/`D-1123-*` 那批，11-23/11-24）。**没有照单开 15 条车道**；先派了一条**只读、零构建**的审计，在尖 `255e75e22d` 上逐条量。
+
+| 判定 | 条数 | 明细 |
+|---|---|---|
+| **已做完** | 7 | `C-1124-127`（`52451249de`，`refuseRecordThatNarrowsLayer` 在 `run-tests.mjs:5767`，调用点 `:6049`/`:7578`）、`D-1124-86`（`pass.cpp:2832-2835` 的"唯一判据：这个遍执行程序吗"、`base.h:180`、`std::nop` 出现在 138 个计划文件、`3e2152c2a8`/`f15fa88860`）、`C-1124-141`（`470b424a80` 已合；卡上 6 条名字在 210 红表 0 命中）、`C-1124-157`（`run-tests.mjs:1909` 的未知选项文案 + `selection-cases.mjs:201-209` 分开两个原因）、`C-1123-67`（六处读者已改认 `:op/copy`：`builder_helpers.h:358-395` 的 `isCopyNode`；COPY kind 已删）、`C-1123-68`（`SemanticPart{role,origin,slot,label}` 把"角色"与"来源"分开，`:927-935`）、`C-1123-69`（`"gir.fill"` 在 `src` 0 命中） |
+| **已被规则取代** | 4 | `C-1124-126`（铁律 7 现在就是合并形状，`rules.md:20`）、`C-1124-138`（`ci.yml:19-26` 只对 `main`/`release/**`/tags 触发，**没有 develop**；且它是值班动作不是车道活）、`C-1124-139`（`measure.js:209-211` 的 `behind` 已按"排除 `internal/`"口径重算，卡的前提没了）、`C-1124-156`（`12d558dc9f`："Slots are the only width, and the token pool is gone"，`'[TOKEN]'` 在 `run-tests.mjs` 0 命中） |
+| **判不出（要裁）** | 4 | `D-1123-101`（①"删 `ComprehensionSourceRefused`"没做：`builder_control.cpp:2963` 仍抛、`docs/diagnostics.md:102` 仍列为 Error；但 `:2945-2955` 把"源"定成"`for` 走的值"，比卡上宽 ⇒ 作者裁）、`C-1124-6`（生成器要"本树构建的安装"才肯跑，零构建复现不了拒绝那一步；缺的两条一条挂在别的卡上）、`C-1123-62`（要 `run 45206572656` 的失败步日志，树里没有、CI 历史在这台机器上取不到）、`C-1123-65`（要 4 条 GPU 层实测，零构建给不出） |
+| **还活着** | 1 | `D-1123-71`：`node scripts/count-graph-readers.mjs src` → `total graph=2893 kind=23 addNode=0 dirs=1 rev=255e75e22d96`，判据要 `kind=` 与 `addNode=` 都到 0。23 条里 **19 条是 GCT 层**的 `GCT::NodeKind::CAST/ACCS`，3 条是同名巧合（`tiles::Kind::Fill`），1 条 `builder_when.cpp:358`；**GIR 侧已干净**（`GCNodeKind::Copy\|Fill\|Cast\|Access` 在 `src` 0 命中） |
+
+**结论与处置**：**15 条车道省下 14 条**。剩下的 1 条要**先裁判据**——"`kind=` 那 19 条 GCT 也要清，还是把判据收窄到 `GCNodeKind`"；**收窄了就变 0、直接关**，不收窄才是一条真车道（改 GCT 的 CAST/ACCS 降级）。**这不该由协调者替作者定。**
+
+**由此立一条今晚的排期口径**：现在是**发布前冻结期**——发布闸三次全绿（208/209/210）、`unread_reds 0`、231 条红全部有卡、**新增崩溃 0** ⇒ 此刻往 `integration` 里塞新语义改动，风险全在闸门上、收益为零（授权未到，版本不会因为多合几条而提前发）。**新开的只限于发布阻塞项与文档/记录类杂项**；那 142 条 `todo` 等版本落定后按优先级派。
