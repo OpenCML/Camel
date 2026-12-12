@@ -7,7 +7,7 @@
       "src/compile/src/gir/draft_graph_builder.cpp",
       "src/kernel/core/tags.cpp",
       "src/kernel/graph/draft_view.cpp",
-      "src/kernel/graph/draft_view.h",
+      "src/kernel/graph/include/camel/graph/draft_view.h",
       "src/kernel/include/camel/core/tags.h",
       "src/kernel/include/camel/runtime/atomic_region.h",
       "src/kernel/include/camel/runtime/draft.h",
@@ -35,6 +35,8 @@
       "src/kernel/runtime/draft_writes.cpp",
       "src/kernel/runtime/graph.cpp",
       "src/kernel/runtime/graph_build.h",
+      "src/kernel/runtime/graph_validate.cpp",
+      "src/kernel/runtime/graph_validate.h",
       "src/kernel/runtime/loop.cpp",
       "src/kernel/runtime/operator_instance.cpp",
       "src/kernel/runtime/region_roots.cpp",
@@ -98,6 +100,9 @@
     "src/stdlib/tiles/src/recursive_residency.cpp": "From the recursive-residency step: the argument a recursive call carries is identified by reading through the gate a formal stands behind, and `carriesArgument` walks the draft's node table to do it.",
     "src/stdlib/tiles/src/resident_capture.cpp": "From the resident-capture step: the capture is written as a named edit whose scope is the draft's outline, because the edges are proven first and written second.",
     "src/stdlib/transforms/split_reverse.cpp": "From the split-transpose step: the forward half's self-calls are found by scanning the draft's node slots for calls naming the graph's own id.",
+    "src/kernel/graph/include/camel/graph/draft_view.h": "From the graph-store step: the read-only view of a draft names `GraphDraft` in its own parameter list, so a reader can ask about a node of a graph without holding the draft; it reads the draft's records and writes none.",
+    "src/kernel/runtime/graph_validate.cpp": "From the graph-store step: checking a draft's ports against the signature it publishes reads the draft's own node table, which is the thing the check is about.",
+    "src/kernel/runtime/graph_validate.h": "From the graph-store step: the declaration of that check, whose parameter is the draft it reads.",
     "src/stdlib/transforms/transpose/walk_member.h": "From the member-walk split: the walker writes each member's cotangent into the graph the member belongs to and holds that draft for the length of the walk."
   }
 }
