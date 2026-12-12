@@ -2900,4 +2900,13 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **一条纪律**：11 条同源时，**先问"它们是不是同一条口径的两头"**，再问"每一条的新主张是什么"——按条改是把一个设计问题拆成 11 个用例问题。**补一笔（同日）：** `rewrite_inline` 也判成**旧读数**（`core.shape 17 → 18`、`core.nodeEffects 18 → 24`，其余五项 5/2/7/2/8 逐字相符）⇒ 开 `C-1210-1154`，由同一条枝补第二笔改完。**同计划里另两条红不是今晚引入的**：`modules.graph::node_kinds_match_the_graph` 早有卡 `C-1210-1042`、`trans.cml::cml.print_var_read_before_write` 早有卡 `C-1210-1075`——**"同一个计划里还有别的红"不等于"这批改动弄红了它们"，判据是"第一趟读数里就已经红"**（`lane-streams` 两趟读数一致，正是这么证的）。
 
-**里程碑**：47 条无卡红到此刻判完 34 条（18 + 15 + `rewrite_inline`），分布 **回归 13／旧读数 13**，另有 `opt` 那 2 条"判不出"与 1 条（`fanout_tuple`）待判。**"有卡的 47 条"里接近四成是真缺陷**——这一句要进 0.3.1 的排期。
+**里程碑**：47 条无卡红到此刻判完 34 条（18 + 15 + `rewrite_inline`），分布 **回归 13／旧读数 13**，另有 `opt` 那 2 条"判不出"与 1 条（`fanout_tuple`）待判。**"有卡的 47 条"里接近四成是真缺陷**——这一句要进 0.3.1 的排期。### 12-12：那 11 条不是"口径待定"，是同一处回归——我判错了一次方向
+
+`lane-each-strings` 撤回它自己的"旧读数"判词，理由不是新读数，而是**计划正文自己**：`generic.plan.toml:1760` 的 `desc` 写着 "A commit **binds the graphs the root reaches and drops the entries whose copy nothing reachable calls any more**"；`:1842` 的 verify 注释写着 "`main` is inlined into the entry graph and **is not a graph of its own**, so the one conversion site is printed once"；`cxx_isolation.plan.toml:516` 写着 "**nothing names them now**"；`dce` 的 golden 本身就是收图后的树。
+
+⇒ **"收图"这个口径早就写在计划里了**，现尖的图集留了三份体（`__root__` 折过的一份、`main` 只折一半的一份、`f` 的原图且没人指向它）**是回归，不是"待定"**。`C-1210-1151` 已从"口径待定"改判为"提交后的可达性剪枝坏了"，11 条（含 `inline_figure1`）全部改挂它，**一条期望都没改**；修一处、11 条全回绿、golden 不用重录。
+
+**我错在哪**：上一轮我把"11 条同源"当成"设计问题待定"并上报决策者要口径——**而口径就在计划正文里**。判"旧读数还是回归"的第一处读数**不是实测数，是计划 `desc` 与 verify 注释里写下的那条性质**。这条写进口径：以后派这类活，先读正文再读数。
+**另一条**：车道用 `-NoBuild` 复核"这 11 条在 205/206/207 三张表里都在" ⇒ **不是今晚这批改动弄红的**；它自己那条检索 bug（`[regex]::Escape` 配 `-SimpleMatch`）也一并纠正了。
+
+**同批另两条**：`opt.cxx_isolation/inline_figure1.by_cpp` 归入 1151（它的"1 个调用点"读数是对的，错的只是"图集里还剩几幅"）；`fanout_tuple.opt.fvm` 新开 `C-1210-1155`——`std::opt` 遇"空间是状态序列（`(int, int..)?`）"的 LOOP 直接 `PassInternalError`，连图都没优化完就挂了，**与"少做"（1153）不是同一层**。
