@@ -3,7 +3,8 @@
  * permutation without building the array of draws and the array of positions: `rand:shuffle_i` for
  * `i32`, `_l` for `int`, `_f` for `f32`, `_d` for `float`. The kernel gives the same bits as the
  * body, so this program prints each shuffle beside the body spelled out, for several keys, for the
- * empty array and for one element, and the shuffle of a longer array agrees in a checksum.
+ * empty array and for one element, and the shuffle of a longer array agrees in a checksum -- the
+ * running sum over it, taken at the last round of the loop that adds it up.
  */
 
 import { key, shuffle, permutation, split } from random
