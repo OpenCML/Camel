@@ -8,6 +8,7 @@
 #include "camel/passes/test/each_stream_components.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/stream.h"
@@ -135,7 +136,7 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
             const gc_node_ref_t second = draft.addMemberReadNode(elementType, 1);
             draft.setNodeRegion(second, body);
             draft.setNormInputs(second, std::span<const gc_node_ref_t>(&elementPort, 1));
-            const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, "std:op/add_i");
+            const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, camel::core::uri::AddInt32);
             draft.setNodeRegion(round, body);
             const gc_node_ref_t operands[] = {first, second};
             draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
@@ -152,16 +153,16 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
             // plan can state exactly: a short side that ended the repetition early leaves a shorter
             // array, and an empty side leaves none.
             const gc_node_ref_t printed =
-                draft.addOperNode(camel::core::type::Type::Void(), nullptr, "std:io/println");
+                draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
             draft.setNodeRegion(printed, 0);
             draft.setNormInputs(printed, std::span<const gc_node_ref_t>(&each, 1));
             shown.push_back(printed);
             const gc_node_ref_t count =
-                draft.addOperNode(indexType, nullptr, "std:struct/len_arr");
+                draft.addOperNode(indexType, nullptr, camel::core::uri::StructLenArr);
             draft.setNodeRegion(count, 0);
             draft.setNormInputs(count, std::span<const gc_node_ref_t>(&each, 1));
             const gc_node_ref_t counted =
-                draft.addOperNode(camel::core::type::Type::Void(), nullptr, "std:io/println");
+                draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
             draft.setNodeRegion(counted, 0);
             draft.setNormInputs(counted, std::span<const gc_node_ref_t>(&count, 1));
             shown.push_back(counted);

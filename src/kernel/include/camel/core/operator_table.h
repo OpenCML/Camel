@@ -175,6 +175,7 @@ inline constexpr std::string_view DoubleToFloat  = "std:op/dtof";
 inline constexpr std::string_view MultiplyDouble = "std:op/mul_d";
 inline constexpr std::string_view SubtractDouble = "std:op/sub_d";
 inline constexpr std::string_view AddInt64       = "std:op/add_l";
+inline constexpr std::string_view AddInt32       = "std:op/add_i";
 inline constexpr std::string_view SubInt64       = "std:op/sub_l";
 inline constexpr std::string_view EqualsInt64    = "std:op/eq_l";
 inline constexpr std::string_view LessThanInt64  = "std:op/lt_l";
