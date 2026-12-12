@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 211,
-  "tip": "d91e8d48addc34c12d485af1439b6599470ae433",
+  "promotion": 214,
+  "tip": "f2326346cdc59f8da74772608d947c46df8b2fb6",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h (cxx), src/stdlib/std/cxx/opt/inline/engine.cpp (cxx), src/kernel/runtime/draft_inline.cpp (shared) changed)",
-    "note": "1130 entries of the fast layer declare more than one back end (3816 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1130,
-    "copies": 3816,
+    "why": "all (because src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_control.cpp (shared), src/kernel/core/type/composite/func.cpp (shared) and 1 more changed)",
+    "note": "1133 entries of the fast layer declare more than one back end (3826 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1133,
+    "copies": 3826,
     "names": [
       "fvm",
       "inline_fvm",
@@ -482,41 +482,287 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 453,
-    "hash": "2accc2761aab6494773fa2a7fabe3661ee2556c2ac1d7eb866cc5e07d749bfc1"
+    "hash": "e9b6bfa66bd79f0f71037759eb1b1c9eed6b64ffa23a607ec1ddda9c6d0240f1"
   },
   "jobs": 8,
-  "measured_at": "2026-12-12T10:45:28.994Z",
+  "measured_at": "2026-12-12T15:52:33.416Z",
   "readings": {
-    "total": 8288,
-    "pass": 7978,
-    "fail": 231,
+    "total": 8299,
+    "pass": 7886,
+    "fail": 335,
     "skip": 74,
-    "known": 5,
+    "known": 4,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
       "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm",
-      "modules.graph view_node_count_builds"
+      "compositions compositions.grad_vmap_f.nvm"
     ]
   },
   "comparison": {
-    "against": "2026-12-12-promotion-210-reds.tsv",
+    "against": "2026-12-12-promotion-213-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 12,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 0,
+    "unattributed_reds": [
+      "compile.fold_arms fold_arms.adb67e081_fold",
+      "compile.fold_arms fold_arms.adb67e081_reference",
+      "compile.stream stream.arms_consume_once",
+      "compile.stream stream.consumed_twice",
+      "compile.stream stream.for_consumes",
+      "compile.stream stream.for_loop",
+      "compile.stream stream.for_loop_fvm",
+      "compile.stream stream.generic_stream",
+      "compile.stream stream.pull_order",
+      "compile.stream stream.two_loops_consume",
+      "opt.e9 rc11_seed352.algebra.nvm",
+      "opt.e9 rc11_seed352.without_the_pass.nvm"
+    ],
+    "vanished_reds": 126,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-12-promotion-211-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.adaptive_ode",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.early_stop_train",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.loop_output_times_weight",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.rnn_varlen",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "compile.stream stream.operator_for_not_a_plain_function",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.stream stream.operator_for_user_type",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "compile.stream stream.while_effects",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.fvm",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.jit",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.nvm",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.prl",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "defun defun.stream.pull_through_opt",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.gradient_kernels_refuse_f16_tensor.fvm",
+        "card": "C-1210-1205"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.gradient_kernels_refuse_f16_tensor.nvm",
+        "card": "C-1210-1205"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_output_times_weight.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_output_times_weight.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.scalar_weight_in_tensor_loop.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.scalar_weight_in_tensor_loop.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.graph view_node_count_builds",
+        "card": "C-1210-1204"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_a_graph_the_bytecode_vm_can_compile",
+        "card": "C-1210-1113"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_the_graph_it_makes",
+        "card": "C-1210-1113"
+      },
+      {
+        "case": "modules.tiles placement.shared_callee_is_one_device_unit",
+        "card": "C-1210-1204"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.fvm",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.jit",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.nvm",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.prl",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "runtime.range_rounds range_rounds.values.fvm",
+        "card": "C-1210-1202"
+      },
+      {
+        "case": "runtime.range_rounds range_rounds.values.nvm",
+        "card": "C-1210-1202"
+      },
+      {
+        "case": "trans.topo_node_seq closure.tns",
+        "card": "C-1210-1202"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.adaptive_ode",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.early_stop_train",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.loop_output_times_weight",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.rnn_varlen",
+        "card": "C-1210-1203"
+      },
+      {
+        "case": "compile.stream stream.operator_for_not_a_plain_function",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.stream stream.operator_for_user_type",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "compile.stream stream.while_effects",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.fvm",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.jit",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.nvm",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "consistency.comprehension each.imported_stream_for_walks.prl",
+        "card": "C-1210-1200"
+      },
+      {
+        "case": "defun defun.stream.pull_through_opt",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.gradient_kernels_refuse_f16_tensor.fvm",
+        "card": "C-1210-1205"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.gradient_kernels_refuse_f16_tensor.nvm",
+        "card": "C-1210-1205"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_output_times_weight.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_output_times_weight.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.scalar_weight_in_tensor_loop.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.scalar_weight_in_tensor_loop.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.graph view_node_count_builds",
+        "card": "C-1210-1204"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_a_graph_the_bytecode_vm_can_compile",
+        "card": "C-1210-1113"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_the_graph_it_makes",
+        "card": "C-1210-1113"
+      },
+      {
+        "case": "modules.tiles placement.shared_callee_is_one_device_unit",
+        "card": "C-1210-1204"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.fvm",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.jit",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.nvm",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "opt.splice_place fanout_tuple.reference.prl",
+        "card": "C-1210-1201"
+      },
+      {
+        "case": "runtime.range_rounds range_rounds.values.fvm",
+        "card": "C-1210-1202"
+      },
+      {
+        "case": "runtime.range_rounds range_rounds.values.nvm",
+        "card": "C-1210-1202"
+      },
+      {
+        "case": "trans.topo_node_seq closure.tns",
+        "card": "C-1210-1202"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-12-promotion-214-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -527,19 +773,131 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-12-promotion-211-reds.tsv",
-  "red_table_rows": 231,
-  "durations_file": "internal/reports/2026-12-12-promotion-211-durations.tsv",
-  "durations_on": "record/promotion-211-d91e8d48addc",
-  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-211-reds.tsv",
-  "cards_read_at": "d91e8d48addc34c12d485af1439b6599470ae433",
+  "missing_cases": [
+    "compile.stream/stream.interval_value_is_not_counted",
+    "compile.stream/stream.open_range_is_walked_as_a_stream",
+    "compile.stream/stream.step_value",
+    "compile.stream/stream.step_value_pull_type"
+  ],
+  "renamed_cases": [
+    "consistency.comprehension/each.err_source_is_a_stream.fvm -> consistency.comprehension/each.over_a_stream_one_round_a_pull.fvm",
+    "consistency.comprehension/each.err_source_is_a_stream.jit -> consistency.comprehension/each.over_a_stream_one_round_a_pull.jit",
+    "consistency.comprehension/each.err_source_is_a_stream.nvm -> consistency.comprehension/each.over_a_stream_one_round_a_pull.nvm"
+  ],
+  "red_table": "internal/reports/2026-12-12-promotion-214-reds.tsv",
+  "red_table_rows": 335,
+  "durations_file": "internal/reports/2026-12-12-promotion-214-durations.tsv",
+  "durations_on": "record/promotion-214-f2326346cdc5",
+  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-214-reds.tsv",
+  "new_red_names": [
+    "compile.fold_arms fold_arms.adb67e081_fold",
+    "compile.fold_arms fold_arms.adb67e081_reference",
+    "compile.stream stream.arms_consume_once",
+    "compile.stream stream.consumed_twice",
+    "compile.stream stream.for_consumes",
+    "compile.stream stream.for_loop",
+    "compile.stream stream.for_loop_fvm",
+    "compile.stream stream.generic_stream",
+    "compile.stream stream.pull_order",
+    "compile.stream stream.two_loops_consume",
+    "opt.e9 rc11_seed352.algebra.nvm",
+    "opt.e9 rc11_seed352.without_the_pass.nvm"
+  ],
+  "merges_in_range": [
+    "f2326346cd generated files checked and regenerated on the merged tree",
+    "14b76bcf68 Merge lane/C-1210-1102-paired-space into integration",
+    "c8037e5ff3 Merge the batch built at b4dda2ef265b: lane/C-1210-1177-constant-round-element",
+    "6767cc71bc item: the branches of the work now under way are listed, so a cleanup can tell them from stray ones",
+    "3a710d83a2 board: the comprehension and loop heads take one name while each takes a tuple pattern",
+    "0d546ad25f Merge the batch built at e35190da26b9: lane/C-1210-1102-each-exec",
+    "03f5e1e433 release-0-3-0: one landing carried five source commits, and the layer answered with a hundred fewer reds",
+    "102bb7ad52 promotion: the twenty raised reds are now owned by the cards that answer for them",
+    "d161c2d0f3 board: the twenty-six reds the layer found after the source change, each with the source it most likely came from",
+    "1221fa0fef board: a cpp case copy that no plan reads still pins the old value shape",
+    "ba2d96cde0 board: the moved-entry table is written by appending, so two branches that each change it always collide on the same line",
+    "f95f53dbdd Merge the batch built at a4e0996d2d09: lane/C-1210-1102-one-definition",
+    "03d9a6b0be item: the onnx case migration waits on the exporter, so its branch stands on the item until then",
+    "45d3131fa6 board: the loop side of a tuple iteration space has no parser, name plumbing or port contract yet, while the each side has all three",
+    "d0b17a6ff1 release-0-3-0: two migrations into the tip, the first each over a stream, and a tuple space split in two",
+    "1c67d1045a board: a delivering construct reenters once per round when its body calls anything, and a tuple space of streams needs one cursor per component",
+    "139f6d1397 Merge the batch built at 4fc00c612796: lane/C-1210-1042-loop-value-case-migration-d",
+    "81e9247c78 board: two merge seats collide on one shared ref, so batches are serial until that ref is per seat",
+    "df8410bbdf board: two onnx cases moved to the new shape, and their red now belongs to the exporter; the paired-space and constant-element lanes stand on the item",
+    "4846e43448 Merge the batch built at 58a79ea865aa: lane/C-1210-1042-loop-value-migration",
+    "d5de3a118a board: prl cannot schedule a loop over a stream, a recipe that takes parameters is not consumable, and one form of a loop still crashes the compiler",
+    "e1a28966ed release-0-3-0: what the loop value, the paired source and the each over a stream settled at tonight",
+    "aab9fc2e47 board: two loop cases still pin the old shape, and two export gaps sit behind them",
+    "a192926bea release-0-3-0: the loop and stream lanes stand on this item",
+    "856c553f8b board: a second worktree on one branch reports a stale index as staged reversals",
+    "16afebb7ca Merge the batch built at 3cadc1672472: lane/C-1210-1042-empty-sequence-guard",
+    "0d8cedad09 board: one definition of the stream library waits for the sequence-library item, with the readings that say so",
+    "ed98614601 board: a tool-plan node count was red on the tip before the loop-case reading moved",
+    "44769fd996 board: the scattered reds of promotion 213 are one family, and three product gaps get their own cards",
+    "9ef8364d0c Merge record/promotion-213-7c7a93c5f591 into integration",
+    "528b059056 board: three cards are re-judged as case migrations, and two new ones record a golden count and a missing case",
+    "f0cc38fa27 Merge the batch built at d1d23fe188c8: origin/fsh-dev",
+    "63211cd004 board: four cards record two guard readings, an engine gap the shape migration exposed, and two entries whose premise expired",
+    "1a2e6a4235 board: seven card rows name their entry as the red table names it",
+    "03fb764ca2 board: the twenty-six new reds of promotion 213 get four cards and their cases are owned",
+    "e85a2db278 board: the release item records the loop value shape landing and two corrected readings"
+  ],
+  "cards_read_at": "d1d402bd0b88dfa6c42105c2689ff560ecf6d40c",
   "cards_at_publish": {
-    "read_at": "d91e8d48addc34c12d485af1439b6599470ae433",
-    "known_by_card": [],
+    "read_at": "d1d402bd0b88dfa6c42105c2689ff560ecf6d40c",
+    "known_by_card": [
+      {
+        "case": "compile.fold_arms fold_arms.adb67e081_fold",
+        "card": "C-1210-1214"
+      },
+      {
+        "case": "compile.fold_arms fold_arms.adb67e081_reference",
+        "card": "C-1210-1214"
+      },
+      {
+        "case": "compile.stream stream.arms_consume_once",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.consumed_twice",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.for_consumes",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.for_loop",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.for_loop_fvm",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.generic_stream",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.pull_order",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "compile.stream stream.two_loops_consume",
+        "card": "C-1210-1213"
+      },
+      {
+        "case": "opt.e9 rc11_seed352.algebra.nvm",
+        "card": "C-1210-1214"
+      },
+      {
+        "case": "opt.e9 rc11_seed352.without_the_pass.nvm",
+        "card": "C-1210-1214"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
-  "pushed_develop_sha": "d91e8d48addc34c12d485af1439b6599470ae433",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "7c7a93c5f5916470bc9d9e1396b5b7d0d7752c45",
+  "pushed_develop_sha": "f2326346cdc59f8da74772608d947c46df8b2fb6",
+  "published_by": "promote.mjs publish, after the measurement"
 }
