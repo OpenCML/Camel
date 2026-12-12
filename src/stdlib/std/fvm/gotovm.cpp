@@ -11,10 +11,13 @@
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/global_config.h"
 #include "camel/core/rtdata/fill.h"
+#include "camel/core/rtdata/stream.h"
+#include "camel/core/rtdata/tuple.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
+#include "camel/execute/stream_recipe.h"
 #include "runtime_support.h"
 #include <array>
 #include <iostream>
@@ -207,7 +210,22 @@ inline void fastFrameSetSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 } // namespace
 
-FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
+namespace {
+
+/// Opening a region consumption is this back end's own answer, given where it opens one instead of
+/// installed for the whole program: a run of this interpreter is what opens the producer, and the
+/// activity it answers with holds the frame and the pc the producer's rounds go on in
+/// (`FastVMSchedPass::openRegion`).
+std::unique_ptr<camel::core::exec::StreamActivity> openRegionOnFastVm(const ::Stream &recipe) {
+    FastVMSchedPass *pass = fastVmRunningPass();
+    GUARD(pass != nullptr, "A region consumption is opened inside a run of the fast VM.");
+    return pass->openRegion(recipe);
+}
+
+} // namespace
+
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing) {
     Frame *currFrame             = rootFrame;
     Frame *rootActiveFrame       = rootFrame;
     const Bytecode *base         = bytecodes_.data();
@@ -414,10 +432,40 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        // A region consumption is opened by whoever opens it; this executor has no producer for
-        // one, so `loopBegin` reports the space where it is written instead of borrowing another
-        // one.
-        camel::core::exec::setRegionOpener(nullptr);
+        // A construct that delivers its product as a stream is not run where it stands: its value
+        // is the recipe of its rounds, not the rounds (design/release streams 2.1 and 2.4). The
+        // recipe goes into the construct's own slot and the run leaves the whole construct for the
+        // instruction after its End -- the rounds keep their instructions, and a consumption of the
+        // stream enters them in a frame of its own (`openRegion`). A run that is itself a
+        // producer's does start its construct: that is the one place its rounds begin.
+        if (producing == nullptr && bc->loopPayload()->delivers) {
+            const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
+            const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
+            camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
+            camel::execute::writeRegionRecipe(
+                *currFrame,
+                plan,
+                loop,
+                &programs_.of(runtimeGraph),
+                runtimeGraph);
+            const std::vector<LoopPc> *pcs = loopPcsOf(runtimeGraph);
+            GUARD(pcs != nullptr, "The image this run executes has no places for its loops.");
+            const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
+            size_t afterEnd             = 0;
+            for (const LoopPc &candidate : *pcs) {
+                if (candidate.loopPosition == loopPosition) {
+                    afterEnd = candidate.afterLendPc;
+                    break;
+                }
+            }
+            GUARD(afterEnd != 0, "A construct that delivers a stream has a place after its End.");
+            pc = afterEnd;
+            JUMP();
+        }
+
+        // A region consumption is opened by the back end that opens it: this run opens one with the
+        // interpreter that runs the producer (`openRegion`).
+        camel::core::exec::setRegionOpener(&openRegionOnFastVm);
         camel::execute::loopBegin(*currFrame, *bc->loopPayload());
 
         NEXT();
@@ -440,6 +488,24 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
+
+        if (producing != nullptr && bc->loopPayload() == producing &&
+            currFrame == rootActiveFrame) {
+            // A producer's run is over at the event that ends its round: the round that ran hands
+            // its element out, and the run keeps the pc the next pull begins the round after it at
+            // (design/release streams 2.3). Nothing after the construct is this run's to do.
+            if (camel::execute::loopEnd(
+                    *currFrame,
+                    *producing,
+                    camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }))) {
+                producerDelivered_ = true;
+                producerElement_   = currFrame->get<slot_t>(producing->stateSlot);
+                producerResumePc_  = getJumpTargetPc(bc);
+            } else {
+                producerDelivered_ = false;
+            }
+            return CallResult{producerElement_, currFrame};
+        }
 
         if (camel::execute::loopEnd(
                 *currFrame,
@@ -1176,3 +1242,130 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         throw;
     }
 }
+
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
+    return callBorrowed(pc, rootFrame, nullptr);
+}
+
+// The observer's build of this file (inspectvm.cpp) compiles the same loop under another name; a
+// producer's activity is one object whether the observer is installed or not, so it is defined
+// once, here, and the hooks live on `callBorrowed` only.
+#ifndef CAMEL_FVM_INSPECTED_LOOP
+FastVMSchedPass::ProducerPull
+FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::ExecLoop &producing) {
+    producerDelivered_ = false;
+    producerElement_   = NullSlot;
+    producerResumePc_  = 0;
+    callBorrowed(pc, &frame, &producing);
+    ProducerPull pull;
+    pull.delivered = producerDelivered_;
+    pull.element   = producerElement_;
+    pull.resumePc  = producerResumePc_;
+    return pull;
+}
+
+std::unique_ptr<camel::core::exec::StreamActivity>
+FastVMSchedPass::openRegion(const ::Stream &recipe) {
+    GUARD(recipe.isRegion(), "A region's consumption is opened from a region recipe.");
+    const camel::runtime::Program *program = recipe.program();
+    GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
+    auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
+    GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
+    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    GUARD(
+        recipe.construct() < plan.loops.size(),
+        "A region recipe names a construct its plan holds.");
+    const camel::runtime::ExecLoop &construct = plan.loops[recipe.construct()];
+    GUARD(
+        construct.delivers,
+        "A region recipe names a repetition that does not deliver its sequence as a stream.");
+    // Where the construct's rounds start in this run's image: the recipe names the construct by its
+    // place in the plan, and the image was compiled from that same plan, so the two cannot disagree
+    // about which repetition they mean.
+    const std::vector<LoopPc> *pcs = loopPcsOf(graph);
+    GUARD(pcs != nullptr, "The image this run executes has no places for that graph's loops.");
+    size_t roundStart = 0;
+    for (const LoopPc &candidate : *pcs) {
+        if (candidate.loopPosition == recipe.construct()) {
+            roundStart = candidate.roundStartPc;
+            break;
+        }
+    }
+    GUARD(roundStart != 0, "A construct that delivers a stream has a place its rounds start at.");
+
+    // The consumption's frames are its own: a producer that suspends between two pulls outlives the
+    // frames opened after it, and the pool hands frames back last in, first out (frame.h,
+    // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
+    auto frames = std::make_unique<ActiveFrameStore>();
+    frames->registerGcTracer();
+    Frame *pooled = framePool_.acquire(graph->frameLayout());
+    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
+        // What the construct read from outside it, put back where its rounds read it: the run
+        // starts at the construct's first round in a frame of its own, and the first round finds
+        // the repetition's state (or the EACH's iterable) in these slots.
+        const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
+            camel::execute::constructInputSlots(construct);
+        GUARD(
+            captures->size() == inputSlots.size(),
+            "A region recipe holds a different number of values than the construct reads from "
+            "outside it.");
+        for (size_t i = 0; i < inputSlots.size(); ++i) {
+            pooled->set(inputSlots[i], captures->slotAt(i));
+        }
+    }
+    Frame *held = frames->adopt(pooled);
+    framePool_.release(pooled);
+
+    /// One consumption of a region recipe: the frame its rounds run in (held by `frames_`), the pc
+    /// they are at, and the answer the last pull stopped with. A pull is one run of the
+    /// interpreter from that pc, which stops again where the producer hands an element out or
+    /// reaches its end.
+    class InterpreterRegionActivity final : public camel::core::exec::StreamActivity {
+      public:
+        InterpreterRegionActivity(
+            FastVMSchedPass *owner, Frame *frame, size_t pc, const camel::runtime::ExecLoop *loop,
+            std::unique_ptr<ActiveFrameStore> frames)
+            : owner_(owner), frame_(frame), pc_(pc), loop_(loop), frames_(std::move(frames)) {}
+
+        void resume() override {
+            if (!started_) {
+                // The first pull starts the construct: `loopBegin` lays the repetition's state and
+                // the space its rounds iterate down in this frame, once, and later pulls go on from
+                // the round the last one stopped after.
+                camel::execute::loopBegin(*frame_, *loop_);
+                started_ = true;
+            }
+            pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+            if (pull_.delivered) {
+                pc_ = pull_.resumePc;
+            }
+        }
+        bool done() const override { return started_ && !pull_.delivered; }
+        bool delivered(slot_t &element) const override {
+            if (!started_ || !pull_.delivered) {
+                return false;
+            }
+            element = pull_.element;
+            return true;
+        }
+
+      private:
+        FastVMSchedPass *owner_;
+        Frame *frame_;
+        size_t pc_;
+        const camel::runtime::ExecLoop *loop_;
+        /// The frames this consumption holds: kept alive and traced for as long as the activity is,
+        /// so a producer that stopped between two pulls keeps what it computed.
+        std::unique_ptr<ActiveFrameStore> frames_;
+        bool started_ = false;
+        ProducerPull pull_{};
+    };
+
+    return std::make_unique<InterpreterRegionActivity>(
+        this,
+        held,
+        roundStart,
+        &construct,
+        std::move(frames));
+}
+#endif

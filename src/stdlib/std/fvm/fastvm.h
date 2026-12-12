@@ -35,6 +35,11 @@ namespace jit = camel::jit;
 
 namespace ctx = camel::core::context;
 
+namespace camel::core::exec {
+class StreamActivity;
+}
+class Stream;
+
 /**
  * What a call-boundary safepoint of the interpreter does on the calling thread when a host
  * scheduler runs the interpreter on several threads (hosted.cpp). The allocator collects on
@@ -287,6 +292,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // from the link and read by the scheduler that drives the rounds of an EACH itself; nothing
     // here reads it yet, which is why carrying it changes no reading.
     std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
+    /// What the last producer's run of `callBorrowed` stopped with. A producer's run ends at its
+    /// own construct's round boundary, which is a return like any other, so where it stopped comes
+    /// back here rather than in the call's result: the rounds of a construct that delivers a
+    /// stream are the consumer's to pull, one per pull, and the run itself answers one round.
+    bool producerDelivered_  = false;
+    slot_t producerElement_  = NullSlot;
+    size_t producerResumePc_ = 0;
     // The programs whose graphs the run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
     std::vector<slot_t> tailArgValuesScratch_;
@@ -581,9 +593,30 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 #endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
+    /// One call of `callBorrowed` that is a producer's run: it ends at the round boundary of
+    /// `producing` instead of at RETN, because the rounds of a construct that delivers a stream are
+    /// pulled by a consumer and not by the run the construct stands in (`streams note 2.3`).
+    CallResult
+    callBorrowed(size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    /// What one pull of a producer's activity answered: the element a round handed out and the pc
+    /// the next pull goes on from, or that the construct has no round left.
+    struct ProducerPull {
+        bool delivered  = false;
+        slot_t element  = NullSlot;
+        size_t resumePc = 0;
+    };
+    ProducerPull
+    pullProducer(ctx::Frame &frame, size_t pc, const camel::runtime::ExecLoop &producing);
+    /// Opens one consumption of a region recipe's producer: the activity holds the frame the
+    /// rounds run in and the pc they are at, so a pull goes on from where the last one stopped.
+    std::unique_ptr<camel::core::exec::StreamActivity> openRegion(const ::Stream &recipe);
     /// The same loop compiled a second time with the hooks of the execution observer
     /// (inspectvm.cpp): what a program runs on while an observer is installed.
     CallResult callBorrowedInspected(size_t pc, ctx::Frame *rootFrame);
+    /// The observer's loop with a producer's run: the same early return at the construct's round
+    /// boundary, with the hooks on (`inspectvm.cpp` compiles this file again under that name).
+    CallResult callBorrowedInspected(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
     slot_t call(size_t pc, ctx::Frame *rootFrame);
 
     // Shared by interpreted and JIT native-operator paths. `pc` is the instruction this operator
