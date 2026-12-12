@@ -1,0 +1,12 @@
+// The last element of a range's integers is the last element of the array of them: `to_array` is
+// the one conversion from a range, so `->to_array->last` answers what `->last` answers on the
+// array, and a range that names no integer takes the empty array's fault, raised where the array
+// raises it. The two spellings of {1, 2, 3} answer the same.
+func main() sync {
+    println([1, 2, 3]->last)
+    println((1 .. 4)->to_array->last)
+    println([1, 2, 3]->last_or<0>)
+    println((1 .. 4)->to_array->last_or<0>)
+    println((1 .. 1)->to_array->last_or<0>)
+    println(try { (1 .. 1)->to_array->last })
+}

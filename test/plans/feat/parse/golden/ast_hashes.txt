@@ -1835,6 +1835,7 @@ a75b0c35e7e9dfa2 ok test/cases/compile/prelude_signatures/untyped_lambdas.cml
 1ed23ddad3ba3907 ok test/cases/compile/range_as_array/err_float_array.cml
 209685b189966cf6 ok test/cases/compile/range_as_array/err_scalar.cml
 8c00e48ffa65a648 ok test/cases/compile/range_shared_names/array_versions.cml
+8ade2f4248185ba1 ok test/cases/compile/range_shared_names/last_versions.cml
 a03b50df176e1c25 ok test/cases/compile/range_shared_names/range_versions.cml
 9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
 cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
