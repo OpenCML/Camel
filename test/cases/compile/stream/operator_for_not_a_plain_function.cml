@@ -11,7 +11,7 @@ import { Range } from prelude
 // Ten rounds whatever range it is given: if a loop took this function for `Range`'s operator, the
 // loop below over `0 .. 3` would print the sum of 100 to 109.
 func iter(r: Range) => int.. {
-    return loop i = 99 while i < 109 do i + 1
+    return (loop i = 99 while i < 109 do i + 1)->last
 }
 
 func main() sync {
@@ -24,5 +24,5 @@ func main() sync {
     // stream: a loop over one hands the state today, where the design says a stream asks for a
     // stream (`docs/design/release/repetition/values.cn.md:37`), so this site keeps the old form
     // until the product hands the stream, and the reading here is the sum of the ten rounds.
-    println(loop s = 0 for i in iter(0 .. 0) do s + i)
+    println((loop s = 0 for i in iter(0 .. 0) do s + i)->last)
 }

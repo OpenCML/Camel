@@ -6,12 +6,12 @@
  */
 
 func count(n: int) => int.. {
-    return loop st = n + 1 while st > 1 do st - 1
+    return (loop st = n + 1 while st > 1 do st - 1)->last
 }
 
 func twice(s: int..) => int sync {
-    let first = loop acc = 0 for x in s do acc + x
-    let second = loop acc = 0 for x in s do acc + x
+    let first = (loop acc = 0 for x in s do acc + x)->last
+    let second = (loop acc = 0 for x in s do acc + x)->last
     println(first)
     println(second)
     return first + second

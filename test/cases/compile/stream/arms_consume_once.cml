@@ -6,18 +6,18 @@
  */
 
 func count(n: int) => int.. {
-    return loop st = n + 1 while st > 1 do st - 1
+    return (loop st = n + 1 while st > 1 do st - 1)->last
 }
 
 func total(s: int..) => int {
-    return loop acc = 0 for x in s do acc + x
+    return (loop acc = 0 for x in s do acc + x)->last
 }
 
 func oneArm(flag: bool, s: int..) => int sync {
     if flag then {
         return total(s)
     } else {
-        return loop acc = 0 for x in s do acc + x
+        return (loop acc = 0 for x in s do acc + x)->last
     }
 }
 

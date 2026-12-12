@@ -13,7 +13,7 @@ func down(n: int) => (int, int)? {
 }
 
 func total(s: int..) => int {
-    return loop acc = 0 for x in s do acc + x
+    return (loop acc = 0 for x in s do acc + x)->last
 }
 
 func main() sync {
