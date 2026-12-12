@@ -226,37 +226,82 @@ verify_script = """
     const lines = input.normalized.stdout.split('\n')
     const edge = /^ *(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="([^"]*)", type="([A-Z]+)"\]/
     const node = /^ *(N[0-9A-F]+) \[label="([^"]*)", type="([A-Z]+)"/
-    const inside = []
+    const args = /^ *[A-Z][0-9A-F]* \[label="ARGS", type="ARGS"\]/
     const nodes = new Map()
     const into = new Map()
     const out = new Map()
-    let depth = 0
+    const open = []
+    const definitions = new Set()
+    let clusters = 0
     for (const line of lines) {
         if (/^ *subgraph cluster/.test(line)) {
-            depth += 1
+            open.push({ id: clusters++, definition: false })
             continue
         }
         if (/^ *\} *$/.test(line)) {
-            if (depth > 0) depth -= 1
+            const closed = open.pop()
+            if (closed && closed.definition) definitions.add(closed.id)
+            continue
+        }
+        if (args.test(line) && open.length > 0) {
+            open[open.length - 1].definition = true
             continue
         }
         const m = node.exec(line)
         if (m) {
-            nodes.set(m[1], { label: m[2], depth })
+            nodes.set(m[1], { label: m[2], cluster: open.length > 0 ? open[open.length - 1].id : -1 })
             continue
         }
         const e = edge.exec(line)
         if (!e) continue
-        const key = `${e[1]} ${e[2]} ${e[4]}`
         if (!into.has(e[2])) into.set(e[2], [])
         if (!out.has(e[1])) out.set(e[1], [])
         into.get(e[2]).push(e)
         out.get(e[1]).push(e)
     }
-    // Every graph is drawn in its own cluster and the definition of a spliced function is nested in the caller's, so a node of the caller's block is one cluster deep and a node of the definition is two.
-    const prints = [...nodes].filter(([, n]) => n.label === 'std:io/println' && n.depth === 1).map(([id]) => id)
-    assert(prints.length === 6, `expected the six spliced copies of \`check\`, found ${prints.length}: ${prints.join(' ')}`)
-    for (const id of prints) {
+    // `std::cxx::inline` splices `check`'s body into the caller once per call, and the graph keeps
+    // `check`'s own body as one cluster of its own: that cluster carries an ARGS node, a program
+    // block does not, and the `:io/println` in the definition belongs to that graph instead of to a
+    // call. A copy is therefore a `std:io/println` in a cluster that is not a definition.
+    const copies = [...nodes]
+        .filter(([, n]) => n.label === 'std:io/println' && !definitions.has(n.cluster))
+        .map(([id]) => id)
+    // The call a copy splices is the constant the copy's `:str/format` reads first, so the number
+    // of copies is the number of those constants: one copy per call site, and no count written
+    // down. A call site spliced twice shows up as two copies for one constant.
+    const callSiteOf = (id) => {
+        const fromFormat = (into.get(id) || []).find(
+            (e) => e[4] === 'NORM' && nodes.get(e[1])?.label === 'std:str/format',
+        )
+        if (!fromFormat) return null
+        const constant = (into.get(fromFormat[1]) || []).find((e) => e[3] === '0|0' && e[4] === 'WITH')
+        if (!constant) return null
+        return nodes.get(constant[1])?.label ?? constant[1]
+    }
+    const sites = new Map()
+    const withoutSite = []
+    for (const id of copies) {
+        const site = callSiteOf(id)
+        if (site === null) withoutSite.push(id)
+        else sites.set(site, [...(sites.get(site) || []), id])
+    }
+    assert(
+        copies.length > 0,
+        `no spliced copy of \`check\` found: ${nodes.size} node(s), ${definitions.size} definition graph(s)`,
+    )
+    assert(
+        withoutSite.length === 0,
+        `${withoutSite.join(' ')}: a copy whose \`:str/format\` reads no call-site constant`,
+    )
+    const twice = [...sites].filter(([, ids]) => ids.length > 1)
+    assert(
+        copies.length === sites.size,
+        `expected one spliced copy per call site, found ${copies.length} copy(ies) for ${sites.size} call site(s)` +
+            (twice.length > 0
+                ? `; spliced more than once: ${twice.map(([site, ids]) => `${site} -> ${ids.join(' ')}`).join('; ')}`
+                : ''),
+    )
+    for (const id of copies) {
         const preds = (into.get(id) || []).filter((e) => e[4] === 'SYNC')
         const succs = (out.get(id) || []).filter((e) => e[4] === 'SYNC')
         assert(preds.length === 1, `${id}: ${preds.length} SYNC predecessors, expected one`)
