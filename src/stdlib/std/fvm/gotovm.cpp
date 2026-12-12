@@ -255,7 +255,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             &&label_COPY,      // 2
             &&label_ACCS,      // 3
             &&label_JUMP,      // 4
-            &&label_BRCH,      // 5
+            &&label_PICK,      // 5
             &&label_JOIN,      // 6
             &&label_CONSTRUCT, // 7
             &&label_CALL,      // 8
@@ -518,7 +518,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         NEXT();
     }
 
-    label_BRCH: {
+    label_PICK: {
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);

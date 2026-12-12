@@ -1,6 +1,6 @@
 # FastVM JIT 架构文档
 
-> **适用范围（2026-10-21）**：JIT 把图编译成两种代码之一。**无帧代码**（frameless）是"自足"的图——字节码里只有算术、比较、`BRCH`/`JOIN`/`JUMP`/`RETN`，以及目标是**本图自身**的 `FUNC`/`TAIL`；它不调用任何 C++，自调用是原生调用，自尾调用是跳转。第 1 至 16 节描述的是它。**有帧代码**（framed）是其余所有的图（含 `OPER`、`CAST`、`COPY`、`FILL`、`ACCS`、`CALL`、`SCHD`、`match`、循环的 `LBEG`/`LTST`/`LEND`，或调用其他图）：算子等经 C++ 辅助函数执行，循环的三个事件也在辅助函数里跑，调用 Camel 函数的字节码交回驱动循环执行，见第 17 节。哪一种由 `collectRuntimeConstructs` 一处决定，`-vv` 日志写明（`compiled & cached graph 'f' as framed code`）。最早只在 Linux x86-64 上构建和运行过；有帧代码新增编码的 Win64 分支（`CallHelper`、`ExitToDriver`、包装器的续点分支）此后在 Windows x64（clang++）上构建并运行过（含循环的图），第 8 节的汇编包装器仍没有被用到。
+> **适用范围（2026-10-21）**：JIT 把图编译成两种代码之一。**无帧代码**（frameless）是"自足"的图——字节码里只有算术、比较、`PICK`/`JOIN`/`JUMP`/`RETN`，以及目标是**本图自身**的 `FUNC`/`TAIL`；它不调用任何 C++，自调用是原生调用，自尾调用是跳转。第 1 至 16 节描述的是它。**有帧代码**（framed）是其余所有的图（含 `OPER`、`CAST`、`COPY`、`FILL`、`ACCS`、`CALL`、`SCHD`、`match`、循环的 `LBEG`/`LTST`/`LEND`，或调用其他图）：算子等经 C++ 辅助函数执行，循环的三个事件也在辅助函数里跑，调用 Camel 函数的字节码交回驱动循环执行，见第 17 节。哪一种由 `collectRuntimeConstructs` 一处决定，`-vv` 日志写明（`compiled & cached graph 'f' as framed code`）。最早只在 Linux x86-64 上构建和运行过；有帧代码新增编码的 Win64 分支（`CallHelper`、`ExitToDriver`、包装器的续点分支）此后在 Windows x64（clang++）上构建并运行过（含循环的图），第 8 节的汇编包装器仍没有被用到。
 
 本文档描述 Camel FastVM 的 **JIT 编译 pipeline**：从字节码到 x86-64 机器码的完整流程，涵盖双入口函数布局、JIT 内部调用约定、Frame 池管理、frameless 栈分配优化、近期引入的 MIR 定向代码生成优化，以及与解释器/trampoline 的协同工作机制。
 
@@ -113,10 +113,10 @@ struct CompilationUnit {
 `X64Backend::compileBytecode` 遍历字节码，调用 `MirBuilder` 生成线性 MIR：
 
 - **算术/比较**（LADD, LSUB, LLE..LNE 等）：先尝试将静态区操作数在编译期折叠为立即数，优先生成 `VLoadImm32/VLoadImm64`、`VAddImm/VSubImm/VCmpSet*Imm`；无法立即数化时再退回普通 `VAdd/VSub/VCmpSet*`。
-- **只读 slot 值缓存**：在 MIR 构建前先扫描所有 `bc.result`，识别“从未被写入”的动态槽位；对这类槽位的首次 `VLoadFromFrame` 结果缓存在 `slotCache` 中，后续再次读取同槽位时生成 `VCopy` 而不是重复 load。缓存只在一个基本块内有效（在每个跳转目标和每条 BRCH/JUMP/RETN/TAIL 之后清空），调用之后也清空。第二次下降（见阶段 3）不使用这个缓存。
-- **分支**（BRCH）：支持两种路径。
+- **只读 slot 值缓存**：在 MIR 构建前先扫描所有 `bc.result`，识别“从未被写入”的动态槽位；对这类槽位的首次 `VLoadFromFrame` 结果缓存在 `slotCache` 中，后续再次读取同槽位时生成 `VCopy` 而不是重复 load。缓存只在一个基本块内有效（在每个跳转目标和每条 PICK/JUMP/RETN/TAIL 之后清空），调用之后也清空。第二次下降（见阶段 3）不使用这个缓存。
+- **分支**（PICK）：支持两种路径。
   - 普通路径：`VLoad + VTest + VCmovnz + JzRel32 + JmpRel32`
-  - 融合路径：若 BRCH 的条件恰好来自紧邻比较结果，则比较阶段只发射 `VCmpRegImm` 设置 flags，BRCH 直接发射对应的 `JccRel32`，跳过布尔物化与 branch-index 物化
+  - 融合路径：若 PICK 的条件恰好来自紧邻比较结果，则比较阶段只发射 `VCmpRegImm` 设置 flags，PICK 直接发射对应的 `JccRel32`，跳过布尔物化与 branch-index 物化
 - **函数调用**（FUNC）：只可能是自调用，生成 `NativeJitFuncCall`（第 5 节）。参数预加载和返回值写回显式体现在 MIR 中，便于后续 peephole 和 dead-store pass 继续优化。
 - **尾调用**（TAIL）：只可能是自尾调用，改写形参槽后跳回入口（5.3）。
 - **返回**（RETN）：`VLoadFromFrame → VRet`（将值置于 rax 后 `ret`）。
@@ -172,7 +172,7 @@ struct CompilationUnit {
 
 3. **比较-分支融合**
    - 新增 `VCmpRegImm`
-   - 当比较结果仅被后继 `BRCH` 消费时，不再物化布尔值，而是直接发射 `cmp + jcc`
+   - 当比较结果仅被后继 `PICK` 消费时，不再物化布尔值，而是直接发射 `cmp + jcc`
 
 4. **reg-to-reg 直接编码**
    - 新增 `addRegReg`、`subRegReg`、`cmpRegReg`
@@ -182,7 +182,7 @@ struct CompilationUnit {
    - 消除安全范围内的 store-then-reload
    - 消除连续写同槽位的死 store
 
-6. **BRCH/JOIN 定向简化**
+6. **PICK/JOIN 定向简化**
    - fused compare-branch 路径下不再物化 branch index
    - JOIN 在“只可能从 else-path 到达”的情况下直接取 `w1`，跳过 `test/cmov` 合并链
 
@@ -472,7 +472,7 @@ extra 字段布局如下：
 
 | 字节码 | MIR | 说明 |
 |--------|-----|------|
-| BRCH | 普通路径：`VLoad + VTest + VCmovnz + JzRel32 + JmpRel32`；融合路径：`VCmpRegImm + JccRel32` | 仅 `withCnt()==0` 的 BRCH 支持 JIT；fused 路径下 branch-index 可完全省略 |
+| PICK | 普通路径：`VLoad + VTest + VCmovnz + JzRel32 + JmpRel32`；融合路径：`VCmpRegImm + JccRel32` | 仅 `withCnt()==0` 的 PICK 支持 JIT；fused 路径下 branch-index 可完全省略 |
 | JOIN | 简化路径：`VLoad/VCopy + VStore`；普通路径：`VCopy + VTest + VCmovnz + VStore` | 对“仅 else-path 可达”的 JOIN，可直接选择 `w1`；若下一条是 `RETN`，可直接发射 `VRet` |
 | JUMP | `JmpRel32` 或直达 `VRet` | 当目标 `JOIN` 后紧跟 `RETN` 且读取该 `JOIN.result` 时，可直接返回 |
 | RETN | `VLoad → VRet` 或被前驱折叠掉 | `mov rax, vr; ret`；部分模式下由前驱 `JUMP/JOIN` 直接发射 `VRet` |
@@ -481,7 +481,7 @@ extra 字段布局如下：
 | OPER / CAST / COPY / FILL / ACCS | `CallHelper` | 只出现在有帧代码里，见 17.2 |
 | LBEG / LTST / LEND | `CallHelper`，LTST/LEND 之后 `VMovFromRax + VTest + JneRel32` | 循环的三个事件，只出现在有帧代码里：辅助函数在帧上跑 `loopBegin`/`loopTest`/`loopEnd`，返回 1 时跳向 `getJumpTargetPc`（LTST 跳向 LEND、LEND 跳回一轮的开头），见 17.11 |
 | CALL / SCHD | `ExitToDriver(Interp)` | 只出现在有帧代码里，见 17.3 |
-| BRCH（match）/ JOIN（多于两臂） | `CallHelper` + 比较链 | 只出现在有帧代码里，见 17.2 |
+| PICK（match）/ JOIN（多于两臂） | `CallHelper` + 比较链 | 只出现在有帧代码里，见 17.2 |
 
 **比较-分支融合示例**：
 
@@ -502,9 +502,9 @@ jg  .recurse
 
 而不是先 `setcc`、再 store、再 reload、再 `test/cmov/jz`。
 
-**BRCH 与 JOIN 的配合**：融合路径不写分支索引。只有当第一臂为空（它在跳转表里的那一项就是到 JOIN 的 JUMP，被下降成"取 w0 后离开"）时，JOIN 才直接取 w1；否则在两臂的入口（BRCH 之后的两项跳转表）分别写入索引 0 / 1，JOIN 按索引选择。臂的布局顺序是任意的（哪一臂落入 JOIN、哪一臂跳转由字节码编译器决定），不能假设"落入 JOIN 的一定是 else 臂"。
+**PICK 与 JOIN 的配合**：融合路径不写分支索引。只有当第一臂为空（它在跳转表里的那一项就是到 JOIN 的 JUMP，被下降成"取 w0 后离开"）时，JOIN 才直接取 w1；否则在两臂的入口（PICK 之后的两项跳转表）分别写入索引 0 / 1，JOIN 按索引选择。臂的布局顺序是任意的（哪一臂落入 JOIN、哪一臂跳转由字节码编译器决定），不能假设"落入 JOIN 的一定是 else 臂"。
 
-**没有不支持的 opcode。** 含 OPER、CAST、COPY、ACCS、FILL、CALL、SCHD、match 或目标不是本图的 FUNC/TAIL 的图编译成有帧代码（第 17 节）。还会被拒绝的只有没有帧布局、字节码为空或 `BRCH` 之后跳转表不完整的图（`collectBlockers`），以及两次下降寄存器都分配不下的图。
+**没有不支持的 opcode。** 含 OPER、CAST、COPY、ACCS、FILL、CALL、SCHD、match 或目标不是本图的 FUNC/TAIL 的图编译成有帧代码（第 17 节）。还会被拒绝的只有没有帧布局、字节码为空或 `PICK` 之后跳转表不完整的图（`collectBlockers`），以及两次下降寄存器都分配不下的图。
 
 ---
 
@@ -551,7 +551,7 @@ jg  .recurse
 
 | 约束 | 位置 | 说明 |
 |------|------|------|
-| 无帧代码的 BRCH 只有 `withCnt()==0` | `collectRuntimeConstructs` | 带 case 值的 BRCH（match）使图成为有帧代码 |
+| 无帧代码的 PICK 只有 `withCnt()==0` | `collectRuntimeConstructs` | 带 case 值的 PICK（match）使图成为有帧代码 |
 | 调用的参数个数不限 | `NativeJitCallParams::args` | 不超过 4 个走寄存器，更多的经 r11 / 机器栈逐个移动 |
 | 无帧代码自调用的帧不超过 2 KB | `kMaxNativeFrameBytes` | 更大的帧配合上限那么深的递归会占用过多机器栈，该图编译成有帧代码 |
 | 需要运行时的构造使图成为有帧代码 | `collectRuntimeConstructs` | OPER, CAST, COPY, ACCS, FILL, CALL, SCHD, match, LBEG/LTST/LEND，以及目标不是本图的 FUNC/TAIL |
@@ -715,7 +715,7 @@ JIT 代码没有展开信息，C++ 异常穿不过它的栈帧。但编译出的
 |---|---|---|
 | `OPER` | `jitHelperOper` | 用 `FrameArgsView` 调用算子，结果写进结果槽 |
 | `CAST` / `COPY` / `ACCS` / `FILL`，多于两臂的 `JOIN` | `jitHelperBytecode` | 在帧上执行这条字节码 |
-| 带 case 值的 `BRCH`（match） | `jitHelperBranchArm` | `selectBranchArm` 选出臂，下标写进结果槽并返回；代码用比较链跳到 `BRCH` 后面跳转表的那一项 |
+| 带 case 值的 `PICK`（match） | `jitHelperBranchArm` | `selectBranchArm` 选出臂，下标写进结果槽并返回；代码用比较链跳到 `PICK` 后面跳转表的那一项 |
 | `LBEG` / `LTST` / `LEND` | `jitHelperLoopBegin` / `jitHelperLoopTest` / `jitHelperLoopEnd` | 在帧上跑循环的三个事件（`loop_frame.h`），返回 1 时跳向 `getJumpTargetPc`，见 17.9 |
 
 SysV 下的序列是 `push rdi; mov rsi, r13; mov edx, pc; mov rax, helper; call rax; pop rdi; cmp dword [r13+16], 0; jne .fault_exit`。body 入口处 RSP 模 16 余 8，`push rdi` 之后调用点对齐。
@@ -808,7 +808,7 @@ python3 test/tools/jitcov/jitcov.py --progen 1-300              # 随机程序
 | `SCHD` | 203（4.1%） | 0.0% | 14 | 0.0% |
 | `CAST` | 121（2.5%） | 0.0% | 33 | 0.0% |
 | `COPY` | 86（1.7%） | 0.0% | 3 | 0.0% |
-| match 的 `BRCH` / `JOIN` | 34 / 9 | 0.0% | 0 | 0.0% |
+| match 的 `PICK` / `JOIN` | 34 / 9 | 0.0% | 0 | 0.0% |
 
 按图数最多的是算子（出现最多的是 `:io/println`、张量算子、`:str/format`、`:op/idx_str`），按执行量最多的是跨图的尾调用与调用：不经 `std::cxx::inline` 时分支的每个臂是一张单独的图，循环的每一轮都要跨图。`std::cxx::inline std::jit` 下按权重排第一的是 `OPER`（19.2%）。改后这些构造不再拒绝图，同一张表在工具的输出里变成"哪些构造使图成为有帧代码"，分布与上表相同（改后 `std::jit` 下 5172 张图需要运行时，被拒绝的 0 张）。
 

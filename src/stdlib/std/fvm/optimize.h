@@ -47,20 +47,20 @@ void removeop(
 size_t findPrev(bytecode_vec_t &codes, size_t index);
 size_t findNext(bytecode_vec_t &codes, size_t index);
 
-inline size_t brchArmDispatchCount(const Bytecode &bc) {
-    GUARD(bc.opcode == OpCode::BRCH, "Dispatch-arm count query requires a BRCH opcode.");
+inline size_t pickArmDispatchCount(const Bytecode &bc) {
+    GUARD(bc.opcode == OpCode::PICK, "Dispatch-arm count query requires a PICK opcode.");
     return bc.withCnt() == 0 ? 2 : (bc.withCnt() + 1);
 }
 
-inline bool isBrchDispatchJump(bytecode_vec_t &codes, size_t index) {
+inline bool isPickDispatchJump(bytecode_vec_t &codes, size_t index) {
     if (index >= codes.size() || codes[index].opcode != OpCode::JUMP) {
         return false;
     }
     for (size_t pc = 0; pc < codes.size();) {
         const Bytecode &bc = codes[pc];
-        if (bc.opcode == OpCode::BRCH) {
+        if (bc.opcode == OpCode::PICK) {
             const size_t dispatchBegin = pc + bc.opsize;
-            const size_t dispatchEnd   = dispatchBegin + brchArmDispatchCount(bc);
+            const size_t dispatchEnd   = dispatchBegin + pickArmDispatchCount(bc);
             if (index >= dispatchBegin && index < dispatchEnd) {
                 return true;
             }
@@ -87,7 +87,7 @@ class JumpToJumpStrategy : public IOptimizeStrategy {
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
         std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
-        if (isBrchDispatchJump(codes, curr)) {
+        if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
         Bytecode &bc  = codes[curr];
@@ -101,7 +101,7 @@ class JumpToJumpStrategy : public IOptimizeStrategy {
 
             // The middle JUMP goes only when nothing else reaches it: no other JUMP targets it,
             // it is no dispatch entry, and the instruction before it does not fall through.
-            if (isBrchDispatchJump(codes, next)) {
+            if (isPickDispatchJump(codes, next)) {
                 return curr;
             }
             for (size_t j = 0; j < codes.size(); j += codes[j].opsize) {
@@ -134,7 +134,7 @@ class JumpToNextStrategy : public IOptimizeStrategy {
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
         std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
-        if (isBrchDispatchJump(codes, curr)) {
+        if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
         Bytecode &bc = codes[curr];
@@ -162,7 +162,7 @@ class JumpToRetnStrategy : public IOptimizeStrategy {
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
         std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
-        if (isBrchDispatchJump(codes, curr)) {
+        if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
         Bytecode &bc = codes[curr];

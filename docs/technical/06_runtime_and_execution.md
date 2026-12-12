@@ -47,7 +47,7 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 - **FastVMSchedPass**（`builtin/passes/sched/linear/fastvm/`）：
   - **precompile**：将 GIR 编译为字节码（`compile.cpp`），可选优化（`optimize.cpp`）。
   - **call**：用 **gotovm** 解释执行字节码，或（若启用 JIT）走 JIT 入口。
-  - 字节码定义在 **bytecode.h**：定长（RETN, JUMP, LADD 等）、变长（BRCH, FUNC, OPER 等），布局为 Header + operands + Extra。
+  - 字节码定义在 **bytecode.h**：定长（RETN, JUMP, LADD 等）、变长（PICK, FUNC, OPER 等），布局为 Header + operands + Extra。
   - 尾调用（`TAIL`）的合法性判据见 [19_tail_call_optimization.md](19_tail_call_optimization.md)。
 - **NodeVMSchedPass**（`builtin/passes/sched/linear/nodevm/`）：
   - 不生成字节码，**getTopoNodes** 得到拓扑序，按序 **eval** 各节点（Data/Port/Copy/Fill/Accs/Func/Call/Oper 等），直接操作 Frame 槽位。
@@ -59,7 +59,7 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 - **TaskflowExecSchedPass**（`builtin/passes/sched/parallel/taskflow/`）：
   - 将 GIR 转为 **Taskflow** 的 DAG，每个节点或一组节点对应一个 Task。
   - 按节点种类建任务：**buildDataTask / buildPortTask / buildShapedTask / buildFuncTask / buildCallTask / buildOperTask**（`std/prl/taskflow.cpp`）。
-  - **buildRuntimeBranchJoinRegion** 为一个 BRCH 建任务：选臂任务选出一条臂、把它写进该分支的选择槽并执行这条臂，合并任务取被选臂的值；任务依赖按图边与执行计划建立。
+  - **buildRuntimeBranchJoinRegion** 为一个 PICK 建任务：选臂任务选出一条臂、把它写进该分支的选择槽并执行这条臂，合并任务取被选臂的值；任务依赖按图边与执行计划建立。
   - 通过线程池执行，实现「显式依赖、隐式并行」。
 
 #### 4.3.1 Task granularity (粒度规则)

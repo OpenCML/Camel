@@ -738,7 +738,7 @@ void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
     case OpCode::TAIL:
         site.effect = camel::execute::InstructionEffect::TailCall;
         break;
-    case OpCode::BRCH:
+    case OpCode::PICK:
         // The head of a branch: it picks the arm and writes no value of the branch, which is
         // written once, at its merge (the JOIN instruction, ExecStep::BranchMerge). A debugger
         // that took the branch's value as made here would show the arm's result before it ran.

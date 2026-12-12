@@ -17,8 +17,8 @@ std::string to_string(const OpCode &op) {
         return "CONSTRUCT";
     case OpCode::ACCS:
         return "ACCS";
-    case OpCode::BRCH:
-        return "BRCH";
+    case OpCode::PICK:
+        return "PICK";
     case OpCode::JUMP:
         return "JUMP";
     case OpCode::JOIN:

@@ -1870,7 +1870,7 @@ class Encoder {
         asmLine("cmove rcx, rbx");
     }
 
-    // cmove r8, r9 (r8 = r9 when ZF=1), used by BRCH to select 0/1 after test rax,rax.
+    // cmove r8, r9 (r8 = r9 when ZF=1), used by PICK to select 0/1 after test rax,rax.
     void cmoveR8FromR9() {
         emitBytes({0x4d, 0x0f, 0x44, 0xc1}); // REX.WRB 0F 44 /r: reg=r8, r/m=r9
         asmLine("cmove r8, r9");

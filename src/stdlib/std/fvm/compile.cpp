@@ -188,9 +188,9 @@ static bytecode_vec_t compileRuntimeGraph(
     std::unordered_set<camel::runtime::gc_node_ref_t> topoNodeSet(
         topoSortedIndices.begin(),
         topoSortedIndices.end());
-    // By position of the plan: the jumps that land where an arm starts (brchTargetMap) and the
+    // By position of the plan: the jumps that land where an arm starts (pickTargetMap) and the
     // ones that land at a merge (joinTargetMap).
-    unordered_map<size_t, vector<size_t>> brchTargetMap;
+    unordered_map<size_t, vector<size_t>> pickTargetMap;
     unordered_map<size_t, vector<size_t>> joinTargetMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
     unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
@@ -220,12 +220,12 @@ static bytecode_vec_t compileRuntimeGraph(
         size_t currIdx             = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
 
-        if (auto it = brchTargetMap.find(i); it != brchTargetMap.end()) {
+        if (auto it = pickTargetMap.find(i); it != pickTargetMap.end()) {
             for (size_t jumpIndex : it->second) {
                 auto &header     = bytecodes[jumpIndex];
                 header.fastop[0] = as_index(bytecodes.size());
             }
-            brchTargetMap.erase(it);
+            pickTargetMap.erase(it);
         }
 
         // The loops of the graph that start, test a round or end one here (ExecLoop). Their
@@ -456,9 +456,9 @@ static bytecode_vec_t compileRuntimeGraph(
             // The head reads the selector alone of the normal inputs; the rest are the arms'
             // values.
             normOps.resize(1);
-            appendBytecode(bytecodes, OpCode::BRCH, branch.choiceSlot, {}, normOps, withOps);
+            appendBytecode(bytecodes, OpCode::PICK, branch.choiceSlot, {}, normOps, withOps);
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
-                brchTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
+                pickTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
             }
             if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
@@ -688,8 +688,8 @@ static bytecode_vec_t compileRuntimeGraph(
         {static_cast<data_idx_t>(hasValueReturn ? runtimeDataIndexOf(graph, returnNodeRef) : 0)});
 
     GUARD(
-        brchTargetMap.empty(),
-        "Some BRCH nodes have unmatched control outputs without corresponding JOIN nodes.");
+        pickTargetMap.empty(),
+        "Some PICK nodes have unmatched control outputs without corresponding JOIN nodes.");
     GUARD(
         joinTargetMap.empty(),
         "Some JOIN nodes have unmatched JUMP instructions without corresponding targets.");
