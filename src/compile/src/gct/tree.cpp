@@ -803,7 +803,6 @@ node_ptr_t Tree::clone(const Node *node) {
         }
         break;
     case NodeKind::EXPT:
-    case NodeKind::LOOP:
     case NodeKind::EACH:
     case NodeKind::COMPREHENSION:
     case NodeKind::SFOR:
@@ -816,6 +815,28 @@ node_ptr_t Tree::clone(const Node *node) {
             list->items[i] = intern(*names->items[i]);
         }
         copy->payload_.names = list;
+        break;
+    }
+    case NodeKind::LOOP: {
+        // A LOOP keeps two counts beside its names -- the state's and the element's, the second
+        // empty for a While loop (`Node::LoopNameLists`). Its block is not a plain name list, so
+        // copying it as one would read the two counts as a single count; the copy is made from
+        // the counts the node answers.
+        const size_t states = node->loopStateCount();
+        // A While loop has no element, and its node answers none rather than zero names.
+        const size_t elements =
+            camel::core::loopHasIterable(node->loopKind()) ? node->loopElementCount() : 0;
+        auto *list = static_cast<Node::LoopNameLists *>(
+            allocate(Node::LoopNameLists::bytesFor(states + elements)));
+        list->stateCount   = static_cast<uint32_t>(states);
+        list->elementCount = static_cast<uint32_t>(elements);
+        for (size_t i = 0; i < states; ++i) {
+            list->items[i] = intern(node->loopStateName(i));
+        }
+        for (size_t i = 0; i < elements; ++i) {
+            list->items[states + i] = intern(node->loopElementName(i));
+        }
+        copy->payload_.loopNames = list;
         break;
     }
     default:
