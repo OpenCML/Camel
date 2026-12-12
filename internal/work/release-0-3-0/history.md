@@ -3812,3 +3812,7 @@ the staging is not the repository tip and could not be made so:
 - 搜过的关键词全列：`__drain__ | drain | StreamPipe | streamPipe | pullStream` ⇒ 命中全是**延迟释放队列**（`context.cpp:329/335`、`mm/gen.cpp:562`、`mm/deferred.h:34-35`）。**`drain` 在这个仓库里是"延迟释放队列"的意思，不是流**；流那一层没有 drain/pipe/pull 设施。⇒ 原语要连带执行器的活（流 recipe 由谁驱动、在哪推进到结束并装进数组），属流核心那一层。
 - **一条对排期最有用的读数**：`stream.cml` 的 `collect` 今天**零调用者**——"流能收成数组"这件事在产品里从来没有被验证过。`1187` 九格里"流"那一列一直是空的，不是被跳过，是**底部那一层还没建**。
 - 处置：`collect` 算子停在"声明形式已定（`#op`，将来随整批迁 `native func … from`）、实现等流核心"；`stream.cml:141` 的纯 Camel 版保持原样（零调用者，也不红）；`1187` 流那一列继续挂着，其余六格照做；`1224` 继续做不依赖原语的那半。
+- `collect` 的图上形式：面上全了。`EachJoin` 读者 **29 行、6 个必须加分支的点**（`eachJoinName` `graph.h:432-444`、`eachJoinStopsWhenFound :454-455`、CML 写的四分支 `cml.cpp:4044-4054`、执行计划映射 `exec_plan.cpp:331-338`、导出器 `onnx:3368`、写 payload 的唯一入口 `addRegionEachNode`），另有 `sizeof == 8` 断言（`graph.h:480`）与两处 payload（`:463/:484`）。
+- **"一轮一个元素"不在内核，在计划层**：`exec_plan.cpp:331-338` 把 `eachBodyOf(ref).join` 翻成 `ExecLoop::Join`；**"数组收集"没有单独的代码**，它就是 `join == Collect` 的语义。⇒ `collect` 落地不需要新运行时通路，接上的点就是 `join` 字段本身。
+- 两条挂钩路：**(a)** 改库函数体为 `each` 推导式 + 在 GCT 的 each 建点（`gct/builder_expr.cpp:1938` 一带）设一位标记，**不碰 `builder_control.cpp`**，但标记是这条路的全部价值（推导式默认就是 `Collect`）；**(b)** 建图侧按名字认 `collect`，**违反架构"不按名字/URI 开特例"**，否。
+- 一条通用读数：**"默认值恰好等于想要的值"是最危险的巧合**——`EachJoin::Collect` 本来就是默认值，于是"设置了"与"没设置"在图上一样；这种情况下判据必须能区分两者，否则做了等于没做。
