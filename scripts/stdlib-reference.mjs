@@ -1019,8 +1019,8 @@ function readDeclarations(file, module, options = {}) {
     // Camel name to list: `inspect --ops` hides those names, `--verify-ops` filters them out, and
     // the page introduces the operators of a type in the module's text. Reading the declaration as
     // an entry called `operator ==` would ask --verify-ops for an operator of that name, which
-    // does not exist.
-    if (/^export\s+func\s+operator\b/.test(trimmed)) {
+    // does not exist. The two spellings are skipped alike.
+    if (/^export\s+(?:native\s+)?func\s+operator\b/.test(trimmed)) {
         doc = []
         withText = ''
         pendingUri = null
