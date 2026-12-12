@@ -3249,4 +3249,16 @@ total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
 
 **决定**：不在本条枝上再花构建（"给 `transposeSignature` 的输入争 clause 来源"正是 B1/B8 已证否的那条）。`1161` 按"排序/发表通道缺失"重述，`1162` 已按设计结案。
 
-**一个副产品值得记**：一台**现成但零调用者**的机器（`retypeGraph`）今晚被读出来了——**找到"该有人用却没人用"的机器，比再试一版更容易指向正确的架构动作**。
+**一个副产品值得记**：一台**现成但零调用者**的机器（`retypeGraph`）今晚被读出来了——**找到"该有人用却没人用"的机器，比再试一版更容易指向正确的架构动作**。### 12-12：`1153` 拆两半——静默失败是真 bug，`direct_calls === 1` 是 `1151` 的账
+
+零构建读完 `resolveInlineValueExit`，两件事同时成立：
+
+**一、10 次静默失败只有一条路**：`draft_inline.cpp:1507` 的空返回。子分支穷举：`:1481`（候选自身无效）、`:1490`→`resolveValueCandidate` 的 `:1390`（header 取不到，节点已被擦或没克隆）/`:1397`（参数 GATE 无槽位）/`:1401`（`resolveForwardedValueRef` 无效）/`:1406`（`dataIndex == 0`，Port/EXIT/控制区域 owner 天生不带值）、`:1498`→`exitThroughNestedControlRegions` 的 `:1456`（`here == 0`，答案在 body 而 call 在更里层）/`:1468`（不可达）。**另一出口 `:1500` 不静默**（`broken != 0` 在 `:2711` 出诊断）。
+
+**二、`cloned 2 nodes` + `collected 0 executable entry roots` 把范围压死**：被克隆的体是 EXIT + 一个节点、且无任何可执行入口（`Port.isExecutableEntry == false`，`node_kind.h:530-543`）⇒ 形如"`return` 参数/捕获/一次函数值调用"的体。10 次全在 **node 349**，最可能是 **`main → __g_92__$lift3`**（lift 的体正是 `return 捕获值`，2 节点 0 根）。
+
+**三、判据改判（重要）**：`direct_calls === 1` **不是这条卡的判据了**。另外 3 个是 `r1→r1`/`w28→w28`/`w32→w32`（`seed23_fold_inline_within_call.cml` 里的**自递归**），`ReachesRecursion` **依法**拒内联 ⇒ **内联层修到底也到不了 1**。要让它们不计数，需要"死声明不进程序表"——那正是 `1151`（今晚定论：遍的交回这一层无解）。⇒ 那条红**改挂 `1151` 家族**，卡面写明"修好内联层仍会红、可接受"。
+
+**本卡的活**：退化拼接（`entryRoots.empty()` 且候选落在已绑实参的形参端口 ⇒ `valueExit = boundActualInputs[idx]`）+ 记账（其余以 `InlineDecline::ValueExit` 带节点号，**不许再静默 `continue`**）。读数口径：**`direct_calls` 总数与"扣掉 3 个死声明自调用后的活跃调用数"两个都报**，对外红表按总数记，本卡看后者。
+
+**这条的可复用点**：一条断言若要求"内联层消掉内联层按设计不能消的东西"，那不是车道的失败，是**判据挂错了层**——今晚这是第二次（第一次是 `1151` 自己那 11 条读数的形状）。
