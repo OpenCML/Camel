@@ -39,13 +39,17 @@ timeout_ms = 20000
 # `rc05_seed104` of the reduced programs of that result (CC2027 eval, `test/cases/opt/
 # adb67e081/`): the same arm-tail choice, reached without `inline` -- the loop is written in the arm
 # and its body is a lambda call, so `std::cxx::fold` alone refused the graph with `GATE 28 reads
-# OPER 21 (mark/filter_arr), which lies in an arm of BRCH 24`. The program prints nothing, so the
-# output of a run with the folding must be the output of a run without it: the three entries below
-# are that comparison, the first one being the reference the other two must equal.
+# OPER 21 (mark/filter_arr), which lies in an arm of BRCH 24`. The loop writes no round at all
+# (`while false`), and the program reads its value the way a repetition's value is read now: the
+# sequence of the states the rounds leave, here empty, whose first component the arm answers -- the
+# read is `len`-guarded, so a loop that wrote no round hands out the empty sequence instead of
+# asking for the last state of nothing. The program prints nothing, so the output of a run with the
+# folding must be the output of a run without it: the three entries below are that comparison, the
+# first one being the reference the other two must equal.
 
 [[tests]]
 name = "fold_arms.adb67e081_reference"
-desc = "`rc05_seed104` without any optimization pass: the reference the folded runs must reproduce. Exit 0 and no output."
+desc = "`rc05_seed104` without any optimization pass: the reference the folded runs must reproduce. The arm answers the first component of the loop's value -- the sequence of the states its rounds leave -- and that loop wrote no round, so the component is the empty sequence. Exit 0 and no output."
 kind = "behavior"
 case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "${run_nvm}"]
@@ -63,7 +67,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fold_arms.adb67e081_fold"
-desc = "`std::cxx::fold`, the pipeline the defect was found with: the folding must not change what the program does. Before, the graph was refused (`GATE 28 reads OPER 21 ... arm of BRCH 24 that may not be taken when GATE 28 runs`)."
+desc = "`std::cxx::fold`, the pipeline the defect was found with: the folding must leave the reference's reading -- the first component of the sequence the loop's rounds leave, the empty sequence here -- and its output. Before, the graph was refused (`GATE 28 reads OPER 21 ... arm of BRCH 24 that may not be taken when GATE 28 runs`)."
 kind = "behavior"
 case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "std::cxx::fold", "${run_nvm}"]
@@ -82,7 +86,7 @@ timeout_ms = 20000
 [[tests]]
 name = "fold_arms.adb67e081_std_opt"
 tier = "slow"
-desc = "The same program through `std::opt`: accepted, and the same output as the reference (before, `GATE 30 reads OPER 23 ... arm of BRCH 26`)."
+desc = "The same program through `std::opt`: accepted, and the same reading and output as the reference -- the first component of a sequence that wrote no round (before, `GATE 30 reads OPER 23 ... arm of BRCH 26`)."
 kind = "behavior"
 case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "std::opt", "${run_nvm}"]
