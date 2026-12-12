@@ -1,0 +1,14 @@
+// A string is one of the three kinds of component a space pairs: it is read by its own two operators
+// -- its `[]`, which counts code points, and `len`, which counts the same code points -- so one kind
+// is not read the way another is. The rounds are the shortest component's, a string's element is the
+// one-character string its `[]` answers, and an empty string is a space of no round rather than a
+// fault.
+func main() sync {
+    println(each for (c, x) in ("abc", [1, 2]) do c)
+    println(len(each for (c, x) in ("abc", [1, 2]) do c))
+    println(each for (x, c) in ([1, 2, 3], "abc") do c)
+    println(each for (c, d) in ("ab", "xyz") do c + d)
+    println(each for (c, x) in ("", [1, 2]) do c)
+    println(len(each for (c, x) in ("", [1, 2]) do c))
+    println(each for (c, x) in ("h€a", [1, 2]) do c)
+}

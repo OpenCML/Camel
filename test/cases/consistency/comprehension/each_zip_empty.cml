@@ -1,0 +1,10 @@
+// A space walked several at a time ends with the shortest of its sequences, and an empty sequence is
+// a space of no round: the value is an empty array rather than a fault, on either side of the pair.
+// The empty array is written with its type, because an empty array literal alone answers no element
+// type and the round would have nothing to add.
+func main() sync {
+    let none: int[] = []
+    println(each for (x, y) in (none, [1, 2]) do x + y)
+    println(each for (x, y) in ([1, 2], none) do x + y)
+    println(len(each for (x, y) in (none, none) do x + y))
+}

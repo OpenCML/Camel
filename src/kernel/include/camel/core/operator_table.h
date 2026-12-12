@@ -148,6 +148,12 @@ namespace uri {
 inline constexpr std::string_view StructAppendArr      = "std:struct/append_arr";
 inline constexpr std::string_view StructAppendArrOwned = "std:struct/append_arr_owned";
 inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
+/// The length of a string's code points and the one character at a code point: the same pair of
+/// names a string needs that `StructLenArr` and `IndexArr` are for an array. A reader that walks a
+/// string by position -- a repetition whose space pairs a string with another sequence -- asks the
+/// table for both, and its own file spells neither (architecture, section 7).
+inline constexpr std::string_view StructLenStr         = "std:struct/len_str";
+inline constexpr std::string_view IndexStr             = "std:op/idx_str";
 inline constexpr std::string_view TangentScatterAddArr = "std:tangent/scatter_add_arr";
 inline constexpr std::string_view TangentInitArr       = "std:tangent/init_arr";
 inline constexpr std::string_view TangentLastArr       = "std:tangent/last_arr";

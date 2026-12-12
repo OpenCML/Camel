@@ -202,7 +202,7 @@ expect_stdout_exact = "[1]\n[2]\n[103]\n[9]\n"
 
 [[tests]]
 name = "each.zip_unequal"
-desc = "A space walked several at a time pairs its sequences by position and ends with the shortest, as `zip` does: two sequences of two and one elements give one round, and nothing is reported. This asserts the shape the pairing is to have; the round machinery of such a space does not exist yet, so the entry is red until it does."
+desc = "A space walked several at a time pairs its sequences by position and ends with the shortest, as `zip` does: two sequences of three and one of two give two rounds, and nothing is reported. The rounds are the shortest sequence's count and the element of a round is read from each sequence, so the longer sequence keeps nothing back for the pairs the shorter one did not reach."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_unequal.cml"
 args = ["${case}", "std::nvm"]
@@ -210,6 +210,39 @@ backends = ["nvm"]
 expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[11, 22, 33]\n[11]\n"
+
+[[tests]]
+name = "each.zip_empty_component"
+desc = "A space walked several at a time ends with the shortest of its sequences, and an empty sequence is a space of no round rather than a fault: the pair with an empty side answers `[]` whichever side it is on, and two empty sequences answer an empty array whose length is zero."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_zip_empty.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stdout_exact = "[]\n[]\n0\n"
+
+[[tests]]
+name = "each.zip_array_and_range"
+desc = "A space pairs an array and a range: the array is read along its first dimension and the range by its two bounds and the round's number, so neither is turned into the other and no array of the range is built. The rounds are the shortest component's, and that count is the program's own: a component whose length is known only from an argument ends the space there too."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_zip_array_and_range.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stdout_exact = "[10, 21]\n[10, 21]\n[11, 22]\n"
+
+[[tests]]
+name = "each.zip_with_a_string"
+desc = "A space pairs a string with another sequence: a string is read by its own two operators -- its `[]`, whose indices count code points, and `len`, which counts the same code points -- so it is not read the way an array is. The rounds are the shortest component's, a round's element from the string is the one-character string, and an empty string is a space of no round rather than a fault."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_zip_with_a_string.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stdout_exact = "[a, b]\n2\n[a, b, c]\n[ax, by]\n[]\n0\n[h, €]\n"
 
 [[tests]]
 name = "each.find_gives_one_or_none"

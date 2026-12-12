@@ -590,6 +590,25 @@ node_handle_t Builder::rangeArrayNode(node_handle_t node, const GCT::node_ptr_t 
     return value;
 }
 
+compile_graph_ptr_t Builder::shortestGraph() {
+    // The prelude's `shortest(a, b)`, read the way the range helpers are (`helperOf` below): the
+    // overload of that name with two parameters, and the first one that has them. It answers the
+    // count a tuple space's rounds stop at, and the prelude is the ambient layer, so no program
+    // imports it to write such a space.
+    if (shortestHelperGraph_ != nullptr) {
+        return shortestHelperGraph_;
+    }
+    for (const compile_graph_ptr_t &candidate :
+         preludeOperatorOverloadsOf("shortest", true).graphs) {
+        FunctionType *helper = candidate != nullptr ? candidate->funcType() : nullptr;
+        if (helper != nullptr && helper->normTypesCount() == 2) {
+            shortestHelperGraph_ = candidate;
+            break;
+        }
+    }
+    return shortestHelperGraph_;
+}
+
 node_handle_t Builder::rangeHelperCall(
     const compile_graph_ptr_t &graph, const std::vector<node_handle_t> &args,
     const GCT::node_ptr_t &origin) {
