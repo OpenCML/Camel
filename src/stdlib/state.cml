@@ -72,8 +72,8 @@ export native func set_if_null::<T>(r: Ref<T?>, v: T) => bool panic uses var r f
 /// supported yet: a reference to any other type is refused where the call is compiled.
 /// @example let r = ref(3)
 ///     compare_and_set(r, 3, 4)    // true when the box held 3
-export native func compare_and_set::<T>(r: Ref<T>, expected: T, new: T) => bool uses var r from 'state:compare_and_set'
-    when is_supported_yet_by_compare_and_set::<T>()
+export native func compare_and_set::<T>(r: Ref<T>, expected: T, new: T) => bool uses var r
+    when is_supported_yet_by_compare_and_set::<T>() from 'state:compare_and_set'
 
 /// Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the
 /// call of `f` and a `set`. It is two accesses of the reference, so the rounds of an `each`, the
