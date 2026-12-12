@@ -393,7 +393,7 @@ feat.tools.selftest	selftest.hook_checker_contract	C-1210-1125
 modules.array_reduction_kernels	array_sum_kernel_overlap	C-1210-1126
 modules.array_sort_kernels	array_sort_kernel_overlap	C-1210-1127
 modules.graph	regions_after_inlining	C-1210-1128
-modules.graph_facts	rewrite_inline	C-1210-1129
+modules.graph_facts	rewrite_inline	C-1210-1154
 modules.index_semantics	declaration_evaluator	C-1210-1130
 modules.onnx	export_each_if	C-1210-1131
 modules.operator_semantics	registration_and_queries	C-1210-1132

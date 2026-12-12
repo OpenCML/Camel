@@ -2898,4 +2898,6 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 **回归 2 条已开卡**：`C-1210-1152`（`std::opt` 提交了"跑到自己类型声明效果之外"的图——`the function value it runs has no function type`，`expect_exit = 0` 的合法用例被拒）、`C-1210-1153`（内联层少做：`fold+inline: 1 direct call left, got 4`，程序输出正确）。
 **判不出 2 条**（`opt.algebra/library.laws.graph`、`opt.cxx_isolation/inline_figure1.by_cpp`）交回时仍标"判不出、卡在哪一问"，**不硬判**。
 
-**一条纪律**：11 条同源时，**先问"它们是不是同一条口径的两头"**，再问"每一条的新主张是什么"——按条改是把一个设计问题拆成 11 个用例问题。
+**一条纪律**：11 条同源时，**先问"它们是不是同一条口径的两头"**，再问"每一条的新主张是什么"——按条改是把一个设计问题拆成 11 个用例问题。**补一笔（同日）：** `rewrite_inline` 也判成**旧读数**（`core.shape 17 → 18`、`core.nodeEffects 18 → 24`，其余五项 5/2/7/2/8 逐字相符）⇒ 开 `C-1210-1154`，由同一条枝补第二笔改完。**同计划里另两条红不是今晚引入的**：`modules.graph::node_kinds_match_the_graph` 早有卡 `C-1210-1042`、`trans.cml::cml.print_var_read_before_write` 早有卡 `C-1210-1075`——**"同一个计划里还有别的红"不等于"这批改动弄红了它们"，判据是"第一趟读数里就已经红"**（`lane-streams` 两趟读数一致，正是这么证的）。
+
+**里程碑**：47 条无卡红到此刻判完 34 条（18 + 15 + `rewrite_inline`），分布 **回归 13／旧读数 13**，另有 `opt` 那 2 条"判不出"与 1 条（`fanout_tuple`）待判。**"有卡的 47 条"里接近四成是真缺陷**——这一句要进 0.3.1 的排期。
