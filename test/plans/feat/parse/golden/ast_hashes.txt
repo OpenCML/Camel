@@ -2129,7 +2129,7 @@ dd3051c6c289e254 ok test/cases/compile/stream/map_three_owners.cml
 b2365964c210c048 ok test/cases/compile/stream/open_range_has_no_rounds.cml
 b2fa8eeb4d1c2eca ok test/cases/compile/stream/operator_for_needs_a_stream.cml
 39c59496cf7bd6db ok test/cases/compile/stream/operator_for_not_a_plain_function.cml
-6090852b1a88f40e ok test/cases/compile/stream/operator_for_user_type.cml
+9297863635357b17 ok test/cases/compile/stream/operator_for_user_type.cml
 6d5e9cce35b2fc97 ok test/cases/compile/stream/prelude_caller.cml
 ee0cc0cd0ecd9184 ok test/cases/compile/stream/prelude_in_module.cml
 dcd994656817b763 ok test/cases/compile/stream/probe_unwrap_nullable.cml
@@ -2836,8 +2836,8 @@ ade6180475660c26 ok test/cases/consistency/comprehension/race_over_string.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
-8e997b9ec383c8eb ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
-12117ec4c75909c1 ok test/cases/consistency/comprehension/imported_stream/lib.cml
+d9fb4faafb834926 ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
+b4e76ea8d2d7d71e ok test/cases/consistency/comprehension/imported_stream/lib.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml
 061afc7f5f452367 ok test/cases/consistency/entering/arm_cell.cml
