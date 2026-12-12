@@ -21,12 +21,11 @@
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
 | 2026-12-07 | [`2026-12-07-libcamel-pass-kernels.cn`](2026-12-07-libcamel-pass-kernels.cn.md) — libcamel 的 pass 登记表：一个宏、两条表、四条登记 |
 
-## 格式不合：2 页
+## 格式不合：1 页
 
 > 文件名里没有日期、或正文开头没有 `#` 标题的 `.cn.md` 页。它们照样列在这里，没有静默跳过；
 > 上面的索引与这一节合起来，恰好各点一次目录里每一个 `.cn.md` 页。
 
-- `2026-12-12-release-0-3-0-notes-draft.cn.md` — 日期 2026-12-12，正文里（前 40 行）没有 `#` 标题
 - `prl-each-readings.cn.md` — 文件名里没有日期
 
 ## 其余页：3 页（文件名不是 `<日期>-<主题>.cn.md`）
