@@ -761,7 +761,7 @@ d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
 33482a0ef3bf1b98 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
-ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
+f7e573e6f32591d6 no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
