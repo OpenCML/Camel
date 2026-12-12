@@ -768,7 +768,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.err_source_is_a_stream"
-desc = "`each` over a stream space: the space is a stream a repetition delivered, and the reading it pins is the executor's own -- a repetition that iterates a stream says so, and says that an each over a stream has no execution path yet and that the gap is the executor's, not the program's. The case is red until the space reaches that refusal: today the space is read as the array the plan declared."
+desc = "`each` over a stream space: the space is a stream a repetition delivered, and the reading it pins is the executor's own -- a repetition that iterates a stream says so, and says that an each over a stream has no execution path yet and that the gap is the executor's, not the program's. The guard asks the value, not the declared type: the plan may say array while the slot holds a stream, and the stream is refused rather than read as an array. The three back ends that consume a repetition's stream answer it; the parallel back end is left out because it has no path for that stream at all (a repetition's stream collected there faults before any `each` runs)."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/err_each_over_stream.cml"
 args = ["${case}", "${backend}"]
