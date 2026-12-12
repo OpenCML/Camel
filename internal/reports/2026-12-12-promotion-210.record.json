@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 207,
-  "tip": "24d11139892f703f7b4835c9279ede7bedfb4c21",
+  "promotion": 210,
+  "tip": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1130 entries of the fast layer declare more than one back end (3816 copies); the reading names fvm, so the other copies are not read",
+    "read": "all",
+    "why": "all (because src/kernel/runtime/resources.cpp (shared) changed)",
+    "note": "1130 entries of the fast layer declare more than one back end (3816 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1130,
     "copies": 3816,
     "names": [
@@ -482,31 +482,33 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 453,
-    "hash": "ff7cc0bf172dc44de687387ffa6096c5faa68ce37a44ab072c69b05a1aea16ea"
+    "hash": "2accc2761aab6494773fa2a7fabe3661ee2556c2ac1d7eb866cc5e07d749bfc1"
   },
   "jobs": 8,
-  "measured_at": "2026-12-12T05:30:14.692Z",
+  "measured_at": "2026-12-12T08:35:34.147Z",
   "readings": {
-    "total": 5610,
-    "pass": 5395,
-    "fail": 162,
-    "skip": 50,
-    "known": 3,
+    "total": 8288,
+    "pass": 7978,
+    "fail": 231,
+    "skip": 74,
+    "known": 5,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
+      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
+      "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
     ]
   },
   "comparison": {
-    "against": "2026-12-12-promotion-206-reds.tsv",
-    "baseline_note": null,
+    "against": "2026-12-12-promotion-208-reds.tsv",
+    "baseline_note": "baseline is promotion 208: promotion 209 read fvm, which does not cover this reading's back ends (all)",
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 10,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -514,7 +516,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-12-promotion-207-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-12-promotion-210-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -525,19 +527,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-12-promotion-207-reds.tsv",
-  "red_table_rows": 162,
-  "durations_file": "internal/reports/2026-12-12-promotion-207-durations.tsv",
-  "durations_on": "record/promotion-207-24d11139892f",
-  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-207-reds.tsv",
-  "cards_read_at": "24d11139892f703f7b4835c9279ede7bedfb4c21",
+  "red_table": "internal/reports/2026-12-12-promotion-210-reds.tsv",
+  "red_table_rows": 231,
+  "durations_file": "internal/reports/2026-12-12-promotion-210-durations.tsv",
+  "durations_on": "record/promotion-210-a982e0cf4c4d",
+  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-210-reds.tsv",
+  "cards_read_at": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
   "cards_at_publish": {
-    "read_at": "24d11139892f703f7b4835c9279ede7bedfb4c21",
+    "read_at": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "81c856b77ccdd55f44c8ce0fd3ecffcb65821c24",
-  "pushed_develop_sha": "24d11139892f703f7b4835c9279ede7bedfb4c21",
+  "develop_before": "4e959a64a1fe0d7be421945df1036548d1d72a2e",
+  "pushed_develop_sha": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
