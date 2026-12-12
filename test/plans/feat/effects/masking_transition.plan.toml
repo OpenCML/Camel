@@ -77,7 +77,7 @@ const pinned = (want) => assert(lines.includes(want), 'missing: ' + want + '\n' 
 pinned('MASK total builder=none runtime=none agree=yes')
 pinned('MASK main builder=external; write ambient console runtime=external; write ambient console agree=yes')
 // The closure is an anonymous graph named after the number of graphs the compilation had reached
-// (`modules/resources` says the same of `__g_5__` and `__g_125__`), so it is named by what it says:
+// (`modules/resources` makes the same point about a closure's name), so it is named by what it says:
 // it reaches nothing, on both sides -- a captured value is not a cell, so there is no captured
 // cell to report.
 const silent = lines.filter((l) => /^MASK \S+ builder=none runtime=none agree=yes$/.test(l))
