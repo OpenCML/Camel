@@ -619,3 +619,15 @@ opt.splice_place	fanout_tuple.reference.prl	C-1210-1201
 runtime.range_rounds	range_rounds.values.fvm	C-1210-1202
 runtime.range_rounds	range_rounds.values.nvm	C-1210-1202
 trans.topo_node_seq	closure.tns	C-1210-1202
+compile.stream	stream.arms_consume_once	C-1210-1213
+compile.stream	stream.consumed_twice	C-1210-1213
+compile.stream	stream.for_consumes	C-1210-1213
+compile.stream	stream.for_loop	C-1210-1213
+compile.stream	stream.for_loop_fvm	C-1210-1213
+compile.stream	stream.generic_stream	C-1210-1213
+compile.stream	stream.pull_order	C-1210-1213
+compile.stream	stream.two_loops_consume	C-1210-1213
+compile.fold_arms	fold_arms.adb67e081_fold	C-1210-1214
+compile.fold_arms	fold_arms.adb67e081_reference	C-1210-1214
+opt.e9	rc11_seed352.algebra.nvm	C-1210-1214
+opt.e9	rc11_seed352.without_the_pass.nvm	C-1210-1214
