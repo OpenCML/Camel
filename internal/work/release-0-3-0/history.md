@@ -2945,4 +2945,14 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **三条判据同时成立时无解**：表检查器只认"一条记录配一行 `skip=`"，而 `readings.h:30-34` 明写转置拒绝是"**一次拒绝一句**、不是一步一行"，且那条记录被另一个计划读作"读数的载体"。⇒ **判据的模型比设计的模型窄**（同族于"判不出≈没读 verify"）。
 
-**处置**：停案，卡面写清三条与两种修法的读数；唯一自洽改法（把 `test/tools/reading_refusal/check.py` 的配平扩成"一行 `skip=` 或一句 `verdicts()` 判决"，**仍 1:1、仍同因**）属元层，已报决策者、未动。**不带进任何合并批，不挡发布**（不是用户可见缺陷）。
+**处置**：停案，卡面写清三条与两种修法的读数；唯一自洽改法（把 `test/tools/reading_refusal/check.py` 的配平扩成"一行 `skip=` 或一句 `verdicts()` 判决"，**仍 1:1、仍同因**）属元层，已报决策者、未动。**不带进任何合并批，不挡发布**（不是用户可见缺陷）。### 12-12：晋级 208 —— 期望侧那批的修复被读数证实，但"新增崩溃 1"其实是口径差
+
+晋级 208（job `20261212-073210-1031b8f9`，读数尖 `1031b8f933`，`total 8287 / pass 7967 / fail 241`，4m15s）。
+
+**先记好消息**：与 207 逐条比，**消失 6 条正是期望侧那批修的六项**——`runtime.add_param`、`modules.graph_outline`（两条）、`runtime.graph_draft_ledger`、`trans.cml comprehension_prints_as_the_each_it_is`、`modules.graph regions_after_inlining`。⇒ **"改断言/改基线"那批不是把红挪走，是真的把六条红的因改对了。**
+
+**"新增崩溃 1"是口径差造出来的**：唯一一条新红 `para.core/concurrent_alloc.prl_rounds`，`SIGSEGV (rc=139, 160.10 ms)`。原因两层——① 本范围动了 `src/kernel/core/mm/*` 四份文件，于是这趟 `backends.read = "all"`，而 **207 的基线只读 fvm**，工具自己的 `baseline_note` 就是"没读过的后端上的红一律算新红"；② `8e81c5300f`「Two entries read Release as nothing more than an early return」把这条例外条目改成真读三行与分配器统计 ⇒ **它此前在 Release 下从未真跑过**，现在真跑就崩。
+
+⇒ 定性 **既有崩溃被打开，不是本范围引入**；开 `C-1210-1157`，卡面写死两条禁令：**prl 路径按"P3 之前不动"冻着**、**禁止为让它变绿把 Release 下的早退改回去**（那是把用例关回去）。**`develop` 照常前进**（develop 是安全网，不是发布）；发布闸那句"新增崩溃为 0"是否含"既有崩溃被打开"，**已作为口径问题报决策者**。
+
+**一条要写进下次晋级的口径**：**两次晋级必须同口径比**（这次 `all 对 fvm` 造出 1 条假新增）；下一趟起，`backends` 的读法要显式钉住，并在读数头写清。
