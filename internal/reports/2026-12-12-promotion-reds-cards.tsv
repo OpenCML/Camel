@@ -300,6 +300,7 @@ opt.splice_place	fanout_tuple.opt.prl	C-1210-1068
 para.core	bootstrap_medians.fvm	C-1210-1077
 para.core	bootstrap_medians.nvm	C-1210-1077
 para.core	bootstrap_medians.prl	C-1210-1077
+para.core	concurrent_alloc.prl_rounds	C-1210-1157
 para.handoff	fault_slow_earliest.fvm	C-1210-1074
 para.handoff	fault_slow_earliest.prl	C-1210-1074
 para.handoff	fault_slow_earliest.width_1.fvm	C-1210-1074
