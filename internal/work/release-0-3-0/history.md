@@ -3488,3 +3488,17 @@ the staging is not the repository tip and could not be made so:
 3. 同族的一次提醒：**版本号"已写"与"已发布"是两件事**——`0.2.52` 写进了四处戳却没有任何 tag，正是今晚踩过的那条（`ls-remote --tags` 字典序 + 无 `v0.2.52`）。
 
 **另记**：`scratch/batch3`（12-09）、`scratch/no-discard`、`scratch/no-oper`（11-29）三条老一次性枝仍在，**不是 `develop` 的祖先、无工作树占用**，**按"只删自己建的"没有动**，列为清理候选。
+### 12-12 晚：宿主镜像的 `origin` 指向它自己 —— 全队停在一条配置事实上
+
+**链条（每步都有原文）**：
+1. `origin/integration` 前移到 **`f5b7b263ed`**（我推的文档批），**宿主 staging 的 `integration` 停在 `d91e8d48ad`**（= 晋级 211 的 `develop` 尖），此后没动过。
+2. **推不上去**：`git push 88zjwei:camel-work/Camel.git <sha>:refs/heads/integration` ⇒ `rc=1`，`! [remote rejected] … (pre-receive hook declined)`，钩子原话 `this is the staging mirror: integration and develop follow GitHub, push to origin`。
+3. **也不会自己 fetch 上来**：`git -C camel-work/Camel.git config --get remote.origin.url` ⇒ **`/home/zjwei/camel-work/Camel.git`（指向它自己）**；点名 GitHub 取 ⇒ `fatal: … server certificate verification failed. CAfile: none CRLfile: none`。⇒ **钩子说的"follow GitHub"与配置相反，这个镜像实际上永远不会前进。**
+4. **后果**：`camel-remote` 每个 run 开头的 `Sync-StagingIntegration`（`camel-remote.ps1:2845-2901`）先比 `origin` 与镜像，比不齐就 `exit 2`、`Nothing was measured` ⇒ **车道读不了数，`merge-batch` 也推不动** ⇒ **`integration` 从 `f5b7b263ed` 起冻结**。
+
+**为什么会走到这一步（这一条是给我们自己的）**：镜像的前移有两条入口——合并批走 `scripts/merge-batch.mjs:320-348` 的 `mirrorIntegration()`，**而文档批按规矩是 `git push origin HEAD:integration` 直推，不经过它**。所以**每一次文档批都在给全队开一个"车道读不了数"的窗口**；这次的窗口因为宿主配置坏了，**关不上了**。
+
+⇒ 三条口径：
+1. **文档批不是"零成本"的**：它的代价是"镜像落后窗口"。**推完文档批要立刻确认镜像跟上了**（`ls-remote <staging> refs/heads/integration`），跟不上就报，不当事。
+2. **"镜像跟随 GitHub"是设计意图，不是事实**：判它之前要读 `remote.origin.url` 与宿主有没有 CA。**文档写着的行为与配置相反时，以配置为准，并把文档记成缺陷。**
+3. **不要绕过**：不改 `origin.url`、不补 CA、不 `update-ref`、不推、不 `--no-verify`。**宿主配置是负责人/决策者的层**；我们能做的是把原文取回来（已派座位 2 只读取宿主钩子，看它按 ref 名一律拒还是按"提交在 GitHub 可达"判断）。
