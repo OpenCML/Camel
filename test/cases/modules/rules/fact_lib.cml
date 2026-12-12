@@ -56,7 +56,7 @@ func addsOf::<F>(p: F, function: string) => int spelling {
         let adds = nodesIn(d, function)->filter<func (n: Node) => bool {
             opText(n) == 'std:op/add_l'
         }>
-        loop total = 0 for n in adds do total + depth(n)
+        adds->fold<func (total, n) { total + depth(n) }, 0>
     }
 }
 
@@ -65,7 +65,7 @@ func mulsOf::<F>(p: F, function: string) => int spelling {
         let muls = nodesIn(d, function)->filter<func (n: Node) => bool {
             opText(n) == 'std:op/mul_l'
         }>
-        loop total = 0 for n in muls do total + 1
+        muls->fold<func (total, n) { total + 1 }, 0>
     }
 }
 

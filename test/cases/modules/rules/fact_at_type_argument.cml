@@ -42,7 +42,7 @@ func addsOf::<F>(p: F, function: string) => int spelling {
             opText(n) == 'std:op/add_l'
         }>
         // A node read out of a graph states no value type, so the query writes the type argument.
-        loop total = 0 for n in adds do total + depth::<int>(n)
+        adds->fold<func (total, n) { total + depth::<int>(n) }, 0>
     }
 }
 

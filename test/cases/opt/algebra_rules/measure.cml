@@ -33,7 +33,7 @@ func countOf(ops: string[], which: string) => int {
 
 /// The edges of the graph: every input of every node is one edge, of one of the three kinds.
 func edgesOf(g: Graph) => int {
-    return loop total = 0 for n in nodes(g) do total + len(inputs(n)) + len(with_inputs(n)) + len(sync_inputs(n)) + len(order_inputs(n))
+    return nodes(g)->fold<func (total, n) { total + len(inputs(n)) + len(with_inputs(n)) + len(sync_inputs(n)) + len(order_inputs(n)) }, 0>
 }
 
 func line(g: Graph) spelling {
