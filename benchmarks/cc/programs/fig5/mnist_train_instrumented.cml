@@ -145,7 +145,7 @@ func section_scalar(dir: string, out: string) => int sync {
     let xt = load_npy::<f32>(dir + '/x_test.npy')
     let n = numel(x) / numel(reshape<[-1]>(take(x, [0])))
 
-    let (features, features_ns) = timed(func (u: int) {
+    let (feature_rows, features_ns) = timed(func (u: int) {
         loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
             add_features(s, x, i),
             i + 1
@@ -159,7 +159,7 @@ func section_scalar(dir: string, out: string) => int sync {
         save_npy((xt - mu) / sd, out + '/x_std_test.npy')
         return mean(sd)
     }, 0)
-    'CAMEL_RQ2 scalar samples={} features_ms={} features_sum={}'->format<n, float(features_ns) / 1000000.0, features.0>->println
+    'CAMEL_RQ2 scalar samples={} features_ms={} features_sum={}'->format<n, float(features_ns) / 1000000.0, (feature_rows->last).0>->println
     'CAMEL_RQ2 scalar ms={}'->format<float(features_ns + scalar_ns) / 1000000.0>->println
     return 0
 }

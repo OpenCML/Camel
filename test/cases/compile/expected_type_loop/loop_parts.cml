@@ -15,7 +15,7 @@ func through_call(a: int, c: float) => int {
 
 func through_while(a: int, c: float) => int[] {
     let xs: (int, int)[] = loop s = a, i = 0 while float(i) < c + 1.0 do (s + 1, i + 1)
-    return [xs->last.0, 5]
+    return [(xs->last).0, 5]
 }
 
 func through_branch(a: int, c: float, f: bool) => int[] {

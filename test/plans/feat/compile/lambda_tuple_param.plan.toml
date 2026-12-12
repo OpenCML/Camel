@@ -28,7 +28,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "let_unpack_arity"
-desc = "A destructuring declaration binds one name per element: two names for a loop that carries four states is refused at the `let`, not read as the first two (which held the model in the loss array, and was silent when the types matched)."
+desc = "A destructuring declaration binds one name per element: two names for the last round of a loop that carries four states is refused at the `let`, not read as the first two (which held the model in the loss array, and was silent when the types matched)."
 kind = "negative"
 case = "../../../cases/compile/err_let_unpack_arity.cml"
 args = ["${case}"]

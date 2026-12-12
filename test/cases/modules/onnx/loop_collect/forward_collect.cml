@@ -30,10 +30,10 @@ func loss(w: float[4], x: float[4], t: float) => float {
 /// The forward loop: `acc` collects one loss per round, `total` sums them, and the budget on
 /// `total` decides how many rounds run.
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float) {
-    return loop acc = [] as float[], k = 0 as int, total = 0.0 while k < 6 && total < budget[0] do {
+    return (loop acc = [] as float[], k = 0 as int, total = 0.0 while k < 6 && total < budget[0] do {
         let l = loss(w, at(xs, k), target(ts, k))
         (acc->append<l>, k + 1, total + l)
-    }
+    })->last
 }
 
 func main() => string! sync {

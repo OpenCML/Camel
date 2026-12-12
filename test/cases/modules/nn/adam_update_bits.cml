@@ -41,6 +41,6 @@ func main(steps: int, lr: float) sync {
         let next = adam(m, gradient, s, lr)
         (next.0, next.1, step + 1)
     }
-    let trained = if len(runs) == 0 then model else runs->last.0
+    let trained = if len(runs) == 0 then model else (runs->last).0
     'adam_update_bits w0={} w3={} w5={} b1={} scale={}'->format<trained.w[0], trained.w[3], trained.w[5], trained.b[1], trained.scale>->println
 }
