@@ -476,7 +476,7 @@ function collect(config, tag) {
 
     // The core: the component libraries on Unix, the single library on Windows. `libcamel` is an
     // interface target on Unix, so no library of that name is built there and none is copied -- a
-    // `libcamel.so` beside the components would be the compatibility shell the split removed.
+    // `libcamel.so` beside the components would be a compatibility shell with no code of its own.
     const coreLibraries = isWindows ? [libName] : componentLibNames
     let copiedCore = 0
     for (const coreLib of coreLibraries) {

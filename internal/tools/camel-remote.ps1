@@ -6317,7 +6317,7 @@ if [ '$NoBuild' = 'True' ]; then
         while read -r rec_name rec_mtime rec_sha; do
             case "`$rec_name" in
                 camel) art="`$art_bin" ;;
-                # A record written before the core was more than one library names a product the
+                # A record that carries `libcamel.so` names a product the
                 # build no longer makes; it is said, not skipped, so an install that age reads as
                 # what it is.
                 libcamel.so) art_replaced="`$art_replaced`$rec_name recorded for a library this build no longer makes; "; continue ;;

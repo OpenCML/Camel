@@ -2794,8 +2794,8 @@ DraftInlineResult inlineCallableInDraft(
     result.valueExit = valueExit.node;
     if (result.valueExit == kInvalidNodeRef) {
         // The splice copied the body and found no answer to hand back: the call is left as a call,
-        // and the engine is told which call and why, rather than a `continue` that says nothing
-        // (a program can hold many such calls, and none of them reaches a report).
+        // and the engine is told which call and why, so a program holding many such calls still
+        // reaches a report.
         result.gaveUpOnValueExit = true;
         CAMEL_LOG_INFO_S(
             "DraftInline",

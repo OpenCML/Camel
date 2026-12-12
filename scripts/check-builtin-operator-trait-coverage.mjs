@@ -44,8 +44,8 @@
  * about the tree that the tree still matches, and the way an entry leaves the table is the way it
  * enters it -- by hand, with the line it names gone. A known entry whose line is gone is reported
  * as `stale` so the next reader drops it instead of carrying it. The table holds only entries a
- * card or a design note explains, and every entry names the one that explains it; an entry is
- * never added to make a run green, because **adding one is opening a card**.
+ * record or a design note explains, and every entry names the one that explains it; an entry is
+ * never added to make a run green.
  *
  * The rule behind both lists is one sentence, and it is why this check reads statements rather than
  * names: **a row in the pure list states the record's `uses` clause**, and `stateUsesInRecord`
@@ -59,8 +59,8 @@
  * statements an operator has; `--list-all` prints every one. It changes no reading and exits 0
  * whatever it finds. `--root` reads another checkout. `--list-all` prints every line of each class
  * in the reading; by default the first few are printed, because the counts are the reading and the
- * list is for whoever fixes one. `--selftest` runs the three cases for the card rule above and
- * exits without reading the tree.
+ * list is for whoever fixes one. `--selftest` runs the three cases for the rule about an entry's
+ * reason and exits without reading the tree.
  *
  * This is a reading, not a gate: nothing calls it, `scripts/guards-baseline.json` holds no number
  * for it, and it prints no `guard-count:` line (design rule 17: a new gauge runs on request).
@@ -84,17 +84,16 @@ const STORES_INTO_CELL = /name\.starts_with\(\s*"([^"]+)"\s*\)/
  * The twice entries the tree is allowed to have, each with the reason it is allowed. A known entry
  * that the tree no longer shows is reported as stale; a twice entry that is not here is a finding.
  *
- * The table holds entries a card or a design note explains, and every entry names the one that
+ * The table holds entries a record or a design note explains, and every entry names the one that
  * explains it (the script refuses to run with an entry that names none). An entry is never added to
- * make a run green: **adding one is opening a card**. This is the difference between a known
- * failure and a suppressed one -- the entry has to stand up on its own, which is what the stale
- * reading is for.
+ * make a run green. This is the difference between a known failure and a suppressed one -- the
+ * entry has to stand up on its own, which is what the stale reading is for.
  */
 const KNOWN_TWICE = new Map([])
 
 /**
- * The known entries that name no card. Adding a known entry is opening a card, so the reason it
- * carries is where the number belongs; an entry without one is a suppression, and this says so.
+ * The known entries that name no record. A known entry's reason carries the identifier of the
+ * record that explains it; an entry without one is a suppression, and this says so.
  */
 function knownEntriesWithoutCard(table) {
     const bare = []
@@ -111,8 +110,8 @@ const bareKnown = knownEntriesWithoutCard(KNOWN_TWICE)
 if (bareKnown.length > 0 && !wantsSelftest) {
     for (const uri of bareKnown) {
         console.error(
-            `[${NAME}] known entry ${uri} names no card (C-YYYY-NNN): adding a known entry is ` +
-                'opening a card, so the reason carries its number'
+            `[${NAME}] known entry ${uri} names no record: a known entry's reason carries the ` +
+                'identifier of the record that explains it'
         )
     }
     process.exit(2)
@@ -120,23 +119,23 @@ if (bareKnown.length > 0 && !wantsSelftest) {
 
 /**
  * The cases for the reading this file makes of itself. They are here because a rule about the
- * table has to be checkable without editing the table: a copy of this script with the card number
- * removed is what proved the rule by hand, and that proof does not survive in the tree.
+ * table has to be checkable without editing the table: the fixtures below are the table the rule
+ * is asked of, so the rule is read while the table itself holds no entry.
  */
 if (wantsSelftest) {
     const cases = [
         {
-            what: 'an entry whose reason names no card is refused',
+            what: 'an entry whose reason names no record is refused',
             got: knownEntriesWithoutCard(new Map([['op/x', 'it was always like this']])),
             want: ['op/x']
         },
         {
-            what: 'an entry whose reason names its card passes',
-            got: knownEntriesWithoutCard(new Map([['op/x', 'the record speaks first (C-1210-1007)']])),
+            what: 'an entry whose reason names its record passes',
+            got: knownEntriesWithoutCard(new Map([['op/x', 'the record speaks first (R-1210-1007)']])),
             want: []
         },
         {
-            what: 'every entry in this file names a card',
+            what: 'every entry in this file names a record',
             got: knownEntriesWithoutCard(KNOWN_TWICE),
             want: []
         }

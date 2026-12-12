@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // The two parts of `camel/utils/install_layout.h` whose callers all live in the library: the module
-// roots a run searches, and the helper that puts a path in that list once. As inline definitions
-// they were compiled into every tool that asks where a module may be, and a change to the order of
-// the roots rebuilt all of them.
+// roots a run searches, and the helper that puts a path in that list once. Out of line, a change to
+// the order of the roots rebuilds one translation unit rather than every tool that asks where a
+// module may be.
 //
 // The rest of the header stays inline on purpose: the cpp emitter is built as a program of its own
 // with no runtime library linked into it, and it reads the installation through the executable and
