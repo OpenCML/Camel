@@ -149,7 +149,7 @@ def main() -> int:
     ap.add_argument("--programs", type=int, default=6)
     ap.add_argument("--losses", type=int, default=8)
     ap.add_argument("--keep")
-    args = ap.parse_args()
+    args = ap.parse_args(ARGV)
     rng = random.Random(args.seed)
     exe = EXE
     x = np.array([0.3, -0.2, 0.7])

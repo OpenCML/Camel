@@ -30,14 +30,14 @@ function usage(message) {
     process.stderr.write(`camel_pr_loads_no_compiler.mjs: ${message}\n`)
     process.exit(2)
 }
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-pr-phases-'))
 const camelReport = path.join(tmp, 'camel.json')
 const prReport = path.join(tmp, 'camel-pr.json')

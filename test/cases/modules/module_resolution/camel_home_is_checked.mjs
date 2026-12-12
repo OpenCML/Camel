@@ -25,14 +25,14 @@ function usage(message) {
     process.stderr.write(`camel_home_is_checked.mjs: ${message}\n`)
     process.exit(2)
 }
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 // A program that runs at all prints 3: `thing.cml` beside it is the module `thing`.
 const program = path.join(HERE, 'only_cml_and_cmo', 'md_and_cml', 'main.cml')
 const missing = path.join(HERE, 'no_such_camel_home_directory')

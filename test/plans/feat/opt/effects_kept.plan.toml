@@ -184,7 +184,7 @@ tool = "node"
 # `${backend}` of the other entries would only make it repeat that comparison four times.
 backends = ["nvm"]
 case = "../../../cases/opt/effects/opt_matches_interpreter/check.mjs"
-args = ["${case}"]
+args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["[EFFECTS] ok std::opt std::nvm", "[EFFECTS] ok the optimizer prints what the interpreter prints"]
 expect_output_not_contains = ["[EFFECTS] RED", "[EFFECTS]   lost:"]
@@ -287,7 +287,7 @@ desc = "The operators the passes write, counted by case and pinned by name: `:en
 kind = "behavior"
 tool = "node"
 case = "../../../cases/opt/pass_written/check.mjs"
-args = ["${case}"]
+args = ["${case}", "--camel", "${camel}"]
 # One run: the check runs the binary itself over the cases it names.
 backends = ["nvm"]
 expect_exit = 0

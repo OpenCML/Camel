@@ -38,14 +38,14 @@ function usage(message) {
     process.stderr.write(`test_module_not_installed.mjs: ${message}\n`)
     process.exit(2)
 }
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the plan did not pass the camel executable')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const TEST_MODULES = path.join(REPO_ROOT, 'build', 'test-modules')
 const PROGRAM = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'autodiff', 'impl_body_within_declaration.cml')
 

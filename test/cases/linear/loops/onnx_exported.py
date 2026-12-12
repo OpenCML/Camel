@@ -20,7 +20,7 @@ from pathlib import Path
 import onnx
 
 HERE = Path(__file__).resolve().parent
-REPO_ROOT = HERE.parents[2]
+REPO_ROOT = HERE.parents[3]
 sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
 from camel_arg import camel_from_argv  # noqa: E402
 
@@ -95,7 +95,7 @@ def run(mode: str) -> None:
 
 
 def main() -> None:
-    if len(ARGV) != 2 or ARGV[0] not in PASSES:
+    if len(ARGV) != 1 or ARGV[0] not in PASSES:
         raise SystemExit("usage: python onnx_exported.py default|prl")
     run(ARGV[0])
 

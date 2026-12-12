@@ -30,14 +30,14 @@ function usage(message) {
     process.stderr.write(`compiler_load_is_timed_once.mjs: ${message}\n`)
     process.exit(2)
 }
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-phases-'))
 const report = path.join(tmp, 'phases.json')
 

@@ -606,7 +606,7 @@ desc = "Both doors of the batching index, compared on one program: the table `st
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
-args = ["${case}"]
+args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_exact = "keys=117 looked=117 hit=25 six_eights=8 first=argmax/1 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -622,7 +622,7 @@ desc = "The whole `rulesets.vmap` table, compared as text with the table recorde
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_table.mjs"
-args = ["${case}"]
+args = ["${case}", "--camel", "${camel}"]
 expect_stdout_contains = ["[PASS] rulesets.vmap index table"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
