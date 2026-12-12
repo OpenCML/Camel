@@ -60,11 +60,13 @@ func readStateAfter(n: int) => int {
 }
 
 func constMiddle(n: int) => (int[], int, int[]) {
-    return loop xs = [0], c = 5, zs = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
+    let states = loop xs = [0], c = 5, zs = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
+    return if len(states) == 0 then ([0], 5, [10]) else ((states->last).0, (states->last).1, (states->last).2)
 }
 
 func arrayLast(n: int) => (int, int, int[]) {
-    return loop a = 3, b = 4, xs = [0] while len(xs) < n do (0, 0, xs->append<7>)
+    let states = loop a = 3, b = 4, xs = [0] while len(xs) < n do (0, 0, xs->append<7>)
+    return if len(states) == 0 then (3, 4, [0]) else ((states->last).0, (states->last).1, (states->last).2)
 }
 
 func sameLiteral(n: int) => (int[], int[]) {

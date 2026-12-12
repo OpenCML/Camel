@@ -14,8 +14,9 @@
 // the array second (the rule is not "state 0"), `growBoth` appends to two states (one copy
 // each). `growCountedFrom` is the multi-state control (the array comes from a parameter) and
 // `growAndPeek` another: its body also reads `len(xs)`, so the state is copied every round.
-// `growConst` writes a constant as the other state's next value: the constant is not a value
-// node of the tuple's With inputs, and the appended state is still rewritten.
+// `growConst` writes a constant as the other state's next value: the constant is not a value of
+// the tuple's construction -- it is the construction's template -- and the appended state is still
+// rewritten, since the round's tuple is one position of the loop's value either way.
 func grow(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
@@ -54,7 +55,8 @@ func growAndPeek(n: int) => (int[], int) {
 }
 
 func growConst(n: int) => (int[], int) {
-    return loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
+    let states = loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
+    return if len(states) == 0 then ([0], 9) else ((states->last).0, (states->last).1)
 }
 
 // The criterion reads the value on the graph, not the way the source wrote it: a body that binds
