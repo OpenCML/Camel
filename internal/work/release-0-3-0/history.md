@@ -2653,3 +2653,65 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 - **GPU 观测行红，主机原因**：卡 0 的 24576 MiB 里 23118 MiB 被别人的 pid 710049 占着（0% 利用率）、load 20.29/32；另 1 条 `GpuScopeUnsupported` 是机器拒资源。按例外表不重复计成用例红；红表里 9 条 GPU 行全有卡。
 - **推的形状**：`develop fcdc255596..1b8aa80955` 快进；`record/promotion-202-1b8aa8095536` 与 tag `promotion/202` 也推了；`--force`/`--accept-missing` 命中 0；四笔 push 各一次接受；`porcelain` 0。计时：measure 5m23.5s / compare 1.7s / records 2.2s / publish 62.3s（总 6m30s）。
 - **快进不变式已核**（另一格只读）：`develop` 是 `integration` 的祖先（exit 0），二者差 2 笔且 `diff --stat` 只有 `internal/reports`（新记录 + 留存窗口把 199 降下去），没有 `src/`、`test/`、`scripts/`。
+### 204 号晋级发布（12-12 上午），以及本版迁移的效果读数
+
+**回执原文**（`job 20261212-023228-fa4f747b`，`phase done`、`verdict: no new red`）：`tip` = `fa4f747b88`、红表 `internal/reports/2026-12-12-promotion-204-reds.tsv` **191 行**、`readings` 5610 / 5373 过 / 191 红 / 43 skip / 3 按已知收下、`new_reds 0`（against 203）、**`vanished_reds 21`**、`unread_reds 102`（nvm 52 / jit 24 / prl 26）、崩溃与超时各 0（`[SUMMARY]` 无 `killed by a signal`、`not_run 9`）。已发布：`develop` `bb149b341d` → `fa4f747b88`；`integration` 记录提交 `56515b24ea`。
+
+**范围限制（写进来，免得以后被读成"整层干净"）**：这一趟 `backends.read = "fvm"`（`why: default (fvm)`）——用例与计划改动不涉及 `src/`，工具按默认只读 fvm 一份。⇒ `new_reds 0` 只成立在**读到的 5610 条**上；203 基线红里 **102 条非 fvm 副本本趟未读**。**未读既不是红也不是绿。** 已另起一趟 `-Backends all` 补读（不发布）回答"非 fvm 副本上有没有新红"。
+
+**21 条旧红消失 = 那条迁移的 21 条，逐名核对全命中**：`vanished` 集合 = 缺席 123 − 未读 102 = 21，与迁移前那张 21 行预测表**双向相等**（表里有它没有 0 条、它有表里没有 0 条）。这 21 条全是**单副本条目**（块里没有 `backends =`）⇒ 消失的就是默认 fvm 那一份，不存在"其余副本没读"的口子。**等式 `314 = 191 + 102 + 21` 逐字对上** ⇒ 比较窗口本身没漏。
+
+**两个顺带查出的口径**：
+- **红表把"没跑"也收进去**：`191 = durations 的 fail 182 + notrun 9`（`modules.rules` 4 条、`opt.algebra_rules` 5 条）。⇒ 说"191 红"会把 9 条未跑数成红；正在核这 9 条在 203 里是红还是未跑——**若有一条是"203 红 → 204 未跑"，那是"红变成了不再读它"，不能算进"新红 0"**。
+- **带 `.nvm/.jit` 后缀不等于就是 runner 的多后端副本**：按名字后缀粗分缺席集得 nvm 55 / jit 25，而回执未读是 52 / 24，差 4 条正是 `host_loop.nvm`、`host_loop.jit`、`json.nvm`、`off.nvm`——它们的后缀是 **args 里点名的程序后端**，本来就该被读。⇒ 判"副本"要按条目块里有没有 `backends =`，不按名字。
+
+**判错 0 行**：四类（表过时 / 迁移没生效 / 被别的计划钉住 / 表本身错）各 0。**12 行"绿但脆"的判法是 `durations` 里有 `pass` 行**，不是"没出现在红表里"——后者在只有 fvm 一份的窗口里读不出真话。
+**上面两处的更正（同一天，写下来免得记录读错）**
+
+1. **`notrun` 不是"我们没调度它"**。这 9 条的 `durations` 有真时间（41–160 ms），**用例的进程跑了**；`test/tools/run-tests.mjs:6852-6875` 的原话是：一个用例若依赖的库编不过，**它自己的问题就没被问出口**，判定归那个库，用例记 `notrun`——"既不是它自己的红（一个坏库不是 N 条坏用例），也不是 skip"。而且 `isRedStatus('notrun') = true`（`NOT_RED_STATUSES` 只有 pass/skip/xfail/capped/notcomparable）⇒ **它仍算红**，所以在红表里；摘要把它印在 `fail` 旁边（`fail: 182, not run: 9`）。
+2. **203 与 204 的类别没变**：203 的分布是 `fail 305 / notrun 9 / pass 7902 / skip 66 / xfail 5`（合 8287），那 9 条**逐名核过全是 `notrun`**。⇒ **没有任何一条是"203 红 → 204 未跑"**，`new_reds 0` 仍成立。
+3. **两个加法都对得上**：204 `182 + 9 + 5373 + 43 + 3 = 5610`；203 `305 + 9 + 7902 + 66 + 5 = 8287`；红表行数 = `fail + notrun`，两趟同一口径（204 `191 = 182+9`、203 `314 = 305+9`）。
+4. **由此浮出一件事，要开卡**：**有一个库从 203 起就没编过**（两趟同 9 条、同类），这 9 条红**没有卡**——按发布闸的口径，没人认领的红先开卡（现象 + 最可能的来源）。库名不在任何已提交产物里（203/204 的 record JSON 都搜不到），只在那一趟的控制台日志 `[SUMMARY]` 的 `library: …` 里 ⇒ **取名字要那一趟的日志**，不重跑。
+### 发布到 `main` 的操作单（照文件抄的，12-12；未执行任何一步）
+
+**前置**：`AGENTS.md:5` 与 `agents/branching.md:81` 都要求"发布前明确确认**发布版本号**、**下一开发版本号**、**说明正文**"。两句写的都是 `changes.log`，**该文件在树里不存在**（真名 `CHANGELOG.md`；`scripts/setver.js:67` 两个名字都找）——别照字面找文件。`branching.md:45` 另有一条：**没有负责人授权不得推 `main`、`develop`、发布枝或 tag**。
+
+1. 从 **`develop`** 切发布枝（`branching.md:80`）：`git checkout -b release/0.3.0 origin/develop`（当前 `origin/develop = fa4f747b88`，即 204 量过的提交；`main ⊂ develop` 已成立 ⇒ 后面能快进）。
+2. 在发布枝上设版本号：`npm run setver 0.3.0`。它写**四处**（`scripts/setver.js:29-73`）：`package.json`、`src/tools/camel-cli/config.h`、`packaging/pypi/camel-lang/pyproject.toml`、`packaging/pypi/camel-lang/src/camel/__init__.py`（若写死），最后在 `CHANGELOG.md` 顶部**前插** `[0.3.0]`。
+3. **删掉空的 `[0.2.52]` 标题**（现 `CHANGELOG.md` L1 是 `[0.2.52]`、L2 空、L3 `[0.2.51]`）：`setver` 只做"首行不是 `[ver]` 就前插"、**不删标题**，而那个空标题是 `8e6675bbb2`（0.2.51 之后开发版本那一笔）加的 ⇒ 留着会读成"0.2.52 发过、无变更"。
+4. 把说明正文填进 `[0.3.0]` 下，版式照 `CHANGELOG.md:3-21`（`[x.y.z]`、空行、`Changes:`、`- **主题**：…`）。
+5. 组装笔（形状照 `f400b16590`）：`git commit -m "assemble v0.3.0: …"`。
+6. **先推发布枝**（`branching.md:82`）：`git push origin release/0.3.0` —— CI 真会跑（`ci.yml:18-25` 的 `release/**` 触发、tag 上只**构建** PyPI、上传要 `workflow_dispatch`）。**先推发布枝不是形式**：CI 红了在 tag 上就等于已发布版本红。
+7. CI 绿后**快进 `main`**（`branching.md:83`）：`git merge --ff-only release/0.3.0` —— **不是合并提交**，为的是"测量与 tag 之间不夹未测提交"。
+8. 打**注解** tag 并推（现有形状：`v0.2.51` 是注解 tag）：`git tag -a v0.3.0 -m "0.3.0"`。
+9. **校验不变量**：`git rev-parse main` 必须等于 `git rev-list -n1 v0.3.0`。
+10. 删发布枝：`git branch -d`（不用 `-D`）+ `git push origin --delete release/0.3.0`。
+11. `main` 合回 `develop`：`git merge --no-ff main`，再核 `git merge-base --is-ancestor main develop`（`branching.md:84`）。
+12. **只在 `develop` 上**抬下一开发版本：`npm run setver 0.3.1`（会再前插一个空标题，形状照 `8e6675bbb2`）；**发布线上此后不再有任何提交——不加版本号、不加文档**（`branching.md:85`）。
+13. 推 `develop` **只有合并位那条车道/合并工作树能推**（`agents/dispatch.md:113-114`；钩子按 `internal/tools/camel-gate.local.json` 的 `mergeWorktree` 放行）⇒ 第 11–12 步的提交要么在合并工作树里做，要么交给合并位推。
+
+**钩子与形状**：给 `integration` 的形状规则（每笔都是合并）**与发布无关**；`main` **没有**钩子形状规则（`refs/heads/main` 在 `pre-push` 里 0 命中），完全靠上面第 7 步的 `--ff-only` 纪律；**推 tag 时钩子答"nothing judged"**（tag 不写行，靠 CI）。
+
+**易漏项**：① 版本号在**四处**，只有 `setver` 一次全写——`setver.js:16-20` 的注释记着历史事故（"写了两处就抛，树里 0.2.47 只改了读者最先打开的文件"）；② PyPI 上传不是 tag 自动做的；③ 发布后 `develop` 比 `integration` 多两笔（合回 main + 版本号）⇒ **下一次晋级前 `integration` 要先合 `develop`**（`promote.mjs:53` 拒绝非快进发布；0.2.51 那次的实际形状记在 `internal/plans/2026-12-04.cn.md:155`）；④ **`0.2.51` 的实际到达形状是双亲合并提交，与新规则（`--ff-only`）不同——按新规则做，不要复刻它**；⑤ 清发布枝前确认 `release` 这个名字不是那个需要负责人决定的长驻 ref（`branching.md:72`）。
+
+**当前卡点**：只差负责人两件——**版本号三件确认**与**推 `main`/tag/发布枝的授权**（`branching.md:45`）。其余每一步都能照上表机械执行。
+### 全后端补读（205 趟）：204 的"fvm 一份"扩到 12 个后端，付一条 GPU 门控红
+
+**为什么补**：204 只读了默认后端（`backends.read = fvm`），而它"新红 0"里藏着一个没检查的方向——**非 fvm 副本上有没有新红**。新红必须读到才判得出，所以这趟不是"更严"，是**补上一个方向**。
+
+**读数**（`job 20261212-024150-fa4f747b`，`-Backends all -Tier fast -Build release`，测在 `fa4f747b88`，不发布）：`total 8287 / pass 7915 / fail 294 / skip 73 / known 5`，12 个后端副本全部读过、**`unread 0`**、各后端组新红 **fvm 0 / nvm 0 / jit 0 / prl 0 / gir 等 0**、`new_reds 1`、耗时 5m54s、崩溃 0 超时 0。
+
+**那一条新红不是代码红**：`gpu.tiles/devices.omitted_prefers_device_zero` 的 `assertion: compare_to target not found: devices.ordinal_runs_on_device_zero`——它的**对子被前置跳过了**（宿主八张卡全被占、`1m load 30.72`），而计划里这一对写的是**同一个前置、说好一起跳**（`test/plans/gpu/tiles.plan.toml:2001-2005` 注释、`2006`/`2021` 各写 `skip_unless`）。⇒ 红在"**一对没同跳**"，不在产品；但它**是没人认领的新红**，按发布闸先开卡（`C-1210-1097`）。
+
+**顺带开的一张元层卡**：`C-1210-1098` —— record 的 `backends.read` 由选择文件算出、**不听 `--layer` 模板**，于是"用 `-Backends all` 跑的一趟"会写着一个窄的读法（`layer-summary.json` 里 `backendsRead` 是 12 个、`total 8287` 也是全读的形状）。**读数对、记录不对**：下一个人按 record 判"这趟只读了 fvm"会得出与事实相反的结论。
+
+**合并位自报的一处偏差，判断正确**：第一趟用了默认 `--tip`（= `integration` = 204 的记录提交），1 分钟内取消重起。**取消的判据不是"它慢"，是"它的基线口径与这次对照不是一回事"**——204 的窄表当基线时，所有旧的非 fvm 红都会以"新红"冒出来，那是假读数。⇒ 记一条：**换读法的对照必须同选择集、同基线口径**，两个条件缺一不可。
+### 更正：那 9 条 `notrun` 的"编不过的库"是推断，不是读数
+
+我先前在记录里写过"有一个库从 203 起就没编过，9 条红归给它"。**合并位按现场产物核了一遍，这句话引不到任何原文**：
+
+- 两趟的 `layer-summary.json` 里 **`libraryReds: []`（空数组）**，而 `[SUMMARY]` 的 `library: N not compiling (…)` 子句**只在 `libraryReds` 非空时才印**（`test/tools/run-tests.mjs:2902`）⇒ 两趟摘要里**都没有这一栏**（204 的 `[SUMMARY]` 原文里确实没有）。
+- 那 9 行的 `durations` 原文是 `status=notrun`、`reason=exit`、`first_failure="expected exit 0, got exit 1"`，**没有一行提到库名**。
+
+⇒ 现在能说的只有两句：**它们算红（`isRedStatus('notrun') = true`，进红表：204 `191 = 182 + 9`、203 `314 = 305 + 9`）**；**"它们自己的问题没被问出口"这件事，原因在树里没有产物**。runner 对 `notrun` 的定义（`run-tests.mjs:6852-6875`）说的是"**它依赖的某个 pass 所在的那个库**编不过"——注意那是**pass 所在模块的库**，不是 `libraryReds` 预检的那些 `import` 的 stdlib 库（那一层是 `preflightLibraries`，见规则五十三、六十五），所以 `libraryReds` 为空与 `notrun` 并存不矛盾，**但"是哪个库"仍未定**。
+⇒ 卡 `C-1210-1096` 已改正：**第一步是定位（或读出"为什么留不下"），第二步才是修**；**"先别写一个编不过的库"**。
