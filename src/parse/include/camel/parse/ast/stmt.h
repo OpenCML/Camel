@@ -100,6 +100,13 @@ class FuncDeclLoad : public StmtLoad {
     bool ruleBinding() const { return ruleBinding_; }
     void setRuleBinding() { ruleBinding_ = true; }
 
+    /// The implementation a `native` declaration names, `from 'module:name'` after its signature
+    /// (design principles 6.4): the operator of a C++ module, which is what the declaration means
+    /// when it has no Camel body. Empty when the declaration names none: a declaration with a
+    /// body, or one written `native` and refused for the missing clause.
+    const std::string &nativeFrom() const { return nativeFrom_; }
+    void setNativeFrom(std::string uri) { nativeFrom_ = std::move(uri); }
+
     const std::string toString() const override {
         return "FuncDecl: " + ref_.toString() +
                (operatorSymbol_.empty() ? std::string() : " (operator " + operatorSymbol_ + ")") +
@@ -112,6 +119,7 @@ class FuncDeclLoad : public StmtLoad {
     std::string operatorSymbol_;
     std::vector<std::string> declaredIn_;
     bool ruleBinding_ = false;
+    std::string nativeFrom_;
 };
 
 class TypeDeclLoad : public StmtLoad {

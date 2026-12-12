@@ -123,9 +123,10 @@ namespaceItem      : namespaceDecl | importDecl | exportDecl | usingNamespaceDec
                      | typeDecl | dataDecl | resourceDecl
 funcAnno           : '@' identRef (angledValues | parentIdents)?
 frontMatter        : (funcAnno | tagUse)*
-funcDecl           : frontMatter ('with' angledParams)? 'export'?
+funcDecl           : frontMatter ('with' angledParams)? 'export'? 'native'? modifiers?
                      'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
-                     resourceClause? whenClause? stmtBlock?
+                     resourceClause? whenClause? nativeFrom? stmtBlock?
+nativeFrom         : 'from' STRING
 tagDecl            : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
                      | 'export'? 'tag' identDef '=' bracketIdents
 tagPositions       : tagPositionName (',' tagPositionName)* ','?

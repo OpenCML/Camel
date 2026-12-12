@@ -1,0 +1,7 @@
+/**
+ * The clause names an operator no loaded module implements. The declaration is refused where it is
+ * written, when the module is loaded, not when a call reaches it -- and the refusal is the one the
+ * tag spelling of the same declaration gets, because both name one implementation.
+ */
+
+export native func absent(x: int) => int from 'nowhere:absent'

@@ -1508,6 +1508,20 @@ std::vector<GCT::TagUse> Builder::tagUsesOf(const AST::node_ptr_t &ast) {
     }
     for (size_t i = 0; i < ast->size(); ++i) {
         const auto &child = ast->at(i);
+        // Where the implementation of a `native` declaration lives is the same fact a tag use of
+        // `op` writes (design principles 6.4): the two spellings differ on the page and not in
+        // the tree, so the declaration's readers keep reading one form.
+        if (child->type() == AST::LoadType::Repeated &&
+            child->loadAs<AST::RepeatedLoad>()->nodeName() == "NativeFrom") {
+            for (const auto &uri : *child) {
+                GCT::TagUse use;
+                use.name   = "op";
+                use.origin = uri->load()->origin();
+                use.args.push_back(visitData(uri));
+                uses.push_back(std::move(use));
+            }
+            continue;
+        }
         if (child->type() != AST::LoadType::Repeated ||
             child->loadAs<AST::RepeatedLoad>()->nodeName() != "TagUse") {
             continue;

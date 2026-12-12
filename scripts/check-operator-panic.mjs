@@ -1233,6 +1233,24 @@ function readDeclarations(cmlFiles, sourceFiles) {
     const lines = readTracked(file).split('\n')
     for (let i = 0; i < lines.length; i++) {
       const marker = /^\s*#op\(\s*'([^']+)'\s*\)/.exec(lines[i])
+      // A declaration that names its implementation in a clause writes the same fact: the URI is
+      // the clause at the end of the signature, and the line it is written on starts the
+      // declaration (the two spellings are read, not one of them).
+      if (!marker && /^\s*(?:export\s+)?native\s+func\b/.test(lines[i])) {
+        let text = ''
+        let uri = null
+        for (let k = i; k < Math.min(i + 8, lines.length); k++) {
+          if (/^\s*$/.test(lines[k])) break
+          text += (k > i ? ' ' : '') + lines[k]
+          const clause = /\bfrom\s+'([^']+)'/.exec(lines[k])
+          if (clause) {
+            uri = clause[1]
+            break
+          }
+        }
+        if (uri) record(uri, /\bpanic\b/.test(text), file, i + 1)
+        continue
+      }
       if (!marker) continue
       // The declaration is the `func` line under the marker, up to its body (an operator has none)
       // or the first blank line: `panic` is written among `pure`, `uses` and the result type.

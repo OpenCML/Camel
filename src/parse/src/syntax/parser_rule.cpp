@@ -13,6 +13,11 @@
 
 namespace camel::parse::syntax {
 
+/// Whether the current token starts a `native` declaration: the name `native` in the modifier
+/// slot, with `func` right behind it. The word is read here and nowhere else, so a program keeps
+/// `native` for its own names (design principles 6.4).
+bool ParserImpl::atNativeDecl() const { return atWord(0, "native") && peek(1) == TK::KwFunc; }
+
 /// Whether the current token starts a rule declaration: the name `rule` followed by the name of
 /// the rule, then its type parameters, its parameters or its context (`rule mul_one(`,
 /// `rule sub_self::<T>(`, `rule fuse<f, g>(`). `n` is the offset of the `rule` token (1 after

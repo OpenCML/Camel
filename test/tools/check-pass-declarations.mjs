@@ -147,12 +147,16 @@ const operatorUriOwners = new Map()
             declaredUri = op[1]
             continue
         }
-        const func = line.trim().match(/^export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)::<F>/)
+        const func = line.trim().match(/^export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)::<F>/)
         if (func) {
             const name = [...namespace, func[1]].join('::')
             declarations.push(name)
-            if (declaredUri !== undefined) {
-                operatorUriOwners.set(declaredUri, name)
+            // A declaration that names its operator in the clause at the end of its signature
+            // writes the same URI the tag writes: the two spellings are one fact.
+            const clause = line.trim().match(/\bfrom\s+'([^']*)'\s*$/)
+            const uri = clause ? clause[1] : declaredUri
+            if (uri !== undefined) {
+                operatorUriOwners.set(uri, name)
                 declaredUri = undefined
             }
         }

@@ -376,11 +376,10 @@ export func prl::<F>(f: F) => F! when is_function::<F>()
 namespace cxx {
     
     /// Inlining only.
-    #op('std:cxx::inline')
     with </// Nodes specialization and inlining may copy before the remaining calls are left as calls;
     /// 0 stops them (design principles 9.6).
     growth_budget: int = 4096>
-    export func inline::<F>(f: F) => F! when is_function::<F>()
+    export native func inline::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::inline'
     
     /// Inlining only, small targets.
     with <growth_budget: int = 4096>
@@ -403,15 +402,13 @@ namespace cxx {
     export func specialize::<F>(f: F) => F! when is_function::<F>()
     
     /// Constant folding.
-    #op('std:cxx::fold')
     with </// Bytes of constants this pass may materialize in a graph; a value above it is left as the
     /// computation that builds it (design principles 9.6); 0 materializes none.
     constant_budget: int = 8388608>
-    export func fold::<F>(f: F) => F! when is_function::<F>()
+    export native func fold::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::fold'
     
     /// Algebraic simplification (the laws of lib/rules/rules.cml, under the strict numeric policy when
     /// `safe_fp` is true).
-    #op('std:cxx::algebra')
     with <
         /// Keep the algebraic stage to strictly equivalent floating-point transformations
         /// (design principles 7.4).
@@ -420,12 +417,11 @@ namespace cxx {
         /// merging of like terms and constant factors (the C++ reference mode).
         neutral_only: bool = false
     >
-    export func algebra::<F>(f: F) => F! when is_function::<F>()
+    export native func algebra::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::algebra'
     
     /// Saturates the standard rules library (lib/rules/rules.cml) and leaves the program in the state
     /// where a value has several writings; nothing is extracted. The dumps that accept that
     /// state draw it: `camel f.cml std::cxx::saturate std::gir`.
-    #op('std:cxx::saturate')
     with <
         /// Rounds of saturation: every round finds all matches of the rules and applies them, and the
         /// rounds go on while a round adds a writing. 0 applies no rule at all, so the program keeps
@@ -435,23 +431,20 @@ namespace cxx {
         /// `std::opt` (design principles 7.4).
         strict: bool = false
     >
-    export func saturate::<F>(f: F) => F! when is_function::<F>()
+    export native func saturate::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::saturate'
     
     /// Common subexpression elimination.
-    #op('std:cxx::cse')
-    export func cse::<F>(f: F) => F! when is_function::<F>()
+    export native func cse::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::cse'
     
     /// Dead code elimination.
-    #op('std:cxx::dce')
     with </// Remove only the constants and pure operations that no node reads, not gates and syncs.
     values_only: bool = false>
-    export func dce::<F>(f: F) => F! when is_function::<F>()
+    export native func dce::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::dce'
     
     /// The transitive reduction over ordering edges (docs/design/effects/edges.cn.md 5.4): an order
     /// edge A -> C goes away when a path of order edges already orders the two ends. A sync block's
     /// statements are one chain and carry no redundancy.
-    #op('std:cxx::order')
-    export func order::<F>(f: F) => F! when is_function::<F>()
+    export native func order::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::order'
 }
 
 /// `std::jit`: the fast VM's JIT backend (`std::jit` implements it); the parameters are
@@ -492,42 +485,33 @@ export func run::<F>(f: F) => F! when is_function::<F>()
 namespace kernels {
     /// The private copy of an array a rewritten loop starts from: the same elements in a block of
     /// their own.
-    #op('std:struct/copy_arr')
-    export func copy_arr::<T>(xs: T[...]) => T[...] panic
+    export native func copy_arr::<T>(xs: T[...]) => T[...] panic from 'std:struct/copy_arr'
 
     /// The element at `i` of `x` along the dimension `at`: a subscript writes this by the position of
     /// its dots, and a rule has to state the dimension, which a subscript cannot.
-    #op('std:op/idx_arr')
-    export func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic
+    export native func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic from 'std:op/idx_arr'
 
     /// The rows `positions` names, on the first dimension of `x`.
-    #op('std:op/idx_take')
-    export func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic
+    export native func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic from 'std:op/idx_take'
 
     /// The elements of `xs` followed by those of `ys`, as a new array: the join of two arrays, which
     /// `concat` writes and a rule files its law under by this name.
-    #op('std:struct/concat_arr')
-    export func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic
+    export native func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic from 'std:struct/concat_arr'
 
     /// `n` zeros of `ct`'s own type, in a rank-one array.
-    #op('std:tangent/zeros_n')
-    export func zeros_n::<T>(ct: T, n: int) => T[] panic
+    export native func zeros_n::<T>(ct: T, n: int) => T[] panic from 'std:tangent/zeros_n'
 
     /// All but the last element of `dy`.
-    #op('std:tangent/init_arr')
-    export func init_of::<T>(dy: T[]) => T[] panic
+    export native func init_of::<T>(dy: T[]) => T[] panic from 'std:tangent/init_arr'
 
     /// The last element of `dy`.
-    #op('std:tangent/last_arr')
-    export func last_of::<T>(dy: T[]) => T panic
+    export native func last_of::<T>(dy: T[]) => T panic from 'std:tangent/last_arr'
 
     /// `dx` added back into the slice of `like` that the forward read cut out.
-    #op('std:tangent/scatter_slice_arr')
-    export func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic
+    export native func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic from 'std:tangent/scatter_slice_arr'
 
     /// `dy` added back at the rows `indices` names, along the first axis of `xs`.
-    #op('std:tangent/scatter_take_arr')
-    export func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic
+    export native func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic from 'std:tangent/scatter_take_arr'
 
     // The slice, as a rule's left side has to spell it: the node reads its words positionally (the
     // value, the axis, the two bounds and the step), and a subscript or the function form
@@ -537,24 +521,19 @@ namespace kernels {
     // needs. What each count reads is in the kernel.
 
     /// `slice(t, axis, start, end, step)`: the five words of a slice node.
-    #op('std:op/slice_sub')
-    export func slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic
+    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic from 'std:op/slice_sub'
 
     /// `slice(t, axis, start, end)`: the function form that states no step.
-    #op('std:op/slice_sub')
-    export func slice::<T>(t: T[...], axis: int, start: int?, end: int?) => T[...] panic
+    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?) => T[...] panic from 'std:op/slice_sub'
 
     /// `slice(t, axis, start, end, step, extents)`: the same slice with the extents of the
     /// value it was taken from stated as a sixth word, which the transposed half reads.
-    #op('std:op/slice_sub')
-    export func slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) => T[...] panic
+    export native func slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) => T[...] panic from 'std:op/slice_sub'
 
     /// `scatter_into(xs, i, delta)`: `delta` added into `xs` at position `i` of the first dimension --
     /// the write a transposed read of one element scatters, at three words.
-    #op('std:tangent/scatter_add_arr')
-    export func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] panic
+    export native func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] panic from 'std:tangent/scatter_add_arr'
 
     /// `scatter_into_axis(xs, i, delta, at)`: the same write at the dimension the fourth word names.
-    #op('std:tangent/scatter_add_arr')
-    export func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] panic
+    export native func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] panic from 'std:tangent/scatter_add_arr'
 }

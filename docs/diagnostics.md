@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-360 diagnostics: 338 errors, 22 warnings. 15 carry a machine-applicable edit, 345 say why they carry none.
+361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -48,6 +48,7 @@ prints one entry.
 | `0x02000012` | [SyntaxDiag::LambdaParametersNeedParentheses](#lambdaparametersneedparentheses) | Error | no |
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
 | `0x02000015` | [SyntaxDiag::IntervalHasNoOpenForm](#intervalhasnoopenform) | Error | no |
+| `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
 | `0x03000001` | [SemanticDiag::Redeclaration](#redeclaration) | Error | no |
@@ -1227,6 +1228,32 @@ func main() => int {
     let open = 1..
     return len(open)
 }
+```
+
+### NativeNeedsFrom
+
+`0x02000016` · Error · `SyntaxDiag::NativeNeedsFrom`
+
+**Fix**
+
+None: choice: the declaration either names its implementation with from 'module:name', or it is an ordinary function with a body
+
+**Message**
+
+```text
+A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature.
+```
+
+**Help**
+
+```text
+A native declaration has no Camel body, so its meaning is the implementation it names: 'from' says where that implementation lives (design principles 6.4). A function that has a body writes none.
+```
+
+**Example** (`test/cases/compile/native/native_from_without_from.cml`, run as `camel test/cases/compile/native/native_from_without_from.cml`)
+
+```camel
+export native func absent(x: int) => int
 ```
 
 ### ComparisonAcrossLines
