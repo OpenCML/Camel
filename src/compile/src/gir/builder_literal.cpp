@@ -562,7 +562,9 @@ type_vec_t Builder::rangeEnteredTypes(const oper_group_ptr_t &ops, const type_ve
     return changed ? entered : normTypes;
 }
 
-type_vec_t Builder::enteredFormTypes(const oper_group_ptr_t &ops, const type_vec_t &normTypes) {
+type_vec_t Builder::enteredFormTypes(
+    const oper_group_ptr_t &ops, const type_vec_t &normTypes,
+    const std::vector<camel::core::type::StaticArg> &statics) {
     // A parameter that writes `T?` / `T!` states the form the value at it is put into, when the
     // value is exactly the payload (design principles 3.8: `int` enters `int?` and `int!` by
     // itself, and never the other way). A call of a function asks this of the declaration's own
@@ -572,10 +574,20 @@ type_vec_t Builder::enteredFormTypes(const oper_group_ptr_t &ops, const type_vec
     // payload. Only positions a declared parameter writes as a tagged form change: a value already
     // of the form is not put into it again (`int?` never becomes `float?`), a variable position
     // (`f(x: T)`) keeps what the call wrote, and `T?` in a `T` position is not this question.
+    // A position the call writes a constant at keeps the type it wrote. The constant is held as the
+    // word that type states, and a rule's checks read the word through the type the rule is asked
+    // about: a slice bound declared `int?` is read as the box a nullable holds its payload in
+    // (`staticSliceBound`, src/kernel/builtin/modules/globals.cpp), and the word of a written `8`
+    // is an integer, not that box. Asking such a position with the form would name a box that is
+    // not there, so the position is left as written and the rule answers for the value the program
+    // wrote -- which is also how the rule refuses a bound its axis does not have.
     type_vec_t entered = normTypes;
     bool changed       = false;
     for (size_t i = 0; i < entered.size(); ++i) {
         if (entered[i] == nullptr || asTagged(entered[i]) != nullptr) {
+            continue;
+        }
+        if (i < statics.size() && statics[i].value.has_value()) {
             continue;
         }
         for (const auto &[uri, resolver] : ops->resolvers()) {

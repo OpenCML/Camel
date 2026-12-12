@@ -4321,10 +4321,14 @@ class Builder {
     /// builder_call.cpp); a built-in rule is asked with the types the call wrote and takes no
     /// entering pass (`chooseOperatorOverload`, builder_operators.cpp), so this is where the
     /// question reaches it. Only that direction changes: a value already of the form is not put
-    /// into it again (`int?` never becomes `float?`), and a `T?` never enters a `T`. Returns
-    /// `normTypes` itself, the same vector, when no position changes.
-    camel::core::type::type_vec_t
-    enteredFormTypes(const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes);
+    /// into it again (`int?` never becomes `float?`), and a `T?` never enters a `T`. A position the
+    /// call writes a constant at keeps the type it wrote: the constant is held as the word that
+    /// type states, and a rule's checks read the word through the type it is asked about -- a `T?`
+    /// bound is read as a box there (`globals.cpp`, `staticSliceBound`), which a plain integer is
+    /// not. Returns `normTypes` itself, the same vector, when no position changes.
+    camel::core::type::type_vec_t enteredFormTypes(
+        const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes,
+        const std::vector<camel::core::type::StaticArg> &statics);
     /// The range `node` materialized as its array, by that same conversion. The call is written
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
