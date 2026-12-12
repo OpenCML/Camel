@@ -65,8 +65,8 @@ OperatorTable &OperatorTable::instance() {
 
 const ConstructedOperators &constructedOperators() {
     // The one resolve. `intern` seats an entry when the URI is new, so these are ids whatever the
-    // built-in group has declared so far, and the six are asked of the table once for the life of
-    // the process: a reader compares an id and never spells one of these URIs.
+    // built-in group has declared so far, and they are asked of the table once for the life of the
+    // process: a reader compares an id and never spells one of these URIs.
     static const ConstructedOperators ids = [] {
         OperatorTable &table = OperatorTable::instance();
         return ConstructedOperators{
@@ -78,6 +78,7 @@ const ConstructedOperators &constructedOperators() {
             .refineExtent = table.intern(kRefineExtentOperatorUri),
             .access       = table.intern(kAccessOperatorUri),
             .accessKey    = table.intern(kAccessKeyOperatorUri),
+            .concatArr    = table.intern(kConcatArrOperatorUri),
         };
     }();
     return ids;

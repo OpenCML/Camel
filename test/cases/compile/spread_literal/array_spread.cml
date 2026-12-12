@@ -1,0 +1,15 @@
+// `[0, ...a, 3]`: the items written around a spread and the spread's own elements, in that order.
+// The literal is not one construction with a written number of element slots -- a spread stands for
+// however many elements its operand has -- so its value is the items before the spread in front of
+// it, followed by the ones after it (docs/design-principles-log.cn.md).
+func main() sync {
+    let a = [1, 2]
+    println([0, ...a, 3])
+    println([0, ...a])
+    println([...a, 3])
+    println([...a])
+    println([...a, ...a])
+    // An item written out is still an array of its own around the spreads, and a literal with no
+    // spread item is the literal it always was.
+    println([0, 1, 2, 3])
+}

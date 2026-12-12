@@ -1,0 +1,60 @@
+id = "compile.spread_literal"
+order = 343
+tier = "fast"
+tags = ["feat", "compile", "array", "spread", "syntax"]
+desc = "An array literal with a spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, the length a spread carries read when the program runs, and the names the shape is refused with when what it spreads is not an array, or is an array of another element type than the items written around it (docs/design-principles-log.cn.md)."
+
+[[tests]]
+name = "array_spread"
+desc = "`[0, ...a, 3]` is the items around the spread and the spread's own elements, in that order: `[0, ...a, 3]`, `[0, ...a]`, `[...a, 3]`, `[...a]` and two spreads; a literal with no spread item is the literal it was."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/array_spread.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 1, 2, 3]", "[0, 1, 2]", "[1, 2, 3]", "[1, 2]", "[1, 2, 1, 2]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_spread_runtime_length"
+desc = "The length of a spread is the length of its operand, so `[0, ...xs, 9]` is built when the program runs: one function returns `[0, 1, 2, 9]`, `[0, 9]` and an array of five elements."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/array_spread_runtime_length.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 1, 2, 9]", "[0, 9]", "5"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_spread_stream"
+desc = "A stream spread into an array literal is the shape the design allows and the graph cannot build yet: it is reported by name, not as an unknown node."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_array_spread_stream.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadNeedsJoin"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_spread_not_array"
+desc = "What a spread stands for must be an array: `[0, ...5]` is reported by the same name."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_array_spread_not_array.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadNeedsJoin"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_spread_element_type"
+desc = "The items written around a spread and the spread's own elements are elements of one type: `[0.5, ...ints]`, where `ints` is `int[]`, is reported by name rather than as an internal error, because turning one array's elements into another's is an operator the graph does not have."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_array_spread_element_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadElementType"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

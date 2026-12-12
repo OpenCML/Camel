@@ -1,0 +1,8 @@
+// The items written around a spread and the spread's own elements make one array, so they are
+// elements of one type. `ints` is `int[]` and `0.5` is `f64`: spreading one where the items are the
+// other is neither an array this literal can be nor a conversion the graph has, so the shape is
+// named here instead of being built (docs/design-principles-log.cn.md).
+func main() sync {
+    let ints = [1, 2, 3]
+    println([0.5, ...ints])
+}

@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-359 diagnostics: 337 errors, 22 warnings. 15 carry a machine-applicable edit, 344 say why they carry none.
+361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -306,6 +306,8 @@ prints one entry.
 | `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
 | `0x0300023B` | [SemanticDiag::LoopStateTypesPartial](#loopstatetypespartial) | Error | no |
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
+| `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
+| `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9978,6 +9980,73 @@ The type written for a state is the state's type, and the state starts with its 
 func main() sync {
     let b: string = loop s: string = 0 while s == "" do s
     println(b)
+}
+```
+
+### ArrayLiteralSpreadNeedsJoin
+
+`0x0300023D` · Error · `SemanticDiag::ArrayLiteralSpreadNeedsJoin`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The '...' in this array literal spreads a '{0}', not an array.
+```
+
+**Help**
+
+```text
+The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_array_spread_stream.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_stream.cml`)
+
+```camel
+// A stream has no end where the literal is written: `[0, ...evens]` is the item written in front of
+// a stream, which is the shape the design allows (`[a, ...fibs(b, a + b)]`). Building it needs the
+// operation that places the items already written in front of a stream, which the graph does not have
+// yet, so the shape is named here instead of being built (docs/design-principles-log.cn.md; the rule
+// in docs/design/release/README.cn.md 9 makes that ruling the basis, old principle 5.5 void).
+func main() sync {
+    let evens: int.. = loop i = 0 while i < 2 do i * 2
+    println([0, ...evens])
+}
+```
+
+### ArrayLiteralSpreadElementType
+
+`0x0300023E` · Error · `SemanticDiag::ArrayLiteralSpreadElementType`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'.
+```
+
+**Help**
+
+```text
+The items written around a spread and the spread's own elements make one array, so every one of them is an element of the same type -- the type the literal's items and all its spreads join to. A spread whose array holds another element type would have to have its elements turned into that type one at a time, and no operator does that yet. Write the spread's operand as an array of the type the other items have, or write those items as elements of the spread's element type.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_array_spread_element_type.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_element_type.cml`)
+
+```camel
+// The items written around a spread and the spread's own elements make one array, so they are
+// elements of one type. `ints` is `int[]` and `0.5` is `f64`: spreading one where the items are the
+// other is neither an array this literal can be nor a conversion the graph has, so the shape is
+// named here instead of being built (docs/design-principles-log.cn.md).
+func main() sync {
+    let ints = [1, 2, 3]
+    println([0.5, ...ints])
 }
 ```
 
