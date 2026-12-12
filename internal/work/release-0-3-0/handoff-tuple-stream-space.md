@@ -45,3 +45,13 @@ stream.cml:136:31  The source of this list comprehension has type '(int.., strin
 - 构建账：**累计 12 次、其中 4 次是编译错**。这一条活的目标是"一次写完 → 语法检查 → **一次构建**拿到上面 6 条"，不是再试一版；不达标先贴原文。
 - 边界：`builder_control.cpp` 这一段**只有本枝在写**；`1244`（`loop` 的 for 头装一列名字）**等这枝落完之后**才动 GIR 侧，别碰 `visitLoopNode` 的绑名字逻辑。
 - 交回第一句：**这一枝现在让 6 库编不过、落不了**（做完且达标之后才改这句）。
+## 12-13 补：`甲` 的前提被查证推翻，以及 (a1) 的精确落点
+
+**甲不成立**（两处 grep，零构建）：树里**没有"未定类型"这种对象**（`git grep 'static Type \*Unknown' src/kernel/include/camel/core/type` 无命中；只有 `TypeVarType`，`typevar.h:42`），也**没有** `StreamType::create(nullptr)` 的调用点（全树 0 处）。⇒ "流的元素类型是 null、于是被当空处理"**没有代码支撑**。
+**新的解释（待证）**：`stream.cml:44` 的 `for q in pairs while …` 里 **`spaceDeclaredType` 没拿到**，于是 `:3028`/`:3948` 那两处"声明类型是流"的分支**根本没进**，直接落到 `iterableElements`，而它对**纯流**没有分支（`:2677` 之后走 `__iter__` 查找 → 空 → `:3971` 报 `LoopSequenceNotIterable`）。
+⇒ **接手第一件事**：读 `builder_control.cpp:3935-3955`，定 `spaceDeclaredType` 从哪来、为什么 `for … while` 这一形态拿不到它。**读到定论再决定改哪一层**；不要按"交出未定类型"改。
+
+**(a1) 的精确落点**（照抄，别重新找）：
+1. **入口条件唯一落点**：`:3091`（`node_handle_t count = nullptr;`）之后加 `const bool hasStreamComponent = <遍历分量判 TypeCode::Stream>;`，随后 `if (hasStreamComponent) { …新路径… } else { …今天这条… }`。**它在 `:3094` 的 `for (size_t i = 0; i < spaceTuple->size(); ++i)` 之前。**
+2. **一字不改**：`:3048` `tupleComponentRead` 容器；`:3103-3131` 三个读法（array `:3107-3114`、string `:3118-3125`、range `:3128-3131`，**它们是就地 push 进 `tupleComponentRead` 的匿名 lambda，没有名字**）；`:3140-3144` 的 `count = min(...)`；`:3156-3160` 的 `0..count-1` 区间；`iterableElements` 元组支整段（除已落的那条流分量元素类型）。
+3. **唯一约定**：`tupleComponentRead` 的**第 i 项 = 第 i 个分量的读法**。新路径与那三个匿名 lambda **并列**（同样 push 一个"按端口取值"的读法），**不改它们**。
