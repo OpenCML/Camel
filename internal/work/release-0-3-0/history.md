@@ -3516,3 +3516,11 @@ the staging is not the repository tip and could not be made so:
 1. **判"工具行为"之前先读那份文件的版本**——`git -C <树> log -1 -- <文件>` 或 `git show origin/integration:<文件>`。**主检出不是尖**（负责人那棵可能停在任何一天），`out/latest` 与 `scripts/` 都会过期（规则七十二）。
 2. **车道读数被拒时的第一条处置是"换底到尖"**，不是"查工具缺陷"——它跑的是自己树里的工具副本；换底之后同一句命令才知道是工具坏了还是树旧了。
 3. 我为这条"缺陷"发过一次 urgent 升级、并让座位 2 手工 `update-ref` 过一次（那一步本身无害：它把宿主推到当时最新，没有倒退任何人的前移）。**更正已报**：真因是旧树，不是工具。
+### 12-12 19:20 两处再更正：旧工具在**主检出**；`-Check` 不是零构建
+
+**一、"旧工具副本"在**主检出**，不在车道树里。** 读数（blob 对比）：车道树 `615780ff4f:internal/tools/camel-remote.ps1` 与尖 `23a9a91177:` 的 blob **都是 `6e5005d9b9`**，且**旧树那份已经有** `:3000 refs/heads/integration itself is what the staging's guard refuses` 那句；而**主检出 `D:\Projects\Camel`（HEAD `ef92ba1adf`，12-10）那份 blob 是 `f44b1b6f0f`** —— 前两次探针调的正是它。
+⇒ **是我在派工消息里让车道去调主检出的那份**（`D:\Projects\Camel\internal\tools\camel-remote.ps1`）。**规矩**：**探针一律用被测树自己那份工具**（`<工作树>\internal\tools\camel-remote.ps1`），**主检出只读、且它的 `scripts/`、`internal/tools/`、`out/latest` 都可能是几天前的**（规则七十二）。这一条与铁律 36（钩子是建树时的副本）是同一族，区别只在"副本漂移的是哪一份"。
+
+**二、`-Check` 不是零构建。** 那趟 `-Check check-doc-links` 起了 **30.2 s 构建**（`profile`、ccache 90.13%），因为它要读 `out/latest/bin/camel`；随后 `RUN_EXIT=0`、`summary.json` 记 1 条 check 读数 0 红。我先前写"期望零构建"是错的。⇒ **`-Check` 的成本与一次构建同价**，把它当"便宜探针"会低估预算。
+
+**三、`C-1210-1094` 判前提不成立并结卡（证据入卡面）**：范围空间交**状态**、数组空间交**各轮状态的序列**；`2f582432da` 曾给范围版加 `->last`，同日 `0f5385b3cc` 去掉并留下后手原话；**两种写错各被一条 `SemanticDiag` 拒**（B：`ReturnTypeMismatch` float vs float[]；C：`BranchReturnTypeMismatch` expected int/found int[]）⇒ **不对称是两个空间不同，不是漏写**。点读基 31/31 pass。
