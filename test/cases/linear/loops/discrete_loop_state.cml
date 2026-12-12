@@ -2,12 +2,24 @@
 // the differentiated parameter. An integer's derivative is zero by definition (design principles
 // 9.9), so the int state contributes nothing and the gradient is the one of the float state: the
 // doubling of `a`, 2 -- not a refusal.
+//
+// The loop's value is the states of the rounds in round order (design/release reference
+// `repetition` 2.1), so the state the last round left is `->last`, and no tuple of per-state
+// columns is the value. This loop runs at least one round by construction -- `ns` starts with one
+// element, so `len(ns) < 2` holds at the first test -- and `->last` therefore has a round to read.
+//
+// KNOWN DEFECT: the read gives the last round's state, but the derivative that reaches it is 0.0
+// instead of 2.0 -- the collected value's `->last` is not carried by the transform. Reading the
+// same state with `fold` is worse: `std::nvm` gives up with
+// `RuntimeDiag::PassInternalError` ("graph 'grad(f)' breaks its edge invariants"). Both are the
+// autodiff side of a collected loop, the same family as `loops.grad_loop_collect`, which was
+// already red: the case keeps its claim and stays red until that is fixed.
 import { grad } from autodiff
 
 with <w: float>
 func f() => float {
-    let pair = loop a = w, ns = [int(w)] while len(ns) < 2 do (a * 2.0, ns->append<int(w * 10.0)>)
-    return pair.0
+    let s = loop a = w, ns = [int(w)] while len(ns) < 2 do (a * 2.0, ns->append<int(w * 10.0)>)
+    return (s->last).0
 }
 
 func main() sync {

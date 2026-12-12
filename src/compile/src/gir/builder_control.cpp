@@ -2517,36 +2517,18 @@ node_handle_t Builder::attachVisibleLoopState(
 node_handle_t Builder::attachVisibleLoopSequence(
     node_handle_t loopNode, const std::vector<Type *> &states, uint32_t firstCollection,
     const GCT::node_ptr_t &gct) {
-    // The value is the states after the rounds, in round order: one array per declared state, and
-    // a tuple of arrays when the head declares several. The arrays are the loop's collection slots,
-    // which sit after every state in the LOOP's With inputs; the state the last round left is still
-    // there, in front of them, for the `var`s the body wrote and for autodiff, and the program's
-    // value no longer reads it (design/release reference `repetition` 2.1).
+    // The value is the states after the rounds, in round order: one array, whose element is the
+    // state -- the state itself when the head declares one, and the tuple the head writes when it
+    // declares several (design/release reference `repetition` 2.1: the round's value is the state,
+    // and a head of several states writes them as one tuple). The array is the loop's collection
+    // slot, which sits after every state in the LOOP's With inputs; the state the last round left
+    // is still there, in front of it, for the `var`s the body wrote and for autodiff, and the
+    // program's value no longer reads it.
     const size_t count = states.size();
-    std::vector<Type *> sequenceTypes;
-    sequenceTypes.reserve(count);
-    for (Type *state : states) {
-        sequenceTypes.push_back(ArrayType::create(state));
-    }
-    node_handle_t value = nullptr;
-    if (count == 1) {
-        value = memberReadNodeOf(loopNode, sequenceTypes.front(), firstCollection);
-    } else {
-        Type *valueType = static_cast<Type *>(TupleType::create(sequenceTypes));
-        const slot_t empty =
-            camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
-        const auto emptyNode = currGraph_->edit().materializeStaticValue(empty, valueType);
-        node_handle_t source = currGraph_->view().ref(emptyNode);
-        std::vector<node_handle_t> parts;
-        parts.reserve(count);
-        for (size_t j = 0; j < count; ++j) {
-            parts.push_back(memberReadNodeOf(
-                loopNode,
-                sequenceTypes[j],
-                static_cast<uint32_t>(firstCollection + j)));
-        }
-        value = fillNodeOf(source, valueType, parts);
-    }
+    Type *elementType =
+        count == 1 ? states.front() : static_cast<Type *>(TupleType::create(states));
+    Type *sequenceType  = ArrayType::create(elementType);
+    node_handle_t value = memberReadNodeOf(loopNode, sequenceType, firstCollection);
     registerNodeOrigin(context_, value, gct, "gir.loop.value");
     return value;
 }
@@ -4345,9 +4327,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     sequenceStates,
                                                     &sequenceCollected);
     // The collection slot the value is delivered from: the one the collection marked. A loop of
-    // several declared states marks one slot per state, in the states' order, and its value is the
-    // tuple of those arrays; a state the body grows by `append` is the array itself, so a loop with
-    // one of those keeps the slot of the state it grows.
+    // several declared states marks one slot, the array of the tuples the rounds hand on; a state
+    // the body grows by `append` keeps the slot of the state it grows, which is not the program's
+    // value.
     size_t deliveryCount = 0;
     size_t deliverySlot  = sequenceCollected.size();
     for (size_t i = 0; i < sequenceCollected.size(); ++i) {
@@ -4356,18 +4338,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             deliverySlot = i;
         }
     }
-    bool tupleDelivery = false;
-    if (sequenceDelivery && deliveryCount > 1) {
-        bool grownByAppend = false;
-        for (size_t j = 0; j < declaredStates && j < emptyInitial.size(); ++j) {
-            if (emptyInitial[j]) {
-                grownByAppend = true;
-                break;
-            }
-        }
-        tupleDelivery = deliveryCount == declaredStates && !grownByAppend;
-    }
-    if (deliveryCount != 1 && !tupleDelivery) {
+    if (deliveryCount != 1) {
         deliverySlot = sequenceCollected.size();
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
@@ -4422,21 +4393,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
-    } else if (tupleDelivery) {
-        // The value is one array per declared state, in the states' order: the rounds fill one
-        // collection slot per state, and the slots come after every state in the LOOP's With inputs
-        // (collectLoopAppends), so the first of them sits at the state count.
-        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
-        loopValue = attachVisibleLoopSequence(
-            loopNode,
-            visible,
-            static_cast<uint32_t>(stateTypes.size()),
-            gct);
-    } else if (declaredStates == 1 && deliverySlot < sequenceCollected.size()) {
-        // The value is the sequence of the states after the rounds. Which of the collections is
-        // that sequence is a question the collection answered (deliverySlot); the slots before it
-        // are the wiring the body grows through, and the slot the sequence sits in comes after the
-        // states (attachVisibleLoopSequence).
+    } else if (deliverySlot < sequenceCollected.size()) {
+        // The value is the sequence of the states after the rounds: one array whose element is the
+        // state, the tuple when the head writes several. Which of the collections is that sequence
+        // is a question the collection answered (deliverySlot); the slots before it are the wiring
+        // the body grows through, and the slot the sequence sits in comes after the states
+        // (attachVisibleLoopSequence).
         const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopSequence(
             loopNode,
@@ -5483,6 +5445,11 @@ std::vector<Type *> Builder::collectLoopAppends(
     std::vector<Type *> collected;
     std::vector<node_handle_t> values;
     std::vector<bool> sequence;
+    // What each state hands on this round, for the states the delivery reads: the next value, and
+    // for a state the body grows by `append` the copy of it. A loop of several declared states
+    // collects them as one tuple a round, so these are the components of that tuple.
+    std::vector<node_handle_t> roundValues(stateCount, nullptr);
+    bool roundNeedsCopy = false;
     // The append shape of one state: it starts empty, the body's next value for it is
     // `state->append<v>`, the append reads the state's own port and nothing else reads it, and `v`
     // is the element the collection then holds. Anything else is not this shape.
@@ -5538,28 +5505,34 @@ std::vector<Type *> Builder::collectLoopAppends(
             draft.setInsertRegion(body->region);
             node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
             draft.setInsertRegion(appendedRegion);
+            if (forceStates > 1 && j < forceStates) {
+                // The copy is the state's position in the tuple the rounds hand on; the slot of the
+                // state itself stays beside it, for the readers that grew the state by appending.
+                roundValues[j] = snapshot;
+                roundNeedsCopy = true;
+            }
             collected.push_back(stateTypes[j]);
             values.push_back(snapshot);
-            sequence.push_back(true);
+            sequence.push_back(forceStates > 1 ? false : true);
             continue;
         }
         // A state the program reads as a sequence is one collection slot of its own: the value the
         // body handed on this round is one position of the sequence, whatever the state's shape is.
         // The state itself stays in front of the collections (the final state the `var`s and
-        // autodiff read), and the arrays are what the program sees
+        // autodiff read), and the array is what the program sees
         // (attachVisibleLoopSequence). `forceStates` is the number of declared states the delivery
-        // reads, and a state past it -- a `var` the body wrote -- is not a position of any value.
+        // reads, and a state past it -- a `var` the body wrote -- is not a position of any value. A
+        // head of several states collects them as one tuple, so its states are not slots of their
+        // own: the tuple is.
         if (j < forceStates && next[j] != nullptr) {
-            collected.push_back(stateTypes[j]);
-            values.push_back(next[j]);
-            sequence.push_back(true);
+            if (forceStates > 1) {
+                roundValues[j] = next[j];
+            } else {
+                collected.push_back(stateTypes[j]);
+                values.push_back(next[j]);
+                sequence.push_back(true);
+            }
         }
-    }
-    if (collected.empty()) {
-        return {};
-    }
-    if (sequenceFlags != nullptr) {
-        *sequenceFlags = sequence;
     }
     // The body's next state values, in state order, then one appended element per collection.
     // They are the values the body computed this round; reading them back through an ACCS of
@@ -5571,6 +5544,40 @@ std::vector<Type *> Builder::collectLoopAppends(
                 return {}; // a constant component the body does not give us as a value
             }
         }
+    }
+    if (forceStates > 1) {
+        // The round's value of a head of several states is the tuple the head writes, so the
+        // sequence is one array of those tuples (design/release reference `repetition` 2.1): one
+        // slot whose element is the tuple, not one slot per state. The tuple the body hands on is
+        // that value already, unless a state of it had to be copied; then it is built from the
+        // round's values, a FILL the builder writes in the other places it makes a tuple.
+        std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + forceStates);
+        Type *rowType          = static_cast<Type *>(TupleType::create(visible));
+        const Type *returnType = valueTypeOf(nodeTypeOf(returned));
+        node_handle_t row      = nullptr;
+        if (!roundNeedsCopy && returnType == rowType) {
+            row = returned;
+        } else {
+            const uint32_t outerRegion = draft.insertRegion();
+            draft.setInsertRegion(body->region);
+            const slot_t empty = camel::core::rtdata::toSlot(
+                ::Tuple::create(forceStates, camel::core::mm::autoSpace()));
+            node_handle_t source = draft.ref(draft.materializeStaticValue(empty, rowType));
+            std::vector<node_handle_t> parts(
+                roundValues.begin(),
+                roundValues.begin() + forceStates);
+            row = fillNodeOf(source, rowType, parts);
+            draft.setInsertRegion(outerRegion);
+        }
+        collected.push_back(rowType);
+        values.push_back(row);
+        sequence.push_back(true);
+    }
+    if (collected.empty()) {
+        return {};
+    }
+    if (sequenceFlags != nullptr) {
+        *sequenceFlags = sequence;
     }
     std::vector<node_handle_t> components(next.begin(), next.end());
     components.insert(components.end(), values.begin(), values.end());

@@ -23,7 +23,7 @@ func while_arm(flag: bool, n: int) => int {
 func two_states(flag: bool, n: int) => (int, int) {
     if flag then {
         let s = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)
-        (s.0->last, s.1->last)
+        if len(s) == 0 then (1, 0) else ((s->last).0, (s->last).1)
     } else (-1, -1)
 }
 
