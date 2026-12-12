@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <variant>
 #include <vector>
@@ -32,6 +33,14 @@ namespace camel::onnx {
 inline constexpr int64_t kDefaultIrVersion = 8;
 // Default opset version for the default ("" / ai.onnx) domain.
 inline constexpr int64_t kDefaultOpset = 17;
+
+/// The file a model was to be written to could not be written. It is its own type so a caller can
+/// tell a write that failed from a refusal the export itself made: the graph-level refusals reach
+/// the same `catch (const std::runtime_error &)` and mean something else entirely.
+class FileWriteError : public std::runtime_error {
+  public:
+    using std::runtime_error::runtime_error;
+};
 
 // Values of TensorProto.DataType. Only the types the exporter emits are listed.
 enum class ElemType : int32_t {

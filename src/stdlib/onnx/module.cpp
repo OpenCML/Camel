@@ -136,9 +136,14 @@ slot_t exportKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "ExportUnsupported",
             e.what(),
             e.location().empty() ? kExportOperator : e.location());
-    } catch (const std::runtime_error &e) {
+    } catch (const camel::onnx::FileWriteError &e) {
         // The file could not be written: everything else about the request was accepted.
         return makeError("IOError", e.what(), kExportOperator);
+    } catch (const std::runtime_error &e) {
+        // A refusal the runtime made in the graph's own terms (a loop whose shape this export
+        // cannot read, for one): nothing about the file, so it is answered as a refusal of the
+        // export rather than as a write that failed.
+        return makeError("ExportUnsupported", e.what(), kExportOperator);
     }
     return makeOk(NullSlot, fallibleVoid());
 }
@@ -197,7 +202,7 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         if (!out) {
-            throw std::runtime_error(
+            throw camel::onnx::FileWriteError(
                 "onnx: cannot open '" + camel::utils::pathToUtf8(path) + "' for writing");
         }
         const std::span<const std::byte> bytes = model->bytes();
@@ -206,11 +211,13 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             static_cast<std::streamsize>(bytes.size()));
         out.flush();
         if (!out) {
-            throw std::runtime_error(
+            throw camel::onnx::FileWriteError(
                 "onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
         }
-    } catch (const std::runtime_error &e) {
+    } catch (const camel::onnx::FileWriteError &e) {
         return makeError("IOError", e.what(), kSaveOperator);
+    } catch (const std::runtime_error &e) {
+        return makeError("ExportUnsupported", e.what(), kSaveOperator);
     }
     return makeOk(NullSlot, fallibleVoid());
 }
