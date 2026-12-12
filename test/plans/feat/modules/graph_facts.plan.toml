@@ -127,7 +127,10 @@ for (const l of [
   // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
   // and are no graphs of the program afterwards (their facts are among the ones gone, below).
   'FACTS graph countdown valid=6 revalidated=0 stale=0',
-  'FACTS graph main valid=15 revalidated=6 stale=10', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  // `main` holds one node-effects fact per OPER node (the note above), so the six OPER nodes the
+  // build now puts in it are six more valid facts: 21 where the line read 15 before that change.
+  // `revalidated` and `stale` did not move -- those six are nodes the inlining did not touch.
+  'FACTS graph main valid=21 revalidated=6 stale=10', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
   // every such fact on main is stale. The check pass collects the versions the inlining replaced
   // first, which is when the framework's store moves a fact to the version still there and checks
