@@ -41,13 +41,13 @@
 |---|---|---|
 | 元素是什么 | `iterableElements` | 同一个 `iterableElements` |
 | 区间 `a .. b` | 不建数组：`Range` 的 `operator for` 答 `int..`，一轮拉一个 —— 游标槽由计划给出（`src/stdlib/prelude.cml#Range`；`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`） | 也不建数组：`intervalSpace` 从边界与轮次算元素（`builder_control.cpp#intervalSpace`） |
-| 源答一段流 | **接受**：空间类型是流时计划给这个循环一个游标槽，轮次从开出的那一份消费里拉（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`；`src/stdlib/std/exec/include/camel/execute/loop_frame.h#openOneStreamConsumption`） | **拒绝 —— 现状，不是形状**：随流核心落地后 EACH 也走流（`docs/design-principles-log.cn.md` 第 27 条），这支分支与报告一起消失；今天用的是「没有元素可取」那条报告（`builder_control.cpp#visitEachNode`） |
+| 源答一段流 | **接受**：空间类型是流时计划给这个循环一个游标槽，轮次从开出的那一份消费里拉（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`；`src/stdlib/std/exec/include/camel/execute/loop_frame.h#openOneStreamConsumption`） | **接受**：同一个流空间 —— 空间类型是流时计划同样给 EACH 一个游标槽，`loopBegin` 处的 `openStreamConsumption` 以该槽作 `activation` 开一份消费（`builder_control.cpp#visitEachNode`；`src/stdlib/std/exec/include/camel/execute/loop_frame.h#openStreamConsumption`） |
 | 没有元素可取 | `SemanticDiag::LoopSequenceNotIterable`：**来源文本 + 类型**（`builder_control.cpp#visitLoopNode`） | `SemanticDiag::ComprehensionSourceRefused`：**只带类型**（`builder_control.cpp#visitEachNode`） |
 | 报告的位置 | 来源表达式 `expr->origin()` | 来源表达式 `gct->eachSpace()->origin()` |
 
 这张表就是「共用解析、各自报错」的全部内容：一个值「按什么元素被走」属于**值的类型**，与「哪一种重复在读它」无关；而「没有元素可取怎么说」属于**重复**，所以 `for` 能说出那个值写在哪、`each` 只说得出类型。两条报告的**文本与位置与共用之前逐字相同**：这一笔只把解析挪进一个函数，诊断 id、提交位置与实参一个没动。
 
-「源答一段流」那一行 LOOP 写「接受」、EACH 写「拒绝 —— 现状」：空间类型是流时，计划给这个循环一个游标槽（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`），轮次从 `src/stdlib/std/exec/include/camel/execute/loop_frame.h#openOneStreamConsumption` 开出的那一份消费里拉。EACH 随流核心落地后也走流（`docs/design-principles-log.cn.md` 的待定清单第 27 条），今天用的是「没有元素可取」那条报告。用例该钉的是正面行为（下标 = 元素在流里的位置），不是任何一种拒绝。
+「源答一段流」那一行两列都写「接受」，因为代码就是这样：空间声明类型是流时，计划给这个重复一个游标槽（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`），`loopBegin` 处的 `openStreamConsumption` 以该槽作 `activation` 开一份消费，轮次从这份消费里拉 —— LOOP 与 EACH 走同一个空间、同一份消费（`src/stdlib/std/exec/include/camel/execute/loop_frame.h#openStreamConsumption`；`builder_control.cpp#visitEachNode`）。`ComprehensionSourceRefused` 讲的是「没有元素可取」，不是「这是流」，所以 number / function 两条负例钉的是前者；用例该钉的是正面行为（下标 = 元素在流里的位置），不是任何一种拒绝。
 
 ## 3. 读数：四个后端
 
