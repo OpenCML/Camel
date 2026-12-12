@@ -2863,16 +2863,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
     } else {
         Type *dataType = nodeTypeOf(targetNode);
-        // A stream's value is its step function (StreamType::stepType), so a call of a stream is
-        // one pull: the element with the rest of the stream, or `null` at the end. The call reads
-        // the signature the stream type gives it, and nothing is converted -- the value already
-        // is that function value -- so no arguments are taken and `s()` is the form.
-        if (dataType != nullptr && dataType->code() == TypeCode::Stream) {
-            // A pull is one consumer of the stream, the other being a `for` over it: calling the
-            // value steps it once and answers the element with the rest of the stream (design
-            // principles 5.4, a stream's value is its step function).
-            dataType = tt::as_ptr<StreamType>(dataType)->stepType();
-        }
+        // A stream is not a function and a call of one runs nothing: its value is a recipe, and the
+        // elements are read by a `for` over it or by the delivery a construct that delivers one is
+        // started as. So there is no case for it here -- a call whose target is a stream reaches
+        // the refusal below, which names the type and says the value is not a function.
         // A `T!` called as a function: what the call would run is the result the value may hold,
         // and the error it may hold instead has nowhere to go, so the call cannot be built. That
         // is a fact about the input rather than about the compiler, and it is an error, not a

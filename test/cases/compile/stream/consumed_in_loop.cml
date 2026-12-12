@@ -1,25 +1,13 @@
 /**
- * A stream pulled in the body of a `while` is a value every round reads on its own (design
- * principles 5.4): each round's pull starts the same value again, so both rounds print 3, the first
- * element of `count(3)` -- not the element after the round before. A loop that wants each round to
- * take the next element carries the rest a pull answers as its own state (`loop_state_consumes`).
+ * A stream consumed in the body of a `while` is a value every round runs on its own (design
+ * principles 5.4): each round's `for` starts the same value again from its first element, so both
+ * rounds read all three elements of `count(3)` -- the sum is the same number twice, not one element
+ * and then the one after it. A loop whose rounds must take the elements one at a time says so in
+ * its own condition (`loop_state_consumes`).
  */
 
 func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
-}
-
-func firstOf(p: (int, int..)?) => int {
-    return match p {
-        case null => 0
-        case v => v.0
-    }
+    return loop st = n + 1 while st > 1 do st - 1
 }
 
 func twice(s: int..) => int sync {
@@ -28,7 +16,7 @@ func twice(s: int..) => int sync {
     // entry; `acc = 0` with `while acc < 2` runs two rounds, so `->last` never meets an empty
     // sequence. The old claim was that the loop handed that state as its value.
     return (loop acc = 0 while acc < 2 do {
-        println(firstOf(s()))
+        println(loop a = 0 for x in s do a + x)
         acc + 1
     })->last
 }

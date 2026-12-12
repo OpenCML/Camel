@@ -2613,9 +2613,10 @@ Type *Builder::iterableElements(
     // the repetition does (design principles 5.4: `for` also takes a value that turns into a
     // stream): an array, which it takes as it takes any array, or a stream (`int..`), which a `for`
     // walks one pull per round and an EACH has no form for -- `streamed` is that value, and the
-    // caller refuses it. A stream is a function value, so that form is written in Camel and not as
-    // a kernel: the string's and the map's `__iter__` are kernel operators, and a range's is the
-    // prelude function beside the type it belongs to (design principles 5.7).
+    // caller refuses it. A stream is a recipe, so that form is written in Camel and not as a
+    // kernel: the string's and the map's `__iter__` are kernel operators, and a range declares
+    // none -- it is walked by index, which is the form the round is built from (design principles
+    // 4.2, 5.7).
     //
     // Nothing answering for a type is not reported here: the caller says it in its own words -- a
     // `for` names the value and its type (`LoopSequenceNotIterable`), an `each` names the type
@@ -3589,6 +3590,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // rounds' count and every form of the repetition that walks one -- the `loop` statement here
     // and the comprehension in `visitEachNode` -- writes it the same way (design principles 4.2).
     bool intervalIterable = false;
+    // The range's value when the space is a range that is a value: the rounds walked are the
+    // rounds' numbers and the name the arm writes is `range_nth` of the round.
+    node_handle_t rangeValue = nullptr;
     // The elements of the sequence are the rounds, resolved in one place for the two repetitions
     // (`iterableElements`): an array's own along its first dimension, or the array a `__iter__`
     // overload answers for a string, a map, a tensor or a value of a named type.
@@ -3597,7 +3601,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // `:range/to_range` call (`intervalValue`, builder_composition.cpp). A finite range is an
     // iteration space of a known count -- `(b - a + step - 1) / step` -- so the loop walks it as
     // the counted form of a LOOP and gives a round `from + round`; no array of the range is built
-    // and no stream of it is pulled. Only a range with no end is a stream.
+    // and no stream of it is pulled. A range held in a value has the same count, read from the
+    // value when the node runs (`range_count`), so it is the counted form too.
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
         Type *spaceDeclaredType = nullptr;
@@ -3639,6 +3644,34 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 elementType      = tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement();
                 intervalIterable = true;
             }
+        }
+        // A range that is a value -- a parameter, a call's answer, one `to_range` built -- has no
+        // pair of bounds among the head's own inputs to read, and it is still walked by index: the
+        // rounds are `0 .. range_count(r)` and the element of round `k` is `range_nth(r, k)`, both
+        // read from the value when the node runs, so no array of the range is built and no stream
+        // of it is pulled. The rounds walked are the rounds' numbers, and the arm writes the
+        // range's integer of that round (`declarePorts`); the EACH form reads a range value the
+        // same two ways (visitEachNode), because a range is one iteration space however it is
+        // spelled (design principles 4.2).
+        if (!intervalIterable && sequenceType != nullptr && rangeValueType() != nullptr &&
+            sequenceType->equals(rangeValueType()) && rangeCountGraph_ != nullptr &&
+            rangeNthGraph_ != nullptr) {
+            rangeValue          = sequence;
+            node_handle_t count = rangeHelperCall(rangeCountGraph_, {rangeValue}, expr);
+            const data_ptr_t zero =
+                tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{0}));
+            node_handle_t zeroNode = currGraph_->addStaticDataNode(zero);
+            rememberConstant(zeroNode, zero);
+            // The pair of bounds is `0` and the range's count, in the same shape the interval
+            // written in the head takes: a round is then the round's own number.
+            Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
+            const slot_t shape =
+                camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+            auto &draft        = currGraph_->transaction().edit();
+            node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
+            sequence           = fillNodeOf(tmpl, boundsType, {zeroNode, count});
+            elementType        = tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement();
+            intervalIterable   = true;
         }
         // `for x in s` where `s` is a stream is an ordinary LOOP whose space is the value, whatever
         // the value's form: a sequence holds its elements already and answers a position, a region
@@ -3734,7 +3767,18 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             return port;
         };
         if (withElement) {
-            add(gct->loopElementName(), elementType);
+            if (rangeValue != nullptr) {
+                // The port is the round's number -- the interval walked is `0 .. range_count` --
+                // and the name the program writes is the range's integer of that round. The two
+                // are kept apart the way the EACH keeps them: the graph tells the number from the
+                // integer, and the region's parameter is still the name the program wrote.
+                node_handle_t port = add(std::string("$round"), elementType);
+                insertNode(
+                    gct->loopElementName(),
+                    rangeHelperCall(rangeNthGraph_, {rangeValue, port}, gct));
+            } else {
+                add(gct->loopElementName(), elementType);
+            }
         }
         for (size_t j = 0; j < stateCount; ++j) {
             node_handle_t port = add(stateNames[j], stateTypes[j]);
