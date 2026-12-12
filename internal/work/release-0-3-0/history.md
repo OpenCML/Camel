@@ -2992,4 +2992,48 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **留下的覆盖缺口开卡 `C-1210-1158`**：body-less 声明在 program 里两种拼写都被更早的诊断挡掉（`0x000181` 别的模块 / `0x00017C` 没有已加载的 C++ 模块）⇒ 那个形态的重叠检查只能从**模块注册**那侧覆盖（`test_support` 加一对声明 + 注册）。**这不是回归，是覆盖缺口**；重叠检查本身仍被 `when` 泛型函数覆盖着，所以不是"悄悄放弃"。
 
-**已进合并队列**：`1157` 给座位 1（预测 `compile: 0 of 9`、`ast_hashes` 动 2 行、`moved-entries 0/0/0`）；`1134` 给座位 2（预测 `compile: 0 of 1`、`ast_hashes` 动 1 行）。**两条都不碰构建输入 ⇒ 重合不重编**，符合"两格不同时起碰构建输入的批"。
+**已进合并队列**：`1157` 给座位 1（预测 `compile: 0 of 9`、`ast_hashes` 动 2 行、`moved-entries 0/0/0`）；`1134` 给座位 2（预测 `compile: 0 of 1`、`ast_hashes` 动 1 行）。**两条都不碰构建输入 ⇒ 重合不重编**，符合"两格不同时起碰构建输入的批"。### 12-12：`1150` 停在语义上——"值无人读的分支"今天根本不成立
+
+`lane-ssa-tail` 两次构建（枝上 0 提交、探针已删、`porcelain 0`）：
+
+- 用例原样跑（`std::gir`）：exit 0，stdout `a`；图里 `BRCH value_type="void"`、两臂 `std:io/println` 也是 `void`。
+- 探针一次跑三个（`a`／`c`／`s`）：**汇合 `int`、`let` 绑定没人读的那种也照跑**；写成分支语句的对照也跑。
+⇒ **"值无人读 ⇒ 不执行"这条今天根本不成立**，所以这条红既不是"期望写错了一点点"，也不是只跟 `println` 变 `void` 有关。
+
+**形状（同一层两处）**：`builder_diagnostics.cpp#layRegionWrites` ① 收集趟拿"汇合类型是否 `void`"当"这个 `if` 是语句"的**替身**；② `markOwnerOf` 把**任何**拥有"会写"区域的 `BRCH` 推进外层区域，**不问"这个分支的值有没有人读"**。而真事实在 `builder_control.cpp#buildBranch`（`unusedStatement_ == gct`／`dropsArmValues`），过了那一步被折成"汇合 Void"一个位、丢了。
+
+**用例为何红**：它写于 2026-11-16，那时 `println` 给 `int`；12-06 `8b11c48a91`（"print gives back nothing"）改成 `=> void panic` ⇒ **用例的判别式已无值可汇合**。这是旧读数的典型。
+
+**待裁的一格**：两臂都 `void` 的 `if` 作为 `let` 右值是语句还是"没人读值就不跑"。设计页 3.7 第 235 行只写"没有 `else` 的 `if` 本身没有值"。**我的默认：值被丢弃不丢副作用 ⇒ 今天的代码对、用例是旧读数**（理由：效果属于执行；否则 `let _ = if c then {println}` 会静默丢副作用，与同页 §7"故障会不会发生看有没有人用到"相反口径）。已报决策者；**先只读查历史**（当年靠哪一处绿），查清再动，代码一行未改。### 12-12：`1134` 落尖（`4e959a64a1`），我那条 `compile` 预测错了——`src/stdlib/**/*.cml` **是**构建输入
+
+批：`merged 1`、`builds 1, 43.4 s`、`total 241.2 s`、落点 **`4e959a64a1`**（四路一致：`RESULT.tip`／`ls-remote`／`pushed` 行／座位 `HEAD`）；`merge-tree rc=0`；生成物步骤跑了 80.0 s（`docs/stdlib-reference.md`、`docs/reference/camel-for-ai-stdlib-signatures.md` 都重生成）。
+
+**三行读数：第 1 条我没中，第 2、3 条中了。**
+
+| 项 | 我的预测 | 实读 |
+|---|---|---|
+| `compile` | `0 of 1`（"`.cml` 不编进任何 TU"） | **`1 of 1`**，原文 `compile: 1 of the batch's 1 file(s) reach the build: src/stdlib/tensor/signatures/tensor.cml (build-input)`，`builds 1, 43.4 s` |
+| `ast_hashes` | 动 1 行 | **`1\t1`**：`ed0d8e78c9b5b9bf` → `f7e573e6f32591d6` |
+| `moved-entries` | `0/0/0` | **`8190 → 8190`** |
+
+**口径更正（重要，六十二要补一句）**：**`src/stdlib/` 下的 `.cml` 是构建输入**——它被编进 `tensor.cmo`／注册生成物（工具自己打了 `(build-input)`）。所以"`.cml` 不改 TU"这个假设只对 `test/cases/**` 成立，**对 `src/stdlib/**` 不成立**。下一个判 `0 of N` 之前先看那个 `.cml` 在不在 `src/stdlib/` 的编译目标里。**这条是我今天第三处"把推算当读数"**（前两处：`all 对 fvm` 的口径差、`T[...]` 律的因果），三次都是同一个错：**用一条记忆里的性质代替当场读数**。
+
+**另记两条工具事实**（座位 2 顺带读的）：这个构建的工具里**没有** `MERGE_BATCH_RESULT.tip` 文件（`grep RESULT.tip` 0 处）、**没有** `collision` 概念（`grep collision` 0 处），所以"四路一致"是 `RESULT.tip` JSON／`ls-remote`／`pushed` 行／座位 `HEAD` 这四条，计数按 0。### 12-12：`1150` 改判"旧读数"——那条绿是一处记账缺口，不是设计
+
+三份只读核查（零构建、零运行）把这件事查穿了：
+
+1. **当年靠什么绿**：12-10 之前 `Builder::layRegionWriteEdges` 里有 `if (exit == statement && exitIsRead) { continue; // a write that is what the region hands out already runs with it }` —— **不记账、没人点名 owner** ⇒ 那条 BRCH 从没进外层区域的写链 ⇒ 臂的 GATE 只被"没人读的 JOIN"读 ⇒ 整支不跑。**没有"丢弃"这一步，只有"不记账"这个缺口**（定位在 `0cda9070d0^`：该笔之前 `carriedByOwner` 0 次、之后 3 次）。
+2. **那个跳过是顺手的，而且作者当时就写成"没够到"**：`20888fd753` 的说明原文 "Still out of reach, unchanged: a branch whose value is taken by nobody (`let unused = if ...`), which `region_roots.branch_value_dropped` pins"。那笔设计的是**反方向**（值无人取的**语句**分支要跑）。`7dc8da7bf0` 也承认 "the diagnostic … went with the region roots (the author's ruling of 2026-11-17)" ⇒ **11-17 之后这条用例后面没有设计句子撑着**。
+3. **今天还有谁依赖这个判定**：`unusedStatement_` **20 处**（块遍历、调用、写、装饰块、组合体、静态体，以及把它折成"汇合 void"的 `branchTakesNoValue`）、`dropsArmValues` **5 处**（只服务"没有 `else` 的 `if`"）、读"JOIN 是 void"这个载体的还有 `isVoidGraphExitType` 10 处 ⇒ **记录这个事实本身有独立正当用途**，与语义裁定可分开。
+
+**改判：`C-1210-1150` 从"回归"改为"旧读数"**（回归数 27 → **26**），用例改成钉真行为（`out === "a"`，旧主张/新主张写进 `desc`）；**不改产品**。另开 `C-1210-1159` 记那件更值得作者看一眼的事：**12-10 的 `carriedByOwner` 定点把"区域出口就是它的写"的区域也送去点名 owner ⇒ 连汇合 `int`、没人读的分支今天也会执行**——行为变了，而设计页 L235/L236 只写了两格、这一格没写。**默认：这是对的（值被丢弃不丢副作用），但要在设计页补上那一格**。
+
+**顺带更正**：车道上一份交回把函数名写成 `layRegionWrites`，实际是 **`Builder::layRegionWriteEdges`**（它自己更正的，记一笔）。### 12-12：`1153` 的前提被否掉一半；`1151` 的裁决定了（改发布、不改契约）
+
+**`1153`（`lane-slimming`，2 次构建，0 行改动）**：`std::stats` 的 4 个 `direct_calls` 逐个点名了——`main → __g_92__$lift3`（唯一的活调用）＋ `r1`／`w28`／`w32` 的**自调用**。后三个的处境：用例里这三个名字只出现在定义与自调用，**程序根本不运行那些函数**。⇒ **"1 vs 4"里的 1 在 12-08 `6e3b3c13be` 之后不可达**：提交保留模块声明 ⇒ 三个死声明从根可达（`__root__` 的引用表列出 17 张顶层图、`std::stats` 数 `collectReachableGraphs(root)`）⇒ 它们的自调用被算进直接调用。历史三次改数的原文都找到了：12-03 `1c254cdcb4` 点名本条目 "3 to 0"、12-07 `9036618a1d` 改成 1（"one is the floor this shape has"）、12-08 `6e3b3c13be` 让声明留下。
+
+**唯一活着的疑点**：`main → __g_92__$lift3` **被收进候选、没有被施加、且不吭声**（`Inline probe 'main' -> '__g_92__$lift3': small=true acyclic=true calls=1 closure=false` 之后 `Graph 'main' collected 1 inline candidates`，而整跑只有 3 场 `Runtime rewrite session started`；静默点在 `engine.cpp:1264-1267` 的 `OwnerSize`／`GrowthBudget` 与 `:1298` 的 `inlineCallInOrder`——都只 `continue`、不写日志、无 WARN）。**已批第三次构建判别**：加 `growth_budget=65536` 再跑，4→3 ⇒ 预算；仍 4 ⇒ splice 静默失败（真 bug）。
+
+**`1151` 的裁决（我下的，理由在卡面）**：`mm/writings` 与那 11 条**不是两条相反的读数，是两层**。`6e3b3c13be` 钉的是运行时**提交契约**（"a commit keeps the program's declarations"，`fault_case` 必须留）；11 条要的是 `std::opt` **交出去的程序形状**（计划正文原话"binds the graphs the root reaches"、"is not a graph of its own"、"nothing names them now"）。而新读数把"commit 忘了丢"否掉了：`commit` 早就有五步过滤，缺的是**判据**——`bindDeclarations` 把 `base->holders()` 原样绑回，而 `holders()` 把 root 的 nested 子图（模块每个顶层函数）也算根；更硬的是 **发布出去的 root 自己的 refs 声明着 `main`/`f`**（gir 的簇就是 `traceGraphs(*root)` 印的）⇒ **修点在"谁来发布这个 root"（卫星程序），不在 commit 留什么**。⇒ **走 (B)：pass 侧发布只含根的卫星程序，commit 五步与 writings 断言一字不动。**
+
+**两处我自己的错（第四次同型）**：① 派工写 `-Tier fast`，而 `inline_cycle.plan.toml:110` 是 `tier = "slow"` ⇒ 派工单选不到；② 卡面"图名里全是提升图 ⇒ 调用在提升图里"的推断**实测只对 1/4 成立**。**今天第四次拿"能解释现象的故事"当读数**，已记。
