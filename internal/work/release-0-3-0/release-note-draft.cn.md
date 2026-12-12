@@ -2,7 +2,9 @@
 
 **状态**：草稿。三个待确认项在 `agents/branching.md:45` 里——发布版本号、下一个开发版本、发布说明内容。**未获授权前不推 `release/0.3.0`、不碰 `main`、不打 tag。**
 
-**读数出处**：晋级 209（读数尖 `4e959a64a1`，`record.backends.read = fvm`）：`total 5610 / pass 5402 / fail 155 / skip 50 / known 3`；`verdict: no new red`；**新增崩溃 0**；**无卡新红 0**；`unread_reds 84`（208 红表里落在其它后端、这趟没读的）。⇒ 发布闸的两条（新增崩溃为 0、新红都有卡）在这一次读数上都成立。
+**读数出处（以最新一次晋级 210 为准）**：晋级 210（tier `fast`，读数尖 `a982e0cf4c` = `tag promotion/210`，host `tangshan88`，`measured_at 2026-12-12T08:35:34Z`）：`total 8288 / pass 7978 / fail 231 / skip 74 / known 5`；对 208 基线 `new_reds 0`、`vanished_reds 10`、`unattributed_reds []`、`unread_reds 0`、`red_table_rows 231` ⇒ **231 条红全部有卡**；**新增崩溃 0**。⇒ 发布闸的两条（新增崩溃为 0、新红都有卡）成立，且这一趟**没有未读区**。
+
+> 早先的 209（`4e959a64a1`，`record.backends.read = fvm`）给的是 `5610 / 5402 / 155 / 50 / 3`、`unread_reds 84`——**那一趟只读了一个后端，155 不是全量**，本页原先引它的地方已按 210 改。
 
 ## 一、这一版改了什么（面向使用者）
 
@@ -11,9 +13,9 @@
 3. **张量算子**：14 个算子补齐了声明（`registry.verify_ops` 14 → 0）。
 4. **类型与诊断**：`println` 不再给回值；错误值、故障与 `has_aux` 的口径按设计页落定。
 
-## 二、已知红（155 条全部有卡；按族写，不按条列）
+## 二、已知红（**231 条全部有卡**；按族写，不按条列）
 
-**注意**：其中约六成是**真实缺陷**，不是"已知可接受"。这里按六个族写，逐条的卡号在 `internal/backlog.md` 与 `internal/reports/2026-12-12-promotion-reds-cards.tsv`。
+**注意**：下面六个族是按晋级 209 那 155 条分的组，**沿用到 210 的 231 条时没有重算各族条数**——发布说明里若要点名某族"多少条"，发版那一刻按 `internal/reports/2026-12-12-promotion-reds-cards.tsv` 现数。逐条卡号在 `internal/backlog.md` 与那份卡表。
 
 1. **张量律匹配（`opt.algebra library.laws.graph` 等）**：声明补齐之后律仍不响（`array_div_one: law did not fire`）⇒ 缺的一环在**匹配器**，不在声明表。**这一族是这一版里最值得知道的一条**：它的症状看起来像"几条律没触发"，成因在匹配层。
 2. **流循环的类型/形状（`PassInternalError`、`PassEffectBeyondType`、`ExportUnsupported`）**：同一形状在 `std::opt` 内部报错、在 onnx 导出层报"不支持"，两层不同诊断同一个形状。
