@@ -5,10 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：8 页（`<日期>-<主题>.cn.md`）
+## 索引：10 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-12 | [`2026-12-12-all-backends-supplement.cn`](2026-12-12-all-backends-supplement.cn.md) — 全后端补读（同一选择集，12 个后端）：`fa4f747b88` |
+| 2026-12-12 | [`2026-12-12-morning-coordinator.cn`](2026-12-12-morning-coordinator.cn.md) — 2026-12-12 上午协调者报点（北京时间 10:00） |
 | 2026-12-11 | [`2026-12-11-1400-coordinator.cn`](2026-12-11-1400-coordinator.cn.md) — 14:00 报点（release-0-3-0 收尾） |
 | 2026-12-11 | [`2026-12-11-2200-coordinator.cn`](2026-12-11-2200-coordinator.cn.md) — 22:00 报点（release-0-3-0） |
 | 2026-12-11 | [`2026-12-11-midmorning-coordinator.cn`](2026-12-11-midmorning-coordinator.cn.md) — release-0-3-0 协调者报点（188 落定后，09:00） |
