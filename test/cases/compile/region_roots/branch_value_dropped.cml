@@ -1,18 +1,22 @@
 /**
- * The shape that still does not run: a branch whose value *is* taken by nobody (design principles 3.1,
- * 3.7). `let unused = if ...` gives the branch a name nobody reads, so the branch's value is a value
- * nobody wants, the branch is not a statement of the body, and the write in the arm it would take does
- * not run with it. Nothing is printed and nothing is reported: the diagnostic that used to name the
- * branch went with the region roots, and this is still the
- * reading the author's `R2` asks for: no arm is executed because the branch is not in the execution,
- * and the arm the branch does not take is never executed either.
+ * A branch whose value nobody reads is still a branch of the execution (design principles 3.1, 3.7):
+ * `let unused = if ...` gives the branch a name nobody reads, and the branch joins no value -- both
+ * arms end in `println`, which gives back nothing -- so the branch is a statement of the region it is
+ * written in, and the arm it takes runs with it. The condition `quiet(0) > 0` holds, so the program
+ * prints `a`. Nothing is reported.
+ *
+ * The claim this case is written against is that a branch whose value is taken by nobody does not
+ * run. Nothing of the design says it: the shape is one the rule for a branch written as a statement
+ * does not reach, and what kept it silent was one spot of the region-write walk -- a region whose own
+ * exit is one of its writes was not recorded, so nothing named such a branch as a write of the region
+ * it stands in. The walk names the owner of such a region, so even a branch that joins a value nobody
+ * reads runs.
  *
  * The other half of the judgement lives next to this one: `branch_statement.cml` is the same `if`
- * written as a statement, whose value nobody wants because it has none, and that one runs with its
- * body. What tells the two apart is the value the branch joins (design principles 3.7): a branch that
- * joins no value is a statement of its region; a branch that joins one nobody reads is not.
+ * written as a statement, and it runs with its body for the same reason -- a branch that joins no
+ * value is a statement of its region.
  *
- * Nothing is printed.
+ * Output: `a`.
  */
 
 func quiet(x: int) => int {
