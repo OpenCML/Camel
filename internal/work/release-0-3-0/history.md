@@ -3171,4 +3171,50 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **一条值得记的槽读数**：宿主槽里留着一份**陈的** `ast_hashes`（属于上一批的合并点 `8a311d0e29`，里面 `branch_value_dropped.cml` 还是旧散列 `00fb570b…`），工具的处置是 `kept from host tree …; discarded, not written back` —— **丢弃陈份、用树上那份**。座位核了三处取值（`base 557d75a511 ⇒ 8e68276d`、`tip 8908eec2a8 ⇒ 8e68276d`、宿主那份 `⇒ 00fb570b`）确认推出去的是对的。⇒ **"槽里的生成物可能是陈的"不是异常，是常态**；它的危险在与 `-NoBuild` 组合（规则四十六/七十七），单看这一批不危险。
 
-**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。
+**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。### 12-12：`1152` 的 A 被读数否掉——补类型只是把债换了个持有人
+
+`defunctionalize` 那一版（`+70/−1`：按 `setRenumberedClause` 的形状重建同一个声明，把被改写图新指到的变体图的 clause 用 `sem::both` 并进 `funcType().resources()`）**编过、跑过、验过**，结论是它做对了自己那一步、但方向不对：
+
+- 变体图 `__g_795__` 的声明是 `(u: int) => Net`，**根本没有 clause**；
+- `sem::both` 遇 open 保持 open（`resource_semantics.cpp`）⇒ 实例的声明变成"不承诺"；
+- `effectBeyondDeclaration` 的 `mode != Concrete ⇒ 返回 nullopt`（`resources.cpp:2297-2299`，"a type that promises nothing covers everything"）⇒ 实例放过；
+- **拒绝原样上移一层**：`node 26 of graph 'section_train' (a call of 'time::timed<int, Net>') … (write unknown)`。
+
+⇒ **不是清不掉这笔债，是债换了持有人**：并成开口 = **把类型说得更少**，与卡面"补类型"的方向相反，还动了 inline 的判定面（"回调碰不碰资源决定重复能不能无序跑"）。**改动已撤，枝上 0 提交**，补丁留作证据。
+
+**根因确认为 `(write unknown)`**：defun 塞进实例的那个 lambda 体里有**没有 access 记录的操作符**。已排除 `op/set_field`、`op/set_index`（`builtin.cpp:685-686` 在不碰资源名单里）、`op/fill`（`:815 .pure = true`）；候选是 `builtin.cpp:404-436` 注释点名的那批"no Camel declaration names"的操作符（复合赋值 `assn_*`、tangent 一族），它们**只写了 panic 表**。
+
+**下一步（零构建先行）**：读用例回调 → 逐个查 access 记录 → 判"漏了"还是"本就保守"（**要引设计页原话，不许凭感觉**）→ 点出操作符之后才给构建预算。**若属"本就保守"，正确处置不是补记录，而是让用例不去碰它或记成"设计上不可命名"。**
+
+**顺带一条**：`camel_inline.two_call_sites.order_edge_and_boundary`（卡 `C-1210-1115`）与 `defun.stream.pull_lowered`（卡 `C-1210-1124`）是既有红，六份计划**无新增红**；构建累计 4 次。### 12-12：`1151` 结案 + `1152` 根因改判（两条都是"读数把假设推翻"）
+
+**`1151`（`std::opt` 交出整张程序表）——这一层无解，止损。** 五版、5 次构建、0 提交。收窄条件最终是"名字（`std::opt`/`opt::optimize`）+ 最外层帧（深度 `depth==1`）"：`mm.writings` **0 红**、`rounds.by_cpp` **12**、5 条 `.by_camel` 差分红消失、11 条里 3 条转绿——**但 `cse.after_inline.by_cpp` 仍是 `graphs:1, nodes:2`**（期望 11）。三条读数合起来是结构性的：`rounds.by_camel` 同样退化成 `1/2`；`one_round` 崩在 `opt::algebra`（`the program the pass hands back holds 2 graph(s) it was not given … 'f' 'main'` —— 下一遍的 commit 按契约把声明**重新绑回** ⇒ 被判"多了没被给的图"）；`inline_budget_zero.by_cpp` 验证读数 `the graphs read 1/2`。⇒ **一个遍交窄表 ⇒ 下一遍绑回（契约）⇒ 违约；下一遍也收窄 ⇒ 会话中间收窄，同样违约。两头堵死。** 剩余落点只有 **(i) 读侧**（`std::stats`/`gir`/`jgir` 数"入口正在跑的闭包"）与 **(ii) 提交契约**（`Program::keptGraphs`/`bindDeclarations` 的边界），都要设计层，已上报，**发布前不列为阻塞**（11 条红均有卡）。
+
+**`1152` 根因改判：不是"缺一个 access 记录"，是"一个值的类型少了子句"。** 零构建查证：从 `std::jgir` 盘沿 `__g_795__` 走到的 7 张图里，操作符 `nn:sgd`、`tensor:numel`/`take`、`std:range/to_range`、`op/access`、`op/access_key`、`op/fill`、`op/{add,sub,mul,div,mod,ge,gt,lt}_l`、`op/fail`、`op/tag_is_null`、`op/tag_null_value` **全部有记录**，tangent 一族（`builtin.cpp:720-727`）也干净 ⇒ **"只写 panic 表"的假设不成立**（这条假设是我提的，被读数否掉）。
+
+真出处是 `Resolver::call`（`resources.cpp:872-901`）：值不可静态解析时读**值的函数类型**，类型没有子句（`Generic`）就取保守答案 `NodeAccess{.anyValue = true}` ⇒ 打印成 `(write unknown)`。**具体是 `step_cost`**（`test/cases/opt/camel_inline/fs_copies_order.cml:72` 的 `cross_entropy->opt::cse->with_grad`）：盘里 `step_cost`/`step`/`train_loop`/`g101n25` **四种值全无子句**，而**同文件四个兄弟 lambda 全有**（`pure` / `uses fs` / `uses var fs`）——它们是"正确长相"的现成参照；源头在 `src/stdlib/vjp.cml:203-211` 的 `#macro with_grad` 返回的 lambda（`has_aux` 同形），它体内只调 `pure` 的 pipeline ⇒ **正确子句是 `pure`**。
+
+**判：①漏了**。依据 `docs/design-principles.cn.md:166/165/162/400`（"没写资源子句的函数类型……按实例化确定；**值的类型打印推断出的子句**"）。**落点**：`instantiateGenericCall` 在 `builder_generics.cpp:2204`/`:2213` **跳过 `$resources:<param>` 绑定** ⇒ 实例化时没填资源变量。**方向与 A 相反——不是把类型说少，是把类型说全。**
+
+**两条合起来的一句话**：今晚两次"我提的机理"都被零构建的读数推翻（`1152` 的"缺 access 记录"、在此之前 `1151` 的"收窄宽度"）——**先量再判**这一条现在有两次实证了。### 12-12：晋级 210 —— `verdict: no new red`，`develop` 前进到 `a982e0cf4c`（纯快进）
+
+**口径第一行**：`record.backends.read = "all"`，原文 `"why":"all (because src/kernel/runtime/resources.cpp (shared) changed)"`——由 `1160` 那笔触发，不是有意的选择。
+
+```
+total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
+```
+`8288` = 208 的 `8287` **+1**，多出来的正是 `1158` 新增的 `native.when_declaration_overlap.body_less` —— **新用例确实进了整层**，这是"新增覆盖真的生效"的读数。
+
+**发布闸两条**：**新增崩溃（signal）= 0**（无 `[crashed]` 行、`host_fate` null；`para.core concurrent_alloc.prl_rounds` 是 `[PASS] 84.31 ms`，卡 `C-1210-1157` 那条**第二次未复现**，同文件的 `nvm/fvm/prl` 与 `_fanout.prl` 也全 PASS）；**无卡新红 = 0**（`new_reds 0`、`attributed 0`、`unattributed` 空、`unjudgeable 0`）。
+
+**逐条差（两层，别混）**：工具自己跳过只读 `fvm` 的 209、拿 **208** 当基线（`baseline_note` 原话），**对 208：消失 10、新增 0**（红表 `241 → 231`）。消失的 10 条里前 7 条是本轮改动的成果（`compile.rulesets …_twice_is_idempotent`、`modules.array_sort_kernels …overlap`、`modules.stdlib_registry registry.verify_ops`、`compile.native_declarations native.graph_declaration_import`、`modules.operator_semantics registration_and_queries`、`compile.function_values operator_name_has_a_graph`、`modules.array_reduction_kernels array_sum_kernel_overlap`、`compile.region_roots region_roots.branch_value_dropped`），另两条是 `.nvm`/`.fvm` 副本、一条是 `concurrent_alloc.prl_rounds`。**对 209 直接比只能当清单**：`209 有、210 无 = 7`；`210 有、209 无 = 83`，**全是 209 没读的 `.nvm/.prl/.jit` 副本，不是新红**。
+
+`unread_reds = 0`（this run read `all`, 208's all baseline covers it fully — 209 那 84 条未读是口径差造成的，本趟没有）。
+
+**耗时**：`measure` build 15.1 s / test 126.7 s / total 141.8 s；`checks` 1 run 0 failed（38 s）；`gpu-plans` exit 1（transfer 11.7 s、build 22.1 s、plan 168.9 s，**不计入出口码**）；整作业 **5m09s**。
+
+**`discarding`：这趟没有**（`[provenance]` 整行到 `jobs 8` 结束）。
+
+**落点**：`develop` = `a982e0cf4c`（`merge-base --is-ancestor 4e959a64a1` = True ⇒ **纯快进**）；`tag promotion/210` 同值；记录以 `115cded7767a` 落 integration ⇒ **`integration` 现尖 = `115cded7767a`**。
+
+**发布就绪度**：发布闸两条在 **208（all）、209（fvm）、210（all）** 三次读数上都成立，且 210 的 `unread_reds` 是 0 —— **没有"没读过的那一块"**。发布只差授权与三句确认。

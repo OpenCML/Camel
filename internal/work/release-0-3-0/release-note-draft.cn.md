@@ -48,3 +48,10 @@
 4. **流程正本**：`agents/branching.md` 的 `## Release assembly`（L76–L89）六步——切枝、三句确认、**先推发布枝让 CI 测**、`main` 用 `git merge --ff-only` 后打 tag、删发布枝并 `--no-ff` 合回 `develop`、只 bump `develop`，末尾三条禁令。
 5. **工具**：版本写入是 `scripts/setver.js <x.y.z>`（写 `package.json`、`config.h`、`pyproject.toml`、`CHANGELOG` 顶部）；`scripts/release-gate.mjs` 是**读数闸**不是打包；`packaging/` 下**没有发布脚本**，只有 pypi 包元数据。
 6. **一处文档用词与文件名不一致**：`branching.md` L81 说 `changes.log`，本仓对应的是 `CHANGELOG.md`（`git ls-tree -r` 里没有 `changes.log`）——**照实记，不替它圆**。
+### 12-12 更新：晋级 210 之后
+
+- `develop` = **`a982e0cf4c`**（纯快进自 `4e959a64a1`），`integration` = **`115cded7767a`**，`tag promotion/210` = `a982e0cf4c`。
+- 晋级 210：`total 8288 / pass 7978 / fail 231 / skip 74 / known 5`——比 208 的 `8287` **多 1 条**，正是本轮新增的 `native.when_declaration_overlap.body_less`；**新增崩溃 0**、**无卡新红 0**、**`unread_reds 0`**；对 208 基线**消失 10、新增 0**。
+- 三次晋级（208 `all` / 209 `fvm` / 210 `all`）上发布闸的两条都成立，且 210 没有未读区——**发布闸不再是待定项**。
+- 本节第 2 条里"必须在新边界重做发布准备"仍然成立，**新边界现在是 `a982e0cf4c`**。
+- **组装六步一条都还没执行**：等授权与三句确认。
