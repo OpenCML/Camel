@@ -15,19 +15,8 @@ export type Counter = {
     hi: int
 }
 
-func counter_round(i: int, hi: int) => (int, int..)? {
-    return if i < hi then (i, counter_upto(i + 1, hi)) else null
-}
-
-func counter_upto(i: int, hi: int) => int.. {
-    return func () {
-        match counter_round(i, hi) {
-            case null => null
-            case pair => pair
-        }
-    }
-}
-
 export func operator for(c: Counter) => int.. {
-    return counter_upto(c.lo, c.hi)
+    // The rounds of the walk are `lo` up to `hi`: a repetition over that range leaves them as its
+    // sequence, and `stream` hands a sequence on as the stream this declaration answers.
+    return stream([i for i in c.lo .. c.hi])
 }
