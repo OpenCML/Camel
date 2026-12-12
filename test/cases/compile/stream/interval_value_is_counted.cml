@@ -1,0 +1,15 @@
+// A range held in a variable is a value the program names, and a `for` over it walks that value by
+// index (design principles 4.2): the rounds are the range's count and a round's element is the
+// range's integer of that round, both read from the value when the node runs. The same integers
+// written in the head are the interval the head names. The two answers are 15 either way, because
+// what a loop walks is a range in both spellings: a value of it is not a second kind of walk.
+
+func sumOver(r: Range) => int {
+    return loop s = 0 for i in r do s + i
+}
+
+func main() => int sync {
+    println(sumOver(0 .. 5))
+    println(loop s = 0 for i in 0 .. 5 do s + i)
+    return 0
+}

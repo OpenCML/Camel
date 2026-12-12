@@ -1,0 +1,13 @@
+// A range with no end names no rounds (design principles 4.2): the counted form asks the value how
+// many integers it holds, and an open range has no answer to that -- `range_count` faults
+// `RangeWithoutEnd` where it reads the missing end. A loop over such a value therefore refuses
+// where it would have begun, rather than counting on for ever.
+
+func open(i: int, stride: int) => Range {
+    return { start: i as int?, stop: null as int?, step: stride }
+}
+
+func main() => int sync {
+    let n = loop s = 0 for i in open(0, 1) do s + 1
+    return n
+}

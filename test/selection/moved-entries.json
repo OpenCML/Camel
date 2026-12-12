@@ -3474,6 +3474,20 @@
           "plan": "test/plans/feat/compile/overloads.plan.toml",
           "removed": true,
           "why": "The negative half of the same set is read by `op_body_no_match`, which now names the set `test_support` declares beside the operator it implements: two entries over one reading would have been one claim counted twice, and this one's case file is gone with it."
+        },
+        {
+          "old": "compile.stream/interval_value_is_not_counted",
+          "new": "compile.stream/interval_value_is_counted",
+          "plan": "test/plans/feat/compile/stream.plan.toml",
+          "split": false,
+          "why": "The entry says what the walk of a range held in a value is, and that is the counted form: a range is one iteration space however it is spelled (design principles 4.2). The case is the same program, and the name now states the form it reads."
+        },
+        {
+          "old": "compile.stream/open_range_is_walked_as_a_stream",
+          "new": "compile.stream/open_range_has_no_rounds",
+          "plan": "test/plans/feat/compile/stream.plan.toml",
+          "split": false,
+          "why": "A range with no end names no rounds: the counted form reads the count from the value and refuses where the count cannot be read. The entry reads that refusal, so the name states it."
         }
       ]
 }

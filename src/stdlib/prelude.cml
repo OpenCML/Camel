@@ -1101,10 +1101,10 @@ export func to_range(start: int, stop: int, step: int) => Range panic
 export func range(start: int, end: int, step: int) => Range panic
 
 /// The integers of r as an array: the conversion from a range to the array it is not, and the only
-/// one -- nothing turns an array into a range. The integers are walked once, as the loop over a
-/// range walks them (`operator for`), so nothing here builds a second value of the range; a range
-/// whose end is left out names no array (an open end is a bound of the axis the range is a
-/// subscript of), so the call faults instead of inventing one.
+/// one -- nothing turns an array into a range. A `for` over a range walks it by index rather than
+/// through this array (design principles 4.2), so only the surfaces that ask for the array build
+/// it; a range whose end is left out names no array (an open end is a bound of the axis the range
+/// is a subscript of), so the call faults instead of inventing one.
 /// @fails fault `RangeWithoutEnd` when start or stop is null
 /// @example to_range(1, 5, 1)->to_array()    // [1, 2, 3, 4]
 export func to_array(r: Range) => int[] {
@@ -1217,72 +1217,11 @@ export func print(r: Range) => void {
     return println(to_array(r))
 }
 
-// ---- a range's stream ----
-//
-// `for i in r` asks the type of `r` how to walk it (design principles 3.10, 5.4): it calls the
-// operator group `__iter__`, exactly as `r[i]` calls `__idx__`. The operator is `for`, so a type
-// answers with `func operator for(v: V) => T..`, and a range's answer is `operator for` below. Its
-// parameters are the value to walk -- one, like `operator []`'s two -- and what it answers is a
-// stream (the loop reads it round by round), which the compiler checks when the operator is
-// declared: a `for` that answers a value has no reading in a loop.
-//
-// A range hands out its integers one round at a time instead of building the array `to_array`
-// makes: the operator is a generator (design principles 5.4), so the body runs one stretch per
-// pull and the integer a round sees is the one the pull before it stopped at.
-//
-// The loop counts towards the end the range names, and a range whose end is left out counts on:
-// that is the one form `a..b` cannot write (an interval always names both ends, design principles
-// 4.2), but the type allows it and walking it is what "count on" means.
-
-/// One round of the walk while the count has not reached stop: the integer and the walk from the
-/// next one, or null when the range has run out. A stream cannot name itself in the closure that
-/// makes it (a closure cannot capture a stream, design principles 5.4), so the round is a function
-/// of its own and the stream is the `match` over it -- the shape `unfold` has in stdlib/stream.cml.
-func upto_round(i: int, stop: int, stride: int) => (int, int..)? {
-    return if (if stride > 0 then i < stop else i > stop) then
-        (i, range_upto(i + stride, stop, stride))
-    else
-        null
-}
-
-/// The integers from i on, in steps of stride, while the count has not reached stop: a stop that
-/// does not lie past i names no integer at all (design principles 4.2).
-func range_upto(i: int, stop: int, stride: int) => int.. {
-    return func () {
-        match upto_round(i, stop, stride) {
-            case null => null
-            case pair => pair
-        }
-    }
-}
-
-/// One round of the walk without end: the integer and the walk from the next one.
-func from_round(i: int, stride: int) => (int, int..)? {
-    return (i, range_from(i + stride, stride))
-}
-
-/// The integers from i on, in steps of stride, without end.
-func range_from(i: int, stride: int) => int.. {
-    return func () {
-        match from_round(i, stride) {
-            case null => null
-            case pair => pair
-        }
-    }
-}
-
-/// The integers r names, one per round: `for i in 0..3` takes the next one each round, so a loop
-/// over a range counts instead of walking an array. This is `Range`'s `for` operator, and the
-/// compiler reads it for the type of the thing a `for` walks (design principles 4.3, 5.4, 5.7: a
-/// named type's operators go with the type, and the group `__iter__` is where `for` lands).
-/// @example loop acc = 0 for i in to_range(0, 4, 1) do acc + i    // 6
-export func operator for(r: Range) => int.. {
-    let first = r.start ?? 0
-    return match r.stop {
-        case null => range_from(first, r.step)
-        case stop => range_upto(first, stop, r.step)
-    }
-}
+// A range is walked by index and not by a stream: `for i in r` is the counted form, whose rounds
+// are `range_count(r)` and whose element of round `k` is `range_nth(r, k)` (design principles 4.2,
+// 5.4). A range therefore declares no `for` operator -- the group `__iter__` is where a named type
+// says how a repetition walks it, and a range is the one type the core reads itself, as it reads
+// an array's first dimension.
 
 /// The last element. An empty array has none: check len first. Negative indices are not
 /// counted from the end (a negative index is a fault), so this is how the last element is
