@@ -3028,4 +3028,12 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **改判：`C-1210-1150` 从"回归"改为"旧读数"**（回归数 27 → **26**），用例改成钉真行为（`out === "a"`，旧主张/新主张写进 `desc`）；**不改产品**。另开 `C-1210-1159` 记那件更值得作者看一眼的事：**12-10 的 `carriedByOwner` 定点把"区域出口就是它的写"的区域也送去点名 owner ⇒ 连汇合 `int`、没人读的分支今天也会执行**——行为变了，而设计页 L235/L236 只写了两格、这一格没写。**默认：这是对的（值被丢弃不丢副作用），但要在设计页补上那一格**。
 
-**顺带更正**：车道上一份交回把函数名写成 `layRegionWrites`，实际是 **`Builder::layRegionWriteEdges`**（它自己更正的，记一笔）。
+**顺带更正**：车道上一份交回把函数名写成 `layRegionWrites`，实际是 **`Builder::layRegionWriteEdges`**（它自己更正的，记一笔）。### 12-12：`1153` 的前提被否掉一半；`1151` 的裁决定了（改发布、不改契约）
+
+**`1153`（`lane-slimming`，2 次构建，0 行改动）**：`std::stats` 的 4 个 `direct_calls` 逐个点名了——`main → __g_92__$lift3`（唯一的活调用）＋ `r1`／`w28`／`w32` 的**自调用**。后三个的处境：用例里这三个名字只出现在定义与自调用，**程序根本不运行那些函数**。⇒ **"1 vs 4"里的 1 在 12-08 `6e3b3c13be` 之后不可达**：提交保留模块声明 ⇒ 三个死声明从根可达（`__root__` 的引用表列出 17 张顶层图、`std::stats` 数 `collectReachableGraphs(root)`）⇒ 它们的自调用被算进直接调用。历史三次改数的原文都找到了：12-03 `1c254cdcb4` 点名本条目 "3 to 0"、12-07 `9036618a1d` 改成 1（"one is the floor this shape has"）、12-08 `6e3b3c13be` 让声明留下。
+
+**唯一活着的疑点**：`main → __g_92__$lift3` **被收进候选、没有被施加、且不吭声**（`Inline probe 'main' -> '__g_92__$lift3': small=true acyclic=true calls=1 closure=false` 之后 `Graph 'main' collected 1 inline candidates`，而整跑只有 3 场 `Runtime rewrite session started`；静默点在 `engine.cpp:1264-1267` 的 `OwnerSize`／`GrowthBudget` 与 `:1298` 的 `inlineCallInOrder`——都只 `continue`、不写日志、无 WARN）。**已批第三次构建判别**：加 `growth_budget=65536` 再跑，4→3 ⇒ 预算；仍 4 ⇒ splice 静默失败（真 bug）。
+
+**`1151` 的裁决（我下的，理由在卡面）**：`mm/writings` 与那 11 条**不是两条相反的读数，是两层**。`6e3b3c13be` 钉的是运行时**提交契约**（"a commit keeps the program's declarations"，`fault_case` 必须留）；11 条要的是 `std::opt` **交出去的程序形状**（计划正文原话"binds the graphs the root reaches"、"is not a graph of its own"、"nothing names them now"）。而新读数把"commit 忘了丢"否掉了：`commit` 早就有五步过滤，缺的是**判据**——`bindDeclarations` 把 `base->holders()` 原样绑回，而 `holders()` 把 root 的 nested 子图（模块每个顶层函数）也算根；更硬的是 **发布出去的 root 自己的 refs 声明着 `main`/`f`**（gir 的簇就是 `traceGraphs(*root)` 印的）⇒ **修点在"谁来发布这个 root"（卫星程序），不在 commit 留什么**。⇒ **走 (B)：pass 侧发布只含根的卫星程序，commit 五步与 writings 断言一字不动。**
+
+**两处我自己的错（第四次同型）**：① 派工写 `-Tier fast`，而 `inline_cycle.plan.toml:110` 是 `tier = "slow"` ⇒ 派工单选不到；② 卡面"图名里全是提升图 ⇒ 调用在提升图里"的推断**实测只对 1/4 成立**。**今天第四次拿"能解释现象的故事"当读数**，已记。
