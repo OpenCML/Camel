@@ -480,7 +480,7 @@ expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 9
 expect_diagnostic_code = "0x02000006"
-expect_output_contains = ["'try' is a keyword and cannot be used as a name"]
+expect_output_contains = ["'try' is a keyword and cannot be used as a name."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -495,6 +495,6 @@ expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 20
 expect_diagnostic_code = "0x02000006"
-expect_output_contains = ["'error' is a keyword and cannot be used as a name"]
+expect_output_contains = ["'error' is a keyword and cannot be used as a name."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
