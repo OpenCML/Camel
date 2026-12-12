@@ -2723,3 +2723,33 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **修法**：按 `repetition.cn.md:189` 的口子用 `fold` 取终值（`nodes(g)->fold<func (total, n) { … }, 0>` 等五处），**没有一处把 `->last` 包在可能零轮的位置**——零轮的保证来自 `prelude.cml#fold` 的 `if len(xs) == 0 then initial` 那一支，**不是来自某次跑绿**。读数：两计划 fast 层 `141 = 120 过 + 2 红 + 19 跳 + 0 未跑`（改前 `141 = 111 + 2 + 19 + 9`），那 9 条逐条 `[PASS]`；1 次构建；`ast_hashes` 同笔重录。枝 `lane/C-1210-1096-loop-final-state@615780ff4f` 已交合并位（用例批，不碰构建输入）。
 
 **对本版的影响**：**不影响**。0.3.0 的口径仍是"204 那 191 红的账带着卡发"（这 9 条在 204 的红表里、已有卡），修好的收益进下一次晋级。发布仍只等负责人的三件确认与推 `main`/tag 的授权。
+
+## 12-12 下午：205′、206、以及发布枝（发布史）
+
+**205 第一次没发**：`verdict = new red`，唯一新红是 `modules.module_resolution an_entry_that_names_another_module_is_refused`（`expected exit 0, got exit 1`、`output "nullnull"`）。**不是用例的问题，是半迁移**：计划 `args` 已改成 `--camel ${camel}`，两个脚本只改了一个，另一个仍 `const [, , camel] = process.argv` ⇒ 把字符串 `"--camel"` 当二进制用。修在 `b75d0bc40e`（`+9/−3`），合进 `1332b1222d` 后重跑即 205′：**红表 181 行**、`new_reds 0 / vanished_reds 10 / unread 0`、`pass 5380 / fail 181 / skip 46 / known 3`，`develop` 快进到 `1332b1222d`。**这条给判据留了一句**：那一批的判据是"可执行行写死安装 = 0"，漏了**"按下标取 argv"**这一面；正确判据是"**凡计划 `args` 传了 `--camel` 的条目，脚本必须真的消费它**"（扫下来 180 条目 / 66 计划 / 40 脚本，改前不解析 1、改后 0）。
+
+**206**：尖 `81c856b77c`，**红表 162 行**（`# 165 failed in this layer; 3 taken in as known; 162 left`），`new_reds 0 / vanished_reds 19 / unread_reds 0`，`pass 5399 / fail 162 / skip 46 / known 3`，`181 − 19 + 0 = 162`。消失的 19 条**正是 `loop` 旧主张那族**：`comprehension_context.annotated.fvm`、`stream.loop_over_interval_is_counted`、`struct_join.arms.fvm`、`each.accumulates_through_a_resource.fvm`、`each.race_reports_the_earlier_round`（两条）、`find.fault_propagates.fvm`、`loops.open_rank_round_rank2.fvm`、`loop_grad_composite_read.fvm`、`loop_grad_struct_state.fvm`、`para.handoff fault_slow_earliest`（两条）、`split_loop_taped_rounds.nvm`、`jvp_loop.*`（六条）、`jvp_range_loop_is_lifted.nvm`。它们在上一个周期里以 **`class = exit`** 的形态存在（编译红），**所以"`ReturnTypeMismatch` 在表里出现 0 次"不能反推"没有旧主张红"**。
+
+**class 分组**：206 `exit 99 / assertion 63`，205′ `exit 115 / assertion 66`；消失那 19 条是 13 `exit` + 6 `assertion`。**另有 3 条仍在表里、class 从 `exit` 变 `assertion`**（`loops.grad_array_loop`、`…_fvm`、`loop_grad_closure_in_body.fvm`）：从"挂掉"收窄成"跑出来了但输出不符"——它们正是那条**静默错值**的读数（闭包携带 `struct` 状态时切线被当作不存在、取零元且不报错；`pullback.cpp:4688` 的 `const bool used = …` 是它唯一看得见的地方，真因是反向遍没为 struct 状态发出累加，仍按未定记）。**发版说明按"收窄"写，不按"少了一条红"写。**
+
+**206 是带着一条红检查发布的**：`check-doc-links` 红在尖上（两处注释引了裸文件名 `repetition.cn.md`），而 **`publish` 闸只读 `newReds`、不读 checks** ⇒ `verdict = no new red` 与"这一趟有一条红检查"同时成立。**两把尺子，闸只读一把。**处置：`lane/C-1210-1074-doc-link-paths@804a1229b9` 一笔改两行注释 → 单枝急批 → **207** → 发布枝重放到新 `develop`。**公开说明里不写这条**（检查器的红是内务），只写进本页。
+
+**发布枝**：`release/0.3.0` 本地装好、未推、未打 tag，`44db1cfd24`：4 文件 `+14/−4`（`CHANGELOG.md` 加 `[0.3.0]` 与八条要点、删空条目 `[0.2.52]`；`package.json` / `config.h` / wheel `pyproject.toml` 都 `0.3.0`）。setver 零副作用，wheel 的 `__init__.py` 不写是正确行为（它从 distribution 读版本）。**规模口径**（终点取 206 的落点，不取会继续前进的 `origin/integration`）：`*.cml` 4689 → 4831、`*.plan.toml` 567 → 568、全目录 4984 → 5139 与 920 → 924、提交 5273（非合并 3158）；用例只涨 142 是因为本周期删了 28 个"没有任何条目执行"的用例。**发版仍只差负责人的三件确认与授权**（`agents/branching.md:45`）。### 说明草稿页不归档（过程页直接删），它的四处判断搬到这里
+
+- **"本版未包含"那三处的树证据**（只给负责人看，不进公开说明）：`cases-layout` —— `test/cases` 下仍有 `perf`、`smoke`、`stress` 这些按类别分的目录，钉着"类别只由计划决定"那一条；`libcamel` 拆库 —— `CMakeLists.txt:136` 仍是单个 `add_library(libcamel SHARED …)`；值表示 V0/V1 —— `ValueRepr|TaggedValue` 在 `src/` 0 命中。另有四件按事项 `item.toml` 的判据本身就是"发版后"：编译期求值器合一、`std::cpp` 发射函数值、泛型函数值、`std::opt` 默认切 Lang 版。
+- **周期起点为什么取 `8e6675bbb2`**：那条是 `[0.2.52]`/`[0.2.51]` 的分界——`[0.2.52]` 是 `8e6675bbb2` 加的**空标题**，`0.2.52` 没有 tag、从未作为发布发出；本版把那条空标题一并删掉。**这段解释只留在内部记录，不进公开说明**（说明里引一个已被删掉的标题，读者会去找它）。
+- **我没把握、因此按"不做声"处理的**（宁可少一条，也不写没读数的）：`std::prl` 一条执行路径与驻留执行（规格在 `prl-single-path-spec.cn.md`，落地到哪一档没核）；资源效应系统重建（`resources-rebuild-spec.cn.md`）；读数身份口径（`scripts/check-build-stamp.mjs` 在，是否已进所有新表没核）；`constas`/`has_aux` 的完成度；`try` 与"故障是值"的四后端覆盖。
+- **"静默错值"要不要写进公开说明，是判断不是读数**：它不在红表里、不拦发布，但它是这一版给用户最危险的一件事（**给错答案而不是报错**）。按"写进去"处理，措辞只写"什么形状下、什么现象"，不给定位（定位还没拿到 `文件:行`）。负责人若认为公开说明不宜写缺陷，删掉那一句即可，其余不受影响。
+### 207：为了"零红检查"多发的一次晋级
+
+**为什么非跑**：206 是 `new_reds 0` 但 `checks` 有红（`check-doc-links`，两处注释引了裸文件名 `repetition.cn.md`）——**publish 闸只读 `newReds`、不读 checks**，于是 206 把带红检查的树推成了 `develop`。207 之后两个条件才同时满足。
+
+**读数**（`job 20261212-052641-24d11139`，`--tip 24d1113989`、`--publish`）：红表 **162 行**（表头 `165 failed / 3 known / 162 left`，与 206 同）、class **`exit 99 / assertion 63`** 逐条相同、`new_reds 0 / vanished_reds 0 / unread_reds 0`、`attributed 0`、`unattributed []`；`[SUMMARY] total 9279, pass 5395, fail 162, skip 3719, skipped by build 22, back end not selected 3669, ran as written outside 480, known 3`；`[SPLIT] build 15.1 s, test 95.4 s, total 110.5 s`；`[layer] backends: fvm -- default (fvm)`；`develop = 24d11139892f703f7b4835c9279ede7bedfb4c21` = 量过的树（成立），tag `promotion/207`，records 落 integration `0000b9a38d9f`，retention dropped 204。
+
+**`checks:` 段落**：`1 run, 0 failed (31 s)`、`check-doc-links exit 0`、**206 那行 `a check decides this run and is red: check-doc-links; …` 没有出现**。另有 `gpu-plans exit 1`，工具自己划清"**不是 checks 的一员、也不决定 exit**"（`its reading is the run's gpu entry …`），本次 `total 187 pass 32 fail 2 skip 153 refused 1`。
+
+**provenance** 有 `restored … discarding 1 change(s): test/plans/feat/parse/golden/ast_hashes.txt`——与 206 同性质：**宿主槽里该生成物的未提交旧副本**，尖上有对应提交（`24d1113989 generated files checked and regenerated on the merged tree`），**不是别人的工作**。
+
+**一处要看住的差，已经点名读完**：`pass 5399 → 5395`、`skip 46 → 50`（`fail` 与红表逐行不变）——**净差 −4，但条目变化是 5 条**：5 条 `gpu.*` 由 PASS 转 SKIP（`gpu.block_residency adam_zero_rounds_cuda`、`gpu.block_residency fork_adam_state_across_cpu_and_cuda`、`gpu.profile device_region.nvm`、`gpu.tiles devices.omitted_prefers_device_zero`、`gpu.tiles devices.ordinal_runs_on_device_zero`），原因句逐字相同：`no idle CUDA device: all 8 cards on this host are held by another process (memory.used >= 1024 MiB each)` + `The test needs a card of its own, so it is skipped rather than run on a card it would have to share`（后两条多 `precondition not met (node test/tools/free-device.mjs):`）；另有 1 条反向，`modules.tiles narrow.device_has_no_kernel_for_the_element` 由 SKIP 转 PASS（2.37 s），206 的原因是 `have-cuda-device.mjs 0: CUDA device 0 is not available (tiles:available() is false)`。⇒ **与产品和这一批的改动无关，全部由宿主 GPU 被同租户占着解释。**
+**由此记一条读数纪律**：**净差不是变化条数**——`pass −4` 背后是"5 条转跳 + 1 条转跑"两个方向；只报净差会让下一个人以为"4 条没跑"，而其中一条是**这一趟跑起来了**。凡"两类状态之间的净差"，先按两个方向各列一次，再相减。
+**另记一条量具的边界**：`durations` 的列只有 `plan_id / case / status / child_ms / slot_ms`，**不含 skip 原因**；原因只能从 `worker.log` 里 `[SKIP]` 后紧跟的 `[INFO]` 行取原句。**"durations 里读不出来"是读数，不等于"没有原因"。**
