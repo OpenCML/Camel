@@ -29,3 +29,14 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "[2, 4, 6]\n[2, 4, 6]\n"
+
+[[tests]]
+name = "shared_names.last_versions"
+desc = "The last element a range names and the last element of the array of them are the same one: `to_array` is the one conversion from a range, so `(1 .. 4)->to_array->last` answers what `[1, 2, 3]->last` answers, and a range that names no integer takes the empty array's `IndexOutOfRange` while `last_or` answers its default there. The `->collect->last` spelling is deferred until `collect` exists as a form of the graph."
+kind = "behavior"
+case = "../../../cases/compile/range_shared_names/last_versions.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n3\n3\n3\n0\nerror IndexOutOfRange: Index -1 is out of range for an array of length 0.\n"
