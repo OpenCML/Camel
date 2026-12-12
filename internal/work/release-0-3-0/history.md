@@ -3048,4 +3048,13 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **一条值得记的正面读数**：枝自己交的那 2 行 `ast_hashes` 与**落点上重算出来的**逐字一致，且生成物提交里**没有** `ast_hashes.txt`（只含 `coverage-table.json`）⇒ **"重生成决定"这条路径今天是干净的，没有手工解、没有分歧**。
 
-**工具文件状态（我上一轮误判的那件事，收尾）**：`git status --porcelain -- scripts/merge-batch.mjs` 空、`git log -1` = `bd133efd33`、工作树 blob 与 `HEAD` 同为 `91020a9e674d…`、枝上尖上均无差异。座位也认了措辞问题（"仓库脚本"还是"我的临时包装"）。
+**工具文件状态（我上一轮误判的那件事，收尾）**：`git status --porcelain -- scripts/merge-batch.mjs` 空、`git log -1` = `bd133efd33`、工作树 blob 与 `HEAD` 同为 `91020a9e674d…`、枝上尖上均无差异。座位也认了措辞问题（"仓库脚本"还是"我的临时包装"）。### 12-12：`1153` 的判别读数——不是预算，是"收了候选没落地"；顺带一条"观测者把痕迹滤掉"
+
+第三次构建（`growth_budget` 4096 → 65536，同一 pipeline，`exit 0`）：五个数与场次数**逐字不动**（`graphs=32, nodes=876, direct_calls=4, closures=9, specializations=7`、`Runtime rewrite session started` 仍 3 场）。⇒ **挡住的不是预算**；`main → __g_92__$lift3` 在最后一场被收进候选（`Inline probe … small=true acyclic=true calls=1` → `collected 1 inline candidates`）之后**没有落地**，且无 WARN、无边界拒绝（若有，pass 会 `return nullptr`、`std::stats` 就不会印那行）。
+
+**车道自己校准的一条，比这次构建值钱**：`draft_inline.cpp:2346` 本来就有 `CAMEL_LOG_INFO_S("DraftInline", "Inline splice begin for draft node {}.")`，而它三趟都带 `--log-include OptimizePass` ⇒ **`DraftInline` 这个 scope 被它自己整段切掉了**，"我看到的静默"里有一块是**观测者造成的**（两份日志里那条 0 次——既不能证明"它拒绝了不说"，也不能证明"它被拒绝"）。
+⇒ **报"没有某条痕迹"之前，先核"我这条命令会不会把它滤掉"**。这与我今天四次"拿故事当读数"是同一族的反面：**我多看见了因果，它少看见了痕迹**；两种都是"把观测条件当成了被测对象"。
+
+**第 4 次构建已批**（带 `OptimizePass,DraftInline` 两个 scope），跑之前要先写预测表：打出 `Inline splice begin` ⇒ 候选走到 splice、被拒、理由是…；一条都没有 ⇒ 候选在 `engine.cpp:1298` 之前就没了。**这条卡此后停在"bug 定位到分支"**，真修等 `1151` 的 (B) 落点读数（若回到 1，则这条用例不需要改期望）。
+
+**成本账**：这条卡 **4 次构建、0 行改动、0 个临时文件**——每次都是一条"能区分两个解释的读数"，是正确的花法，写进交回以免被读成拖沓。
