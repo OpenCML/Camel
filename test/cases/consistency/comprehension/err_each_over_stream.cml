@@ -1,0 +1,15 @@
+/**
+ * An `each` over a stream a repetition delivered, with the stream collected: `collect` is what asks
+ * for the rounds, so every back end that runs the program reaches the space. The space is a stream,
+ * and every space a `for` walks is one an `each` walks -- a stream included -- so this program asks
+ * for a form the stream core still owes, not for something the language refuses. The reading it
+ * pins is the executor's answer: the space it was handed is a stream, and the path of `each` over
+ * one is the gap.
+ */
+
+import stream
+
+func main() sync {
+    let counting: int.. = loop i = 0 while i < 3 do i + 1
+    println((each for x in counting do x + 1)->stream::collect)
+}

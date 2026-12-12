@@ -767,6 +767,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
+name = "each.err_source_is_a_stream"
+desc = "`each` over a stream space: the space is a stream a repetition delivered, and the reading it pins is the executor's own -- a repetition that iterates a stream says so, and says that an each over a stream has no execution path yet and that the gap is the executor's, not the program's. The guard asks the value, not the declared type: the plan may say array while the slot holds a stream, and the stream is refused rather than read as an array. The three back ends that consume a repetition's stream answer it; the parallel back end is left out because it has no path for that stream at all (a repetition's stream collected there faults before any `each` runs)."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_over_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_stderr_contains = ["iterates a stream", "an each over a stream has no execution path", "not the program's"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
 name = "find.over_string"
 desc = "`find for c in s` walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
 kind = "behavior"
@@ -976,7 +989,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.imported_stream_for_walks"
-desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. The EACH over the same space is not asserted yet -- it walks a stream too, and that form lands with the stream core."
+desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. EACH over the same space is pinned to be refused by name (an each over a stream has no execution path) until the stream core lands; the form it must be refused with is pinned by `err_each_over_stream`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
