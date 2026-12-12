@@ -714,7 +714,7 @@ da03888ed20feaea ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 14ec9198ca11688c ok src/stdlib/fs.cml
 8b6c08be92b1cbad ok src/stdlib/graph.cml
-f97a7707c3fefb13 ok src/stdlib/hash.cml
+797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
 c71cf5f0da1045f8 ok src/stdlib/jit.cml
