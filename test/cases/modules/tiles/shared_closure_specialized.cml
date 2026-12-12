@@ -1,7 +1,8 @@
 /** The decision of 12-05 pinned where it shows: a function the device alone calls is one unit, so a
  * callee handed over as an argument and only ever called inside the `#gpu` body is specialised by
- * its execution placement rather than refused. The closure gets a graph of its own (`__g_64__`) and
- * the `#gpu` body reports itself as one device unit, while both calls print the same array. */
+ * its execution placement rather than refused. The closure gets a graph of its own, named by the
+ * compiler's stamp rather than by the source, and the `#gpu` body reports itself as one device unit,
+ * while both calls print the same array. */
 import tensor
 type Worker = (x: f32[2]) => f32[2]
 func make(a: f32[2]) => Worker { return func (x: f32[2]) => f32[2] { return a + x } }
