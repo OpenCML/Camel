@@ -1184,9 +1184,9 @@ export func foreach::<R>(r: R) => void when is_same::<R, Range>() {
 /// @example (0 .. 5)->count<func (x: int) => bool { x % 2 == 0 }>    // 3
 with <pred: (item: int) => bool>
 export func count(r: Range) => int {
-    // A repetition hands the sequence of the states its rounds leave (`docs/design/release/reference/
-    // repetition.cn.md`): the count is its last entry, and a range that runs no round is the state
-    // the loop was written with.
+    // A repetition hands the sequence of the states its rounds leave
+    // (`docs/design/release/reference/repetition.cn.md`): the count is its last entry, and a range
+    // that runs no round is the state the loop was written with.
     let counted = loop n = 0 for x in r do if pred(x) then n + 1 else n
     return if len(counted) == 0 then 0 else counted->last
 }

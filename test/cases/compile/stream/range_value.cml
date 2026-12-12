@@ -11,10 +11,15 @@ func main() sync {
     println(r->to_array())
     println(r->is_empty())
 
-    // `for` walks a range through its own `__iter__` (design principles 5.4), whatever its step:
-    // down for a negative step, and the end takes no round.
-    println(loop n = 0 for i in to_range(10, 0, -3) do { println(i); n + 1 })
+    // `for` walks a range by index (design principles 4.2), whatever its step: down for a negative
+    // step, and the end takes no round. A repetition hands the sequence of the states its rounds
+    // leave, so the count printed after the rounds is its last entry
+    // (`docs/design/release/reference/repetition.cn.md`).
+    let counted = loop n = 0 for i in to_range(10, 0, -3) do { println(i); n + 1 }
+    println(counted->last)
 
-    // A range that names no integer runs no round.
-    println(loop n = 0 for i in to_range(3, 3, 1) do n + 1)
+    // A range that names no integer runs no round, so the sequence is empty and the state written
+    // at the start is the answer.
+    let none = loop n = 0 for i in to_range(3, 3, 1) do n + 1
+    println(if len(none) == 0 then 0 else none->last)
 }

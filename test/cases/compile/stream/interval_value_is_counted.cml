@@ -2,14 +2,18 @@
 // index (design principles 4.2): the rounds are the range's count and a round's element is the
 // range's integer of that round, both read from the value when the node runs. The same integers
 // written in the head are the interval the head names. The two answers are 15 either way, because
-// what a loop walks is a range in both spellings: a value of it is not a second kind of walk.
+// what a loop walks is a range in both spellings: a value of it is not a second kind of walk. A
+// repetition hands the sequence of the states its rounds leave, so the number printed is its last
+// entry (`docs/design/release/reference/repetition.cn.md`).
 
 func sumOver(r: Range) => int {
-    return loop s = 0 for i in r do s + i
+    let sums = loop s = 0 for i in r do s + i
+    return if len(sums) == 0 then 0 else sums->last
 }
 
 func main() => int sync {
     println(sumOver(0 .. 5))
-    println(loop s = 0 for i in 0 .. 5 do s + i)
+    let byHead = loop s = 0 for i in 0 .. 5 do s + i
+    println(if len(byHead) == 0 then 0 else byHead->last)
     return 0
 }
