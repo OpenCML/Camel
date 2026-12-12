@@ -15,9 +15,18 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[4]
-EXE = ROOT / "out/latest/bin" / ("camel.exe" if os.name == "nt" else "camel")
+sys.path.insert(0, str(ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+ENV = dict(os.environ, CAMEL_HOME=str(Path(EXE).resolve().parents[1]))
 CASES = ROOT / "test/cases/opt/defun"
 
 PASS = "std::defunctionalize"
@@ -26,7 +35,7 @@ BACKENDS = ("std::nvm", "std::fvm", "std::jit", "std::prl")
 
 def run(case, *passes):
     return subprocess.run(
-        [str(EXE), str(CASES / case), *passes], cwd=ROOT, capture_output=True, text=True
+        [EXE, str(CASES / case), *passes], cwd=ROOT, env=ENV, capture_output=True, text=True
     )
 
 

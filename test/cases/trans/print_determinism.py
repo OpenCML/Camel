@@ -28,20 +28,22 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(ROOT)
 CASE = ROOT / "test/cases/linear/byref/order_before_after.cml"
 RUNS = 20
 
 
-def main(argv):
-    if len(argv) > 1:
-        camel = argv[1]
-    else:
-        camel = str(ROOT / "out/latest/bin" / ("camel.exe" if sys.platform == "win32" else "camel"))
+def main():
     hashes = {}
     lines = 0
     for run in range(RUNS):
         result = subprocess.run(
-            [camel, str(CASE), "std::gir"], cwd=ROOT, capture_output=True, text=True
+            [EXE, str(CASE), "std::gir"], cwd=ROOT, capture_output=True, text=True
         )
         assert result.returncode == 0, f"run {run + 1} exited {result.returncode}: {result.stderr}"
         lines = result.stdout.count("\n")
@@ -61,4 +63,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    main()
