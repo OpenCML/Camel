@@ -1,0 +1,33 @@
+id = "opt.each_stream_components"
+order = 327
+tier = "fast"
+tags = ["feat", "opt", "validation", "each", "stream"]
+desc = "An EACH whose space is written as several sequences (`for (x, y) in (a, b)`): one cursor per component that is a stream, a round that is the tuple of the components, and the shorter side ending the repetition. No front end writes that space yet -- `take` and `zip` stop at `ComprehensionSourceRefused` -- so `test::each_stream_components` drafts the shape by hand over streams whose elements already exist (a sequence recipe over an array), commits it, and lets a back end run it; what the program prints is the reading: per case, the array of the rounds' sums `x + y` (which says how many rounds ran and how the components were paired) and the number of elements in it. **This entry is temporary in that sense: once the front end produces tuple spaces it should run a real `zip`/`take` program, and this pass stays behind as the executor's own direct test of multiple components and the short-side end.**"
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/smoke/core/prl_scheduler.cml"
+timeout_ms = 20000
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "components_of_different_lengths_on_nvm"
+desc = "Three spaces, each written as two sequences, on the node VM. 3 x 2 collects `[11, 22]` and 2 x 3 collects `[44, 55]`: the shorter side ends the repetition, so the longer side's third element never becomes a round, and the sums are paired by position (the first element of each space with the first of the other, never crossed). 2 x 0 collects nothing and its value has length 0, because the empty side ends the first round -- a reading of its own, distinct from a repetition that ran no round for another reason."
+args = ["${case}", "test::each_stream_components", "std::nvm"]
+expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
+expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]
+
+[[tests]]
+name = "components_of_different_lengths_on_fvm"
+desc = "The same three spaces on the bytecode VM: the plan's per-component cursors are read the same way, so the same sums and the same count come out -- the short-side end and the per-component reads do not depend on which back end runs the loop."
+args = ["${case}", "test::each_stream_components", "std::fvm"]
+expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
+expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]
+
+[[tests]]
+name = "components_of_different_lengths_on_jit"
+desc = "The same three spaces on the JIT-enabled bytecode VM: one reading on each of the three back ends this card names (the parallel scheduler is out of it)."
+args = ["${case}", "test::each_stream_components", "std::jit"]
+expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
+expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]

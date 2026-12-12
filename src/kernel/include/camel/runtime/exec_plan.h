@@ -137,7 +137,18 @@ struct ExecLoop {
     /// the kind is read from the node's input type, so the slot does not say it. A LOOP and an
     /// EACH over a stream both read through one: the repetition differs in what it does with the
     /// element, not in how the element arrives.
+    ///
+    /// A space written as several sequences (`for (x, y) in (a, b)`) is one tuple-typed node, and
+    /// every component that is a stream is read on its own: the field is then the first of that
+    /// many activations, one per stream component, and `cursorCount` is how many there are. The
+    /// components are read in the order the tuple states them, so `cursorSlot + j` is the `j`th
+    /// stream component's own consumption and no component reads another's elements. A space that
+    /// is one stream keeps the count at 1, and every repetition the plan wrote before the tuple
+    /// form existed reads it that way.
     uint32_t cursorSlot = UINT32_MAX;
+    /// How many stream components the space has: 1 for a space that is one stream, and the number
+    /// of stream fields for a space written as several sequences (see `cursorSlot`).
+    uint32_t cursorCount = 1;
     /// Whether this repetition's own value is the recipe of the sequence its rounds make: the
     /// construct *delivers* its sequence as a stream instead of collecting it into an array
     /// (`streams note 1.1`). It is read from the type of the node's value, so the graph keeps no

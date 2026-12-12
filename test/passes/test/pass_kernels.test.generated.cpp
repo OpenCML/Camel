@@ -57,6 +57,7 @@ std::size_t installAll() {
     camelRegisterPass_draftOriginIdentityKernel();
     camelRegisterPass_dropCallArgumentKernel();
     camelRegisterPass_eachNodeKernel();
+    camelRegisterPass_eachStreamComponentsKernel();
     camelRegisterPass_edgeUsersKernel();
     camelRegisterPass_edgesCommitDifferentialKernel();
     camelRegisterPass_edgesCycleKernel();

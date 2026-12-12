@@ -59,6 +59,7 @@ void camelRegisterPass_draftNodeOwnerKernel(); // test/passes/test/draft_node_ow
 void camelRegisterPass_draftOriginIdentityKernel(); // test/passes/test/draft_origin_identity.cpp
 void camelRegisterPass_dropCallArgumentKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_eachNodeKernel(); // test/passes/test/each.cpp
+void camelRegisterPass_eachStreamComponentsKernel(); // test/passes/test/each_stream_components.cpp
 void camelRegisterPass_edgeUsersKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesCommitDifferentialKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesCycleKernel(); // test/passes/test/edges.cpp
@@ -151,7 +152,7 @@ void camelRegisterPass_writingsKernel(); // test/passes/test/writings.cpp
 namespace test {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 131; }
+constexpr std::size_t kernelCount() { return 132; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

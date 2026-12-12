@@ -385,7 +385,36 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             const camel::core::type::Type *spaceType =
                 view.typeOf(valueBehindGates(graph, norm.front()));
             if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Stream) {
-                loop.cursorSlot = streamLoops++;
+                loop.cursorSlot  = streamLoops;
+                loop.cursorCount = 1;
+                ++streamLoops;
+            } else if (each) {
+                // The space written as several sequences is one tuple-typed node
+                // (`for (x, y) in (a, b)`): its components are read each on its own, and a
+                // component that is a stream needs a consumption of its own, because a stream is
+                // pulled and two components pulled through one consumption would read each other's
+                // elements. The count is the number of stream fields and the ordinal is where the
+                // first of them sits in the frame's table; a space with no stream field keeps the
+                // counted path below (`cursorSlot` answers UINT32_MAX, which says it is not one).
+                const auto *spaceTuple =
+                    spaceType != nullptr
+                        ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
+                        : nullptr;
+                if (spaceTuple != nullptr && !spaceTuple->isTagged()) {
+                    uint32_t streams = 0;
+                    for (size_t field = 0; field < spaceTuple->size(); ++field) {
+                        const camel::core::type::Type *fieldType = spaceTuple->typeAt(field);
+                        if (fieldType != nullptr &&
+                            fieldType->code() == camel::core::type::TypeCode::Stream) {
+                            ++streams;
+                        }
+                    }
+                    if (streams > 0) {
+                        loop.cursorSlot  = streamLoops;
+                        loop.cursorCount = streams;
+                        streamLoops += streams;
+                    }
+                }
             }
             // The form of the space is the node's own payload, both for a LOOP and for an EACH: an
             // array, or a range iterated by index (设计 4.2, "范围直接按下标迭代，不先转成数组").
