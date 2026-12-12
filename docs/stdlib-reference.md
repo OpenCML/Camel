@@ -2396,6 +2396,181 @@ The complementary error function 1 - erf(x) per element.
 - Pure.
 - Example: `erfc([0.0] as float[])` gives `[1.0]`
 
+### Arithmetic and comparison, written as signs
+
+#### `add`
+
+```camel
+add: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs + rhs`, with NumPy broadcasting: a numeric operand spreads over the other side,
+and the result's element type is the wider of the two. `a + b` is this operator.
+
+- Pure.
+- Example: `add([1.0, 2.0] as float[], 1.0)` gives `[2.0, 3.0]`
+
+#### `subtract`
+
+```camel
+subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs - rhs`, with NumPy broadcasting and the same promotion as `add`. `a - b` is
+this operator.
+
+- Pure.
+- Example: `subtract([1.0, 2.0] as float[], 1.0)` gives `[0.0, 1.0]`
+
+#### `multiply`
+
+```camel
+multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs * rhs`, with NumPy broadcasting and the same promotion as `add`. `a * b` is this
+operator, and `multiply` is the name it is exported under, so `multiply(x, w)` and `x * w` are one
+value.
+
+- Pure.
+- Example: `multiply([1.0, 2.0] as float[], 2.0)` gives `[2.0, 4.0]`
+
+#### `divide`
+
+```camel
+divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs / rhs`, with NumPy broadcasting and the same promotion as `add`; an integer
+division rounds toward zero and division by zero is the fault the back end raises. `a / b` is
+this operator.
+
+- Pure.
+- Example: `divide([2.0, 4.0] as float[], 2.0)` gives `[1.0, 2.0]`
+
+#### `mod`
+
+```camel
+mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs % rhs` (the remainder with the sign of the divisor), with NumPy broadcasting and
+the same promotion as `add`. `a % b` is this operator.
+
+- Pure.
+- Example: `mod([5.0, -5.0] as float[], 2.0)` gives `[1.0, -1.0]`
+
+#### `pow`
+
+```camel
+pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+```
+
+Elementwise `lhs ** rhs`, with NumPy broadcasting: the result's element type is the promoted one
+of the operands, and the operator is also exported under the name `pow`.
+
+- Pure.
+- Example: `pow([2.0, 3.0] as float[], 2.0)` gives `[4.0, 9.0]`
+
+#### `neg`
+
+```camel
+neg: (t: T[...]) => T[...] when is_numeric::<T>()
+```
+
+Elementwise `-t`: the sign of every element flipped, in the operand's own element type. `-a` is
+this operator.
+
+- Pure.
+- Example: `neg([1.0, -2.0] as float[])` gives `[-1.0, 2.0]`
+
+#### `not`
+
+```camel
+not: (t: bool[]) => bool[...]
+```
+
+Elementwise `!t` on a mask: `true` where the mask is false and the same shape back, which is why the
+parameter is a plain `bool` array rather than a tensor. `!a` is this
+operator; a `bool` array is not a numeric tensor, so this is the one unary sign whose parameter
+admits a plain mask.
+
+- Pure.
+- Example: `not([true, false] as bool[])` gives `[false, true]`
+
+#### `lt`
+
+```camel
+lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise `lhs < rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a < b` is
+this operator.
+
+- Pure.
+- Example: `lt([1.0, 3.0] as float[], 2.0)` gives `[true, false]`
+
+#### `gt`
+
+```camel
+gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise `lhs > rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a > b` is
+this operator.
+
+- Pure.
+- Example: `gt([1.0, 3.0] as float[], 2.0)` gives `[false, true]`
+
+#### `le`
+
+```camel
+le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise `lhs <= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a <= b`
+is this operator.
+
+- Pure.
+- Example: `le([1.0, 2.0] as float[], 2.0)` gives `[true, true]`
+
+#### `ge`
+
+```camel
+ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise `lhs >= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a >= b`
+is this operator.
+
+- Pure.
+- Example: `ge([1.0, 2.0] as float[], 2.0)` gives `[false, true]`
+
+#### `strict_eq`
+
+```camel
+strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise strict equality, `lhs === rhs`: a `bool` mask of the broadcast shape, with no numeric
+coercion on either side. `a === b` is this operator, and `a !== b` is `strict_neq` -- the two are
+one comparison and its negation, which is why `!` has to admit a mask.
+
+- Pure.
+- Example: `strict_eq([1.0, 2.0] as float[], [1.0, 2.0] as float[])` gives `[true, true]`
+
+#### `strict_neq`
+
+```camel
+strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+```
+
+Elementwise strict inequality, `lhs !== rhs`: the negation of `strict_eq`, in the same shape and
+with the same no-coercion rule. `a !== b` is this operator.
+
+- Pure.
+- Example: `strict_neq([1.0, 2.0] as float[], [1.0, 3.0] as float[])` gives `[false, true]`
+
 ### Shape and reshaping
 
 #### `reshape`
