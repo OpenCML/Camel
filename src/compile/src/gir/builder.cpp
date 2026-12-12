@@ -2276,14 +2276,11 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 ExpectedValueScope statementScope(expectedValueType_, nullptr);
                 result = visit(child);
             } else {
-                // The operand scope of a composite literal builds its elements in the position of
-                // the literal, so the type it carries is the literal's own type and not the type
-                // of the element each child is. A child that asks its position what it has to
-                // deliver reads that difference and must not answer for the literal's whole value.
-                const bool outerOperandScope = inOperandScope_;
-                inOperandScope_              = gct->operands();
+                // A child of an operand scope is built in the position of the element or field it
+                // makes -- the literal's own type, not the type of the element each child is --
+                // so it is visited with the position it has, without the reset the branch above
+                // makes for a statement nothing takes the value of.
                 result = visit(child);
-                inOperandScope_              = outerOperandScope;
             }
             unusedStatement_ = nullptr;
             // The last statement of the block is where the block ends: an effect there runs after
