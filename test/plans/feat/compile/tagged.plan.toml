@@ -1613,3 +1613,15 @@ expect_stdout_exact = "Negative\n4\n7\n9\n"
 expect_output_not_contains = ["[Error]", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "null_word_is_not_absence"
+desc = "A null test and `??` ask the operand's type first: an `int` holding 0 is a value (so `??` keeps it and `== null` is false), a `T?` holding nothing is an absence (so `??` takes the default and `== null` is true), and a `T?` holding 0 is present. The null slot is the zero slot, so a word-only judgement would answer 'absent' for the zero."
+kind = "behavior"
+case = "../../../cases/compile/tagged/null_word_is_not_absence.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "0\n7\n0\nfalse\ntrue\n"
+expect_diagnostic_name = "SemanticDiag::KnownNotNull"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
