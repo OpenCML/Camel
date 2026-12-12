@@ -482,13 +482,13 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_cml"
 tier = "slow"
-desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: since the rule on `a..b` such a loop walks the range's stream through the range's `operator for` in the prelude, whose return type is the stream type `int..`, and the printer does not print a stream type. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns `T..`, this entry becomes the `for i in a..b` spelling it had."
+desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: the loop collects the states its rounds leave into an array, which this version of the printer does not print. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns arrays collected by a repetition, this entry becomes the `for i in a..b` spelling it had."
 kind = "negative"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::CmlUnsupportedConstruct"
-expect_output_contains = ["prelude::operator for", "int.."]
+expect_output_contains = ["a loop that collects values into arrays"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

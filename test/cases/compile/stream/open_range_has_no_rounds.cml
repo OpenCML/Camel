@@ -8,6 +8,6 @@ func open(i: int, stride: int) => Range {
 }
 
 func main() => int sync {
-    let n = loop s = 0 for i in open(0, 1) do s + 1
+    let n = (loop s = 0 for i in open(0, 1) do s + 1)->last
     return n
 }
