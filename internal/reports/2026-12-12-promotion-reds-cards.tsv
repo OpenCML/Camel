@@ -386,8 +386,8 @@ compile.function_values	operator_name_has_a_graph	C-1210-1118
 compile.native_declarations	native.graph_declaration_import	C-1210-1119
 compile.region_roots	region_roots.branch_value_dropped	C-1210-1150
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	C-1210-1121
-consistency.entering	entering.fallback_chain.fvm	C-1210-1122
-consistency.entry	entry.error_json.fvm	C-1210-1123
+consistency.entering	entering.fallback_chain.fvm	C-1204-259
+consistency.entry	entry.error_json.fvm	C-1204-260
 defun	defun.stream.pull_lowered	C-1210-1147
 feat.tools.selftest	selftest.hook_checker_contract	C-1210-1125
 modules.array_reduction_kernels	array_sum_kernel_overlap	C-1210-1126
