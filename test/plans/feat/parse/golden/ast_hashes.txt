@@ -3390,6 +3390,7 @@ e7968005026b1a81 ok test/cases/linear/loops/iterate_empty.cml
 b1b4732326d1a7d6 ok test/cases/linear/loops/iterate_tensor.cml
 e4b547a5a996138f ok test/cases/linear/loops/let_loop_then_statement.cml
 04466d81a2a16afc ok test/cases/linear/loops/loop_collect_multi.cml
+9cf3edfa0945fbcc ok test/cases/linear/loops/loop_value_with_a_constant_element.cml
 f3810125f181136a ok test/cases/linear/loops/macro.cml
 b52708925abb8715 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
@@ -3403,9 +3404,9 @@ dc78c07d84d42c98 ok test/cases/linear/loops/onnx_exported.cml
 0f148504d93c1029 ok test/cases/linear/loops/reduce_view.cml
 38ff8ca8d8389b90 ok test/cases/linear/loops/refuse_loop_no_channel.cml
 b07f29410b92defc ok test/cases/linear/loops/shapes.cml
-b65fcf7a6c22af7a ok test/cases/linear/loops/state_in_place.cml
+320666714f86b747 ok test/cases/linear/loops/state_in_place.cml
 124adcddcfe22306 ok test/cases/linear/loops/state_in_place_block.cml
-9f9be45b86b78442 ok test/cases/linear/loops/state_in_place_multi.cml
+90443753b7791c24 ok test/cases/linear/loops/state_in_place_multi.cml
 1183e50c466f63f4 ok test/cases/linear/loops/state_nested_in_place.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
 be2d3a6cbe068b2c ok test/cases/linear/loops/tuple_destructure.cml
