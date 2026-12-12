@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 210,
-  "tip": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
+  "promotion": 213,
+  "tip": "7c7a93c5f5916470bc9d9e1396b5b7d0d7752c45",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/kernel/runtime/resources.cpp (shared) changed)",
-    "note": "1130 entries of the fast layer declare more than one back end (3816 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1130,
-    "copies": 3816,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/compile.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 8 more changed)",
+    "note": "1132 entries of the fast layer declare more than one back end (3823 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1132,
+    "copies": 3823,
     "names": [
       "fvm",
       "inline_fvm",
@@ -482,14 +482,14 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 453,
-    "hash": "2accc2761aab6494773fa2a7fabe3661ee2556c2ac1d7eb866cc5e07d749bfc1"
+    "hash": "b42e1a6bd2fa79098612d8a44547b5a78a93fa82cad015700d45a8f3ca75aa68"
   },
   "jobs": 8,
-  "measured_at": "2026-12-12T08:35:34.147Z",
+  "measured_at": "2026-12-12T14:09:04.569Z",
   "readings": {
-    "total": 8288,
-    "pass": 7978,
-    "fail": 231,
+    "total": 8298,
+    "pass": 7799,
+    "fail": 420,
     "skip": 74,
     "known": 5,
     "host": "tangshan88",
@@ -502,21 +502,74 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-12-promotion-208-reds.tsv",
-    "baseline_note": "baseline is promotion 208: promotion 209 read fvm, which does not cover this reading's back ends (all)",
-    "new_reds": 0,
+    "against": "2026-12-12-promotion-212-reds.tsv",
+    "baseline_note": null,
+    "new_reds": 26,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 10,
+    "unattributed_reds": [
+      "compile.lambda_tuple_param let_unpack_arity",
+      "consistency.values value.deep_nested_enum.fvm",
+      "consistency.values value.deep_nested_enum.jit",
+      "consistency.values value.deep_nested_enum.nvm",
+      "consistency.values value.deep_nested_enum.prl",
+      "gpu.block_residency adam_three_rounds_cpu",
+      "modules.onnx_loop_collect loop_collect_forward_main.nvm",
+      "modules.optim optim.training_loop_matches_native.fvm",
+      "modules.optim optim.training_loop_matches_native.jit",
+      "modules.optim optim.training_loop_matches_native.nvm",
+      "modules.optim optim.training_loop_matches_native.prl",
+      "modules.optim optim.trajectory_matches_native.fvm",
+      "modules.optim optim.trajectory_matches_native.jit",
+      "modules.optim optim.trajectory_matches_native.nvm",
+      "modules.optim optim.trajectory_matches_native.prl",
+      "modules.std hash.basic",
+      "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+      "opt.loop_collect_copy loop_collect_copy.cxx_fold",
+      "opt.loop_collect_copy loop_collect_copy.fvm_and_full_pipeline",
+      "opt.loop_collect_copy loop_collect_copy.lang_fold",
+      "opt.loop_collect_copy loop_collect_copy.no_pass",
+      "opt.loop_collect_copy loop_collect_copy.two_loops_cxx_cse",
+      "opt.loop_collect_copy loop_collect_copy.two_loops_lang_cse",
+      "opt.loop_collect_copy loop_collect_copy.two_loops_no_pass",
+      "tools.inspect_copies inspect.copies.training_step",
+      "trans.profile_alloc profile.alloc_step"
+    ],
+    "vanished_reds": 50,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-12-promotion-210-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "compile.var var.a_loop_assignment_is_the_loops_state",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.var var.loop_write_outside_read_is_the_let_writing",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "linear.loops loops.discrete_loop_state",
+        "card": "C-1210-1074"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "compile.var var.a_loop_assignment_is_the_loops_state",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "compile.var var.loop_write_outside_read_is_the_let_writing",
+        "card": "C-1210-1081"
+      },
+      {
+        "case": "linear.loops loops.discrete_loop_state",
+        "card": "C-1210-1074"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-12-promotion-213-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -527,19 +580,176 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-12-promotion-210-reds.tsv",
-  "red_table_rows": 231,
-  "durations_file": "internal/reports/2026-12-12-promotion-210-durations.tsv",
-  "durations_on": "record/promotion-210-a982e0cf4c4d",
-  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-210-reds.tsv",
-  "cards_read_at": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
+  "red_table": "internal/reports/2026-12-12-promotion-213-reds.tsv",
+  "red_table_rows": 420,
+  "durations_file": "internal/reports/2026-12-12-promotion-213-durations.tsv",
+  "durations_on": "record/promotion-213-7c7a93c5f591",
+  "next_promotion_compares_against": "internal/reports/2026-12-12-promotion-213-reds.tsv",
+  "new_red_names": [
+    "compile.lambda_tuple_param let_unpack_arity",
+    "consistency.values value.deep_nested_enum.fvm",
+    "consistency.values value.deep_nested_enum.jit",
+    "consistency.values value.deep_nested_enum.nvm",
+    "consistency.values value.deep_nested_enum.prl",
+    "gpu.block_residency adam_three_rounds_cpu",
+    "modules.onnx_loop_collect loop_collect_forward_main.nvm",
+    "modules.optim optim.training_loop_matches_native.fvm",
+    "modules.optim optim.training_loop_matches_native.jit",
+    "modules.optim optim.training_loop_matches_native.nvm",
+    "modules.optim optim.training_loop_matches_native.prl",
+    "modules.optim optim.trajectory_matches_native.fvm",
+    "modules.optim optim.trajectory_matches_native.jit",
+    "modules.optim optim.trajectory_matches_native.nvm",
+    "modules.optim optim.trajectory_matches_native.prl",
+    "modules.std hash.basic",
+    "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+    "opt.loop_collect_copy loop_collect_copy.cxx_fold",
+    "opt.loop_collect_copy loop_collect_copy.fvm_and_full_pipeline",
+    "opt.loop_collect_copy loop_collect_copy.lang_fold",
+    "opt.loop_collect_copy loop_collect_copy.no_pass",
+    "opt.loop_collect_copy loop_collect_copy.two_loops_cxx_cse",
+    "opt.loop_collect_copy loop_collect_copy.two_loops_lang_cse",
+    "opt.loop_collect_copy loop_collect_copy.two_loops_no_pass",
+    "tools.inspect_copies inspect.copies.training_step",
+    "trans.profile_alloc profile.alloc_step"
+  ],
+  "merges_in_range": [
+    "7c7a93c5f5 generated files checked and regenerated on the merged tree",
+    "4ccf45b9fc Merge lane/C-1210-1042-loop-value-migration-b into integration",
+    "bb38da9ed8 Merge lane/C-1210-1082-each-stream-named-fault-wording into integration",
+    "f846c5b642 Merge the batch built at d4f3c644b73a: lane/C-1210-1042-loop-value-is-a-tuple-array",
+    "186ad11526 board: the each-over-stream card is corrected to the measurement, and prl core dump gets its own card",
+    "fc0d1a3b32 board: two cards record the shape the fix takes, a guard that names the gap",
+    "501a1a0f22 Merge the batch built at b8a8adbb5777: lane/C-1210-1082-dead-code, lane/C-1210-1166-review-notes",
+    "de1cb834e6 board: the parked empty-sequence guard branch is listed on the release item",
+    "09552846c9 board: the stream library is written on the construct that answers wrongly",
+    "9d63fec716 board: four cards from tonight readings, and the release item history catches up",
+    "6f5a9360bb board: the lanes that are running are listed on the release item",
+    "27fb74ef4d Merge lane/C-1210-1082-each-stream-named-fault into integration",
+    "76bdcf2b00 board: the eight reds that had no readable text are attributed, and two cards are opened",
+    "e8ccc843da Merge the batch built at 7ebc41229104: lane/C-1210-1252-fvm-stream-producer",
+    "1ea099826f board: a loop with several states yields a sequence of tuples, and the branch list is trimmed",
+    "727e03740f Merge the batch built at 0f64db0a379a: lane/C-1210-1042-loop-state-migration",
+    "58406c3a6b board: how a promotion is published once its reds have cards, and what migrating a loop's value means",
+    "cf9a4411c6 Merge record/promotion-212-dbfda02bbab8 into integration",
+    "6e85a48cd1 Merge the batch built at 4cbbacc974b6: lane/C-1210-1257-each-over-stream",
+    "1ac205684c board: this round's loop-value reds are owned by one card, and eight readings without a body get their own",
+    "4ac0e2d6ae Merge lane/C-1210-1102-region-sync-chain into integration",
+    "2cb575b632 board: the block-space card now names the sorting case and the reading it cannot give"
+  ],
+  "cards_read_at": "f0cc38fa2721f338b1080a6b54c4bf1d7ec129ee",
   "cards_at_publish": {
-    "read_at": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
-    "known_by_card": [],
+    "read_at": "f0cc38fa2721f338b1080a6b54c4bf1d7ec129ee",
+    "known_by_card": [
+      {
+        "case": "compile.lambda_tuple_param let_unpack_arity",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "consistency.values value.deep_nested_enum.fvm",
+        "card": "C-1210-1175"
+      },
+      {
+        "case": "consistency.values value.deep_nested_enum.jit",
+        "card": "C-1210-1175"
+      },
+      {
+        "case": "consistency.values value.deep_nested_enum.nvm",
+        "card": "C-1210-1175"
+      },
+      {
+        "case": "consistency.values value.deep_nested_enum.prl",
+        "card": "C-1210-1175"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cpu",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "modules.onnx_loop_collect loop_collect_forward_main.nvm",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "modules.optim optim.training_loop_matches_native.fvm",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.training_loop_matches_native.jit",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.training_loop_matches_native.nvm",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.training_loop_matches_native.prl",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.trajectory_matches_native.fvm",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.trajectory_matches_native.jit",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.trajectory_matches_native.nvm",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.optim optim.trajectory_matches_native.prl",
+        "card": "C-1210-1173"
+      },
+      {
+        "case": "modules.std hash.basic",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.cxx_fold",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.fvm_and_full_pipeline",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.lang_fold",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.no_pass",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.two_loops_cxx_cse",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.two_loops_lang_cse",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "opt.loop_collect_copy loop_collect_copy.two_loops_no_pass",
+        "card": "C-1210-1174"
+      },
+      {
+        "case": "tools.inspect_copies inspect.copies.training_step",
+        "card": "C-1210-1176"
+      },
+      {
+        "case": "trans.profile_alloc profile.alloc_step",
+        "card": "C-1210-1176"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "4e959a64a1fe0d7be421945df1036548d1d72a2e",
-  "pushed_develop_sha": "a982e0cf4c4d334902b8bc47125002a5547e6a47",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "dbfda02bbab8c7fcb802222a54a4cd9cb46c1862",
+  "pushed_develop_sha": "7c7a93c5f5916470bc9d9e1396b5b7d0d7752c45",
+  "published_by": "promote.mjs publish, after the measurement"
 }
