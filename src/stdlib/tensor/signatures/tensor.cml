@@ -111,6 +111,101 @@ export func erf(t: float[...]) => float[...]
 /// @example erfc([0.0] as float[])    // [1.0]
 export func erfc(t: float[...]) => float[...]
 
+// ---- arithmetic and comparison, written as signs ----
+
+// The signs a program writes -- `a + b`, `a < b`, `-a`, `!mask` -- answer operators of this module. Their
+// element type is the promoted one of the operands (or the operand's own, for a unary sign), so no
+// body-less declaration can state them: they are recorded here as the operators they are, with the
+// numeric stand-in the other computed entries use.
+
+/// Elementwise `lhs + rhs`, with NumPy broadcasting: a numeric operand spreads over the other side,
+/// and the result's element type is the wider of the two. `a + b` is this operator.
+/// @pure
+/// @example add([1.0, 2.0] as float[], 1.0)    // [2.0, 3.0]
+export func add(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `lhs - rhs`, with NumPy broadcasting and the same promotion as `add`. `a - b` is
+/// this operator.
+/// @pure
+/// @example subtract([1.0, 2.0] as float[], 1.0)    // [0.0, 1.0]
+export func subtract(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `lhs * rhs`, with NumPy broadcasting and the same promotion as `add`. `a * b` is this
+/// operator, and `multiply` is the name it is exported under, so `multiply(x, w)` and `x * w` are one
+/// value.
+/// @pure
+/// @example multiply([1.0, 2.0] as float[], 2.0)    // [2.0, 4.0]
+export func multiply(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `lhs / rhs`, with NumPy broadcasting and the same promotion as `add`; an integer
+/// division rounds toward zero and division by zero is the fault the back end raises. `a / b` is
+/// this operator.
+/// @pure
+/// @example divide([2.0, 4.0] as float[], 2.0)    // [1.0, 2.0]
+export func divide(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `lhs % rhs` (the remainder with the sign of the divisor), with NumPy broadcasting and
+/// the same promotion as `add`. `a % b` is this operator.
+/// @pure
+/// @example mod([5.0, -5.0] as float[], 2.0)    // [1.0, -1.0]
+export func mod(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `lhs ** rhs`, with NumPy broadcasting: the result's element type is the promoted one
+/// of the operands, and the operator is also exported under the name `pow`.
+/// @pure
+/// @example pow([2.0, 3.0] as float[], 2.0)    // [4.0, 9.0]
+export func pow(lhs: float[...] | number, rhs: float[...] | number) => float[...]
+
+/// Elementwise `-t`: the sign of every element flipped, in the operand's own element type. `-a` is
+/// this operator.
+/// @pure
+/// @example neg([1.0, -2.0] as float[])    // [-1.0, 2.0]
+export func neg(t: float[...]) => float[...]
+
+/// Elementwise `!t` on a mask: `true` where the mask is false and the same shape back. `!a` is this
+/// operator; a `bool` array is not a numeric tensor, so this is the one unary sign whose parameter
+/// admits a plain mask.
+/// @pure
+/// @example not([true, false] as bool[])    // [false, true]
+export func not(t: bool[...]) => bool[...]
+
+/// Elementwise `lhs < rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a < b` is
+/// this operator.
+/// @pure
+/// @example lt([1.0, 3.0] as float[], 2.0)    // [true, false]
+export func lt(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
+/// Elementwise `lhs > rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a > b` is
+/// this operator.
+/// @pure
+/// @example gt([1.0, 3.0] as float[], 2.0)    // [false, true]
+export func gt(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
+/// Elementwise `lhs <= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a <= b`
+/// is this operator.
+/// @pure
+/// @example le([1.0, 2.0] as float[], 2.0)    // [true, true]
+export func le(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
+/// Elementwise `lhs >= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a >= b`
+/// is this operator.
+/// @pure
+/// @example ge([1.0, 2.0] as float[], 2.0)    // [false, true]
+export func ge(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
+/// Elementwise strict equality, `lhs === rhs`: a `bool` mask of the broadcast shape, with no numeric
+/// coercion on either side. `a === b` is this operator, and `a !== b` is `strict_neq` -- the two are
+/// one comparison and its negation, which is why `!` has to admit a mask.
+/// @pure
+/// @example strict_eq([1.0, 2.0] as float[], [1.0, 2.0] as float[])    // [true, true]
+export func strict_eq(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
+/// Elementwise strict inequality, `lhs !== rhs`: the negation of `strict_eq`, in the same shape and
+/// with the same no-coercion rule. `a !== b` is this operator.
+/// @pure
+/// @example strict_neq([1.0, 2.0] as float[], [1.0, 3.0] as float[])    // [false, true]
+export func strict_neq(lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+
 // ---- shape and reshaping ----
 
 /// The elements in row-major order, in a new shape; one extent may be -1, which the element
