@@ -2992,4 +2992,16 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **留下的覆盖缺口开卡 `C-1210-1158`**：body-less 声明在 program 里两种拼写都被更早的诊断挡掉（`0x000181` 别的模块 / `0x00017C` 没有已加载的 C++ 模块）⇒ 那个形态的重叠检查只能从**模块注册**那侧覆盖（`test_support` 加一对声明 + 注册）。**这不是回归，是覆盖缺口**；重叠检查本身仍被 `when` 泛型函数覆盖着，所以不是"悄悄放弃"。
 
-**已进合并队列**：`1157` 给座位 1（预测 `compile: 0 of 9`、`ast_hashes` 动 2 行、`moved-entries 0/0/0`）；`1134` 给座位 2（预测 `compile: 0 of 1`、`ast_hashes` 动 1 行）。**两条都不碰构建输入 ⇒ 重合不重编**，符合"两格不同时起碰构建输入的批"。
+**已进合并队列**：`1157` 给座位 1（预测 `compile: 0 of 9`、`ast_hashes` 动 2 行、`moved-entries 0/0/0`）；`1134` 给座位 2（预测 `compile: 0 of 1`、`ast_hashes` 动 1 行）。**两条都不碰构建输入 ⇒ 重合不重编**，符合"两格不同时起碰构建输入的批"。### 12-12：`1150` 停在语义上——"值无人读的分支"今天根本不成立
+
+`lane-ssa-tail` 两次构建（枝上 0 提交、探针已删、`porcelain 0`）：
+
+- 用例原样跑（`std::gir`）：exit 0，stdout `a`；图里 `BRCH value_type="void"`、两臂 `std:io/println` 也是 `void`。
+- 探针一次跑三个（`a`／`c`／`s`）：**汇合 `int`、`let` 绑定没人读的那种也照跑**；写成分支语句的对照也跑。
+⇒ **"值无人读 ⇒ 不执行"这条今天根本不成立**，所以这条红既不是"期望写错了一点点"，也不是只跟 `println` 变 `void` 有关。
+
+**形状（同一层两处）**：`builder_diagnostics.cpp#layRegionWrites` ① 收集趟拿"汇合类型是否 `void`"当"这个 `if` 是语句"的**替身**；② `markOwnerOf` 把**任何**拥有"会写"区域的 `BRCH` 推进外层区域，**不问"这个分支的值有没有人读"**。而真事实在 `builder_control.cpp#buildBranch`（`unusedStatement_ == gct`／`dropsArmValues`），过了那一步被折成"汇合 Void"一个位、丢了。
+
+**用例为何红**：它写于 2026-11-16，那时 `println` 给 `int`；12-06 `8b11c48a91`（"print gives back nothing"）改成 `=> void panic` ⇒ **用例的判别式已无值可汇合**。这是旧读数的典型。
+
+**待裁的一格**：两臂都 `void` 的 `if` 作为 `let` 右值是语句还是"没人读值就不跑"。设计页 3.7 第 235 行只写"没有 `else` 的 `if` 本身没有值"。**我的默认：值被丢弃不丢副作用 ⇒ 今天的代码对、用例是旧读数**（理由：效果属于执行；否则 `let _ = if c then {println}` 会静默丢副作用，与同页 §7"故障会不会发生看有没有人用到"相反口径）。已报决策者；**先只读查历史**（当年靠哪一处绿），查清再动，代码一行未改。
