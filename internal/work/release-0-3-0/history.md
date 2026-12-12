@@ -3139,4 +3139,18 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **裁决**：继续做（这是计划正文自己的话：`generic.plan.toml:1760`"binds the graphs the root reaches"、`:1842`"is not a graph of its own"）。要求：① 先修 `made_`；② 找**一个公共接缝**统一收窄，不散着加；③ `writings` 0 红、`rounds.by_cpp` 12 保持；④ 红 3 条以上停、贴原文；⑤ **不动 `execute/pass.cpp`**；⑥ 若只剩"golden 还是旧形状"⇒ 旧读数，重录要设计层点头。已报决策者。
 
-**成本**：3 次构建、0 行提交（51 红、22 红两趟都按"红三条就停"撤回、`porcelain 0`）。
+**成本**：3 次构建、0 行提交（51 红、22 红两趟都按"红三条就停"撤回、`porcelain 0`）。### 12-12：`1160` 一句话改对了对象——红还在，但它现在指向真正的因
+
+枝 `lane/C-1210-1160-diagnostic-object@ecc03239c2`，1 文件 `+25/−9`（`src/kernel/runtime/resources.cpp`），1 次构建。
+
+**改法**：`unnamedReasonOf` 里先取 `kind`——`Func` 走 `program.calleeOf(graph, ref)->funcType()`（与同文件 `declaredClauseAt:2006-2013` **同一处读法**），`Call` 保持 `withInputsOf(ref)[0]` 原样；后面 `resources()`、`Generic`、`callee==nullptr`、`std::format` 四句逐字未动，**判定/报错条件/`exit` 全未动**。
+
+**读数（同一实例，`time::timed<int, Net>` 的 node 3）**：
+- 改前：`… makes an access no clause can name (write unknown): the function value it runs has no function type, so no clause says what it reaches`
+- 改后：`… (write unknown): the function value it runs publishes no resource clause (its type promises nothing), so nothing says what it reaches -- the commit would publish a body that reaches past its own declared effect`
+
+`exit` 仍是 **1**、`PassEffectBeyondType` **仍在**（那条红属 `1152`，本卡的要求正是"仍红、但话指向真正的因"）。
+
+**顺带核出的两件事**：① 同一形状另有 4 处 `with_inputs[0]`，3 处已按种类守卫、1 处读的是 loop 的区域载体，**都不是同一个错**；② 同一句话还有**第二个来路**——`Resolver::call`（`resources.cpp:864`/`:895`）只经 `closureAt` 的 `with[0]` 找体、找不到就落保守读数，那是 **Call 节点侧**的盲点，属 `C-1210-897`，本卡未动也不该动。
+
+**为什么这条值得单独走一趟**：一句读错对象的诊断**会把人往"补类型"里带**——今晚 `1152` 的车道差点就照着它去补类型，而真正的因在 `defunctionalize` 塞进去的体。**诊断的准确性是排期的一部分**，不是文案。
