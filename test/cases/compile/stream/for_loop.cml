@@ -8,19 +8,19 @@
  */
 
 func count(n: int) => int.. {
-    return loop st = n + 1 while st > 1 do st - 1
+    return (loop st = n + 1 while st > 1 do st - 1)->last
 }
 
 func total(s: int..) => int {
-    return loop acc = 0 for x in s do acc + x
+    return (loop acc = 0 for x in s do acc + x)->last
 }
 
 func bounded(s: int..) => int {
-    return loop acc = 0 for x in s while acc < 3 do acc + x
+    return (loop acc = 0 for x in s while acc < 3 do acc + x)->last
 }
 
 func counted(s: int..) => (int, int) {
-    return loop n = 0, acc = 0 for x in s do (n + 1, acc + x)
+    return (loop n = 0, acc = 0 for x in s do (n + 1, acc + x))->last
 }
 
 func main() sync {
