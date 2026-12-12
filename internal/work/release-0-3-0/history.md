@@ -2672,3 +2672,26 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 2. **203 与 204 的类别没变**：203 的分布是 `fail 305 / notrun 9 / pass 7902 / skip 66 / xfail 5`（合 8287），那 9 条**逐名核过全是 `notrun`**。⇒ **没有任何一条是"203 红 → 204 未跑"**，`new_reds 0` 仍成立。
 3. **两个加法都对得上**：204 `182 + 9 + 5373 + 43 + 3 = 5610`；203 `305 + 9 + 7902 + 66 + 5 = 8287`；红表行数 = `fail + notrun`，两趟同一口径（204 `191 = 182+9`、203 `314 = 305+9`）。
 4. **由此浮出一件事，要开卡**：**有一个库从 203 起就没编过**（两趟同 9 条、同类），这 9 条红**没有卡**——按发布闸的口径，没人认领的红先开卡（现象 + 最可能的来源）。库名不在任何已提交产物里（203/204 的 record JSON 都搜不到），只在那一趟的控制台日志 `[SUMMARY]` 的 `library: …` 里 ⇒ **取名字要那一趟的日志**，不重跑。
+### 发布到 `main` 的操作单（照文件抄的，12-12；未执行任何一步）
+
+**前置**：`AGENTS.md:5` 与 `agents/branching.md:81` 都要求"发布前明确确认**发布版本号**、**下一开发版本号**、**说明正文**"。两句写的都是 `changes.log`，**该文件在树里不存在**（真名 `CHANGELOG.md`；`scripts/setver.js:67` 两个名字都找）——别照字面找文件。`branching.md:45` 另有一条：**没有负责人授权不得推 `main`、`develop`、发布枝或 tag**。
+
+1. 从 **`develop`** 切发布枝（`branching.md:80`）：`git checkout -b release/0.3.0 origin/develop`（当前 `origin/develop = fa4f747b88`，即 204 量过的提交；`main ⊂ develop` 已成立 ⇒ 后面能快进）。
+2. 在发布枝上设版本号：`npm run setver 0.3.0`。它写**四处**（`scripts/setver.js:29-73`）：`package.json`、`src/tools/camel-cli/config.h`、`packaging/pypi/camel-lang/pyproject.toml`、`packaging/pypi/camel-lang/src/camel/__init__.py`（若写死），最后在 `CHANGELOG.md` 顶部**前插** `[0.3.0]`。
+3. **删掉空的 `[0.2.52]` 标题**（现 `CHANGELOG.md` L1 是 `[0.2.52]`、L2 空、L3 `[0.2.51]`）：`setver` 只做"首行不是 `[ver]` 就前插"、**不删标题**，而那个空标题是 `8e6675bbb2`（0.2.51 之后开发版本那一笔）加的 ⇒ 留着会读成"0.2.52 发过、无变更"。
+4. 把说明正文填进 `[0.3.0]` 下，版式照 `CHANGELOG.md:3-21`（`[x.y.z]`、空行、`Changes:`、`- **主题**：…`）。
+5. 组装笔（形状照 `f400b16590`）：`git commit -m "assemble v0.3.0: …"`。
+6. **先推发布枝**（`branching.md:82`）：`git push origin release/0.3.0` —— CI 真会跑（`ci.yml:18-25` 的 `release/**` 触发、tag 上只**构建** PyPI、上传要 `workflow_dispatch`）。**先推发布枝不是形式**：CI 红了在 tag 上就等于已发布版本红。
+7. CI 绿后**快进 `main`**（`branching.md:83`）：`git merge --ff-only release/0.3.0` —— **不是合并提交**，为的是"测量与 tag 之间不夹未测提交"。
+8. 打**注解** tag 并推（现有形状：`v0.2.51` 是注解 tag）：`git tag -a v0.3.0 -m "0.3.0"`。
+9. **校验不变量**：`git rev-parse main` 必须等于 `git rev-list -n1 v0.3.0`。
+10. 删发布枝：`git branch -d`（不用 `-D`）+ `git push origin --delete release/0.3.0`。
+11. `main` 合回 `develop`：`git merge --no-ff main`，再核 `git merge-base --is-ancestor main develop`（`branching.md:84`）。
+12. **只在 `develop` 上**抬下一开发版本：`npm run setver 0.3.1`（会再前插一个空标题，形状照 `8e6675bbb2`）；**发布线上此后不再有任何提交——不加版本号、不加文档**（`branching.md:85`）。
+13. 推 `develop` **只有合并位那条车道/合并工作树能推**（`agents/dispatch.md:113-114`；钩子按 `internal/tools/camel-gate.local.json` 的 `mergeWorktree` 放行）⇒ 第 11–12 步的提交要么在合并工作树里做，要么交给合并位推。
+
+**钩子与形状**：给 `integration` 的形状规则（每笔都是合并）**与发布无关**；`main` **没有**钩子形状规则（`refs/heads/main` 在 `pre-push` 里 0 命中），完全靠上面第 7 步的 `--ff-only` 纪律；**推 tag 时钩子答"nothing judged"**（tag 不写行，靠 CI）。
+
+**易漏项**：① 版本号在**四处**，只有 `setver` 一次全写——`setver.js:16-20` 的注释记着历史事故（"写了两处就抛，树里 0.2.47 只改了读者最先打开的文件"）；② PyPI 上传不是 tag 自动做的；③ 发布后 `develop` 比 `integration` 多两笔（合回 main + 版本号）⇒ **下一次晋级前 `integration` 要先合 `develop`**（`promote.mjs:53` 拒绝非快进发布；0.2.51 那次的实际形状记在 `internal/plans/2026-12-04.cn.md:155`）；④ **`0.2.51` 的实际到达形状是双亲合并提交，与新规则（`--ff-only`）不同——按新规则做，不要复刻它**；⑤ 清发布枝前确认 `release` 这个名字不是那个需要负责人决定的长驻 ref（`branching.md:72`）。
+
+**当前卡点**：只差负责人两件——**版本号三件确认**与**推 `main`/tag/发布枝的授权**（`branching.md:45`）。其余每一步都能照上表机械执行。
