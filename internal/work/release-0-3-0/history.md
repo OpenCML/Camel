@@ -3080,4 +3080,14 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **`discarding` 行（按规矩不属"必须停"那一类）**：丢的 3 个全是生成物（`docs/reference/camel-for-ai-stdlib-signatures.md`、`docs/stdlib-reference.md`、`ast_hashes.txt`），**没有一个在 `src/` 下**，内容已随 1134 那批落进 integration ⇒ 槽位残留，不是源码丢失。
 
-**耗时**：measure 105.0 s（build 15.1 / test 89.9）、checks 19 s、gpu-plans 195 s（读数不计入出口码）、整作业 4m33s。
+**耗时**：measure 105.0 s（build 15.1 / test 89.9）、checks 19 s、gpu-plans 195 s（读数不计入出口码）、整作业 4m33s。### 12-12：`1153` 第 4 次构建——失败点在 `resolveInlineValueExit`，而那一句没有日志
+
+`--log-include OptimizePass,DraftInline` 之后：`Inline splice begin` **57** 条、`finished` **47** 条、`rebound` 47 条。**只开始没完成的 10 条，节点号全是 349**（`main → __g_92__$lift3` 的调用点），每次都是 `cloned 2 nodes from callee` + `collected 0 executable entry roots`，随后**没有 `finished`、没有任何拒绝/守卫/diagnostic**，扫描直接走到 `__root__`（无 round 重启 ⇒ `engine.cpp:1298` 的 `if (!inlineCallInOrder(...)) continue;` 吃掉了它）。
+
+**位置（读代码，不是猜）**：`inlineCallInOrder`（`engine.cpp:1408`）→ `inlineCallableInDraft`（`draft_inline.cpp:2341`）；`:2624` 那条 `rebound` 日志之后到结尾，只有 `resolveInlineValueExit`（`:1471-1508`，**整段无一行日志**）、一个会报 diagnostic 的 `GUARD`（`:2711`）、以及**`:2722-2723` 的裸 `return DraftInlineResult{}`**（条件 `result.valueExit == kInvalidNodeRef`）。⇒ **卡面收窄成**："splice 被调用；克隆 2 节点、重绑 2 个形参之后 `resolveInlineValueExit` 得不到值出口，`:2722` 静默返回；`engine.cpp:1298` 只 `continue`。**不是'没吭声'，是'失败那一句没有可打的日志'**——splice 五条 INFO 都在。"
+
+**顺带解释 47/57**：同一趟里另外 47 次 splice 正常 `finished`，只有"提升出来、体内没有可执行入口的闭包"反复失败 10 次。**`entryRoots=0` 是它自己报出的现成信号。**
+
+**下一手（不在本卡做）**：让 `resolveInlineValueExit` 认"出口是被转发/捕获值、体内无可执行入口"的闭包，或在候选筛选里用 `entryRoots=0` 排除这类 callee。**等下 `1151` (B) 的读数**：若 (B) 落地后 `direct_calls` 仍 4，问题在 (B) 或在这条，都要单独派。
+
+**四趟的五个数逐字相同**（`graphs=32 nodes=876 direct_calls=4 closures=9 specializations=7`），每趟只回答一个互斥问题：① 提升图里的活调用是哪个 ② `1→4` 的因 ③ 是不是预算 ④ splice 走到哪一步。**构建 4 次、0 行改动、0 个临时文件**；期望、计划、内联判据、`std::stats` 计数口径**一律未动**。
