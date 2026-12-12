@@ -3792,3 +3792,6 @@ the staging is not the repository tip and could not be made so:
 - loop 值迁移枝落尖（`ce032bb01d`）：`compile: 0 of 10`、**`builds 0`**（`M=0` 时工具不走 build 那一步，用这棵树已有的安装做生成）、`ast_hashes 10/10` 正好那 10 份用例、`moved-entries 0/0/0`、守卫 `372/372`。**"`M=0` 也编一次"这条旧形状这次没发生**——批的时间账要按 `builds` 读，不按 `M` 推。
 - 一条被推翻的"另一条路"：`delivering_loop_positions.cml:12` 的 `let s: int.. = loop i = 0 while i < 3 do i + 1` **是有状态的**（`i`），所以它走普通交付；`git grep 'StreamType::create' src/compile/src/gir` 只有两处（`:3408` EACH、`:4639` LOOP）。**真正无状态的是 `stream.cml#unfold` 自己**，它才是"空元组流"那个坑的唯一受害者。
 - 设计问题已上报：`values.cn.md:88` 的例子是**无标注**的 `while true` loop 交"流"，而代码的判定是"由位置期望（标注）定"。⇒ 两条路：形状定（会波及 12-13 夜里按"while-only 收数组"改的 11 条用例）或期望定（设计页那个例子要补标注）。**我的默认是这一轮只做标注这条路**，不把"形状定"夹在交付这一枝里做。
+- 交付判定改定（决策者 12-13）：**交付跟着迭代空间与形式走，不跟位置走**——数组、有限范围、字符串、映射 ⇒ 交数组；**流、无终点范围、只有 `while` 没有 `for` ⇒ 交流**。`builder_control.cpp:4584-4586` 里 `expectedValueType_` 那一项**删掉**，判定变成"形式与空间定"；这与先前删掉的 `sequenceDelivery` 的期望类型条件是**同一种错**：按位置期望决定交付。⇒ `iterate` 不需要位置标注，要数组的地方写 `->collect` 或把 `while` 改成 `for` 一个有限空间。
+- 由此昨夜那条 `loop-value-migration` 枝（按"while-only 收数组 ⇒ 包 `->last`"改的 10 份用例，已落 `ce032bb01d`）会再红一次：**这是有意的两次迁移**，不是回归。第二遍在交付这一枝里同枝迁完，并附改前/改后红数。
+- 无状态 `while`-only 头现在也有真实使用者：元素类型取**体值类型**（`k=0` 三处落点：`4247` 之前抓体值、`4681-4684` 的 void 分支让位给交付、`5299` 的 `stateCount == 0` 早退要开"体的值为元素"的收集）。**只作语句**的无状态头值仍是 `void`，要有直接断言。
