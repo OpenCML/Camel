@@ -3109,4 +3109,17 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 3. **真正越界的那处**（`std::jgir` dump，无 opt，222 张图）：`timed` 的实例有两种——通过的带**回调类型作第三实例参数**（`time::timed<int, f32[...], (x: T) => R uses var clock>`），失败的是裸的 **`time::timed<int, Net>`**（signature 只有 `uses var clock`）。`std::opt` 里的 `std::defunctionalize`（`opt.cpp:25`）把"经参数 `f` 的调用"改写成**对变体图的直接 `FUNC` 调用** ⇒ 该实例的 body 真的 reach 到那些 lambda 的 `fs`/`console` ⇒ **commit 说"超出自己的声明"这一句是读对的**；欠的是计划 L202-203 自己写的："A pass that splices a body into that instance owes the instance's own declared type what the body reaches"。
    **为什么这个实例的声明里没有 fs**：实例键就是证据——`instantiateGenericCall` 的普通参数循环（`builder_generics.cpp:2193-2220`）在 `actualResources.mode != Concrete`（`:2204`）或 `adopted == declaredResources`（`:2213`）时 `continue`，两条路都不写 `$resources:<param>` 绑定 ⇒ 实例按模板写死的 `uses var clock` 建出来。
 
-**改法已批 A**：让 `std::defunctionalize` 在把变体调用写进某个图时，**按被调变体的 clause 并集加宽那张图的声明**（复用 `draft_inline.cpp:1035-1071` 的 `setRenumberedClause`，并集用 `sem::both`）；只动被 defun 改写过的图的 `funcType().resources()`，不动节点/调用方/`expect_exit`，不松检查。另批一次定性构建（`std::defunctionalize std::nop` 单跑，跑前写预测），**两个构建不许并成一个**——并了以后红起来分不清是 A 错还是元凶在 inline。若 A 之后 commit 仍以 `(write unknown)` 拒绝，停下来报，那才是 B（补效果归属）。
+**改法已批 A**：让 `std::defunctionalize` 在把变体调用写进某个图时，**按被调变体的 clause 并集加宽那张图的声明**（复用 `draft_inline.cpp:1035-1071` 的 `setRenumberedClause`，并集用 `sem::both`）；只动被 defun 改写过的图的 `funcType().resources()`，不动节点/调用方/`expect_exit`，不松检查。另批一次定性构建（`std::defunctionalize std::nop` 单跑，跑前写预测），**两个构建不许并成一个**——并了以后红起来分不清是 A 错还是元凶在 inline。若 A 之后 commit 仍以 `(write unknown)` 拒绝，停下来报，那才是 B（补效果归属）。### 12-12：`1158` 补齐 body-less 形态的重叠检查覆盖——用"影子模块"，`src/` 零改动
+
+枝 `lane/C-1210-1158-body-less-overlap@3c8510ef81`，起枝点 `8d70b579cc`，1 笔 2 文件 `+198`，**`git diff --stat -- src/` 空**、`porcelain` 空、`ast_hashes.txt` 未碰。
+
+**为什么过去没有这条覆盖（照抄进卡面的一句）**：**重叠的 body-less 声明只能写在模块自己身上（算子必须属于声明所在的模块、且该模块已加载），而所有用例共用的 `test_support` 一旦写上这一对，就会在加载时 `BuildAbortException`——每个 `import test_support` 的程序一起红；所以过去谁也没法把它写进去，检查的这一支从没有读数走过。**
+
+**办法（比 `CAMEL_STD_LIB` 更直接）**：scratch 目录里放**安装的 `test_support.cmo` 副本 + 用例自己写的 `test_support.cml`**（模块搜索顺序"导入者自己的目录"优先，`docs/cli.md:87`），同一个 `main.cml` 跑三次：
+- **(A)** 真安装 ⇒ `exit 0`、无诊断 ⇒ 证明"补这对之前不可能红"；
+- **(B)** 影子模块 + 重叠对（`when is_arm_int::<T>()` 与 `when is_arm_int_or_i32::<T>()`，只在 `int` 上重叠）⇒ `exit 1`、`SemanticDiag::WhenDeclarationOverlap`（+ `ImportedModuleHasErrors`）、code **`0x030001E0`**，原文 `Two declarations of 'when_arms_overlap_kernel' both apply to the type 'int': …`；六个片段都是**逐条断言命中**，另断言 `data.modulePath` 指向 scratch ⇒ **"影子确实被读到"由报告本身证明**，比比哈希强；
+- **(C)** 改互斥 ⇒ `exit 0` ⇒ 红钉在"重叠"本身。
+
+**中间自捉一条**：C 第一次用了未定义的 `is_arm_i32` ⇒ 条件求不出、走旧口径 `NativeDeclarationOverlap 0x03000180`（"can take the same call"），补上定义后才绿 ⇒ **"重叠"与"求不出"两种红长得不像，这正是 C 那条对照的价值**（少了它，B 的绿可能只是"没求出来"）。
+
+整份计划 `total 117, pass 117, fail 0`、`RUN_EXIT=0`、`summary.libraryReds: []`；两条老钉子（`native.when_declaration_overlap`、`array_sort_redeclaration`）同趟仍绿。构建 **2 次**（第 1 次唯一红是它自己漏写一个谓词，记在它账上）。
