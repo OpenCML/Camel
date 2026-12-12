@@ -3565,3 +3565,14 @@ the staging is not the repository tip and could not be made so:
 **二、提交说明里写"谁裁的"也被判痕迹。** 说明写"…the card that read the tree instead of **the ruling**"，`check-process-traces` 判 `process traces in commit messages: 1`——它的口径是"说明里不该有**谁裁的**"。改成"…the card that recorded the old reading" 即 0。⇒ 与"说明里不写角色、日期、派工号"同族，**多一条：不写"裁决/裁定"这类归属**。
 
 **三、任务板满（`Team task limit 256 reached`）** ⇒ 铁律 19"派一条车道 = 建一条任务"**今天建不出新任务**。处置：本轮的派工仍按"派工消息 + 事项 `history.md` 摘要"记；**清板本身是一件活**（结掉已交回/已合入的任务），记进 `misc`，**不抬上限**（与 `internal/` 上限同一条规矩）。
+### 12-12 22:40 今日审查第一轮的落地面（三条前提被实读改写、一张卡拆成两张）
+
+**一、"类型退役"不是一车。** 车道按 `streams-core-spec.cn.md:291-302` 实读，S2 的面是：kernel 3 文件（`stream.h`/`stream.cpp`/`func.cpp`）+ `builder_call.cpp:2861-2870` + `builder_control.cpp:4002-4405`（`buildStreamLoop` 整台机器）+ `cpp_types.cpp:312-325,933-941`（std::cpp 要新增拒绝诊断）+ `defunctionalize.cpp` 5 处 + `jvp.cpp` 3 处 + `transpose/members/loop.cpp` 的流机器分支 + `prelude.cml:1207-1271` + 20 条用例判断 ⇒ **6–8 笔**。⇒ 拆成 `C-1210-1102`（**最小一片**：类型关系退役 + `builder_call`/`cpp_types` 两处"拒绝并点名"）与 `C-1210-1252`（其余 + 最后删拉取者与 `RegionOpener` 改按激活持有）。最小一片的硬门：**整树能编 + `libraryReds` 不新增 + stream 计划红数不增（改前 `88/78/10`，那 10 条已有卡）**；它交的是**`stepType` 剩余命中清单**（不是 0 命中）——那张清单就是 `1252` 的工单。
+
+**二、"范围空间交状态"只有一半对，A2 收窄成"Range 参数那条路"。** 基线 `f7176f88f8` 上的实测：`for x in 0 .. n`（区间**字面量**）**早就交序列**（`collectionCount 1`、`(int,int[])`）；真正 `collectionCount 0`、`type` 三件 `(stream, bool, acc)` 的是 `for x in r`（**`r: Range` 参数**），它走 `buildStreamLoop` 的 while 机器（`kind:"while"`）。⇒ 我把"区间字面量"与"Range 参数"当成了一件事，**这是派工前提被实读推翻的又一例**（规则五十一）。A2 因此**排在 `1102` 最小一片之后**：`buildStreamLoop` 又是 `1252` 要整台拆的机器，两条车道同改一处会把红混在一起。
+
+**三、"`fvm`/`jit` 靠第二编码才绿"是错的：它们是明拒。** 现尖上 `stream.loop_value_stream.fvm/.jit` 由 `fvm/compile.cpp:112-130` 明拒（`a stream loop over a delivered loop product has no producer in this run`）；靠第二编码的是 **nvm 那一族消费用例**（`step_value`/`pull_order`/`consumed_twice`/`two_loops_consume` … 20 条 PASS）。⇒ **第 2 步删拉取者不会在 fvm/jit 上造新红**，红的是要迁移的那批 nvm 用例。
+
+**四、A3 的根在 parse，不在 GIR。** `src/parse/src/ast/builder_expr.cpp:1627-1634`：元组模式里**只把有 `IdentRef` 的字段 `names.emplace_back`**，而 `_` 是没有 `IdentRef` 的 `Pattern` ⇒ **什么都不 push，位置就没了**；上面 `:1609-1611` 的注释却写着"a leaf that binds nothing (`_`) leaves its position unnamed"——**注释是契约，代码没实现**。两个现象同一个根：`_` 掉了 ⇒ `nameCount` 少 1 ⇒ ①三名字对三元组**报 `TupleUnpackingCountMismatch`**；②名字剩一个时它**绑的是整个元组**。改法有既成约定：`gct/types.h:173` 的 `kDiscardName = "_"` + `builder_static.cpp` 已有 13 处 `!= kDiscardName` 跳过 ⇒ parse 里 `push_back(kDiscardName)` 占位、绑定处按名字跳过，**位置索引本来就按 `i` 推进**。
+
+**五、交付与派工（本小时）**：`C-1210-1207` 交回 `lane/C-1210-1207-traces-c @ 0dfd685511`（7 文件 `+26/−28`，纯注释/文案，两处自查 `0 traces`），已入队并注明**它触发了"改 `camel-remote.ps1` 的批要额外跑一趟不带计划的最小运行"那条硬规矩**；`C-1210-1251`（`check-diagnostic-ownership` 接 `-Check`，`reportOnly`/`decides:false`）与 `C-1210-1253`（发版前提交说明痕迹体检）分别派给两条车道。**一次派工发给了两条车道**（1251），当轮撤回——**派工前先看这个名字有没有已经在别人手上**。
