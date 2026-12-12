@@ -1078,3 +1078,43 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::nop"]
 expect_exit = 0
 expect_output_not_contains = ["breaks the branch-arm invariant"]
 timeout_ms = 60000
+
+# ---- the caller's own node keeps the caller's type when a body answers with its argument ----
+
+[[tests]]
+name = "arg_node_keeps_caller_type.runs"
+desc = "Every back end inlines a call whose body reads its parameter and answers with that same parameter, and prints the array the caller built: what the splice hands back is the caller's own value, so the program runs as it did before the splice."
+kind = "behavior"
+case = "../../../cases/opt/inline/arg_node_keeps_caller_type.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[1, 2, 3]\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "arg_node_keeps_caller_type.keeps_caller_type"
+desc = "The value a splice hands back is the caller's own node, so it keeps the type the caller gave it: the conversion node the call was written on stays `int[3]` and does not take the declaration's `int[]`. The same case read without the pass shows that node as `int[3]`; a splice that retyped it would show `int[]` here."
+kind = "behavior"
+case = "../../../cases/opt/inline/arg_node_keeps_caller_type.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+expect_exit = 0
+timeout_ms = 10000
+verify_script = """
+({ input, assert }) => {
+    const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
+    assert(graph, 'main graph missing')
+    assert(!graph.nodes.some(n => n.kind === 'CALL' || n.kind === 'FUNC'), 'the call must be inlined away')
+    const prints = graph.nodes.filter(n => n.label === 'std:io/println')
+    assert(prints.length === 1, `expected one print, got ${prints.length}`)
+    const feed = graph.edges.find(e => e.target === prints[0].id && e.kind === 'normal')
+    assert(feed, 'the print reads no value')
+    const value = graph.nodes.find(n => n.id === feed.source)
+    assert(value, 'the value the print reads is missing')
+    // The node the call was written on is the caller's, so the splice leaves its type alone: the same
+    // case read without the pass shows this node as `int[3]`.
+    assert(
+        value.outputType === 'int[3]',
+        `the value the splice handed back is typed ${value.outputType}, not the caller's int[3]`)
+}
+"""

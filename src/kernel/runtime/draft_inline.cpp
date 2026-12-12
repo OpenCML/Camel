@@ -2911,10 +2911,15 @@ DraftInlineResult inlineCallableInDraft(
         result.ctrlEntry = result.ctrlExit;
     }
     // A body that ends in its own value leaves that value node itself as the call's result, and no
-    // bridge gate is made to carry the declaration's type. The node is the copy this splice made
-    // for the body, so it takes the declaration's type here -- another call of the same function,
-    // typed differently, is spliced into a copy of its own and keeps its own type.
-    if (callValueType != nullptr && draft.alive(result.valueExit)) {
+    // bridge gate is made to carry the declaration's type. Only a node this splice made for the
+    // body is the call's result to retype. A body that answers with one of its arguments -- or with
+    // a value a formal stands for, which `resolveInlineValueExit` remaps to the operand -- hands
+    // back a node of the caller's, and that node speaks for the caller's own type at every other
+    // reader it has: the declaration's type passes through it, it is not written onto it. Another
+    // call of the same function, typed differently, reads its own argument and keeps that
+    // argument's type.
+    if (callValueType != nullptr && result.valueExit >= static_cast<gc_node_ref_t>(slotsBefore) &&
+        draft.alive(result.valueExit)) {
         draft.setNodeDataType(result.valueExit, callValueType);
     }
     // What the splice added around the body (the gates of the arguments, the bridge gate of the

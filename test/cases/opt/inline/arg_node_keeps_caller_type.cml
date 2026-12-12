@@ -1,0 +1,21 @@
+/**
+ * A call written where a value is wanted, of a body that reads its parameter and answers with that
+ * same parameter: the splice hands the caller's own node back, so that node keeps the type the
+ * caller gave it (`int[3]`) and does not take the declaration's (`int[]`). Reading the parameter in
+ * the body is what keeps the call from carrying the argument as an unread effect, and answering
+ * with the parameter is what leaves no bridge gate between the caller and the node.
+ *
+ * The argument is a checked conversion, which is a node of the caller's that runs at run time: a
+ * constant carries its type in the static table, where a node's own header is not what a reader
+ * sees.
+ */
+
+func keep(xs: int[]) => int[] {
+    let n = len(xs)
+    return xs
+}
+
+func main() sync {
+    let open: int[] = [1, 2, 3]
+    keep(open as int[3])->println
+}
