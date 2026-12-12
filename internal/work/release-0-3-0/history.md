@@ -3292,4 +3292,21 @@ collected 0 executable entry roots, and its answer is not one the caller holds.
 
 **处置**：单独立卡 `C-1210-1163`（先设计后实现，**不是发布阻塞项**）；`1153` 本卡按"具名 decline 已落地、349 自证、活跃调用数 = 1 与基线持平、零新增红"收口。
 
-**两段猜测都被零构建否掉**（先是"缺 access 记录"、再是"closure 形参"）——**先量再判**这一条今晚已经第三次被验证了。
+**两段猜测都被零构建否掉**（先是"缺 access 记录"、再是"closure 形参"）——**先量再判**这一条今晚已经第三次被验证了。### 12-12：`internal/` 两页过程页离树（落点 `b097221f98`）
+
+**落点**：合并提交 **`5c9e90f80f`**（父 `72bf3408` + `fd69b695c1`），最终尖 **`b097221f98`**（撞尖后又并了新尖 `ff073c79f0`——那是我在它起批后推的 records 批；重合路径原话 `the 4 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs`，**没重编**）。
+
+**读数（合并位在落点上重跑，不采信枝上那份）**：
+```
+internal: 293 file(s), 80879 line(s) of text, 0 binary file(s)
+guard-count: check-internal-files 293
+guard-count: check-internal-lines 80879
+exit=0
+reports index: 9 page(s) = 7 .cn.md (6 in the index, 1 in the format section) + 2 page(s) with other names … exit=0
+moved-entries: 8191 before, 8191 after: 0 added, 0 removed, 0 moved
+builds 0 (0.0 s)   total 103.8 s   discarding: 没有
+```
+
+**一处读数差要说清**：我先前记的 `80818` 行与落点上的 `80879` 差 **61 行**，原因是**量的不是同一棵树**——`80818` 是车道枝上那一刻（撞尖前），落点上并进了 4 笔 records 又从 `internal/` 添了约 17 行、且合并基本身是 `295 / 82025`。**以落点读数为准**：文件 `293`（与枝上一致），行 `80879`。
+
+**这批的`compile` 形状**：工具把它判成**文档合并**，原话 `the batch changes only pages and internal records (3 file(s)); landing it as a documentation merge -- nothing is built and no plan is read` ⇒ **`0 of N` 在这条路径上不以 `compile:` 形式出现**，报读数时按原句报，不改写成 `0 of 3`。
