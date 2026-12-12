@@ -3235,4 +3235,18 @@ total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
 
 另三条把载体钉死的原文：`:94`（效应包含按**调用处的类型**判，按实例化）、`design-principles :165`（"直接调用与经函数值调用**读同一个类型**"——改读被调图会让两条路径读的不是同一个东西）、`:162`（"推断只看函数体，自下而上……**使用处的类型约束不反过来决定被调函数的资源**"——顺藤摸到被调图正是被禁的第二条通路）。`:166`/`:400` 则指出该修的是"那个值为什么不写子句"，即 `C-1210-1161` 那条类型/推断发表侧。
 
-**这条的价值**：它把一张"看起来更聪明、范围又小"的候选**在动代码之前**结掉了——**读设计页比试一版便宜，也比试一版可信**。`C-1210-1162` 结案、不实现；要动就动 `C-1210-1161`。
+**这条的价值**：它把一张"看起来更聪明、范围又小"的候选**在动代码之前**结掉了——**读设计页比试一版便宜，也比试一版可信**。`C-1210-1162` 结案、不实现；要动就动 `C-1210-1161`。### 12-12：`1161` 题面重述——不是"发表后再读"没落点，是对那个值没有可读对象
+
+零构建读完建图器的测量与发表两侧，结论是这一卡原来的提法**不成立**：
+
+1. **发表只覆盖 `builtBodies`**（`builder_resources.cpp:1385-1390`），而 transforms 的算子在**编译期**造出来的图**不在里面** ⇒ `inferredResources_` 没有它们的条目 ⇒ **发表永远走不到它们的类型上**；
+2. `__g_786__`（`#macro with_grad` 展开出的 lambda）虽是体、也在 `inferredSignatures_`，但它的测量被 `lin_t` 那个自身无 clause 的值类型卡住 ⇒ `anyOf` 非空 ⇒ `:1444` 不发表；
+3. 那个值到了 `step` 的图里是 **PORT**（用例注释 `fs_copies_order.cml:68-71` 自己写着"A fallback stored in a `let` first would make the macro's argument a value and defer `with_grad` to run time"）⇒ `reachOfCall` 的"已知闭包"支路（还要求零参零 with）不可能命中。
+
+**读点全表**：建图器侧 `reachOfFunc`/`reachOfCall`/`readFunctionOperandReach`/`readCalleeSignature`/`adoptCallbackClauses`/`checkInferredResources`，运行期 `Resolver::call`/`declaredClauseAt`/`effectBeyondDeclaration`——**全部读"类型或声明"，没有一处读"发表后的测量表"来给某个值的类型补 clause。这条通道从来没写过。**
+
+**三条候选**：**D1a** 发表后按**类型出现处**重写（`retype.cpp` 的 `GraphTypeSubstitution`/`retypeGraph` 正是这台机器，**目前零调用者**；合规但是程序级）；**D1b** 让算子造的图也进测量表（排序问题，范围更大）；**D1c** 声明侧显式写子句——**类型别名写不出"F 的子句"，是语言层问题，得问负责人**。
+
+**决定**：不在本条枝上再花构建（"给 `transposeSignature` 的输入争 clause 来源"正是 B1/B8 已证否的那条）。`1161` 按"排序/发表通道缺失"重述，`1162` 已按设计结案。
+
+**一个副产品值得记**：一台**现成但零调用者**的机器（`retypeGraph`）今晚被读出来了——**找到"该有人用却没人用"的机器，比再试一版更容易指向正确的架构动作**。
