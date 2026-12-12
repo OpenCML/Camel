@@ -17,8 +17,15 @@ import { grad } from vjp
 
 with <w: float>
 func squares(n: int) => float {
-    let xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
-    return (loop acc = 0.0 for x in xs do acc + x * x)->last
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // Both loops hand the sequence of their rounds now: the first grows `xs`, the second sums
+    // it. The first's condition can stop it before the first round, the second's space is the
+    // array the first built (it holds the seed, so it is never empty).
+    let rounds_xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
+    let xs = if len(rounds_xs) == 0 then [w] else rounds_xs->last
+    let rounds_sum = loop acc = 0.0 for x in xs do acc + x * x
+    return if len(rounds_sum) == 0 then 0.0 else rounds_sum->last
 }
 
 func main() sync {

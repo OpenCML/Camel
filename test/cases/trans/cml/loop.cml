@@ -1,7 +1,11 @@
 // `for`, `while` and `for ... while` loops, one state and two, a struct state, an arm in the
 // body, and a body that runs effects before it gives the next state.
 func sum(xs: int[]) => int {
-    return loop acc = 0 for x in xs do acc + x
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // `xs` can be empty, so the empty sequence answers the initial state -- 0.
+    let states = loop acc = 0 for x in xs do acc + x
+    return if len(states) == 0 then 0 else states->last
 }
 
 func count_to(n: int) => (int, int) {
@@ -9,14 +13,17 @@ func count_to(n: int) => (int, int) {
 }
 
 func find(xs: int[]) => int {
-    return loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
+    // The same claim, and the condition can stop it before the first round.
+    let states = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
+    return if len(states) == 0 then -1 else states->last
 }
 
 func announce(xs: int[]) => int sync {
-    let total = loop acc = 0 for x in xs do sync {
+    let states = loop acc = 0 for x in xs do sync {
         println('step', x)
         acc + x
     }
+    let total = if len(states) == 0 then 0 else states->last
     println('total', total)
     return total
 }

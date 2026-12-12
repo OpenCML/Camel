@@ -13,7 +13,11 @@ func twice(a: f32[2]) => f32[2] sync {
 
 #gpu
 func step(x: f32[2]) => f32[2] sync {
-    let y = loop a = x for k in [1, 2] do a + a
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The space is `[1, 2]` and cannot be empty.
+    let states = loop a = x for k in [1, 2] do a + a
+    let y = states->last
     return twice(y) + y
 }
 
@@ -22,7 +26,9 @@ func twice_host(a: f32[2]) => f32[2] sync {
 }
 
 func step_host(x: f32[2]) => f32[2] sync {
-    let y = loop a = x for k in [1, 2] do a + a
+    // The same claim, and the same non-empty space.
+    let states = loop a = x for k in [1, 2] do a + a
+    let y = states->last
     return twice_host(y) + y
 }
 

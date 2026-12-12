@@ -21,7 +21,12 @@ func pair(n: int) => float {
 with <w: float>
 func table() => float {
     let a = w + 1.0
-    let xs = loop xs = [0.0] while len(xs) < 3 do xs->append<a>
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The condition can stop the loop before the first round, so the empty sequence answers
+    // the initial state -- the list holding 0.0.
+    let rounds = loop xs = [0.0] while len(xs) < 3 do xs->append<a>
+    let xs = if len(rounds) == 0 then [0.0] else rounds->last
     return xs[1] + xs[2]
 }
 

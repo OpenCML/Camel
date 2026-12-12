@@ -18,14 +18,21 @@ func capture() => float {
 with <w: float>
 func state() => float {
     let empty: float[] = []
-    let losses = loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The space is written out here and cannot be empty.
+    let rounds = loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>
+    let losses = rounds->last
     return losses[0] + losses[1] + losses[2]
 }
 
 with <w: float>
 func state_struct() => float {
     let empty: P[] = []
-    let ps = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    // A loop's value is the sequence of the states after its rounds (repetition.cn.md 36), so the
+    // array this case reads is the last entry's.
+    let rounds = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    let ps = rounds->last
     return ps[0].x + ps[1].x
 }
 

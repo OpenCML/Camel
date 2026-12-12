@@ -7,13 +7,16 @@ import { regions } from tiles
 
 #gpu
 func repeat(x: f32[3]) => f32[3] sync {
-    let y = loop a = x for k in [1, 2] do a * 2.0
-    return y
+// A loop's value is the sequence of the states after its rounds, not the state it ends at
+// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+    // The space is `[1, 2]` and cannot be empty, so `->last` meets no empty sequence.
+    let states = loop a = x for k in [1, 2] do a * 2.0
+    return states->last
 }
 
 func repeat_host(x: f32[3]) => f32[3] sync {
-    let y = loop a = x for k in [1, 2] do a * 2.0
-    return y
+    let states = loop a = x for k in [1, 2] do a * 2.0
+    return states->last
 }
 
 func main() sync {
