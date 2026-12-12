@@ -95,7 +95,7 @@ const KNOWN_TWICE = new Map([])
  * The known entries that name no record. A known entry's reason carries the identifier of the
  * record that explains it; an entry without one is a suppression, and this says so.
  */
-function knownEntriesWithoutCard(table) {
+function knownEntriesWithoutRecord(table) {
     const bare = []
     for (const [uri, reason] of table) {
         if (!/[A-Z]-\d{4}-\d{3,4}/.test(reason)) {
@@ -106,7 +106,7 @@ function knownEntriesWithoutCard(table) {
 }
 
 const wantsSelftest = process.argv.includes('--selftest')
-const bareKnown = knownEntriesWithoutCard(KNOWN_TWICE)
+const bareKnown = knownEntriesWithoutRecord(KNOWN_TWICE)
 if (bareKnown.length > 0 && !wantsSelftest) {
     for (const uri of bareKnown) {
         console.error(
@@ -126,17 +126,17 @@ if (wantsSelftest) {
     const cases = [
         {
             what: 'an entry whose reason names no record is refused',
-            got: knownEntriesWithoutCard(new Map([['op/x', 'it was always like this']])),
+            got: knownEntriesWithoutRecord(new Map([['op/x', 'it was always like this']])),
             want: ['op/x']
         },
         {
             what: 'an entry whose reason names its record passes',
-            got: knownEntriesWithoutCard(new Map([['op/x', 'the record speaks first (R-1210-1007)']])),
+            got: knownEntriesWithoutRecord(new Map([['op/x', 'the record speaks first (R-1210-1007)']])),
             want: []
         },
         {
             what: 'every entry in this file names a record',
-            got: knownEntriesWithoutCard(KNOWN_TWICE),
+            got: knownEntriesWithoutRecord(KNOWN_TWICE),
             want: []
         }
     ]
