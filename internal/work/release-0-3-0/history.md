@@ -3826,3 +3826,10 @@ the staging is not the repository tip and could not be made so:
 - **`as T[]` 的 GCT 层落法也不通：GCT 没有类型。** `GCT::Node::type()` 返回的是节点种类 `NodeKind`，不是静态类型；GCT 是建图前那一层，"源是流、目标是 `T[]`"在那里判不出来（构建错：`non-pointer operand type 'NodeKind' incompatible with nullptr`）。⇒ 该笔已回退（`bca8ee3c65`），枝停在 `c5cc05914a1b`（交付字节那笔仍在、仍对）。
 - **裁定：拆 `visitEachNode`、抽出 `Builder::buildEach(spaceNode, join, delivery, bodyBuilder)`**，`visitEachNode` 与 `visitCastNode` 都调它——**一份代码、两个调用者，仍是唯一构造路**；combiner/条件/keep 的判定留在 `visitEachNode` 里。**两笔提交**：① 纯搬移（行为零变化）；② 加调用者 + 库里 `collect` 体改 `s as T[]`。判据集**必须加推导式那一层**（拆共用入口最可能的坏法是"某个 `each` 的交付或端口变了"，只有推导式计划看得见），并**拆前拆后各打一张推导式的 `std::gir` 图逐项比**。
 - 排期：`C-1210-1241` 的用例余量**先落**（纯 `test/` + `benchmarks/`，不碰 `src/`），`1224` 那枝**后落**且不拆开——**它是唯一能让 6 个 `import stream` 的库编过的那枝**。`stream.cml` 的状态编码那一半（`iterate` 首位置、`chunks` 两槽具名）与 `collect` 的体同文件，所以**分两条车道、两条枝，且都要在动那个文件前先核现状**。
+## 13 日 03:00–03:45
+
+- `C-1210-1241` 用例批落尖（`e41edaf0b6`）：20 份枝文件 + `ast_hashes` **17 对行**重录 + `coverage-table` 1 行；`compile: none of the batch's 20 file(s)`；`moved-entries 0/0/0`（`8206 → 8206`）；生成物三步**先红后绿**（`--check exit 1` → 重录 → `exit 0`）。批里**没有测试读数**（`builds 0`），车道那组 `fail 109 → 99` 不记作批的读数。
+- 晋级 216 发布：被测尖 `6c8c30b8be`，`verdict: no new red`、**新增崩溃 0**；红表 320 行（相对 215：新增 0、转绿 3、缺席 1）；卡表两把尺子 `AS WRITTEN 306/14`、`STRIPPED 316/4`，无卡 4 条是 `opt.camel_optimize/camel_optimize.rounds.*`（215 里已红）；`develop` 前移到被测尖。
+- 成对源（`C-1210-1244`）：解析层接上后，三条探针**全是 `SIGSEGV rc=139`**，而 `each` 用同一段读法三后端全绿 ⇒ 崩在 `loop` 那条路；崩因定到 AST `builder_expr.cpp:1585`（`get<cst::IdentDef>()` 对 `EnumTuplePattern` 解空），且 `hasFor()` 挂在单个 `binder_` 上，**只加空判断会把 loop 静默降成 while**。正解：`loop` 的 for 头装一列元素名，照 `each` 整套抄，**7–9 文件 100–150 行**；GIR 段等 `1224`。**通则：语法收下新形态而下层未就绪时，连下层一起做，否则不放开。**
+- 换容器的连带缺陷：`Tree::clone` 把 `LOOP` 与 `EXPT/EACH/…` 归组读 `payload_.names` ⇒ `count` 变成 `stateCount | (elementCount << 32)`，约 34 GB 分配；枝上已修（LOOP 单列一支、`while` 形态要特判 `loopHasIterable` 再取元素数）；**该分支今天零用例覆盖**，开 `C-1210-1247` 补钉。
+- 池位风波：一条枝被两棵树先后检出（`porcelain` 前后皆空，无改动丢失）；`1224` 枝一度零树检出、ref 完好；改为**用工具正路新造专用树**（`new-worktree.ps1 -Path … -Detach <sha>` 再 `switch`）。纪律：**工具拒绝 = 停，不许换一种方式做同一件事**。
