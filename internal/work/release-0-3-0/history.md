@@ -3171,4 +3171,19 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **一条值得记的槽读数**：宿主槽里留着一份**陈的** `ast_hashes`（属于上一批的合并点 `8a311d0e29`，里面 `branch_value_dropped.cml` 还是旧散列 `00fb570b…`），工具的处置是 `kept from host tree …; discarded, not written back` —— **丢弃陈份、用树上那份**。座位核了三处取值（`base 557d75a511 ⇒ 8e68276d`、`tip 8908eec2a8 ⇒ 8e68276d`、宿主那份 `⇒ 00fb570b`）确认推出去的是对的。⇒ **"槽里的生成物可能是陈的"不是异常，是常态**；它的危险在与 `-NoBuild` 组合（规则四十六/七十七），单看这一批不危险。
 
-**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。
+**build 从零的原因原文**：`this slot's build belongs to another tree …` → `the build/ it holds was made from 515a62180770…; clearing it and building from scratch`，`BUILD_CCACHE hits=876 misses=3` ⇒ 共享槽被别的树占过，不是本批的错。### 12-12：`1152` 的 A 被读数否掉——补类型只是把债换了个持有人
+
+`defunctionalize` 那一版（`+70/−1`：按 `setRenumberedClause` 的形状重建同一个声明，把被改写图新指到的变体图的 clause 用 `sem::both` 并进 `funcType().resources()`）**编过、跑过、验过**，结论是它做对了自己那一步、但方向不对：
+
+- 变体图 `__g_795__` 的声明是 `(u: int) => Net`，**根本没有 clause**；
+- `sem::both` 遇 open 保持 open（`resource_semantics.cpp`）⇒ 实例的声明变成"不承诺"；
+- `effectBeyondDeclaration` 的 `mode != Concrete ⇒ 返回 nullopt`（`resources.cpp:2297-2299`，"a type that promises nothing covers everything"）⇒ 实例放过；
+- **拒绝原样上移一层**：`node 26 of graph 'section_train' (a call of 'time::timed<int, Net>') … (write unknown)`。
+
+⇒ **不是清不掉这笔债，是债换了持有人**：并成开口 = **把类型说得更少**，与卡面"补类型"的方向相反，还动了 inline 的判定面（"回调碰不碰资源决定重复能不能无序跑"）。**改动已撤，枝上 0 提交**，补丁留作证据。
+
+**根因确认为 `(write unknown)`**：defun 塞进实例的那个 lambda 体里有**没有 access 记录的操作符**。已排除 `op/set_field`、`op/set_index`（`builtin.cpp:685-686` 在不碰资源名单里）、`op/fill`（`:815 .pure = true`）；候选是 `builtin.cpp:404-436` 注释点名的那批"no Camel declaration names"的操作符（复合赋值 `assn_*`、tangent 一族），它们**只写了 panic 表**。
+
+**下一步（零构建先行）**：读用例回调 → 逐个查 access 记录 → 判"漏了"还是"本就保守"（**要引设计页原话，不许凭感觉**）→ 点出操作符之后才给构建预算。**若属"本就保守"，正确处置不是补记录，而是让用例不去碰它或记成"设计上不可命名"。**
+
+**顺带一条**：`camel_inline.two_call_sites.order_edge_and_boundary`（卡 `C-1210-1115`）与 `defun.stream.pull_lowered`（卡 `C-1210-1124`）是既有红，六份计划**无新增红**；构建累计 4 次。
