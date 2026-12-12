@@ -1060,6 +1060,6 @@ expect_exit = 0
 expect_stdout_contains = ["view_count_ok"]
 known_fail = true
 known_fail_owner = "the work on the edge a view's count() needs at graph build"
-known_fail_reason = "`src/kernel/runtime/graph_edges.cpp` refuses the runtime graph a `view` builds when its node list is taken through `count()`: `Runtime graph '__g_243__' breaks its edge invariants (1 violation(s))`. The function is never called, so the missing edge is registered while the body is built, not when it runs."
-known_fail_msg = "camel: internal error: Runtime graph '__g_243__' breaks its edge invariants (1 violation(s)):"
+known_fail_reason = "`src/kernel/runtime/graph_edges.cpp` refuses the runtime graph a `view` builds when its node list is taken through `count()`: the graph breaks its edge invariants with one violation, because the missing edge is registered while the body is built and the function is never called."
+known_fail_msg = "breaks its edge invariants"
 known_fail_ends_when = { prints = "view_count_ok" }

@@ -2071,7 +2071,32 @@ case = "../../../cases/modules/tiles/shared_closure_specialized.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
-expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"graph\":\"__g_64__\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
+expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
+verify_script = """
+({ input, assert }) => {
+    const prefix = 'TILES_PLACEMENT '
+    const rows = input.normalized.stdout.split('\n')
+        .filter(line => line.startsWith(prefix))
+        .map(line => JSON.parse(line.slice(prefix.length)))
+    // The closure is the graph the compiler names, not the source: a stamp, whatever its number is
+    // this run. Pinning the number made this entry red every time an unrelated graph was added
+    // before it, which says nothing about the decision the entry is about.
+    const stamped = rows.filter(row => /^__g_[0-9]+__$/.test(row.graph))
+    assert(stamped.length === 1, 'the closure is the only graph the compiler stamps: ' + JSON.stringify(rows.map(row => row.graph)))
+    assert(stamped[0].body === 'host' && stamped[0].nodes > 0, JSON.stringify(stamped[0]))
+    // The `#gpu` body is the one unit: exactly one row is gpu-required, it is not the closure, and
+    // the unit holds every node it needs on the device with nothing left on the host.
+    const device = rows.filter(row => row.body === 'gpu-required')
+    assert(device.length === 1, 'one graph is the device unit: ' + JSON.stringify(rows))
+    assert(device[0].graph !== stamped[0].graph && device[0].host === 0 && device[0].gpu_required > 0, JSON.stringify(device[0]))
+    const residencyPrefix = 'TILES_RESIDENCY '
+    const residency = input.normalized.stdout.split('\n')
+        .filter(line => line.startsWith(residencyPrefix))
+        .map(line => JSON.parse(line.slice(residencyPrefix.length)))
+    const unit = residency.find(row => row.graph === device[0].graph)
+    assert(unit?.blocks?.device === 1 && unit?.blocks?.host === 0, JSON.stringify(unit))
+}
+"""
 timeout_ms = 180000
 
 [[tests]]
