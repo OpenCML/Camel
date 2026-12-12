@@ -395,7 +395,7 @@ modules.array_sort_kernels	array_sort_kernel_overlap	C-1210-1127
 modules.graph	regions_after_inlining	C-1210-1128
 modules.graph_facts	rewrite_inline	C-1210-1154
 modules.index_semantics	declaration_evaluator	C-1210-1130
-modules.onnx	export_each_if	C-1210-1131
+modules.onnx	export_each_if	C-1210-1156
 modules.operator_semantics	registration_and_queries	C-1210-1132
 modules.stdlib_registry	registry.verify_ops	C-1210-1133
 opt.algebra	library.laws.graph	C-1210-1134
