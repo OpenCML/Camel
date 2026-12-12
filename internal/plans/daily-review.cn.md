@@ -232,3 +232,37 @@
 
 - 节点种类 switch 的棘轮：仍是每批只读改动波及的单元；请协调者贴出今天各批 `guard-count-changed` 的原文，有涨的当轮派。
 - 认领红合成一处：成立，`promote.mjs` 不收 `--reds`，认领只在卡表。
+
+## 每日代码审查（integration 尖 `a808653805`，过去 24 小时非合并提交约 90 笔）
+
+### A. 要修的（已核到行）
+
+1. **流的第二种编码又活了**：`src/stdlib/std/exec/include/camel/execute/loop_frame.h:352-381` 的 `loopBegin` 用 `dynamic_cast<::Stream *>` 加 `NullSlot` 判断，在配方与"函数值逐次调用"两种编码之间分派，`stream_value_pull.h:39` 新加 `CalledStreamActivity` 实现后者；`src/stdlib/std/install.cpp:63-70` 只由参考执行器装拉取者，快速虚拟机与 JIT 共用这一个全局槽。与 D-1207-947 裁定的方向 (A)"流只有配方一种编码"相反。改法：生产函数值编码的地方改交配方，删掉 `CalledStreamActivity`、`setStreamValuePull` 与这条分派；区域打开者那个每次循环事件都改写的静态槽（`nodevm.cpp:761`、`gotovm.cpp:420`、`trampoline.cpp:452`）一并改成按运行持有。
+2. **范围空间的 `loop` 仍交最终状态**：`0f5385b3cc` 说明里写"范围空间交的是各轮结束时的状态"，于是把 `prelude.cml:1187,1205` 的 `count`、`fold` 去掉 `->last` 去迁就它。`loop` 的值无论什么空间都是序列（12-09 裁定），库不能迁就缺陷。改法：修范围空间交序列，再把两处 `->last` 加回（取代 D-1207-949 第③条的改法）。
+3. **`each` 元组头的 `_` 让名字错位**：`src/parse/src/ast/builder_expr.cpp:1629-1633` 只给 `IdentRef` 推名字，`_` 不占位，而 GIR 按位置取元组字段，`each for (_, y) in (a, b)` 里 `y` 会拿到 `a` 的元素；上方注释说"`_` 留空它的位置"，与代码相反。`src/compile/semantic/syntax_index.cpp:746` 同形。补一条用例。
+4. **`zip` 不再故障，声明仍写 `panic`**：`prelude.cml:1348`。去掉。
+5. **数组、范围、流三份同名库函数**：`map`、`filter`、`fold`/`collect`、`take`、`chunks`、`zip`、`count` 各写了数组版、范围版、流版（`prelude.cml`、`stream.cml`）。目标是一份定义、交付随输入（重复参考页对实现清单第 8 条），S2 之后排上。其中 `chunks` 两版语义已分叉（数组版留下最后不足 k 的一段，流版丢掉），见 D。
+6. **同一个空序列守卫贴了五遍**：`rules.cml:539,555,571,587,602`，每处 `start(f)` 算两次；`transpose.cml:1814`、`array.cml:108` 同形。收成一个函数。
+7. **死代码与不可达分支**：`inOperandScope_` 只写不读（`builder.h:1604`、`builder.cpp:2283-2286`）；`attachVisibleLoopSequence` 的多状态分支在调用方要求 `declaredStates == 1` 时不可达（随 D-1207-949 第②条一起变活）；`mir_builder.h:682-725` 四个 `emitCallTrampoline*` 无人引用。
+8. **注释与代码相反**：`install.cpp:63-69`、`loop_frame.h:364-365` 说打开者由标准库装（那次调用已删）；`growable.h:46` 把命令行选项叫环境变量；`fastvm.h:92` 新的文档注释落在错的字段上；`tensor.cml` 节注释说声明用数值替身，`neg`（:163）已是泛型。
+
+### B. 要修的（车道先核）
+
+- 内联拼接改了调用方自己节点的类型：`draft_inline.cpp:2915-2918` 对 `result.valueExit` 调 `setNodeDataType`，注释说它是"这次拼接做的副本"，而形参那条路可能交回调用方的实参节点；同一修法只在 `entryRoots.empty()` 时跑（:1556），门的回溯走 32 步就静默放弃（:1430）。
+- `GraphDraft` 把节点起源存了两份（头部 `origin` 与新的 `boundNodeOrigins_`，`3e0a63fc42`）。
+- fvm/JIT 编译遇到含交付循环的图就拒，注释却说"遇到时"；拒后返回空图，`compileAndLinkGraphs` 照链（`compile.cpp:112-131`）。
+- `scripts/common.js:22` 的 `componentLibNames` 是手抄的核心库表，同一组改动已让别处改读 `cmake/components.json`。
+- `stream.cml:141` 的 `collect` 没有空流守卫，同类都有；`stream.cml:41` 有一处占位的 `case null => head.0`。
+
+### C. 过程痕迹（同一笔清掉）
+
+- `scripts/check-builtin-operator-trait-coverage.mjs` 的数据与失败文案仍要求卡号（`C-YYYY-NNN`、"开卡"），`KNOWN_TWICE` 已空；`test/tools/oversight-items.test.mjs:296`"three batches today"；`collect-out.js:479`、`camel-remote.ps1:6320`、`install_layout.cpp:5-7`、`bytecode_semantics.h:9`、`draft_inline.cpp:2797`、`stream.cml:138-140`、`array.cml:101-106` 的历史叙述。
+
+### D. 交负责人的
+
+- **`chunks` 最后不足 k 的一段留不留**：数组版留、流版丢。流版丢是因为流结束时不能再交一个元素（流的核心规格 Q11，未定）。建议：留（与多数语言一致，也与数组版一致），这要求 Q11 定成"流结束时可以交出最后的状态"；Q11 定之前两版先都按"留"写数组版、流版标待定。
+
+### E. 两样每日读数
+
+- 存储种类 `switch` 棘轮：本机没有编译命令表，读不到；请构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，报今天的数，以后每天记一行。
+- 认领红合成一处：本轮未核，随下次。
