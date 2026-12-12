@@ -3261,4 +3261,21 @@ total / pass / fail / skip / known = 8288 / 7978 / 231 / 74 / 5
 
 **本卡的活**：退化拼接（`entryRoots.empty()` 且候选落在已绑实参的形参端口 ⇒ `valueExit = boundActualInputs[idx]`）+ 记账（其余以 `InlineDecline::ValueExit` 带节点号，**不许再静默 `continue`**）。读数口径：**`direct_calls` 总数与"扣掉 3 个死声明自调用后的活跃调用数"两个都报**，对外红表按总数记，本卡看后者。
 
-**这条的可复用点**：一条断言若要求"内联层消掉内联层按设计不能消的东西"，那不是车道的失败，是**判据挂错了层**——今晚这是第二次（第一次是 `1151` 自己那 11 条读数的形状）。
+**这条的可复用点**：一条断言若要求"内联层消掉内联层按设计不能消的东西"，那不是车道的失败，是**判据挂错了层**——今晚这是第二次（第一次是 `1151` 自己那 11 条读数的形状）。### 12-12：`1153` 第一半落地——静默失败变具名 decline，`direct_calls === 1` 这条判据不属本卡
+
+**成立的一半（真缺陷修掉）**：`engine.cpp:1298` 的静默 `continue` 变成 `InlineDecline::ValueExit` + `callNode`，10 次失败现在全部打出
+
+```
+Inline splice node 349 gave up: callee '__g_92__$lift3' cloned 2 nodes,
+collected 0 executable entry roots, and its answer is not one the caller holds.
+```
+
+（10 次、`rejected` 0 次）⇒ **349 的身份自证 = `main → __g_92__$lift3`**，与零构建的定位一致。
+
+**被否的一半（照实报）**：`Inline splice` 仍 **57/47**（预测 57/48）、`direct_calls` 仍 **4**（预测 3）。原因可读：`$lift3` 交回的值**不是"GATE 指向直接调用形参"**——`remapFormalNodeToActual` 只认 `orderedClonedDirectCallFormalNodes`，而 lift 的捕获值是 **closure 形参**，不在那张表里，端口 `dataIndex == 0` 仍拦在 `resolveValueCandidate:1406`。
+
+**判据重述**：`direct_calls === 1` **不是这条卡的判据**（另 3 个是死声明自递归，属 `1151` 家族、已定无解）；本卡看**活跃调用数 = 1**（4−3），与基线持平。
+
+**读数**：9 份计划 15 红 = 六份 `opt` 基线 14 红逐条一致 + 1 条预期红（`inline_cycle.within_call_fold_then_inline`）；`mm/writings` + `opt/writings` **0 红**；`self_recursion`/`mutual_recursion` 全绿；枝 `3955fd70ea`（1 笔、4 文件 `+124/−5`）已排合并批。
+
+**一条可复用的操作坑**（车道查到）：**带 `envs` 的用例不能与 `-RunCamel` 并用**（闸门明确拒 `-RunCamel` + `-Env`）；要"内联照跑、程序只编译不执行"，用 `std::cxx::fold std::cxx::inline std::nop` 这类构型。
