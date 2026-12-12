@@ -1127,7 +1127,7 @@ d0d8688ca5e8ce59 ok test/cases/compile/enum/gc_stress.cml
 ac5ab7c74d576a89 ok test/cases/compile/enum/generic_tree.cml
 cd1ee91ba4fd826e ok test/cases/compile/enum/refuse_grad.cml
 9b45f099f395090b ok test/cases/compile/enum/refuse_onnx.cml
-e0f1921bf43567f1 ok test/cases/compile/enum/shapes.cml
+2041d7196c86956c ok test/cases/compile/enum/shapes.cml
 6b87a496457d96af ok test/cases/compile/enum/type_argument_not_inferred.cml
 649164b22c2b10f4 ok test/cases/compile/enum/warn_after_wildcard.cml
 4c918069ee7a0acc ok test/cases/compile/enum/warn_duplicate_case.cml
@@ -4269,7 +4269,7 @@ eae180262fb47364 ok test/cases/modules/rules/explain_target.cml
 41da557761b57a8f ok test/cases/modules/rules/fact_arg_not_constant.cml
 3c6ae25ea0d9e2ec ok test/cases/modules/rules/fact_at_type_argument.cml
 b2f8813572df3f02 ok test/cases/modules/rules/fact_at_type_argument_target.cml
-92234ea0518fe2a5 ok test/cases/modules/rules/fact_capture.cml
+53a3510915a2a805 ok test/cases/modules/rules/fact_capture.cml
 7b44a1c6f337cb43 ok test/cases/modules/rules/fact_capture_target.cml
 11ae7fe2025d085b no test/cases/modules/rules/fact_case_binds_nothing.cml
 82a408beb518fbaa no test/cases/modules/rules/fact_const_case_without_type.cml
@@ -4284,7 +4284,7 @@ d096a7f7f24012cf ok test/cases/modules/rules/fact_no_value.cml
 802aec2ed11d83c6 ok test/cases/modules/rules/fact_parts.cml
 5a1bca7e5a3af1a7 ok test/cases/modules/rules/fact_query_value.cml
 fed3fa7f60203d9d ok test/cases/modules/rules/fact_target.cml
-e29ba97c665f32b0 ok test/cases/modules/rules/fact_value_type.cml
+a3a990e1cbe030ec ok test/cases/modules/rules/fact_value_type.cml
 9398a7ee3382bcc3 ok test/cases/modules/rules/fact_value_type_target.cml
 3f6c5cc4c546515a ok test/cases/modules/rules/fact_with_case.cml
 e70df59d7d85387e ok test/cases/modules/rules/fact_with_value.cml
@@ -5236,7 +5236,7 @@ b70ed975fed5efb5 ok test/cases/perf/gc/alloc_small.cml
 f08df72c15df57f2 ok test/cases/perf/gc/map_chain.cml
 97e6ecd7c1e51ffe ok test/cases/perf/startup/imports_nothing.cml
 fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
-5104fb799aa64f2c ok test/cases/runtime/attempt_in_loop.cml
+f233dab17ba5f189 ok test/cases/runtime/attempt_in_loop.cml
 79d6e33486f81e93 ok test/cases/runtime/jit_direct_call.cml
 37de25ae84612a73 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
