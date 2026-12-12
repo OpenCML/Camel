@@ -120,3 +120,15 @@
 - **这 74 笔里唯一的构建输入是 `caa50cf76d`**（`C-1210-1153` 的棘轮修复重投：`draft_inline.h` 4/0、`draft_inline.cpp` 88/3、`opt/config.h` 8/0、`inline/engine.cpp` 24/2），其余 11 个路径全在 `internal/`。⇒ **这是它第一次进整层，而层里一条新红都没有**——"批里编过"到这里才变成"层里不红"。
 - 耗时：`build 15.1 s`、`test 137.3 s`、`checks 1 run / 0 failed (41 s)`、`gpu-plans exit 1`（transfer 19.5 / build 22.4 / plan 183.0，total 256 s）、整作业 `5m42s`；`[provenance]` **无 `discarding`**（槽位干净）。
 - **发布闸**：两条在 208 / 209 / 210 / 211 四次读数上都成立；**组装六步仍一条未执行**（等授权与三句确认）。
+### 12-12 19:0x 预演：`setver.js 0.3.0` 在一次性枝上真跑过（`scratch/setver-dryrun`，已删）
+
+**结论三条，全部有原文**：
+
+1. **它改四个文件**：`package.json` `"version": "0.2.52"` → `"0.3.0"`、`src/tools/camel-cli/config.h` `#define VERSION` 同改、`packaging/pypi/camel-lang/pyproject.toml` `version = ` 同改、`CHANGELOG.md` **在文件最前面插两行**；`numstat` = `2/0`（CHANGELOG）+ `1/1` × 3。**`__init__.py` 不在 `numstat` 里**，它走 else 分支、打印 `packaging/pypi/camel-lang/src/camel/__init__.py reads its version from the installed distribution; nothing to write`。
+2. **`CHANGELOG.md` 那个空容器不会被覆盖**：判据是 `if (!notes.split('\n')[0].startsWith('[0.3.0]'))` ⇒ 把 `'[0.3.0]\n\n'` 拼到整个文件前面。改前 L1–L5 是 `[0.2.52]` / 空 / `[0.2.51]` / 空 / `Changes:`；改后是 `[0.3.0]` / 空 / `[0.2.52]` / 空 / `[0.2.51]`。⇒ **`[0.2.52]` 那个空节原样留着**。
+3. ⇒ **所以"把空容器换成 `[0.3.0]`"不是 setver 能做的，要手工补一步**。发版时按这个顺序落：
+   - 跑 `node scripts/setver.js 0.3.0`（它插标题）；
+   - **在 `[0.3.0]` 标题下写正文**（§二 那六族 + §一 四条改动 + 测试面那一句）；
+   - **删掉 `[0.2.52]` 那两行**（标题 + 其后空行），并在 `[0.3.0]` 正文里加一句"0.2.52 是 0.2.51 之后、0.3.0 之前的开发版本号，未单独发布"——**因为远端从未有过 `v0.2.52` tag**，留一个空节只会让人以为它发过。
+
+**附带（非本页事项，只记不办）**：那棵树上 `git branch --list 'scratch/*'` 读到三条**不是这趟预演留下的**老一次性枝：`scratch/batch3`（建于 2026-12-09 11:50）、`scratch/no-discard` 与 `scratch/no-oper`（均建于 2026-11-29），**都不是 `origin/develop` 的祖先、也没有工作树占着**。**按"只删自己这次创建、并有创建记录的东西"没有动它们**；它们是清理的候选，不是发布阻塞项。
