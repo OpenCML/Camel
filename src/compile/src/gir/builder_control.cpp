@@ -2880,9 +2880,10 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         reportEachRoundsWritingOutside(gct);
     }
     const EachCombiner combiner = eachJoinOf(gct);
-    // The names the rounds are given. Several of them pair several spaces: the space is the array
-    // of their tuples and each name is a field of the round's tuple (the front end wrote the space
-    // as `zip`).
+    // The names the rounds are given. Several of them pair several sequences: the space is the
+    // tuple of those sequences, and a round takes one element from each of them, the round after
+    // the last one any of them has ending the repetition (design/release reference `repetition`
+    // 2.2). Each name is a field of the round's tuple.
     const size_t nameCount = gct->eachNameCount();
     {
         std::unordered_set<std::string> seen;
@@ -4339,7 +4340,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     const bool deliversStream   = !hasIterable && !stateTypes.empty() &&
                                   expectedValueType_ != nullptr &&
                                   expectedValueType_->code() == camel::core::type::TypeCode::Stream;
-    const bool sequenceDelivery = !deliversStream && !streamRecipeSpace && declaredStates > 0;
+    // A loop's value is the sequence of its states whatever its space is: a space that is a stream
+    // is walked one pull a round, and the rounds still leave a sequence behind them, which is what
+    // the position the loop stands in reads (design/release reference `repetition` 2.1). Only a
+    // loop written where the program asked for a stream delivers one (`deliversStream`).
+    const bool sequenceDelivery = !deliversStream && declaredStates > 0;
     splitStructState(sequenceDelivery || deliversStream);
     if (splitApplied) {
         // The empty-array collection is a slot beside one state; a struct state's parts are not

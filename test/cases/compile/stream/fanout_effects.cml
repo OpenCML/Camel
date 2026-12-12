@@ -12,6 +12,6 @@ func count(n: int) => int.. sync {
 
 func main() sync {
     let s = count(3)
-    println(loop acc = 0 for x in s do acc + x)
-    println(loop acc = 0 for x in s do acc + x)
+    println((loop acc = 0 for x in s do acc + x)->last)
+    println((loop acc = 0 for x in s do acc + x)->last)
 }
