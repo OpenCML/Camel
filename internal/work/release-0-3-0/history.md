@@ -2790,4 +2790,14 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 
 **两条红不属本卡**：`modules.stream_library.values.fvm` / `zip_takes_streams_unqualified.fvm` 在卡表里挂的是 **`C-1210-1078`**（`2026-12-12-promotion-reds-cards.tsv:274-276`），且 `a6a37dfa69` 已在 `develop 24d1113989` 里、`src/stdlib/stream.cml` 在两边是同一 blob `5bb4a5a7`，两条红在 205/206/207 三张红表里都有 ⇒ **它们是基线红、不是本次引入，也不影响这次发版**。**`1082` 是"`each` 该不该吃流"的设计能力，与这两条红不是同一件事**；把两者混成一条会让"计划红了"被当成"设计没做到"。
 
-**一条读数形状**：8 处报错里的 `int..` **是流类型（`T..`），不是范围**——同一行里 `(int.., Range)` 并列出现就是证据（`Range` 才是范围）。规格页 `streams-core-spec.cn.md:35` 明写今天"只收数组与范围"，所以"范围不接受"这回事不存在。
+**一条读数形状**：8 处报错里的 `int..` **是流类型（`T..`），不是范围**——同一行里 `(int.., Range)` 并列出现就是证据（`Range` 才是范围）。规格页 `streams-core-spec.cn.md:35` 明写今天"只收数组与范围"，所以"范围不接受"这回事不存在。### 12-12：`1082` 的"拆分"被读数否掉——§1.4 单独能让 0 条转绿
+
+我裁过"甲：元组空间（§1.4）归这条车道、流空间（§1.3）归流核心"，理由是"§1.4 是半成品、可以单独落"。**车道照原文把 8 处报错逐条分栏之后，这条裁定的效果被否掉了**：
+
+- 8 处里**没有一处是"纯非流元组"**：`(int.., Range)`、`(int.., string..)` 带流；`(int[], int[])`、`((int, int)?, bool)`、`(int, bool)` 是**流经 `loop` 之后报出的元素类型**（空间仍是流）；`int..` 就是流本身；`stream.cml:104` 那条 `NoMatchingFunction … (int)` 属 loop 值语义（`1078` 一族）。
+- ⇒ **§1.4 单独能让 0 条转绿**，两件必须一起做才可能。**"能单独落"与"单独落有收益"是两件事**，我把前者当成了后者。
+- 另测出一条更硬的事实：**纯数组元组** `each for (x, y) in (a, b)` 在四后端仍报 `ComprehensionSourceRefused`（`(int[], int[])`），而 `loop for (x, y) in (a, b)` 是**语法错**（`Unexpected '('; expected a name.`）⇒ §1.4 不只是 `EACH` 的空间端口，**`loop` 头连元组模式都还不收**，与规格 `:130`「`Iterable` 组从 1 个改成 1 个以上」对得上。
+
+**另两条读数口径**：
+1. **同一份计划 `-Backends all` 是 6 红**（`values.{nvm,fvm,jit,prl}` + `zip_takes_streams_unqualified.{nvm,fvm}`），而晋级红表里只有 **2 行**——因为晋级只跑默认后端，其余记 `back end not selected`。⇒ **"红表 2 行"不是"这条计划 2 条红"**，判"某个计划的红有几条"必须说清是哪种跑法。
+2. **卡面上"`loop` 也不接受流"是过期的一半**：`loop for x in s`（`s: int..`）在四后端都 exit 0、实答 `6`。卡面现状一律当待核断言（第五十一条），今晚它又对了一次。
