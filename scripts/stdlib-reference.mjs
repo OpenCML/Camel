@@ -1065,7 +1065,9 @@ function readDeclarations(file, module, options = {}) {
             // A pass has the shape of a function transform, `(f: F) => F!`; a declaration of
             // another shape that is conditioned the same way is an operator of a function value
             // (`graph_of::<F>(f: F) => Graph`), and one that names its operator with `#op` is an
-            // engine the module implements (`rewrite`, called as `f->rewrite<rules>`).
+            // engine the module implements (`rewrite`, called as `f->rewrite<rules>`). A declaration that
+            // names an operator -- with the tag above it or with the clause at its end -- is that
+            // operator and not a pass: `std.cml` registers its `std::cxx::*` passes as operators.
             const passShaped = (() => {
                 const one = /^\s*\w+\s*:\s*(\w+)\s*$/.exec(args.inner)
                 // A pass may name the resources it uses (`uses driver`) before its condition.
@@ -1078,7 +1080,8 @@ function readDeclarations(file, module, options = {}) {
                 return one !== null && answer !== null && one[1] === answer[1]
             })()
             if (!relative.startsWith('stdlib/signatures/') && !declarationBody(after, lines, i) &&
-                passShaped && pendingUri === null && !(options.registered?.get(module.name)?.has(name) ?? false) &&
+                passShaped && pendingUri === null && declaredUri === null &&
+                !(options.registered?.get(module.name)?.has(name) ?? false) &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(after)) {
                 doc = []
                 withText = ''

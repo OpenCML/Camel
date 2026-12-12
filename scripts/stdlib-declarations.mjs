@@ -705,8 +705,11 @@ function readDeclarations(file, moduleName, allowPass = true) {
             // an operator of the module, so it has no registered operator to agree with. Only a
             // compiled declaration can declare a pass; a file under stdlib/signatures/ is
             // reference text, and there the same condition is the type's
-            // (`grad::<F>(f: F): Gradient<F> when is_function::<F>()`).
-            if (allowPass && /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(signature) &&
+            // (`grad::<F>(f: F): Gradient<F> when is_function::<F>()`). A declaration that names an
+            // operator -- with the tag or with the clause -- is that operator and not a pass, which
+            // is how `std.cml`'s `std::cxx::*` passes are registered operators.
+            if (allowPass && pendingUri === null && clause === null &&
+                /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(signature) &&
                 ordinaryParameterCount(signature) === 1) {
                 pendingUri = null
                 continue
