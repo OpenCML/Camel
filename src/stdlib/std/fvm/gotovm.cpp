@@ -619,6 +619,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         const data_arr_t wargs = bc->wargs();
         auto function          = currFrame->get<Function *>(wargs[0]);
         GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
+        // A value whose graph this run never materialized has no code to enter: the call says so
+        // in one wording every back end shares, before a site is asked for a frame it cannot size.
+        if (programs_.graphOf(function) == nullptr) {
+            camel::core::error::throwUnmaterializedCallTarget();
+        }
         // A call of a graph whose exit turns faults into errors opens a boundary: the body runs
         // nested and a fault it raises becomes the failed form of the result. The exit behavior
         // of the callee's graph decides this, not the type of the node the call writes; the call's
