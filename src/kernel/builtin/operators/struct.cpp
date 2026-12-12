@@ -377,7 +377,7 @@ namespace {
 using SliceRange = camel::core::SlicePositions;
 
 /// A bound the call wrote: the port's type is `int?`, so a bound the program did not write is the
-/// null `boundIsLeftOut` answers for, and a written one arrives as the payload of the optional (a
+/// null `isAbsent` answers for, and a written one arrives as the payload of the optional (a
 /// value that enters the form by being put into it keeps the plain `int` type it was written with).
 /// What this reader adds to that answer is the extraction: the payload of the optional, or the word
 /// itself when the program wrote a plain `int`.
@@ -387,7 +387,7 @@ std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
     }
     const slot_t slot = norm.slot(at);
     Type *type        = norm.type(at);
-    if (boundIsLeftOut(type, slot)) {
+    if (isAbsent(type, slot)) {
         return std::nullopt;
     }
     if (asNullable(type) != nullptr) {

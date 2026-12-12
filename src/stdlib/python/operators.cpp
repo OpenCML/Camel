@@ -264,7 +264,7 @@ slot_t __python_call__(ArgsView &with, ArgsView &norm, camel::core::context::Con
             auto *nullable = asNullable(with.type(1));
             Type *mapType  = with.type(1);
             if (nullable != nullptr) {
-                given   = !isNullValue(slot);
+                given   = !isNullWord(slot);
                 slot    = nullablePayload(slot);
                 mapType = nullable->payloadType();
             } else if (!dynamic_cast<camel::core::type::MapType *>(mapType)) {

@@ -130,7 +130,7 @@ Unwrapped unwrap(ValueView &view) {
             continue;
         }
         if (tuple->isNullable()) {
-            if (isNullValue(view.slot)) {
+            if (isNullWord(view.slot)) {
                 return Unwrapped::Null;
             }
             view = {nullablePayload(view.slot), tuple->payloadType()};

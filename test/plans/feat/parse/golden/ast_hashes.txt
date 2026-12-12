@@ -2226,6 +2226,7 @@ dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
 69fdd98c4532b564 ok test/cases/compile/tagged/graph_null_then.cml
 8c4de6db2f714e68 ok test/cases/compile/tagged/graph_plain_if.cml
 71a00133412aeb2d ok test/cases/compile/tagged/graph_throw_pass.cml
+01fec9da89f4ccd0 ok test/cases/compile/tagged/null_word_is_not_absence.cml
 18becf9482cbcdb3 ok test/cases/compile/tagged/nullable.cml
 8d2b3ee29e38f9e8 ok test/cases/compile/tagged/nullable_positions.cml
 86c0dfcccfa01d56 ok test/cases/compile/tagged/optional_logic.cml

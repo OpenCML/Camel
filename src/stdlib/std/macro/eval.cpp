@@ -230,7 +230,7 @@ std::optional<slot_t> constantSlotOf(
                     }
                     return camel::core::rtdata::falliblePayload(*inner);
                 }
-                if (camel::core::rtdata::isNullValue(*inner)) {
+                if (camel::core::rtdata::isNullWord(*inner)) {
                     return std::nullopt;
                 }
                 return camel::core::rtdata::nullablePayload(*inner);

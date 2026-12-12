@@ -59,7 +59,7 @@ slot_t RefBox::fetchAdd(slot_t n) {
 
 bool RefBox::setIfNull(slot_t value) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!rtdata::isNullValue(getLocked())) {
+    if (!rtdata::isNullWord(getLocked())) {
         return false;
     }
     GUARD(
