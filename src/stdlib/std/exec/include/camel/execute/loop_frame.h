@@ -44,13 +44,32 @@ namespace camel::execute {
 /// parallel back end takes before it runs the loop): the value in the slot does not change while
 /// the loop runs, so the reads the rounds make take the array the plan says it is. A value that is
 /// not an array is refused, and the refusal names the type it has against the array the repetition
-/// needs.
+/// needs. A space that is a stream is refused by name: an EACH over a stream has no execution path
+/// yet, and that gap is the executor's, not the program's -- the program asked for what the
+/// language says a stream answers.
 CAMEL_ALWAYS_INLINE ::Array *
 eachIterableArray(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     const camel::core::type::Type *iterableType =
         camel::core::type::valueTypeOf(frame.typeAt<camel::core::type::Type>(loop.iterableSlot));
     if (iterableType != nullptr && iterableType->code() == camel::core::type::TypeCode::Array) {
         return frame.get<::Array *>(loop.iterableSlot);
+    }
+    // A space whose value is a stream (`T..`) is the one form here that is a gap rather than a
+    // mistake. The plan's own marker for a stream space (`ExecLoop::cursorSlot`) is unset whenever
+    // a loop reaches this function: it is written only for a LOOP over a stream
+    // (`exec_plan.cpp`), and the two calls here are an EACH's (this file's `loopBegin` and the
+    // parallel back end's round count), so the value's type is the fact that answers it.
+    if (iterableType != nullptr && iterableType->code() == camel::core::type::TypeCode::Stream) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a repetition iterates a stream, and the value it was given is " +
+             iterableType->toString() +
+             "; an each over a stream has no execution path yet, and that gap is the executor's, "
+             "not the program's"},
+            "",
+            nullptr,
+            camel::core::error::ExecutionSiteHint{
+                .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
     }
     throw camel::core::error::RuntimeFault(
         camel::core::error::RuntimeDiag::RuntimeError,
@@ -361,9 +380,10 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
             // consumption and live in its activity, so two loops over one value each read it from
             // the value itself (design principles 5.4: the value is a recipe and the state of a
             // consumption is its reader's). Making the call is running a graph, which is the back
-            // end's work: the back end that runs this loop installs the puller beside the region
-            // opener, and a run that installed none says so where the loop is written instead of
-            // pulling nothing (a loop of no round reads exactly like a stream that ended).
+            // end's work: the back end that runs a loop installs the puller where it begins a loop,
+            // beside the opener it installs in the same place, and a run that installed none says
+            // so where the loop is written instead of pulling nothing (a loop of no round reads
+            // exactly like a stream that ended).
             const camel::execute::StreamValuePull pull = camel::execute::streamValuePull();
             if (pull == nullptr) {
                 throw camel::core::error::RuntimeFault(
