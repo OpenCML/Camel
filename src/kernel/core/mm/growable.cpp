@@ -54,12 +54,11 @@ void MemoryExhausted::compose() {
     const std::string while_ =
         activity_.empty() ? std::string() : std::format(" while {}", activity_);
     if (limitBytes_ != 0) {
-        advice_  = limitSetting_.empty()
-                       ? std::string("the limit is fixed")
-                       : std::format(
-                             "raise it with {}=<megabytes> (it is {} now)",
-                             limitSetting_,
-                             limitBytes_ / MB);
+        advice_ = limitSetting_.empty() ? std::string("the limit is fixed")
+                                        : std::format(
+                                              "raise it with {}<megabytes> (it is {} now)",
+                                              limitSetting_,
+                                              limitBytes_ / MB);
         // A space that grows by segments failed because none of them could hold the block and
         // the room left under the limit could not start another. Naming the used bytes there
         // reads as if the request should have fitted: what the decision used is the reserved
