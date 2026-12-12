@@ -27,19 +27,19 @@ class FunctionType;
  * back from a graph. Equality, overload selection, `#impl` signature agreement and every
  * printed form follow from that one object.
  *
- * A stream is a value like any other: its value is its step function together with its state,
- * the closure that answers the next element (design principles 5.4: a stream is a value). So it
- * is written in a signature, passed and returned, and it needs no runtime representation of its
- * own for that, and no node kind of its own. What consumes it -- a `for`
- * that calls the step function once per round and stops when it comes back empty -- reads the
- * same whether the producer is fused into the consumer's loop (an optimisation, taken where
- * producer and consumer are both visible) or reached through the value.
+ * A stream is a value, and it is a recipe and nothing else. What a value of `T..` holds is the
+ * construct that makes the elements (`RegionStream`) or the elements already made
+ * (`SequenceStream`), and a consumption of it is opened from that recipe and belongs to the run
+ * that pulls it (design principles 5.4; `camel/core/exec/stream_activity.h`). `T..` is not a
+ * function and holds no function value: a stream is read by a `for` over it, never by calling it.
+ * The step signature an earlier encoding had survives only as `stepType()`, a helper its last
+ * readers still name, and it enters no type relation any more.
  *
- * The value of `T..` is a function value of the step signature `() => (T, T..)?`
- * (StreamType::stepType): called, it answers the next element together with the rest of the
- * stream, or `null` when the stream is over. A stream and that function value are one value --
- * the state a stream is at lives in the function value's captures -- so a stream is converted
- * to its step signature and back by a cast that moves nothing.
+ * So a stream is written in a signature, passed and returned, and it has a runtime representation
+ * of its own (`camel/core/rtdata/stream.h`): a value of this type is a recipe, and nothing else is
+ * one. `T..` accepts `T..`, and also the two values the language lets enter a stream position (an
+ * array along its first dimension and a `Range`, front end insertion nodes); nothing enters it by
+ * conversion.
  */
 class StreamType : public CompositeType {
   public:
@@ -53,9 +53,12 @@ class StreamType : public CompositeType {
     /// The type of one element of the stream.
     Type *elemType() const { return elemType_; }
 
-    /// `() => (T, T..)?`, the signature of one pull: the element and the rest of the stream, or
-    /// `null` when there are no more elements. Every value of this type is a value of `T..` and
-    /// the other way round; the type is what a consumer calls a stream through.
+    /// `() => (T, T..)?`: the signature of one pull, as the second encoding spelled the value of a
+    /// stream. It is **no longer the value of `T..`** and no longer what a value enters a stream
+    /// position by (see the class comment and `assignableFrom`); what is left are its readers --
+    /// `buildStreamLoop`'s old machine, `defunctionalize`, `jvp`, the `std::cpp` walk and the
+    /// selftest -- and the signature goes with the last of them. Nothing
+    /// new may be written against it.
     FunctionType *stepType() const;
 
     virtual Type *resolve(const type_vec_t &typeList) const override;

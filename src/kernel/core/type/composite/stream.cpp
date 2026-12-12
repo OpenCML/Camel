@@ -40,8 +40,11 @@ StreamType *StreamType::make(Type *elemType) {
 
 StreamType *StreamType::create(Type *elemType) { return make(elemType); }
 
-// The step signature `() => (T, T..)?`: one function type per element type, interned like every
-// other type, so two values of the same stream type name the same signature.
+// The step signature `() => (T, T..)?`: what the second encoding spelled the value of a stream as.
+// It is not the value of `T..` any more and nothing enters a stream position by it; its remaining
+// readers are the old machine and the transforms, and it goes with the last of them
+// Its last readers are the old machine and the transforms. Kept here until they go, so the tree
+// builds whole.
 FunctionType *StreamType::stepType() const {
     const param_vec_t none;
     return FunctionType::create(
@@ -84,24 +87,21 @@ Type *StreamType::unify(Type *other) const {
 
 Type *StreamType::widened() const { return create(elemType_->widened()); }
 
-// A stream's value is its step function, so a value of that signature enters a stream position
-// (`assignableFrom`): the same function is handed on and nothing moves. Nothing else becomes a
-// stream by conversion either -- what turns another value into one (a source, a generator) is an
-// operator of its own, and the table below has no entry for it.
+// A stream's value is a recipe (`camel/core/rtdata/stream.h`): the construct that makes the
+// elements, or the elements already made. A value enters a stream position only by being a
+// stream of the same element type -- the array and the `Range` that may also stand there are
+// front end insertion nodes of the language's own, not conversions of this type -- so nothing
+// here has a case for a function value: `T..` is not a function, and the step function an
+// earlier encoding had no longer enters it (design/release streams 3).
 bool StreamType::castEntersFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;
     }
-    if (equals(sourceType) || sourceType->code() == TypeCode::Never) {
-        return true;
-    }
-    return assignableFrom(sourceType);
+    return equals(sourceType) || sourceType->code() == TypeCode::Never;
 }
 
-// A stream is its step function (StreamType::stepType): a value of that signature is a value of
-// this type, so the conversion is safe and moves nothing. Nothing else becomes a stream by
-// conversion -- what turns another value into one (a source, a generator) is an operator of its
-// own, not a conversion.
+// Only a stream of the same element type becomes a stream, and what is handed on is the same
+// recipe: nothing is converted, so nothing can move or fail.
 CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return CastSafety::Forbidden;
@@ -109,25 +109,14 @@ CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
     return assignableFrom(sourceType) ? CastSafety::Safe : CastSafety::Forbidden;
 }
 
+// `T..` accepts `T..` and nothing else: the element types are the same, and there is no
+// covariance on the element. Everything that used to make another value a stream is gone with
+// the second encoding -- a function value was the last of them, and it is not one any more.
 bool StreamType::assignableFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;
     }
-    if (sourceType == this) {
-        return true;
-    }
-    if (sourceType->code() == TypeCode::Stream) {
-        return typeEquals(this, sourceType);
-    }
-    if (sourceType->code() != TypeCode::Function) {
-        return false;
-    }
-    // A stream is its step function: a value of that signature is a value of this type, and the
-    // step signature is asked whether it accepts the function rather than compared with it. The
-    // rest of a stream is a stream, so the same value is written two ways -- `(n, step(n - 1))`
-    // gives `(int, () => (int, int..)?)`, whose second component is the step signature of `int..`
-    // and stands where `int..` does -- and a comparison by equality refused the written form.
-    return stepType()->assignableFrom(sourceType);
+    return typeEquals(this, sourceType);
 }
 
 } // namespace camel::core::type
