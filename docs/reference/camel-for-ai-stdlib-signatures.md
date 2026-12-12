@@ -250,7 +250,7 @@ has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
-**`tensor`** — import { ... } from tensor — 86 name(s)
+**`tensor`** — import { ... } from tensor — 100 name(s)
 
 ```text
 zeros: (shape: int[]) => T[...] when is_numeric::<T>()
@@ -271,6 +271,20 @@ relu: (t: T[...]) => T[...] when is_numeric::<T>()
 gelu: (t: float[...]) => float[...]
 erf: (t: float[...]) => float[...]
 erfc: (t: float[...]) => float[...]
+add: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+neg: (t: T[...]) => T[...] when is_numeric::<T>()
+not: (t: bool[]) => bool[...]
+lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
 reshape: (t: float[...] | number[], shape: int[]) => float[...]
 unsqueeze: (t: float[...], axis: int) => float[...]
 transpose: (t: float[...]) => float[...]
