@@ -465,6 +465,25 @@ expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
 expect_diagnostic_code = "0x03000181"
 expect_output_contains = ["when_shape_overlap.cml:22:1", "which another module declares", "'std:op/add_i'"]
 
+# The overlap check on the body-less form. A program cannot write the pair itself: the operator must
+# belong to the module the declaration is written in, and that module must be loaded, so the pair can
+# only stand inside the module -- and the one module every case shares cannot hold it, because the
+# refusal is a load-time one and would fail every program that imports it. This case stands a
+# `test_support` up in a scratch directory (a copy of the install's `test_support.cmo` beside a
+# `test_support.cml` of the case's own, which the module search path reads first) and reads the same
+# program three ways: the install's module compiles, the overlapping pair is refused naming `int` and
+# both declarations, and the pair with conditions that exclude each other is accepted.
+[[tests]]
+name = "native.when_declaration_overlap.body_less"
+desc = "Two same-named body-less declarations whose conditions both hold for `int` are refused where the second one is written, the way two functions with bodies are (`native.when_declaration_overlap`): the report names `int` and both declarations with their conditions, and it is located in the scratch module that holds them. The pair with conditions that exclude each other is accepted in the same case, so the red belongs to the overlap and not to the two declarations."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/native/when_arms_overlap_module.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+timeout_ms = 120000
+
 
 # ---- A call reaches the rule its own `when` admits, not the one written first ----
 #
