@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # The entry's own capsule and module, so the call measured here is the call the entry measures: the
 # case is a script, and its `main` runs only under `__main__`.
-CASE = ROOT / "test" / "cases" / "feat" / "bindings" / "python_binding.py"
+CASE = ROOT / "test" / "cases" / "bindings" / "python_binding.py"
 spec = importlib.util.spec_from_file_location("python_binding_case", CASE)
 case = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = case

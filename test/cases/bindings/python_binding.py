@@ -36,7 +36,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 CASES = HERE.parent
-REPO = HERE.parents[4]
+REPO = HERE.parents[3]
 
 sys.path.insert(0, str(REPO / "test" / "tools"))
 from camel_arg import camel_from_argv  # noqa: E402
