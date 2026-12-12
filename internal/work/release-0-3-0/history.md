@@ -2913,4 +2913,10 @@ func through_arm(a: int, c: float, f: bool) => int[][] {
 
 **卡表两处修正**：`consistency.entering/entering.fallback_chain.fvm` 与 `consistency.entry/entry.error_json.fvm` 今晚被当成"无卡"各开了一张，其实它们是**已卡条目的后端副本**（`C-1204-259`／`C-1204-260`）⇒ 按"先剥 `.<backend>` 后缀再找卡"的口径改回。**判"无卡"前剥后缀这条口径，今晚又救了一条。**
 
-**剩 12 条进最后一批**（`modules.rules` 两条 accuracy、`stdlib_registry`、`operator_semantics`、`onnx.export_each_if`、`index_semantics`、`compile.function_values`、两个 array kernel、`selftest.hook_checker_contract`、`compile.rulesets`、`compile.native_declarations`），已派给 `lane-each-strings`；**`hook_checker_contract` 特别注明属元层，只报不改**。
+**剩 12 条进最后一批**（`modules.rules` 两条 accuracy、`stdlib_registry`、`operator_semantics`、`onnx.export_each_if`、`index_semantics`、`compile.function_values`、两个 array kernel、`selftest.hook_checker_contract`、`compile.rulesets`、`compile.native_declarations`），已派给 `lane-each-strings`；**`hook_checker_contract` 特别注明属元层，只报不改**。### 12-12：期望侧那一批落尖（`1031b8f933`），三条读数全中
+
+`lane/C-1210-1110-loop-reds-provenance` 经座位 1 落：`f92a3fc4bc`（6 files, **36 insertions, 13 deletions**，与三点 stat 逐数同）→ 生成物 `5c4e8ba700`（只改 `test/selection/coverage-table.json` 一行：五份计划的 `inputs.plans` 哈希变了）→ 落点 **`1031b8f933`**。
+
+**三行读数（预期／实读）**：`compile` 预期 `0 of 6`／实读 `no compile: none of the batch's 6 file(s) is a path the build reads or a script the build runs`（**用例与计划不是构建输入**，与六十二同口径）；`ast_hashes` 预期不动／实读**未动**（这批没改 `.cml`、没改 `src/stdlib`，`baseline.json` 不是用例 ⇒ 三类判据里的第三类）；`moved-entries` 预期 `0/0/0`／实读 `8190 → 8190`。`builds 0`，`total 122.5 s`。
+
+**撞尖自愈的原文**（这条值得记，是"文档批/不碰构建输入的批不必等"的实证）：`the tip moved from adae3591b395 to 1abce3eaac33, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs, reports-index.mjs --check; skipped: the generated-file step, test/tools/check-plan-fields.mjs, check of test/selection/coverage-table.j…` ⇒ **重合、不重编**。
