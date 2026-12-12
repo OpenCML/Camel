@@ -337,7 +337,7 @@ b8cd6a6a0515bd22 ok benchmarks/cc/hot/a1_fib_hotstages.cml
 1b929c4db0f4e563 ok benchmarks/cc/hot/a1_fib_hotstages_timed.cml
 865eeeb68791ac0d ok benchmarks/cc/hot/a1_fib_timed.cml
 595ba0f6163310c4 ok benchmarks/cc/hot/a3_queens_hotstages.cml
-fbaaaa58a988acbe ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
+6a53f6c147940e24 ok benchmarks/cc/hot/a3_queens_hotstages_timed.cml
 b810b877e4080470 ok benchmarks/cc/hot/a3_queens_timed.cml
 c4b9536c08aadcc5 ok benchmarks/cc/hot/a4_permute_hotstages.cml
 9c50a63d69059228 ok benchmarks/cc/hot/a4_permute_hotstages_timed.cml
@@ -452,7 +452,7 @@ e97c803b6cd7c796 ok benchmarks/rq1/binary-trees/model.cml
 d9da67af166ee5ce ok benchmarks/rq1/fannkuch-redux/model.cml
 e07d576a4ec64f5d ok benchmarks/rq1/mandelbrot/model.cml
 dad8385ad4d1e78d ok benchmarks/rq1/matrix/a1_fib.cml
-04a1e566ed5d2f63 ok benchmarks/rq1/matrix/a3_queens.cml
+6fd19446fbe5f262 ok benchmarks/rq1/matrix/a3_queens.cml
 2b76c1ab4295c63c ok benchmarks/rq1/matrix/a4_permute.cml
 8d8c9fc6d58672ed ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 bfd02c9dd407bb04 ok benchmarks/rq1/matrix/b4_sieve.cml
@@ -706,7 +706,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 1b5c84cc6b557502 ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 9e0597ace561f311 ok showcase/s1-stream-fib/fib.cml
-8ce6436e7752b71c ok src/stdlib/analysis.cml
+8fa711bc7e902f05 ok src/stdlib/analysis.cml
 129e9c5804292a04 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
@@ -732,8 +732,8 @@ e9c5fbd08a3f5649 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
-e53a0c80d5f0a1df ok src/stdlib/random.cml
-21e5c67fc1cc3693 ok src/stdlib/re.cml
+8e3a8065998f1295 ok src/stdlib/random.cml
+3aff66cd889f73a1 ok src/stdlib/re.cml
 ddf1789083e95657 ok src/stdlib/rewrite.cml
 fb7fa7d1df6acc28 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
@@ -3351,7 +3351,7 @@ ce8ff4e23db33990 ok test/cases/linear/jit/operator_branch_mix.cml
 29c944a9b118d662 ok test/cases/linear/jit/struct_match.cml
 853c889a50d98e39 ok test/cases/linear/jit/tail_accumulate.cml
 6ba1d7b70f3cb532 ok test/cases/linear/jit/tuple_pipeline.cml
-8c682ff9d711887e ok test/cases/linear/loops/arm_loops.cml
+f2c8ae6b6a98883d ok test/cases/linear/loops/arm_loops.cml
 89ab6671b0882338 ok test/cases/linear/loops/arm_loops_edges.cml
 72d8b601c214f2e2 ok test/cases/linear/loops/captures.cml
 4e5c4e6a1eb95c89 ok test/cases/linear/loops/captures_constants.cml
@@ -3366,7 +3366,7 @@ abfcc9f49cfb2289 ok test/cases/linear/loops/compiled.cml
 8a31f8443ec60b06 ok test/cases/linear/loops/compiled_native.cml
 eaa162a602cf85dc ok test/cases/linear/loops/discrete_effectful_value.cml
 41119c1164a0981d ok test/cases/linear/loops/discrete_loop_iterable.cml
-51534b70fda87086 ok test/cases/linear/loops/discrete_loop_state.cml
+343455a148c219ab ok test/cases/linear/loops/discrete_loop_state.cml
 f104684212790f86 ok test/cases/linear/loops/discrete_struct_field.cml
 843de5671b652cc2 ok test/cases/linear/loops/dropped_effect.cml
 ff0968246866b44d ok test/cases/linear/loops/edges.cml
@@ -3377,7 +3377,7 @@ e8cf0b7a60fe27bd ok test/cases/linear/loops/err_not_iterable.cml
 c62c548838d0a572 ok test/cases/linear/loops/err_repeated_name.cml
 440208ddc357a48f ok test/cases/linear/loops/err_tensor_rank0.cml
 703e2d0a2ad29cf2 ok test/cases/linear/loops/err_untyped_state.cml
-ffa0d77e0b7723ce ok test/cases/linear/loops/fault.cml
+640332cb663adbbe ok test/cases/linear/loops/fault.cml
 750a016dcd49684b ok test/cases/linear/loops/fault_tensor_rank0.cml
 c4492db171d34dc0 ok test/cases/linear/loops/grad_array_index.cml
 0c5944609a08f45f ok test/cases/linear/loops/grad_array_loop.cml
@@ -3390,7 +3390,7 @@ e7968005026b1a81 ok test/cases/linear/loops/iterate_empty.cml
 122d98746e136dd2 ok test/cases/linear/loops/iterate_string.cml
 b1b4732326d1a7d6 ok test/cases/linear/loops/iterate_tensor.cml
 e4b547a5a996138f ok test/cases/linear/loops/let_loop_then_statement.cml
-2e03cc8ce99539b6 ok test/cases/linear/loops/loop_collect_multi.cml
+04466d81a2a16afc ok test/cases/linear/loops/loop_collect_multi.cml
 fe4302cdf17206d3 ok test/cases/linear/loops/macro.cml
 b52708925abb8715 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
@@ -4176,7 +4176,7 @@ f81d62fcedb25af9 ok test/cases/modules/random/keyed_scalars.cml
 840e0e04bedd8914 ok test/cases/modules/random/permutation_non_positive.cml
 5aa7fa62bfb20ed0 ok test/cases/modules/random/philox_reference.cml
 0340135f33ae8232 ok test/cases/modules/random/random_independence.cml
-c7db3b282f54b561 ok test/cases/modules/random/shuffle_kernels.cml
+4d5a23804845d042 ok test/cases/modules/random/shuffle_kernels.cml
 5a481f90aa7a0496 ok test/cases/modules/rename/env_identity.cml
 bf7ec62d53da73e0 ok test/cases/modules/rename/env_new.cml
 d0faf84740eb9b7b ok test/cases/modules/rename/env_old.cml
@@ -4857,7 +4857,7 @@ aab9105ef20f346d ok test/cases/opt/algebra_rules/divergence.cml
 88ddfb3da6ad958b ok test/cases/opt/algebra_rules/tensor_forms.cml
 774970e39956b89b ok test/cases/opt/analysis/hot_functions.cml
 d95ae124fb94e30a ok test/cases/opt/analysis/hot_profile_file.cml
-677f4676cd1c2643 ok test/cases/opt/analysis/parallelism_counts.cml
+f5a8d52160be7394 ok test/cases/opt/analysis/parallelism_counts.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 a826b6c2a0e5d27f ok test/cases/opt/camel_inline/effect_beyond_inlined_type.cml
 0b212941f3d4f854 ok test/cases/opt/camel_inline/effect_without_reader_runs.cml

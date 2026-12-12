@@ -46,7 +46,11 @@ func bounded_by_parameter(n: int) => int {
 // count is read, even though the bound is a constant.
 func two_variables(x: int) => int {
     let r = loop i = 0, s = 0 while i < 10 do (i + 1, s + i * x)
-    return r.1
+    // The value is one element per round -- the round's two states -- so the sum after the last
+    // round is the last element's second state, and a condition that already fails sums nothing.
+    // Reading it that way is work the graph states, so the count for this function is a few nodes
+    // more than reading the pair's member would be; that step is part of what is being counted.
+    return if len(r) == 0 then 0 else (r->last).1
 }
 
 func main() sync {

@@ -1,5 +1,11 @@
 // A fault in a round of a loop is reported where it happens, in the body, with its position.
 func main() sync {
-    let r = loop acc = 0, i = 10 while i > -3 do (acc + 100 / i, i - 1)
-    println(r.0)
+    let s = loop acc = 0, i = 10 while i > -3 do (acc + 100 / i, i - 1)
+    println((s->last).0)
 }
+
+// The loop's value is the states of the rounds in round order (design/release reference
+// `repetition` 2.1), so the state the last round left is `->last`, and no tuple of per-state
+// columns is the value. This loop runs at least one round by construction -- `i` starts at 10 and
+// `i > -3` holds at the first test -- and the fault at `i = 0` ends the run before `->last` is
+// read, so the reported position is still the body's.

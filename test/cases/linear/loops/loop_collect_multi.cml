@@ -1,12 +1,22 @@
 // A collection output in a loop with several states: the body returns the next values of the
-// states and then the appended element, and the loop's value is the states followed by the
-// collection arrays. The program still sees only the states (the FILL projection), and the
-// append is part of the body's result, so it runs (design principles 3.10).
-func collect() => (float[], int) {
+// states and then the appended element. The loop's value is the states of the rounds in round
+// order -- one array whose element is the round's `(states..., appended element...)`, and never a
+// tuple of per-state columns (design/release reference `repetition` 2.1) -- so the last round's
+// states are the value's `->last`. The append is part of the body's result, so it runs (design
+// principles 3.10).
+func collect() => (float[], int)[] {
     return loop xs = [] as float[], total = 0 while len(xs) < 3 do (xs->append<1.0>, total + 1)
 }
 
 func main() sync {
-    let (xs, total) = collect()
-    println(xs, total)
+    let s = collect()
+    // `xs` starts empty, so `len(xs) < 3` holds at the first test and there is at least one round;
+    // the guard is kept because `->last` on an empty sequence fails, not because this loop may be
+    // empty.
+    if len(s) == 0 then {
+        println([] as float[], 0)
+    } else {
+        let (xs, total) = s->last
+        println(xs, total)
+    }
 }

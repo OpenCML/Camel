@@ -430,7 +430,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.fault"
-desc = "A fault in a round is reported at the expression in the body, on every back end."
+desc = "A fault in a round is reported at the expression in the body, on every back end. The loop's value is the states of the rounds in round order, so the program reads the last round's state with `->last`; the fault ends the run before that read, so the reported position is the body's."
 kind = "negative"
 case = "../../../cases/linear/loops/fault.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -752,7 +752,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.discrete_loop_state"
-desc = "A loop state whose elements are discrete (`int[]`) and whose next value is computed from the parameter: the integer state contributes nothing (derivative zero by definition, design principles 9.9), so only the float state's doubling is differentiated and the gradient is 2, not a refusal."
+desc = "A loop state whose elements are discrete (`int[]`) and whose next value is computed from the parameter: the integer state contributes nothing (derivative zero by definition, design principles 9.9), so only the float state's doubling is differentiated and the gradient is 2, not a refusal. The loop's value is the states of the rounds in round order, so the state the last round left is read with `->last`."
 kind = "behavior"
 case = "../../../cases/linear/loops/discrete_loop_state.cml"
 args = ["${case}", "std::nvm"]
@@ -774,7 +774,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.collect_multi_state"
-desc = "A collection output in a loop with several states: the body returns `(next states..., appended element...)`, so the append is part of the result and the loop value is `(states..., collection arrays...)`; the FILL projection gives the program only the states. Before the fix the body result read the states back through an ACCS of the loop value, so the append became dead and C2's training loop stopped at a report that the effect never runs."
+desc = "A collection output in a loop with several states: the body returns `(next states..., appended element...)`, so the append is part of the result. The loop's value is the states of the rounds in round order -- `(float[], int)[]`, one element per round -- and never a tuple of per-state columns; the program reads the last round's states with `->last` (design/release reference `repetition` 2.1). Before the fix the body result read the states back through an ACCS of the loop value, so the append became dead and C2's training loop stopped at a report that the effect never runs."
 kind = "behavior"
 case = "../../../cases/linear/loops/loop_collect_multi.cml"
 args = ["${case}", "${backend}"]
