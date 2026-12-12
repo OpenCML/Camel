@@ -1,4 +1,4 @@
-# 339 failed in this layer; 4 taken in as known; 335 left in this table
+# 315 failed in this layer; 5 taken in as known; 310 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -12,8 +12,6 @@ benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_varlen	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.fvm	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.nvm	exit	expected exit 0, got exit 1
-compile.fold_arms	fold_arms.adb67e081_fold	exit	expected exit 0, got exit 1
-compile.fold_arms	fold_arms.adb67e081_reference	exit	expected exit 0, got exit 1
 compile.literal_context	context.empty_array.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.empty_array.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.empty_array.nvm	exit	expected exit 0, got exit 1
@@ -25,24 +23,13 @@ compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.ssa_lowering	ssa_lowering.fannkuch	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.stream	stream.arms_consume_once	exit	expected exit 0, got exit 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_twice	exit	expected exit 0, got exit 1
-compile.stream	stream.for_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.generic_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
-compile.stream	stream.operator_for_not_a_plain_function	assertion	stdout does not start with "12\n1045\n"
-compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
-compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
-compile.stream	stream.two_loops_consume	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-compile.stream	stream.while_effects	exit	expected exit 0, got exit 1
 compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
 compile.var	var.loop_write_outside_read_is_the_let_writing	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
 consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
@@ -53,14 +40,13 @@ consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got
 consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
 consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.prl	exit	expected exit 0, got exit 1
+consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
+consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
+consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
+consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
-consistency.comprehension	each.zip_unequal.nvm	exit	expected exit 0, got exit 1
 consistency.entering	entering.fallback_chain.fvm	assertion	snapshot differs from golden
 consistency.entering	entering.fallback_chain.jit	assertion	snapshot differs from golden
 consistency.entering	entering.fallback_chain.nvm	assertion	snapshot differs from golden
@@ -205,11 +191,9 @@ modules.fusion_group	fusion_group.profile.group	exit	expected exit 0, got exit 1
 modules.fusion_group	fusion_group.profile.none	exit	expected exit 0, got exit 1
 modules.graph	constant_folding_makes_a_value	exit	expected exit 0, got exit 1
 modules.graph	constants_of_every_type	exit	expected exit 0, got exit 1
-modules.graph	node_kinds_match_the_graph	assertion	verification exited 1
-modules.graph	view_node_count_builds	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
-modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
-modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
+modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
+modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.naive_in_expert_out	train_step.loss.fvm	exit	expected exit 0, got exit 1
 modules.naive_in_expert_out	train_step.loss.jit	exit	expected exit 0, got exit 1
@@ -242,7 +226,6 @@ modules.tiles	loop_structure_fvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_jit	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
-modules.tiles	placement.shared_callee_is_one_device_unit	assertion	stdout does not contain '"graph":"__g_64__"'
 opt.algebra	library.laws.graph	assertion	verification exited 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verification exited 1
@@ -253,23 +236,17 @@ opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdou
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
-opt.e9	rc11_seed352.algebra.nvm	exit	expected exit 0, got exit 1
-opt.e9	rc11_seed352.without_the_pass.nvm	exit	expected exit 0, got exit 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
-opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.opt.nvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.opt.prl	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.fvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.jit	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.reference.fvm	assertion	differs from fanout_tuple.reference.nvm: exit_code
+opt.splice_place	fanout_tuple.reference.jit	assertion	differs from fanout_tuple.reference.nvm: exit_code
 opt.splice_place	fanout_tuple.reference.nvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.reference.prl	exit	expected exit 0, got exit 1
-opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verification exited 1
 para.core	bootstrap_medians.fvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.nvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.prl	exit	expected exit 0, got exit 1
@@ -295,7 +272,6 @@ runtime.range_function_value	range_function_value.element	exit	expected exit 0, 
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contain 'READING_REFUSAL'
-split	split_loop_value_projected.nvm	exit	expected exit 0, got exit 1
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
@@ -306,7 +282,6 @@ trans.cpp	recursive_enum_types	exit	expected exit 0, got exit 1
 trans.cpp	refuse_iterate_open	assertion	output does not contain 'walks a value whose rank is open'
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 trans.topo_node_seq	closure.tns	assertion	snapshot differs from golden
-transforms	jvp_loop.array_state_is_lifted.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_gradient.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_gradient.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
