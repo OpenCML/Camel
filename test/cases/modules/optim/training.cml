@@ -80,7 +80,7 @@ func main(steps: int) sync {
     
     // The loop carries both parameter trees, both optimizer states, the step, the loss curve and
     // the count of steps whose two parameter trees did not agree before the update.
-    let (camel, reference, camel_state, native_state, steps_made, curve, bad_steps) = loop m = model, r = model, s = init(opt, model), ns = adam_state(model), step = 0, curve = [] as float[], bad = 0 while step < steps do {
+    let rows = loop m = model, r = model, s = init(opt, model), ns = adam_state(model), step = 0, curve = [] as float[], bad = 0 while step < steps do {
         let (value, gradient) = loss_with_grad<m>(x, labels)
         let before = drift(m, r)
         let missed = if before != 0.0 then 1 else 0
@@ -88,6 +88,7 @@ func main(steps: int) sync {
         let other = native_adam(r, gradient, ns, opt.schedule(step + 1))
         (next.0, other.0, next.1, other.1, step + 1, curve->append<value>, bad + missed)
     }
+    let (camel, reference, camel_state, native_state, steps_made, curve, bad_steps) = rows->last
     let final = drift(camel, reference)
     let camel_loss = loss<camel>(x, labels)
     let reference_loss = loss<reference>(x, labels)
