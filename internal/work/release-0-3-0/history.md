@@ -3334,4 +3334,17 @@ if (header->kind == GCNodeKind::Gate && draft.syncInputsOf(current).empty()) {
 
 枝尖 **`caa50cf76d`**（1 笔、三点 `--stat` 4 文件 `+124/−5`、`porcelain 0`），已重投合并批。**物证 `c9a1101cf845`**（上一批建出未推的合并提交，父 `fc2e5ac0f9`）留本地不删不推。
 
-**一条口径副产品**：我这次写这块时又被自己的幂等守卫骗了一次——`-match 'check-edge-kind-layer'` 命中的是**当天早些时候的另一个批**（`poison-shapes` 那次的 `151 … baseline 147`），于是"已经写过"、其实没写。**幂等锚点必须锚在这一段独有的句子上**（本次改成 `那个 +1 是`），**不能锚在一个跨段都会出现的名字上**。
+**一条口径副产品**：我这次写这块时又被自己的幂等守卫骗了一次——`-match 'check-edge-kind-layer'` 命中的是**当天早些时候的另一个批**（`poison-shapes` 那次的 `151 … baseline 147`），于是"已经写过"、其实没写。**幂等锚点必须锚在这一段独有的句子上**（本次改成 `那个 +1 是`），**不能锚在一个跨段都会出现的名字上**。### 12-12：`1153` 落地（`a06ace8ccb`）——静默的内联失败现在会自己报名字
+
+批读数：`merged 1` / `skipped 0` / `builds 1`（`buildSeconds 63.901`），落点 **`a06ace8ccb`**；栈是 枝 `caa50cf76d` → 合并提交 `5a690bd2a4` → 期间两笔他人的 `record:` 提交（`2ab51d0681`、`94c507b3f0`，不碰构建输入，工具自己重并未重编）→ `a06ace8ccb`。
+
+```
+the guards of the tree that is pushed: …, check-edge-kind-layer 49/49, …
+compile: 4 of the batch's 4 file(s) reach the build: draft_inline.h, draft_inline.cpp, opt/config.h, inline/engine.cpp
+ast_hashes      0 行；coverage-table 0 行；moved-entries 0 added, 0 removed, 0 moved（8191 → 8191）
+discarding      没有
+```
+
+**两次"读不出"照原样报**（合并位自报，未凑数）：`totalSeconds` 在它的捕获里截断（只给 `buildSeconds 63.901`）；本批告警行被它自己的管道过滤掉了——**它没有拿上一批"0 条告警"的数冒充**。这一条与今晚反复出现的那条同根：**"读不出"是读数，"拿上一次的数顶上"不是**。
+
+**交付内容**：`engine.cpp` 的静默 `continue` 变成 `InlineDecline::ValueExit` + `callNode`，10 次失败现在全部打出 `Inline splice node 349 gave up: callee '__g_92__$lift3' …`；退化拼接分支留着（这一版没吃到该形状，无副作用）。`direct_calls` 仍 4（**活跃 1**），与基线持平——**349 拼不上不归本卡**，根因（区域结果契约）已开 `C-1210-1163`。
