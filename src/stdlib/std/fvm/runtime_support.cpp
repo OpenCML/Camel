@@ -5,7 +5,7 @@
  * Shared FastVM interpreter helpers.
  *
  * The switch-based and computed-goto interpreters must agree on bytecode
- * control-flow semantics. Consolidating the BRCH decision logic here prevents
+ * control-flow semantics. Consolidating the PICK decision logic here prevents
  * them from drifting apart when branch matching rules evolve.
  */
 
@@ -25,7 +25,7 @@ size_t selectBranchArm(const Bytecode &bc, Frame *frame) {
 
     const data_arr_t nargs = bc.nargs();
     const data_arr_t wargs = bc.wargs();
-    GUARD(nargs.size() == 1, "FastVM BRCH opcode must have exactly one norm operand.");
+    GUARD(nargs.size() == 1, "FastVM PICK opcode must have exactly one norm operand.");
 
     if (bc.withCnt() == 0) {
         return frame->get<bool>(nargs[0]) ? 0 : 1;

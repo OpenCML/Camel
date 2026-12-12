@@ -35,7 +35,7 @@ enum class OpCode : uint8_t {
     JUMP, // The jump target pc: see getJumpTargetPc (fastop[0], and fastop[1] once linked).
 
     // Variable-arity instructions
-    BRCH,
+    PICK,
     JOIN,
     CONSTRUCT,
     CALL,
@@ -124,9 +124,9 @@ inline bool hasJumpTarget(OpCode opcode) {
 }
 
 inline bool hasDynamicOperands(OpCode opcode) {
-    // BRCH .. SCHD: variable-arity instructions
+    // PICK .. SCHD: variable-arity instructions
     switch (opcode) {
-    case OpCode::BRCH:
+    case OpCode::PICK:
         [[fallthrough]];
     case OpCode::JOIN:
         [[fallthrough]];

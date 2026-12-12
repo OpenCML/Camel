@@ -306,8 +306,8 @@ void collectDefUse(
         break;
     case OpCode::JUMP:
         break;
-    // Variable-length: BRCH, JOIN, CONSTRUCT, CALL, FUNC, TAIL, OPER, SCHD
-    case OpCode::BRCH:
+    // Variable-length: PICK, JOIN, CONSTRUCT, CALL, FUNC, TAIL, OPER, SCHD
+    case OpCode::PICK:
         for (size_t i = 0; i < bc.normCnt(); ++i)
             useSlot(bc.nargs()[i]);
         break;

@@ -15,7 +15,7 @@
 ### 1.2 字节码布局（简要）
 
 - **Header**（8 字节）：`opcode`、`opsize`（以 8 字节为单位）、`result`、`fastop[0]`、`fastop[1]`。
-- **变长指令**（BRCH、JOIN、FUNC、OPER 等）：紧跟 header 为 `operands[]`，`nargs() = operands[0..normCnt-1]`，`wargs() = operands[normCnt..normCnt+withCnt-1]`，其中 `normCnt = fastop[0]`，`withCnt = fastop[1]`。
+- **变长指令**（PICK、JOIN、FUNC、OPER 等）：紧跟 header 为 `operands[]`，`nargs() = operands[0..normCnt-1]`，`wargs() = operands[normCnt..normCnt+withCnt-1]`，其中 `normCnt = fastop[0]`，`withCnt = fastop[1]`。
 - **data_idx_t**：正数 = 动态区 slot 索引；负数 = 静态区索引的相反数（访问时用 `staticBase[-idx]`）。
 
 ### 1.3 调用约定（Win64 / SysV）
@@ -167,9 +167,9 @@ mov [rdi+disp], rax     ; result 槽
 
 ---
 
-### 2.7 BRCH (条件分支，简单 if-else)
+### 2.7 PICK (条件分支，简单 if-else)
 
-**字节码**：`BRCH (2) [ 3] | [ 1,  0] | (2) <>`
+**字节码**：`PICK (2) [ 3] | [ 1,  0] | (2) <>`
 
 - **语义**：`withCnt()==0` 表示 bool 分支；读 `nargs()[0]`（条件槽），若为 true 跳 then，否则跳 else；并将分支索引 0/1 写入 `result` 槽（供 JOIN 使用）。
 - **MIR**：`VLoadFromFrame`(vCond, dc)；`VLoadImm32`(vZero, 0)、`VLoadImm32`(vOne, 1)；`VCopy`(vRes, vZero)；`VTest`(vCond)；`VCmovnz`(vRes, vOne)；`VStoreToFrame`(dr, vRes)；`JzRel32`(elsePc)；`JmpRel32`(thenPc)。
@@ -269,7 +269,7 @@ mov [rdi+disp], rax     ; result 槽
 | 字节码索引 | Opcode | 作用           | 汇编要点 |
 |------------|--------|----------------|----------|
 | 26         | LLE    | n<=1 → slot2   | mov/cmp/setle/movzx，写 slot2 |
-| 27         | BRCH   | 按 slot2 分支  | test rax,rax; jz/jmp 到 then/else |
+| 27         | PICK   | 按 slot2 分支  | test rax,rax; jz/jmp 到 then/else |
 | 29         | JUMP   | then→JOIN      | jmp 到 JOIN |
 | 30         | LSUB   | n-1→slot5      | rax=[slot1]; sub [静态]; 写 slot5 |
 | 31         | FUNC   | fib(slot5)→slot6 | frameless 时原生命令帧与直接进入（`x64_backend.cpp#X64Backend::compileBytecodeWith`）；标量跨图时 `CallHelper(jitHelperDirectCall)`；否则交驱动。两条路都是 `mov [slot6],rax` |
@@ -294,7 +294,7 @@ mov [rdi+disp], rax     ; result 槽
 | FADD/FSUB/FMUL/FDIV | VXmm32LoadFromFrame / VXmm32LoadFromMemAt → VXmm32Add/Sub/Mul/Div → VXmm32StoreToFrame |
 | FLT/FGT/FEQ/FNE/FLE/FGE | 同上 → VXmm32CmpSetB/A/E/NZ/BE/AE → VStoreToFrame（结果 0/1） |
 | RETN | VLoadFromFrame / VLoadFromMemAt → VRet |
-| BRCH | VLoadFromFrame, VLoadImm32(0/1), VCopy, VTest, VCmovnz, VStoreToFrame, JzRel32, JmpRel32 |
+| PICK | VLoadFromFrame, VLoadImm32(0/1), VCopy, VTest, VCmovnz, VStoreToFrame, JzRel32, JmpRel32 |
 | JOIN | VLoadFromFrame（两路值 + 分支索引）→ VCopy, VTest, VCmovnz → VStoreToFrame |
 | IMOD/LMOD | 不映射到 V* 指令：整个字节码由 helper（`jitHelperBytecode`）执行，`collectRuntimeConstructs` 因此把含 `%` 的图按 framed 代码编译 |
 

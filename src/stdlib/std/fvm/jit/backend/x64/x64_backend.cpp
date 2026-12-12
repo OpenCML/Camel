@@ -91,7 +91,7 @@ isTrapFreeConstDivisor(const Bytecode &bc, const camel::runtime::GCGraph *graph,
     return divisor != 0 && divisor != -1;
 }
 
-// A BRCH is followed by its jump table, one JUMP per arm: two for if-else; for a match one per
+// A PICK is followed by its jump table, one JUMP per arm: two for if-else; for a match one per
 // case value and then the default arm, when the match has one. This is the number of entries
 // that are certainly there; the lowering of a match also names the entry behind them, which it
 // reaches only when the match has a default arm.
@@ -130,7 +130,7 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
         if (firstOnly && !found.empty())
             return found;
         const Bytecode &bc = unit.bytecodes[pc];
-        if (bc.opcode == OpCode::BRCH) {
+        if (bc.opcode == OpCode::PICK) {
             // The lowering jumps to the entries of the jump table.
             const size_t table = pc + bc.opsize;
             bool complete      = table + bc.withCnt() < graphEnd;
@@ -139,8 +139,8 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
             }
             if (!complete) {
                 add(pc,
-                    "BRCH-table",
-                    std::format("pc={} BRCH is not followed by one JUMP for each arm", pc));
+                    "PICK-table",
+                    std::format("pc={} PICK is not followed by one JUMP for each arm", pc));
             }
         }
         pc += bc.opsize;
@@ -231,7 +231,7 @@ bool instructionRunsInRound(OpCode op) {
     case OpCode::LGE:
     case OpCode::FGE:
     case OpCode::DGE:
-    case OpCode::BRCH:
+    case OpCode::PICK:
     case OpCode::JOIN:
     case OpCode::JUMP:
         return true;
@@ -580,12 +580,12 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
             }
             break;
         }
-        case OpCode::BRCH:
+        case OpCode::PICK:
             if (bc.withCnt() != 0)
                 add(pc,
-                    "BRCH-match",
+                    "PICK-match",
                     where +
-                        " BRCH only supports simple if-else (withCnt=0); match-case (withCnt>0) "
+                        " PICK only supports simple if-else (withCnt=0); match-case (withCnt>0) "
                         "not yet implemented, got " +
                         std::to_string(bc.withCnt()));
             break;
@@ -790,24 +790,24 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // Owns the parameter blocks the NativeJitFuncCall MIRs point to, until encoding is done.
     std::vector<std::unique_ptr<NativeJitCallParams>> callParams;
 
-    // Compare-Branch fusion state: when a comparison detects a following BRCH
+    // Compare-Branch fusion state: when a comparison detects a following PICK
     // using its result, it emits only VLoadFromFrame + VCmpRegImm (no setcc/store),
-    // and records info so BRCH can emit a single Jcc.
+    // and records info so PICK can emit a single Jcc.
     struct FusedCmpInfo {
         bool active           = false;
         OpCode cmpOp          = OpCode::RETN;
-        data_idx_t resultSlot = 0; // comparison's result slot (= BRCH's condSlot)
+        data_idx_t resultSlot = 0; // comparison's result slot (= PICK's condSlot)
     } fusedCmp;
 
-    // A fused cmp-BRCH does not compute the branch index its JOIN selects by. Two ways to do
+    // A fused cmp-PICK does not compute the branch index its JOIN selects by. Two ways to do
     // without it:
     // - Arm 0 is empty (its jump-table entry is the JUMP to the JOIN): that JUMP is lowered as
     //   "take w0 and leave", so whatever else reaches the JOIN comes from arm 1 and the JOIN
     //   takes w1 directly. Keyed by the index slot, because a nested fused branch in arm 1 is
-    //   lowered between this BRCH and its JOIN.
+    //   lowered between this PICK and its JOIN.
     // - Otherwise an arm with code of its own reaches the JOIN, by a jump or by falling into
     //   it, depending on how the arms were laid out. The index is then written where each arm
-    //   starts: at the two jump-table entries after the BRCH.
+    //   starts: at the two jump-table entries after the PICK.
     std::unordered_set<data_idx_t> joinsTakingArm1;
     struct ArmIndexWrite {
         data_idx_t idxSlot;
@@ -829,13 +829,13 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (base[p].result > 0)
             writtenSlots.insert(base[p].result);
     std::unordered_map<int, x64::VRegId> slotCache;
-    // Every jump target, and the bytecode after each BRCH, JUMP, RETN and TAIL. An
-    // if-else BRCH is followed by its two-entry jump table (the targets its lowering uses).
+    // Every jump target, and the bytecode after each PICK, JUMP, RETN and TAIL. An
+    // if-else PICK is followed by its two-entry jump table (the targets its lowering uses).
     std::unordered_set<size_t> blockStarts;
     for (size_t p = entryPc; p < pcEnd; p += base[p].opsize) {
         const size_t next = p + base[p].opsize;
         switch (base[p].opcode) {
-        case OpCode::BRCH:
+        case OpCode::PICK:
             for (size_t arm = 0; arm <= branchTableEntries(base[p]); ++arm)
                 blockStarts.insert(next + arm);
             break;
@@ -1273,15 +1273,15 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             storeResultFromVReg(dr, vr, build);
             break;
         }
-        // --- L-comparison handlers with BRCH fusion ---
-        // Look ahead: if the next BC is BRCH using our result, emit bare cmp + flags only.
+        // --- L-comparison handlers with PICK fusion ---
+        // Look ahead: if the next BC is PICK using our result, emit bare cmp + flags only.
 #define LCMP_HANDLER(OPCODE, CmpSetImm, CmpSetReg)                                                 \
     case OpCode::OPCODE: {                                                                         \
         int dr        = slotDisp(bc.result);                                                       \
         size_t nextPc = pc + bc.opsize;                                                            \
         bool fuse     = false;                                                                     \
         int32_t imm;                                                                               \
-        if (nextPc < pcEnd && base[nextPc].opcode == OpCode::BRCH &&                               \
+        if (nextPc < pcEnd && base[nextPc].opcode == OpCode::PICK &&                               \
             base[nextPc].withCnt() == 0 && base[nextPc].nargs()[0] == bc.result &&                 \
             tryGetStaticImm32(bc, 1, staticBase, imm)) {                                           \
             fuse           = true;                                                                 \
@@ -1312,7 +1312,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             LCMP_HANDLER(LEQ, VCmpSetEImm, VCmpSetE)
             LCMP_HANDLER(LNE, VCmpSetNEImm, VCmpSetNE)
 #undef LCMP_HANDLER
-        case OpCode::BRCH: {
+        case OpCode::PICK: {
             int dr    = slotDisp(bc.result);
             size_t t0 = pc + bc.opsize;
             size_t t1 = pc + bc.opsize + 1;
@@ -1378,12 +1378,12 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 // Fall through to t0 (then body)
                 fusedCmp.active = false;
             } else {
-                // Generic lowering keeps BRCH as a data-flow construct:
+                // Generic lowering keeps PICK as a data-flow construct:
                 // materialize the branch index into the result slot, then emit
                 // the actual branch. Later JOIN may simplify this pattern.
                 data_idx_t condIdx = bc.nargs()[0];
                 if (condIdx == 0)
-                    return fail("pc=" + std::to_string(pc) + " BRCH has no condition operand");
+                    return fail("pc=" + std::to_string(pc) + " PICK has no condition operand");
                 int dc            = slotDisp(condIdx);
                 x64::VRegId vCond = nextVReg++;
                 x64::VRegId vZero = nextVReg++;
@@ -1416,7 +1416,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             }
             if (bc.withCnt() != 2) {
                 // The JOIN of a match (framed code only): the helper takes the operand of the
-                // arm whose index the BRCH stored.
+                // arm whose index the PICK stored.
                 build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
                 slotCache.clear();
                 break;
@@ -1427,7 +1427,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             int d1 = slotDisp(w1), dr = slotDisp(bc.result);
 
             if (joinsTakingArm1.count(idxSlot)) {
-                // Arm 0 of a fused cmp-BRCH left through its JUMP (see joinsTakingArm1), so
+                // Arm 0 of a fused cmp-PICK left through its JUMP (see joinsTakingArm1), so
                 // this code runs for arm 1 only: take w1 directly. Arm 0 jumps past this
                 // code, so what follows the JOIN must not reuse the load.
                 x64::VRegId v1 = nextVReg++;
@@ -1607,13 +1607,13 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         case OpCode::JUMP: {
             size_t target = getJumpTargetPc(&bc);
-            // If the target is JOIN and the current block is the BRCH "first branch" (only this
+            // If the target is JOIN and the current block is the PICK "first branch" (only this
             // JUMP), write back w0 directly and jump to JOIN afterward, to avoid reading an
             // uninitialized w1 through JOIN.
             bool isFirstBranchToJoin = false;
             if (target < pcEnd && base[target].opcode == OpCode::JOIN) {
                 for (size_t p = entryPc; p < pc; p += base[p].opsize) {
-                    if (base[p].opcode == OpCode::BRCH && p + base[p].opsize == pc) {
+                    if (base[p].opcode == OpCode::PICK && p + base[p].opsize == pc) {
                         isFirstBranchToJoin = true;
                         break;
                     }
