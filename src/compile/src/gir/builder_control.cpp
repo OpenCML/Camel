@@ -3470,15 +3470,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A loop whose head declares a state has no such position: every round hands on the next
     // state, and a state is one value. A loop without one has the position, and joining a round's
     // segment is not in this compiler yet, so the shape is refused by name rather than built as
-    // something else. Both are refused before the head is read further, so a written spread is
-    // never a stray node in the body.
-    if (const GCT::node_ptr_t bodyValue = gct->loopBody();
-        bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
-        diags_
-            ->of(k == 0 ? SemanticDiag::LoopBodySpreadNeedsJoin : SemanticDiag::LoopStateBodySpread)
-            .atOrigin(bodyValue->origin())
-            .commit();
-        throw BuildAbortException();
+    // something else. The body is a block whose value is its last statement, and a spread in any
+    // other position is a call's rest argument or an array literal's item, which have their own
+    // positions and their own rules -- so only the body's value is asked here.
+    if (const GCT::node_ptr_t body = gct->loopBody(); body != nullptr) {
+        const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
+                                              ? body->at(body->size() - 1)
+                                              : body;
+        if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
+            diags_
+                ->of(
+                    k == 0 ? SemanticDiag::LoopBodySpreadNeedsJoin
+                           : SemanticDiag::LoopStateBodySpread)
+                .atOrigin(bodyValue->origin())
+                .commit();
+            throw BuildAbortException();
+        }
     }
 
     // The names of the head are declared once, together (design principles 3.10).
