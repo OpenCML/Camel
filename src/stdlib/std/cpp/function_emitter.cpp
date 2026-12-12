@@ -1496,9 +1496,9 @@ void FunctionEmitter::lowerEach(
 }
 
 // The iterables this lowering has are the array and the interval, and those are all of them: a
-// `for` over a stream -- one the program wrote, or the one a range answers with -- arrives as a
-// loop with no iterable, whose round pulls with a call of the stream's value (the builder's
-// buildStreamLoop), and that call is lowered as the call it is. A third branch would not be taken.
+// `for` over a stream -- one the program wrote, or the one a walk answers with -- is a loop whose
+// space is the stream value, and the round's element is what the consumption the run opened for it
+// hands out (`loop_frame.h`, `loopBegin`): no collection this lowering iterates.
 void FunctionEmitter::lowerLoop(
     Frame &frame, gc_node_ref_t loop, const std::vector<gc_node_ref_t> &order, Block &out) {
     auto *g = frame.graph;

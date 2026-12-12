@@ -7,8 +7,6 @@
 
 namespace camel::core::type {
 
-class FunctionType;
-
 /**
  * Immutable StreamType: `T..` (design principles 5.4), the elements of `T` that arrive one
  * after another — a sequence produced on demand, possibly endless.
@@ -32,8 +30,6 @@ class FunctionType;
  * (`SequenceStream`), and a consumption of it is opened from that recipe and belongs to the run
  * that pulls it (design principles 5.4; `camel/core/exec/stream_activity.h`). `T..` is not a
  * function and holds no function value: a stream is read by a `for` over it, never by calling it.
- * The step signature an earlier encoding had survives only as `stepType()`, a helper its last
- * readers still name, and it enters no type relation any more.
  *
  * So a stream is written in a signature, passed and returned, and it has a runtime representation
  * of its own (`camel/core/rtdata/stream.h`): a value of this type is a recipe, and nothing else is
@@ -53,13 +49,6 @@ class StreamType : public CompositeType {
     /// The type of one element of the stream.
     Type *elemType() const { return elemType_; }
 
-    /// `() => (T, T..)?`: the signature of one pull, as the second encoding spelled the value of a
-    /// stream. It is **no longer the value of `T..`** and no longer what a value enters a stream
-    /// position by (see the class comment and `assignableFrom`); what is left are its readers --
-    /// `buildStreamLoop`'s old machine, `defunctionalize`, `jvp`, the `std::cpp` walk and the
-    /// selftest -- and the signature goes with the last of them. Nothing
-    /// new may be written against it.
-    FunctionType *stepType() const;
 
     virtual Type *resolve(const type_vec_t &typeList) const override;
     virtual bool resolved() const override;

@@ -309,14 +309,7 @@ bool holdsSelf(const Type *member, const std::string &key, std::set<std::string>
             }
         }
     }
-    if (member->code() == TypeCode::Stream) {
-        // A stream is a recipe, not a function, so nothing inside it reaches itself through a
-        // function type any more: the handle that made the answer tuple and the stream spell each
-        // other is gone with `stepType()`. A struct that holds a stream is not a shape this build
-        // writes (design/release streams 3): the emitter refuses the construct it stands in, and
-        // the refusal that names the stream belongs to the machine that still reads the old
-        // encoding.
-    }
+
     return false;
 }
 

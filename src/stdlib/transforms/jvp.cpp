@@ -3384,15 +3384,11 @@ std::optional<bool> JvpLift::liftCall(
     }
     const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
     const Type *faceType         = calleeFace != nullptr ? calleeFace->dataType() : nullptr;
-    // A value of a stream type is its step function (StreamType::stepType): a call of
-    // a stream is one pull, and its signature is the one the stream type gives it.
-    // Every other callee is a function value already.
-    auto *calleeType =
-        faceType == nullptr
-            ? nullptr
-            : (faceType->code() == TypeCode::Stream
-                   ? tt::as_ptr<core::type::StreamType>(const_cast<Type *>(faceType))->stepType()
-                   : tt::as_ptr<FunctionType>(const_cast<Type *>(faceType)));
+    // A callee is a function value: a stream is a recipe and holds no function value, so a value
+    // of any other type is not a callee this pass can read.
+    auto *calleeType = faceType != nullptr && faceType->code() == TypeCode::Function
+                           ? tt::as_ptr<FunctionType>(const_cast<Type *>(faceType))
+                           : nullptr;
     if (calleeType == nullptr) {
         discardBranches();
         return std::optional<bool>(fail(refusal));

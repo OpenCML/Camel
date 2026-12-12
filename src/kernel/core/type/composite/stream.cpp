@@ -40,17 +40,6 @@ StreamType *StreamType::make(Type *elemType) {
 
 StreamType *StreamType::create(Type *elemType) { return make(elemType); }
 
-// The step signature `() => (T, T..)?`: what the second encoding spelled the value of a stream as.
-// It is not the value of `T..` any more and nothing enters a stream position by it; its remaining
-// readers are the old machine and the transforms, and it goes with the last of them
-// Its last readers are the old machine and the transforms. Kept here until they go, so the tree
-// builds whole.
-FunctionType *StreamType::stepType() const {
-    const param_vec_t none;
-    return FunctionType::create(
-        none, none, TupleType::nullable(TupleType::create({elemType_, const_cast<StreamType *>(this)})));
-}
-
 // A stream is never written as a literal, so resolve() is reached only by a type that stands
 // where an element was still unknown (`Ref`). There is no element list to join: the type is
 // what it is.
