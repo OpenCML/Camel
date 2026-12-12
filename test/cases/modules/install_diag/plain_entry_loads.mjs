@@ -25,14 +25,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`plain_entry_loads.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const installcheck = path.join(path.dirname(camel), process.platform === 'win32' ? 'camel-installcheck.exe' : 'camel-installcheck')
 if (!fs.existsSync(installcheck)) {
     console.log(`FAIL no camel-installcheck beside ${camel}: looked for ${installcheck}`)

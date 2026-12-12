@@ -25,14 +25,20 @@
  * it, or a run that finds it through the standard library's own roots rather than the test path, each
  * fails one of the checks above with the reading that says which.
  *
- * Usage: node test_module_not_installed.mjs <camel> (the plan passes ${camel}).
+ * Usage: node test_module_not_installed.mjs <camel> (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`test_module_not_installed.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the plan did not pass the camel executable')
     process.exit(1)
