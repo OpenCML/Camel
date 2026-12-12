@@ -2753,3 +2753,10 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **一处要看住的差，已经点名读完**：`pass 5399 → 5395`、`skip 46 → 50`（`fail` 与红表逐行不变）——**净差 −4，但条目变化是 5 条**：5 条 `gpu.*` 由 PASS 转 SKIP（`gpu.block_residency adam_zero_rounds_cuda`、`gpu.block_residency fork_adam_state_across_cpu_and_cuda`、`gpu.profile device_region.nvm`、`gpu.tiles devices.omitted_prefers_device_zero`、`gpu.tiles devices.ordinal_runs_on_device_zero`），原因句逐字相同：`no idle CUDA device: all 8 cards on this host are held by another process (memory.used >= 1024 MiB each)` + `The test needs a card of its own, so it is skipped rather than run on a card it would have to share`（后两条多 `precondition not met (node test/tools/free-device.mjs):`）；另有 1 条反向，`modules.tiles narrow.device_has_no_kernel_for_the_element` 由 SKIP 转 PASS（2.37 s），206 的原因是 `have-cuda-device.mjs 0: CUDA device 0 is not available (tiles:available() is false)`。⇒ **与产品和这一批的改动无关，全部由宿主 GPU 被同租户占着解释。**
 **由此记一条读数纪律**：**净差不是变化条数**——`pass −4` 背后是"5 条转跳 + 1 条转跑"两个方向；只报净差会让下一个人以为"4 条没跑"，而其中一条是**这一趟跑起来了**。凡"两类状态之间的净差"，先按两个方向各列一次，再相减。
 **另记一条量具的边界**：`durations` 的列只有 `plan_id / case / status / child_ms / slot_ms`，**不含 skip 原因**；原因只能从 `worker.log` 里 `[SKIP]` 后紧跟的 `[INFO]` 行取原句。**"durations 里读不出来"是读数，不等于"没有原因"。**
+### 发布枝的最终形状（等授权的状态）
+
+`release/0.3.0 = 3a9bef5a8c024be516deb63c693b3937f49a6984`，基 = `develop 24d1113989`，**1 笔、4 文件 `+14/−4`**（`CHANGELOG.md` 的 `[0.3.0]` 与八条要点、`package.json`／`config.h`／wheel `pyproject.toml` 三处 `0.3.0`），`"0.2.52"` 命中 0，`porcelain 0`，**未推、无 tag、`main`/`develop` 未动**。先前的 `44db1cfd24` 与中间两次重放（`609ff2e9ba`、`3925b45492`）都留在本地可对。
+
+**说明里改过的第三处（除版本戳与红表数字外）**：红表逐名名单**写在 `integration` 上而不是发布树上**——那份 tsv 随晋级记录提交落在 `integration`（`0000b9a38d`），发布树没有它。**没有把记录提交搬上发布枝**：那会让 `main` 有一笔 `develop` 没有的提交，发布树与 `develop` 不再同一棵树，而"发布枝 == `develop`"正是重放的全部意义。`check-doc-links` 不扫 `.tsv`，所以这一处**不是检查报出来的，是读说明时看见的**——**检查绿不等于引用真**。
+
+**发版仍只差负责人的三句确认与授权**（`agents/branching.md:45`）。默认：**不发**，枝停本地，同时继续推 0.3.1 的队列。
