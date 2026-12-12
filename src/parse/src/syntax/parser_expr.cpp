@@ -1601,14 +1601,17 @@ void ParserImpl::parseEnumStructPattern() {
 /// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
 ///          | 'loop' loopFor 'do' blockExpr
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
-/// loopFor : 'for' identDef 'in' logicalOrExpr
+/// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
 /// A loop is an expression with a state (design principles 3.10): each
 /// name of the state is declared once in the head with its first value, several separated by
 /// commas; the expression after `do` is evaluated once per round and its value is the state of
 /// the next round (a tuple when the state has several names); the value of the loop is the last
 /// state. `for` takes the elements of a sequence one per round, `while` goes on as long as its
-/// condition holds, and with both the loop ends when either does.
+/// condition holds, and with both the loop ends when either does. A space whose rounds pair several
+/// sequences by position is one tuple value, and the head takes one name per sequence as a tuple
+/// pattern -- `for (x, y) in (xs, ys)` -- so the round sees the pair; the pattern is the one
+/// `match` reads, as in an `each` head.
 /// The state may be left out when the loop only walks a sequence for its effects -- `loop for x in
 /// xs do println(x)`: nothing is carried from one round to the next, so there is no first value to
 /// write either, and the loop's value is void. `while` alone is still refused (a loop with no state
@@ -1649,7 +1652,13 @@ void ParserImpl::parseLoop() {
     if (cur_ == TK::KwFor && !panic_) {
         const size_t fm = mark();
         bump();
-        parseIdentDef();
+        // One name per sequence of a paired space: the tuple pattern `match` reads, which is the
+        // one an `each` head reads too (`parseEnumTuplePattern`).
+        if (cur_ == TK::LParen) {
+            parseEnumTuplePattern();
+        } else {
+            parseIdentDef();
+        }
         if (!panic_ && expect(TK::KwIn)) {
             parseLogicalOr();
         }
