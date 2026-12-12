@@ -32,8 +32,19 @@
 - 模块 ABI 与值表示：见 `docs/design/release/`；镜像与安装器按 `packaging/` 的口径。
 - `each` 的写法、`loop` 的值（"各轮之后状态的序列"）、`find`/`race` 的写法按设计页；**语言参考教设计目标，不教"目前尚未实现"**。
 
-## 五、待负责人确认（三句）
+## 五、待负责人确认（三句，`agents/branching.md` L45 + L81）
+
+**L45 原文**："Do not push `main`, `develop`, a release branch or a tag without the user's authorization. Local integration and remote publication are different actions."
 
 1. **发布版本号**：`0.3.0`（当前准备的就是它）。
-2. **下一个开发版本**：默认 `0.3.1`，需同时改三处——`CHANGELOG.md`、`packaging/pypi/camel-lang/pyproject.toml`、`src/tools/camel-cli/config.h`。
+2. **下一个开发版本**：默认 `0.3.1`。
 3. **发布说明内容**：以本页第二节为准（按族写、把"约六成是真实缺陷"写明），确认后写进 `CHANGELOG.md`。
+
+## 六、组装现状（12-12 只读核对，尖 `8d70b579cc`）
+
+1. **现尖三处版本戳都是 `0.2.52`**：`CHANGELOG.md` L1 `[0.2.52]`、`pyproject.toml` L7 `version = "0.2.52"`、`config.h` L8 `#define VERSION "0.2.52"`。**别把尖上的数当成"已经 0.3.0"。**
+2. **`release/0.3.0` = `3a9bef5a8c`，不在尖上**：`merge-base --is-ancestor` = False；它比合并基（`24d1113989`，208 那趟的 develop）**多一笔**（"prepare the 0.3.0 release: the version strings and the changelog section"），而尖比那个基点**前进 123 笔** ⇒ **那笔发布准备必须在新边界上重做**（重放、或从现 `develop` 重切后跑 `scripts/setver.js 0.3.0`），不能当"已合入"。
+3. **origin 上没有 `release/0.3.0` 引用**（从未推过）；`v0.3.*` tag **0 条**。
+4. **流程正本**：`agents/branching.md` 的 `## Release assembly`（L76–L89）六步——切枝、三句确认、**先推发布枝让 CI 测**、`main` 用 `git merge --ff-only` 后打 tag、删发布枝并 `--no-ff` 合回 `develop`、只 bump `develop`，末尾三条禁令。
+5. **工具**：版本写入是 `scripts/setver.js <x.y.z>`（写 `package.json`、`config.h`、`pyproject.toml`、`CHANGELOG` 顶部）；`scripts/release-gate.mjs` 是**读数闸**不是打包；`packaging/` 下**没有发布脚本**，只有 pypi 包元数据。
+6. **一处文档用词与文件名不一致**：`branching.md` L81 说 `changes.log`，本仓对应的是 `CHANGELOG.md`（`git ls-tree -r` 里没有 `changes.log`）——**照实记，不替它圆**。
