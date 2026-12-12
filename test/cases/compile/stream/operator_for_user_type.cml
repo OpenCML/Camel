@@ -11,11 +11,15 @@ type Counter = {
     hi: int
 }
 
+// The rounds are the integers from `lo` up to `hi`, exclusive of `hi`: the state after the k-th
+// round is the k-th integer, so the loop starts its state one before the first one and its
+// condition stops one before the end.
+func counter_upto(lo: int, hi: int) => int.. {
+    return loop i = lo - 1 while i < hi - 1 do i + 1
+}
+
 func operator for(c: Counter) => int.. {
-    // The rounds are the integers from `lo` up to `hi`, exclusive of `hi`: the state after the k-th
-    // round is the k-th integer, so the loop starts its state one before the first one and its
-    // condition stops at one before the end.
-    return loop i = c.lo - 1 while i < c.hi - 1 do i + 1
+    return counter_upto(c.lo, c.hi)
 }
 
 func main() sync {

@@ -22,5 +22,5 @@ func main() sync {
     println(map<dbl>(0 .. 4))
     // The stream's: `stream`'s declaration, one round at a time; the loop is what reads it.
     let s: int.. = count(3)
-    println(loop acc = 0 for x in s->map<dbl> do acc * 10 + x)
+    println(loop acc = 0 for x in s->map<func (x: int) { x * 2 }> do acc * 10 + x)
 }
