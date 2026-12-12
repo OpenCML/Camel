@@ -13,19 +13,26 @@
  * installation that is not there, and either runs the program or fails with something that does not
  * mention `CAMEL_HOME`; both are reported as a failure here.
  *
- * Usage: node camel_home_is_checked.mjs <camel> (the plan passes ${camel}).
+ * Usage: node camel_home_is_checked.mjs <camel> (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`camel_home_is_checked.mjs: ${message}\n`)
+    process.exit(2)
+}
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 // A program that runs at all prints 3: `thing.cml` beside it is the module `thing`.
 const program = path.join(HERE, 'only_cml_and_cmo', 'md_and_cml', 'main.cml')
 const missing = path.join(HERE, 'no_such_camel_home_directory')

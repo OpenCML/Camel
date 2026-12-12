@@ -31,6 +31,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 # The export consumes the graph (see `equiv` below: the program's `println` must not have run), so
 # the pipeline ends in `std::nop`: it says that nothing is left to run, and the pipeline does not fall
 # through to the default scheduling pass.
@@ -97,9 +106,9 @@ DTYPES = {"tensor(float)": "float32", "tensor(double)": "float64", "tensor(int64
 
 
 def camel(args: list, env_extra: dict) -> subprocess.CompletedProcess:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     env = {**os.environ, **env_extra}
-    env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    env["CAMEL_HOME"] = INSTALL
     return subprocess.run([str(exe), *args], env=env, capture_output=True, text=True, cwd=REPO_ROOT)
 
 
@@ -266,8 +275,8 @@ def refuse(out: Path) -> bool:
 
 
 def main() -> int:
-    mode = sys.argv[1]
-    keep = sys.argv[sys.argv.index("--keep") + 1] if "--keep" in sys.argv else None
+    mode = ARGV[0]
+    keep = ARGV[ARGV.index("--keep") + 1] if "--keep" in ARGV else None
     with tempfile.TemporaryDirectory() as t:
         out = Path(keep).resolve() if keep else Path(t)
         out.mkdir(parents=True, exist_ok=True)

@@ -16,21 +16,28 @@
  * read of the service instead of on the install shows several rows for a run that loads two
  * modules.
  *
- * Usage: node compiler_load_is_timed_once.mjs <camel> (the plan passes ${camel}).
+ * Usage: node compiler_load_is_timed_once.mjs <camel> (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`compiler_load_is_timed_once.mjs: ${message}\n`)
+    process.exit(2)
+}
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-phases-'))
 const report = path.join(tmp, 'phases.json')
 

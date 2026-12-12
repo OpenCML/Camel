@@ -25,21 +25,27 @@
  * it, or a run that finds it through the standard library's own roots rather than the test path, each
  * fails one of the checks above with the reading that says which.
  *
- * Usage: node test_module_not_installed.mjs <camel> (the plan passes ${camel}).
+ * Usage: node test_module_not_installed.mjs <camel> (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`test_module_not_installed.mjs: ${message}\n`)
+    process.exit(2)
+}
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the plan did not pass the camel executable')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const TEST_MODULES = path.join(REPO_ROOT, 'build', 'test-modules')
 const PROGRAM = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'autodiff', 'impl_body_within_declaration.cml')
 

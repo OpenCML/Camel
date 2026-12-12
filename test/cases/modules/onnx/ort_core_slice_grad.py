@@ -22,6 +22,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 PROGRAM = HERE / "ort_core_slice_grad.cml"
 
 
@@ -45,12 +54,12 @@ def main() -> int:
     import onnxruntime as ort
 
     ort.set_default_logger_severity(4)
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     failures = 0
     with tempfile.TemporaryDirectory() as t:
         model = Path(t) / "core_slice_grad.onnx"
         env = {**os.environ, "ONNX_OUT": str(model)}
-        env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+        env["CAMEL_HOME"] = INSTALL
         proc = subprocess.run([str(exe), str(PROGRAM)], env=env, capture_output=True, text=True)
         if proc.returncode != 0:
             print(f"export failed: {(proc.stdout + proc.stderr)[-400:]}")

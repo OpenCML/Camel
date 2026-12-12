@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -54,7 +55,12 @@ function repositoryRoot(start) {
 }
 
 const root = repositoryRoot(here)
-const camel = join(root, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+
+function usage(message) {
+    process.stderr.write(`ruleset_index_agrees_with_the_transform.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel } = takeCamel(process.argv.slice(2), root, usage)
 const bodies = join(root, 'test', 'cases', 'compile', 'rulesets', 'ruleset_index_bodies.cml')
 
 function run(args) {

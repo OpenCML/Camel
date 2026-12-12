@@ -30,6 +30,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[4]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 TOL = 1e-5
 SCHEDULERS = [None, "std::fvm", "std::jit", "std::prl"]
 # The export consumes the graph, so the pipeline ends in `std::nop`: the model is written and the
@@ -38,9 +47,9 @@ EXPORT = ["std::macro", "std::opt", "onnx::export_model", "std::nop"]
 
 
 def camel(program: str, *args: str, env: dict | None = None) -> str:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     full = {**os.environ, **(env or {})}
-    full.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    full["CAMEL_HOME"] = INSTALL
     proc = subprocess.run([str(exe), str(HERE / program), *args], env=full, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"FAIL: camel {program} {' '.join(args)} failed:\n{proc.stdout}\n{proc.stderr}")

@@ -15,7 +15,7 @@
  * The tool's own output is read too: a Release build refuses every mode but `help` and says so,
  * a Debug build answers the `report` mode; either way the process ends and leaves its report.
  *
- * Usage: node camel_pr_loads_no_compiler.mjs <camel> (the plan passes ${camel}); `camel-pr` is
+ * Usage: node camel_pr_loads_no_compiler.mjs <camel> (`--camel`, which the plan passes); `camel-pr` is
  * taken from the same directory, which is where the build collects the tools.
  */
 import { spawnSync } from 'node:child_process'
@@ -23,14 +23,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
-const [, , camel] = process.argv
+
+function usage(message) {
+    process.stderr.write(`camel_pr_loads_no_compiler.mjs: ${message}\n`)
+    process.exit(2)
+}
+const HERE = path.dirname(url.fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
+const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
     console.log('FAIL the camel executable was not given')
     process.exit(1)
 }
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-pr-phases-'))
 const camelReport = path.join(tmp, 'camel.json')
 const prReport = path.join(tmp, 'camel-pr.json')

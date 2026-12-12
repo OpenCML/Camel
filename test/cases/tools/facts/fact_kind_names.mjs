@@ -17,7 +17,7 @@
  * answers is asked for by name like any other, so `core.effects` answers both ways. So this case
  * reads the printed lines; no command lists the whole table.
  *
- * Usage: node fact_kind_names.mjs <camel> [--write]
+ * Usage: node fact_kind_names.mjs --camel <path> [--write]
  *
  * `--write` records the list it just read into the golden; without it the golden is the
  * expectation, and a run that prints no `FACT` line is a failure and not an empty list -- a broken
@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..', '..', '..')
@@ -41,7 +42,12 @@ const PROGRAMS = [
     'test/cases/tools/facts/a_body_exit_gate_reads_its_writes.cml'
 ]
 
-const [, , camel, ...rest] = process.argv
+
+function usage(message) {
+    process.stderr.write(`fact_kind_names.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel, rest } = takeCamel(process.argv.slice(2), ROOT, usage)
 if (!camel) {
     console.error('usage: fact_kind_names.mjs <camel> [--write]')
     process.exit(2)

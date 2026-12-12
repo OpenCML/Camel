@@ -30,6 +30,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 TOL = 2e-2  # relative to the largest element of the reference gradient (float32 against FD)
 
 
@@ -140,9 +149,9 @@ def main() -> int:
     ap.add_argument("--programs", type=int, default=6)
     ap.add_argument("--losses", type=int, default=8)
     ap.add_argument("--keep")
-    args = ap.parse_args()
+    args = ap.parse_args(ARGV)
     rng = random.Random(args.seed)
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     x = np.array([0.3, -0.2, 0.7])
     worst, bad, total = 0.0, 0, 0
     with tempfile.TemporaryDirectory() as t:
@@ -165,7 +174,7 @@ def main() -> int:
             (work / f"p{k}.py").write_text("\n".join(python), encoding="utf-8")
             for passes in (["std::macro"], []):
                 env = {**os.environ}
-                env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+                env["CAMEL_HOME"] = INSTALL
                 proc = subprocess.run([str(exe), f"p{k}.cml", *passes], cwd=work, env=env, capture_output=True, text=True)
                 label = " ".join(passes) or "default"
                 if proc.returncode != 0:

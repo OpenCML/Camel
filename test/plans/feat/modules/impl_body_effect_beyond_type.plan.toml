@@ -79,6 +79,6 @@ name = "impl_body_effect.test_module_is_not_on_the_release_surface"
 desc = "The module the three entries read is built where a test imports it from, named by no .cmo manifest and held by no installation, and a run that is not given that module root cannot import it."
 tool = "node"
 case = "../../../cases/modules/impl_body/test_module_not_installed.mjs"
-args = ["${case}", "${camel}"]
+args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS the test-side modules are built as pairs", "PASS the test-side modules are on no install", "PASS the injected module root is what the program imports", "PASS through the injected root the body is judged", "PASS without the test module root the import is refused", "PASS without the test module root the import is missing before any judgement"]

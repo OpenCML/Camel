@@ -23,6 +23,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
+sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO_ROOT)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 EXPORT_CML = HERE / "export_train_step_adam.cml"
 DUMP_CML = HERE / "export_train_step_adam_dump.cml"
 STEPS, LR = 5, 1e-3
@@ -38,9 +47,9 @@ X = np.array([[1.0, 2.0], [-1.0, 0.5]], dtype=np.float32)
 
 
 def camel(cml: Path, env_extra: dict) -> subprocess.CompletedProcess:
-    exe = REPO_ROOT / "out" / "latest" / "bin" / ("camel.exe" if os.name == "nt" else "camel")
+    exe = EXE
     env = {**os.environ, **env_extra}
-    env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
+    env["CAMEL_HOME"] = INSTALL
     proc = subprocess.run([str(exe), str(cml)], env=env, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"camel failed:\n{proc.stdout}\n{proc.stderr}")

@@ -17,7 +17,7 @@
  * `std:gc::snapshot` and the diagnostic prints `std::gc::snapshot` (the first separator is
  * normalised for reading), and the list a reader sees is the printed one.
  *
- * Usage: node pass_names.mjs <camel> [--write]
+ * Usage: node pass_names.mjs --camel <path> [--write]
  *
  * `--write` records the list it just read into the golden; without it the golden is the
  * expectation, and a run whose listing cannot be read is a failure and not an empty list -- a
@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
+import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..', '..', '..')
@@ -34,7 +35,12 @@ const GOLDEN = path.join(ROOT, 'test/plans/feat/modules/golden/pass_not_found.pa
 // The same program and the same name as the entry beside this one, so the two read one situation.
 const PROGRAM = 'test/cases/modules/pass_not_found/main.cml'
 
-const [, , camel, ...rest] = process.argv
+
+function usage(message) {
+    process.stderr.write(`pass_names.mjs: ${message}\n`)
+    process.exit(2)
+}
+const { camel, rest } = takeCamel(process.argv.slice(2), ROOT, usage)
 if (!camel) {
     console.error('usage: pass_names.mjs <camel> [--write]')
     process.exit(2)
