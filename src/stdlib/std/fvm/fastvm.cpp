@@ -1446,7 +1446,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         auto *function = cur->get<Function *>(wargs[0]);
                         GUARD(function != nullptr, "JIT CALL resolved a null Function callee.");
                         auto *target = programs_.graphOf(function);
-                        GUARD(target != nullptr, "JIT CALL target has no runtime graph.");
+                        if (target == nullptr) {
+                            camel::core::error::throwUnmaterializedCallTarget();
+                        }
                         // A call of a graph whose exit turns faults into errors is a boundary, and
                         // it is one here as it is in the interpreter (gotovm.cpp, `label_CALL`):
                         // the callee runs nested under the boundary, a fault it raises becomes the

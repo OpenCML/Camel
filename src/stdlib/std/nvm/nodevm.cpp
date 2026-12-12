@@ -894,12 +894,9 @@ loop_start: {
                     currFrame->get<Function *>(planDataIndex(*currPlan, withInputs.front()));
                 GUARD(func != nullptr, "NodeVM CALL resolved a null Function callee.");
                 auto *funcRuntimeGraph = programs_.graphOf(func);
-                GUARD(
-                    funcRuntimeGraph != nullptr,
-                    std::format(
-                        "an indirect call reaches a graph whose runtime form was never "
-                        "materialized, so "
-                        "the call has no code to enter"));
+                if (funcRuntimeGraph == nullptr) {
+                    camel::core::error::throwUnmaterializedCallTarget();
+                }
 
                 requireRecursionRoom(currRuntimeGraph);
                 // A call into a callee whose exit turns faults into errors crosses that boundary:
