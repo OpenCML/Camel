@@ -1,0 +1,58 @@
+// A refusal that names a function node reads the clause of the body that node names. A node keeps
+// what it runs in the place its kind keeps it, and the two places are not the same: a call site
+// runs the function value in `with` 0, while a function node runs the body its payload names --
+// its `with` inputs are the parameters and the captures the defunctionalized form moved to the
+// tail, so no function value is among them (`src/kernel/runtime/resources.cpp`, `unnamedReasonOf`;
+// `declaredClauseAt` reads the same two places).
+//
+// The reading: an edit splices a body holding a *direct* call of `apply1` into a graph whose type
+// declares `pure`. `apply1` publishes no clause -- it calls through a function-typed parameter, a
+// value whose type states nothing, so its measured set has a resource no clause can name and the
+// signature keeps what it had -- so the refusal answers for the function node with "publishes no
+// resource clause": the sentence the node's own payload owes. The reading this pins against is the
+// one every function node got before that reading was fixed, which asked `with` 0 for the function
+// value and said the node runs no function type at all, whatever its own clause says.
+
+import { Node, NodeKind, nodes, kind, inline } from graph
+
+// The callee a function node names whose type publishes no clause: the parameter `f` is a value
+// whose function type states nothing, so a call through it is a resource no clause can name.
+func apply1(f: (y: int) => int, x: int) => int {
+    return f(x)
+}
+
+func inc(x: int) => int pure {
+    return x + 1
+}
+
+// The body the splice puts into `target`'s region: one statement, a direct call of `apply1`.
+func scratch(x: int) => int {
+    return apply1(inc, x)
+}
+
+// The graph the edit is opened on: its type declares `pure` and its body is pure, so the effect
+// check has nothing to say until the splice brings in the call whose clause nobody published.
+func target(x: int) => int pure {
+    let a = x + 1
+    return a * 2
+}
+
+// A constant is a pure node that stands in no chain: the splice only picks a region.
+func isConstant(n: Node) => bool {
+    return kind(n) == NodeKind::Data
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func main() sync {
+    let edited = edit d = target {
+        let at = firstWhere(nodes(d)->filter<isConstant>)
+        let placed = inline(at, scratch, 1)
+    }
+    match edited {
+        case error e => println(`[commit] refused: ${e.message}`)
+        case f => println('[commit] accepted')
+    }
+}

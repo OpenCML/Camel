@@ -3524,3 +3524,68 @@ the staging is not the repository tip and could not be made so:
 **二、`-Check` 不是零构建。** 那趟 `-Check check-doc-links` 起了 **30.2 s 构建**（`profile`、ccache 90.13%），因为它要读 `out/latest/bin/camel`；随后 `RUN_EXIT=0`、`summary.json` 记 1 条 check 读数 0 红。我先前写"期望零构建"是错的。⇒ **`-Check` 的成本与一次构建同价**，把它当"便宜探针"会低估预算。
 
 **三、`C-1210-1094` 判前提不成立并结卡（证据入卡面）**：范围空间交**状态**、数组空间交**各轮状态的序列**；`2f582432da` 曾给范围版加 `->last`，同日 `0f5385b3cc` 去掉并留下后手原话；**两种写错各被一条 `SemanticDiag` 拒**（B：`ReturnTypeMismatch` float vs float[]；C：`BranchReturnTypeMismatch` expected int/found int[]）⇒ **不对称是两个空间不同，不是漏写**。点读基 31/31 pass。
+### 12-12 19:35 两条口径更正（合并位实测，`70a4086c4b` 落 `68470780bf`）
+
+**一、新增计划条目会让 `moved-entries` 记 `1 added`，不是 `0/0/0`。** 我给这条用例批写的三行预期里，`compile: 0 of 2` 中、`ast_hashes +1` 中、`coverage-table` 动中，**唯一没中的是 `moved-entries`**：实读 `1 added / 0 removed / 0 moved`（`8191 → 8192`），added 的正是新条目的名字（`modules.graph_inline/a_function_nodes_refusal_reads_the_clause_of_the_body_it_names`）。
+⇒ **口径**：**"新增条目"与"改名"是两件事**——改名可能记 `changed`/`added+removed`，而**新条目一律记 `added`**。判据要写"**这批有没有新增或删除计划条目**"：有 ⇒ 预期 `±1 added/removed`；只有改用例内容/改断言 ⇒ 才是 `0/0/0`。
+
+**二、"尖比你的基新几笔"这类话，别在派工里写具体数。** 我写"比你这条的基新 4 笔"，实读 **8 笔**（`dd7b089331..a808653805`，全是文档/记录批）——数是从我上一次读的时刻推的，**中间又落了几笔**。⇒ 与规则五十五同族：**派工里的数字一律写"推算"，并写"以 `rev-list --count` 现读为准"**；这种数对合并位没有用（它自己会核），写错了只会让它多核对一遍。
+
+**三、这批的正向读数（存档）**：`compile: 0 of 2`（用例与计划都不是构建输入）、`ast_hashes 1/0`（`5564→5565`，新增行 `+39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml`）、`coverage-table.json 668/668` 且 `--check exit 0`、`moved-entries 1 added`、`builds 0`、`total 151.1 s`（含宿主重生成）。
+### 12-12 19:40 两条读数纪律（`C-1210-1088` 换来）
+
+**一、milestone/perf 条目的读数必须写 `-Build profile`，Release 构建下它们必然红。** 那条红是 `stdout does not contain 'matmul'`，而 stdout 自己写着 `this build keeps no counts … kept only by a profile build (npm run profile), and this build is not one`。⇒ **派 perf/milestone 类活的判据一律写 `-Build profile`**；看到这类红先问"这个构型记不记账"，不要当回归。
+
+**二、"计划里 0 命中"要先问"这个字符串属于计划还是用例"。** 卡面写"锚点在计划里 0 命中"，而那条锚点**本来就不在 `test/plans`**，它在用例 `test/cases/perf/step_budget.py` 里——**用例里那份确实 0 次匹配**。⇒ 与规则十五同族：**"0 命中"必须带"量的字符串与范围"，而范围要选对层**（计划 / 用例 / 例子 / 源码是四个面）。
+
+**三、这条卡为什么漂了很久**：该条目在 `scripts/perf-gate.mjs:207` 是 `gateable: false`、`refusal: expensive`、tier milestone，**只有工作站测量线跑，快层永远不碰它** ⇒ 缩进一漂，没人看得见。⇒ **tier milestone 与 `gateable:false` 的条目要单独列一张"只在测量线跑、因此会漂"的清单**，发版前扫一遍。
+### 12-12 20:50 三条收口（`C-1210-1088` 落 `edd068f27e`）
+
+**一、`ast_hashes.txt` 不收录 `.py` 用例**：这批只动 `test/cases/perf/step_budget.py`，`ast_hashes` **0 行**（`git diff --numstat <基>..<落点> -- test/plans/feat/parse/golden/ast_hashes.txt` 空）⇒ 收录范围是 `.cml`，`.py` 生成器不在其中。**`moved-entries 8192→8192、0/0/0`**（没有新增/删除条目）也一致。
+
+**二、生成物步骤会"证明自己不必跑"并说明理由**（这是这批最有用的一句原文）：`not running the generated-file step (…): the batch changes no generator script, nothing a generator loads and no declared input of a generated file, so no generated file can have gone stale for a reason it brought`。⇒ **"生成物步骤跑了但没变化"与"步骤自己判定不必跑"是两种形状**，报读数时不要混；两种都与"生成物 0 行"自洽。
+
+**三、修正我今晚自造的一条过严的规矩。** 我先前说"合并批在飞时不要推文档批"——**过严**：`merge-batch` 的 `arrivalClass` 在"新到的提交不碰构建输入"时会**自己重合、不重编**（座位 1 这次撞尖自愈原文：`the tip moved from 0b5b5535c6d1 to 193109e15a58, the 2 new commit(s) touch no build input; after the re-merge it ran: check-doc-links.mjs; skipped: …`）。⇒ **正确的规矩是**：**文档批照推**（它们不碰构建输入，批会重合）；**但推完必须立刻把宿主镜像前移**（`refs/camel-mirror/<name>` + `update-ref`，回读核对）——**否则下一个车道 run 的 `Sync-StagingIntegration` 会拿镜像与 `origin` 比、比不齐就 `exit 2`**。今晚那次"全队停半小时"的真因是**镜像落后**，不是"批在飞"。
+### 12-12 19:50 两处读数口径 + 一个元层缺陷（`C-1210-1158` 结卡、池工具 `-Reuse` 假失败）
+
+**一、`ast_hashes.txt` 的收录面是 `.cml`，`.mjs` 用例不在其中。** `C-1210-1158` 的用例是 Node 脚本（`tool = "node"`，`when_arms_overlap_module.mjs`），批里 `ast_hashes` **不动**；而我按"用例批 ⇒ +1"给了预期 —— **不适用于 `.mjs`**。⇒ 以后写"这批该不该动 `ast_hashes`"，要带"**加的是 `.cml` 还是 `.mjs`**"（与六十六那条三分法并列：用例 `.cml` / `src/stdlib/*.cml` / 两者都没改）。
+
+**二、`-Reuse` 在"本树自带机器本地设置"的格子上会假失败**：`new-worktree.ps1` 的 `settingsSource` 与 `settingsDest` 在这一格里解析成**同一个文件**（`internal/tools/camel-gate.local.json`），于是 `Copy-Item` 报 `无法用自身覆盖项`、**exit 1（= 树在、但守卫未证）**。**不是缺文件，是复制自己。** 车道按工具契约补跑 `-VerifyOnly` 得到 `VERIFY_EXIT=0`、`push guard at …: guarded` ⇒ 守卫会说话。⇒ 这是元层（工具行为），**已报决策者**；在它修之前，遇到这个 `exit 1` 的处置是**补跑 `-VerifyOnly`**，不要把 `exit 1` 当"树不可用"再放再取（会白等一轮）。
+### 12-12 20:30 今日审查（`D-1207-950`）落地：一条结论被裁定推翻、一条排序理由作废
+
+**一、`1094` 的结论作废（这是今晚第二次"我对当时的树说得对、对设计说错"）。** 我 19:15 判"范围空间交状态、所以 `fold` 不该有 `->last`、不对称不是漏写"，依据是 `0f5385b3cc` 的收窄。**裁定：范围空间也交序列**，`0f5385b3cc` 是**让库迁就实现**。⇒ 教训与规则七十三/七十二同族：**"实现今天这么做"与"设计要求这么做"是两句不同的话**；判"这是不是漏写"时必须先问"**这是裁定还是迁就**"，而判据是"有没有一条裁定明写方向"，不是"代码与库彼此一致"。
+
+**二、我 949 里"② 必须先于 ③"的排序理由作废。** 方向对（`->last` 不能在"交状态"时加），但真正要落的是**范围空间也交序列**这一层，而不是只加 `->last`；`809` 那条实测（`ReturnTypeMismatch: float vs float[]`）只证明了"今天不能加"，没证明"该往哪个方向改"。⇒ **与规则五十五同族**：一次实测能证否，不能证方向；方向要裁定的那句话。
+
+**三、三件已派**：A3（`each` 元组头 `_` 不占位 ⇒ 名字错位，`lane-witness`，先修）、A1（流的第二编码 ⇒ 删拉取者与全局槽、生产侧交配方，`lane-streams`）、A2（范围空间交序列 + 加回 `->last`，并入 `lane-each-strings` 的 `C-1210-1042`）。E 的 `check-node-kind-switch` 由合并位 2 在构建机上跑并回 hostname。
+### 12-12 21:40 三条：镜像只在"推送确实成功"之后前移；提交说明里的"谁裁的"也是痕迹；任务板满了
+
+**一、我把宿主镜像移到了一个 GitHub 上没有的提交上（我的错，当轮退回）。** 顺序错了：先 `push` 到 GitHub（**钩子拒了，`husky - pre-push script failed`**），我却已经把 `new` 推去 `refs/camel-mirror/…` 并 `update-ref` 了宿主 `integration` ⇒ **镜像领先 origin 一个不存在的提交**。处置：`ssh … update-ref refs/heads/integration <GitHub 的尖>` 退回，改提交说明重推，两处 `ls-remote` 核到同值 `f7176f88f8`。⇒ **口径**：**镜像前移必须以"这一次推送的退出码与 `ls-remote` 结果"为前置**，不是以"我打算推"为前置；`push` 的 stderr 要读到最后一行（`husky - pre-push script failed (code 1)` 之上还有 5 行才是原因）。
+
+**二、提交说明里写"谁裁的"也被判痕迹。** 说明写"…the card that read the tree instead of **the ruling**"，`check-process-traces` 判 `process traces in commit messages: 1`——它的口径是"说明里不该有**谁裁的**"。改成"…the card that recorded the old reading" 即 0。⇒ 与"说明里不写角色、日期、派工号"同族，**多一条：不写"裁决/裁定"这类归属**。
+
+**三、任务板满（`Team task limit 256 reached`）** ⇒ 铁律 19"派一条车道 = 建一条任务"**今天建不出新任务**。处置：本轮的派工仍按"派工消息 + 事项 `history.md` 摘要"记；**清板本身是一件活**（结掉已交回/已合入的任务），记进 `misc`，**不抬上限**（与 `internal/` 上限同一条规矩）。
+### 12-12 22:40 今日审查第一轮的落地面（三条前提被实读改写、一张卡拆成两张）
+
+**一、"类型退役"不是一车。** 车道按 `streams-core-spec.cn.md:291-302` 实读，S2 的面是：kernel 3 文件（`stream.h`/`stream.cpp`/`func.cpp`）+ `builder_call.cpp:2861-2870` + `builder_control.cpp:4002-4405`（`buildStreamLoop` 整台机器）+ `cpp_types.cpp:312-325,933-941`（std::cpp 要新增拒绝诊断）+ `defunctionalize.cpp` 5 处 + `jvp.cpp` 3 处 + `transpose/members/loop.cpp` 的流机器分支 + `prelude.cml:1207-1271` + 20 条用例判断 ⇒ **6–8 笔**。⇒ 拆成 `C-1210-1102`（**最小一片**：类型关系退役 + `builder_call`/`cpp_types` 两处"拒绝并点名"）与 `C-1210-1252`（其余 + 最后删拉取者与 `RegionOpener` 改按激活持有）。最小一片的硬门：**整树能编 + `libraryReds` 不新增 + stream 计划红数不增（改前 `88/78/10`，那 10 条已有卡）**；它交的是**`stepType` 剩余命中清单**（不是 0 命中）——那张清单就是 `1252` 的工单。
+
+**二、"范围空间交状态"只有一半对，A2 收窄成"Range 参数那条路"。** 基线 `f7176f88f8` 上的实测：`for x in 0 .. n`（区间**字面量**）**早就交序列**（`collectionCount 1`、`(int,int[])`）；真正 `collectionCount 0`、`type` 三件 `(stream, bool, acc)` 的是 `for x in r`（**`r: Range` 参数**），它走 `buildStreamLoop` 的 while 机器（`kind:"while"`）。⇒ 我把"区间字面量"与"Range 参数"当成了一件事，**这是派工前提被实读推翻的又一例**（规则五十一）。A2 因此**排在 `1102` 最小一片之后**：`buildStreamLoop` 又是 `1252` 要整台拆的机器，两条车道同改一处会把红混在一起。
+
+**三、"`fvm`/`jit` 靠第二编码才绿"是错的：它们是明拒。** 现尖上 `stream.loop_value_stream.fvm/.jit` 由 `fvm/compile.cpp:112-130` 明拒（`a stream loop over a delivered loop product has no producer in this run`）；靠第二编码的是 **nvm 那一族消费用例**（`step_value`/`pull_order`/`consumed_twice`/`two_loops_consume` … 20 条 PASS）。⇒ **第 2 步删拉取者不会在 fvm/jit 上造新红**，红的是要迁移的那批 nvm 用例。
+
+**四、A3 的根在 parse，不在 GIR。** `src/parse/src/ast/builder_expr.cpp:1627-1634`：元组模式里**只把有 `IdentRef` 的字段 `names.emplace_back`**，而 `_` 是没有 `IdentRef` 的 `Pattern` ⇒ **什么都不 push，位置就没了**；上面 `:1609-1611` 的注释却写着"a leaf that binds nothing (`_`) leaves its position unnamed"——**注释是契约，代码没实现**。两个现象同一个根：`_` 掉了 ⇒ `nameCount` 少 1 ⇒ ①三名字对三元组**报 `TupleUnpackingCountMismatch`**；②名字剩一个时它**绑的是整个元组**。改法有既成约定：`gct/types.h:173` 的 `kDiscardName = "_"` + `builder_static.cpp` 已有 13 处 `!= kDiscardName` 跳过 ⇒ parse 里 `push_back(kDiscardName)` 占位、绑定处按名字跳过，**位置索引本来就按 `i` 推进**。
+
+**五、交付与派工（本小时）**：`C-1210-1207` 交回 `lane/C-1210-1207-traces-c @ 0dfd685511`（7 文件 `+26/−28`，纯注释/文案，两处自查 `0 traces`），已入队并注明**它触发了"改 `camel-remote.ps1` 的批要额外跑一趟不带计划的最小运行"那条硬规矩**；`C-1210-1251`（`check-diagnostic-ownership` 接 `-Check`，`reportOnly`/`decides:false`）与 `C-1210-1253`（发版前提交说明痕迹体检）分别派给两条车道。**一次派工发给了两条车道**（1251），当轮撤回——**派工前先看这个名字有没有已经在别人手上**。
+### 12-12 23:05 流那一块的三次"不可分"：类型与库、配方与消费者、注释与卡号
+
+**一、类型退役与 `prelude` 是一块玻璃。** 最小一片（类型关系退役，5 文件）之后 `library: 1 not compiling (prelude)`、`pass 78 → 56`——`prelude.cml:1207-1271` 的 Range 步进闭包正是这套类型关系的生产者。⇒ `C-1210-1102` 从"最小一片"改成"自洽的一片"：类型关系 + `prelude` 的 Range 配方 + 用例迁移。**"最小可独立编译的一片"不存在**，这不是切法问题，是依赖。
+
+**二、配方与"能开 region 的消费者"是一块玻璃。** `prelude` 修完 `libraryReds` 归 0，但换来 5 条新红，其中 **`stream.interval_value_is_not_counted` 是 SIGSEGV**：`for i in 0..3` 现在拿到交付循环产出的配方，消费它要走 `loopBegin` 的 region 分支，而 `regionOpener()` 只由参考执行器装（`install.cpp:70`）⇒ fvm/jit/nvm 拿不出活动、崩。⇒ `setRegionOpener` **按激活持有**（决策者已批）进 `1102`，而"删拉取者"仍留 `1252`——**"能开"提前、"删"不提前**，删除与修红分开。**新崩溃不能带卡落地**（发布闸"新增崩溃为 0"），所以"收下这片、5 条红挂工单"这条路对 SIGSEGV 出局。
+
+**三、同一处 `operator for` 写成 `match` 两支 = 图上三台 while，而判据是"程序只有一个重复"。** 判据没错、写法错：Range 的配方应当是**一个 `loop`**。⇒ 先改形状再量，别先去改那条 shape 断言。
+
+**四、注释里写卡号也被判"进程痕迹"。** 车道 5 处注释写了 `C-1210-1252`，`check-process-traces-commits` 拒两次，原话："the history is the commit message, so the fix is to rewrite the comment and not to name the dispatch"。**与今晚我在提交说明里写"the ruling"被拒同族**：写注释/说明只写现在做什么，不写卡号、不写派工号、不写谁裁的。
+
+**五、`C-1210-1251` 接进 `-Check`（`fe77f6199f`）**：`$checkers` 加一行、`args=@('--enforce')`（不带它 `main()` 无条件 `return 0`，退出码里没有读数）、`reportOnly`、`decides:false`。**缺口**：该脚本不打印 `guard-count:` 行，checks 段的数只从那一行归约 ⇒ `findings: "unread"`，"每天一个数"目前是红/绿 + 摘录（今天 `38 name(s) off a compile stage, 3 runtime name(s) in the front end`）。补那行是脚本输出形状，报决策者。
+
+**六、`release/0.3.0 @ 3a9bef5a8c` 按决策者的话删净**：先放槽（`released … detached at origin/integration`）再删枝；删前三读：树 `porcelain` 空、该提交不是 `develop`/`integration` 的祖先（内容是"切版准备"三笔）、远端无此枝。对象仍在（`cat-file -t` = commit），sha 已报。**池子回到 `free: 2 of 46`。**
