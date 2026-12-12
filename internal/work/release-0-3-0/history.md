@@ -3604,3 +3604,18 @@ the staging is not the repository tip and could not be made so:
 **六、自伤一：`-like 'branches = [*'` 是非法通配符。** 拿它当锚点找 `item.toml` 的 `branches` 行，锚点为空的 `Replace` 抛错、`WriteAllText` 把文件写成 9 行空（`numstat 0/9` 立刻显形）。**当轮 `git checkout --` 复原、porcelain 归零**，改用 `[regex]::Match('(?m)^branches = \[(.*?)\]\s*$')`，写完回读行长核对，`numstat` 干净 `1/1`。⇒ **改一行也要"先断言锚点、写完回读"；PowerShell 的 `-like` 不把 `[` 当字面。**
 
 **七、自伤二：共享槽丢掉的 5 个文件是"过期副本"不是工作。** 按规则七十让车主读仓库不读记忆：`kDiscardName`/用例/计划条目**都在工作树、没进提交**，`HEAD` 还是基 —— 于是那次"改了不生效"的结论要重跑，但**没有东西丢**。⇒ 报 `discarding` 一律先问"内容是不是已落枝/已提交"。
+### 12-12 23:55 四枝同批落地与三处口径补正
+
+**一、四枝同批落在 `9b370e342f`**（`1207` + `1254` + `1251` + `fsh-dev@51b6203216`；`merged 4`、`builds 1, 57.0 s`、`moved-entries 0/0/0`、`ast_hashes 5565 / 0 stale`、最小运行 `exit 0`、`perf-gate --list` rc=0）。`check-node-kind-switch` 的修复已在码（`absent[]` + `incomplete` + `not in this tree … First: …`），真读数由合并位手跑。
+
+**二、`compile: N of M` 的 `M` 也数 `scripts/` 下被构建调用的脚本。** `scripts/collect-out.js` 被工具判为 **`(build-script)`** ⇒ 那批是 `4 of 9`，我按"`src/` 下三个"推成 3。**排队用的格子缺这一格**，记下。
+
+**三、`array.sort_reference` 的 `MemoryExhausted` 在尖上就有（不是任何一条新枝的回归）**，且**已有卡**：`internal/reports/2026-12-12-promotion-reds-cards.tsv:273` → `C-1210-1081`，晋级 209/210/211 三趟红表都有。卡面已查两轮：`growable.cpp:123-136` 用 `reserved` 判耗尽、`reserved` 只增不减、无 per-block 记账；两限并排 `used/limit` 两次都是 **50.0%**、`limit×4 ⇒ used×4.00`、`peak/used ≈ 1.0159/1.0035`、abort 路径**不打** `installStatsAtExit`。⇒ 判词"段 reserved 只增 + 尺寸递增的副本"，**不写"泄漏"**；**随卡带着发**。
+
+**四、`each` 元组头 `_` 修好了（`37f767df55`）**：根因是 `builder_expr.cpp:1630-1634` 只给 `IdentRef` 叶子取名字，`_` 不是 `IdentRef` ⇒ 位置丢失 ⇒ `nameCount` 少一（3 名字对 3 元组报 `TupleUnpackingCountMismatch`；剩 1 名字时它绑整个元组）。改后三种形状按元素取值 `[1]`/`[2]`/`[103]`、`(_, _)` 跑到 `[9]` 且**不报重复名**（重复名集合与逐元素绑定两处跳过 `kDiscardName`，**位置由 `i` 推进、`memberReadNodeOf` 一字未动**）。`[PASS] each.head_leaf_binds_nothing.nvm`、`[PASS] frontend.ast_record_changed`，4 红逐条等于今日已知红 ⇒ **新增红 0**。
+
+**五、`1042` 的第二读：候选 6 处只有 3 处要改。** `re.cml:59`、`re.cml:93`、`str.cml:108` 的状态是"空数组初值 + 每轮 append/concat 生长" ⇒ `collectLoopAppends` 走 append 形状 ⇒ 因那条保守约束（`emptyInitial` 为真则关 `tupleDelivery`）整个 loop **退回原形状、根本没坏**；两处反证读数：加守卫反而报 `BranchReturnTypeMismatch`（`partss` 是 `string[]`）与 `len(int)` 无候选（`ats` 是 `int`），已回退。⇒ **候选清单是待核断言，不是施工单。**
+
+**六、`static loop` 已排除**：`SLOOP` 与 `LOOP` 是两个 `NodeKind`、两条 visitor（`builder.cpp:938-939` / `:949-950`），`builder_static.cpp:1252-1259` 原注释"built once per round … No LOOP node, no region, and nothing of the state or the generator left in the graph" ⇒ 编译期展开成普通节点，收不到那套判据。
+
+**七、`ast_hashes` 8 行待重记（规则五十第四处第二次立功）**：`1042` 那 4 笔动了 3 个 `src/stdlib/*.cml` + 4 个 `compile.var` 用例 + `hash/basic.cml`，实读 `8 file(s) read, 8 stale (8 mismatch)`。车道按纪律**没有**提交 `ast_hashes.txt`，重记归合并批的生成物步骤；判据是落点那趟报 `N recorded line(s)` 且 `stale 0`。
