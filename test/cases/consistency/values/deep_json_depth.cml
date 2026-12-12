@@ -6,12 +6,12 @@
 import { decode } from json
 
 func repeat(ch: string, n: int) => string {
-    let (s, chunk, k) = loop s = '', chunk = ch, k = n while k > 0 do (
+    let states = loop s = '', chunk = ch, k = n while k > 0 do (
         if k % 2 == 1 then s + chunk else s,
         chunk + chunk,
         k / 2
     )
-    return s
+    return if len(states) == 0 then '' else (states->last).0
 }
 
 func main() sync {

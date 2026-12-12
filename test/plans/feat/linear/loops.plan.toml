@@ -812,7 +812,7 @@ sweep = false
 expect_exit = 1
 expect_output_contains = ["4 6 16", "5 0", "4 12", "40"]
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_line = 27
+expect_diagnostic_line = 30
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
