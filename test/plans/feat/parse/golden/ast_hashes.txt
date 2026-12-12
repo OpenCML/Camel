@@ -706,7 +706,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 1b5c84cc6b557502 ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 9e0597ace561f311 ok showcase/s1-stream-fib/fib.cml
-8e89778b90200509 ok src/stdlib/analysis.cml
+8ce6436e7752b71c ok src/stdlib/analysis.cml
 129e9c5804292a04 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
@@ -732,8 +732,8 @@ e9c5fbd08a3f5649 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
-c195d9d58161feb3 ok src/stdlib/random.cml
-4cbcac78fe2296ba ok src/stdlib/re.cml
+e53a0c80d5f0a1df ok src/stdlib/random.cml
+21e5c67fc1cc3693 ok src/stdlib/re.cml
 ddf1789083e95657 ok src/stdlib/rewrite.cml
 fb7fa7d1df6acc28 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
@@ -2621,14 +2621,14 @@ f2546573fd1febc5 ok test/cases/compile/var/loop_append_copies.cml
 a7cd19e7855a610c ok test/cases/compile/var/loop_branch_write.cml
 41049d874f39ee2b ok test/cases/compile/var/loop_compound_write.cml
 fe91efbd67b7d9e2 ok test/cases/compile/var/loop_in_arm_carries_var.cml
-6e6277806c0297e8 ok test/cases/compile/var/loop_let.cml
+b5c9eecb849332ec ok test/cases/compile/var/loop_let.cml
 e04214f618814c98 ok test/cases/compile/var/loop_nested.cml
 88e7fa218767a5b6 ok test/cases/compile/var/loop_phi_two_sources.cml
 994726a85318467e ok test/cases/compile/var/loop_state_starts_from_the_last_write.cml
 41b85ba6aa6241a0 ok test/cases/compile/var/loop_two_states.cml
-034dcf92c2c49910 ok test/cases/compile/var/loop_var.cml
-63dc395d8008a898 ok test/cases/compile/var/loop_write_outside_read.cml
-988e5b99498c45ef ok test/cases/compile/var/loop_write_outside_read_let.cml
+45190d5397506942 ok test/cases/compile/var/loop_var.cml
+a0947014aee9dddf ok test/cases/compile/var/loop_write_outside_read.cml
+fecf0738018057a1 ok test/cases/compile/var/loop_write_outside_read_let.cml
 168e7df4c88275fe ok test/cases/compile/var/loop_write_then_read.cml
 5cf870670070aaea ok test/cases/compile/var/step_let.cml
 020356ded1580f17 ok test/cases/compile/var/step_var.cml
@@ -4358,7 +4358,7 @@ ac6f4e1d857806bc ok test/cases/modules/std/env/unicode/missing_file.cml
 a291c427f54537c7 ok test/cases/modules/std/env/unicode/package_user.cml
 57b56da5e6582f4c ok test/cases/modules/std/fs/basic.cml
 479829007acc4375 ok test/cases/modules/std/fs/remove.cml
-60f7fabba1f9d337 ok test/cases/modules/std/hash/basic.cml
+637e5f03ceec2fb8 ok test/cases/modules/std/hash/basic.cml
 7188b383dff655fa ok test/cases/modules/std/io/basic.cml
 cc30e55e342f3fdc ok test/cases/modules/std/json/decode.cml
 0d0cd77c6d2437fd ok test/cases/modules/std/json/decode_as.cml
