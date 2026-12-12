@@ -11125,13 +11125,27 @@ The graph, permanent and meta spaces hold the compiled program (its runtime grap
 **Example** (`test/cases/compile/stream/interval_loop_not_materialised.cml`, run as `camel --gc heap_limit_mb=8 test/cases/compile/stream/interval_loop_not_materialised.cml std::nvm`)
 
 ```camel
-// `for i in 0..n` builds no array (design principles 4.2): the rounds
-// are the two bounds walked, so two million rounds run where an `int[]` of the same interval does
-// not fit the heap cap the plan sets (`int64` x 2,000,000 is 16 MB, the cap is 8).
+// `for` over a stream builds no array (design principles 4.2): the rounds are the integers the
+// repetition hands out one at a time, so two million rounds run where an `int[]` of the same
+// interval does not fit the heap cap the plan sets (`int64` x 2,000,000 is 16 MB, the cap is 8).
+//
+// The counted range hands the sequence of its states as an array
+// (`docs/design/release/reference/repetition.cn.md`), so the interval is walked through the stream
+// its rounds make: the reading is the count the rounds leave, and the value the loop hands back is
+// one state, not a sequence of two million. The consumer takes the stream as a parameter, and the
+// repetition is bound where the consumer's argument is written.
+
+func nats(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func rounds(s: int..) => int {
+    return loop acc = 0 for i in s do acc + 1
+}
 
 func main() sync {
     let n = 2000000
-    println(loop acc = 0 for i in 0 .. n do acc + 1)
+    println(rounds(nats(n)))
 }
 ```
 

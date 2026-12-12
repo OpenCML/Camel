@@ -823,10 +823,10 @@ to_array: (r: Range) => int[]
 ```
 
 The integers of r as an array: the conversion from a range to the array it is not, and the only
-one -- nothing turns an array into a range. The integers are walked once, as the loop over a
-range walks them (`operator for`), so nothing here builds a second value of the range; a range
-whose end is left out names no array (an open end is a bound of the axis the range is a
-subscript of), so the call faults instead of inventing one.
+one -- nothing turns an array into a range. A `for` over a range walks it by index rather than
+through this array (design principles 4.2), so only the surfaces that ask for the array build
+it; a range whose end is left out names no array (an open end is a bound of the axis the range
+is a subscript of), so the call faults instead of inventing one.
 
 - Failure: fault `RangeWithoutEnd` when start or stop is null.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`
@@ -952,23 +952,6 @@ print: (r: Range) => void
 The integers of r, written as the array they are.
 
 - Example: `(0 .. 3)->print()` gives `[0, 1, 2]`
-
-### A range's stream
-
-`for i in r` asks the type of `r` how to walk it (design principles 3.10, 5.4): it calls the
-operator group `__iter__`, exactly as `r[i]` calls `__idx__`. The operator is `for`, so a type
-answers with `func operator for(v: V) => T..`, and a range's answer is `operator for` below. Its
-parameters are the value to walk -- one, like `operator []`'s two -- and what it answers is a
-stream (the loop reads it round by round), which the compiler checks when the operator is
-declared: a `for` that answers a value has no reading in a loop.
-
-A range hands out its integers one round at a time instead of building the array `to_array`
-makes: the operator is a generator (design principles 5.4), so the body runs one stretch per
-pull and the integer a round sees is the one the pull before it stopped at.
-
-The loop counts towards the end the range names, and a range whose end is left out counts on:
-that is the one form `a..b` cannot write (an interval always names both ends, design principles
-4.2), but the type allows it and walking it is what "count on" means.
 
 #### `last`
 
