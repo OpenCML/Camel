@@ -1,4 +1,4 @@
-# 184 failed in this layer; 3 taken in as known; 181 left in this table
+# 246 failed in this layer; 5 taken in as known; 241 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -6,18 +6,23 @@ benchmarks.smoke	benchmarks.rq1.c0_markov_chain	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq1.c1_monte_carlo	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq1.c2_mandelbrot_rows	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
-compile.comprehension_context	comprehension_context.annotated.fvm	exit	expected exit 0, got exit 1
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
 compile.literal_context	context.empty_array.fvm	exit	expected exit 0, got exit 1
+compile.literal_context	context.empty_array.jit	exit	expected exit 0, got exit 1
+compile.literal_context	context.empty_array.nvm	exit	expected exit 0, got exit 1
+compile.literal_context	context.empty_array.prl	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
+compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
+compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
+compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
 compile.region_roots	region_roots.branch_value_dropped	assertion	verification exited 1
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	assertion	output does not contain 'RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=422'
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	assertion	output does not contain 'RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=422'
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
 compile.stream	stream.delivering_loop_positions	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_over_interval_is_counted	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_value_stream.fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_value_stream.jit	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
@@ -26,21 +31,36 @@ compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-compile.struct_join	compile.struct_join.arms.fvm	exit	expected exit 0, got exit 1
 compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
 compile.var	var.loop_write_outside_read_is_the_let_writing	assertion	differential field mismatch: stdout_normalized
-consistency.comprehension	each.accumulates_through_a_resource.fvm	assertion	expect_stdout_exact differs: first difference at offset 1 (expected 13 chars, got 37 chars): expected "[3, 3, 3]\n18\n", got "[[0, 1, 3], [0, 1, 3], [0, 1, 3]]\n18\n"
 consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
+consistency.comprehension	each.and_for.over_map.jit	exit	expected exit 0, got exit 1
+consistency.comprehension	each.and_for.over_map.nvm	exit	expected exit 0, got exit 1
+consistency.comprehension	each.and_for.over_map.prl	exit	expected exit 0, got exit 1
 consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.race_reports_the_earlier_round.fvm.nvm	assertion	output does not contain 'the earlier round in program order'
-consistency.comprehension	each.race_reports_the_earlier_round.nvm	assertion	output does not contain 'the earlier round in program order'
+consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
+consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
+consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
+consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
+consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
 consistency.comprehension	each.zip_unequal.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	find.fault_propagates.fvm	assertion	output does not contain 'the round whose condition holds faults'
 consistency.entering	entering.fallback_chain.fvm	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.jit	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.nvm	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.prl	assertion	snapshot differs from golden
 consistency.entry	entry.error_json.fvm	assertion	verification exited 1
+consistency.entry	entry.error_json.jit	assertion	verification exited 1
+consistency.entry	entry.error_json.nvm	assertion	verification exited 1
+consistency.entry	entry.error_json.prl	assertion	verification exited 1
 consistency.function_value_sites	function_value_sites.callees_at_one_site.fvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.jit	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.nvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.prl	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 defun	defun.stream.pull_lowered	assertion	verification exited 1
 feat.capture.lang_column	lang_column.reads	exit	expected exit 0, got exit 1
 feat.capture.lang_column	reinforce_episode.fvm	exit	expected exit 0, got exit 1
@@ -49,46 +69,80 @@ feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exi
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	assertion	expect_stdout_exact differs: first difference at offset 7 (expected 16 chars, got 24 chars): expected "0\n7\n18\n3\n3 6\n10\n", got "0\n7\n18\n[0, 1, 3]\n3 6\n10\n"
+linear.fvm_nvm_agree	walk_state.nvm	assertion	expect_stdout_exact differs: first difference at offset 7 (expected 16 chars, got 24 chars): expected "0\n7\n18\n3\n3 6\n10\n", got "0\n7\n18\n[0, 1, 3]\n3 6\n10\n"
 linear.loop_collect	loops.collect.in_place.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
+linear.loop_collect	loops.collect.in_place.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
+linear.loop_collect	loops.collect.in_place.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
+linear.loop_collect	loops.collect.in_place.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
 linear.loop_collect	loops.collect.shapes.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
+linear.loop_collect	loops.collect.shapes.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
+linear.loop_collect	loops.collect.shapes.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
+linear.loop_collect	loops.collect.shapes.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 linear.loops	loops.edges.fvm	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
-linear.loops	loops.grad_array_loop	exit	expected exit 0, got exit 1
-linear.loops	loops.grad_array_loop_fvm	exit	expected exit 0, got exit 1
+linear.loops	loops.edges.jit	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
+linear.loops	loops.edges.nvm	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
+linear.loops	loops.edges.prl	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
+linear.loops	loops.grad_array_loop	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
+linear.loops	loops.grad_array_loop_fvm	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
 linear.loops	loops.grad_loop_collect	exit	expected exit 0, got exit 1
 linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
+linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
+linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
 linear.loops	loops.not_recursion.fvm	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
-linear.loops	loops.open_rank_round_rank2.fvm	exit	expected exit 0, got exit 1
+linear.loops	loops.not_recursion.jit	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
+linear.loops	loops.not_recursion.nvm	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
+linear.loops	loops.not_recursion.prl	assertion	stdout does not contain '0 0 832040 [1, 4, 9, 16, 25] 2999997'
 linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
 linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
 linear.var_reference	path_assigned.allocs.fvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 34 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
+linear.var_reference	path_assigned.allocs.jit	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 34 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
+linear.var_reference	path_assigned.allocs.nvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 34 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
+linear.var_reference	path_assigned.allocs.prl	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 34 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.body_effect_runs_once_per_round.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.while_condition.nvm	exit	expected exit 0, got exit 1
 modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does not contain 'Two declarations of 'sum_kernel' both apply to the type 'int''
 modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
-modules.autodiff	loop_grad_closure_in_body.fvm	exit	expected exit 0, got exit 1
-modules.autodiff	loop_grad_composite_read.fvm	exit	expected exit 0, got exit 1
+modules.autodiff	loop_grad_closure_in_body.fvm	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\n", got "loop_grad_closure_in_body vg=(6.0, 0.0) reads=0.0 scalarIn=6.0 scalarOut=6.0\n"
+modules.autodiff	loop_grad_closure_in_body.jit	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\n", got "loop_grad_closure_in_body vg=(6.0, 0.0) reads=0.0 scalarIn=6.0 scalarOut=6.0\n"
+modules.autodiff	loop_grad_closure_in_body.nvm	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\n", got "loop_grad_closure_in_body vg=(6.0, 0.0) reads=0.0 scalarIn=6.0 scalarOut=6.0\n"
+modules.autodiff	loop_grad_closure_in_body.prl	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\n", got "loop_grad_closure_in_body vg=(6.0, 0.0) reads=0.0 scalarIn=6.0 scalarOut=6.0\n"
 modules.autodiff	loop_grad_in_place.fvm	exit	expected exit 0, got exit 1
-modules.autodiff	loop_grad_struct_state.fvm	exit	expected exit 0, got exit 1
+modules.autodiff	loop_grad_in_place.jit	exit	expected exit 0, got exit 1
+modules.autodiff	loop_grad_in_place.nvm	exit	expected exit 0, got exit 1
+modules.autodiff	loop_grad_in_place.prl	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.fvm	assertion	stderr does not contain '"construct":"a linear half"'
+modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.nvm	assertion	stderr does not contain '"construct":"a linear half"'
 modules.autodiff_library_reverse	autodiff.effect_in_callee_of_looped_body.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.effect_in_callee_of_looped_body.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.effect_runs_once_with_a_loop.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.effect_runs_once_with_a_loop.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_range.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_range.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_tangent.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_tangent.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.record_array.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.record_array.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.vjp_rule_called_in_a_loop_body.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.vjp_rule_called_in_a_loop_body.nvm	exit	expected exit 0, got exit 1
 modules.graph	node_kinds_match_the_graph	assertion	verification exited 1
-modules.graph	regions_after_inlining	assertion	expect_stdout_exact differs: first difference at offset 8 (expected 18 chars, got 26 chars): expected "2\n2\n0\n2\n9\n4\n4\n9\n3\n", got "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
-modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
-modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 209 (expected 666 chars, got 666 chars): expected "...[outline] graphs=1->2 new_id=94 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c...", got "...[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true c..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_collect_reverse_refused_by_name	assertion	output does not contain ''std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2'
@@ -104,12 +158,19 @@ modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0,
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
 modules.operator_semantics	registration_and_queries	assertion	verification exited 1
 modules.random_shuffle_kernels	random_shuffle_kernels.fvm	assertion	expect_stdout_exact differs: first difference at offset 496 (expected 505 chars, got 46079 chars): expected "...6.0, 7.5]\nlong true 2085 1714 12497500\n", got "...6.0, 7.5]\nlong true 2085 1714 [2085, 4056, 8926, 11721, 12542, 13225, 14301, 18578, 23236, 25005, 28..."
+modules.random_shuffle_kernels	random_shuffle_kernels.jit	assertion	expect_stdout_exact differs: first difference at offset 496 (expected 505 chars, got 46079 chars): expected "...6.0, 7.5]\nlong true 2085 1714 12497500\n", got "...6.0, 7.5]\nlong true 2085 1714 [2085, 4056, 8926, 11721, 12542, 13225, 14301, 18578, 23236, 25005, 28..."
+modules.random_shuffle_kernels	random_shuffle_kernels.nvm	assertion	expect_stdout_exact differs: first difference at offset 496 (expected 505 chars, got 46079 chars): expected "...6.0, 7.5]\nlong true 2085 1714 12497500\n", got "...6.0, 7.5]\nlong true 2085 1714 [2085, 4056, 8926, 11721, 12542, 13225, 14301, 18578, 23236, 25005, 28..."
+modules.random_shuffle_kernels	random_shuffle_kernels.prl	assertion	expect_stdout_exact differs: first difference at offset 496 (expected 505 chars, got 46079 chars): expected "...6.0, 7.5]\nlong true 2085 1714 12497500\n", got "...6.0, 7.5]\nlong true 2085 1714 [2085, 4056, 8926, 11721, 12542, 13225, 14301, 18578, 23236, 25005, 28..."
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
 modules.std	array.sort_reference	exit	expected exit 0, got exit 1
 modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.fvm	exit	expected exit 0, got exit 1
+modules.stream_library	stream_library.values.jit	exit	expected exit 0, got exit 1
+modules.stream_library	stream_library.values.nvm	exit	expected exit 0, got exit 1
+modules.stream_library	stream_library.values.prl	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.zip_takes_streams_unqualified.fvm	exit	expected exit 0, got exit 1
+modules.stream_library	stream_library.zip_takes_streams_unqualified.nvm	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -133,40 +194,38 @@ opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
 opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.opt.nvm	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.opt.prl	exit	expected exit 0, got exit 1
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verification exited 1
 para.core	bootstrap_medians.fvm	exit	expected exit 0, got exit 1
-para.handoff	fault_slow_earliest.fvm	assertion	stdout does not start with "start\n"
-para.handoff	fault_slow_earliest.width_1.fvm	assertion	stdout does not start with "start\n"
-runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
+para.core	bootstrap_medians.nvm	exit	expected exit 0, got exit 1
+para.core	bootstrap_medians.prl	exit	expected exit 0, got exit 1
+para.core	concurrent_alloc.prl_rounds	signal	expected exit 0, got signal SIGSEGV (rc=139, 160.10 ms)
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	assertion	stdout does not contain 'BLOCK_BODY entry graphs 2 -> 2 nodes 74 -> 75'
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
-runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
-split	split_loop_taped_rounds.nvm	exit	expected exit 0, got exit 1
 split	split_loop_value_projected.nvm	exit	expected exit 0, got exit 1
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
-trans.cml	comprehension_prints_as_the_each_it_is	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 trans.cpp	narrow_mean	exit	expected exit 0, got exit 1
 trans.cpp	narrow_reductions	exit	expected exit 0, got exit 1
-trans.cpp	refuse_iterate_open	assertion	output does not contain 'Translation pass 'std::cpp' refused the graph'
+trans.cpp	refuse_iterate_open	assertion	output does not contain 'walks a value whose rank is open'
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 transforms	jvp_loop.array_state_is_lifted.nvm	exit	expected exit 0, got exit 1
-transforms	jvp_loop.init_from_input_is_lifted.nvm	exit	expected exit 0, got exit 1
-transforms	jvp_loop.state_is_lifted.nvm	exit	expected exit 0, got exit 1
-transforms	jvp_loop.state_read_twice_is_lifted.nvm	exit	expected exit 0, got exit 1
-transforms	jvp_loop.value_only_is_still_lifted.nvm	exit	expected exit 0, got exit 1
-transforms	jvp_loop_iterable_tangent.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_gradient.fvm	exit	expected exit 0, got exit 1
+transforms	open_shape_loop_gradient.nvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
+transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
 transforms	stated_shape_loop_gradient.fvm	exit	expected exit 0, got exit 1
-transforms	transforms.jvp_range_loop_is_lifted.nvm	exit	expected exit 0, got exit 1
+transforms	stated_shape_loop_gradient.nvm	exit	expected exit 0, got exit 1
 transforms	transforms.with_grad_library_matches_engine.fvm	exit	expected exit 0, got exit 1
+transforms	transforms.with_grad_library_matches_engine.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=std:op/idx_arr'
 transforms	transpose_loop_escape.a_value_read_makes_it_nonlinear.nvm	assertion	output does not contain 'TRANSPOSE function=read_outer ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float'
 transforms	transpose_loop_escape.int_is_a_zero_tangent_space.nvm	exit	expected exit 0, got exit 1
@@ -177,6 +236,7 @@ transforms	transpose_unread_state_answers_zero.fvm	exit	expected exit 0, got exi
 transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop.rounds_are_undone_in_reverse.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
+transforms	vjp_loop_escape.reads_outer.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_gradient.fvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_gradient.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_state_unread_answers_zero.fvm	exit	expected exit 0, got exit 1
