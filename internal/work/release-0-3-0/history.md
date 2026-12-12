@@ -3672,3 +3672,15 @@ the staging is not the repository tip and could not be made so:
 按“先找树的占用、再按 `develop` 判已合、`-d` 不许 `-D`”的顺序：**删 14 条**（各条 `merge-base --is-ancestor <枝> refs/remotes/origin/develop` = exit 0、无树占用），**跳过 19 条**——10 条被工作树占用（逐条记了树名），9 条未合（`1042` 三条、`1082`、`1102` 两条、`1164`、`1252`、`1257`）。`item.toml` 的 `branches` 21 列 → 15 列，删掉 6 个“内容已在 develop、枝已不存在”的名字；改前改后都 9 行，末 100 字符核过方括号闭合。
 
 **插件告警两条的处置**：① “`develop` 落后 92 笔、129 分钟没前进”——HTTPS 读 `develop = dbfda02bba`，**25 分钟前刚由 `publish --job` 前进**，按规则九不追；② “在跑未绑 1 个”——已补绑到 `dev` / 事项 `release-0-3-0`。
+
+### 01:2x `1252`（fvm 生产者）落尖：`e8ccc843da`；8 条无正文红全部归因
+
+**尖**：`727e03740f` → `1ea099826f`（记录批）→ **`e8ccc843da`**（`Merge the batch built at 7ebc41229104: lane/C-1210-1252-fvm-stream-producer`，前一后两笔生成物提交重记 `coverage-table`：`files 9849→9851`、`exec 12→13`、`include/exec 14→15`——**正好是新增的 `stream_recipe.{h,cpp}`**，不是清单外文件）。`develop` 仍 `dbfda02bba`。
+
+**批读数**（座位 1）：`rev-parse` 与派工一致；三点真面 8 文件 `+394/−97`；`merge-tree rc=0`；**`compile 8 of 8`**——**我推的"应当远小于全部"是错的**，8 个文件全是 `.cpp/.h`、新增的 `stream_recipe.*` 同样算构建输入，座位按工具真值报、没按我的推算改（规则五十五的实例，已记）。`ast_hashes` 未动（该枝没改用例、没改 `src/stdlib/*.cml`）、`moved-entries 8193→8193 0/0/0`、`builds 1, 63.1 s`、撞尖自愈一次（我那两笔记录页不碰构建输入 ⇒ 只补跑 `check-doc-links`）、`perf-gate --list` rc=0。
+
+**8 条无正文红归因**（`C-1210-1164`，按条目定点取回）：**5 条并进 `C-1210-1074`**——三条 `PassInternalError` 的正文是"某元组第 k 个元素是 `(float[], float[])`、节点却是 `float[]`"（多状态 `loop` 的值被交成数组的元组），两条 `modules.graph` **根本没跑**（库 `fold_constants`/`typed_constants` 报 `string[]` 对不上声明的 `string`）；**新开 `C-1210-1165`**（`std::cpp` 不译收值的循环，`TranslationRefused`）、**新开 `C-1210-1166`**（`fusion_group.profile.{group,none}` 的 `refused=False counted=False`）。**结构性读数**：`notrun` 这一态不写失败目录 ⇒ `-FetchFile` 取不回不是漏取。
+
+**`each for x in <流>` 的实测（决策者 `D-1207-959` 要的那句）**：四后端 × 三写法 12 条——**nvm 两条 `SIGABRT rc=134`**（`nodevm.cpp(1402)` 的 `openRegion` 保证）、fvm/jit 为 `TranslationRefused`（生产者缺失）、prl 为兜底 `RuntimeError`；**空结果与按长度误读都没出现，但没有一条说出"缺的是执行层的流空间路径"**。**决策者授权的那处改动（构建期 `exec_plan.cpp` 抛 `RuntimeFault`）实测更差并已撤回**：构建期不是抛 RuntimeFault 的地方——三后端把它计成 `PassInternalError`（丢正文丢位置）、nvm 一条变 `terminate`。落点改到运行期两处，已按 `D-1207-961` 分工派单枝。
+
+**形状线**：`lane-enter-shape` 判**甲**（收集的就该是那一轮的元组），支撑是收集槽契约（`loop.h:20-28`）、追加入口与元素类型无关（`loop_driver.h:256-263`）、以及**"元组元素的数组"四后端今天就在跑**（`reduce_view.cml:129/:150`，条目 `loops.reduce_element_view` 钉 nvm/fvm/jit/prl）⇒ **按列降到零**，机器自己的 k 个状态槽保留。两条用例枝（14 份 / 36 份）已改完并提交，**等形状落尖再换底跑读数**。
