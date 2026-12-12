@@ -16,14 +16,14 @@ func quotient(a: int, b: int) => int {
 func total(n: int) => float {
     let r = loop i = 0, acc = 0.0 while i < n do {
         let inner = loop j = 0, s = 0.0 while j < n do (j + 1, s + weight(i, j))
-        (i + 1, acc + inner.1)
+        (i + 1, acc + (inner->last).1)
     }
-    return r.1
+    return (r->last).1
 }
 
 func quotients(n: int, stop: int) => int {
     let r = loop i = 1, acc = 0 while i < n do (i + 1, acc + quotient(100, stop - i))
-    return r.1
+    return (r->last).1
 }
 
 func main(stop: int) sync {

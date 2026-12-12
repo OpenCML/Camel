@@ -22,7 +22,7 @@ func permute(var v: int[], k: int) => int sync {
             swap(v, k1, i)
             (i - 1, total + sub)
         }
-        1 + r.1
+        1 + r->last.1
     }
 }
 

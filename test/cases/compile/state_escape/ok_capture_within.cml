@@ -11,9 +11,10 @@
  */
 
 func total(x: int) => int sync {
-    let (_, acc) = loop s = (0, 0) while s.0 < x do sync {
+    let ss = loop s = (0, 0) while s.0 < x do sync {
         (s.0 + 1, s.1 + s.0)
     }
+    let (_, acc) = ss->last
     return acc
 }
 
