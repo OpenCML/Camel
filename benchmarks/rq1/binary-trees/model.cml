@@ -26,13 +26,13 @@ func check(t: Tree) => int {
 /** 2^n by doubling: the language has no shift operator, and the count is a loop count anyway. */
 func pow2(n: int) => int {
     let r = loop i = 0, acc = 1 while i < n do (i + 1, acc * 2)
-    return r.1
+    return if len(r) == 0 then 1 else (r->last).1
 }
 
 /** `iterations` trees of depth `depth`, built and checked, their checks summed. */
 export func run(depth: int, iterations: int) => int {
     let acc = loop i = 0, total = 0 while i < iterations do (i + 1, total + check(bottom_up(depth)))
-    return acc.1
+    return if len(acc) == 0 then 0 else (acc->last).1
 }
 
 func main(max_depth: int) sync {

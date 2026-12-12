@@ -8,7 +8,7 @@ func work(x: f32) => f32 {
     let a = loop acc = 0, i = 0 while i < 3 do {
         (acc + i, i + 1)
     }
-    return x + f32(a.0)
+    return x + f32((a->last).0)
 }
 
 func main() sync {

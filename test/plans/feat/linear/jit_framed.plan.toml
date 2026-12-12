@@ -218,7 +218,7 @@ expect_output_not_contains = ["'countdown' as framed code; loop rounds: helper",
 
 [[tests]]
 name = "framed.loops.regions.compiled.inline"
-desc = "The same program after std::cxx::inline: every function is inlined into main, so the graph compiled as framed code is main, with all the loops of the program in it -- and the compile line names, for that one graph, every reason its loops keep the helpers: the sequence rounds (8 of them), the two native rounds, the collecting round and the round with an operator in it."
+desc = "The same program after std::cxx::inline: every function is inlined into main, so the graph compiled as framed code is main, with all the loops of the program in it -- and the compile line names, for that one graph, every reason its loops keep the helpers: the sequence rounds (8 of them), the three rounds whose value is collected and the one native round. The values the program prints did not move with the shape of a repetition's value; the grouping on this line did, because the value a loop hands out is read now, so three rounds are named as collecting where one was, and one stays native where two were."
 # The whole line is pinned, not its prefix: it carries no node id, no address and no time, so one
 # build prints it the same way every run, and the reasons it lists are the lowering's own -- a
 # lowering that moves it is a change this entry is meant to notice. The reading behind that, run by
@@ -231,9 +231,9 @@ desc = "The same program after std::cxx::inline: every function is inlined into 
 # anything after the last reason is a red: a field on the reason's own text, and a fifth reason --
 # a copy of this case whose `main` (test/cases/linear/loops/compiled.cml#main) took one more loop read
 # `..., helper: the round contains OPER, helper: the state is a single value, ...`, which the entry
-# above passed. The comma needle below stays for the message it gives: `native rounds` is the only
-# reason of main's that repeats, so a comma at the end is a fifth reason and not a count of a
-# fourth, and that needle names it as one.
+# above passed. The comma needle below stays for the message it gives: the line ends at
+# `native rounds`, which carries no count, so a comma after it names a further reason and
+# not the count of a fourth.
 # A reason can also be exchanged for another one of the lowering's own without a graph gaining a
 # loop or a reason: `ticks` reports `helper: the round makes the state tuple anew every round`
 # where it reported `helper: the round contains OPER`, both true of that round (its body builds the
@@ -248,5 +248,5 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "${run_inline_jit_hot_threshold0}"]
 expect_exit = 0
-expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), native rounds (2 loops), helper: the round collects the values it produces, helper: the round makes the state tuple anew every round\n", "30", "21", "29"]
-expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), native rounds (2 loops), helper: the round collects the values it produces, helper: the round makes the state tuple anew every round,", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds\n", "30", "21", "29"]
+expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds,", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]
