@@ -53,6 +53,7 @@ enum class SyntaxDiag : uint32_t {
     // that has two operands is untouched: `a..b` is the interval, `T..` is the stream mark of a type,
     // and the composition is `<>`.
     IntervalHasNoOpenForm = 0x000015,
+    NativeNeedsFrom       = 0x000016,
 
     // Warnings (severity bits = Warn).
     ComparisonAcrossLines = 0x100001,

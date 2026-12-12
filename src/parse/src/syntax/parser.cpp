@@ -804,9 +804,9 @@ void ParserImpl::parseFrontMatter() {
     }
 }
 
-/// funcDecl : frontMatter ('with' angledParams)? 'export'?
+/// funcDecl : frontMatter ('with' angledParams)? 'export'? 'native'? modifiers?
 ///            'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
-///            resourceClause? whenClause? stmtBlock?
+///            resourceClause? whenClause? nativeFrom? stmtBlock?
 ///
 /// The result type follows `=>` (design principles 4.4), the arrow a function type and a lambda
 /// write before theirs; `: 类型` is not a return type and is refused where a reader would look
@@ -815,10 +815,35 @@ void ParserImpl::parseFrontMatter() {
 /// `uses`/`pure` clause after the result type says which resources a call touches (design
 /// effects plan 3.1). The optional `when` after it is the applicability condition (design
 /// principles 5.13).
+///
+/// `native` says the declaration has no Camel body: what it means is the implementation its
+/// `from` clause names, and the two are written together -- a declaration that writes `native`
+/// and no clause is refused where the clause belongs. The word is read here, in the one position
+/// that makes it one: the modifier slot in front of `func`. The clause comes after the signature,
+/// the applicability condition included, so a declaration reads signature first and where its
+/// implementation lives last.
 void ParserImpl::parseFuncDecl() {
     const size_t m = mark();
     parseFrontMatter();
     parseFuncDeclRest(m);
+}
+
+/// nativeFrom : 'from' STRING
+/// The implementation a `native` declaration names, written after the signature (design
+/// principles 6.4): the operator of a C++ module, as `module:name`. The URI is a string literal
+/// and the declaration is a statement about it, not a use of a value, which is why it is read
+/// here and not as an expression.
+void ParserImpl::parseNativeFrom() {
+    const size_t m = mark();
+    bump(); // `from`
+    if (cur_ != TK::String) {
+        if (!panic_) {
+            unexpected({e(TK::String)});
+        }
+    } else {
+        bump();
+    }
+    close(m, NK::NativeFrom);
 }
 
 /// tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
@@ -1003,6 +1028,10 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
     if (atRuleDecl(0)) {
         return parseRuleDeclRest(m);
     }
+    const bool native = atNativeDecl();
+    if (native) {
+        bump(); // `native`
+    }
     if (!eat(TK::KwFunc)) {
         unexpected({e(TK::KwFunc)});
         return close(m, NK::FuncDecl);
@@ -1030,6 +1059,15 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
     }
     if (atWord(0, "when")) {
         parseWhenClause();
+    }
+    // Where the implementation lives, for the declaration that has no body of its own: it comes
+    // after the signature read whole, and a `native` declaration that leaves it out is refused
+    // where it belongs rather than told that a token did not fit.
+    const bool from = cur_ == TK::KwFrom;
+    if (from) {
+        parseNativeFrom();
+    } else if (native && !panic_) {
+        error(SyntaxError::Kind::NativeNeedsFrom, {}, pos_);
     }
     // A function written without a body is the declaration of an operator of a C++ module: the
     // signature is the whole of it (design principles 6.4 step 1). A block is
