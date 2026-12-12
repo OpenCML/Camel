@@ -25,7 +25,9 @@ func operator <(a: P, b: P) => bool {
 }
 
 func f8(a9: float, a10: (int, string)[]) => string {
-    return if (loop s11 = { x: 1, y: 4 } for q12 in [5, 0, 31] do { x: 1, y: q12 }) < (loop s13 = { x: 2, y: -2 }, c14 = 0 while (c14 < 0) do (s13, c14 + 1)).0 then '' else string(-2)
+    let right = loop s13 = { x: 2, y: -2 }, c14 = 0 while (c14 < 0) do (s13, c14 + 1)
+    let rightLast = if len(right) == 0 then { x: 2, y: -2 } else (right->last).0
+    return if (loop s11 = { x: 1, y: 4 } for q12 in [5, 0, 31] do { x: 1, y: q12 })->last < rightLast then '' else string(-2)
 }
 
 func w22(a23: int, var c24: int) => int sync {

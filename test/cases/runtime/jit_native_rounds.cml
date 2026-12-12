@@ -9,9 +9,9 @@ type Cell = { weight: int, name: string }
 func triangle(n: int) => int {
     let r = loop i = 0, total = 0 while i < n do {
         let inner = loop j = 0, row = 0 while j <= i do (j + 1, row + j)
-        (i + 1, total + inner.1)
+        (i + 1, total + (inner->last).1)
     }
-    return r.1
+    return (r->last).1
 }
 
 func column_sums(rows: int[][], width: int) => int[] {
@@ -33,7 +33,7 @@ func made_every_round(n: int) => int {
         let cell: Cell = { weight: pair[1], name: "x" }
         (i + 1, acc + pair[2] + cell.weight)
     }
-    return r.1
+    return (r->last).1
 }
 
 func main() sync {

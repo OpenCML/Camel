@@ -82,20 +82,25 @@ func r1(a2: int, a3: int[], a4: bool) => int[] {
 }
 
 func f8(a9: (a0: bool) => bool, a10: Q) => bool {
+    let s13seq = loop s13 = 12, c14 = 0 while ((c14 < 2) && (true && false)) do (c14, c14 + 1)
+    let s13 = if len(s13seq) == 0 then 12 else (s13seq->last).0
     let n15 = ((['cd', 'yz']->fold<func (p11: int, p12: string) => int {
         2 - 5
-    }, 7>) + (loop s13 = 12, c14 = 0 while ((c14 < 2) && (true && false)) do (c14, c14 + 1)).0) % 997
+    }, 7>) + s13) % 997
     let n16 = ('r:{}{}>'->format<'m', ''>) + ('{}>{}|'->format<true, n15>)
     return len([n16, 'x', n16]) <= (31 % 5)
 }
 
 func f17(a18: string, a19: float) => int {
-    let n24 = (loop s22 = (loop s20 = 5, c21 = 0 while ((c21 < 5) && (match c21 {
+    let s20seq = loop s20 = 5, c21 = 0 while ((c21 < 5) && (match c21 {
         case 2 => true
         case 3 => true
         case 10 => false
         case _ => true
-    })) do (12, c21 + 1)).0, c23 = 0 while ((c23 < 0) && true) do (s22, c23 + 1)).0
+    })) do (12, c21 + 1)
+    let s22init: int = (s20seq->last).0
+    let n24seq = loop s22 = s22init, c23 = 0 while ((c23 < 0) && true) do (s22, c23 + 1)
+    let n24 = if len(n24seq) == 0 then s22init else (n24seq->last).0
     let n27 = (loop s25 = 4 for q26 in [n24, n24, 3] do s25)->last <= (if false then n24 else -2)
     return 2
 }
@@ -172,13 +177,17 @@ func main() sync {
         }, true>)
         (s60 / 1, o58 ?? c61)
     }
-    if (loop s70 = false, c71 = (loop s67 = n55, c68 = (n56 + n56) for q69 in [n55, n55] do (10, n56)).0 for q72 in [true, false, false, false] while (match n55 {
+    let s67seq = loop s67 = n55, c68 = (n56 + n56) for q69 in [n55, n55] do (10, n56)
+    let c71init: int = (s67seq->last).0
+    let s70seq = loop s70 = false, c71 = c71init for q72 in [true, false, false, false] while (match n55 {
         case 0 => true
         case 2 => s70
         case _ => s70
-    }) do (q72, n55)).0 || true then sync {
-        let n73 = (((n55 % (-3)) % 100) > (1 % 10)) && q45(n66.1, if true then false else true)
-        let n74 = ((if n73 then 10 else 12) <= w48<3.0>(-7)) || q45(n66.0, u42(if true then false else null, n73))
+    }) do (q72, n55)
+    let s70out = if len(s70seq) == 0 then false else (s70seq->last).0
+    if s70out || true then sync {
+        let n73 = (((n55 % (-3)) % 100) > (1 % 10)) && q45((n66->last).1, if true then false else true)
+        let n74 = ((if n73 then 10 else 12) <= w48<3.0>(-7)) || q45((n66->last).0, u42(if true then false else null, n73))
         null
     }
     let n76 = (match n56 {
@@ -214,11 +223,12 @@ func main() sync {
     }, f17('', 3.0)>
     let n88 = f17('r:{}{} {}>'->format<n56, -1, n55>, if true then n79 else 3.0) - (len([12]) * 0)
     let n89 = q45(n55, [n88, 3]->contains<n87>)
-    let n97 = (loop s90 = u42(if false then null else true, false), c91 = len('a') for q92 in [n88, n88, n88, n87] while (if true then false else true) do ([100]->fold<func (p95: bool, p96: int) => bool {
+    let n97seq = loop s90 = u42(if false then null else true, false), c91 = len('a') for q92 in [n88, n88, n88, n87] while (if true then false else true) do ([100]->fold<func (p95: bool, p96: int) => bool {
         (-3) > (-1)
     }, n89>, [n56]->fold<func (p93: int, p94: string) => int {
         10
-    }, 10>)).0 & q45((-1) * 0, !true)
+    }, 10>)
+    let n97 = (if len(n97seq) == 0 then u42(if false then null else true, false) else (n97seq->last).0) & q45((-1) * 0, !true)
     println('L6 {}'->format<n79>)
     println('L7 {}'->format<n88>)
     println('L8 {}'->format<n97>)

@@ -15,8 +15,8 @@ import rulesets.transpose
 import { transpose } from transforms
 
 func halve(x: float) => float {
-    let (s, t, u) = loop s = x, t = 0.0, u = 0.0 while s > 1.0 do (s / 2.0, t + 1.0, u)
-    return s + t * 0.0 + u * 0.0
+    let lv = loop s = x, t = 0.0, u = 0.0 while s > 1.0 do (s / 2.0, t + 1.0, u)
+    return (lv->last).0 + (lv->last).1 * 0.0 + (lv->last).2 * 0.0
 }
 
 func main() sync {

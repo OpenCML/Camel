@@ -52,9 +52,9 @@ export func offset_momentum(var bodies: float[][]) => int {
         (i + 1, sx - bodies[i][3] * m, sy - bodies[i][4] * m, sz - bodies[i][5] * m)
     }
     let mass = solar_mass()
-    bodies[0][3] = sum.1 / mass
-    bodies[0][4] = sum.2 / mass
-    bodies[0][5] = sum.3 / mass
+    bodies[0][3] = sum->last.1 / mass
+    bodies[0][4] = sum->last.2 / mass
+    bodies[0][5] = sum->last.3 / mass
     return 0
 }
 
@@ -105,9 +105,9 @@ export func energy(bodies: float[][]) => float {
             let dz = bodies[i][2] - bodies[j][2]
             (j + 1, s + bodies[i][6] * bodies[j][6] / sqrt(dx * dx + dy * dy + dz * dz))
         }
-        (i + 1, acc - inner.1)
+        (i + 1, acc - (if len(inner) == 0 then 0.0 else (inner->last).1))
     }
-    return kinetic.1 + potential.1
+    return (kinetic->last).1 + (potential->last).1
 }
 
 func main(steps: int) sync {
