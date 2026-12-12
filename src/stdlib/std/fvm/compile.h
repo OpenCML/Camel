@@ -36,6 +36,7 @@ struct BytecodeIndex {
 /// position in the plan. Graph-relative when `compile()` fills it; the linker adds the base.
 struct LoopPc {
     uint32_t loopPosition = 0; // the loop's index in ExecPlan::loops
+    size_t beginPc        = 0; // the LBEG itself: where a producer's run starts
     size_t roundStartPc   = 0; // first instruction of a round (the pc after LBEG)
     size_t lendPc         = 0; // the LEND itself
     size_t afterLendPc    = 0; // the instruction after LEND: where a finished round returns

@@ -109,26 +109,11 @@ static bytecode_vec_t compileRuntimeGraph(
         std::format("Runtime graph '{}' has no node payload.", graph->name()));
 
     const auto &plan = graph->execPlan();
-    // A loop that delivers its product as a stream hands out a value whose elements are made by
-    // opening a consumption of it, and this back end opens none: the opener that does is the
-    // reference executor's. A run that met one of these loops would hand the consumer a space with
-    // no elements, so it is said here, at the loop that asks for one, with the wording the loop
-    // frame already uses for the same missing producer.
-    for (const camel::runtime::ExecLoop &loop : plan.loops) {
-        if (!loop.delivers) {
-            continue;
-        }
-        auto diag = ctx->rtmDiags()->of(camel::core::error::RuntimeDiag::TranslationRefused);
-        if (loop.origin != 0) {
-            diag.atOrigin(static_cast<camel::source::origin_id_t>(loop.origin));
-        }
-        diag.commit(
-            opt.passName.empty() ? std::string_view{"std::fvm"} : opt.passName,
-            "a stream loop over a delivered loop product has no producer in this run: its "
-            "elements are made by opening a consumption of the loop's own product, and this back "
-            "end opens none");
-        return {};
-    } // The position-to-node side table: while --gc-check asks for the counted blocks, one row per
+    // A loop that delivers its product as a stream is not run where it stands: the image skips the
+    // whole construct, writes the recipe of its product in the node's own slot (LBEG below, and
+    // `FastVMSchedPass::openRegion` in gotovm.cpp), and the rounds run when a consumer pulls, in a
+    // frame of the producer's own. Defining the stream executes nothing, so nothing here runs it.
+    // The position-to-node side table: while --gc-check asks for the counted blocks, one row per
     // instruction that belongs to a node is written here, with what the plan says that node does to
     // the count, and the table is kept with the version's own state (fvm/version_state.h) -- not
     // in the plan, which is an immutable fact of the graph -- because the run reads it after this
@@ -773,6 +758,7 @@ static bytecode_vec_t compileRuntimeGraph(
                     LoopPc &lp      = loopPcs[position];
                     lp.loopPosition = static_cast<uint32_t>(position);
                     if (bc.opcode == OpCode::LBEG) {
+                        lp.beginPc      = pc;
                         lp.roundStartPc = next;
                         begun[position] = true;
                     } else {
@@ -890,6 +876,7 @@ LinkedBytecodeResult compileAndLinkGraphs(
         // The base the pcs were compiled against: the image is one array, the loop pcs are read
         // from it by the scheduler too.
         for (LoopPc &lp : localLoopPcs) {
+            lp.beginPc += start;
             lp.roundStartPc += start;
             lp.lendPc += start;
             lp.afterLendPc += start;
