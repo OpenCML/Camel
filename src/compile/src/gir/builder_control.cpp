@@ -2540,8 +2540,7 @@ void Builder::handCarriedStatesOut(
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the component of the loop's value at the position the state has
     // among the loop's states. Whether that value is a tuple is not a question about the program's
-    // states alone -- a loop over a stream runs a machine whose value keeps the stream and the flag
-    // that says it is over in front of them (buildStreamLoop) -- so the caller says it, and this
+    // states alone -- a loop of several states hands out a tuple -- so the caller says it, and this
     // reads the component out of the tuple it was told about; the read stands in the region the
     // loop is written in, which is where a read after the loop looks for it.
     for (size_t j = 0; j < carried.size(); ++j) {
@@ -3936,9 +3935,24 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 throw BuildAbortException();
             }
             if (streamed != nullptr) {
-                // A sequence that answers with a stream is walked the same way a stream is.
-                LEAVE("LOOP");
-                return buildStreamLoop(gct, streamed, initial, stateTypes, declaredStates, carried);
+                // A sequence that answers with a stream is walked the way a stream is: the space of
+                // the repetition is the stream the answer names, and the plan gives it a cursor
+                // slot its rounds pull through (`exec_plan.cpp`, `ExecLoop::cursorSlot`;
+                // `loop_frame.h`, `loopBegin` and `loopTest`), exactly as for a space declared as a
+                // stream. The answer is a recipe and no callable value -- `Stream` and `Function`
+                // are unrelated runtime forms (`camel/core/rtdata/stream.h`,
+                // `camel/core/rtdata/func.h`) -- so a round is not a CALL of it: that read a recipe
+                // as a function, which crashed every back end.
+                Type *streamType = valueTypeOf(nodeTypeOf(streamed));
+                if (streamType != nullptr && streamType->code() == TypeCode::Stream) {
+                    sequence          = streamed;
+                    sequenceType      = streamType;
+                    spaceDeclaredType = streamType;
+                    elementType       = static_cast<StreamType *>(streamType)->elemType();
+                    if (!nodeTypeOf(streamed)->equals(streamType)) {
+                        setNodeType(streamed, streamType);
+                    }
+                }
             }
         }
     }
@@ -4687,9 +4701,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // is rebound to what the head hands out, so every read after the loop takes that value and no
     // cell is involved anywhere. The rebinding is a write of the name in the region the loop is
     // written in, so the head of a loop *around* this one takes it too (noteLoopStateWrite), and an
-    // arm around it has the join carry it. The stream path hands its states out the same way
-    // (buildStreamLoop): one function, so the two forms of a loop cannot come to read the value the
-    // other one leaves.
+    // arm around it has the join carry it.
     if (!deliversStream) {
         handCarriedStatesOut(
             loopNode,
@@ -4745,411 +4757,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         loopValue = rebuildPart(splitRoot);
     }
     LEAVE("LOOP");
-    return loopValue;
-}
-
-// `for x in s` where `s` is a stream. The stream's value is its step function
-// (StreamType::stepType), so a round is one pull of it, and the graph already has the loop that
-// takes one step per round: the `while`, whose condition and body are regions and whose state is
-// what the next round starts from. The loop is therefore written here as that `while`, with the
-// state the program wrote carried beside the pull:
-//
-//   state (next, acc); next is the last pull, acc the program's state
-//   entering:   (s(), a0)
-//   condition:  next != null, and the condition the head wrote after it
-//   body:       the element is next.0, the program's body gives acc', and the round ends by
-//               pulling next.1() into the next next
-//
-// `next` is the last pull -- the element with the rest of the stream, or `null` -- and the body
-// reads the element out of it and pulls the next one from the rest at its end, after the
-// statements it wrote ran. `for ... while c` folds `c` into the condition, after the test that
-// the pull has a value: the stream ending is the loop ending, and `c` is asked only while there
-// is something to iterate. Nothing here is a new node kind, a new region kind or a new loop
-// form: a back end sees the LOOP node it always did, and the driver the same.
-node_handle_t Builder::buildStreamLoop(
-    const GCT::node_ptr_t &gct, node_handle_t sequence, const std::vector<node_handle_t> &initial,
-    const std::vector<Type *> &stateTypes, size_t declaredStates,
-    std::vector<LoopCarriedState> &carried) {
-    using camel::core::LoopKind;
-    using camel::core::oper::TagIsNull;
-    using camel::core::oper::TagNullValue;
-    const LoopKind kind     = gct->loopKind();
-    const size_t k          = declaredStates;
-    const size_t stateCount = stateTypes.size();
-    StreamType *stream     = tt::as_ptr<StreamType>(valueTypeOf(nodeTypeOf(sequence)));
-    FunctionType *stepType = stream->stepType();
-    Type *pullType         = stepType->exitType();
-    Type *elementType      = stream->elemType();
-    // A `for` over a stream is a consumer of it: each round takes the next element from the step
-    // function and stops when the answer carries none (design principles 5.4, a stream's value is
-    // its step function).
-
-    // The names of the machine's parts. They are no names a program writes -- the names of the
-    // head are the states and the element -- and the parts read the round through them.
-    const std::string streamName = "$stream";
-    const std::string doneName   = "$done";
-    std::vector<std::string> stateNames(stateCount);
-    for (size_t j = 0; j < k; ++j) {
-        stateNames[j] = gct->loopStateName(j);
-    }
-    for (size_t j = 0; j < carried.size(); ++j) {
-        stateNames[k + j] = carried[j].name;
-    }
-
-    // The state of the loop: the stream this round pulls from, whether that stream is over, then
-    // the state the program wrote. The pull itself stands inside the round, after the condition:
-    // every round judges the condition first and takes its element afterwards (design principles
-    // 3.10), and a pull may have effects, so the round a condition refuses reads nothing.
-    std::vector<Type *> machineTypes{stream, Type::Bool()};
-    machineTypes.insert(machineTypes.end(), stateTypes.begin(), stateTypes.end());
-    Type *machineType = static_cast<Type *>(TupleType::create(machineTypes));
-    // The value the program's body gives is the next value of the states the head declares, and of
-    // nothing else: the `var`s the body writes are the loop's own state, and the round's write
-    // fills those (visitLoopNode, "The next state the body hands on").
-    const std::vector<Type *> declaredTypes(stateTypes.begin(), stateTypes.begin() + k);
-    Type *stateType = k == 0 ? nullptr
-                             : (k == 1 ? declaredTypes.front()
-                                       : static_cast<Type *>(TupleType::create(declaredTypes)));
-    // The tables that say which port a carried `var`'s name is in the body, and what the round
-    // wrote to it, are this loop's while its parts are built (visitLoopNode, LoopStateTables).
-    LoopStateTables stateTables(*this);
-
-    // One pull, where the round stands. The value of `T..` is that function value, so the call
-    // reads the step signature and nothing is converted.
-    const auto pullOf = [&](node_handle_t value, const GCT::node_ptr_t &at) {
-        node_handle_t call = addCallSite(currGraph_, pullType);
-        linkNodes(LinkType::With, value, call);
-        registerNodeOrigin(context_, call, at, "gir.loop.pull");
-        return call;
-    };
-    // A value on its way into the loop's state: one of the state's type as it is, a value that
-    // enters it (an `int` where the state is an `int?`, design principles 3.8) converted, and
-    // anything else the body's mismatch.
-    const auto intoState = [&](node_handle_t value, Type *type) {
-        if (value == nullptr || type == nullptr) {
-            return value;
-        }
-        Type *valueType = valueTypeOf(nodeTypeOf(value));
-        if (valueType != nullptr && type->assignableFrom(valueType)) {
-            return value;
-        }
-        if (valueType != nullptr && entersImplicitly(type, valueType)) {
-            if (node_handle_t coerced = coerceTo(value, type, gct->loopBody());
-                coerced != nullptr) {
-                return coerced;
-            }
-        }
-        diags_->of(SemanticDiag::LoopBodyTypeMismatch)
-            .atOrigin(gct->loopBody()->origin())
-            .commit(valueType ? valueType->toString() : std::string("void"), type->toString());
-        throw BuildAbortException();
-    };
-    // The state the next round starts from, in the order the loop's state holds it.
-    const auto machineStateOf = [&](const std::vector<node_handle_t> &components) {
-        std::vector<size_t> slots(components.size());
-        std::iota(slots.begin(), slots.end(), size_t{0});
-        const slot_t empty = camel::core::rtdata::toSlot(
-            ::Tuple::create(components.size(), camel::core::mm::autoSpace()));
-        node_handle_t source =
-            currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, machineType));
-        node_handle_t fill = fillNodeOf(source, machineType, components);
-        registerNodeOrigin(context_, fill, gct, "gir.loop.state");
-        return fill;
-    };
-    const auto booleanConstant = [&](bool each) { return staticBool(each, gct); };
-
-    // Entering the loop takes the stream as it is: the first pull waits for the first round, so a
-    // loop whose condition refuses every round reads nothing at all.
-    std::vector<node_handle_t> machineInitial{sequence, booleanConstant(false)};
-    machineInitial.insert(machineInitial.end(), initial.begin(), initial.end());
-
-    // The parts declare the pull and the states they read; the element is bound inside the body,
-    // out of the pull, so that the body reads it as the name the program wrote.
-    const auto refreshPorts = [&](ArmBuild &part) {
-        FunctionTypeFactory params;
-        std::vector<runtime::gc_node_ref_t> ids;
-        for (size_t i = 0; i < part.ports.size(); ++i) {
-            const std::string &name = i == 0 ? streamName : (i == 1 ? doneName : stateNames[i - 2]);
-            params.addNormArg(name, nodeTypeOf(part.ports[i]), false);
-            ids.push_back(nodeIdOf(part.ports[i]));
-        }
-        params.setExitType(Type::Void());
-        part.graph->edit().setRegionPorts(part.region, ids);
-        part.graph->edit().setRegionParams(part.region, params.build());
-    };
-    const auto declarePorts = [&](ArmBuild &part, const GCT::node_ptr_t &exec) {
-        // The value each port stands for: the machine is handed the sequence, the flag that says it
-        // is over and the states, in that order (`machineInitial`), and inside a round those values
-        // are the round's ports. The port is recorded against what it stands for, so the value the
-        // program wrote outside and the slot that carries it inside are one value (design
-        // principles 3.7 C1, `noteMachinePortOrigin`).
-        size_t handed  = 0;
-        const auto add = [&](const std::string &name, Type *type) {
-            node_handle_t port = currGraph_->addRegionPortNode(type, name);
-            part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
-            insertNode(name, port);
-            if (handed < machineInitial.size()) {
-                noteMachinePortOrigin(port, machineInitial[handed]);
-            }
-            ++handed;
-            if (recorder_) {
-                recordDeclaration(name, port, exec);
-            }
-            part.ports.push_back(port);
-        };
-        add(streamName, stream);
-        add(doneName, Type::Bool());
-        for (size_t j = 0; j < stateCount; ++j) {
-            add(stateNames[j], stateTypes[j]);
-        }
-        refreshPorts(part);
-    };
-
-    arm_ptr_t condPart;
-    arm_ptr_t bodyPart;
-    // Each arm's next value for each state, taken where the machine's tuple is assembled: the
-    // in-place rule below reads a state's next value out of it, and the tuple's first two
-    // components are the round's own (the rest of the stream, and the flag that says it is over).
-    std::vector<std::vector<node_handle_t>> armStateNexts;
-    {
-        ExpectedValueScope partScope(expectedValueType_, nullptr);
-        // The condition of the loop: where the stream is not over, the condition of the head --
-        // and a `for` head wrote none, so there it is `true` and nothing is asked. A round whose
-        // stream is over ends the loop without asking the head's condition again, so a condition
-        // is asked once per round that has an element and once for the round that finds the end,
-        // as the `while` of the array form is asked.
-        //
-        // The parts the condition is made of stand where the loop is: a `for` head wrote no
-        // condition, so the body is what they take their position from.
-        const GCT::node_ptr_t condExec =
-            camel::core::loopHasCondition(kind) ? gct->loopCondition() : gct->loopBody();
-        const auto conditionArms = [&]() -> node_handle_t {
-            node_handle_t over = *nodeAt(doneName);
-            std::vector<arm_ptr_t> arms(2);
-            // The stream is over: the loop ends without asking the condition the head wrote.
-            arms[0] = buildArm(condExec, [&] { return booleanConstant(false); });
-            arms[1] = buildArm(condExec, [&] {
-                return camel::core::loopHasCondition(kind) ? visitBodyNode(gct->loopCondition())
-                                                           : booleanConstant(true);
-            });
-            return buildBranch(condExec, over, &arms);
-        };
-        condPart =
-            buildArm(condExec, conditionArms, runtime::GCRegionKind::LoopCond, [&](ArmBuild &part) {
-                declarePorts(part, condExec);
-            });
-        Type *condType = condPart->exitType();
-        if (condType == nullptr || condType->code() != TypeCode::Bool) {
-            diags_->of(SemanticDiag::LoopConditionNotBool)
-                .atOrigin(condExec->origin())
-                .commit(condType ? condType->toString() : std::string("void"));
-            throw BuildAbortException();
-        }
-        // The body of the loop: the pull of this round -- the condition has already held, so this
-        // is where the step function is called -- and then, where the pull answered an element,
-        // the element, the program's body and the state of the next round.
-        bodyPart = buildArm(
-            gct->loopBody(),
-            [&]() -> node_handle_t {
-                node_handle_t pull         = pullOf(*nodeAt(streamName), gct->loopBody());
-                const std::string pullTemp = bindTemporary(pull);
-                node_handle_t isNull       = applyTagOperator(TagIsNull, pullTemp, gct->loopBody());
-                std::vector<arm_ptr_t> arms(2);
-                // The pull answered `null`: the stream is over. The program's body does not run,
-                // the stream and the state stay as they are, and the round that begins after it
-                // ends the loop without asking the condition again.
-                arms[0] = buildArm(gct->loopBody(), [&] {
-                    std::vector<node_handle_t> next{*nodeAt(streamName), booleanConstant(true)};
-                    for (size_t j = 0; j < stateCount; ++j) {
-                        next.push_back(*nodeAt(stateNames[j]));
-                    }
-                    armStateNexts.push_back(
-                        std::vector<node_handle_t>(next.begin() + 2, next.end()));
-                    return machineStateOf(next);
-                });
-                // The machine state the round ends with, when the body reaches its end (see the
-                // `returned` reading below the arm).
-                node_handle_t bodyState = nullptr;
-                arms[1] = buildArm(gct->loopBody(), [&] {
-                    // The element this round is about and the rest of the stream, taken out of
-                    // the pull that has just answered.
-                    node_handle_t pair = applyTagOperator(TagNullValue, pullTemp, gct->loopBody());
-                    node_handle_t element = memberReadNodeOf(pair, elementType, 0, gct->loopBody());
-                    registerNodeOrigin(context_, element, gct->loopBody(), "gir.loop.element");
-                    insertNode(gct->loopElementName(), element);
-                    if (recorder_) {
-                        recordDeclaration(gct->loopElementName(), element, gct->loopBody());
-                    }
-                    node_handle_t rest = memberReadNodeOf(pair, stream, 1, gct->loopBody());
-                    registerNodeOrigin(context_, rest, gct->loopBody(), "gir.loop.rest");
-
-                    // What the program's body gives is the next value of the states its head
-                    // declares: one state is that value, several are the tuple it gave (a
-                    // construction that names its components) or a read of a component out of it
-                    // (visitLoopNode, "The next state the body hands on"). The `var`s the body
-                    // writes are the loop's own state and no value of the program's: the round's
-                    // write is their next value, and one it did not write goes on as the port the
-                    // round started from.
-                    node_handle_t returned = loopStateValueOf(visitBodyNode(gct->loopBody()));
-                    std::vector<node_handle_t> components(stateCount, nullptr);
-                    if (k == 1) {
-                        components[0] = intoState(returned, stateType);
-                        if (components[0] == nullptr) {
-                            diags_->of(SemanticDiag::LoopBodyTypeMismatch)
-                                .atOrigin(gct->loopBody()->origin())
-                                .commit(std::string("void"), stateType->toString());
-                            throw BuildAbortException();
-                        }
-                    } else if (k > 1) {
-                        bool fromFill = false;
-                        if (returned != nullptr) {
-                            const auto fillKind =
-                                constructionKindOf(returned, nodeTypeOf(returned));
-                            if (fillKind.has_value() && *fillKind == runtime::GCFillKind::Tuple) {
-                                fromFill = true;
-                                for (const auto &[slot, component] :
-                                     constructionValuesOf(returned)) {
-                                    if (slot >= k) {
-                                        fromFill = false;
-                                        break;
-                                    }
-                                    components[slot] = component;
-                                }
-                            }
-                        }
-                        if (!fromFill) {
-                            components.assign(stateCount, nullptr);
-                        }
-                        for (size_t j = 0; j < k; ++j) {
-                            if (components[j] == nullptr) {
-                                if (returned == nullptr) {
-                                    components[j] = *nodeAt(stateNames[j]);
-                                } else {
-                                    components[j] = memberReadNodeOf(
-                                        returned,
-                                        stateTypes[j],
-                                        static_cast<uint32_t>(j),
-                                        gct->loopBody());
-                                    registerNodeOrigin(
-                                        context_,
-                                        components[j],
-                                        gct->loopBody(),
-                                        "gir.loop.state");
-                                }
-                            }
-                            components[j] = intoState(components[j], stateTypes[j]);
-                        }
-                    }
-                    for (size_t j = 0; j < carried.size(); ++j) {
-                        node_handle_t written = carried[j].port;
-                        if (const auto at = loopStateWrites_.find(carried[j].port);
-                            at != loopStateWrites_.end()) {
-                            written = at->second;
-                        }
-                        components[k + j] = written;
-                    }
-                    armStateNexts.push_back(components);
-                    // The body runs after the pull it reads its element from: the pull is ordered
-                    // before the value the body gave, which the components below read (the same
-                    // pair the pull's edge made when the machine's state was the program's value).
-                    if (k == 1) {
-                        writeOrderLink(pull, components[0]);
-                    } else if (returned != nullptr) {
-                        writeOrderLink(pull, returned);
-                    }
-                    std::vector<node_handle_t> next{rest, booleanConstant(false)};
-                    next.insert(next.end(), components.begin(), components.end());
-                    bodyState = machineStateOf(next);
-                    return bodyState;
-                });
-                // A `return` written in the body gives the arm's value, not the function's exit
-                // (design principles 5.1): the value it gives is the state of the next round, so
-                // the arm hands the machine's state on and not the value the `return` alone gave.
-                // This is the reading the `while` form takes when it replaces its body's value
-                // with the state the round ends with.
-                if (arms[1]->returned && bodyState != nullptr) {
-                    if (arms[1]->output != nullptr && arms[1]->output != arms[1]->value) {
-                        // A `sync` body's effects are ordered by the gate around the value the
-                        // `return` gave; the state the round ends with comes after them (the same
-                        // reading the `while` form takes).
-                        writeOrderLink(arms[1]->output, bodyState);
-                    }
-                    arms[1]->output = bodyState;
-                    arms[1]->value  = bodyState;
-                    arms[1]->type   = nodeTypeOf(bodyState);
-                }
-                return buildBranch(gct->loopBody(), isNull, &arms);
-            },
-            runtime::GCRegionKind::LoopBody,
-            [&](ArmBuild &part) {
-                declarePorts(part, gct->loopBody());
-                // The name of a carried `var` stands for this head's state while the body is
-                // built: a write of it is the round's next value, not a store (visitLoopNode,
-                // "The name of a carried `var` is the port the body reads and writes").
-                for (size_t j = 0; j < carried.size(); ++j) {
-                    const size_t at = 2 + k + j;
-                    if (at >= part.ports.size()) {
-                        continue;
-                    }
-                    carried[j].port = part.ports[at];
-                    ssa_.declarePort(
-                        nodeScope_,
-                        carried[j].name,
-                        carried[j].port,
-                        stateTypes[k + j]);
-                }
-            });
-    }
-
-    // The one rule that produces `:struct/append_arr_owned` (markLoopStateInPlaceOne,
-    // docs/design/arrays-memory/README.cn.md 4.3.1) reads a `while`-form body by its own port
-    // layout; this loop is the same body behind the stream machine, whose ports sit two slots in
-    // front of the states (the sequence and the flag that says it is over). The next values are the
-    // state's component of each arm, taken where the machine assembles its tuple. Nothing about the
-    // collection slot or the driver changes: only which `append` a state that this round alone
-    // holds is written with.
-    std::vector<node_handle_t> initialForRewrite(initial.begin(), initial.end());
-    if (bodyPart != nullptr && k > 0 && !armStateNexts.empty() && !initialForRewrite.empty()) {
-        const std::vector<node_handle_t> stateArms   = loopArmResultsOf(bodyPart->value);
-        const std::vector<node_handle_t> stateValues = loopStateValues(bodyPart->value, stateArms);
-        for (size_t j = 0; j < k && j < initialForRewrite.size(); ++j) {
-            std::vector<node_handle_t> nexts;
-            for (const std::vector<node_handle_t> &perArm : armStateNexts) {
-                nexts.push_back(j < perArm.size() ? perArm[j] : nullptr);
-            }
-            const node_handle_t wasInitial = initialForRewrite[j];
-            markLoopStateInPlaceOne(
-                bodyPart,
-                gct,
-                initialForRewrite,
-                j,
-                nexts,
-                stateValues,
-                2);
-            if (initialForRewrite[j] != wasInitial) {
-                // The loop starts from the copy the rule made, and the port stands for that copy.
-                machineInitial[2 + j] = initialForRewrite[j];
-                noteMachinePortOrigin(bodyPart->ports[2 + j], initialForRewrite[j]);
-            }
-        }
-    }
-    node_handle_t loopNode = currGraph_->addRegionLoopNode(LoopKind::While, machineType);
-    registerNodeOrigin(context_, loopNode, gct, "gir.loop");
-    stampPermissions(loopNode);
-    for (node_handle_t value : machineInitial) {
-        linkNodes(LinkType::Norm, value, loopNode);
-    }
-    attachLoopParts(loopNode, bodyPart, condPart, gct);
-
-    // The program sees the states its head declares, not the stream and the flag beside them, and
-    // not the `var`s the body wrote, which are the loop's own state and no value of the program's
-    // (visitLoopNode).
-    node_handle_t loopValue = attachVisibleLoopState(loopNode, declaredTypes, 2, gct);
-    // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
-    // state the loop hands out: the value of the LOOP's state, which is what the `let` writing's
-    // destructuring is (visitLoopNode). The two forms of a loop hand their states out the same way,
-    // so that neither can come to leave the value the other one leaves.
-    handCarriedStatesOut(loopNode, carried, stateTypes, k, 2, true, gct);
     return loopValue;
 }
 
