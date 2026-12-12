@@ -8,24 +8,33 @@ Run from a built tree (the plan runner does), with out/latest/bin/camel there.
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[4]
-name = "camel.exe" if os.name == "nt" else "camel"
-camel = root / "out" / "latest" / "bin" / name
+sys.path.insert(0, str(root / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(root)
+# The install that binary lives in: the child is given it as CAMEL_HOME, and its `bin` and `libs`
+# are the ones on its PATH, so the compiler this case runs and the libraries it loads are the same
+# install whichever one `--camel` named.
+INSTALL = Path(EXE).resolve().parents[1]
 env = os.environ.copy()
+env["CAMEL_HOME"] = str(INSTALL)
 env["PATH"] = os.pathsep.join(
-    [str(root / "out" / "latest" / "bin"), str(root / "out" / "latest" / "libs"),
-     env.get("PATH", "")]
+    [str(INSTALL / "bin"), str(INSTALL / "libs"), env.get("PATH", "")]
 )
 if os.name != "nt":
     env["LD_LIBRARY_PATH"] = os.pathsep.join(
-        [str(root / "out" / "latest" / "libs"), env.get("LD_LIBRARY_PATH", "")]
+        [str(INSTALL / "libs"), env.get("LD_LIBRARY_PATH", "")]
     )
 
 
 def hashes(case):
     run = subprocess.run(
-        [str(camel), str(case), "test::tags"],
+        [EXE, str(case), "test::tags"],
         cwd=root,
         env=env,
         capture_output=True,

@@ -5,14 +5,23 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[4]
 scratch = Path(os.environ.get('CAMEL_TEST_TMPDIR', root / 'tmp' / 'test'))
 scratch.mkdir(parents=True, exist_ok=True)
-binary = root / 'out/latest/bin' / ('camel.exe' if os.name == 'nt' else 'camel')
+sys.path.insert(0, str(root / 'test' / 'tools'))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(root)
+# The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
+# runs and the standard library it reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
 env = os.environ.copy()
-env['CAMEL_HOME'] = str(root / 'out/latest')
+env['CAMEL_HOME'] = INSTALL
 a = [0, 0x80000000, 0x7fc12345, 0xffc54321, 0x7f800001, 0x3f800000, 0xbf800000, 0xff800000]
 b = [0x80000000, 0, 0xffc54321, 0x7fc12345, 0x3f800000, 0x7fa00001, 0xbf800000, 0x7f800000]
 # A cell marked `nan` is a NaN, not that NaN's bits: `same` below judges a NaN as a NaN, so the
@@ -68,7 +77,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix='camel-extrema-bits-') as f
                     values[0 if row % 2 else -1] = y
                 rows.extend(values)
             write(folder / 'rows.npy', rows, (8, width))
-            result = subprocess.run([str(binary), str(Path(__file__).with_suffix('.cml')), vm], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            result = subprocess.run([EXE, str(Path(__file__).with_suffix('.cml')), vm], cwd=root, env=env, capture_output=True, text=True, timeout=30)
             if result.returncode:
                 raise RuntimeError(result.stdout + result.stderr)
             assert json.loads(result.stdout)['kernels'] == 1

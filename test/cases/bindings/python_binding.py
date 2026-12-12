@@ -4,9 +4,9 @@
 
 """The Python binding, from the Python side.
 
-Runs against `out/latest/python/_camel*.so` and the package in `pypi/camel-lang/src`, and needs no
-third-party library: the DLPack capsules here are built with `ctypes`, so the test measures the
-binding rather than NumPy. The extension's own return value is read as the capsule it is -- through
+Runs against the install's `python/_camel*.so` and the package in `packaging/pypi/camel-lang/src`,
+and needs no third-party library: the DLPack capsules here are built with `ctypes`, so the test
+measures the binding rather than NumPy. The extension's own return value is read as the capsule it is -- through
 `session.call`, which is what the wrapper around it calls -- and when NumPy happens to be
 importable the convenient path is checked as well (a project that has NumPy passes arrays by
 `__dlpack__` and gets arrays back; that is the path the example under `examples/python` takes).
@@ -38,6 +38,16 @@ HERE = Path(__file__).resolve()
 CASES = HERE.parent
 REPO = HERE.parents[4]
 
+sys.path.insert(0, str(REPO / "test" / "tools"))
+from camel_arg import camel_from_argv  # noqa: E402
+
+# `--camel <path>` names the install this case measures; without it the install is this tree's
+# `out/latest/bin/camel`. One rule, in one place: test/tools/camel_arg.py.
+EXE, ARGV = camel_from_argv(REPO)
+# The extension module and libcamel are the ones beside that binary, so the binding this case loads
+# and the standard library the compiler reads are the same install whichever one `--camel` named.
+INSTALL = str(Path(EXE).resolve().parents[1])
+
 # The binding needs the extension built beside libcamel, and Camel needs its install for the
 # standard library and the module search roots. Both are the install the build collected.
 #
@@ -47,7 +57,7 @@ REPO = HERE.parents[4]
 # directory it had before the move -- the entry then failed on `import camel` with the module
 # sitting one directory away.
 sys.path.insert(0, str(REPO / "packaging" / "pypi" / "camel-lang" / "src"))
-os.environ.setdefault("CAMEL_HOME", str(REPO / "out" / "latest"))
+os.environ["CAMEL_HOME"] = INSTALL
 
 import camel  # noqa: E402
 
