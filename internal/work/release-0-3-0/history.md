@@ -2695,3 +2695,14 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **易漏项**：① 版本号在**四处**，只有 `setver` 一次全写——`setver.js:16-20` 的注释记着历史事故（"写了两处就抛，树里 0.2.47 只改了读者最先打开的文件"）；② PyPI 上传不是 tag 自动做的；③ 发布后 `develop` 比 `integration` 多两笔（合回 main + 版本号）⇒ **下一次晋级前 `integration` 要先合 `develop`**（`promote.mjs:53` 拒绝非快进发布；0.2.51 那次的实际形状记在 `internal/plans/2026-12-04.cn.md:155`）；④ **`0.2.51` 的实际到达形状是双亲合并提交，与新规则（`--ff-only`）不同——按新规则做，不要复刻它**；⑤ 清发布枝前确认 `release` 这个名字不是那个需要负责人决定的长驻 ref（`branching.md:72`）。
 
 **当前卡点**：只差负责人两件——**版本号三件确认**与**推 `main`/tag/发布枝的授权**（`branching.md:45`）。其余每一步都能照上表机械执行。
+### 全后端补读（205 趟）：204 的"fvm 一份"扩到 12 个后端，付一条 GPU 门控红
+
+**为什么补**：204 只读了默认后端（`backends.read = fvm`），而它"新红 0"里藏着一个没检查的方向——**非 fvm 副本上有没有新红**。新红必须读到才判得出，所以这趟不是"更严"，是**补上一个方向**。
+
+**读数**（`job 20261212-024150-fa4f747b`，`-Backends all -Tier fast -Build release`，测在 `fa4f747b88`，不发布）：`total 8287 / pass 7915 / fail 294 / skip 73 / known 5`，12 个后端副本全部读过、**`unread 0`**、各后端组新红 **fvm 0 / nvm 0 / jit 0 / prl 0 / gir 等 0**、`new_reds 1`、耗时 5m54s、崩溃 0 超时 0。
+
+**那一条新红不是代码红**：`gpu.tiles/devices.omitted_prefers_device_zero` 的 `assertion: compare_to target not found: devices.ordinal_runs_on_device_zero`——它的**对子被前置跳过了**（宿主八张卡全被占、`1m load 30.72`），而计划里这一对写的是**同一个前置、说好一起跳**（`test/plans/gpu/tiles.plan.toml:2001-2005` 注释、`2006`/`2021` 各写 `skip_unless`）。⇒ 红在"**一对没同跳**"，不在产品；但它**是没人认领的新红**，按发布闸先开卡（`C-1210-1097`）。
+
+**顺带开的一张元层卡**：`C-1210-1098` —— record 的 `backends.read` 由选择文件算出、**不听 `--layer` 模板**，于是"用 `-Backends all` 跑的一趟"会写着一个窄的读法（`layer-summary.json` 里 `backendsRead` 是 12 个、`total 8287` 也是全读的形状）。**读数对、记录不对**：下一个人按 record 判"这趟只读了 fvm"会得出与事实相反的结论。
+
+**合并位自报的一处偏差，判断正确**：第一趟用了默认 `--tip`（= `integration` = 204 的记录提交），1 分钟内取消重起。**取消的判据不是"它慢"，是"它的基线口径与这次对照不是一回事"**——204 的窄表当基线时，所有旧的非 fvm 红都会以"新红"冒出来，那是假读数。⇒ 记一条：**换读法的对照必须同选择集、同基线口径**，两个条件缺一不可。
