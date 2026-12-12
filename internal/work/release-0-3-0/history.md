@@ -3036,4 +3036,16 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **`1151` 的裁决（我下的，理由在卡面）**：`mm/writings` 与那 11 条**不是两条相反的读数，是两层**。`6e3b3c13be` 钉的是运行时**提交契约**（"a commit keeps the program's declarations"，`fault_case` 必须留）；11 条要的是 `std::opt` **交出去的程序形状**（计划正文原话"binds the graphs the root reaches"、"is not a graph of its own"、"nothing names them now"）。而新读数把"commit 忘了丢"否掉了：`commit` 早就有五步过滤，缺的是**判据**——`bindDeclarations` 把 `base->holders()` 原样绑回，而 `holders()` 把 root 的 nested 子图（模块每个顶层函数）也算根；更硬的是 **发布出去的 root 自己的 refs 声明着 `main`/`f`**（gir 的簇就是 `traceGraphs(*root)` 印的）⇒ **修点在"谁来发布这个 root"（卫星程序），不在 commit 留什么**。⇒ **走 (B)：pass 侧发布只含根的卫星程序，commit 五步与 writings 断言一字不动。**
 
-**两处我自己的错（第四次同型）**：① 派工写 `-Tier fast`，而 `inline_cycle.plan.toml:110` 是 `tier = "slow"` ⇒ 派工单选不到；② 卡面"图名里全是提升图 ⇒ 调用在提升图里"的推断**实测只对 1/4 成立**。**今天第四次拿"能解释现象的故事"当读数**，已记。
+**两处我自己的错（第四次同型）**：① 派工写 `-Tier fast`，而 `inline_cycle.plan.toml:110` 是 `tier = "slow"` ⇒ 派工单选不到；② 卡面"图名里全是提升图 ⇒ 调用在提升图里"的推断**实测只对 1/4 成立**。**今天第四次拿"能解释现象的故事"当读数**，已记。### 12-12：`1157` 落尖（`c29d7b1a4f`）——三行全中，且 `ast_hashes` 是"重生成说了算"
+
+`merged 1`，`builds 0`，`total 137.0 s`，落点 **`c29d7b1a4f`**（远端同值），一趟推成功没被拒。区间 4 笔：枝 `4d98e82c92`（9 文件 +52/−36）→ merge `81398afcd1` → 生成物 `c15b0445f2`（只 `coverage-table.json | 1 +-`：6 份计划改期望 ⇒ `inputs.plans` 哈希变）→ 树合并 `c29d7b1a4f`；`regenerate on the host 30.6 s`。
+
+| 项 | 预期 | 实读 |
+|---|---|---|
+| `compile` | `0 of 9` | `no compile: none of the batch's 9 file(s) is a path the build reads` ⇒ **一致** |
+| `ast_hashes` | 动 2 行 | **`2\t2`**，行数 `5564 → 5564`（只换哈希、不增减条目）；两行是 `array_sort_kernel_overlap.cml`／`array_sum_kernel_overlap.cml` |
+| `moved-entries` | `0/0/0` | `8190 → 8190` |
+
+**一条值得记的正面读数**：枝自己交的那 2 行 `ast_hashes` 与**落点上重算出来的**逐字一致，且生成物提交里**没有** `ast_hashes.txt`（只含 `coverage-table.json`）⇒ **"重生成决定"这条路径今天是干净的，没有手工解、没有分歧**。
+
+**工具文件状态（我上一轮误判的那件事，收尾）**：`git status --porcelain -- scripts/merge-batch.mjs` 空、`git log -1` = `bd133efd33`、工作树 blob 与 `HEAD` 同为 `91020a9e674d…`、枝上尖上均无差异。座位也认了措辞问题（"仓库脚本"还是"我的临时包装"）。
