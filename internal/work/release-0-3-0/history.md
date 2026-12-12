@@ -3524,3 +3524,11 @@ the staging is not the repository tip and could not be made so:
 **二、`-Check` 不是零构建。** 那趟 `-Check check-doc-links` 起了 **30.2 s 构建**（`profile`、ccache 90.13%），因为它要读 `out/latest/bin/camel`；随后 `RUN_EXIT=0`、`summary.json` 记 1 条 check 读数 0 红。我先前写"期望零构建"是错的。⇒ **`-Check` 的成本与一次构建同价**，把它当"便宜探针"会低估预算。
 
 **三、`C-1210-1094` 判前提不成立并结卡（证据入卡面）**：范围空间交**状态**、数组空间交**各轮状态的序列**；`2f582432da` 曾给范围版加 `->last`，同日 `0f5385b3cc` 去掉并留下后手原话；**两种写错各被一条 `SemanticDiag` 拒**（B：`ReturnTypeMismatch` float vs float[]；C：`BranchReturnTypeMismatch` expected int/found int[]）⇒ **不对称是两个空间不同，不是漏写**。点读基 31/31 pass。
+### 12-12 19:35 两条口径更正（合并位实测，`70a4086c4b` 落 `68470780bf`）
+
+**一、新增计划条目会让 `moved-entries` 记 `1 added`，不是 `0/0/0`。** 我给这条用例批写的三行预期里，`compile: 0 of 2` 中、`ast_hashes +1` 中、`coverage-table` 动中，**唯一没中的是 `moved-entries`**：实读 `1 added / 0 removed / 0 moved`（`8191 → 8192`），added 的正是新条目的名字（`modules.graph_inline/a_function_nodes_refusal_reads_the_clause_of_the_body_it_names`）。
+⇒ **口径**：**"新增条目"与"改名"是两件事**——改名可能记 `changed`/`added+removed`，而**新条目一律记 `added`**。判据要写"**这批有没有新增或删除计划条目**"：有 ⇒ 预期 `±1 added/removed`；只有改用例内容/改断言 ⇒ 才是 `0/0/0`。
+
+**二、"尖比你的基新几笔"这类话，别在派工里写具体数。** 我写"比你这条的基新 4 笔"，实读 **8 笔**（`dd7b089331..a808653805`，全是文档/记录批）——数是从我上一次读的时刻推的，**中间又落了几笔**。⇒ 与规则五十五同族：**派工里的数字一律写"推算"，并写"以 `rev-list --count` 现读为准"**；这种数对合并位没有用（它自己会核），写错了只会让它多核对一遍。
+
+**三、这批的正向读数（存档）**：`compile: 0 of 2`（用例与计划都不是构建输入）、`ast_hashes 1/0`（`5564→5565`，新增行 `+39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml`）、`coverage-table.json 668/668` 且 `--check exit 0`、`moved-entries 1 added`、`builds 0`、`total 151.1 s`（含宿主重生成）。
