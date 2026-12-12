@@ -153,6 +153,23 @@ inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
 /// is what that is, and it keeps the rule's own answer for such a graph: the eager-loop arm is the
 /// one an entry graph can take (`tier_policy.h`).
 constexpr uint32_t kEntryGraphCalls = 0;
+
+/// Whether a loop of the graph hands its product on as a stream, or iterates one. Such a graph is
+/// left to the interpreter: the rounds of a construct that delivers a stream are entered in a frame
+/// of the activity that pulls them, and the rounds of a loop over a stream pull that activity -- a
+/// machine-code run of the graph would have to hold both, and the interpreter is where they are
+/// (design/release streams, the back ends).
+inline bool graphHasStreamLoops(const camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return false;
+    }
+    for (const camel::runtime::ExecLoop &loop : graph->execPlan().loops) {
+        if (loop.delivers || loop.cursorSlot != UINT32_MAX) {
+            return true;
+        }
+    }
+    return false;
+}
 #endif
 
 inline uint32_t incFastVmIndirectCallCountOf(camel::runtime::GCGraph *graph) {
@@ -1803,6 +1820,20 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         JitRefusal refusal{.function = graph->name()};
         refusal.reason = isBoundary ? "it is a fault boundary itself"
                                     : "it calls a graph whose exit turns faults into errors";
+        if (!jitFailureReportedOf(graph)) {
+            CAMEL_LOG_INFO_S("JIT", "JIT declined graph '{}': {}", graph->name(), refusal.reason);
+            setJitFailureReportedOf(graph, true);
+        }
+        jitRefusals_[graph] = std::move(refusal);
+        return;
+    }
+    // A graph whose loops hand streams to one another, or whose loops iterate one, is not compiled:
+    // the rounds of such a loop are entered by a frame an activity holds, which is the
+    // interpreter's to run (design/release streams, the back ends). Interpreted, the graph runs the
+    // same rounds at the same positions.
+    if (graphHasStreamLoops(graph)) {
+        JitRefusal refusal{.function = graph->name()};
+        refusal.reason = "its loops hand streams to one another";
         if (!jitFailureReportedOf(graph)) {
             CAMEL_LOG_INFO_S("JIT", "JIT declined graph '{}': {}", graph->name(), refusal.reason);
             setJitFailureReportedOf(graph, true);

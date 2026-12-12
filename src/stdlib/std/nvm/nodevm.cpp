@@ -24,6 +24,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
@@ -83,36 +84,6 @@ const camel::runtime::ExecLoop *deliveringLoopAt(const camel::runtime::ExecPlan 
         }
     }
     return nullptr;
-}
-
-/// The slots of the values a construct reads from outside it: what its first round finds already
-/// computed in the frame of the walk that meets the construct. A walk that runs the construct alone
-/// runs in a frame of its own (design/release streams 2.5), so the recipe is where those values
-/// have to be, and this is the list of places to take them from and put them back at: a
-/// repetition's first state, or an EACH's iterable, which is one value for a sequence and two for
-/// an interval. The plan's own record answers it; nothing here reads the graph.
-std::vector<gc_data_idx_t> constructInputSlots(const camel::runtime::ExecLoop &construct) {
-    std::vector<gc_data_idx_t> slots;
-    if (construct.join == camel::runtime::ExecLoop::Join::Loop) {
-        for (size_t j = 0; j < construct.stateCount; ++j) {
-            slots.push_back(construct.slots[j]);
-        }
-        return slots;
-    }
-    if (construct.iterableSlot != 0) {
-        slots.push_back(construct.iterableSlot);
-    }
-    // An interval is two values, and a bound the graph holds as a constant is no slot at all: it
-    // is read off the plan's record rather than out of a frame.
-    if (construct.intervalIterates) {
-        if (!construct.intervalFrom.isConstant) {
-            slots.push_back(construct.intervalFrom.slot);
-        }
-        if (!construct.intervalTo.isConstant) {
-            slots.push_back(construct.intervalTo.slot);
-        }
-    }
-    return slots;
 }
 
 void bindMarkedFunctionFrame(
@@ -712,46 +683,12 @@ loop_start: {
             if (walk.producing == nullptr) {
                 const camel::runtime::ExecLoop *delivers = deliveringLoopAt(*currPlan, i);
                 if (delivers != nullptr) {
-                    const gc_node_ref_t loopRef = currNodes[delivers->position];
-                    const uint32_t slot         = currRuntimeGraph->node(loopRef)->dataIndex;
-                    if (slot != 0) {
-                        // The values the construct reads from outside it go into the recipe: the
-                        // walk that runs the construct starts at the construct's first position in
-                        // a frame of its own, so nothing it reads there was computed in that frame,
-                        // and the walk that meets the construct is the one that has just computed
-                        // them (design/release streams 2.4: the recipe holds them, and no round of
-                        // the construct runs where it stands).
-                        const std::vector<gc_data_idx_t> inputSlots =
-                            constructInputSlots(*delivers);
-                        Tuple *captures              = nullptr;
-                        const TupleType *captureType = nullptr;
-                        if (!inputSlots.empty()) {
-                            std::vector<Type *> inputTypes;
-                            inputTypes.reserve(inputSlots.size());
-                            for (const gc_data_idx_t inputSlot : inputSlots) {
-                                inputTypes.push_back(currFrame->typeAt<Type>(inputSlot));
-                            }
-                            captureType = TupleType::create(std::move(inputTypes));
-                            captures =
-                                Tuple::create(inputSlots.size(), camel::core::mm::autoSpace());
-                            for (size_t j = 0; j < inputSlots.size(); ++j) {
-                                captures->set(
-                                    j,
-                                    currFrame->get<slot_t>(inputSlots[j]),
-                                    captureType);
-                            }
-                        }
-                        currFrame->set(
-                            slot,
-                            camel::core::rtdata::toSlot(
-                                ::Stream::createRegion(
-                                    currProgram,
-                                    currRuntimeGraph->id(),
-                                    static_cast<uint32_t>(delivers - currPlan->loops.data()),
-                                    captures,
-                                    captureType,
-                                    camel::core::mm::autoSpace())));
-                    }
+                    camel::execute::writeRegionRecipe(
+                        *currFrame,
+                        *currPlan,
+                        *delivers,
+                        currProgram,
+                        currRuntimeGraph);
                     tillPos = static_cast<size_t>(delivers->position) + 1;
                     continue;
                 }
@@ -1434,7 +1371,8 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         // What the construct read from outside it, put back where its rounds read it: the walk
         // starts at the construct's first position, and the first round finds the repetition's
         // state (or the EACH's iterable) in these slots (design/release streams 2.4).
-        const std::vector<gc_data_idx_t> inputSlots = constructInputSlots(*construct);
+        const std::vector<gc_data_idx_t> inputSlots =
+            camel::execute::constructInputSlots(*construct);
         GUARD(
             captures->size() == inputSlots.size(),
             std::format(
