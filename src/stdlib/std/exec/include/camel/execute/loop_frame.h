@@ -18,7 +18,11 @@
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
+#include "camel/core/mm.h"
 #include "camel/core/rtdata/aggregate.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/stream_value_pull.h"
 #include "camel/profile/profile.h"
@@ -241,15 +245,15 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
     }
 }
 
-/// Opens the consumption of a space that is a stream, in this frame's dense table of activities at
-/// the place the plan gave the repetition (`ExecLoop::cursorSlot`). Which consumption it opens is
+/// Opens one consumption of a space that is a stream, in this frame's dense table of activities at
+/// the place `activation` names. Which consumption it opens is
 /// the recipe's own answer -- a sequence holds its elements already and a region computes them by
 /// running -- and a recipe with no consumption in this build is refused here, so a repetition that
 /// cannot read its space says so instead of running no round at all. A LOOP and an EACH over a
 /// stream open the same way: the space is a stream whichever repetition walks it.
-CAMEL_ALWAYS_INLINE void
-openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
-    const slot_t spaceValue = frame.get<slot_t>(loop.iterableSlot);
+CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
+    slot_t spaceValue) {
     // A space that is a stream holds one of `T..`'s two encodings: a recipe (a sequence or a
     // region), or a value that is a function value, whose elements are made by calling it. The
     // reader asks the value which it is; the plan has said only that the space is a stream.
@@ -278,7 +282,7 @@ openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::
         }
         camel::core::context::FrameActivities::open(
             &frame,
-            loop.cursorSlot,
+            activation,
             std::make_unique<camel::execute::CalledStreamActivity>(pull, spaceValue));
     } else if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
         // Neither form: the space holds no stream value at all. A construction whose own value
@@ -314,23 +318,67 @@ openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::
                 nullptr,
                 camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
         }
-        camel::core::context::FrameActivities::open(&frame, loop.cursorSlot, std::move(opened));
+        camel::core::context::FrameActivities::open(&frame, activation, std::move(opened));
     } else {
         camel::core::context::FrameActivities::open(
             &frame,
-            loop.cursorSlot,
+            activation,
             std::make_unique<camel::core::exec::SequenceActivity>(stream));
     }
 }
 
-/// One pull of a stream space: the element this round stands for, written into the port the round's
-/// body reads it from (`ExecLoop::bodyPortsOffset`), so a round pulls once and the condition and
-/// the body see one element. False when the consumption has no element left: that is the
-/// repetition's end, and a round is not run for it.
-CAMEL_ALWAYS_INLINE bool
-pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
-    auto *activity = camel::core::context::FrameActivities::at(&frame, loop.cursorSlot);
-    const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset];
+/// Opens the consumptions of the space: one for a space that is one stream, at the place the plan
+/// gave the repetition, and one per stream component for a space written as several sequences
+/// (`for (x, y) in (a, b)`), at the places `ExecLoop::cursorSlot` ..< `cursorSlot +
+/// cursorCount`. A component that is not a stream is a counted space -- an array is read where the
+/// round's number says -- and has no consumption to open here.
+CAMEL_ALWAYS_INLINE void
+openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    slot_t space = frame.get<slot_t>(loop.iterableSlot);
+    if (loop.cursorCount <= 1) {
+        openOneStreamConsumption(frame, loop, loop.cursorSlot, space);
+        return;
+    }
+    // The space is the tuple of the written sequences, and one of its fields is the state of a
+    // consumption rather than the state of the repetition: it is materialised once here, so the
+    // openings below read fields of a value the frame holds, and it is written back where it was
+    // read from so it stays reachable while they run.
+    const camel::core::type::Type *spaceType =
+        frame.typeAt<camel::core::type::Type>(loop.iterableSlot);
+    space = camel::core::rtdata::materializeCallResult(space, spaceType);
+    frame.set(loop.iterableSlot, space);
+    const camel::core::type::TupleType *spaceTuple =
+        spaceType != nullptr ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
+                             : nullptr;
+    if (spaceTuple == nullptr || spaceTuple->isTagged()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a repetition planned over several sequences has a space that is not a tuple of " +
+             (spaceType == nullptr ? std::string("any type") : spaceType->toString())},
+            "",
+            nullptr,
+            camel::core::error::ExecutionSiteHint{
+                .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
+    }
+    const slot_t *components = camel::core::rtdata::aggregateSlots(space);
+    uint32_t activation      = loop.cursorSlot;
+    for (size_t field = 0; field < spaceTuple->size(); ++field) {
+        const camel::core::type::Type *fieldType = spaceTuple->typeAt(field);
+        if (fieldType != nullptr && fieldType->code() == camel::core::type::TypeCode::Stream) {
+            openOneStreamConsumption(frame, loop, activation++, components[field]);
+        }
+    }
+}
+
+/// One pull from the consumption at `activation`: the element this round stands for, converted to
+/// `target` when the caller names the type the value is read as (a port's declared type, or the
+/// element type of one component of a space written as several sequences). False when the
+/// consumption has no element left: that is the end of that component, and of the round that asked
+/// for it.
+CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
+    const camel::core::type::Type *target, slot_t &out) {
+    auto *activity = camel::core::context::FrameActivities::at(&frame, activation);
     auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(activity);
     if (sequence != nullptr) {
         // A sequence's element is read where the index says, by the same reader an array's round
@@ -341,7 +389,7 @@ pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLo
         }
         ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
         requireFirstDimension(array, loop.origin);
-        frame.set(port, loopRoundValue(array, at, frame.typeAt<camel::core::type::Type>(port)));
+        out = loopRoundValue(array, at, target);
         return true;
     }
     if (activity == nullptr) {
@@ -361,15 +409,150 @@ pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLo
     }
     // A region's element is the value its producer handed out, because the elements were made and
     // there is no position to read them at.
-    slot_t pulled = NullSlot;
     while (!activity->done()) {
         activity->resume();
+        slot_t pulled = NullSlot;
         if (activity->delivered(pulled)) {
-            frame.set(port, pulled);
+            out = target != nullptr ? camel::core::rtdata::materializeCallResult(pulled, target)
+                                    : pulled;
             return true;
         }
     }
     return false;
+}
+
+/// One pull of a space that is one stream: the element this round stands for, written into the port
+/// the round's body reads it from (`ExecLoop::bodyPortsOffset`), so a round pulls once and the
+/// condition and the body see one element. False when the consumption has no element left: that is
+/// the repetition's end, and a round is not run for it.
+CAMEL_ALWAYS_INLINE bool
+pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset];
+    slot_t picked                            = NullSlot;
+    if (!pullOneStreamElement(
+            frame,
+            loop,
+            loop.cursorSlot,
+            frame.typeAt<camel::core::type::Type>(port),
+            picked)) {
+        return false;
+    }
+    frame.set(port, picked);
+    return true;
+}
+
+/// One round of a space written as several sequences: each component is read on its own -- a stream
+/// is pulled through the consumption the plan gave it, an array is read where the round's number
+/// says -- and the element of the round is the tuple they make, in the order the space states them
+/// (`for (x, y) in (a, b)` pairs the first element of each space).
+///
+/// The shorter side ends the repetition (design, `docs/design/release/reference/repetition.cn.md`:
+/// "任一边结束就结束"). The
+/// counted components are asked first whether this round exists, so a stream is not pulled for a
+/// round an array has already ended; a stream that has nothing left ends the round there, and a
+/// component after it is not read for it.
+CAMEL_ALWAYS_INLINE bool pullEveryComponent(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+    const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset];
+    const camel::core::type::Type *portType  = frame.typeAt<camel::core::type::Type>(port);
+    const camel::core::type::Type *spaceType =
+        frame.typeAt<camel::core::type::Type>(loop.iterableSlot);
+    const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
+    // How a component is read is the *space's* type: the port a round writes holds the tuple of the
+    // components' elements, so its fields say what a round hands over, not how a component is read.
+    // The two tuples have one field per component and the same order.
+    const auto *spaceTuple = spaceType != nullptr
+                                 ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
+                                 : nullptr;
+    const auto *roundTuple = dynamic_cast<const camel::core::type::TupleType *>(portType);
+    if (spaceTuple == nullptr || spaceTuple->isTagged() || roundTuple == nullptr ||
+        roundTuple->isTagged() || roundTuple->size() != spaceTuple->size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a repetition planned over several sequences reads one component per field of its "
+             "space, and the space it was given and the port its rounds write are not two tuples "
+             "of "
+             "one size: the space is " +
+             (spaceType == nullptr ? std::string("of no type") : spaceType->toString()) +
+             " and the port is " +
+             (portType == nullptr ? std::string("of no type") : portType->toString())},
+            "",
+            nullptr,
+            camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+    }
+    const slot_t space = frame.get<slot_t>(loop.iterableSlot);
+    if (space == NullSlot) {
+        return false;
+    }
+    // The space is a real tuple by now: `openStreamConsumption` materialised it where the plan said
+    // the space holds streams, and no round writes it.
+    const slot_t *components = camel::core::rtdata::aggregateSlots(space);
+    for (size_t field = 0; field < spaceTuple->size(); ++field) {
+        const camel::core::type::Type *componentType = spaceTuple->typeAt(field);
+        if (componentType == nullptr ||
+            componentType->code() != camel::core::type::TypeCode::Array) {
+            continue;
+        }
+        ::Array *component = camel::core::rtdata::fromSlot<::Array *>(components[field]);
+        if (component == nullptr) {
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"a space of several sequences has an array component the round cannot be read "
+                 "from: the value is not an array"},
+                "",
+                nullptr,
+                camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+        }
+        requireFirstDimension(component, loop.origin);
+        if (round >= component->size()) {
+            return false;
+        }
+    }
+    // The round's element is the tuple of the components, in the order the space states them. It is
+    // made first and put in the port the body reads, so every component read below is stored into a
+    // value the frame holds: a pull may allocate, and nothing read here is kept on the stack.
+    auto *element = ::Tuple::create(roundTuple->size(), camel::core::mm::autoSpace());
+    frame.set(port, camel::core::rtdata::toSlot(element));
+    uint32_t activation = loop.cursorSlot;
+    for (size_t field = 0; field < spaceTuple->size(); ++field) {
+        const camel::core::type::Type *componentType = spaceTuple->typeAt(field);
+        const camel::core::type::Type *elementType   = roundTuple->typeAt(field);
+        slot_t value                                 = NullSlot;
+        if (componentType->code() == camel::core::type::TypeCode::Stream) {
+            if (!pullOneStreamElement(frame, loop, activation++, elementType, value)) {
+                return false;
+            }
+        } else if (componentType->code() == camel::core::type::TypeCode::Array) {
+            ::Array *component = camel::core::rtdata::fromSlot<::Array *>(components[field]);
+            value              = loopRoundValue(component, round, elementType);
+        } else {
+            // A space of several sequences is read component by component, and only the two forms
+            // that have a reading here are: a stream is pulled and an array is read where the
+            // round's number says. A component of another form (a range, a map) is not read yet,
+            // and says so instead of handing a round a value no rule made.
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"a space of several sequences has a component this run does not read: a stream "
+                 "is pulled and an array is read by the round's number, and this one is " +
+                 (componentType == nullptr ? std::string("of no type")
+                                           : componentType->toString())},
+                "",
+                nullptr,
+                camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+        }
+        element->data()[field] = value;
+    }
+    return true;
+}
+
+/// One element of the space, however the space is written: the pull of the one stream it is, or the
+/// tuple of the components it is written as (`ExecLoop::cursorCount`).
+CAMEL_ALWAYS_INLINE bool pullEachRound(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+    if (loop.cursorCount <= 1) {
+        return pullEachElement(frame, loop);
+    }
+    return pullEveryComponent(frame, loop, round);
 }
 
 /// Gives the ports at loop.slots[first ..< first + k] the values of the state.
@@ -542,7 +725,7 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
             // EACH with a condition, which runs before the condition -- so nothing is read here
             // except when the condition's ports have to name the first round before it runs.
             detail::openStreamConsumption(frame, loop);
-            if (loop.hasCond && !detail::pullEachElement(frame, loop)) {
+            if (loop.hasCond && !detail::pullEachRound(frame, loop, 0)) {
                 // The space is over before a round ran: the same stop `loopTest` writes when it
                 // runs out, which the guard reads before the condition would run on nothing.
                 frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{-1}));
@@ -626,7 +809,7 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                 // nothing, so a round is one element and the condition and the body are about the
                 // same one.
                 if (!loop.hasCond) {
-                    if (!detail::pullEachElement(frame, loop)) {
+                    if (!detail::pullEachRound(frame, loop, static_cast<size_t>(round))) {
                         // The space is over: the same stop an array's test writes when it runs out,
                         // and the round the pull found nothing for is not run.
                         stop = true;
@@ -782,8 +965,11 @@ inline bool loopEnd(
         if (loop.cursorSlot != UINT32_MAX) {
             // The consumption this loop opened ends with the loop: what it kept is the frame's no
             // more. A loop a fault abandons never reaches here; its frame gives the whole table
-            // back when it goes to the pool.
-            camel::core::context::FrameActivities::close(&frame, loop.cursorSlot);
+            // back when it goes to the pool. A space written as several sequences opened one per
+            // stream component, and every one of them ends here.
+            for (uint32_t component = 0; component < loop.cursorCount; ++component) {
+                camel::core::context::FrameActivities::close(&frame, loop.cursorSlot + component);
+            }
         }
         if (loop.join == camel::runtime::ExecLoop::Join::Keep) {
             // The kept elements were appended a round at a time, so the value's last array has the
