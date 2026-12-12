@@ -2189,6 +2189,36 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         normInputTypes = std::move(held);
                     }
                 }
+                // A written operand that is exactly the payload of a rule's `T?` / `T!`
+                // parameter enters that parameter (design principles 3.8): the rule is asked
+                // again with the parameter's own form in that place, and the box is made when
+                // the chosen rule's parameters are entered (`enterConvertedParameters`,
+                // `coerceTo`) -- the two steps an ordinary call takes for this position
+                // (`enteringTypes` and the conversion). Tried here, after the first resolution
+                // failed, so a call that already has an answer keeps it; the direction that
+                // enters is the one the form states, so a `T?` operand in a `T` position is not
+                // this question and a value already of the form is not put into it again.
+                type_vec_t formTypes = enteredFormTypes(ops, normInputTypes);
+                if (formTypes != normInputTypes) {
+                    auto held      = normInputTypes;
+                    normInputTypes = formTypes;
+                    std::vector<std::pair<std::string, std::string>> formUnmet;
+                    std::vector<StaticArg> sameStatics = resolutionInputs.statics;
+                    auto answered                      = resolveGroupedCall(
+                        ops,
+                        resolutionInputs.explicitTypes,
+                        expectedResult,
+                        withInputTypes,
+                        normInputTypes,
+                        sameStatics,
+                        formUnmet,
+                        &ambiguousConditions);
+                    if (answered.has_value()) {
+                        res = answered;
+                    } else {
+                        normInputTypes = std::move(held);
+                    }
+                }
             }
             if (!ambiguousConditions.empty()) {
                 // The candidates are listed each with the condition it wrote, sorted, so that
@@ -2955,26 +2985,43 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
 
     // A built-in operator reads the argument types its signature names (the arguments are not
-    // converted on the way in). Two entrances are the exception, and both go through
+    // converted on the way in). Three entrances are the exception, and all go through
     // `Builder::coerceTo`, the one place a value's type is made to fit a position. A struct value
     // that enters a struct parameter is the first (design principles 5.2): an unnamed value is
     // copied into the named type, field by field and by name, so the operator reads the layout it
     // was given. The second is the edge between `T` and `T[..]` (design principles 5.4): the slot
     // of the open rank holds a rank-zero array, and the value of the element type is wrapped into
     // one as it enters -- and read back out when an open-rank argument enters a parameter of the
-    // element type. A call argument is the one entrance that is not a position's own `coerceTo`,
-    // so without this the callee would read a slot that holds the element as if it were an array.
+    // element type. The third is a value that enters a `T?` / `T!` parameter (design principles
+    // 3.8): the operand is put into the form the parameter states, which is the type the group was
+    // asked with when the operand is that form's payload (`enteredFormTypes`). A call argument is
+    // the one entrance that is not a position's own `coerceTo`, so without this the callee would
+    // read a slot that holds the element as if it were an array, or a value where the form is
+    // expected. What the judgement reads is the type the node holds: `types[i]` may already have
+    // been written as the parameter's form by the retry that asked the rules with it, and the
+    // conversion is about the value, not the record of it.
     const auto enterConvertedParameters = [&](FunctionType *funcType) {
         const auto enter = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {
             const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
             for (size_t i = 0; i < inputs.size() && i < count; ++i) {
-                Type *param = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
-                if (param == nullptr || types[i] == nullptr || param->equals(types[i])) {
+                Type *param  = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+                Type *actual = types[i];
+                if (inputs[i].node != nullptr) {
+                    if (Type *held = valueTypeOf(nodeTypeOf(inputs[i].node)); held != nullptr) {
+                        actual = held;
+                    }
+                }
+                if (param == nullptr || actual == nullptr || param->equals(actual)) {
                     continue;
                 }
                 const bool structEnters =
-                    param->code() == TypeCode::Struct && types[i]->code() == TypeCode::Struct;
-                if (!structEnters && !isRankZeroEdge(param, types[i])) {
+                    param->code() == TypeCode::Struct && actual->code() == TypeCode::Struct;
+                // A `T?` / `T!` parameter and a value that is its payload: the value is put into
+                // the form, one level at a time (`int` -> `int?`, `int` -> `int!`), and a value
+                // already of the form is not put into it again -- `entersImplicitly` says both.
+                const bool formEnters = asTagged(param) != nullptr && asTagged(actual) == nullptr &&
+                                        entersImplicitly(param, actual);
+                if (!structEnters && !isRankZeroEdge(param, actual) && !formEnters) {
                     continue;
                 }
                 node_handle_t &linked = linkedNode(inputs[i]);

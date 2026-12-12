@@ -562,6 +562,47 @@ type_vec_t Builder::rangeEnteredTypes(const oper_group_ptr_t &ops, const type_ve
     return changed ? entered : normTypes;
 }
 
+type_vec_t Builder::enteredFormTypes(const oper_group_ptr_t &ops, const type_vec_t &normTypes) {
+    // A parameter that writes `T?` / `T!` states the form the value at it is put into, when the
+    // value is exactly the payload (design principles 3.8: `int` enters `int?` and `int!` by
+    // itself, and never the other way). A call of a function asks this of the declaration's own
+    // parameters before the callee is known (`enteringTypes`); a built-in rule is asked with the
+    // types the call wrote and takes no entering pass (chooseOperatorOverload), so the group is
+    // asked a second time here with the parameter's form in the place of an operand that is its
+    // payload. Only positions a declared parameter writes as a tagged form change: a value already
+    // of the form is not put into it again (`int?` never becomes `float?`), a variable position
+    // (`f(x: T)`) keeps what the call wrote, and `T?` in a `T` position is not this question.
+    type_vec_t entered = normTypes;
+    bool changed       = false;
+    for (size_t i = 0; i < entered.size(); ++i) {
+        if (entered[i] == nullptr || asTagged(entered[i]) != nullptr) {
+            continue;
+        }
+        for (const auto &[uri, resolver] : ops->resolvers()) {
+            if (resolver == nullptr) {
+                continue;
+            }
+            FunctionType *declared = resolver->fixedSignature() != nullptr
+                                         ? resolver->fixedSignature()
+                                         : resolver->declaredSignature();
+            if (declared == nullptr || i >= declared->normTypesCount()) {
+                continue;
+            }
+            Type *param = declared->normTypeAt(i);
+            if (param == nullptr || asTagged(param) == nullptr) {
+                continue;
+            }
+            if (!entersImplicitly(param, entered[i])) {
+                continue;
+            }
+            entered[i] = param;
+            changed    = true;
+            break;
+        }
+    }
+    return changed ? entered : normTypes;
+}
+
 node_handle_t Builder::rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin) {
     // The call is written the way `to_array(r)` is, except that its callee is the declaration
     // itself, held under a name of this graph and called through it: no name of the program is

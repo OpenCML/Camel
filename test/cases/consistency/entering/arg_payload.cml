@@ -1,0 +1,26 @@
+/**
+ * A value that already has a type enters a `T?` parameter by itself, as a literal does: the
+ * argument position puts `int` into `int?` (design principles 3.8).
+ * The exact match still wins over it: `which(n)` takes `which(x: int)`.
+ */
+
+func lift(x: int?) => string {
+    return if x == null then 'null' else string(x ?? -1)
+}
+
+func which(x: int) => string {
+    return 'int'
+}
+func which(x: int?) => string {
+    return 'int?'
+}
+
+func main() sync {
+    let n = 3
+    let m = n + 1
+    println(lift(n))
+    println(lift(m))
+    println(lift(null))
+    println(which(n))
+    println(which(null))
+}

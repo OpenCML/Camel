@@ -488,3 +488,13 @@ assert(!gir.includes('std:op/cast'), 'the graph holds a std:op/cast the program 
 }
 """
 timeout_ms = 12000
+[[tests]]
+name = "entering.arg_payload"
+kind = "behavior"
+desc = "A value that already has its type enters a `T?` parameter by itself (an `int` variable, not only a literal), and an exact match still wins over it."
+case = "../../../cases/consistency/entering/arg_payload.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "3\n4\nnull\nint\nint?\n"
