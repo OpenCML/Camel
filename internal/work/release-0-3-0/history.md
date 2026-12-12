@@ -3278,4 +3278,18 @@ collected 0 executable entry roots, and its answer is not one the caller holds.
 
 **读数**：9 份计划 15 红 = 六份 `opt` 基线 14 红逐条一致 + 1 条预期红（`inline_cycle.within_call_fold_then_inline`）；`mm/writings` + `opt/writings` **0 红**；`self_recursion`/`mutual_recursion` 全绿；枝 `3955fd70ea`（1 笔、4 文件 `+124/−5`）已排合并批。
 
-**一条可复用的操作坑**（车道查到）：**带 `envs` 的用例不能与 `-RunCamel` 并用**（闸门明确拒 `-RunCamel` + `-Env`）；要"内联照跑、程序只编译不执行"，用 `std::cxx::fold std::cxx::inline std::nop` 这类构型。
+**一条可复用的操作坑**（车道查到）：**带 `envs` 的用例不能与 `-RunCamel` 并用**（闸门明确拒 `-RunCamel` + `-Env`）；要"内联照跑、程序只编译不执行"，用 `std::cxx::fold std::cxx::inline std::nop` 这类构型。### 12-12：`1153` 的 349 根因是"区域结果契约"，不是内联层——另开 `1163`
+
+零构建读 `std::jgir` 图（`-RunCamel '<case> std::cxx::fold std::cxx::inline std::jgir std::nop'`，绕开 `-RunCamel` 与 `envs` 不能同用的闸门），三问各一行证据，**同时推翻了我与车道双方上一段的猜测**（"closure 形参"）：
+
+1. **`__g_92__$lift3` 的体**：两个 PORT、**0 条边**、`exit` 是第 2 个形参（`int`）⇒ 交回的是**普通形参端口**，不是 closure 形参、不是常量、不是 GATE；
+2. **在 caller 里对应实参 `g1n11`**（body 区 0 里算出的 int，不是 `materializeStaticValue` 的常量）；该 FUNC `g1n70` 正在一个 `each_body` 区域 `g1r82` 里，且**正是该区域的 `result`**；
+3. **形参表含它**：`orderedClonedDirectCallFormalNodes`（`draft_inline.cpp:419-438`）就是 `graph->normPorts()+withPorts()`，`remapFormalNodeToActual` 映射正确、`resolveValueCandidate` 通过。
+
+**真正拦住的是 `exitThroughNestedControlRegions`（`:1439-1469`）**：`here = controlRegionOf(g1n11) = 0`、`intoControl = g1r82`、`regionWithin(0, g1r82)` 为 false ⇒ 落 `:1453-1457` 的 `here == 0` 分支 ⇒ 空返回 ⇒ `:1507` decline。
+
+**所以这条卡的 349 需要一个新语义判断**：允许控制区域的**结果取祖先区（含 body 区 0）的值**——`here` 是 `intoControl` 的祖先时原样交回该节点。它改变的是既有规则"答案在 body、调用在嵌套区里 ⇒ 调用保持原形、区域结果必须落在区域内"（`:1453-1457` 与 `:1419-1426` 的注释都写着这条）。因为一旦允许，`each_body` 的 `result` 会由 `g1n70` 变成外部值 `g1n11`，而"区域结果可以在区域外"是**全图共用的契约**（`regions[].result` 的校验、`1151` 那层"区域进入程序表"的路径都读它）。
+
+**处置**：单独立卡 `C-1210-1163`（先设计后实现，**不是发布阻塞项**）；`1153` 本卡按"具名 decline 已落地、349 自证、活跃调用数 = 1 与基线持平、零新增红"收口。
+
+**两段猜测都被零构建否掉**（先是"缺 access 记录"、再是"closure 形参"）——**先量再判**这一条今晚已经第三次被验证了。
