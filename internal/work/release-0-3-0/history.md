@@ -2714,4 +2714,12 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 - 那 9 行的 `durations` 原文是 `status=notrun`、`reason=exit`、`first_failure="expected exit 0, got exit 1"`，**没有一行提到库名**。
 
 ⇒ 现在能说的只有两句：**它们算红（`isRedStatus('notrun') = true`，进红表：204 `191 = 182 + 9`、203 `314 = 305 + 9`）**；**"它们自己的问题没被问出口"这件事，原因在树里没有产物**。runner 对 `notrun` 的定义（`run-tests.mjs:6852-6875`）说的是"**它依赖的某个 pass 所在的那个库**编不过"——注意那是**pass 所在模块的库**，不是 `libraryReds` 预检的那些 `import` 的 stdlib 库（那一层是 `preflightLibraries`，见规则五十三、六十五），所以 `libraryReds` 为空与 `notrun` 并存不矛盾，**但"是哪个库"仍未定**。
-⇒ 卡 `C-1210-1096` 已改正：**第一步是定位（或读出"为什么留不下"），第二步才是修**；**"先别写一个编不过的库"**。
+⇒ 卡 `C-1210-1096` 已改正：**第一步是定位（或读出"为什么留不下"），第二步才是修**；**"先别写一个编不过的库"**。## 12-12 中午：那 9 条 `notrun` 的成因已定位，并已修好（待合）
+
+**成因**：不是产品、不是运行器，是**五个测试支撑库还写在旧值语义下**——`opt/algebra_rules/measure.cml:36` 与 `modules/rules/{fact_lib:55, fact_at_type_argument:37, fact_parts:54, fact_with_value:43}`，共五个库、分属两个计划。`loop` 的值改成"各轮状态序列"之后，它们的返回值成了 `int[]`、与声明的 `int` 冲突，于是库编不过 ⇒ 运行器把那 9 条判成 `notrun`、归给库、仍算红（`isRedStatus('notrun') = true`）。**两种坏法**：`measure` 是 `return loop …` 直接返回；那四个是 `return view d = p { … }` 的块尾是 `loop`，块的值成了 `int[]`（诊断指在 `return view` 那行）⇒ 迁移漏的不是"某个文件"，是**一类写法**。
+
+**为什么记录里一直没有库名**：`outcome.library` 只活在 console 的 `[NOTRUN]`/`[INFO]` 两行里；`durations` 行只写 `reason=exit`/`first_failure`（`refileTimingRow` 只改 status）；`summary.libraryReds` 只由 stdlib 预编译填 ⇒ `test/cases/` 下的 fixture **永远进不了那一栏**，所以 `libraryReds: []` 与 9 条 `notrun` 并存**不矛盾**。**"摘要不印某一栏"不等于"没有那件事"。**
+
+**修法**：按 `repetition.cn.md:189` 的口子用 `fold` 取终值（`nodes(g)->fold<func (total, n) { … }, 0>` 等五处），**没有一处把 `->last` 包在可能零轮的位置**——零轮的保证来自 `prelude.cml#fold` 的 `if len(xs) == 0 then initial` 那一支，**不是来自某次跑绿**。读数：两计划 fast 层 `141 = 120 过 + 2 红 + 19 跳 + 0 未跑`（改前 `141 = 111 + 2 + 19 + 9`），那 9 条逐条 `[PASS]`；1 次构建；`ast_hashes` 同笔重录。枝 `lane/C-1210-1096-loop-final-state@615780ff4f` 已交合并位（用例批，不碰构建输入）。
+
+**对本版的影响**：**不影响**。0.3.0 的口径仍是"204 那 191 红的账带着卡发"（这 9 条在 204 的红表里、已有卡），修好的收益进下一次晋级。发布仍只等负责人的三件确认与推 `main`/tag 的授权。
