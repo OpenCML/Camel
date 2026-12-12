@@ -2781,6 +2781,7 @@ af83f3408c1d0a13 ok test/cases/consistency/comprehension/each_head_wildcard.cml
 45b151d0af8044c3 ok test/cases/consistency/comprehension/each_order_over_map.cml
 899fca94f22b214d ok test/cases/consistency/comprehension/each_order_over_string.cml
 bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
+3c4632880791ebb6 ok test/cases/consistency/comprehension/each_over_stream.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
 aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
 be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
@@ -2791,7 +2792,6 @@ f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 c7f2a9388d572661 no test/cases/consistency/comprehension/err_each_do_omitted_two.cml
 f4303bddd522389e ok test/cases/consistency/comprehension/err_each_over_function.cml
 b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cml
-6d0b86c4f69a3fb2 ok test/cases/consistency/comprehension/err_each_over_stream.cml
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
 c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside.cml
 4343e78caf82dd38 ok test/cases/consistency/comprehension/err_each_writes_outside_arm.cml
