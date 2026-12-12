@@ -3186,4 +3186,14 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **下一步（零构建先行）**：读用例回调 → 逐个查 access 记录 → 判"漏了"还是"本就保守"（**要引设计页原话，不许凭感觉**）→ 点出操作符之后才给构建预算。**若属"本就保守"，正确处置不是补记录，而是让用例不去碰它或记成"设计上不可命名"。**
 
-**顺带一条**：`camel_inline.two_call_sites.order_edge_and_boundary`（卡 `C-1210-1115`）与 `defun.stream.pull_lowered`（卡 `C-1210-1124`）是既有红，六份计划**无新增红**；构建累计 4 次。
+**顺带一条**：`camel_inline.two_call_sites.order_edge_and_boundary`（卡 `C-1210-1115`）与 `defun.stream.pull_lowered`（卡 `C-1210-1124`）是既有红，六份计划**无新增红**；构建累计 4 次。### 12-12：`1151` 结案 + `1152` 根因改判（两条都是"读数把假设推翻"）
+
+**`1151`（`std::opt` 交出整张程序表）——这一层无解，止损。** 五版、5 次构建、0 提交。收窄条件最终是"名字（`std::opt`/`opt::optimize`）+ 最外层帧（深度 `depth==1`）"：`mm.writings` **0 红**、`rounds.by_cpp` **12**、5 条 `.by_camel` 差分红消失、11 条里 3 条转绿——**但 `cse.after_inline.by_cpp` 仍是 `graphs:1, nodes:2`**（期望 11）。三条读数合起来是结构性的：`rounds.by_camel` 同样退化成 `1/2`；`one_round` 崩在 `opt::algebra`（`the program the pass hands back holds 2 graph(s) it was not given … 'f' 'main'` —— 下一遍的 commit 按契约把声明**重新绑回** ⇒ 被判"多了没被给的图"）；`inline_budget_zero.by_cpp` 验证读数 `the graphs read 1/2`。⇒ **一个遍交窄表 ⇒ 下一遍绑回（契约）⇒ 违约；下一遍也收窄 ⇒ 会话中间收窄，同样违约。两头堵死。** 剩余落点只有 **(i) 读侧**（`std::stats`/`gir`/`jgir` 数"入口正在跑的闭包"）与 **(ii) 提交契约**（`Program::keptGraphs`/`bindDeclarations` 的边界），都要设计层，已上报，**发布前不列为阻塞**（11 条红均有卡）。
+
+**`1152` 根因改判：不是"缺一个 access 记录"，是"一个值的类型少了子句"。** 零构建查证：从 `std::jgir` 盘沿 `__g_795__` 走到的 7 张图里，操作符 `nn:sgd`、`tensor:numel`/`take`、`std:range/to_range`、`op/access`、`op/access_key`、`op/fill`、`op/{add,sub,mul,div,mod,ge,gt,lt}_l`、`op/fail`、`op/tag_is_null`、`op/tag_null_value` **全部有记录**，tangent 一族（`builtin.cpp:720-727`）也干净 ⇒ **"只写 panic 表"的假设不成立**（这条假设是我提的，被读数否掉）。
+
+真出处是 `Resolver::call`（`resources.cpp:872-901`）：值不可静态解析时读**值的函数类型**，类型没有子句（`Generic`）就取保守答案 `NodeAccess{.anyValue = true}` ⇒ 打印成 `(write unknown)`。**具体是 `step_cost`**（`test/cases/opt/camel_inline/fs_copies_order.cml:72` 的 `cross_entropy->opt::cse->with_grad`）：盘里 `step_cost`/`step`/`train_loop`/`g101n25` **四种值全无子句**，而**同文件四个兄弟 lambda 全有**（`pure` / `uses fs` / `uses var fs`）——它们是"正确长相"的现成参照；源头在 `src/stdlib/vjp.cml:203-211` 的 `#macro with_grad` 返回的 lambda（`has_aux` 同形），它体内只调 `pure` 的 pipeline ⇒ **正确子句是 `pure`**。
+
+**判：①漏了**。依据 `docs/design-principles.cn.md:166/165/162/400`（"没写资源子句的函数类型……按实例化确定；**值的类型打印推断出的子句**"）。**落点**：`instantiateGenericCall` 在 `builder_generics.cpp:2204`/`:2213` **跳过 `$resources:<param>` 绑定** ⇒ 实例化时没填资源变量。**方向与 A 相反——不是把类型说少，是把类型说全。**
+
+**两条合起来的一句话**：今晚两次"我提的机理"都被零构建的读数推翻（`1152` 的"缺 access 记录"、在此之前 `1151` 的"收窄宽度"）——**先量再判**这一条现在有两次实证了。
