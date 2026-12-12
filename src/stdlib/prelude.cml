@@ -917,6 +917,11 @@ export func to_array(r: Range) => int[] {
 /// How many integers r names: the rounds of an `each` over it, which takes them from this and from
 /// `range_nth` instead of an array. A range whose end is left out names no integers, as in
 /// `to_array`.
+///
+/// This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
+/// the record's three fields are read here -- the two ends through `??`, which is what says an end
+/// is left out, and the step as it is written. A range is a value, so how many integers it names is
+/// a fact of the record (design principles 4.2) and every reader of that fact reads it here.
 /// @fails fault `RangeWithoutEnd` when start or stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example range_count(to_range(1, 8, 3))    // 3
@@ -935,10 +940,13 @@ export func range_nth(r: Range, k: int) => int {
     return (r.start ?? 0) + k * r.step
 }
 
-/// Whether r holds no integer.
+/// Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
+/// place a range is counted -- so this asks it and builds no array to measure either.
+/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `InvalidArgument` when the step is 0
 /// @example to_range(3, 3, 1)->is_empty()    // true
 export func is_empty(r: Range) => bool {
-    return len(to_array(r)) == 0
+    return range_count(r) == 0
 }
 
 // The functions a range shares with an `int[]` are ordinary functions of the same names, declared
@@ -1013,10 +1021,15 @@ export func fold::<U, R>(r: R) => U when is_same::<R, Range>() {
     return if len(folded) == 0 then initial else folded->last
 }
 
-/// How many integers r names.
+/// How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
+/// place a range is counted, read from the record's own three fields (design principles 4.2). The
+/// count is not taken from an array: a range is a value, so measuring it would be a walk of integers
+/// the question did not ask for.
+/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `InvalidArgument` when the step is 0
 /// @example (0 .. 5)->len()    // 5
 export func len(r: Range) => int {
-    return len(to_array(r))
+    return range_count(r)
 }
 
 /// The integers of r, written as the array they are.

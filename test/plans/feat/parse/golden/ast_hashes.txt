@@ -727,7 +727,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-7fcf9c2554da4c64 ok src/stdlib/prelude.cml
+71f7eea846bf050e ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
@@ -2128,6 +2128,7 @@ ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 9ad18bcef773be54 ok test/cases/compile/stream/interval_loop_not_materialised.cml
 020293761299d663 ok test/cases/compile/stream/interval_own_range.cml
 ee371701d7335661 ok test/cases/compile/stream/interval_value_is_counted.cml
+7d6a6f7b06d1f7b3 ok test/cases/compile/stream/len_of_range.cml
 2c50650f494c4fec ok test/cases/compile/stream/loop_over_interval.cml
 1af11686fabbc7ce ok test/cases/compile/stream/loop_state_consumes.cml
 65cf73a131b6e06b ok test/cases/compile/stream/loop_value_states.cml

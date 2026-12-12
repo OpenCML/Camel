@@ -1,0 +1,11 @@
+// The length of a range (design principles 4.2): the number of integers the record names, read from
+// its three fields and never from an array built so it can be measured -- the record is a value, and
+// how many integers it names is a fact of the value. Both directions of the step count, a range
+// whose ends meet names none, and the two readers agree about that last one (`is_empty`).
+
+func main() sync {
+    println(len(1 .. 4))
+    println(len(range(0, 10, 3)))
+    println(len(range(10, 0, -3)))
+    println(range(3, 3, 1)->is_empty())
+}
