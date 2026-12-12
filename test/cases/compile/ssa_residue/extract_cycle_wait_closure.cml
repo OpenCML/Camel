@@ -17,8 +17,8 @@
  * the pass then reported as broken invariants. `checkSyncEdges` reads chain edges only, so step 3 is
  * the half of that cycle it cannot see.
  *
- * Run: camel test/cases/probe/ssa-residue/extract_cycle_wait_closure.cml \
- *        std::cxx::saturate rewrite::extract cost=rules::nodes std::fvm --arg n=16
+ * Run: camel test/cases/compile/ssa_residue/extract_cycle_wait_closure.cml \
+ *        std::cxx::saturate rewrite::extract cost=rules::nodes std::fvm --arg n=700
  */
 
 import { sqrt } from math
@@ -31,20 +31,27 @@ func a(i: int, j: int) => float {
 
 /** out[i] = sum_j a(i, j) * v[j] */
 func multiply_av(v: float[], n: int, var out: float[]) => int {
-    return loop i = 0 while i < n do {
+    // A loop hands the sequence of the states after its rounds
+    // (`docs/design/release/reference/repetition.cn.md:36`), so the count returned here is its last
+    // entry; `i = 0` with `while i < n` runs `n` rounds, and every entry of the plan passes
+    // `n = 700`, so `->last` never meets an empty sequence. The old claim was that the loop handed
+    // that state as its value. The loop it holds keeps its two states as the tuple it is written as.
+    return (loop i = 0 while i < n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
         out[i] = s.1
         i + 1
-    }
+    })->last
 }
 
 /** out[i] = sum_j a(j, i) * v[j] */
 func multiply_atv(v: float[], n: int, var out: float[]) => int {
-    return loop i = 0 while i < n do {
+    // The same reading as `multiply_av`: the sequence is handed, the count read here is its last
+    // entry, and the two-state loop keeps its tuple.
+    return (loop i = 0 while i < n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j])
         out[i] = s.1
         i + 1
-    }
+    })->last
 }
 
 func main(n: int) sync {

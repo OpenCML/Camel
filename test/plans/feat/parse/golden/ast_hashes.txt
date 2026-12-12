@@ -1997,7 +1997,7 @@ b767830c284b64aa ok test/cases/compile/ssa_lowering/inplace_append/flat_append.c
 730112689b83a2d5 ok test/cases/compile/ssa_lowering/ssa_path_write/arm_writes_a_tuple.cml
 8411225738eee514 ok test/cases/compile/ssa_lowering/ssa_path_write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml
-b6077c8ccfe1a8fc ok test/cases/compile/ssa_residue/extract_cycle_wait_closure.cml
+e54a89271d769f3d ok test/cases/compile/ssa_residue/extract_cycle_wait_closure.cml
 5acc5e71cbb84202 ok test/cases/compile/ssa_residue/extract_sync_fork_map.cml
 2f77bdb9d4e5cbe1 ok test/cases/compile/ssa_residue/extract_sync_fork_nested.cml
 8f7fd1b81270f228 ok test/cases/compile/state_escape/err_escape_array.cml
