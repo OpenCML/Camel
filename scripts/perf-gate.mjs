@@ -408,6 +408,23 @@ const PLANS = [
             ' for exit 0 would call a wrong sort a pass ',
     },
     {
+        id: 'perf.prl_single_path',
+        file: 'test/plans/perf/prl_single_path.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the three prl timing numbers T_S, T_1 and T_P and their ratios, over five programs on ' +
+            ' `std::fvm` and on `std::prl` at 1, 2, 4, 8 and 16 threads, five runs in one cluster ' +
+            ' (`benchmarks/parallel/prl_timing.py --p0`) ',
+        cost:
+            ' five programs by six configurations by five runs, sized to the runner\'s 30-minute ' +
+            ' cap ',
+        own:
+            ' no speed: the build host says right or wrong, not fast or slow, so the entry asserts ' +
+            ' only that the instrument ran and printed its table; the timing table is taken on a ' +
+            ' quiet workstation window ',
+    },
+    {
         id: 'perf.reduce_layout_counts',
         file: 'test/plans/perf/reduce_layout_counts.plan.toml',
         gateable: false,
