@@ -22,6 +22,10 @@ struct DraftInlineResult {
     gc_node_ref_t valueExit = kInvalidNodeRef;
     gc_node_ref_t ctrlEntry = kInvalidNodeRef;
     gc_node_ref_t ctrlExit  = kInvalidNodeRef;
+    /// The splice examined the call, copied the body and then found no answer to hand back, so it
+    /// gave up. The result is empty either way; this flag says *why* it is empty, and the engine
+    /// records it as a named decline instead of dropping the call in silence.
+    bool gaveUpOnValueExit = false;
 
     explicit operator bool() const { return valueExit != kInvalidNodeRef; }
 };
