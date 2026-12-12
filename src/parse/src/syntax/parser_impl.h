@@ -400,6 +400,11 @@ class ParserImpl {
     void parseAnd();
     void parseNeg(bool underMinus);
     void parseIndexValue();
+    /// `'...' dataExpr`: a spread, read the same way wherever a position takes one -- an
+    /// argument, an array literal's item, the value a repetition's round hands on.
+    void parseSpreadValue();
+    /// `spreadValue | blockExpr`: what a repetition's round hands on.
+    void parseLoopBody();
     void parseKeyValuePair();
     void parsePairedValues(TK closer);
     /// `pairedValues`, and in a call's parentheses also a positional written after a named one,
