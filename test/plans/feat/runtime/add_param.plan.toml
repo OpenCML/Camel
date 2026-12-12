@@ -58,7 +58,7 @@ kind = "behavior"
 case = "../../../cases/runtime/add_param/one_parameter.cml"
 args = ["${case}", "test::add_param"]
 expect_exit = 0
-expect_stdout_matches = ['^add_param: graph .+ declares 0 parameter\(s\) and holds 0 port node\(s\)$', '^add_param: added port node [0-9]+ of type .+; the graph now holds 1 port node\(s\) and declares 0 parameter\(s\)$', '^add_param: refused at the commit: Runtime graph .+ publishes a signature of another type than the ports it holds \(1 violation\(s\)\):$', '^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$', '^add_param: port node [0-9]+ added and the signature now declares 1 parameter\(s\)$', '^add_param: the commit published it, and nothing was refused \(declared=1\)$']
+expect_stdout_matches = ['^add_param: graph .+ declares 0 parameter\(s\) and holds 0 port node\(s\)$', '^add_param: added port node [0-9]+ of type .+; the graph now holds 1 port node\(s\) and declares 0 parameter\(s\)$', '^add_param: refused at the commit: Runtime graph .+ publishes a signature of another type than the ports it holds \(1 violation\(s\)\):$', '^  graph .+ declares 0 parameter\(s\) the graph takes and holds 1 port node\(s\): port node [0-9]+ \(port 0\) is one its signature does not declare$', '^add_param: port node [0-9]+ added and the signature now declares 1 parameter\(s\)$', '^add_param: the commit published it, and nothing was refused \(declared=1\)$']
 expect_stdout_not_contains = ["published it, which is the defect"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

@@ -1000,13 +1000,17 @@ expect_stdout_exact = "2\n2\n0\n2\n4\n4\n0\n4\n42\n"
 timeout_ms = 10000
 
 [[tests]]
+# The old claim was the nine numbers `2 2 0 2 9 4 4 9 3`. The new claim is the thirteen
+# numbers below: the group `6 5 0 6` is there because the build now makes two graphs the old
+# reading did not have (`__g_73__`, `__g_74__`: the string-keyed and node-kind-keyed maps the
+# probe program instantiates), not because a count is wrong.
 name = "regions_after_inlining"
 desc = "After std::cxx::inline, body nodes are Root, inlined nodes are in Inline regions with a parent, and an Arm region is kept."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/region_target.cml"
 args = ["${case}", "std::cxx::inline", "regionprobe::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "2\n2\n0\n2\n9\n4\n4\n9\n3\n"
+expect_stdout_exact = "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 timeout_ms = 20000
 
 
