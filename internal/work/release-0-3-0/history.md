@@ -3576,3 +3576,16 @@ the staging is not the repository tip and could not be made so:
 **四、A3 的根在 parse，不在 GIR。** `src/parse/src/ast/builder_expr.cpp:1627-1634`：元组模式里**只把有 `IdentRef` 的字段 `names.emplace_back`**，而 `_` 是没有 `IdentRef` 的 `Pattern` ⇒ **什么都不 push，位置就没了**；上面 `:1609-1611` 的注释却写着"a leaf that binds nothing (`_`) leaves its position unnamed"——**注释是契约，代码没实现**。两个现象同一个根：`_` 掉了 ⇒ `nameCount` 少 1 ⇒ ①三名字对三元组**报 `TupleUnpackingCountMismatch`**；②名字剩一个时它**绑的是整个元组**。改法有既成约定：`gct/types.h:173` 的 `kDiscardName = "_"` + `builder_static.cpp` 已有 13 处 `!= kDiscardName` 跳过 ⇒ parse 里 `push_back(kDiscardName)` 占位、绑定处按名字跳过，**位置索引本来就按 `i` 推进**。
 
 **五、交付与派工（本小时）**：`C-1210-1207` 交回 `lane/C-1210-1207-traces-c @ 0dfd685511`（7 文件 `+26/−28`，纯注释/文案，两处自查 `0 traces`），已入队并注明**它触发了"改 `camel-remote.ps1` 的批要额外跑一趟不带计划的最小运行"那条硬规矩**；`C-1210-1251`（`check-diagnostic-ownership` 接 `-Check`，`reportOnly`/`decides:false`）与 `C-1210-1253`（发版前提交说明痕迹体检）分别派给两条车道。**一次派工发给了两条车道**（1251），当轮撤回——**派工前先看这个名字有没有已经在别人手上**。
+### 12-12 23:05 流那一块的三次"不可分"：类型与库、配方与消费者、注释与卡号
+
+**一、类型退役与 `prelude` 是一块玻璃。** 最小一片（类型关系退役，5 文件）之后 `library: 1 not compiling (prelude)`、`pass 78 → 56`——`prelude.cml:1207-1271` 的 Range 步进闭包正是这套类型关系的生产者。⇒ `C-1210-1102` 从"最小一片"改成"自洽的一片"：类型关系 + `prelude` 的 Range 配方 + 用例迁移。**"最小可独立编译的一片"不存在**，这不是切法问题，是依赖。
+
+**二、配方与"能开 region 的消费者"是一块玻璃。** `prelude` 修完 `libraryReds` 归 0，但换来 5 条新红，其中 **`stream.interval_value_is_not_counted` 是 SIGSEGV**：`for i in 0..3` 现在拿到交付循环产出的配方，消费它要走 `loopBegin` 的 region 分支，而 `regionOpener()` 只由参考执行器装（`install.cpp:70`）⇒ fvm/jit/nvm 拿不出活动、崩。⇒ `setRegionOpener` **按激活持有**（决策者已批）进 `1102`，而"删拉取者"仍留 `1252`——**"能开"提前、"删"不提前**，删除与修红分开。**新崩溃不能带卡落地**（发布闸"新增崩溃为 0"），所以"收下这片、5 条红挂工单"这条路对 SIGSEGV 出局。
+
+**三、同一处 `operator for` 写成 `match` 两支 = 图上三台 while，而判据是"程序只有一个重复"。** 判据没错、写法错：Range 的配方应当是**一个 `loop`**。⇒ 先改形状再量，别先去改那条 shape 断言。
+
+**四、注释里写卡号也被判"进程痕迹"。** 车道 5 处注释写了 `C-1210-1252`，`check-process-traces-commits` 拒两次，原话："the history is the commit message, so the fix is to rewrite the comment and not to name the dispatch"。**与今晚我在提交说明里写"the ruling"被拒同族**：写注释/说明只写现在做什么，不写卡号、不写派工号、不写谁裁的。
+
+**五、`C-1210-1251` 接进 `-Check`（`fe77f6199f`）**：`$checkers` 加一行、`args=@('--enforce')`（不带它 `main()` 无条件 `return 0`，退出码里没有读数）、`reportOnly`、`decides:false`。**缺口**：该脚本不打印 `guard-count:` 行，checks 段的数只从那一行归约 ⇒ `findings: "unread"`，"每天一个数"目前是红/绿 + 摘录（今天 `38 name(s) off a compile stage, 3 runtime name(s) in the front end`）。补那行是脚本输出形状，报决策者。
+
+**六、`release/0.3.0 @ 3a9bef5a8c` 按决策者的话删净**：先放槽（`released … detached at origin/integration`）再删枝；删前三读：树 `porcelain` 空、该提交不是 `develop`/`integration` 的祖先（内容是"切版准备"三笔）、远端无此枝。对象仍在（`cat-file -t` = commit），sha 已报。**池子回到 `free: 2 of 46`。**
