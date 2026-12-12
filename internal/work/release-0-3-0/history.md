@@ -3309,4 +3309,29 @@ builds 0 (0.0 s)   total 103.8 s   discarding: 没有
 
 **一处读数差要说清**：我先前记的 `80818` 行与落点上的 `80879` 差 **61 行**，原因是**量的不是同一棵树**——`80818` 是车道枝上那一刻（撞尖前），落点上并进了 4 笔 records 又从 `internal/` 添了约 17 行、且合并基本身是 `295 / 82025`。**以落点读数为准**：文件 `293`（与枝上一致），行 `80879`。
 
-**这批的`compile` 形状**：工具把它判成**文档合并**，原话 `the batch changes only pages and internal records (3 file(s)); landing it as a documentation merge -- nothing is built and no plan is read` ⇒ **`0 of N` 在这条路径上不以 `compile:` 形式出现**，报读数时按原句报，不改写成 `0 of 3`。
+**这批的`compile` 形状**：工具把它判成**文档合并**，原话 `the batch changes only pages and internal records (3 file(s)); landing it as a documentation merge -- nothing is built and no plan is read` ⇒ **`0 of N` 在这条路径上不以 `compile:` 形式出现**，报读数时按原句报，不改写成 `0 of 3`。### 12-12：`1153` 被守卫棘轮拒一次——那个 +1 是 `syncInputsOf` 的一个新使用处
+
+合并批给出 `rc=2`、`nothing was pushed`，**唯一红**是守卫棘轮：
+
+```
+the guard ratchet: check-edge-kind-layer rose from 49 to 50 -- NEW FINDING: 1 above the tip it merged onto;
+the lane that raised it is lane/C-1210-1153-inline-cycles
+```
+
+其余全过：`merge-tree rc=0`、`compile: 4 of the batch's 4 file(s)`（四个都是构建输入）、`builds 1`（80.755 s）、生成物零变化、两次 `coverage-table --check` 都是 `exit 0`、`ast_hashes` 0 行、`discarding` 0 处。合并位**没有抬基线、没有手工绕过、也没有把读不出的 `moved-entries` 硬凑成 0**——三条处置都对。
+
+**定位（零构建）**：`check-edge-kind-layer` 数的是 kernel 里 `orderInputsOf`/`syncInputsOf` 的**使用处**（这两个符号的家在 `src/kernel/include/camel/runtime/` 与 `graph.cpp`），**不数 stdlib 的枚举**——所以那个 +1 **不是** `InlineDecline::ValueExit`（我先前这个猜想是错的）。真位置是 `src/kernel/runtime/draft_inline.cpp:1445`：
+
+```cpp
+if (header->kind == GCNodeKind::Gate && draft.syncInputsOf(current).empty()) {
+```
+
+这一行是上一轮新增的 `resolveValueCandidateThroughFormals` 里**唯一**一条新增的 `syncInputsOf`；基上这个文件的 crossings 是 **0**（基的整份列表里一行都没有）⇒ 分类是"**新增代码引进的一个新出现处**"，不是重复计数、也不是行号漂移。
+
+**改法**：`syncInputsOf(current).empty()` → **`!draft.hasWaits(current)`**（`draft.cpp:531` 的定义即 `return !syncInputsOf(id).empty();`；`hasWaits` 是 `draft.h:775` 的 const 成员，本文件基上已有 10 处用法，守卫不数它）。**不抬棘轮基线、不改守卫。**
+
+**等价的证据不只在源码层面**：同一组 9 份计划两轮 `reds.txt` 用 `Compare-Object` 比对 = **`$null`**（15 红**一行不差**，位置、理由、失败文案都没变）；`Inline splice` **57/47**、`gave up` **10** 次、`direct_calls` **4**（活跃 1）、`rejected` **0** —— **三处行为计数一字不变**。
+
+枝尖 **`caa50cf76d`**（1 笔、三点 `--stat` 4 文件 `+124/−5`、`porcelain 0`），已重投合并批。**物证 `c9a1101cf845`**（上一批建出未推的合并提交，父 `fc2e5ac0f9`）留本地不删不推。
+
+**一条口径副产品**：我这次写这块时又被自己的幂等守卫骗了一次——`-match 'check-edge-kind-layer'` 命中的是**当天早些时候的另一个批**（`poison-shapes` 那次的 `151 … baseline 147`），于是"已经写过"、其实没写。**幂等锚点必须锚在这一段独有的句子上**（本次改成 `那个 +1 是`），**不能锚在一个跨段都会出现的名字上**。
