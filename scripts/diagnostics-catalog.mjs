@@ -882,7 +882,7 @@ function loadExamplePins(root) {
 function writeExamplePins(root, pins) {
     const text = [
         '# The example each diagnostic shows in docs/diagnostics.md: the diagnostic, and the case',
-        '# that raises it. `--write` fills in the ones that are missing and never rewrites the others:',
+        '# that raises it. `--pin-examples` fills in the ones missing and never rewrites the others:',
         '# adding a test must not move another diagnostic\'s example, and a pin is what makes that true.',
         ...[...pins.keys()]
             .sort()
@@ -1904,14 +1904,14 @@ if (mode === '--write' || mode === '--generate') {
         const entries = catalogEntries(records)
         const tests = loadTests(root)
         const pins = loadExamplePins(root)
-        // A diagnostic with no pin yet is pinned from the search this run would have shown, so the
-        // page keeps that example from then on instead of moving when a test is added later. The
-        // pin file is written only when something was added: a re-run writes nothing.
+        // A diagnostic with no pin yet is shown from the search this run makes, so the page keeps
+        // that example from then on instead of moving when a test is added later. The pin file is
+        // not written here: `--pin-examples` is its only writer, and this run only reads it.
         //
         // The example of a code is the test that names it, so a code that no plan entry names yet
-        // gets no pin: run this before the entry is written and the pin (and the example the page
-        // shows) stays empty until a later run, which is not a second pass of this script -- the
-        // input changed, not the writer. Write the plan entry first, or run this again after it.
+        // gets no pin: run this before the entry is written and the example the page shows stays
+        // empty until a later run, which is not a second pass of this script -- the input changed,
+        // not the writer. Write the plan entry first, or run `--pin-examples` after it.
         for (const entry of entries) {
             if (pins.has(entry.fullName)) continue
             const found = exampleFor(entry, tests, root, new Map())
@@ -1922,7 +1922,6 @@ if (mode === '--write' || mode === '--generate') {
         // `--write` is what keeps them agreeing, and writing the disagreement down is how it spread.
         if (pinMisses.length) fail(pinMisses)
         if (writeFile(root, DOC_REL, doc)) wrote++
-        if (writeExamplePins(root, pins)) wrote++
     }
     const assigned = records.filter((r) => r.assigned).length
     console.log(
