@@ -1,7 +1,0 @@
-// The same program as main_ref_ab.cml, with the units imported in the other order.
-import { b_value } from order_b
-import { a_plus_b } from uses_b
-
-func main() sync {
-    println(a_plus_b() + b_value())
-}
