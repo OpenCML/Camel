@@ -4023,6 +4023,12 @@ class Builder {
     /// and the integer of round k. An EACH over a range that is not written `a .. b` takes both.
     compile_graph_ptr_t rangeCountGraph_;
     compile_graph_ptr_t rangeNthGraph_;
+    /// The prelude's `shortest(a, b)`: of two counts, the shorter. A repetition whose space is a
+    /// tuple of sequences runs as many rounds as its shortest component has elements, and that is
+    /// the count this helper answers; a helper that answers nothing is retried until the prelude is
+    /// read, as the range helpers above are.
+    compile_graph_ptr_t shortestHelperGraph_;
+    compile_graph_ptr_t shortestGraph();
     /// The nodes the interval reading of `a .. b` made (graph, node): the ones whose two bounds are
     /// the node's own inputs.
     std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;

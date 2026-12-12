@@ -584,6 +584,19 @@ The length of the first dimension of an array of any rank.
 - Pure.
 - Example: `len([1, 2, 3])` gives `3`
 
+#### `shortest`
+
+```camel
+shortest: (a: int, b: int) => int
+```
+
+The shorter of two counts. A repetition whose iteration space is a tuple of sequences (`each for
+(x, y) in (xs, ys)`) runs as many rounds as its shortest component has elements, and the builder
+reads that count from here: the rule is the language's, so it is written in the language.
+
+- Pure.
+- Example: `shortest(3, 5)` gives `3`
+
 #### `len`
 
 ```camel
