@@ -3371,4 +3371,19 @@ discarding      没有
 
 **口径**：① 找卡行两种形状都试——`^\| `?C-1210-NNN`? ` 与 `^\| \| `C-1210-NNN` `；② **找不到就抛错停下**，不许回退到最后一行；③ 改完回读那一行的 pipes 数与末 50 字符；④ 今晚据此回查了改过的 22 行（`1153`、18 张并卡、`1059/1057/1089`、`1108/1106`），**全部落在第 2 格、没有错行**。
 
-**另一条同族**：写卡行时**幂等锚点要锚在这一段独有的句子上**——我拿 `check-edge-kind-layer` 当锚点判"已写过"，命中的是当天早些时候另一个批，于是静默跳过了一次真实的追加。
+**另一条同族**：写卡行时**幂等锚点要锚在这一段独有的句子上**——我拿 `check-edge-kind-layer` 当锚点判"已写过"，命中的是当天早些时候另一个批，于是静默跳过了一次真实的追加。### 12-12：车道读数的两道墙——宿主镜像跟着 GitHub，而 `origin` 是 SSH
+
+**一、`camel-remote` 的 staging 同步必然失败（不是时序，是每次必复现）。** 车道建树读数连续两次同一句：
+
+```
+the staging is not the repository tip and could not be made so:
+  the repository's integration  1db79cca96e7ef0e1558bf65cb5fd73b63e4d2fb
+  the staging's integration     a06ace8ccbc5c5f86b4432e54cd282253337565b
+! [remote rejected] 1db79cca96 -> integration (pre-receive hook declined)
+```
+
+镜像自己写着 `this is the staging mirror: integration and develop follow GitHub, push to origin` ⇒ **它只能被抓取，不能被推**。而 "把 staging 抬到仓库尖" 那一步走的是 push：本该 fetch，但 `origin` 是 `git@github.com`、这台工作站的 SSH 握手过不去（12-11 那条）⇒ **退化成 push ⇒ 必拒**。**推论：integration 在 GitHub 上一前进、镜像还没抓，车道就测不了。** 今晚是我推的三笔纯文档批触发的。
+
+**绕过（已用、不改代码、不推任何东西）**：建树时把仓库的 `refs/remotes/origin/integration` **对齐到镜像停的那个提交**（`git update-ref`，只动本地引用），并以它为基。前提是"两者之间只有不碰构建输入的提交"——本次是纯文档。**读数头必须写 `tree = <基> + 枝尖` 并附"上面的提交不改构建输入"**，否则下一个人会以为量的是现尖。
+
+**二、拿 fast 层的红表去判 slow 层的卡，答案永远是"没红"。** 18 张 slow 层族卡在 `2026-12-12-promotion-210-reds.tsv` 里 **0 命中**——不是族绿了，而是**slow 层不在这趟晋级里**（210 表只有 fast 层计划）。⇒ **slow 卡的死活只能由 slow 读数判**（`-Tier slow` 出的慢层红表），不许用 fast 表结 slow 卡。
