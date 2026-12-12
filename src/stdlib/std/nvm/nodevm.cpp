@@ -1330,13 +1330,22 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
     // A producer's own inputs are the values it captured, not arguments: a graph with ports is a
     // function whose arguments the recipe would have to hold, and a recipe holds the values the
-    // construct read from outside it (`streams note 2.4`).
-    GUARD(
-        graph->normPorts().empty() && graph->withPorts().empty(),
-        std::format(
-            "The graph a region recipe names takes parameters ('{}' has ports), and a recipe holds "
-            "the values its construct captured, not arguments for them",
-            graph->name()));
+    // construct read from outside it (`streams note 2.4`). A recipe naming such a graph is a
+    // consumption this back end cannot open -- the graph takes parameters and the recipe has none
+    // to give it -- and there is no activity to answer with, so the run is told what it met rather
+    // than stopped on the invariant.
+    if (!graph->normPorts().empty() || !graph->withPorts().empty()) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "the graph this region recipe names takes parameters ('{}' has ports), and a "
+                "recipe holds the values its construct captured, not arguments for them: a "
+                "consumption opened for it has no arguments to give, since the recipe a construct "
+                "delivers is the one its own rounds write. The execution layer has no path for a "
+                "consumption of a recipe whose graph takes parameters yet. This is a gap of the "
+                "execution layer, not an error of the program",
+                graph->name()));
+    }
 
     // The construct the recipe names, in the plan of the graph it names: a pull walks the segment
     // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
