@@ -107,6 +107,10 @@ enum class InlineDecline : uint8_t {
                       // value the copy would hand on is the body's own, unboxed. The call is the
                       // boundary and stays a call. A function that merely contains a `try` block
                       // and whose own exit is not a boundary is inlined as any other.
+    ValueExit,        // the splice examined the call, copied the body and found no answer to hand
+                      // back: the body executes nothing and the value it forwards is not a node the
+                      // caller holds. The call is left as a call, and the report names
+                      // it here rather than dropping it in silence.
 };
 
 /// One direct call the engine examined and did not inline, by the names of the two graphs.
@@ -129,6 +133,10 @@ struct InlineDeclined {
     /// when neither has one -- a report about this call then names it without a position rather
     /// than at a position the program does not have.
     camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+    /// The call node in the caller graph, when the reason is one the splice decided at the node
+    /// (`InlineDecline::ValueExit`). The other reasons are decided before a call node is examined,
+    /// so they leave it `0`: a report that names a node names a node that exists.
+    uint32_t callNode = 0;
 };
 
 /// What the last run of the rewrite engine with inlining enabled decided about the calls it
