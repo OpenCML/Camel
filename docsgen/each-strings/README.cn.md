@@ -40,8 +40,8 @@
 | | `for`（LOOP） | `each`（EACH） |
 |---|---|---|
 | 元素是什么 | `iterableElements` | 同一个 `iterableElements` |
-| 区间 `a .. b` | 不建数组：`Range` 的 `operator for` 答 `int..`，`buildStreamLoop` 一轮一拉（`src/stdlib/prelude.cml#Range`；`builder_control.cpp#buildStreamLoop`） | 也不建数组：`intervalSpace` 从边界与轮次算元素（`builder_control.cpp#intervalSpace`） |
-| 源答一段流 | **接受**：`buildStreamLoop(gct, streamed, …)`（`builder_control.cpp#buildStreamLoop`） | **拒绝 —— 现状，不是形状**：随流核心落地后 EACH 也走流（`docs/design-principles-log.cn.md` 第 27 条），这支分支与报告一起消失；今天用的是「没有元素可取」那条报告（`builder_control.cpp#visitEachNode`） |
+| 区间 `a .. b` | 不建数组：`Range` 的 `operator for` 答 `int..`，一轮拉一个 —— 游标槽由计划给出（`src/stdlib/prelude.cml#Range`；`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`） | 也不建数组：`intervalSpace` 从边界与轮次算元素（`builder_control.cpp#intervalSpace`） |
+| 源答一段流 | **接受**：空间类型是流时计划给这个循环一个游标槽，轮次从开出的那一份消费里拉（`src/stdlib/std/exec/exec_plan.cpp#cursorSlot`；`src/stdlib/std/exec/include/camel/execute/loop_frame.h#openOneStreamConsumption`） | **拒绝 —— 现状，不是形状**：随流核心落地后 EACH 也走流（`docs/design-principles-log.cn.md` 第 27 条），这支分支与报告一起消失；今天用的是「没有元素可取」那条报告（`builder_control.cpp#visitEachNode`） |
 | 没有元素可取 | `SemanticDiag::LoopSequenceNotIterable`：**来源文本 + 类型**（`builder_control.cpp#visitLoopNode`） | `SemanticDiag::ComprehensionSourceRefused`：**只带类型**（`builder_control.cpp#visitEachNode`） |
 | 报告的位置 | 来源表达式 `expr->origin()` | 来源表达式 `gct->eachSpace()->origin()` |
 
