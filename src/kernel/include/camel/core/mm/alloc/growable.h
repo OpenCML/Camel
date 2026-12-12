@@ -43,14 +43,15 @@ namespace camel::core::mm {
 class MemoryExhausted : public std::bad_alloc {
   public:
     /// `space` is the name of the space ("graph", "permanent", "meta", "auto"); `holds` says
-    /// what lives there; `limitSetting` is the environment variable that raises the limit,
+    /// what lives there; `limitSetting` is the command-line option that raises the limit,
     /// empty when the limit is the memory of the host.
     ///
     /// A space that grows by segments also says what it had reserved from the host and how many
     /// segments it had: the request failed because no segment could hold it and the room left
     /// under the limit could not start another, and `usedBytes` alone does not show that (a
     /// space can be far short of its limit in use and still have no room left to grow). The
-    /// auto space is not segmented and passes neither, which keeps its message as it was.
+    /// auto space is not segmented and passes neither, so its message names the request, the
+    /// bytes in use and the limit, and has no reservation to report.
     MemoryExhausted(
         std::string space, std::string holds, size_t requestedBytes, size_t usedBytes,
         size_t limitBytes, std::string limitSetting, size_t reservedBytes = 0,

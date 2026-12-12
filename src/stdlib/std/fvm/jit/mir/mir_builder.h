@@ -676,54 +676,6 @@ class MirBuilder {
         push(m);
     }
 
-    // Win64: prepare trampoline(slots, ctx, pc) and call rax. An optimization pass can remove the
-    // first two movs. The trampoline calls fn(callee_slots) and clobbers rdi, so push/pop must save
-    // the caller's slot base.
-    void emitCallTrampolineWin64(uint32_t pc, uint64_t trampolineAddr) {
-        emitPushRdi();
-        emitMovRegReg(kRegRcx, kRegRdi);
-        emitMovRegReg(kRegRdx, kRegRsi);
-        emitMovRegImm32(kRegR8, pc);
-        emitMovRegImm64(kRegRax, trampolineAddr);
-        emitCallRax();
-        emitPopRdi();
-    }
-    void emitCallTrampolineOperWin64(uint32_t pc, uint64_t trampolineAddr) {
-        emitPushRdi();
-        emitMovRegReg(kRegRcx, kRegRdi);
-        emitMovRegReg(kRegRdx, kRegRsi);
-        emitMovRegImm32(kRegR8, pc);
-        emitMovRegImm64(kRegRax, trampolineAddr);
-        emitCallRax();
-        emitPopRdi();
-    }
-
-    // SysV AMD64 restores jitCtx from r13 before helper/trampoline calls. The entry wrapper seeds
-    // r13 once, then every slow/helper path can reconstruct rsi without reloading from memory.
-    void emitMovRsiR13() { push(MirOp::MovRsiR13, 0, 0); }
-
-    // SysV: rdi/rsi already hold slots/ctx, set rdx = pc and rax = addr, then call.
-    // The trampoline calls fn(callee_slots) and clobbers rdi, so push/pop must save the caller's
-    // slot base.
-    void emitCallTrampolineSysV(uint32_t pc, uint64_t trampolineAddr) {
-        emitPushRdi();
-        emitMovRsiR13();
-        emitMovRegImm32(kRegRdx, pc);
-        emitMovRegImm64(kRegRax, trampolineAddr);
-        emitCallRax();
-        emitPopRdi();
-    }
-    // SysV: the third arg pc -> rdx, rax = addr, call (graph is obtained from slots[0], i.e.
-    // Frame*).
-    void emitCallTrampolineOperSysV(uint32_t pc, uint64_t trampolineAddr) {
-        emitPushRdi();
-        emitMovRsiR13();
-        emitMovRegImm32(kRegRdx, pc);
-        emitMovRegImm64(kRegRax, trampolineAddr);
-        emitCallRax();
-        emitPopRdi();
-    }
-
     // A bytecode that needs no code still needs an instruction to carry its pc: jumps are
     // resolved to the first instruction of their target bytecode.
     void emitNop() { push(MirOp::Nop, 0, 0); }
