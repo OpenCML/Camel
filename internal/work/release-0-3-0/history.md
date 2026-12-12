@@ -3153,4 +3153,16 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **顺带核出的两件事**：① 同一形状另有 4 处 `with_inputs[0]`，3 处已按种类守卫、1 处读的是 loop 的区域载体，**都不是同一个错**；② 同一句话还有**第二个来路**——`Resolver::call`（`resources.cpp:864`/`:895`）只经 `closureAt` 的 `with[0]` 找体、找不到就落保守读数，那是 **Call 节点侧**的盲点，属 `C-1210-897`，本卡未动也不该动。
 
-**为什么这条值得单独走一趟**：一句读错对象的诊断**会把人往"补类型"里带**——今晚 `1152` 的车道差点就照着它去补类型，而真正的因在 `defunctionalize` 塞进去的体。**诊断的准确性是排期的一部分**，不是文案。
+**为什么这条值得单独走一趟**：一句读错对象的诊断**会把人往"补类型"里带**——今晚 `1152` 的车道差点就照着它去补类型，而真正的因在 `defunctionalize` 塞进去的体。**诊断的准确性是排期的一部分**，不是文案。### 12-12：`1151` 第三次尝试——接缝找到了，但它证明"每一遍都收窄"是错的路
+
+**接缝**：`src/kernel/execute/camel_pass_applier.cpp:235-251`——所有 Camel 写的遍共用这座桥。在它返回处收窄之后：
+- **v4 那 5 条 `.by_camel` 差分红全消失** ⇒ 两侧口径一致了；
+- **`rounds.by_cpp` 仍 12** ⇒ 锚没丢。
+
+**但两层都要条件**：
+1. **太宽**：桥也管 `std::cxx::saturate`/`std::nop` 那条链，而 `mm/writings` 读的正是链里的声明图 ⇒ 红 3 条：`nop_does_not_widen_the_rule`（`GraphDraft::replaceAllValueUses: the draft has values with several writings`）、`draw_classes.gir`/`rgir`（`expected exit 0, got exit 1`）⇒ 收窄条件必须是 **`std::opt`/`opt::optimize` 两个入口名**（`module_ == "opt"` 不够，`opt::fold/cse/dce/inline` 在会话内部也经同一座桥）。
+2. **最值钱的一条读数**：`cse.after_inline.by_cpp` 退化成 **`graphs:1, nodes:2`**（v4 同一条钩子是 22，期望 11）——**窄表进入下一遍，`given` 检查过了，但下一遍的会话几乎搬不动东西**。⇒ **"每一遍各自收窄"这条路被它自己否掉**：窄只能发生在**所有轮次跑完、交出程序的那一次**，所以还要一个 applier 深度条件（`depth == 1` 才是驱动直接调的那一遍）。
+
+**第二轮派工（已发，一次到位，不成即定论）**：名字 + 最外层两个条件同时满足才收窄；判据钉四条——`mm.writings` **0 红**、`rounds.by_cpp` 12 保持、v4 那 5 条差分红仍消失、**`cse.after_inline.by_cpp` 的 `nodes` 不许退化成 2**；本趟若 writings 0 红，同趟用 `-NoBuild` 单跑 `mm/writings/rules_int.cml` 把 `RULES again fault_case present=1` 原文取回（**不重建基线二进制**）。
+
+**成本**：`1151` 至今 **4 次构建、0 行提交**。这一版若仍不成，就按"设计层"上报并停在"bug 定位到接缝与条件"的状态，不再试第三版。
