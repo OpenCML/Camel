@@ -534,10 +534,10 @@ expect_stdout_contains = ["\"format\": \"camel.gir\""]
 verify_script = '''
 ({ input, assert }) => {
   const doc = JSON.parse(input.normalized.stdout)
-  const holders = doc.graphs.filter(g => (g.nodes || []).some(n => n.kind === 'BRCH'))
+  const holders = doc.graphs.filter(g => (g.nodes || []).some(n => n.kind === 'PICK'))
   assert(holders.length === 1, 'expected one graph with a branch: ' + holders.map(g => g.name))
   const graph = holders[0]
-  const branch = graph.nodes.find(n => n.kind === 'BRCH')
+  const branch = graph.nodes.find(n => n.kind === 'PICK')
   const prints = graph.nodes.filter(n => n.kind === 'OPER' && (String(n.label).includes('std:io/println') || String(n.label).includes('debug:print')))
   assert(prints.length === 2, 'expected the body print and the arm print: ' + JSON.stringify(prints.map(n => n.label)))
   const statement = prints.find(n => n.region === undefined)

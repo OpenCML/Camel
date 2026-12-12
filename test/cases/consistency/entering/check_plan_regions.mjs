@@ -101,7 +101,7 @@ const seen = new Set()
 for (const line of lines) {
     if (line.startsWith('PLAN ')) {
         // A branch stands in the plan twice, where its arm is chosen and where the arms meet (kind
-        // 6 is BRCH): the plan holds nodes, so the two count as one.
+        // 6 is PICK): the plan holds nodes, so the two count as one.
         ++planned
         if (/^PLAN \S+ \d+ node \d+ kind 6 /.test(line)) {
             ++branchSteps

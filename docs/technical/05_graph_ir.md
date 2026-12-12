@@ -71,7 +71,7 @@
 | PORT   | 参数端口，占运行时槽位，有 name/isVar |
 | FILL   | 运行时构造复合数据（如 struct/array） |
 | ACCS   | 运行时下标/字段访问，索引为数字或字符串键 |
-| BRCH   | 条件分支：拥有各臂区域，自己就是被走那条臂的值 |
+| PICK   | 条件分支：拥有各臂区域，自己就是被走那条臂的值 |
 | CALL   | 调用（闭包/函数值） |
 | BIND   | 部分应用（绑定参数） |
 | FUNC   | 直接子图调用；负载是被调图在引用表里的下标（`GCFuncRef`） |
@@ -94,7 +94,7 @@
 - **边约束**：`GATE` **至少一条 `Norm` 入边**（值来源），没有就是构图错误（封存检查 `kernel/runtime/graph.cpp#validateRuntimeGraphPayloadImpl` 拒绝它）。它的等待是**同步前驱**：构图器要给块的值接上链尾时生成一个 `GATE`，同步边从链尾接到它（`compile/src/gir/builder_helpers.h#writeSyncStatement`，§4.5）。
 - **放行语义**：`GATE` 只在顺序上说了什么——同步前驱完成后，读 `Norm` 输入得到的值就是它的值；语义上它就是那个值本身，匹配与求值时**透过**它看它的值，节点本身不产生计算。
 - **不能删、也不能换成它的输入**：换掉会让同步边转到它读的那个值节点上，那个值的其他使用者于是被排到链后、还把链拉活；只有它的同步前驱已经不存在时，这个转发才可以溶解（`docs/design/effects/edges.cn.md` 5.3、[`17_graph_rewrite_api_contracts.md`](17_graph_rewrite_api_contracts.md) 2.4）。
-- **典型场景**：块的链尾（§4.5）与函数的值出口（§4.8）。块的值节点不归这个块独有时（形参、常量、别处也用到的节点），就用 `GATE` 接住链尾，下游的 `BRCH`/`JOIN` 臂与调用点照常消费这个值。
+- **典型场景**：块的链尾（§4.5）与函数的值出口（§4.8）。块的值节点不归这个块独有时（形参、常量、别处也用到的节点），就用 `GATE` 接住链尾，下游的 `PICK`/`JOIN` 臂与调用点照常消费这个值。
 
 ### 4.2 `DATA` 与 `PORT`
 
@@ -118,16 +118,16 @@
 
 - **`ACCS`**：不再是节点种类。一次下标或字段访问是 `:op/access`（按位置）或 `:op/access_key`（按字段名）的调用（一个 `OPER` 节点）：被投影的聚合是它的普通（`Norm`）入参，成员（非负整数下标，或字段名的 `String`）是它作为 `with` 参数挂上的 `Context` 入参（`kernel/runtime/draft_construct.cpp#GraphDraft::addMemberReadNode`）；`DraftGraphBuilder::addMemberReadNode` 的两个重载建的就是这两条（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addMemberReadNode`）。值是投影得到的子值。
 
-### 4.4 `BRCH`
+### 4.4 `PICK`
 
-一个分支就是**一个 `BRCH` 节点**：它读选择子和各臂的结果，拥有各臂的区域，节点的值就是被走的那条臂的值。没有单独的汇合节点（`GCNodeKind` 里原来的 `JOIN` 编号 7 空着不再用）。
+一个分支就是**一个 `PICK` 节点**：它读选择子和各臂的结果，拥有各臂的区域，节点的值就是被走的那条臂的值。没有单独的汇合节点（`GCNodeKind` 里原来的 `JOIN` 编号 7 空着不再用）。
 
 - **选择子**：`Norm` 入边的第 0 条，为判别值（`if` 是 `bool`，`match` 是被匹配的值）。
 - **各臂的结果**：`Norm` 入边的第 `1 + i` 条是第 `i` 条臂的结果，与该臂区域的 `result` 是同一个节点（`GCRegion::result`；封存检查 `branch_arms.cpp` 核对两者相等）。臂的值不在臂里的区域（形参、常量、外面算好的值）也这样接，不需要臂里有节点。
 - **`With` 入边**：`match` 的各个 case 值，按臂排列；纯 `if` 为空。
-- **臂**：每条臂是一个 `GCRegionKind::Arm` 区域，归这个 `BRCH`（`armRegionOf`）；`GCBrchBody::armCount` 记臂数。`BRCH` 没有指向臂内节点的出边——它读臂的结果，反过来再指进去就成环；臂里的节点由区域归属说明它们只在这条臂被走时才跑。
+- **臂**：每条臂是一个 `GCRegionKind::Arm` 区域，归这个 `PICK`（`armRegionOf`）；`GCPickBody::armCount` 记臂数。`PICK` 没有指向臂内节点的出边——它读臂的结果，反过来再指进去就成环；臂里的节点由区域归属说明它们只在这条臂被走时才跑。
 - **节点的值**：`dataType` 是被走臂的值的类型，臂数不同值时是各臂共同的类型；没有值时为 `void`。多值就是元组。
-- **走了哪条臂**：这是一次运行的状态，不在图里。执行计划把一个 `BRCH` 排两次：前一次选臂（头），后一次取被走臂的值（尾）；两次之间走了哪一臂放在帧里一个专属槽（`ExecBranch::choiceSlot`）。这些槽是帧的最后几个槽，每个 `BRCH` 一个，按节点序排列（`GCGraph::branchChoiceSlots()`），不出现在任何节点的负载里。FastVM 的 `BRCH`/`JUMP`/`JOIN` 字节码就是这个头和尾的两次。
+- **走了哪条臂**：这是一次运行的状态，不在图里。执行计划把一个 `PICK` 排两次：前一次选臂（头），后一次取被走臂的值（尾）；两次之间走了哪一臂放在帧里一个专属槽（`ExecBranch::choiceSlot`）。这些槽是帧的最后几个槽，每个 `PICK` 一个，按节点序排列（`GCGraph::branchChoiceSlots()`），不出现在任何节点的负载里。FastVM 的 `PICK`/`JUMP`/`JOIN` 字节码就是这个头和尾的两次。
 
 ### 4.5 同步链（原 `SYNC` 节点）
 
@@ -207,11 +207,11 @@
 - `LOOP`：`GCLoopRef`（循环形式、条件/体图的引用下标、收集槽数；`graph.h#GCLoopRef`）。
 - `CALL`：`GCCallBody`（`GCCallKind`；`graph.h#GCCallBody`）。
 - `BIND`：`GCFuncRef`（它绑定的目标图；上下文输入按目标图闭包的顺序给捕获端口，值是那个函数；`graph.h#GCFuncRef`）。
-- `BRCH`：`GCBrchBody`（臂数；`graph.h#GCBrchBody`）。
+- `PICK`：`GCPickBody`（臂数；`graph.h#GCPickBody`）。
 - `OPER`：`GCOperBody`（`OperId` 与调度器解析出的 `operator_t`；`graph.h#GCOperBody`）。
 - `DATA` / `PORT` / `GATE`：没有负载。`DATA` 的 `dataIndex` 为负时指向静态区；`PORT` 是图的三张端口之一（形参、`with` 形参、闭包捕获）。
 
-旧的那一层节点子类——`DataNode`、`PortNode`、`FuncNode`、`OperNode`、`BrchNode` / `JoinNode`、`GateNode`、`AccsNode`、`CastNode`——已移除：职责由 `GCNode` 加负载结构承担，建图期则由 `DraftNodeHeader` 加 `DraftGraphBuilder` 的冷数据表承担。`compile/include/camel/compile/gir/nodes.h` 今天只是一个弃用转发头。
+旧的那一层节点子类——`DataNode`、`PortNode`、`FuncNode`、`OperNode`、`PickNode` / `JoinNode`、`GateNode`、`AccsNode`、`CastNode`——已移除：职责由 `GCNode` 加负载结构承担，建图期则由 `DraftNodeHeader` 加 `DraftGraphBuilder` 的冷数据表承担。`compile/include/camel/compile/gir/nodes.h` 今天只是一个弃用转发头。
 
 `as` 与值装入 `T?`/`T!` 的转换仍由 `Builder::visitCastNode`（`compile/src/gir/builder_expr.cpp#visitCastNode`）处理，但它今天建的是 `:op/cast` 的调用：`Builder::conversionNodeOf` 解析出算子后用 `addOperNode` 建 `OPER` 节点，`Norm` 入边是待转换的值，节点类型是目标类型。`var` 绑定与值语义要求的拷贝同样是 `:op/copy` 的调用，由 `Builder::variableOperator`（`compile/src/gir/builder_variables.cpp#variableOperator`，如 `secondNameOf` 给数组名自有存储的 `:struct/copy_arr`）建；**静态区常量的读**不再由前端复制，那条 `DATA` 在计划里算作被共享（见 §4.3）。
 
@@ -223,7 +223,7 @@
 
 `DraftGraphBuilder`（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder`）是编译期建图的宿主：它持有一个 `GraphDraft`、一个 `GraphArena`，以及只属于编译期的冷数据（端口名、`FUNC`/`DREF`/`OPER` 的目标、依赖/子图/静态图引用、`OperatorIndex` 的所有权）。GCT → GIR 的下降全经它。
 
-- **建节点**：`addStaticDataNode`、`addPortNode`、`addOperNode`、`addBindNode`、`addMemberReadNode`、`addBrchNode`、`addCallNode`、`addFuncNode`、`addRegionLoopNode`、`addRegionEachNode`、`addRegionPortNode`、`addGateNode`、`addDrefNode`（同文件，`DraftGraphBuilder` 的建节点方法）。**聚合构造、转换、拷贝、成员读取、汇合没有自己的节点种类**：`FILL`、`CAST`、`COPY`、`ACCS` 和旧的分支合并节点在 `GCNodeKind` 里是留空的编号（`kernel/graph/include/camel/graph/stored_kinds.h#GCNodeKind`，每个空号旁的注释写着它是谁、以及编号不复用的理由）——聚合构造是 `:op/fill` 的调用（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addConstruction`），转换是 `:op/cast` 的调用，由 `Builder::conversionNodeOf` 用 `addOperNode` 建（`compile/src/gir/builder_control.cpp#conversionNodeOf`），拷贝是 `:op/copy`，成员读取是 `:op/access`（按位置）/`:op/access_key`（按字段名）的调用，汇合并入 `BRCH`（一个分支拥有它的臂、值是取到那条臂的值），闭包是 `addBindNode` 的 `BIND`。`addMemberReadNode` 建的就是后一类成员读取：`GraphDraft::addMemberReadNode` 用 `addOperNode` 建 `constructedOperators().access` / `.accessKey` 的调用，并把成员（序号或字段名）作为 `with` 参数挂上（`kernel/runtime/draft_construct.cpp#GraphDraft::addMemberReadNode`）。拷贝不在建图期造节点：名字绑到数组、又没有 cell 可读时（`let`），这个名字取自有存储，建的是 `:struct/copy_arr`（`compile/src/gir/builder_variables.cpp#secondNameOf`）；静态区常量的复制由计划安排（§4.3）。
+- **建节点**：`addStaticDataNode`、`addPortNode`、`addOperNode`、`addBindNode`、`addMemberReadNode`、`addPickNode`、`addCallNode`、`addFuncNode`、`addRegionLoopNode`、`addRegionEachNode`、`addRegionPortNode`、`addGateNode`、`addDrefNode`（同文件，`DraftGraphBuilder` 的建节点方法）。**聚合构造、转换、拷贝、成员读取、汇合没有自己的节点种类**：`FILL`、`CAST`、`COPY`、`ACCS` 和旧的分支合并节点在 `GCNodeKind` 里是留空的编号（`kernel/graph/include/camel/graph/stored_kinds.h#GCNodeKind`，每个空号旁的注释写着它是谁、以及编号不复用的理由）——聚合构造是 `:op/fill` 的调用（`compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder::addConstruction`），转换是 `:op/cast` 的调用，由 `Builder::conversionNodeOf` 用 `addOperNode` 建（`compile/src/gir/builder_control.cpp#conversionNodeOf`），拷贝是 `:op/copy`，成员读取是 `:op/access`（按位置）/`:op/access_key`（按字段名）的调用，汇合并入 `PICK`（一个分支拥有它的臂、值是取到那条臂的值），闭包是 `addBindNode` 的 `BIND`。`addMemberReadNode` 建的就是后一类成员读取：`GraphDraft::addMemberReadNode` 用 `addOperNode` 建 `constructedOperators().access` / `.accessKey` 的调用，并把成员（序号或字段名）作为 `with` 参数挂上（`kernel/runtime/draft_construct.cpp#GraphDraft::addMemberReadNode`）。拷贝不在建图期造节点：名字绑到数组、又没有 cell 可读时（`let`），这个名字取自有存储，建的是 `:struct/copy_arr`（`compile/src/gir/builder_variables.cpp#secondNameOf`）；静态区常量的复制由计划安排（§4.3）。
 - **连边**：`link(LinkType, from, to)` / `unlink(...)`；同步块里相邻语句的链由 `writeSyncStatement` 写（`compile/src/gir/builder_helpers.h#writeSyncStatement`），它同一对节点上还会补一条 `Ctrl`（给仍按控制边读的消费者）。
 - **图与图之间**：`addDependencyGraph` / `addSubGraph` / `addStaticGraphRef` / `addRuleGraphRef` 及对应的 `erase*`；读取用 `dependencyGraphs()`、`subGraphs()`、`staticGraphRefs()`、`ruleGraphs()`。
 - **冷数据**：`registerNodePortName` / `registerFuncTarget` / `registerDrefTarget` / `registerOperTarget` 写入，`nodePortName()` / `funcTarget()` / `drefTarget()` / `operTarget()` 读出；`lookupOperIndex()` 管 `OperatorIndex` 的生命周期（§5.1 的表）。
@@ -278,14 +278,14 @@
 
 - **`std::cxx::inline` 目标策略（可配置）**：当前 pass 先枚举 SCC 内 `FUNC` 候选，再按策略过滤：
   - `std::cxx::small`：小子图且**非分支 arm**（非 `DATA/PORT` 节点数 `<= 4`）；
-  - `std::cxx::arm`：`BRCH` arm 且小子图；
+  - `std::cxx::arm`：`PICK` arm 且小子图；
   - `std::cxx::hybrid` / `std::cxx::inline`：满足任一条件即内联；
   - 默认启用“SCC 入口 callee 保护”：SCC 内若调用目标是该 SCC 的入口 callee（被 SCC 外调用），则不内联。详见 [`16_inline_rewrite_algorithm.md`](16_inline_rewrite_algorithm.md) §1.1 / §6.1。
 - **SCC 内目标冻结**：每个 SCC 只处理进入该 SCC 时捕获到的初始 inline target；处理中新增的 FUNC 不在同轮继续展开，避免振荡。
 - **重定向完整性**：编码前不允许残留 legacy 图引用。实现上以断言检查 `FUNC` 的被调图与 `DATA(Function)` 的图不再指向 source graph。
-- **GATE 门控保留**：当分支内联存在 value + side-effect ctrl 两路出口时，在值出口上放一个 `GATE` 接住同步链的链尾，避免 `BRCH` 臂语义破坏（`GATE` 的入边要求见 §4.1）。
+- **GATE 门控保留**：当分支内联存在 value + side-effect ctrl 两路出口时，在值出口上放一个 `GATE` 接住同步链的链尾，避免 `PICK` 臂语义破坏（`GATE` 的入边要求见 §4.1）。
 - **值出口门控契约**：`inlineCallable` 以 `valueExit` 为完成锚点；若值与控制完成点分离，则先插入 `GATE` 再导出 `valueExit`，不再依赖专用 `EXIT.ctrlInputs` 契约。`GATE` 结构由编码时的 `validateRuntimeGraphPayload` 检查（§2.2）。
-- **slot-safe prune**：内联后的不可达裁剪不再直接调用通用 `pruneUnreachable` 全量删点；先从 `exitNode` 反向求 live 集，再对 BRCH 的选择子与臂结果输入做 pin，仅删除非 live 且非 pinned 节点，避免臂结果与区域结果的对应被 detach/unlink 破坏。
+- **slot-safe prune**：内联后的不可达裁剪不再直接调用通用 `pruneUnreachable` 全量删点；先从 `exitNode` 反向求 live 集，再对 PICK 的选择子与臂结果输入做 pin，仅删除非 live 且非 pinned 节点，避免臂结果与区域结果的对应被 detach/unlink 破坏。
 
 预算策略（budget）：
 
@@ -294,12 +294,12 @@
   - **Debug 构建**：触发即 `ASSERT`（立即失败，强制暴露算法失控）；
   - **Release 构建**：保护性告警并停止当前 SCC 处理，防止线上失控。
 
-### 7.6 FastVM BRCH/JOIN/JUMP 协议收敛
+### 7.6 FastVM PICK/JOIN/JUMP 协议收敛
 
 `std::cxx::inline` 场景下，FastVM 侧做了两条强约束收敛：
 
-- BRCH 生成阶段按**语义 arm 数**（if:2，match:withCnt+1）固定发射 JUMP 占位，避免“按当前可达输出数量发射”导致的 `jumpIdx` 偏移漂移。
-- BRCH 目标回填从单索引映射改为**多索引映射**（`target -> [jumpIdx...]`），保证多个 arm 收敛到同一控制头节点时不会覆盖回填位。
+- PICK 生成阶段按**语义 arm 数**（if:2，match:withCnt+1）固定发射 JUMP 占位，避免“按当前可达输出数量发射”导致的 `jumpIdx` 偏移漂移。
+- PICK 目标回填从单索引映射改为**多索引映射**（`target -> [jumpIdx...]`），保证多个 arm 收敛到同一控制头节点时不会覆盖回填位。
 
 对应回归：
 
@@ -335,7 +335,7 @@
 - **DATA/PORT** → 常量与参数加载。
 - **OPER** → 字节码 **OPER**（变长，需运行时 operator_t）。
 - **FUNC/CALL/TAIL** → **FUNC/TAIL/CALL** 字节码。
-- **BRCH** → **BRCH**（头）与 **JOIN**（尾）两段字节码，中间是各臂的 JUMP。
+- **PICK** → **PICK**（头）与 **JOIN**（尾）两段字节码，中间是各臂的 JUMP。
 - **ACCS/FILL** → **ACCS/FILL** 字节码；转换与拷贝是 `:op/cast` / `:op/copy` 的调用，走 **OPER** 字节码。
 - **算术/比较** 常被 lowering 为 **IADD/LADD/LLE** 等定长 opcode。
 

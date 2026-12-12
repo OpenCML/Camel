@@ -14,12 +14,12 @@ printed so a run that compared nothing cannot pass as agreement.
 
 [[tests]]
 name = "node_ports.branch_and_gate"
-desc = "A graph with a branch and a gate: BRCH, GATE, FUNC and OPER nodes are all split into groups that cover their runs, on both representations."
+desc = "A graph with a branch and a gate: PICK, GATE, FUNC and OPER nodes are all split into groups that cover their runs, on both representations."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::node_ports", "std::nvm"]
 expect_exit = 0
-expect_output_contains = ["[NP] kind=BRCH nodes=", "[NP] kind=GATE nodes=", "[NP] agree=1 nodes=", "mismatches=0"]
+expect_output_contains = ["[NP] kind=PICK nodes=", "[NP] kind=GATE nodes=", "[NP] agree=1 nodes=", "mismatches=0"]
 expect_output_not_contains = ["[NP] mismatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

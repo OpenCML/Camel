@@ -482,7 +482,7 @@ static bytecode_vec_t compileRuntimeGraph(
             // The merge reads the arm taken from the choice slot and copies that arm's value.
             normOps.assign(1, static_cast<data_idx_t>(branch.choiceSlot));
             withOps.clear();
-            for (const auto armValue : graph->view().armResultsOf(branch.brch)) {
+            for (const auto armValue : graph->view().armResultsOf(branch.pick)) {
                 withOps.push_back(runtimeDataIndexOf(graph, armValue));
             }
             appendBytecode(

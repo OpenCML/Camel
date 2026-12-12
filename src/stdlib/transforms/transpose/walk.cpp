@@ -2764,8 +2764,8 @@ bool buildTransposeMember(
                     return false;
                 }
                 break;
-            case NodeCase::Brch:
-                if (!members.nodeBrch(ref, node)) {
+            case NodeCase::Pick:
+                if (!members.nodePick(ref, node)) {
                     return false;
                 }
                 break;

@@ -12,7 +12,7 @@
 namespace camel::runtime {
 
 /// Proves an existing path of sync and order edges from predecessor to user, without crossing
-/// BRCH/JOIN. Exhausting maxWork means "not proven", so callers must retain the edge.
+/// PICK/JOIN. Exhausting maxWork means "not proven", so callers must retain the edge.
 bool hasWaitPath(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t predecessor,
     gc_node_ref_t user, size_t maxWork = 64);

@@ -470,7 +470,7 @@ class Evaluator {
     Value keep(slot_t slot, type::Type *type);
     /// A pure operator whose arguments are all constants, evaluated as the VM would evaluate
     /// it. Simplification folds these only where replacement is execution-safe; inside a branch
-    /// arm (ctrl-waiting on the BRCH) they survive, and the exported value DAG folds them here.
+    /// arm (ctrl-waiting on the PICK) they survive, and the exported value DAG folds them here.
     std::optional<Value> foldConstantOper(
         std::string_view uri, std::span<const Value> norm, std::span<const Value> with,
         type::Type *resultType);
@@ -972,7 +972,7 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         return evalOper(act, ref);
     case camel::graph::NodeKind::Bind:
         return evalBind(act, ref);
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
         return evalBranch(act, ref);
     case camel::graph::NodeKind::Func:
         return evalCall(act, ref);
@@ -1231,7 +1231,7 @@ std::string reachableStats(const camel::runtime::Program &program, const GCGraph
             case camel::graph::NodeKind::Call:
                 ++indirect;
                 break;
-            case camel::graph::NodeKind::Brch:
+            case camel::graph::NodeKind::Pick:
                 ++branches;
                 break;
             case camel::graph::NodeKind::Data:
@@ -2182,8 +2182,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         }
         break;
     }
-    case camel::graph::NodeKind::Brch: {
-        const gc_node_ref_t brch = ref;
+    case camel::graph::NodeKind::Pick: {
+        const gc_node_ref_t pick = ref;
         const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
         for (gc_node_ref_t arm : arms) {
@@ -2192,8 +2192,8 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         if (!recursive) {
             break; // an ordinary branch: a value
         }
-        const Value cond = eval(act, g->normInputsOf(brch).front());
-        if (!g->withInputsOf(brch).empty() || arms.size() != 2) {
+        const Value cond = eval(act, g->normInputsOf(pick).front());
+        if (!g->withInputsOf(pick).empty() || arms.size() != 2) {
             unsupported(
                 act,
                 "a match whose arms call the function again cannot be exported as a loop; "
@@ -3729,14 +3729,14 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
         if (reaching == 0 || reaching == arms.size()) {
             continue;
         }
-        const gc_node_ref_t brch = fn->view().branchOf(it.ref());
-        if (arms.size() != 2 || !fn->withInputsOf(brch).empty()) {
+        const gc_node_ref_t pick = fn->view().branchOf(it.ref());
+        if (arms.size() != 2 || !fn->withInputsOf(pick).empty()) {
             unsupported(act, "a recursion decided by a match cannot be exported; use if / else");
         }
         ++deciding;
         f.join   = it.ref();
         f.recArm = which;
-        f.cond   = fn->normInputsOf(brch).front();
+        f.cond   = fn->normInputsOf(pick).front();
     }
     if (deciding != 1) {
         refuseLinear(
@@ -4914,13 +4914,13 @@ Value Evaluator::applyOper(
 
 Value Evaluator::evalBranch(Activation &act, gc_node_ref_t join) {
     auto *g                  = act.graph;
-    const gc_node_ref_t brch = join;
+    const gc_node_ref_t pick = join;
     const auto arms          = g->view().armResultsOf(join);
     if (act.linear != nullptr && g == act.linear->frame->fn && join == act.linear->frame->join) {
         return eval(act, arms[act.linear->arm]);
     }
-    const auto caseRefs = g->withInputsOf(brch);
-    const Value cond    = eval(act, g->normInputsOf(brch).front());
+    const auto caseRefs = g->withInputsOf(pick);
+    const Value cond    = eval(act, g->normInputsOf(pick).front());
     if (!cond.isConstant()) {
         if (!caseRefs.empty() || arms.size() != 2 || cond.form != Value::Form::Scalar) {
             unsupported(

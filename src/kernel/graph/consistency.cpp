@@ -265,7 +265,7 @@ std::string firstDifference(
         if (leftCallee.kind == CalleeRef::Kind::Name && leftCallee.name != rightCallee.name) {
             return std::format("node {}: callee name differs", ref);
         }
-        // The regions a structural node owns: a BRCH's arms and a LOOP's condition and body.
+        // The regions a structural node owns: a PICK's arms and a LOOP's condition and body.
         if (draft.regionsOwnedBy(ref) != frozen.regionsOwnedBy(ref)) {
             return std::format(
                 "node {}: regions owned draft={} frozen={}",

@@ -196,7 +196,7 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
     }
     RegionEffects effects;
     switch (graph.view().kindOf(node)) {
-    case camel::graph::NodeKind::Brch: {
+    case camel::graph::NodeKind::Pick: {
         for (const uint32_t arm : ControlRegions(graph).armsOf(node)) {
             if (arm != 0) {
                 effects.arms |= effectwalk::ofRegion(program, &graph, arm);

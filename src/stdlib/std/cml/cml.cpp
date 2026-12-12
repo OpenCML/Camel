@@ -1844,7 +1844,7 @@ class CmlPrinter {
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
         }
-        case camel::graph::NodeKind::Brch: {
+        case camel::graph::NodeKind::Pick: {
             bool anyArm = false;
             for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
@@ -2510,7 +2510,7 @@ class CmlPrinter {
     void collectMatchPatterns() {
         for (const auto *graph : graphs_) {
             walk::forEachNode(*graph, [&](const walk::NodeView &nodeView) {
-                if (nodeView.kind != camel::graph::NodeKind::Brch) {
+                if (nodeView.kind != camel::graph::NodeKind::Pick) {
                     return;
                 }
                 for (const gc_node_ref_t pattern : nodeView.withInputs) {
@@ -3068,15 +3068,15 @@ class CmlPrinter {
         if (joinType == nullptr || joinType->code() != TypeCode::Void) {
             return false;
         }
-        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
-        if (brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t pick = graph_->view().branchOf(joinRef);
+        if (pick == camel::runtime::kInvalidNodeRef) {
             return false;
         }
         // A `match` writes patterns on its branch; an `if` has none.
-        if (!graph_->withInputsOf(brch).empty()) {
+        if (!graph_->withInputsOf(pick).empty()) {
             return false;
         }
-        const auto arms = control_->armsOf(brch);
+        const auto arms = control_->armsOf(pick);
         if (arms.size() != 2) {
             return false;
         }
@@ -3133,11 +3133,11 @@ class CmlPrinter {
         if (joinType == nullptr || joinType->code() == TypeCode::Void) {
             return camel::runtime::kInvalidNodeRef;
         }
-        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
-        if (brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t pick = graph_->view().branchOf(joinRef);
+        if (pick == camel::runtime::kInvalidNodeRef) {
             return camel::runtime::kInvalidNodeRef;
         }
-        for (const uint32_t arm : control_->armsOf(brch)) {
+        for (const uint32_t arm : control_->armsOf(pick)) {
             const camel::runtime::GCRegion *region = graph_->region(arm);
             if (region == nullptr || region->result == camel::runtime::kInvalidNodeRef) {
                 continue;
@@ -3617,15 +3617,15 @@ class CmlPrinter {
             // 5 vertices and 0 regions on the right, and the round trip stopped being an
             // isomorphism. The rule is the graph's own: a region in the graph is printed.
             const camel::runtime::GCNodeKind region = node->kind;
-            // An `if` statement arrives here as a merge and not as a BRCH: `processNode` returns on
-            // the BRCH at the top of this function, and the branch is written by
-            // `expression(join)`. Naming only `Loop` and `Brch` therefore dropped a statement `if`
+            // An `if` statement arrives here as a merge and not as a PICK: `processNode` returns on
+            // the PICK at the top of this function, and the branch is written by
+            // `expression(join)`. Naming only `Loop` and `Pick` therefore dropped a statement `if`
             // whose value nothing reads -- arms and all -- and the printed program was accepted,
             // because dropping it changes no value anything answers. `trans/cml/unused_if.cml`
             // pins the statement form, and `consistency/unused_fallible/if_arms.cml` is the
             // program whose body lost three of its four `if` statements this way.
             if (region == camel::runtime::GCNodeKind::Loop ||
-                graph_->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
+                graph_->view().kindOf(ref) == camel::graph::NodeKind::Pick) {
                 // A region the block yields is the block's value, and nothing in the graph reads it
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
@@ -3637,7 +3637,7 @@ class CmlPrinter {
                 }
                 // The statement form the source writes: `loop ... do ...` / `if ... then ...`.
                 // The merge is written here and only here: it is the branch's merge point, and
-                // `expression(join)` is what spells `if ... then ...` -- the BRCH never reaches
+                // `expression(join)` is what spells `if ... then ...` -- the PICK never reaches
                 // this function (it returns at the top) and so writes nothing of the statement.
                 branchAsStatement_     = true;
                 const std::string text = expression(ref).text;
@@ -3762,7 +3762,7 @@ class CmlPrinter {
         // region lays them out, not which graph records their versions -- so a read inside an arm
         // and the write it must see past are the same two nodes of the same graph as a read and a
         // write of the block (verified on `arm_inner`: `N0C -> N10 [ORDER]`, both `controlOf` the
-        // BRCH), and the same `recordWrite` wrote the edge. That is why this rule reads
+        // PICK), and the same `recordWrite` wrote the edge. That is why this rule reads
         // `orderUsersOf` and not "the read is in a region": the fact is one, and its spelling in
         // the text is one: the `let` goes inside the arm where the read stands.
         if (graph_->view().successors(ref, camel::graph::EdgeKind::Order).empty()) {
@@ -3965,7 +3965,7 @@ class CmlPrinter {
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call:
             return callExpression(ref);
-        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Pick:
             return branchExpression(ref);
         case camel::graph::NodeKind::Loop:
             return loopExpression(ref);
@@ -4073,20 +4073,20 @@ class CmlPrinter {
     // ---- branches ------------------------------------------------------------------------
 
     Expr branchExpression(gc_node_ref_t joinRef) {
-        const gc_node_ref_t brch = graph_->view().branchOf(joinRef);
-        if (brch == camel::runtime::kInvalidNodeRef) {
+        const gc_node_ref_t pick = graph_->view().branchOf(joinRef);
+        if (pick == camel::runtime::kInvalidNodeRef) {
             fail(joinRef, "a join without the branch it joins");
         }
-        const auto arms = control_->armsOf(brch);
+        const auto arms = control_->armsOf(pick);
         if (arms.size() < 2) {
             fail(joinRef, "a branch with fewer than two arms");
         }
         // The selector is the first normal input; the others are the values the arms hand on.
-        const auto selector = graph_->normInputsOf(brch);
+        const auto selector = graph_->normInputsOf(pick);
         if (selector.empty()) {
             fail(joinRef, "a branch without a selector");
         }
-        const auto patterns    = graph_->withInputsOf(brch);
+        const auto patterns    = graph_->withInputsOf(pick);
         const Type *joinType   = graph_->node(joinRef)->dataType();
         const bool isIf        = patterns.empty();
         const bool asStatement = branchAsStatement_;

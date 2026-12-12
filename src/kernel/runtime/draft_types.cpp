@@ -185,7 +185,7 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         const auto inputs = draft.normInputsOf(id);
         return inputs.empty() ? std::nullopt : std::optional(typeOf(draft, inputs.front()));
     }
-    case camel::graph::NodeKind::Brch: {
+    case camel::graph::NodeKind::Pick: {
         // The arms' values follow the selector in the branch's norm inputs.
         const auto inputs = draft.normInputsOf(id);
         if (inputs.size() < 2) {

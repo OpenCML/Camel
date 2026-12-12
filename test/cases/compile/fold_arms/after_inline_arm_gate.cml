@@ -6,7 +6,7 @@
  * `inline` followed by `fold` produced one that broke the branch-arm invariant:
  *
  *   Pass 'std::cxx::fold' failed with an internal error: Runtime graph 'main' breaks the
- *   branch-arm invariant: GATE 30 reads GATE 35, which lies in an arm of BRCH 25 that may not be
+ *   branch-arm invariant: GATE 30 reads GATE 35, which lies in an arm of PICK 25 that may not be
  *   taken when GATE 30 runs (docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
  *
  * The loop's condition is written as a branch (`if false then false else n61`), so the arm the

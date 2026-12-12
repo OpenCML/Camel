@@ -544,7 +544,7 @@ Block FunctionEmitter::lowerSequenceBody(
             }
             continue;
         }
-        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
+        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Pick) {
             // The branch is the sequence's last word when its merge gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
             // The branch is in the order twice, where its arm is chosen and where the arms meet;
@@ -790,7 +790,7 @@ bool FunctionEmitter::lowerNode(
         lowerCall(frame, ref, out, isTailResult, tail, handled);
         return handled;
     }
-    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Pick:
         return lowerBranch(frame, ref, {}, out, false, tail);
     case camel::graph::NodeKind::Bind:
         refuseUncarried("a function bound to its 'with' arguments");
@@ -1640,17 +1640,17 @@ void FunctionEmitter::lowerLoop(
 }
 
 bool FunctionEmitter::lowerBranch(
-    Frame &frame, gc_node_ref_t brch, const std::vector<gc_node_ref_t> &order, Block &out,
+    Frame &frame, gc_node_ref_t pick, const std::vector<gc_node_ref_t> &order, Block &out,
     bool joinIsTail, const Tail &tail) {
     auto *g                   = frame.graph;
-    const gc_node_ref_t join  = g->view().branchValueOf(brch);
+    const gc_node_ref_t join  = g->view().branchValueOf(pick);
     const auto *joinNode      = join != kInvalidNodeRef ? g->node(join) : nullptr;
-    const size_t armCount     = g->view().regionsOwnedBy(brch).size();
-    const auto cases          = g->view().inputs(brch, PortGroup::Context);
-    const auto selectorInputs = g->view().inputs(brch, PortGroup::Normal);
+    const size_t armCount     = g->view().regionsOwnedBy(pick).size();
+    const auto cases          = g->view().inputs(pick, PortGroup::Context);
+    const auto selectorInputs = g->view().inputs(pick, PortGroup::Normal);
     if (joinNode == nullptr || !g->view().isBranchValue(join) || selectorInputs.empty() ||
-        armCount < 2 || g->view().armResultsOf(brch).size() != armCount) {
-        refuse(g, brch, std::format("a branch of {} is malformed", describeFunction(g)));
+        armCount < 2 || g->view().armResultsOf(pick).size() != armCount) {
+        refuse(g, pick, std::format("a branch of {} is malformed", describeFunction(g)));
     }
     const std::string selector = valueOf(frame, selectorInputs.front()).text;
 
@@ -1674,30 +1674,30 @@ bool FunctionEmitter::lowerBranch(
         frame.values[join] = CppValue{"", false};
     }
 
-    // The form std::cxx::inline leaves: an arm's nodes lie between the BRCH and its merge in the
+    // The form std::cxx::inline leaves: an arm's nodes lie between the PICK and its merge in the
     // execution order, each arm as one piece starting at its entry (the node std::fvm jumps
     // to, resolveRuntimeBranchArmEntry) and running to the next arm's entry or the merge.
-    const auto brchAt = std::find(order.begin(), order.end(), brch);
+    const auto pickAt = std::find(order.begin(), order.end(), pick);
     // The merge is the last position of the node in the order; the first is where it chooses.
     const auto joinAt = [&] {
         const auto last = std::find(order.rbegin(), order.rend(), join);
         return last == order.rend() ? order.end() : std::prev(last.base());
     }();
     std::vector<size_t> entries(armCount, 0);
-    if (brchAt != order.end() && joinAt != order.end()) {
+    if (pickAt != order.end() && joinAt != order.end()) {
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
-            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, brch);
+            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, pick);
             const gc_node_ref_t entry = g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
             // An arm with no node of its own enters at the merge, which is the branch's own node:
             // the search starts after the head so that it is not mistaken for the head.
-            const auto at = std::find(std::next(brchAt), joinAt, entry);
+            const auto at = std::find(std::next(pickAt), joinAt, entry);
             entries[k] = at == joinAt ? joinPos : static_cast<size_t>(at - order.begin());
         }
         // What lies before the first entry holds no statement (constants, ports, gates): it
         // gives values to the arms and is lowered here, before the branch.
         const size_t first = *std::min_element(entries.begin(), entries.end());
-        for (size_t i = static_cast<size_t>(brchAt - order.begin()) + 1; i < first; ++i) {
+        for (size_t i = static_cast<size_t>(pickAt - order.begin()) + 1; i < first; ++i) {
             if (!frame.consumed.contains(order[i])) {
                 lowerNode(frame, order[i], out, false, Tail{});
                 frame.consumed.insert(order[i]);
@@ -1706,7 +1706,7 @@ bool FunctionEmitter::lowerBranch(
     }
     auto regionOf = [&](size_t k) {
         std::vector<gc_node_ref_t> nodes;
-        if (brchAt == order.end() || joinAt == order.end()) {
+        if (pickAt == order.end() || joinAt == order.end()) {
             return nodes;
         }
         size_t end = static_cast<size_t>(joinAt - order.begin());
@@ -1725,7 +1725,7 @@ bool FunctionEmitter::lowerBranch(
     branch.kind = Stmt::Kind::Branch;
     for (size_t k = 0; k < armCount; ++k) {
         Block body;
-        const gc_node_ref_t result              = g->view().armResultsOf(brch)[k];
+        const gc_node_ref_t result              = g->view().armResultsOf(pick)[k];
         const std::vector<gc_node_ref_t> region = regionOf(k);
         body = lowerSequence(frame, region, resultThrough(g, result), armTail);
         for (gc_node_ref_t n : region) {

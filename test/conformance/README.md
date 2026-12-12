@@ -114,7 +114,7 @@ Named here so that a green run is not read as more than it is:
 - **Non-determinism is not asserted.** Orderings the specification leaves open -- concurrent
   schedulers, unordered resources, `first_of`, time -- are not compared, because a reading cannot
   state one.
-- **Graph shape is not compared.** Whether an order edge sits on the chain, on a `BRCH`/`LOOP`, or
+- **Graph shape is not compared.** Whether an order edge sits on the chain, on a `PICK`/`LOOP`, or
   outside a region is a property of the graph, not of the result; the linear plans' snapshots own
   it.
 - **Path coverage is stdout only.** Effects on `fs`, the clock, the environment, user-declared

@@ -1481,7 +1481,7 @@ class Builder {
     /// Puts the order edges of a finished body on the control regions that hold their ends
     /// (docs/design/effects/edges.cn.md 4.6: an order edge never enters a region): an arm and a
     /// part of a loop run as a whole with the node that owns them, so a node inside a region stands
-    /// on the outside for the region's owner -- the `BRCH` or the `LOOP` -- and an order edge
+    /// on the outside for the region's owner -- the `PICK` or the `LOOP` -- and an order edge
     /// written across the border is written on that node instead. An edge whose two ends are two
     /// arms of one branch says nothing (they never both run) and is dropped, and an edge the data
     /// path already carries is dropped as the sites that write them already decide. Run over the
@@ -3427,7 +3427,7 @@ class Builder {
     /// cannot be the one meant, so it does not keep the others from agreeing.
     FunctionType *signatureForArgumentContext(node_handle_t target, size_t withWritten = 0) const;
     node_handle_t visitAccsNode(const GCT::node_ptr_t &gct);
-    node_handle_t visitBrchNode(const GCT::node_ptr_t &gct);
+    node_handle_t visitPickNode(const GCT::node_ptr_t &gct);
     /// `match type`: selects a case from the shape of the subject type and builds only that
     /// case's body, in the current graph (no branch node).
     node_handle_t visitTypeMatchNode(const GCT::node_ptr_t &gct);
@@ -3644,7 +3644,7 @@ class Builder {
         const arm_ptr_t &body, const arm_ptr_t &cond, const GCT::node_ptr_t &loop,
         std::vector<node_handle_t> &initial, std::vector<Type *> &stateTypes, size_t index,
         node_handle_t next);
-    /// The BRCH/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
+    /// The PICK/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
     /// `gct`, or, when `arms` is given, are those arms in order (built by buildArm).
     /// No arm is added to those the program wrote (design principles 3.7).
     /// `valueless` (with `arms`): the branch is an `if` without `else`, whose join takes no
@@ -3713,7 +3713,7 @@ class Builder {
     /// a function that returns nothing, the tail of such a body). A `let` without a type has no
     /// expected type either and does take the value, so a missing type is not this position.
     bool branchTakesNoValue(const GCT::node_ptr_t &gct) const;
-    /// The nodes of each arm that read nothing the arm computes wait for the BRCH.
+    /// The nodes of each arm that read nothing the arm computes wait for the PICK.
     /// A statement whose parts are regions (a branch, a loop) takes its one place in the block's
     /// chain: it enters at `chainEntry` and the chain continues from `chainExit`.
     void chainStatement(node_handle_t chainEntry, node_handle_t chainExit);
@@ -3725,11 +3725,11 @@ class Builder {
     // docs/technical/29_nullable_and_fallible_values.md). Each construct below is a branch on
     // the one-bit tag of a value; nothing here adds a node kind. ----
     /// `a ?? b`, `a !! b`.
-    node_handle_t visitTaggedBrchNode(const GCT::node_ptr_t &gct);
+    node_handle_t visitTaggedPickNode(const GCT::node_ptr_t &gct);
     /// `x!` (design principles 3.9): the value out, and the failure it carries raised as a fault.
     /// The tag `x` carries decides both the arm that raises the fault and the one that takes the
     /// value out, so both arms are made here.
-    node_handle_t visitUnwrapBrchNode(const GCT::node_ptr_t &gct);
+    node_handle_t visitUnwrapPickNode(const GCT::node_ptr_t &gct);
     /// The fault `<kind>: <message>` of a value taken out by `!`: the call `fail(<kind>,
     /// <message>)` the program would write, built from the operands the branch already holds.
     /// `location` is the position the error value records, said beside the `!`; it is null where
@@ -3820,10 +3820,10 @@ class Builder {
     // ---- Conditions (design principles 3.8). `&&` and `||` are branches; a `T?` can
     // be compared with `null`; and where such a comparison is the condition (or an operand
     // `&&` joins in it), the name is a `T` in the arm that excludes null. Each is the
-    // BRCH/JOIN pair the equivalent `if` or `match` gives: nothing here adds a node kind. ----
+    // PICK/JOIN pair the equivalent `if` or `match` gives: nothing here adds a node kind. ----
     /// The branch of `a && b`, `a || b`, or of an `if` whose condition compares names with
-    /// `null`. nullptr (nothing built) for any other branch, which visitBrchNode builds.
-    node_handle_t visitConditionBrchNode(const GCT::node_ptr_t &gct);
+    /// `null`. nullptr (nothing built) for any other branch, which visitPickNode builds.
+    node_handle_t visitConditionPickNode(const GCT::node_ptr_t &gct);
     /// `x == null` / `x != null` (either order) where `x` is a `T?`: the test of its tag, a
     /// `bool`. Where `x` has a type that is never null, the constant result of the test, with
     /// a warning (NullTestNeverNull; design principles 3.8). nullptr when the call `gct` of

@@ -17,7 +17,7 @@
 
 **缺口在"图的含义"。** 图是一份，它的含义却被多处各自推导：
 
-1. **执行语义各推一遍。** nodevm、fastvm（两个分派循环）、jit、taskflow、宏求值器各自解释 `Func`、`Brch`、`Gate`、`Loop` 等节点；taskflow 还自己推导"要等谁"，漏掉了顺序边。边的种类在 5 个文件里各列一遍；尾调用有三份判定；类型转换、复制这类节点的执行逻辑有 6–7 份。
+1. **执行语义各推一遍。** nodevm、fastvm（两个分派循环）、jit、taskflow、宏求值器各自解释 `Func`、`Pick`、`Gate`、`Loop` 等节点；taskflow 还自己推导"要等谁"，漏掉了顺序边。边的种类在 5 个文件里各列一遍；尾调用有三份判定；类型转换、复制这类节点的执行逻辑有 6–7 份。
 2. **效应与可能出故障各算一遍。** 建图器在草稿上自己走一遍资源（`builder_resources.cpp`，注释自称"与 `runtime/resources.cpp` 做同样的事"）；图级的效应摘要（`effects.cpp`）与节点级的"可能出故障"（`graph.cpp` 的 `nodeMayFault`）规则不同，对同一个节点可以给出不同答案；还有第三种"是不是语句"的判定。遍驱动的效应判断（`pass.cpp` 的 `nodeHasEffect`）注释写明是从 tiles 抄来的，同一个表达式在 tiles 里另有三处；源码打印器有自己的效应不动点。
 3. **算子没有一份完整的定义。** 核心有 `OperatorTable`，但一个算子的含义仍分散在各处。以整数除法 `:op/div_l` 为例：签名在 `prelude.cml` 与 `globals.cpp` 各写一遍；是否纯靠 C++ 里按名字前缀的规则；故障在 `kNeverFaults` 与 `builtin_semantics.cpp` 各说一遍；运算本身在执行器、fastvm 两个分派循环、x64 JIT、C++ 代码生成、验证翻译、ONNX 降级里各实现一遍。求导规则有 C++ 规则表与 `rulesets/*.cml` 两份，还专门写了脚本比对。编译器按算子名字做特例，是因为算子身上没有可查的属性。
 4. **派生数据四套缓存。** 事实存储、`GCUseIndex`、`ExecPlan`、资源足迹缓存，各有各的失效方式。

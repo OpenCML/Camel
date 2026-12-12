@@ -19,7 +19,7 @@
  * not: a program whose branch was folded away, or whose branch joins no value, has none, and a
  * comparison of two empty answers would be agreement about nothing. A plan pins `[VP] join ` so
  * that such a program cannot pass as a green reading -- that is how this case was red on its first
- * run (`joins=0` on a graph that keeps a BRCH with two arms but no merge).
+ * run (`joins=0` on a graph that keeps a PICK with two arms but no merge).
  *
  *   [VP] graph=G join ref=R graph=N view=M
  *        one merge of graph G: how many ports each side answers for it. Printed always.
@@ -28,7 +28,7 @@
  *        a run that compared nothing cannot pass as agreement.
  *   [VP] graph=G ref=R graph=N view=M missing=norm#0,with#0,with#1
  *        one node that differed: how many ports each side answers and which ones the face does not,
- *        named by the group they sit in.  merge's list is `norm#0` (the BRCH it closes) and one
+ *        named by the group they sit in.  merge's list is `norm#0` (the PICK it closes) and one
  *        `with#` per arm -- the values the arms hand out, which is what a cut has to carry.
  *
  *   [VW] agree=1 attrs=N perms=N wait=N users=N edges=E regions=R

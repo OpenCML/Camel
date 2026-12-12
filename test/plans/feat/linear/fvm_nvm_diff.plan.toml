@@ -424,7 +424,7 @@ case = "../../../cases/linear/fvm/config_probe.cml"
 
 [[tests]]
 name = "loops.arm_loops"
-desc = "A loop written as the value of a branch arm. The round of a loop starts where the region of the arm starts: an arm is one range of the execution order between the BRCH and the JOIN, and the first round's events (the start of the loop and the test of the..."
+desc = "A loop written as the value of a branch arm. The round of a loop starts where the region of the arm starts: an arm is one range of the execution order between the PICK and the JOIN, and the first round's events (the start of the loop and the test of the..."
 case = "../../../cases/linear/loops/arm_loops.cml"
 
 [[tests]]

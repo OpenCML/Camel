@@ -46,7 +46,7 @@
  *    as `shapeOf` below, so a reader on it asks once instead of taking the two steps itself. A CAST
  *    and a COPY were the other two of the
  *    four; they are stored OPER records now (`operatorOf` answers), so nothing asks twice for them.
- *  - there is no node for the merge of a branch: a BRCH owns one region per arm and its value is
+ *  - there is no node for the merge of a branch: a PICK owns one region per arm and its value is
  *    the selected arm's result.
  *  - DEAD does not appear: a dead place is a tombstone of the numbering, not a node.
  *  - a control input is not an edge of its own. What it said first -- "this node belongs to that
@@ -137,7 +137,7 @@ inline constexpr RegionId kNoRegion = static_cast<RegionId>(-1);
  *   Data, Port                 unchanged: a value, and a port of the graph's own body.
  *   Oper       <- CAST, COPY, FILL, ACCS, OPER
  *   Func, Call, Bind           unchanged.
- *   Brch       <- BRCH
+ *   Pick       <- PICK
  *   Loop                       unchanged.
  *   Each                       a repetition whose rounds have no order against each other.
  *   Gate                       unchanged, but its value is its only data input.
@@ -152,7 +152,7 @@ enum class NodeKind : std::uint8_t {
     Func = 3,
     Call = 4,
     Bind = 5,
-    Brch = 6,
+    Pick = 6,
     Loop = 7,
     Gate = 8,
     Each = 9,
@@ -217,7 +217,7 @@ enum class PortGroup : std::uint8_t {
 enum class RegionKind : std::uint8_t {
     /// The function's own body (region 0).
     Root = 0,
-    /// One arm of a BRCH; `RegionRecord::index` is which arm.
+    /// One arm of a PICK; `RegionRecord::index` is which arm.
     Arm = 1,
     /// The condition of a LOOP.
     LoopCond = 2,
@@ -250,14 +250,14 @@ enum class RegionKind : std::uint8_t {
  */
 struct RegionRecord {
     RegionKind kind = RegionKind::Root;
-    /// The BRCH, LOOP or EACH node that owns this region; `kNoNode` for the body.
+    /// The PICK, LOOP or EACH node that owns this region; `kNoNode` for the body.
     NodeRef owner = kNoNode;
     /// Which arm, for `RegionKind::Arm`; 0 otherwise.
     std::uint32_t index = 0;
     /// The region this one sits in; `kNoRegion` for the body, which is in nothing.
     RegionId parent = kNoRegion;
     /// The node whose value the region yields, `kNoNode` when it yields none. Replaces
-    /// `GCRegion::result`; it is also the whole of "which arm the BRCH hands on".
+    /// `GCRegion::result`; it is also the whole of "which arm the PICK hands on".
     NodeRef result = kNoNode;
     /// The tag set of the region (`GCRegion::attrs`; camel/core/node_attrs.h), `attr::kNoAttrs`
     /// when it carries none. The facts a tag written on a function, a block, an arm or a loop body
@@ -529,31 +529,31 @@ class GraphView {
     /// True when `ancestor` is `region` itself or a region it sits in. Replaces `isAncestorOf`,
     /// which every reader of `nodeRegion` re-implements.
     virtual bool isAncestorOf(RegionId ancestor, RegionId region) const = 0;
-    /// The regions a structural node owns, in order: a BRCH's arms, a LOOP's condition then body.
+    /// The regions a structural node owns, in order: a PICK's arms, a LOOP's condition then body.
     /// Empty for every other kind. Replaces `loopRegionOf(ref, part)` and the arm/join pairing, and
     /// `armCountOf` is this list's size -- a count is a query, not a second stored field.
     virtual std::vector<RegionId> regionsOwnedBy(NodeRef ref) const = 0;
 
     // -- a branch and the value it hands on ----------------------------------------------------
-    /// The node that carries the value of the branch `brch`: the node a reader of the branch's
-    /// value reads, and the one that holds its type. `kNoNode` for a ref that is not a BRCH, and
+    /// The node that carries the value of the branch `pick`: the node a reader of the branch's
+    /// value reads, and the one that holds its type. `kNoNode` for a ref that is not a PICK, and
     /// for a branch that has no value node yet.
-    virtual NodeRef branchValueOf(NodeRef brch) const = 0;
-    /// The BRCH that `ref` is, or the BRCH whose value `ref` carries; `kNoNode` for any other node.
+    virtual NodeRef branchValueOf(NodeRef pick) const = 0;
+    /// The PICK that `ref` is, or the PICK whose value `ref` carries; `kNoNode` for any other node.
     virtual NodeRef branchOf(NodeRef ref) const = 0;
     /// True when `ref` is the node that carries the value of a branch.
     virtual bool isBranchValue(NodeRef ref) const = 0;
     /// What each arm of the branch hands on when it is taken, in arm order: the values the branch
-    /// chooses among. Empty when `ref` is neither a BRCH nor the value node of one. Together with
+    /// chooses among. Empty when `ref` is neither a PICK nor the value node of one. Together with
     /// `branchValueOf`, `branchOf` and `isBranchValue` this is the only way to ask these questions:
     /// a reader does not look at how a branch's value is stored.
     std::span<const NodeRef> armResultsOf(NodeRef ref) const {
-        const NodeRef brch = branchOf(ref);
-        if (brch == kNoNode) {
+        const NodeRef pick = branchOf(ref);
+        if (pick == kNoNode) {
             return {};
         }
         // The arms' values follow the selector in a branch's normal inputs.
-        const std::span<const NodeRef> normal = inputs(brch, PortGroup::Normal);
+        const std::span<const NodeRef> normal = inputs(pick, PortGroup::Normal);
         return normal.empty() ? normal : normal.subspan(1);
     }
 

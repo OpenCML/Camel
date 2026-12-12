@@ -64,10 +64,10 @@ std::vector<std::byte> clonePayloadBytes(
     const GCNode *sourceNode = sourceGraph->node(sourceRef);
     ASSERT(sourceNode != nullptr, "Runtime draft clone encountered a null source node.");
 
-    if (sourceNode->kind == GCNodeKind::Brch) {
-        std::vector<std::byte> bytes(sizeof(GCBrchBody));
-        auto *payload     = reinterpret_cast<GCBrchBody *>(bytes.data());
-        payload->armCount = sourceGraph->nodeBodyAs<GCBrchBody>(sourceRef)->armCount;
+    if (sourceNode->kind == GCNodeKind::Pick) {
+        std::vector<std::byte> bytes(sizeof(GCPickBody));
+        auto *payload     = reinterpret_cast<GCPickBody *>(bytes.data());
+        payload->armCount = sourceGraph->nodeBodyAs<GCPickBody>(sourceRef)->armCount;
         return bytes;
     }
 
@@ -93,7 +93,7 @@ std::vector<std::byte> clonePayloadBytes(
 }
 
 /// Whether a node's payload refers to something outside the node: a graph (`Func`'s callee,
-/// `Loop`'s parts, `Call`'s target) or a slot of the graph the node is in (`Brch`'s choice slot).
+/// `Loop`'s parts, `Call`'s target) or a slot of the graph the node is in (`Pick`'s choice slot).
 ///
 /// This is the one place that answers it. The branches of `clonePayloadBytes` here and of its
 /// draft-to-draft overload below are where the answer is used -- each of them rewrites exactly
@@ -129,11 +129,11 @@ std::vector<std::byte> clonePayloadBytes(
     const DraftNodeHeader *sourceNode = sourceDraft.header(sourceRef);
     ASSERT(sourceNode != nullptr, "Draft graph clone encountered a missing source node.");
 
-    if (sourceNode->kind == GCNodeKind::Brch) {
-        std::vector<std::byte> bytes(sizeof(GCBrchBody));
-        auto *payload = reinterpret_cast<GCBrchBody *>(bytes.data());
+    if (sourceNode->kind == GCNodeKind::Pick) {
+        std::vector<std::byte> bytes(sizeof(GCPickBody));
+        auto *payload = reinterpret_cast<GCPickBody *>(bytes.data());
         payload->armCount =
-            reinterpret_cast<const GCBrchBody *>(sourceDraft.payloadOf(sourceRef).data())->armCount;
+            reinterpret_cast<const GCPickBody *>(sourceDraft.payloadOf(sourceRef).data())->armCount;
         return bytes;
     }
 

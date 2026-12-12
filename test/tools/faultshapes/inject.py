@@ -236,7 +236,7 @@ def effectful_call_in_arm(fixture):
     """The effectful call a branch arm holds, as the words to quote, or None.
 
     This is the place shape 13 needs (a write inside an arm that a rewrite could move out): a call
-    node under a BRCH's control, fed into the arm's JOIN, where the JOIN carries a SYNC effect. It is
+    node under a PICK's control, fed into the arm's JOIN, where the JOIN carries a SYNC effect. It is
     read off the program's own graph (`std::gir std::nop`), so a driver that reports
     `absent_unseen` has seen the node it could not use.
     """
@@ -251,7 +251,7 @@ def effectful_call_in_arm(fixture):
     sync_joins = {src for src, dst, kind in edges if kind == "SYNC" and src in nodes}
     controlled = {}
     for src, dst, kind in edges:
-        if kind == "CTRL" and src in nodes and nodes[src][1] == "BRCH":
+        if kind == "CTRL" and src in nodes and nodes[src][1] == "PICK":
             controlled[dst] = src
     for join in sorted(arms):
         if join not in sync_joins:
@@ -264,7 +264,7 @@ def effectful_call_in_arm(fixture):
             if branch is None:
                 continue
             return (
-                f'node {member} "{label}" ({kind}) under {branch} (BRCH), as the arm of {join}, '
+                f'node {member} "{label}" ({kind}) under {branch} (PICK), as the arm of {join}, '
                 f"whose graph carries the write"
             )
     return None

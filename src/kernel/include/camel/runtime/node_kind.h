@@ -105,8 +105,8 @@ enum class NodeBody : uint8_t {
     CallBody = 2,
     /// `GCOperBody`: which operator, and the signature the call took.
     OperBody = 3,
-    /// `GCBrchBody`: how many arms.
-    BrchBody = 4,
+    /// `GCPickBody`: how many arms.
+    PickBody = 4,
     /// `GCLoopRef`: its form, its collection slots, where its elements come from.
     LoopRef = 5,
     /// `GCEachRef`: its join and the space's form. The rounds have no order among them, so the
@@ -304,7 +304,7 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             WritesArguments::OperatorDeclaration,
             ResourceAnswer::OperatorDeclaration,
             CarriesOrder::FactLayer};
-    case GCNodeKind::Brch:
+    case GCNodeKind::Pick:
         // The largest payload group, and its arms name nodes of the graph the branch came from.
         // What an arm runs is a region of this graph, so the branch itself adds nothing and does
         // not fault by being a branch; it carries the order where its arms do.
@@ -314,7 +314,7 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             true,
             EffectContribution::None,
             "branch",
-            NodeBody::BrchBody,
+            NodeBody::PickBody,
             4,
             ContentIdentity::PayloadBytes,
             OwnedRegions::Arms,
@@ -448,7 +448,7 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
 inline constexpr GCNodeKind kAllKinds[] = {
     GCNodeKind::Data,
     GCNodeKind::Port,
-    GCNodeKind::Brch,
+    GCNodeKind::Pick,
     GCNodeKind::Call,
     GCNodeKind::Bind,
     GCNodeKind::Func,
@@ -491,8 +491,8 @@ constexpr OwnFault ownFaultOf(EffectContribution effect) {
 static_assert(kindFactsOf(GCNodeKind::Data).growthSlackBytes == 0);
 static_assert(kindFactsOf(GCNodeKind::Port).growthSlackBytes == 0);
 static_assert(kindFactsOf(GCNodeKind::Oper).growthSlackBytes == 24);
-static_assert(kindFactsOf(GCNodeKind::Brch).growthSlackBytes == 24);
-static_assert(kindFactsOf(GCNodeKind::Brch).payloadCarriesReferences);
+static_assert(kindFactsOf(GCNodeKind::Pick).growthSlackBytes == 24);
+static_assert(kindFactsOf(GCNodeKind::Pick).payloadCarriesReferences);
 static_assert(kindFactsOf(GCNodeKind::Loop).payloadCarriesReferences);
 static_assert(!kindFactsOf(GCNodeKind::Each).payloadCarriesReferences);
 static_assert(!kindFactsOf(GCNodeKind::Data).isExecutableEntry);
@@ -542,13 +542,13 @@ static_assert(
                                          ResourceAnswer::None,
                                          CarriesOrder::Never});
 static_assert(
-    kindFactsOf(GCNodeKind::Brch) == KindFacts{
+    kindFactsOf(GCNodeKind::Pick) == KindFacts{
                                          24,
                                          true,
                                          true,
                                          EffectContribution::None,
                                          "branch",
-                                         NodeBody::BrchBody,
+                                         NodeBody::PickBody,
                                          4,
                                          ContentIdentity::PayloadBytes,
                                          OwnedRegions::Arms,

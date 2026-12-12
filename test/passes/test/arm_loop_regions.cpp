@@ -5,7 +5,7 @@
  * Moves the body of a loop that is in a branch arm out of the arm (a second LoopBody region in
  * the body of the graph) and commits, then prints whether the commit accepted it:
  *   ARM_LOOP_REGIONS refused: Runtime graph 'maybe' breaks the branch-arm invariant: LOOP 8 is in
- *   arm 0 of BRCH 3 (region 1) but its body region 4 is a region of the body (region 0): ...
+ *   arm 0 of PICK 3 (region 1) but its body region 4 is a region of the body (region 0): ...
  */
 
 #include "camel/passes/test/arm_loop_regions.h"

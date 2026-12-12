@@ -10,7 +10,7 @@ digraph GraphIR {
             N02 [label="std:op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="13:15-13:16", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32"];
             N03 [label="0.5", type="DATA", origin=<ORIGIN>, span="13:21-13:24", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32"];
             N04 [label="std:op/gt_f", type="OPER", origin=<ORIGIN>, span="13:19-13:20", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="bool"];
-            N05 [label="BRCH", type="BRCH", role="branch-contract", origin=<ORIGIN>, span="13:11-13:59", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
+            N05 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="13:11-13:59", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
             N06 [label="tensor:relu", type="OPER", origin=<ORIGIN>, span="13:30-13:34", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
             N07 [label="1", type="DATA", origin=<ORIGIN>, span="13:50-13:51", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="int"];
             N08 [label="std:op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="13:49-13:50", srcfile="test/exemplars/01_scalar_boundary/program.cml", value_type="f32"];

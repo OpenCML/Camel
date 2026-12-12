@@ -5,7 +5,7 @@
  * `core.controlRegions`: the control regions of a graph as a tree -- the arms of its branches, the
  * condition and the body of each of its loops -- with the questions the validator and the back
  * ends ask about it answered in constant time: which control region a node is in, whether one
- * region lies in another, which region is an arm of which BRCH, and the position of a region in a
+ * region lies in another, which region is an arm of which PICK, and the position of a region in a
  * walk of the tree. Regions that only annotate (Inline, Block) are looked through.
  *
  * The tree is a fact of the graph, not a structure a reader builds for itself: it is a reading of
@@ -49,7 +49,7 @@ struct ControlRegionTree {
     std::vector<std::uint32_t> tin, last;
     /// The control regions in walk order, the body first.
     std::vector<std::uint32_t> order;
-    /// The region of every arm of a BRCH, by arm index (0 where an arm has none).
+    /// The region of every arm of a PICK, by arm index (0 where an arm has none).
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> arms;
     /// The LoopCond (0) and LoopBody (1) region of a LOOP, 0 where it has none.
     std::unordered_map<std::uint32_t, std::array<std::uint32_t, 2>> loops;

@@ -83,7 +83,7 @@ bool refuseAt(
     SplitGraph &refusal, const camel::graph::GraphView &source, gc_node_ref_t ref,
     std::string construct, std::string why);
 
-/// The `Brch` node whose Join is `join` (or `kInvalidNodeRef`), and the condition that node reads.
+/// The `Pick` node whose Join is `join` (or `kInvalidNodeRef`), and the condition that node reads.
 gc_node_ref_t branchNodeOf(const rt::GCGraph *graph, gc_node_ref_t join);
 gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 
@@ -195,7 +195,7 @@ inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
     switch (node->kind) {
     case rt::GCNodeKind::Loop:
         return "loop";
-    case rt::GCNodeKind::Brch:
+    case rt::GCNodeKind::Pick:
         return "branch";
     default:
         return {};
@@ -277,13 +277,13 @@ struct ArmCut {
 /// the forward half and the backward half never reads it as a branch.
 enum class BranchShape { Pair, Mixed, Pure };
 
-/// A branch the cut crosses, read off the lifted graph: its Join and Brch, the condition, its arms,
+/// A branch the cut crosses, read off the lifted graph: its Join and Pick, the condition, its arms,
 /// and for each arm the values the arm's tangent side reads that the arm itself computes (the
 /// fields of that arm's variant of the residual enum), and the values it reads from outside the
 /// arm (ordinary residuals of the function).
 struct BranchPlan {
     gc_node_ref_t join      = rt::kInvalidNodeRef;
-    gc_node_ref_t brch      = rt::kInvalidNodeRef;
+    gc_node_ref_t pick      = rt::kInvalidNodeRef;
     gc_node_ref_t condition = rt::kInvalidNodeRef;
     std::vector<ArmCut> arms;
     std::vector<std::vector<gc_node_ref_t>> fields;
@@ -867,7 +867,7 @@ struct Half {
         // answer is "a loop". The answer is the same either way; only the sentence is not
         // (measured: jvp of a loop of two states).
         switch (node->kind) {
-        case rt::GCNodeKind::Brch:
+        case rt::GCNodeKind::Pick:
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }
@@ -1545,7 +1545,7 @@ struct Half {
                 const rt::GCNode *here   = source->node(ref);
                 const bool refusedAtNode =
                     here != nullptr && (here->kind == rt::GCNodeKind::Loop ||
-                                        source->view().kindOf(ref) == camel::graph::NodeKind::Brch);
+                                        source->view().kindOf(ref) == camel::graph::NodeKind::Pick);
                 if (refusedAtNode) {
                     // A branch with a hook is built whole when the walk comes back to it; its arms
                     // are not data inputs of anything the walk follows.

@@ -138,7 +138,7 @@ class DraftGraphAdapter final : public GraphView {
     bool isAncestorOf(RegionId ancestor, RegionId region) const override;
     std::vector<RegionId> regionsOwnedBy(NodeRef ref) const override;
 
-    NodeRef branchValueOf(NodeRef brch) const override;
+    NodeRef branchValueOf(NodeRef pick) const override;
     NodeRef branchOf(NodeRef ref) const override;
     bool isBranchValue(NodeRef ref) const override;
 

@@ -59,7 +59,7 @@ enum class NodeKind : uint8_t {
     WITH,   // with-arguments bound to a callee; children: the callee, the arguments
     TAPP,   // explicit type application; children: the callee, TYPE arguments; no runtime value
     ACCS,   // an element or a field of its child
-    BRCH,   // a branch; children: what is branched on, CASE...
+    PICK,   // a branch; children: what is branched on, CASE...
     CASE,   // an arm of a branch
     CAST,   // a conversion of its child to a type
     ANNO,   // an annotation of a function; child: the annotation expression
@@ -106,7 +106,7 @@ enum class AssignmentForm : uint8_t { Plain, Compound, Rebuilt };
 
 std::string to_string(AssignmentForm form);
 
-/// What selects the arm of a BRCH node (design principles 1; all are the same structure on
+/// What selects the arm of a PICK node (design principles 1; all are the same structure on
 /// the graph).
 ///  - Cond: `if` (a boolean) and `match` (a value compared with the cases, or the tag of a
 ///    `T?` / `T!` with the fixed patterns). Children: condition, CASE...

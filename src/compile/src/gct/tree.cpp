@@ -519,8 +519,8 @@ node_ptr_t Tree::makeAccs(const std::string &key) {
     return node;
 }
 
-node_ptr_t Tree::makeBrch(BranchKind kind) {
-    Node *node = makeNode(NodeKind::BRCH);
+node_ptr_t Tree::makePick(BranchKind kind) {
+    Node *node = makeNode(NodeKind::PICK);
     node->tag_ = static_cast<uint16_t>(kind);
     return node;
 }
@@ -930,20 +930,20 @@ std::string Node::toString() const {
         return "TAPP";
     case NodeKind::ACCS:
         return "ACCS: " + (accessByIndex() ? std::to_string(accessIndex()) : accessKey());
-    case NodeKind::BRCH:
+    case NodeKind::PICK:
         switch (branchKind()) {
         case BranchKind::NullThen:
-            return "BRCH: ??";
+            return "PICK: ??";
         case BranchKind::ErrorThen:
-            return "BRCH: !!";
+            return "PICK: !!";
         case BranchKind::LogicalAnd:
-            return "BRCH: &&";
+            return "PICK: &&";
         case BranchKind::LogicalOr:
-            return "BRCH: ||";
+            return "PICK: ||";
         case BranchKind::Unwrap:
-            return "BRCH: !";
+            return "PICK: !";
         default:
-            return "BRCH";
+            return "PICK";
         }
     case NodeKind::CASE:
         switch (caseType()) {

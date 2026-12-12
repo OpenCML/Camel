@@ -1545,7 +1545,7 @@ class ArrangeWalk {
             // edges.cn.md 4.6, 5.3).
             return Arrangeable{};
         }
-        case graph::NodeKind::Brch: {
+        case graph::NodeKind::Pick: {
             // The start of the conjunction is AND's identity: the terms hold until a member of the
             // regions says otherwise, and the fifth one -- the footprint -- is a member's answer
             // as well, not a refusal made before the walk begins.

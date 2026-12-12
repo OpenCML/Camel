@@ -463,7 +463,7 @@ std::string toString(const GraphFootprint &footprint);
 //   Order   within one region, any two accesses to one resource of which at least one writes must
 //           have a path between them in the graph (a data, sync or order edge, or a region's
 //           `GATE` input). A region is the body, an arm, a loop's condition or a loop's body; an
-//           owner node (the BRCH or LOOP) stands in the region it sits in for every region under
+//           owner node (the PICK or LOOP) stands in the region it sits in for every region under
 //           it, so two accesses in different arms of one branch are never asked to be ordered --
 //           they never both run -- while an access inside a loop and one outside are ordered
 //           through the loop node. A resource a declaration names `unordered` carries no promise

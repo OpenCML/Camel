@@ -165,7 +165,7 @@ enum class NodeOperator : uint8_t {
 enum class NodeCase : uint8_t {
     Data,
     Port,
-    Brch,
+    Pick,
     Call,
     Func,
     Oper,
@@ -188,8 +188,8 @@ inline NodeCase nodeCaseOf(camel::graph::NodeKind kind) noexcept {
         return NodeCase::Data;
     case camel::graph::NodeKind::Port:
         return NodeCase::Port;
-    case camel::graph::NodeKind::Brch:
-        return NodeCase::Brch;
+    case camel::graph::NodeKind::Pick:
+        return NodeCase::Pick;
     case camel::graph::NodeKind::Call:
         return NodeCase::Call;
     case camel::graph::NodeKind::Func:

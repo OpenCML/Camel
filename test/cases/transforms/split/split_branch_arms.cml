@@ -3,7 +3,7 @@
 // `jvp` gives a branch's Join the lifted type (the arm the condition picks writes the pair
 // (result, tangent) into it), so the exit of a lifted branching body is a Join and not a tuple fill.
 // `split` used to answer `skip=exit`, then a reading, then a construction, and now it builds: each half
-// gets its own Brch and Join, one region per arm, and the arm's half of the pair copied into it.
+// gets its own Pick and Join, one region per arm, and the arm's half of the pair copied into it.
 //
 // The rule is the author's (design 4.2): **the condition itself is a residual**. It is not an arm's
 // input -- it is a value of the region the branch stands in -- so carrying it across the cut as a

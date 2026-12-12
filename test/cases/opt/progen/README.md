@@ -35,26 +35,26 @@ program may hide a second defect.
 Twenty findings of progen had three causes (A to C; D is a fourth defect found by hand). A to C are about what a branch arm is to the schedulers:
 when an arm is taken they run the nodes that run after the arm's head and not after the JOIN,
 as one range of the linear order, and everything else of the graph unconditionally before the
-BRCH. The findings were read against the graphs (`std::rgir`, `std::topo_node_seq`) before and after the
+PICK. The findings were read against the graphs (`std::rgir`, `std::topo_node_seq`) before and after the
 pass; the status column of the tables names the cause.
 
 - **A** (`src/runtime/draft_inline.cpp`). The splice hands the control predecessors
-  of a call (the BRCH whose arm the call is, the statement before it) to the entry roots of the
+  of a call (the PICK whose arm the call is, the statement before it) to the entry roots of the
   body. SYNC and GATE nodes were not roots. A callee that had itself been inlined into starts
   with the entry SYNC of that splice, so it had no root: the predecessors went to the callee's
-  recorded entry node (often its last GATE) and the body ran outside the arm, before the BRCH.
-  Code of an arm that is not taken ran (F01, F02, F03, F18), a BRCH was laid out before the
+  recorded entry node (often its last GATE) and the body ran outside the arm, before the PICK.
+  Code of an arm that is not taken ran (F01, F02, F03, F18), a PICK was laid out before the
   branch its JOIN was in, so that skipping its arm skipped statements of the enclosing sync
   block or the taken arm (F04, F09, F10, F12, F19) or left a value unset (F14, F15, F16, F32), or the
   layout could not be executed at all (F20, F21, F22).
 - **B** (`src/runtime/draft_inline.cpp`). A call can be inside an arm through an
   argument only (it has no control predecessor). Nodes of its body that read no parameter then
   had nothing that kept them in the arm. F05: a branch on a constant of a pure callee left the
-  arm while its JOIN stayed. F06: the body waited on the BRCH but not on the arm's head (the
+  arm while its JOIN stayed. F06: the body waited on the PICK but not on the arm's head (the
   head was the operator computing an argument the callee ignores), and was not run.
 - **C** (`src/passes/opt/generic/rewrite.cpp`). `replaceNode` gives the users of a
   removed node the ordered nodes its value came from. It walked through an arm's head that is
-  a pure node to the BRCH, so the users waited on the BRCH and no longer on the head (F08, F13:
+  a pure node to the PICK, so the users waited on the PICK and no longer on the head (F08, F13:
   `std::cxx::dce` after `std::cxx::inline` removed the unused conversion after the head).
 
 - **D** (`src/runtime/draft_inline.cpp`). `tryResolveStaticValue`, which finds the
@@ -90,7 +90,7 @@ The JIT compiles a graph made of arithmetic, branches and calls to itself, which
 than the findings showed:
 
 - **J-A: the JOIN of a fused compare-branch took the wrong arm (F17, F37, and seeds 5254,
-  47 and 187 of the larger batches).** `cmp` + `jcc` replaces the comparison and its BRCH, and
+  47 and 187 of the larger batches).** `cmp` + `jcc` replaces the comparison and its PICK, and
   the branch index is not written. The JOIN then took its second input unconditionally. That
   is right only when the first arm is empty; `if a <= 0 then 12 * 2 else r1(a - 1, 31)` has
   code in the first arm, and returned the slot of the other one, which was never written (0, a
@@ -109,8 +109,8 @@ than the findings showed:
 What a branch arm is was a convention every rewrite and every back end kept on its own. It is
 now a stated invariant, checked whenever a graph is committed (
 `docs/technical/17_graph_rewrite_api_contracts.md`, 4.1; `src/runtime/branch_arms.cpp`): every
-node that runs because of a BRCH belongs to exactly one arm, an arm being what its tail depends
-on between the BRCH and the JOIN. A graph that breaks it is an internal error of the pass that
+node that runs because of a PICK belongs to exactly one arm, an arm being what its tail depends
+on between the PICK and the JOIN. A graph that breaks it is an internal error of the pass that
 committed it, naming the node and the arms, where it used to be a silent wrong result. The
 front end's graphs satisfy it (the whole default test set, and the programs of seeds 1-1000
 without passes), and it costs 1 to 2 ms per compilation of the benchmark models.
@@ -123,9 +123,9 @@ Four more causes, each with one commit and one archived finding:
   was right. Inlining exposes it, because it turns the recursive call of an arm's graph into a
   self tail call. Seed 5362.
 - **F** (same file; F39). The execution order collected the code of a branch by
-  walking users from the BRCH and visited what that code reads. Users can be dead (an inlined
+  walking users from the PICK and visited what that code reads. Users can be dead (an inlined
   callee that ignores an argument leaves the argument's inner branch unused), and visiting
-  their inputs laid out dead code: a BRCH without its JOIN, at which every back end lost its
+  their inputs laid out dead code: a PICK without its JOIN, at which every back end lost its
   way (the rest of the graph skipped, or the order entered again and again). The graphs were
   right. Seeds 5321, 166, 249 and 426, and 9, 49 and 148 at size 4. Seed 426 passed until
   cause B was fixed: keeping an inlined body inside the arm of its call also keeps its dead nodes
@@ -161,7 +161,7 @@ Not done, with the reason:
 
 Still open here: `collectRuntimeBranchArmRegion` (used by the C++ emitter, by the ONNX
 exporter's search for the branch around a request, and by a part of the parallel scheduler
-that nothing calls) takes the control users of a BRCH for the heads of its arms. That holds
+that nothing calls) takes the control users of a PICK for the heads of its arms. That holds
 for the graphs of the front end only.
 
 Before and after, each set run on both builds (before: without these commits; after: with them and the
@@ -316,7 +316,7 @@ standard passes; failures without any pass. "all" under schedulers means `std::n
 | F23 | `simplify_crash.cml` | `std::opt` | all | nothing | segmentation fault | (other) crash after a rewrite | passes since A-C; see the note below; the schedulers also misread the arm (cause C1, 741b8705) |
 | F34 | `opt_permanent_space.cml` | `std::cxx::specialize std::opt` | all (the pass fails before any scheduler runs) | nothing, exit 0 | `PassInternalError`: "Permanent space exhausted (32 MB of types and layouts)", no position, exit 1 | unbounded growth (a query that allocates; cause C3) | open: cause C3 |
 | F40 | `opt_rootless_callee_arm_tail.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "GATE ... belongs to no arm"; before the check the unreduced program (seed 108, size 4) hung on nvm and prl | branch arm | fixed (G) |
-| F41 | `opt_argument_wait_on_join.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "BRCH ... belongs to no arm"; before the check the program printed the right output | branch arm | fixed (H) |
+| F41 | `opt_argument_wait_on_join.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "PICK ... belongs to no arm"; before the check the program printed the right output | branch arm | fixed (H) |
 
 ### Without any pass
 
@@ -385,7 +385,7 @@ does not run cse.
   (regression tests: plan `feat/opt/progen_simplify`). The
   schedulers run a taken arm as the range from its entry to its tail, and
   `resolveRuntimeBranchArmEntry` (`src/execute/graph_runtime_support.cpp`) found the entry among
-  what follows the arm's recorded head. After inlining, an arm's nodes wait on the BRCH directly,
+  what follows the arm's recorded head. After inlining, an arm's nodes wait on the PICK directly,
   and the head can become a node nothing follows: dce removes the unused pure node after it (F11,
   F23: `std::cxx::inline std::cxx::dce`), or fold prunes the inner `if false` that held its only user
   (F07: `std::cxx::inline std::cxx::fold`). The arm was then taken to be empty: its effects did not run

@@ -391,7 +391,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // node-by-node evaluator (and NodeVM) execute:
     //
     //   scope   the top level of a graph, or one arm of a branch
-    //   item    one executable node of a scope, or a whole BRCH..merge region (the BRCH picks
+    //   item    one executable node of a scope, or a whole PICK..merge region (the PICK picks
     //           an arm at run time and that arm's scope runs inside the item)
     //   chain   a maximal run of items between which no concurrency is possible; one task
     //
@@ -466,7 +466,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::unique_ptr<FlowInstance>> idle;
     };
     struct PlanBranch {
-        camel::runtime::gc_node_ref_t brch = camel::runtime::kInvalidNodeRef;
+        camel::runtime::gc_node_ref_t pick = camel::runtime::kInvalidNodeRef;
         camel::runtime::gc_node_ref_t join = camel::runtime::kInvalidNodeRef;
         std::vector<int32_t> armScopes; // -1: the arm runs nothing
     };
@@ -499,7 +499,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         CallsGraphsOper, // the operator calls graphs: it owns the region around the call
         LinearOper,      // an operator whose function is a plain pointer: executePreparedOperator
         LinearNode, // any other node kind the walk dispatches on (a merge, a GATE, a conversion)
-        Brch,       // the walk selects an arm here
+        Pick,       // the walk selects an arm here
     };
     /// One topo index, prepared: what the walk does there and everything the call needs, read
     /// from the graph version once when the plan is built rather than once per node per round.
@@ -938,7 +938,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         tf::Subflow &sf, const RuntimeBuildInfo *buildInfo);
     slot_t executePreparedBranchArm(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t brchRef, size_t armIndex,
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickRef, size_t armIndex,
         ctx::Frame *frame, tf::Subflow &sf, const RuntimeBuildInfo *buildInfo);
 
     template <typename FlowT>
@@ -996,7 +996,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void buildRuntimeBranchJoinRegion(
         FlowT &flowLike, camel::runtime::GCGraph *runtimeGraph, ctx::Frame *frame,
         const std::shared_ptr<const RuntimeBuildInfo> &buildInfo, std::vector<tf::Task> &taskMap,
-        std::vector<uint8_t> &taskBuilt, camel::runtime::gc_node_ref_t brchRuntimeIndex);
+        std::vector<uint8_t> &taskBuilt, camel::runtime::gc_node_ref_t pickRuntimeIndex);
 
     // A fault boundary is a property of a graph, not of a node: a call that enters a graph whose
     // exit turns a fault into the error of the value it hands on (`GraphExitBehavior::

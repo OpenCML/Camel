@@ -8,7 +8,7 @@
 enum class GCNodeKind : int {
     Data = 0,
     Port = 1,
-    Brch = 6,
+    Pick = 6,
     Call = 8,
     Bind = 9,
     Func = 10,
@@ -38,7 +38,7 @@ int one(Node* node) {
 
 int two(Node* node) {
     switch (node->kind) {
-    case GCNodeKind::Brch:
+    case GCNodeKind::Pick:
         return 1;
     case GCNodeKind::Call:
         return 2;

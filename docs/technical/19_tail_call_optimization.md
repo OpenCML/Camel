@@ -19,8 +19,8 @@
 `ExecPlan`（`kernel/include/camel/runtime/exec_plan.h`，在 `lib/std/exec/exec_plan.cpp` 里建）为每张图算一次：
 
 - **`tailValueRef`**：图的返回值所在的节点，沿转发用的 `GATE` 找到真正算出值的那个节点（`resolveRuntimeTailValueRef`，走 `valueBehindGates`：门放行它的第一条普通输入）。
-- **`tailValueIsBranch`**：这个节点是否是一个 `BRCH`（分支本身就是分支的值）。
-- **`tailAnchorOk`**：尾值在执行顺序里最后一次出现的位置之后，只剩 `GATE`（`hasOnlyTrivialRuntimeTailSuffixAfter`）。之后还有别的节点，说明调用之后还有事要做，不是尾调。一个 `BRCH` 在顺序里出现两次，取它**合并**的那一次。
+- **`tailValueIsBranch`**：这个节点是否是一个 `PICK`（分支本身就是分支的值）。
+- **`tailAnchorOk`**：尾值在执行顺序里最后一次出现的位置之后，只剩 `GATE`（`hasOnlyTrivialRuntimeTailSuffixAfter`）。之后还有别的节点，说明调用之后还有事要做，不是尾调。一个 `PICK` 在顺序里出现两次，取它**合并**的那一次。
 - **`directCallTailEligible[i]`**：位置 `i` 上的 `FUNC` 就是尾值，并且 `tailAnchorOk`。
 - **`directCallFeedsTailBranch[i]`**：尾值是分支时，一条臂的结果经转发 `GATE`（和嵌套的分支）落在这个 `FUNC` 上，而且这条臂在产生该值之后不再做任何事（`collectRuntimeTailBranchArmValues`，臂内的 `runtimeArmEndsWithValue`）；在分支外面算出的值不算。
 - **`isTailCallAt(i)`**：上面两个位就是判据的两半（是图的尾值 / 结束尾分支的一条臂），后端只问这一处，不自己把两个位再组合一遍。
@@ -49,7 +49,7 @@
 
 编译字节码时（`lib/std/fvm/compile.cpp`，开关 `enableTailCallDetection`，默认开）：`isTailCallAt(i)` 为真的 `FUNC` 发 `TAIL` 而不是 `FUNC`。判定在发指令时一次做完；合并位置只回填跳转目标，不再回头改已经发出的指令。
 
-`BRCH` 字节码对应分支的头，`JOIN` 字节码对应合并（[08_fastvm_bytecode_semantics.md](08_fastvm_bytecode_semantics.md) 2.4）。
+`PICK` 字节码对应分支的头，`JOIN` 字节码对应合并（[08_fastvm_bytecode_semantics.md](08_fastvm_bytecode_semantics.md) 2.4）。
 
 ---
 

@@ -42,7 +42,7 @@ DropCallArgumentTestPass::apply(const camel::runtime::Program *program, std::ost
 
 namespace {
 
-/// Runs `breakBranch(draft, brch, join)` on the first branch of `main` and commits.
+/// Runs `breakBranch(draft, pick, join)` on the first branch of `main` and commits.
 template <typename Fn>
 const camel::runtime::Program *breakFirstBranchOfMain(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
@@ -57,7 +57,7 @@ const camel::runtime::Program *breakFirstBranchOfMain(
         auto &draft       = transaction.edit();
         for (camel::runtime::gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             const auto *header = draft.header(id);
-            if (!header || header->kind != GCNodeKind::Brch) {
+            if (!header || header->kind != GCNodeKind::Pick) {
                 continue;
             }
             // The branch is its own value node: the two arguments name one node.
@@ -76,29 +76,29 @@ LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostrea
         context_,
         program,
         [](camel::runtime::GraphTransaction &transaction,
-           camel::runtime::gc_node_ref_t brch,
+           camel::runtime::gc_node_ref_t pick,
            camel::runtime::gc_node_ref_t join) {
             auto &draft = transaction.edit();
-            // A node of the first arm that waits on the BRCH, which in turn waits on it: the branch
+            // A node of the first arm that waits on the PICK, which in turn waits on it: the branch
             // reads the results of its arms, so nothing in an arm may wait on the branch.
             // The first arm hands the branch its result, so the result is a node the program
-            // reaches; it is made to wait on the BRCH through a sync edge, which a GATE takes from
+            // reaches; it is made to wait on the PICK through a sync edge, which a GATE takes from
             // any statement of its region.
-            const auto results = draft.view().armResultsOf(brch);
+            const auto results = draft.view().armResultsOf(pick);
             if (results.empty()) {
                 return;
             }
             const camel::runtime::gc_node_ref_t first = results[0];
             const auto stray = draft.addGateNode(camel::core::type::Type::Float32());
             draft.setNormInputs(stray, std::span<const camel::runtime::gc_node_ref_t>(&first, 1));
-            draft.setNodeRegion(stray, draft.armRegionOf(brch, 0));
-            draft.appendInput(camel::runtime::DraftEdgeKind::Sync, stray, brch);
-            draft.setRegionResult(draft.armRegionOf(brch, 0), stray);
+            draft.setNodeRegion(stray, draft.armRegionOf(pick, 0));
+            draft.appendInput(camel::runtime::DraftEdgeKind::Sync, stray, pick);
+            draft.setRegionResult(draft.armRegionOf(pick, 0), stray);
             std::vector<camel::runtime::gc_node_ref_t> inputs(
-                draft.normInputsOf(brch).begin(),
-                draft.normInputsOf(brch).end());
+                draft.normInputsOf(pick).begin(),
+                draft.normInputsOf(pick).end());
             inputs[1] = stray;
-            draft.setNormInputs(brch, inputs);
+            draft.setNormInputs(pick, inputs);
             (void)join;
         });
 }

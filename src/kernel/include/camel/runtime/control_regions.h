@@ -4,7 +4,7 @@
 /*
  * The control regions of a graph (the arms of its branches, the parts of its loops), with the
  * questions the validator and the back ends ask about it answered in constant time: which control
- * region a node is in, whether one region lies in another, which region is an arm of which BRCH.
+ * region a node is in, whether one region lies in another, which region is an arm of which PICK.
  * Regions that only annotate (Inline, Block) are looked through.
  *
  * The tree itself is the fact `core.controlRegions` (camel/facts/control_regions.h): one builder,
@@ -66,9 +66,9 @@ class ControlRegions {
     size_t size() const { return tree_->order.size(); }
     /// The control region at walk position `position`.
     uint32_t regionAt(uint32_t position) const { return tree_->order[position]; }
-    /// The region of every arm of `brch`, by arm index (0 where an arm has none).
-    std::span<const uint32_t> armsOf(gc_node_ref_t brch) const {
-        const auto it = tree_->arms.find(brch);
+    /// The region of every arm of `pick`, by arm index (0 where an arm has none).
+    std::span<const uint32_t> armsOf(gc_node_ref_t pick) const {
+        const auto it = tree_->arms.find(pick);
         return it == tree_->arms.end() ? std::span<const uint32_t>{}
                                        : std::span<const uint32_t>(it->second);
     }
@@ -88,12 +88,12 @@ class ControlRegions {
         const auto it = tree_->eachConds.find(each);
         return it == tree_->eachConds.end() ? 0 : it->second;
     }
-    /// The arm of `brch` that the control region `control` lies in, -1 for none.
-    int64_t armOf(uint32_t control, gc_node_ref_t brch) const {
+    /// The arm of `pick` that the control region `control` lies in, -1 for none.
+    int64_t armOf(uint32_t control, gc_node_ref_t pick) const {
         if (control == 0) {
             return -1;
         }
-        const auto arms = armsOf(brch);
+        const auto arms = armsOf(pick);
         for (size_t k = 0; k < arms.size(); ++k) {
             if (arms[k] != 0 && within(control, arms[k])) {
                 return static_cast<int64_t>(k);
@@ -101,9 +101,9 @@ class ControlRegions {
         }
         return -1;
     }
-    /// `node` runs in an arm of `brch` (in one of its arms, or deeper).
-    bool inBranch(gc_node_ref_t node, gc_node_ref_t brch) const {
-        return armOf(controlOf(node), brch) >= 0;
+    /// `node` runs in an arm of `pick` (in one of its arms, or deeper).
+    bool inBranch(gc_node_ref_t node, gc_node_ref_t pick) const {
+        return armOf(controlOf(node), pick) >= 0;
     }
     const camel::graph::GraphView &graph() const { return *view_; }
 

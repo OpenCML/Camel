@@ -117,9 +117,9 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 appendInputs(res, nodeView);
                 return res;
             }
-            case camel::graph::NodeKind::Brch: {
+            case camel::graph::NodeKind::Pick: {
                 return format(
-                    "BRCH: {} slot={}",
+                    "PICK: {} slot={}",
                     nodeView.normInputs.empty() ? "<missing-cond>"
                                                 : formatNodeIdent(nodeView.normInputs.front()),
                     node.dataIndex);

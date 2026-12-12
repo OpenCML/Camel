@@ -187,28 +187,27 @@ class WalkDraft {
         camel::core::type::Type *result, std::span<const camel::runtime::gc_node_ref_t> arguments,
         std::span<const camel::runtime::gc_node_ref_t> with) = 0;
 
-    /// The copy's region of every region of the body, and one branch begun per `Brch` in it, made
+    /// The copy's region of every region of the body, and one branch begun per `Pick` in it, made
     /// before the walk reaches a node. An arm is a region of the same graph and a walk copies node
     /// by node, so the arms are reached through the region table rather than through an edge; which
-    /// region of the copy is which arm, and which branch is which `Brch`, is `branch_walk.h`.
+    /// region of the copy is which arm, and which branch is which `Pick`, is `branch_walk.h`.
     virtual void copyRegions(
         const camel::runtime::GCGraph &source, std::vector<uint32_t> &lifted) = 0;
     /// The region of the copy a node of the body is written into: the region the node came from.
     virtual void writeIn(uint32_t region) = 0;
-    /// What the arm whose region is `arm` of the branch `brch` yields.
+    /// What the arm whose region is `arm` of the branch `pick` yields.
     virtual void setArmResult(
-        camel::runtime::gc_node_ref_t brch, uint32_t arm,
-        camel::runtime::gc_node_ref_t result) = 0;
-    /// Closes the branch `brch` on the type its arms write and the value that chooses the arm, and
+        camel::runtime::gc_node_ref_t pick, uint32_t arm, camel::runtime::gc_node_ref_t result) = 0;
+    /// Closes the branch `pick` on the type its arms write and the value that chooses the arm, and
     /// answers the branch's value. A branch is closed once (`camel/runtime/branch_draft.h`).
     virtual camel::runtime::gc_node_ref_t closeBranch(
-        camel::runtime::gc_node_ref_t brch, camel::core::type::Type *valueType,
+        camel::runtime::gc_node_ref_t pick, camel::core::type::Type *valueType,
         camel::runtime::gc_node_ref_t condition) = 0;
-    /// Ends the branch `brch`: the host made that branch's value another way, so the branch this walk
-    /// began for it is ended as discarded and no other branch is touched. A walk reaches the other
-    /// branches of the same body after this one, and their handles must survive for them to be
-    /// closed; the whole-draft case is the next port, not this one.
-    virtual void discardBranch(camel::runtime::gc_node_ref_t brch) = 0;
+    /// Ends the branch `pick`: the host made that branch's value another way, so the branch this
+    /// walk began for it is ended as discarded and no other branch is touched. A walk reaches the
+    /// other branches of the same body after this one, and their handles must survive for them to
+    /// be closed; the whole-draft case is the next port, not this one.
+    virtual void discardBranch(camel::runtime::gc_node_ref_t pick) = 0;
     /// Ends every branch the draft holds that is neither closed nor given up: the draft is being
     /// thrown away, so each branch is ended as discarded rather than left open for the encoder to
     /// refuse.
@@ -244,7 +243,7 @@ class WalkHost {
     /// lift that does not carry what the caller spreads.
     virtual bool
     acceptsAnswer(ReinterpWalk &walk, camel::runtime::gc_node_ref_t node, const Lift &lift) = 0;
-    /// A branch of the body, `Brch`: handled, `out` is the lift of the value the branch yields and
+    /// A branch of the body, `Pick`: handled, `out` is the lift of the value the branch yields and
     /// the walk goes on. Not handled -- what the default here answers -- the walk stops with
     /// "the elementwise tier lifts straight-line bodies", the reading a host that takes no branch
     /// has always given. A host that takes branches names its own refusals, so that a branch it
@@ -257,20 +256,20 @@ class WalkHost {
     }
     /// A branch that was taken, closed once its arms have yielded: `arms` are the regions of the
     /// copy that are the branch's arms, in arm order, and each already holds what it yields;
-    /// `condition` names the source's `Brch` first normal input -- the copy's is `walk.lifted
+    /// `condition` names the source's `Pick` first normal input -- the copy's is `walk.lifted
     /// (condition)`; `out` is what `liftBranch` answered, kept here so a host that wants to say
     /// more about the value can.
     ///
     /// The answer is whether the host made the branch's value itself, and the three things a host
     /// can say are said with the two answers and the walk's stop: `false` with `out` set is the
-    /// branch as the body wrote it -- what the default here answers, a `Brch` closed on
+    /// branch as the body wrote it -- what the default here answers, a `Pick` closed on
     /// `liftedType` of the value the source branch yields, refused by name when the condition
     /// itself carries the batch (choosing an arm once for the whole body is not the answer, and a
     /// per-element choice is not a branch this tier can write); `false` with a stop recorded and no
     /// value in `out` is "this host cannot close this branch", stopped by the reason it gave, which
-    /// the walk does not overwrite; `true` is a host whose value is not a branch: the walk drops the
-    /// branch it began and takes `out` as the answer, so the value must be in `out` when true is
-    /// answered, and a host that answers true without a value stops the walk with "a branch".
+    /// the walk does not overwrite; `true` is a host whose value is not a branch: the walk drops
+    /// the branch it began and takes `out` as the answer, so the value must be in `out` when true
+    /// is answered, and a host that answers true without a value stops the walk with "a branch".
     virtual bool closeBranch(
         ReinterpWalk &walk, camel::runtime::gc_node_ref_t node,
         camel::runtime::gc_node_ref_t condition, std::span<const uint32_t> arms, Lift &out);

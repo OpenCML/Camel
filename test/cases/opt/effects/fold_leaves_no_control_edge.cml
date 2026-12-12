@@ -2,7 +2,7 @@
  * The program of R1's second half: a fold whose residue is a control edge on structure. The outer
  * condition is `(if (if (x2 <= x1) then x2 else 3) > 3)`: both arms of the inner branch are `3`, so
  * the inner comparison reads `3 <= 8` -- true -- and the outer one reads `3 > 3` -- false. The fold
- * takes the `else` arm, and the inner branch's comparison, its `BRCH` and its `JOIN` are freely
+ * takes the `else` arm, and the inner branch's comparison, its `PICK` and its `JOIN` are freely
  * schedulable: nothing observes their running and nothing reads their value.
  *
  * They should go with the arm, and they do not: the nodes the dropped branch had waited on inherit

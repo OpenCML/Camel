@@ -66,7 +66,7 @@
 
 - 改写可能让某个 `GATE` 失去全部控制输入（它等待的分支被剪掉了）。`commit()` 先对闭包里的每张草稿执行
   `dissolveUnorderedGates()`：这样的 `GATE` 只是转发，直接消除；
-- 充当臂头或臂尾的 `GATE` 不消除，失去控制输入时改为等待它的 `BRCH`。
+- 充当臂头或臂尾的 `GATE` 不消除，失去控制输入时改为等待它的 `PICK`。
 
 ---
 
@@ -97,7 +97,7 @@
 ### 3.3 入口：调用的控制前驱交给谁
 
 被调图的每个节点在调用方里都必须排在“原调用所排在其后的那些东西”之后：原调用的控制输入（它前面的语句、
-它所在臂的 `BRCH`）。原调用在哪条臂里由区域决定（`insideBranchArm`，`src/kernel/runtime/draft_inline.cpp`），
+它所在臂的 `PICK`）。原调用在哪条臂里由区域决定（`insideBranchArm`，`src/kernel/runtime/draft_inline.cpp`），
 不再靠实参把它放进臂里；内联加进来的节点放进它所替换的那个节点的区域。
 
 1. **入口根**：被调图里出口可达、不是值载体（`DATA` / `PORT`）、且输入全是 `DATA` / `PORT` 的节点
@@ -122,7 +122,7 @@
 
 - 形参 `PORT` 的值使用全部改读实参；
 - 形参 `PORT` 上的控制使用也改到实参上，不丢弃。前端只在一处产生这种边：分支捕获了某个形参时，
-  `PORT -> BRCH`（“被捕获的值在 `BRCH` 之前就绪”）。
+  `PORT -> PICK`（“被捕获的值在 `PICK` 之前就绪”）。
 
 ---
 
@@ -138,7 +138,7 @@
 
 1. 入口/出口/输出/返回锚点、端口、闭包节点、所有边的节点引用有效；数据槽位在范围内；无残留 `DREF`；
 2. 邻接表双向一致（每条输入边在对端的输出表中出现，反之亦然）；
-3. `BRCH` 的 norm 输入是选择子加每条臂一个结果，个数等于 1 加负载里的臂数；
+3. `PICK` 的 norm 输入是选择子加每条臂一个结果，个数等于 1 加负载里的臂数；
 4. `GATE` 同时有值输入与控制输入；
 5. `FUNC` 有被调图，`CALL` 有被调输入；
 6. 分支臂不变量（4.1；`validateRuntimeBranchArms`，`kernel/runtime/branch_arms.cpp`）。
@@ -156,23 +156,23 @@
 
 ### 4.1 分支臂不变量
 
-**臂是区域。** 一个 `BRCH` 的每条臂是图里的一个 `Arm` 区域（`GCRegion`，`owner` 为该 `BRCH`，`index` 为臂号）；
-臂里的代码就是属于这个区域（或嵌在其中的区域）的节点。`BRCH` 的负载只有臂数；它的 norm 输入第 0 条是选择子，
-第 `1 + i` 条是第 `i` 条臂的结果，也就是该臂区域的 `result`。`BRCH` 自己就是分支的值，没有单独的汇合节点，
+**臂是区域。** 一个 `PICK` 的每条臂是图里的一个 `Arm` 区域（`GCRegion`，`owner` 为该 `PICK`，`index` 为臂号）；
+臂里的代码就是属于这个区域（或嵌在其中的区域）的节点。`PICK` 的负载只有臂数；它的 norm 输入第 0 条是选择子，
+第 `1 + i` 条是第 `i` 条臂的结果，也就是该臂区域的 `result`。`PICK` 自己就是分支的值，没有单独的汇合节点，
 也没有臂头、臂尾这样的记录。
 
 **后端怎样执行一个分支。** 四个调度器（NodeVM、FastVM 及其 JIT、Taskflow）和宏求值器都从同一个执行计划出发
 （`computeExecutionOrder`，`lib/std/exec/graph_runtime_support.cpp`）：从出口沿三种输入边（norm / with / ctrl）
-做后序遍历。遇到 `BRCH` 时，先排好选择子与各臂从分支外面读的一切，然后排 `BRCH` 的**头**，再**按臂的顺序**把各臂
-区域的节点各排成一段连续的区间，最后再排一次 `BRCH`，这一次是**尾**，它取被走那条臂的结果。一个 `BRCH` 因此在
+做后序遍历。遇到 `PICK` 时，先排好选择子与各臂从分支外面读的一切，然后排 `PICK` 的**头**，再**按臂的顺序**把各臂
+区域的节点各排成一段连续的区间，最后再排一次 `PICK`，这一次是**尾**，它取被走那条臂的结果。一个 `PICK` 因此在
 线性顺序里出现两次，计划里用 `ExecStep` 区分头与尾，`ExecBranch` 记它的臂（`ExecPlan::branchAt`）：每条臂的
 入口（区间里**第一个**节点，哪怕它只是臂里的一个常量或端口；头跳到入口后，执行器先跑这个位置上的循环
 事件，再跑节点，所以入口必须是区间开头而不是"第一个真正干事的节点"）与末尾，以及放被选中那条臂的帧槽
-（`ExecBranch::choiceSlot`，帧的最后几个槽，每个 `BRCH` 一个，`GCGraph::branchChoiceSlots()`）。头写下选中的臂并
+（`ExecBranch::choiceSlot`，帧的最后几个槽，每个 `PICK` 一个，`GCGraph::branchChoiceSlots()`）。头写下选中的臂并
 跳到它的入口，末尾之后跳到尾；其余区间整段跳过。这个顺序只给顺序后端当执行次序用；并行后端按边排。
 
 **不变量**（`validateRuntimeBranchArms`，`kernel/runtime/branch_arms.cpp`，每次提交都检查；只看活节点，即出口沿
-输入边可达的节点）。对每个活的 `BRCH` `B`：
+输入边可达的节点）。对每个活的 `PICK` `B`：
 
 1. **臂都有区域，且结果一致**：`B` 的每条臂都有一个区域；`B` 的第 `1 + i` 条 norm 输入与第 `i` 条臂区域的 `result`
    是同一个节点。改写只动了一边就在这里被拒绝。
@@ -188,23 +188,23 @@
 这样造一张图并检查提交被拒绝。例：
 
 ```
-Runtime graph 'then_for' breaks the branch-arm invariant: LOOP 8 is in arm 0 of BRCH 3 (region 1) but
+Runtime graph 'then_for' breaks the branch-arm invariant: LOOP 8 is in arm 0 of PICK 3 (region 1) but
 its body region 4 is a region of the body (region 0): the condition and the body of a loop are regions
 of where the loop is (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 ```
 
 **区域由谁维护。** 前端在写臂的地方直接建出臂：臂的每个节点落在这条臂的区域里（`GraphDraft::setInsertRegion`），
-臂的结果就是 `BRCH` 的 norm 输入（第 `1 + i` 条）；`BRCH` 没有指向臂内节点的边，臂里读外面的节点由区域归属说明它们随这条臂才跑。自动微分在原地改写臂区域（`GraphDraft::armRegionOf`），不再把臂提成子图。改写遍
+臂的结果就是 `PICK` 的 norm 输入（第 `1 + i` 条）；`PICK` 没有指向臂内节点的边，臂里读外面的节点由区域归属说明它们随这条臂才跑。自动微分在原地改写臂区域（`GraphDraft::armRegionOf`），不再把臂提成子图。改写遍
 维护区域：新加或改接输入的节点落在其输入中最内层的控制区域里（`GraphDraft::inheritRegion`）；
-`rewriteNode` 保留区域；擦除 `BRCH`/`LOOP` 时它拥有的区域并入外层（`dissolveRegionsOf`）；一个遍替换节点时，
+`rewriteNode` 保留区域；擦除 `PICK`/`LOOP` 时它拥有的区域并入外层（`dissolveRegionsOf`）；一个遍替换节点时，
 新节点要放进被替换节点所在的区域（`DraftNodeInit::region`、`setNodeRegion`）。
 
 **违反时的报告。** 一条 `PassInternalError`，说明是哪张图、哪个节点（种类、编号、算子或被调函数名）、属于哪个
-`BRCH` 的哪条臂；pass 名由诊断的阶段给出。例：
+`PICK` 的哪条臂；pass 名由诊断的阶段给出。例：
 
 ```
 Pass 'test::leak_branch_arm' failed with an internal error: Runtime graph 'main' breaks the
-branch-arm invariant: OPER 13 (:op/cast) runs in an arm of BRCH 5 and waits on it: the branch waits
+branch-arm invariant: OPER 13 (:op/cast) runs in an arm of PICK 5 and waits on it: the branch waits
 on its arms (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 ```
 
@@ -213,7 +213,7 @@ on its arms (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 提交（与建图编码）对每张产出的图检查两件事，随调用检查一起执行，失败是一条带图名与节点编号的运行时错误：
 
 1. **无环**：沿输入（值、`with`、控制）走，回不到自己。消息给出环上的路径。
-2. **边上的类型相容**：`COPY`/`GATE` 的类型与输入相容，`CAST` 不是被禁止的转换，`BRCH` 的每条臂的结果能放进 `BRCH` 的类型，`ACCS` 取出的元素类型相容，调用的实参、结果与被调图的形参、结果相容。**相容**指相等、互为细化（已知形状的张量与同元素类型的无形状张量）、或可互相赋值（`Type::unify`、`assignableFrom`），形参名与字段名不计。算子的结果不与算子的类型解析器比较：节点的类型是解析器结果的细化（形状推断之后）。
+2. **边上的类型相容**：`COPY`/`GATE` 的类型与输入相容，`CAST` 不是被禁止的转换，`PICK` 的每条臂的结果能放进 `PICK` 的类型，`ACCS` 取出的元素类型相容，调用的实参、结果与被调图的形参、结果相容。**相容**指相等、互为细化（已知形状的张量与同元素类型的无形状张量）、或可互相赋值（`Type::unify`、`assignableFrom`），形参名与字段名不计。算子的结果不与算子的类型解析器比较：节点的类型是解析器结果的细化（形状推断之后）。
 
 新增一类检查时，先让一个测试 pass 在快层上只收集违规（不拒绝），列出已有 pass 的违规，再让它强制。测试：`test/plans/feat/opt/edges.plan.toml`。
 
@@ -229,8 +229,8 @@ on its arms (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 - 不要假设“值出口等于控制完成出口”，统一使用 `DraftInlineResult` 的三个字段；
 - 删除或替换节点时用 `replaceNode`（`lib/std/cxx/opt/generic/rewrite.h`）：它把被删节点的顺序约束交给使用者，
   ；
-- 涉及 `BRCH` 时，一个节点属于哪条臂由它的区域决定（`nodeRegion`、`armRegionOf`）；加节点时给对区域，
-  提交时的校验会拦住读了另一条臂、或在臂里等待 `BRCH` 的节点。
+- 涉及 `PICK` 时，一个节点属于哪条臂由它的区域决定（`nodeRegion`、`armRegionOf`）；加节点时给对区域，
+  提交时的校验会拦住读了另一条臂、或在臂里等待 `PICK` 的节点。
 
 ## Caller-selected deletion and boundary checks
 

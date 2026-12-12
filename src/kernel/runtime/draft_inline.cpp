@@ -200,7 +200,7 @@ appendUniqueRefs(std::span<const gc_node_ref_t> lhs, std::span<const gc_node_ref
 /// earlier pass) starts with the entry its splice wrote, which is the first statement of the
 /// body's code: its first operators wait on the predecessors the splice handed them, so they have
 /// a non-constant input and are not roots themselves. Leaving them out made such a body have no
-/// root at all. The control predecessors of the call (the BRCH whose arm the call is, the
+/// root at all. The control predecessors of the call (the PICK whose arm the call is, the
 /// statement before it) were then attached to the callee's recorded entry node only, and the code
 /// behind that entry ran whether the arm was taken or not, and before the statements it was
 /// written after.
@@ -539,13 +539,13 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
     return false;
 }
 
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
-/// True when node `id` runs inside an arm of a branch of the draft (between a BRCH and its merge).
+/// True when node `id` runs inside an arm of a branch of the draft (between a PICK and its merge).
+/// True when node `id` runs inside an arm of a branch of the draft (between a PICK and its merge).
 ///
 /// Asked of the regions, which is where an arm says what is in it (docs/design/effects/edges.cn.md
-/// 5.2). This is not a reachability walk from every BRCH through the nodes its edges reach,
+/// 5.2). This is not a reachability walk from every PICK through the nodes its edges reach,
 /// stopped at the merge -- the only way into an arm such a walk has is the ctrl edge the builder
-/// draws from the BRCH to the arm's first node. That edge is a position the regions already carry,
+/// draws from the PICK to the arm's first node. That edge is a position the regions already carry,
 /// and the answer here decides something else: whether binding constants into a call may unroll a
 /// recursion (collectDirectFuncSpecializations). Reading it off the edge would mean that deleting
 /// the edge lets a guarded recursion unroll one level per rewriting round.
@@ -1460,7 +1460,7 @@ gc_node_ref_t resolveValueCandidateThroughFormals(
 }
 
 /// The value a nested control region hands to the region around it: the region's owner -- the EACH,
-/// LOOP or BRCH node, which runs there and reads its own parts' results (`branch_arms.cpp`, the
+/// LOOP or PICK node, which runs there and reads its own parts' results (`branch_arms.cpp`, the
 /// exemption that lets a control region's owner read what it owns). A callee whose answer is
 /// computed inside a repetition answers that repetition's value; handing the node inside it to a
 /// reader in the region around it would make code that runs only while the repetition does look
@@ -2126,8 +2126,8 @@ gc_node_ref_t spliceChainAnchor(
 ///
 /// Only the body's nodes in the block the call itself is a statement of are ordered: what the body
 /// does inside a region of its own (the parts of a loop, the arms of a branch) is laid out by that
-/// region's rules (5.2 and the Brch/Loop layout), and an ordering never leaves the region that
-/// holds it (4.6). A BRCH or LOOP takes the incoming wait itself; no edge reaches into an arm or
+/// region's rules (5.2 and the Pick/Loop layout), and an ordering never leaves the region that
+/// holds it (4.6). A PICK or LOOP takes the incoming wait itself; no edge reaches into an arm or
 /// part from outside.
 void addSpliceOrderEdges(
     GraphTransaction &transaction, size_t slotsBefore, uint32_t blockRegion,
@@ -2852,7 +2852,7 @@ DraftInlineResult inlineCallableInDraft(
         // call still ran after its predecessors, and what waited on the call, or read its
         // value, ran after them too. A GATE on the result carries that. Without it the result
         // waits on nothing: where the call was the tail of a branch arm (placed in the arm by
-        // the BRCH, or by an argument computed there), the tail becomes a value outside the
+        // the PICK, or by an argument computed there), the tail becomes a value outside the
         // branch, the arm is taken to have no code, and what the call's arguments run in the
         // arm belongs to no arm. The same gate carries an argument's effect when the
         // body reads none of it: the call ran it, so the value the call became waits for it.
@@ -3243,7 +3243,7 @@ DraftInlineResult inlineCallableInDraft(
     //
     // The place the call stood in is its `sync` predecessor, or -- while a block's chain is still
     // carried as control edges beside the sync ones -- the control predecessor that names the same
-    // pair. A call written inside an arm has the entry the builder writes from the BRCH on its own
+    // pair. A call written inside an arm has the entry the builder writes from the PICK on its own
     // side of the region, and the chain it stands in is the one the branch's place entered: without
     // reading that place the body would be handed nothing to enter its chain from.
     std::vector<gc_node_ref_t> placePreds = callSyncInputs;

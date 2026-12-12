@@ -369,8 +369,8 @@ class Walker {
                 h.u64(body->collectionCount);
                 break;
             }
-            case camel::graph::NodeKind::Brch:
-                h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
+            case camel::graph::NodeKind::Pick:
+                h.u64(graph.nodeBodyAs<GCPickBody>(ref)->armCount);
                 break;
             default:
                 break;

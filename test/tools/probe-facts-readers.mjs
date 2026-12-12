@@ -89,7 +89,7 @@ const CASES = path.join(ROOT, 'test', 'cases')
 // The kinds in the order `test.cmo`'s `nodeKindName` names them; `gate` is last because the kind's
 // answer for it is the one this sweep was written to see. A kind this list does not know is printed
 // after these, in the order it first appeared, rather than dropped.
-const KIND_ORDER = ['data', 'port', 'oper', 'func', 'call', 'brch', 'loop', 'gate']
+const KIND_ORDER = ['data', 'port', 'oper', 'func', 'call', 'pick', 'loop', 'gate']
 
 // The directory the rule leaves out, and the only one: a fixture is another tool's input.
 const FIXTURE_DIRECTORY = 'fixtures'

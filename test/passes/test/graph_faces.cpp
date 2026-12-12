@@ -22,7 +22,7 @@
  *        that the ids of the nodes it still has do not move, while an encoding is dropped of dead
  *        places (runtime/draft.h). Reading it needs the erasure to happen after the frozen side
  *        has answered, which is why the two sides are read in that order below.
- *   [BF] brch N arms D/F
+ *   [BF] pick N arms D/F
  *        a branch node's arms, read as the regions it owns: the view has no arm count, because a
  *        count is the size of that list. Printed when the graph has a branch: a source-level `if`
  *        is folded away before an encoding unless both arms do something, and the cases whose graph
@@ -121,7 +121,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
 
     // --- the frozen side, before anything is decoded ---------------------------------------
     NodeRef anyNode   = camel::graph::kNoNode;
-    NodeRef brchRef   = camel::graph::kNoNode;
+    NodeRef pickRef   = camel::graph::kNoNode;
     NodeRef victimRef = camel::graph::kNoNode;
     // The answers added here, each against the representation's own on the frozen side.
     bool nameSame        = true;
@@ -143,10 +143,10 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
             if (anyNode == camel::graph::kNoNode) {
                 anyNode = ref;
             }
-            // A BRCH is the kind that owns arms: the merge a branch is closed by folds into the same
+            // A PICK is the kind that owns arms: the merge a branch is closed by folds into the same
             // kind (the view has one kind for both), and it owns nothing.
-            if (view.kindOf(ref) == NodeKind::Brch && !view.regionsOwnedBy(ref).empty()) {
-                brchRef = ref;
+            if (view.kindOf(ref) == NodeKind::Pick && !view.regionsOwnedBy(ref).empty()) {
+                pickRef = ref;
             }
             // The node erased later: the last one that is neither a port nor the graph's answer,
             // so that no list the rest of the pipeline reads keeps pointing at it.
@@ -163,9 +163,9 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
         // same words here, so the count is the frozen graph's own.
         frozen.slots      = target->staticSlots().size();
         frozen.nodeRegion = view.regionOf(anyNode);
-        frozen.arms       = brchRef == camel::graph::kNoNode
+        frozen.arms       = pickRef == camel::graph::kNoNode
                                 ? 0
-                                : view.regionsOwnedBy(brchRef).size();
+                                : view.regionsOwnedBy(pickRef).size();
 
         // --- the answers added here, against the representation's own --------------------
         nameLength = view.name().size();
@@ -247,7 +247,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
         draft.exitRef    = view.exit();
         draft.slots      = txn.graph().staticSlots().size();
         draft.nodeRegion = view.regionOf(anyNode);
-        draft.arms = brchRef == camel::graph::kNoNode ? 0 : view.regionsOwnedBy(brchRef).size();
+        draft.arms = pickRef == camel::graph::kNoNode ? 0 : view.regionsOwnedBy(pickRef).size();
         draftNameEmpty     = view.name().empty();
         draftSlotsFromView = view.staticSlotCount();
         draftSlotsSame     = draftSlotsFromView == txn.graph().staticSlots().size();
@@ -269,25 +269,25 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
        << " frozen=" << (deadFrozen ? "null" : "record") << "\n";
     os << "[NF] erased " << victimRef << " draft=" << (erasedDraft ? "null" : "record")
        << " frozen=" << (erasedFrozen ? "null" : "record") << "\n";
-    if (brchRef != camel::graph::kNoNode) {
-        os << "[BF] brch " << brchRef << " arms " << draft.arms << "/" << frozen.arms << "\n";
+    if (pickRef != camel::graph::kNoNode) {
+        os << "[BF] pick " << pickRef << " arms " << draft.arms << "/" << frozen.arms << "\n";
     }
     os << "[GF] regions " << draft.regions << "/" << frozen.regions << " exit " << draft.exitRef
        << "/" << frozen.exitRef << " slots " << draft.slots << "/" << frozen.slots << " node "
        << anyNode << " " << draft.nodeRegion << "/" << frozen.nodeRegion << "\n";
     // The lines below say the same things the lines above say with one graph's node numbers in
     // place of the relations those numbers stand for: `dead 16` reads like "node 16 is dead" and
-    // means "the graph has 11 nodes", and `erased 10`/`brch 6`/`exit 5` are that graph's indices. A
+    // means "the graph has 11 nodes", and `erased 10`/`pick 6`/`exit 5` are that graph's indices. A
     // plan that pins them pins one graph; a plan that reads these pins the shape. Both are printed
     // by the same run, so the two writings can be read against each other.
     os << "[GF] nodes " << target->nodeCount() << "\n";
-    size_t brchCount       = 0;
+    size_t pickCount       = 0;
     NodeRef lastFree       = camel::graph::kNoNode;
     {
         const FrozenGraphAdapter view(*target, calleeGraphOf);
         for (const NodeRef ref : view.nodes()) {
-            if (view.kindOf(ref) == NodeKind::Brch && !view.regionsOwnedBy(ref).empty()) {
-                ++brchCount;
+            if (view.kindOf(ref) == NodeKind::Pick && !view.regionsOwnedBy(ref).empty()) {
+                ++pickCount;
             }
             if (view.kindOf(ref) != NodeKind::Port && ref != view.exit()) {
                 lastFree = ref;
@@ -304,10 +304,10 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
        << " draft-null=" << (erasedDraft ? 1 : 0)
        << " frozen-record="
        << ((!erasedFrozen && victimRef != camel::graph::kNoNode) ? 1 : 0) << "\n";
-    os << "[BF] brch at=" << brchRef << " only=" << (brchCount == 1 ? 1 : 0)
+    os << "[BF] pick at=" << pickRef << " only=" << (pickCount == 1 ? 1 : 0)
        << " arms-same=" << (draft.arms == frozen.arms ? 1 : 0) << " arms=" << draft.arms << "\n";
     os << "[GF] exit at=" << draft.exitRef << " same=" << (draft.exitRef == frozen.exitRef ? 1 : 0)
-       << " answer=" << (draft.exitRef == frozen.exitRef && brchRef != camel::graph::kNoNode ? 1 : 0)
+       << " answer=" << (draft.exitRef == frozen.exitRef && pickRef != camel::graph::kNoNode ? 1 : 0)
        << "\n";
     // The answers added here, each beside the representation's own. A graph with no constant
     // has no `[GC] static` line, and the `index=` of the last line is then true by having had
