@@ -3507,6 +3507,12 @@
           "plan": "test/plans/feat/consistency/comprehension.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "new": "compile.range_shared_names/shared_names.last_versions",
+          "plan": "test/plans/feat/compile/range_shared_names.plan.toml",
+          "added": true,
+          "why": "The reading `last` needs on a range: the last element a range names is the last element of the array `to_array` builds, and a range that names none takes the empty array's fault from the same throw point."
         }
       ]
 }
