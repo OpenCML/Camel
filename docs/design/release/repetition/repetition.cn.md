@@ -10,12 +10,13 @@
 |---|---|---|
 | 各轮之间 | 用状态串起来，有先后 | 不定先后 |
 | 提前结束或筛选 | `while`：条件变假就停 | `if`：只留下条件成立的轮 |
-| 值 | 最终状态（几个状态时是元组） | 各轮的值按下标排成的数组 |
-| 不写值 | 不写状态时值是 `void` | 体的值是 `void` 时值是 `void` |
+| 值 | 各轮之后的状态按轮次排成的序列（几个状态时每项是元组） | 各轮的值按下标排成的序列 |
+| 不写值 | 不写状态时值是各轮体的值排成的序列，体是 `void` 时值是 `void` | 体的值是 `void` 时值是 `void` |
 | 图上 | `LOOP` | `EACH` |
 
 ```camel
-let total   = loop acc = 0 for x in xs while acc < 100 do acc + x   // 最终状态
+let sums    = loop acc = 0 for x in xs while acc < 100 do acc + x   // 各轮之后的累加和
+let total   = sums->last_or<0>                                     // 最终状态
 let squares = each for x in xs if x > 0 do x * x                     // 各轮的值，按下标排好
 ```
 
