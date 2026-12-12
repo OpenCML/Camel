@@ -361,10 +361,10 @@ transforms	vjp_loop_gradient.nvm	C-1210-1074
 transforms	vjp_loop_state_unread_answers_zero.fvm	C-1210-1074
 transforms	vjp_loop_state_unread_answers_zero.nvm	C-1210-1074
 transforms	vjp_loop.rounds_are_undone_in_reverse.nvm	C-1210-1074
-opt.camel_optimize	rounds.by_camel	C-1210-1151
-opt.camel_optimize	rounds.by_cpp	C-1210-1151
-opt.camel_optimize	rounds.max_rounds	C-1210-1151
-opt.camel_optimize	rounds.one_round_is_not_enough	C-1210-1151
+opt.camel_optimize	camel_optimize.rounds.by_camel	C-1210-1151
+opt.camel_optimize	camel_optimize.rounds.by_cpp	C-1210-1151
+opt.camel_optimize	camel_optimize.rounds.max_rounds	C-1210-1151
+opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	C-1210-1151
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	C-1210-1105
 modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	C-1210-1105
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	C-1210-1105
