@@ -3699,3 +3699,13 @@ the staging is not the repository tip and could not be made so:
 **A7 与 A8/C 一批落尖（`501a1a0f22`）**：`inOperandScope_` 与四个 `emitCallTrampoline*` 删除（`+4/−59`），两跑读数 76 红 vs 76 红、双向比对 0 条。第三项**判不删**：`attachVisibleLoopSequence` 的多状态分支随 `9e3904f2e9` 从不可达变成有活调用方，审查页的现状断言按待核处理并更正。批的 `compile` 实读 `8 of 8`——`src/stdlib/tensor/signatures/tensor.cml` 也是构建输入；这条纠正了协调者"两处独立算出同一个数"的推断（两个推算共享同一错前提，一致不构成独立验证）。`//` 行注释不进 `ast_hashes`（实读未动）。
 
 **下一批（`7c7a93c5f5`）**：`wording` 守卫 + `migration-b` 的 `draft_inline` 修（只把声明类型的写入限成"本次拼接造出来的节点"，判据 `result.valueExit >= slotsBefore`，比"不在实参里"强——那两种会改写调用方自己的节点）与 17 文件迁移；`compile 2 of 20`、`builds 71.3 s`、`ast_hashes` 动 30 行（含 2 条新增用例行）、`moved-entries added 3`、生成物干净。
+## 12-12 夜间：loop 的值、成对源与 each-over-stream 的执行层
+
+- **空序列守卫**落进尖（`16afebb7ca`）：`(s->last).0` 收成 `s->last`，`prelude.cml:1301` 的 `last_or` 只有一份定义、12 处调用、无第二实现；收尾批不新增也不治愈红。
+- **多状态 loop 的值形状得到实测确认**：`loop a = 0, b = 1 while a < 3 do (b, a + b)` 在 `std::nvm` 上 `len(s) = 4`、`(s->last).0 = 3`、`(s->last).1 = 5`、单状态 `len = 3` 与 `one->last = 3` 不变 ⇒ 值就是 `(A,B)[]`，`->last` 交末轮元组。**一条更正**：此前把“`->last` 是 void”读成“实现按列存放、与设计相反”，那是**探针拼写**造成的——`x->last.0` 解析成 `x->(last.0)`，必须写 `(x->last).0`（与已迁用例逐字一致）；实现侧 `attachVisibleLoopSequence` 交的本来就是元组的数组。
+- **流空间的 loop 改交序列**（`builder_control.cpp`，`sequenceDelivery` 去掉 `!streamRecipeSpace`）：`len = 3`、`s->last = 6` 的读数。
+- **成对源是缺实现不是缺接线**：放行 `loopFor` 的元组模式后 `loop s = 0 for (x, y) in (a, [10, 20, 30])` **SIGSEGV**（`node.h` 的 `loopElementName()` 是单数、每轮只认一个元素名）⇒ 语法与 GIR 必须同一笔落，只放行语法会把语法错换成段错误。
+- **each-over-stream 的执行层**用 `bodyPortsOffset` 已有的元素端口槽（本轮写一次、条件与 body 两处只读，不为它新开图槽）；`err_each_over_stream` 从守卫拦下变成 `exit 0` 与 `[2, 3, 4]`（卡片上那行 `[1,2,3]` 是旧读数），负例与落地同笔处置。
+- **新故障**：delivering EACH 的 body 里只要有一次函数调用（`bump(x)`、`println` 也算）就 `MaxRecursionDepthExceeded` 后 core dump；内联算术正常 ⇒ 机制目前只在玩具程序上成立，判据“每拉一个元素开一轮”必须有可观测副作用，这条挡在它前面。
+- **`loop` 值的用例迁移**两份五补：`465bbdb406` 括号修正（12 条）+ `ad017c2800` 迁移（25 条）⇒ 全 fast 层 `412 → 376`；另一枝 39 份 ⇒ 新尖基线 `207 → 119`。两枝互补（唯一重叠的 `held_graphs` 由后者收，它多了零轮守卫）。仍未红 8 条各有卡（结构体状态原地改、转置的 `last_arr` 规则、autodiff 的 `readings`）。
+- **两条新开**：`onnx/loop_collect` 还漏迁两条同族用例；三条 `ExportUnsupported` 是导出层缺口（长度不可命名、collecting loop 之外的 append 未降）。
