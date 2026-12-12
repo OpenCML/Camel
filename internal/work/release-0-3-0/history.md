@@ -3057,4 +3057,12 @@ Two declarations of 'sum_kernel'  both apply to the type 'int': … is_integer /
 
 **第 4 次构建已批**（带 `OptimizePass,DraftInline` 两个 scope），跑之前要先写预测表：打出 `Inline splice begin` ⇒ 候选走到 splice、被拒、理由是…；一条都没有 ⇒ 候选在 `engine.cpp:1298` 之前就没了。**这条卡此后停在"bug 定位到分支"**，真修等 `1151` 的 (B) 落点读数（若回到 1，则这条用例不需要改期望）。
 
-**成本账**：这条卡 **4 次构建、0 行改动、0 个临时文件**——每次都是一条"能区分两个解释的读数"，是正确的花法，写进交回以免被读成拖沓。
+**成本账**：这条卡 **4 次构建、0 行改动、0 个临时文件**——每次都是一条"能区分两个解释的读数"，是正确的花法，写进交回以免被读成拖沓。### 12-12：`1150` 的用例改写完成（1 次构建），主张从"不跑"改成"跑"
+
+枝 `lane/C-1210-1150-branch-value-dropped@70827081c9`，1 笔、2 文件 `+18/−14`、`porcelain 0`。三处改动：断言 `out === ''` → **`out === 'a'`**（仍 `===`）；`kind: negative` → **`behavior`**（`negative` 是"预期失败的 case"的标注，现在不成立）；`desc`/注释写清**新主张**（`println` 不给回值 ⇒ 分支汇合不到值 ⇒ 是所在区域的语句 ⇒ 取到的那条臂随之执行）与**旧主张**（值无人读的分支不跑，**没有设计句子**，靠的是"出口即其写"那一类区域没被记账）。
+
+**读数**：`region_roots` 一份计划 `total 26, pass 11, fail 0, skip 15`（skip 全是 `notSelected` 的后端副本）、`reds.txt` 0 行、`[TREE] clean`、`[PASS] region_roots.branch_value_dropped 28.96 ms`、stdout = `a`；构建 **1 次**（`[load] 17.56 > 8` ⇒ 时间不可比）。
+
+**过程里一条好读数**：首笔提交被 `check-process-traces-commits` 拒，原文 `branch_value_dropped.cml:8: * This case used to pin the opposite reading…` —— "**used to** pin" 正是这条闸要禁的**过去状态叙述**；车道把它改成"这条用例所反对的主张是……"后本地 `exit 0` 再 amend。⇒ **"写清旧主张/新主张"与"不许写过程痕迹"这两条会正面撞上**，正解是**只写"现在主张什么、反对什么"，把出处留在交回里**——这条要进交回规范。
+
+**AST 未重录**，判据是一条先例：`e3095acc11` 改 60 个 `.cml` 的**注释**却没碰 `ast_hashes.txt` ⇒ 注释不进那个散列。**这条先例已被我当作"该不该动 ast_hashes"的第三类判据**（六十六的三分法之外补一类：**只改注释 ⇒ 不该动**），批上若动了 1 行，那就是"散列包含注释"的新读数，我要知道。
