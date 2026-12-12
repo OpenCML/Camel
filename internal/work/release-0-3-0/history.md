@@ -2706,3 +2706,12 @@ pre-push: (it has one parent) every arrival is a merge: merge the lane into inte
 **顺带开的一张元层卡**：`C-1210-1098` —— record 的 `backends.read` 由选择文件算出、**不听 `--layer` 模板**，于是"用 `-Backends all` 跑的一趟"会写着一个窄的读法（`layer-summary.json` 里 `backendsRead` 是 12 个、`total 8287` 也是全读的形状）。**读数对、记录不对**：下一个人按 record 判"这趟只读了 fvm"会得出与事实相反的结论。
 
 **合并位自报的一处偏差，判断正确**：第一趟用了默认 `--tip`（= `integration` = 204 的记录提交），1 分钟内取消重起。**取消的判据不是"它慢"，是"它的基线口径与这次对照不是一回事"**——204 的窄表当基线时，所有旧的非 fvm 红都会以"新红"冒出来，那是假读数。⇒ 记一条：**换读法的对照必须同选择集、同基线口径**，两个条件缺一不可。
+### 更正：那 9 条 `notrun` 的"编不过的库"是推断，不是读数
+
+我先前在记录里写过"有一个库从 203 起就没编过，9 条红归给它"。**合并位按现场产物核了一遍，这句话引不到任何原文**：
+
+- 两趟的 `layer-summary.json` 里 **`libraryReds: []`（空数组）**，而 `[SUMMARY]` 的 `library: N not compiling (…)` 子句**只在 `libraryReds` 非空时才印**（`test/tools/run-tests.mjs:2902`）⇒ 两趟摘要里**都没有这一栏**（204 的 `[SUMMARY]` 原文里确实没有）。
+- 那 9 行的 `durations` 原文是 `status=notrun`、`reason=exit`、`first_failure="expected exit 0, got exit 1"`，**没有一行提到库名**。
+
+⇒ 现在能说的只有两句：**它们算红（`isRedStatus('notrun') = true`，进红表：204 `191 = 182 + 9`、203 `314 = 305 + 9`）**；**"它们自己的问题没被问出口"这件事，原因在树里没有产物**。runner 对 `notrun` 的定义（`run-tests.mjs:6852-6875`）说的是"**它依赖的某个 pass 所在的那个库**编不过"——注意那是**pass 所在模块的库**，不是 `libraryReds` 预检的那些 `import` 的 stdlib 库（那一层是 `preflightLibraries`，见规则五十三、六十五），所以 `libraryReds` 为空与 `notrun` 并存不矛盾，**但"是哪个库"仍未定**。
+⇒ 卡 `C-1210-1096` 已改正：**第一步是定位（或读出"为什么留不下"），第二步才是修**；**"先别写一个编不过的库"**。
