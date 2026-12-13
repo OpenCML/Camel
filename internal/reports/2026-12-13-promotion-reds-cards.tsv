@@ -641,3 +641,6 @@ gpu.block_residency	adam_zero_rounds_cuda	C-1210-1273
 opt.each_stream_components	components_of_different_lengths_on_fvm	C-1210-1277
 opt.each_stream_components	components_of_different_lengths_on_jit	C-1210-1277
 opt.each_stream_components	components_of_different_lengths_on_nvm	C-1210-1277
+compile.stream	stream.probe_once	C-1210-1278
+compile.stream	stream.probe_gir	C-1210-1279
+gpu.block_residency	adam_three_rounds_cuda	C-1210-1280
