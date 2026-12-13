@@ -43,7 +43,7 @@ expect_stdout_exact = "6\n3\n0.75\n"
 
 [[tests]]
 name = "with_arguments.fold_library"
-desc = "The library's reductions: a `fold` over an array and a `fold` over a range, each with an accumulator of the container's type and of another type, and `sum` through the float accumulator it adds in."
+desc = "`fold` is one declaration for an array and for a range because its item type is `FoldItem<T>`, a type function of the container the ordinary argument states; the container binds `T` before that `with` position is read, so an array's element type and a range's integers both fit it. An accumulator of another type (`0.0`) and `sum`'s float accumulation go through the same declaration."
 kind = "behavior"
 case = "../../../cases/compile/with_arguments/fold_library.cml"
 args = ["${case}", "${backend}"]

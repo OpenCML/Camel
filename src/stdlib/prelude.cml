@@ -1009,16 +1009,22 @@ export func find(r: Range) => int? {
     return if len(hits) == 0 then null else hits[0]
 }
 
-/// The integers of r combined from left to right with initial:
-/// f(...f(f(initial, start), start + step)..., the last one). Both are written in the angle
-/// brackets, as `fold` on an array writes them.
+/// What an iteration space hands out round by round: an array's element, or the integers a range
+/// names. The two are the only spaces `fold` walks, so this is where the item's type is decided.
+type FoldItem<T> = match type T {
+    case E[...Dims] => E
+    case E[...] => E
+    case Range => int
+}
+
+/// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). One
+/// definition for an array and for a range alike: both are walked in order, and a sequence with no
+/// element leaves the initial value.
+/// @example [1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
 /// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
-with <f: (acc: U, item: int) => U, initial: U>
-export func fold::<U, R>(r: R) => U when is_same::<R, Range>() {
-    // The sequence the rounds leave, read at its last entry; a range with no round leaves the
-    // initial value, which is the answer `fold` on an empty array gives (the array's `fold` below).
-    let folded = loop acc = initial for x in r do f(acc, x)
-    return if len(folded) == 0 then initial else folded->last
+with <f: (acc: U, item: FoldItem<T>) => U, initial: U>
+export func fold::<U, T>(xs: T) => U when is_array::<T[]>() || is_same::<T, Range>() {
+    return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last
 }
 
 /// How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
@@ -1172,13 +1178,6 @@ export func select::<T>(c: bool[], a: T[], b: T[]) => T[] {
     return range(0, len(c), 1)->map<func (i: int) => T {
         if c[i] then one_row::<T>(a, i) else one_row::<T>(b, i)
     }>
-}
-
-/// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
-/// @example [1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
-with <f: (acc: U, item: T) => U, initial: U>
-export func fold::<U, T>(xs: T[]) => U when is_array::<T[]>() {
-    return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last
 }
 
 /// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are reduced
