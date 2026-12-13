@@ -35,6 +35,11 @@ const CRASH_SIGNALS = new Map([
     ['SIGSEGV', 11],
 ])
 
+/** The exit statuses (128+n) a shell reports for a process killed by one of `CRASH_SIGNALS`. */
+export function crashExitStatuses() {
+    return [...CRASH_SIGNALS.values()].map((number) => 128 + number).sort((a, b) => a - b)
+}
+
 /** Longest the helper (gdb inside it is bounded separately) may take before the runner moves on. */
 const HELPER_LIMIT_MS = 120_000
 
