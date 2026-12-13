@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 232,
-  "tip": "89a3918d0fcebe4545a7d51d0384a281a56fb66e",
+  "promotion": 235,
+  "tip": "5469046aa0f84bb87634c7426069532e7e933858",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cxx/opt/generic/screen.cpp (cxx), src/stdlib/std/exec/shaped_operators.cpp (exec), src/kernel/ops/include/camel/ops/oper_shape.h (operators), src/compile/src/gir/builder.cpp (shared) and 4 more changed)",
-    "note": "1143 entries of the fast layer declare more than one back end (3859 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1143,
-    "copies": 3859,
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1144 entries of the fast layer declare more than one back end (3861 copies); the reading names fvm, so the other copies are not read",
+    "entries_declaring_more_than_one": 1144,
+    "copies": 3861,
     "names": [
       "fvm",
       "inline_fvm",
@@ -485,67 +485,43 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 456,
-    "hash": "d7bb2e7b0cf67d6abe6fc96eb39aaffb9ffe932c9450c2f9313c823397c75a3b"
+    "hash": "2f2d9e4784f8ec48bf51626c7aa1ed4febe02c78fd1d221f13d7d40237fbb909"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T12:57:15.594Z",
+  "measured_at": "2026-12-13T14:16:21.671Z",
   "readings": {
-    "total": 8365,
-    "pass": 8048,
-    "fail": 245,
-    "red": 245,
+    "total": 5659,
+    "pass": 5446,
+    "fail": 160,
+    "red": 160,
     "not_run": 0,
-    "skip": 67,
-    "known": 5,
+    "skip": 50,
+    "known": 3,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-231-reds.tsv",
+    "against": "2026-12-13-promotion-234-reds.tsv",
     "baseline_note": null,
-    "new_reds": 3,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.var var.append_in_body_copies_verdict_is_the_state",
-      "compile.var var.loop_carry_append_copies_verdict",
-      "modules.onnx refuse_each_string_element"
-    ],
-    "vanished_reds": 10,
+    "unattributed_reds": [],
+    "vanished_reds": 2,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "gpu.block_residency adam_three_rounds_cuda",
-        "card": "C-1210-1280"
-      },
-      {
-        "case": "gpu.block_residency adam_zero_rounds_cuda",
-        "card": "C-1210-1273"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "gpu.block_residency adam_three_rounds_cuda",
-        "card": "C-1210-1280"
-      },
-      {
-        "case": "gpu.block_residency adam_zero_rounds_cuda",
-        "card": "C-1210-1273"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-13-promotion-232-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-13-promotion-235-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -556,57 +532,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-13-promotion-232-reds.tsv",
-  "red_table_rows": 245,
-  "durations_file": "internal/reports/2026-12-13-promotion-232-durations.tsv",
-  "durations_on": "record/promotion-232-89a3918d0fce",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-232-reds.tsv",
-  "new_red_names": [
-    "compile.var var.append_in_body_copies_verdict_is_the_state",
-    "compile.var var.loop_carry_append_copies_verdict",
-    "modules.onnx refuse_each_string_element"
-  ],
-  "merges_in_range": [
-    "89a3918d0f Record the copy deletion, the card that needed no code, and the probe that started with a reading",
-    "4f76d16bcf generated files checked and regenerated on the merged tree",
-    "608b6844e5 Merge lane/C-1210-1317-no-snapshot-2 into integration",
-    "d163e0b65b Merge the batch built at 13370f66ba17: lane/C-1210-1006-dead-node-order-implies",
-    "3972fbd397 Name the two branches the release item still has in flight",
-    "cd837d5201 Record the probe's verdict and the reader set the sequence fallback must reach",
-    "9470db184d generated files checked and regenerated on the merged tree",
-    "bfdd21908f Merge lane/C-1210-783-plan-wording into integration",
-    "a77573860a Record the card states after the night's batches",
-    "214578f73c generated files checked and regenerated on the merged tree",
-    "44417d16c1 Merge lane/C-1210-1303-loop-state-copied-per-round into integration",
-    "a240c0de2f Merge the batch built at ec40ac58820d: lane/C-1210-1319-readers-by-shape",
-    "a52745d5d7 Record the holder test's missing case",
-    "f8758e6e7f Merge the batch built at 42fbf2e09fc5: lane/C-1210-1218-fact-kind-golden",
-    "32f6519eb7 Keep the work item's branch list to branches that exist",
-    "21f30931c4 Merge record/promotion-231-05898b395032 into integration",
-    "da3b3ee7f5 Record the work item behind one promotion red",
-    "4e1d969b1c Merge where the copy from appending a sequence is decided"
-  ],
-  "cards_read_at": "d891d38f16f97cd725dcbf350782850c2d43f4f8",
+  "red_table": "internal/reports/2026-12-13-promotion-235-reds.tsv",
+  "red_table_rows": 160,
+  "durations_file": "internal/reports/2026-12-13-promotion-235-durations.tsv",
+  "durations_on": "record/promotion-235-5469046aa0f8",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-235-reds.tsv",
+  "cards_read_at": "5469046aa0f84bb87634c7426069532e7e933858",
   "cards_at_publish": {
-    "read_at": "d891d38f16f97cd725dcbf350782850c2d43f4f8",
-    "known_by_card": [
-      {
-        "case": "compile.var var.append_in_body_copies_verdict_is_the_state",
-        "card": "C-1210-1323"
-      },
-      {
-        "case": "compile.var var.loop_carry_append_copies_verdict",
-        "card": "C-1210-1323"
-      },
-      {
-        "case": "modules.onnx refuse_each_string_element",
-        "card": "C-1210-1323"
-      }
-    ],
+    "read_at": "5469046aa0f84bb87634c7426069532e7e933858",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "05898b395032ff696452df8f258dcf3f21f566b0",
-  "pushed_develop_sha": "89a3918d0fcebe4545a7d51d0384a281a56fb66e",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "05657ccf49dc80c88a5637a32ac001ce013b39c1",
+  "pushed_develop_sha": "5469046aa0f84bb87634c7426069532e7e933858",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
