@@ -3670,6 +3670,21 @@ class Builder {
         const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
         size_t index, const std::vector<node_handle_t> &nexts,
         const std::vector<node_handle_t> &stateValues, size_t portBase);
+    /// One part of the state a loop's struct state was split into (design principles 10.5): a leaf
+    /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
+    /// is one struct. `steps` are the part's indices from the state the loop declared, which is the
+    /// path the graph and the diagnostics name it by; `bodyNodes`/`condNodes` are the reads of the
+    /// old state this part replaces; `component` is a leaf's position among the loop's states.
+    struct SplitPart {
+        Type *type = nullptr;
+        std::vector<size_t> steps;
+        std::string name;
+        bool split = false;
+        std::vector<node_handle_t> bodyNodes;
+        std::vector<node_handle_t> condNodes;
+        std::vector<SplitPart> children;
+        size_t component = 0;
+    };
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
     /// (design principles 3.10). The state itself stays: it is the value the program sees and
@@ -3683,10 +3698,18 @@ class Builder {
     /// the states follow it. `stateOrigin` is the source node the collection's FILL is filed under.
     /// The two together are what a caller that has no loop node yet -- the repetition built from
     /// an `each`-family node -- can give, so the recogniser has one caller shape, not two.
+    ///
+    /// `forceStates` is how many of the states the delivery reads as one row, and `rowRoot` is the
+    /// tree those states were split out of: a head of several states hands out the tuple of them,
+    /// and a struct state the struct itself, rebuilt from the parts a split made -- nesting
+    /// included, which is why the tree is given and not the type alone. Only the caller knows what
+    /// the program reads the loop as, so both are the caller's to give: the slot holds the round's
+    /// value, and the parts alone would not be it.
     std::vector<Type *> collectLoopAppends(
         const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
         const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
-        size_t forceStates = 0, std::vector<bool> *sequenceFlags = nullptr);
+        size_t forceStates = 0, const SplitPart *rowRoot = nullptr,
+        std::vector<bool> *sequenceFlags = nullptr);
     /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
     /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
     /// the value appended), in the ports of the condition (when given) and of the body. Returns
