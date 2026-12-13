@@ -26,7 +26,7 @@ baa3930e27b73d91 no test/cases/parse/rules/no_context.cml
 a34d5d53c71f25b6 ok test/cases/parse/rules/parameters.cml
 aeb4ab8980c8ab84 ok test/cases/parse/rules/values.cml
 bed54dbb47861601 no test/cases/parse/rules/when_after_body.cml
-36e29711385faefa ok test/cases/parse/rulings/count_until.cml
+af94439a382530bf ok test/cases/parse/rulings/count_until.cml
 eeae432ffa51bde0 ok test/cases/parse/rulings/doc_comment.cml
 8b89c2383bd831c6 ok test/cases/parse/rulings/doc_comment_blank_line.cml
 61ebc84e024c336c ok test/cases/parse/rulings/dotdot_looser_than_link.cml
@@ -746,7 +746,7 @@ c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 6c77276caf1fb363 ok src/stdlib/std.cml
 2c076bb243c0a583 ok src/stdlib/str.cml
-ffdad8cb73d551de ok src/stdlib/stream.cml
+4174728e5c74f4b7 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 b802c1da63487d23 ok src/stdlib/test_support.cml
