@@ -74,6 +74,15 @@ struct LoopLayout {
     /// joins the round's run into the collection slot element by element. It says nothing about a
     /// run that is a stream: the array path is the only one that reads it.
     bool spreadExit = false;
+    /// Which collection slots nothing reads: bit `c` is set when the program reads slot `c`'s value
+    /// nowhere, so the rounds are not stored and the loop hands out the empty array it started the
+    /// slot with (design/release reference `repetition/values` 2.1: what nobody reads is not kept).
+    /// The plan decides it from the frozen graph, where every reader the program has is in it.
+    /// Reading a *state* member says nothing about a collection slot, so it is not a reader of one.
+    /// A slot read only at its end is NOT marked: an array's length is the elements it holds, so
+    /// one cell would answer `len` with one, and that changes a value. No slot is marked at the
+    /// sixty-fourth or above, so the mask stays 0 for those.
+    uint64_t unreadCollections = 0;
 
     /// k + s: the number of components of a value that wraps its state.
     size_t valueComponentCount() const { return stateCount + collectionCount; }

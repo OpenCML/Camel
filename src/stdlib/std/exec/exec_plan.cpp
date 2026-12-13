@@ -140,6 +140,88 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
 
 namespace {
 
+/// Which collection slots of the loop `ref` nothing reads: a bit per slot. The frozen graph the
+/// plan is built from is where every reader the program has is in it, so the answer is asked here,
+/// once, where the loop node is in hand.
+///
+/// A slot is marked unread only when nothing reads it: no non-member user of the loop's value (a
+/// reader of the whole value, or of the sequence as a sequence), no user of a member read of that
+/// slot, and the graph's exit does not take the value the function hands out. A member read of a
+/// *state* member is not a reader of any collection slot and does not keep one -- the rounds of the
+/// collections are a different part of the value (the delivery read of a state member is such a
+/// user, `N18 -> N1A` in the GIR of `path_assigned.allocs`). A slot read as a sequence, or only at
+/// its end, keeps every round: an array's length is the elements it holds, so one cell would answer
+/// `len` with one.
+uint64_t unreadCollectionSlots(
+    const camel::graph::GraphView &view, const GCGraph &graph, camel::graph::NodeRef ref,
+    size_t stateCount, size_t collectionCount) {
+    if (collectionCount == 0 || collectionCount > 8) {
+        return 0;
+    }
+    // 0: not a member read; 1: a member read of a state; 2 or more: the index+2 of a collection.
+    const auto memberOf = [&](camel::graph::NodeRef node) -> std::optional<std::int64_t> {
+        if (view.shapeOf(node) != camel::ops::OperShape::Access) {
+            return std::nullopt;
+        }
+        const auto keys = view.inputs(node, camel::graph::PortGroup::Context);
+        if (keys.empty()) {
+            return std::nullopt;
+        }
+        const std::optional<slot_t> key = view.constantOf(keys.front());
+        if (!key.has_value()) {
+            return std::nullopt;
+        }
+        return camel::core::rtdata::fromSlot<std::int64_t>(*key);
+    };
+    std::vector<bool> observed(collectionCount, false);
+    for (const auto group : {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
+        for (const camel::graph::NodeRef user : view.users(ref, group)) {
+            const std::optional<std::int64_t> member = memberOf(user);
+            if (!member.has_value()) {
+                return 0; // the value itself is read: every round of every slot is kept
+            }
+            if (*member < static_cast<std::int64_t>(stateCount)) {
+                continue; // a state member: it says nothing about the collections
+            }
+            const size_t slot = static_cast<size_t>(*member) - stateCount;
+            if (slot >= collectionCount) {
+                return 0; // a member this layout does not name: keep everything rather than guess
+            }
+            bool read = false;
+            for (const auto inner :
+                 {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
+                if (!view.users(user, inner).empty()) {
+                    read = true;
+                }
+            }
+            observed[slot] = observed[slot] || read;
+        }
+    }
+    const camel::runtime::gc_node_ref_t exit = graph.exitNodeRef();
+    if (exit != camel::runtime::kInvalidNodeRef) {
+        const auto exitRef = static_cast<camel::graph::NodeRef>(exit);
+        for (const auto group :
+             {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
+            for (const camel::graph::NodeRef into : view.inputs(exitRef, group)) {
+                if (into == ref) {
+                    return 0; // the function hands the value out: it is read
+                }
+                const std::optional<std::int64_t> member = memberOf(into);
+                if (member.has_value() && *member >= static_cast<std::int64_t>(stateCount)) {
+                    return 0; // the exit takes a collected member: it is read
+                }
+            }
+        }
+    }
+    uint64_t unread = 0;
+    for (size_t c = 0; c < collectionCount; ++c) {
+        if (!observed[c]) {
+            unread |= (uint64_t{1} << c);
+        }
+    }
+    return unread;
+}
+
 /// The value behind the GATEs that order it after statements is `camel::runtime::valueBehindGates`:
 /// the first ordinary input, then the first context input, then nothing (camel/runtime/graph.h).
 /// The walk has no step guard, because a graph is acyclic.
@@ -364,6 +446,18 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // restates it.
             loop.layout.spreadExit =
                 view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
+        }
+        if (!each && loop.collectionCount != 0) {
+            // Which collection slots nothing reads is a question about storage, asked of the frozen
+            // graph, where every reader is in it: the rounds of a slot with no reader are not
+            // stored
+            // (`LoopLayout::unreadCollections`, read by the driver's `takeLoopRound`).
+            loop.layout.unreadCollections = unreadCollectionSlots(
+                view,
+                graph,
+                ref,
+                loop.layout.stateCount,
+                loop.layout.collectionCount);
         }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
