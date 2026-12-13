@@ -1368,14 +1368,14 @@ timeout_ms = 10000
 
 [[tests]]
 name = "path_assigned.allocs"
-desc = "A path assignment on an unshared `var` array does not copy: 30 writes in a loop allocate nothing of their own (the delta of `std::mem::blocks().allocs` is one, the array the loop hands out for the rounds it collected), while the control of 10 rounds that read the variable in between allocates 11 (one copy each round, and that array once). The array of a loop's rounds is made on its first round, once whatever the number of rounds, so a loop that runs no round has no such allocation. The first write after `var v = make_array()` allocates one: the array is the call's result, which the callee may hold (here it is a constant of the program), so the first write may not edit it. Every write after it allocates nothing, because each is made on the value the write before it made. After `let kept = v` a write allocates one and `kept` is unchanged."
+desc = "A path assignment on an unshared `var` array does not copy: 30 writes in a loop allocate nothing of their own (the delta of `std::mem::blocks().allocs` is zero: nothing reads the value the loop hands out, so its rounds are not collected), while the control of 10 rounds that read the variable in between allocates 10 (one copy each round). The array of a loop's rounds is made on its first round, once whatever the number of rounds, so a loop that runs no round has no such allocation. The first write after `var v = make_array()` allocates one: the array is the call's result, which the callee may hold (here it is a constant of the program), so the first write may not edit it. Every write after it allocates nothing, because each is made on the value the write before it made. After `let kept = v` a write allocates one and `kept` is unchanged."
 kind = "behavior"
 case = "../../../cases/linear/byref/path_assigned_allocs.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
+expect_stdout_exact = "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

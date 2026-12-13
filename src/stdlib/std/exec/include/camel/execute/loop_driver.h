@@ -254,6 +254,12 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 shape.valueType);
         }
         for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
+            if (c < 64 && ((shape.layout.unreadCollections >> c) & 1u) != 0) {
+                // Nothing reads this slot's value, so the rounds are not stored: the loop hands out
+                // the empty array it started the slot with and pays no growth for it
+                // (`LoopLayout::unreadCollections`, `ExecPlan`).
+                continue;
+            }
             const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
                 shape.valueType->typeAt(shape.layout.collectionValueIndex(c)));
             auto *array = state->template get<::Array *>(shape.layout.collectionValueIndex(c));
