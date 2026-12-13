@@ -2,7 +2,7 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:d7e9feb3efa86e638ea8ff748ce4a255d64d0ed1ec54108b5b2bcaed92d759ed","files":"sha256:2e243b4e827b368b5f4ec50db553ff49a3d864f00a870bdf9f792498ffe7f2f2","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:740723a4585b4a3aa2a26732f89f547813ece95f009fce8cbc853911dd1c17f8"},
+    "inputs": {"selection":"sha256:ed8bf9db0ea91f3a6c9f5034dc2a182acad7143d0ab564d12b27be3414c07a32","files":"sha256:2e243b4e827b368b5f4ec50db553ff49a3d864f00a870bdf9f792498ffe7f2f2","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:740723a4585b4a3aa2a26732f89f547813ece95f009fce8cbc853911dd1c17f8"},
     "totals": {"files":9897,"rows":2453,"dirRows":952,"fileRows":1031,"noneRows":470,"uncoveredRows":415,"excludedRows":55,"uncoveredNotAllowlisted":29,"planFiles":570,"casesInLayer":8365},
     "groups": [
         {"group":"benchmark","files":235,"excludedByRule":0,"allowlisted":true},
@@ -869,7 +869,7 @@
         {"kind":"dir","pattern":"test/cases/opt/progen/findings/","scope":"test/cases/opt/progen/findings","files":42,"plans":["test/plans/feat/mm/capacity.plan.toml","test/plans/feat/opt/progen_simplify.plan.toml","test/plans/feat/parse/frontend.plan.toml"],"cases":19},
         {"kind":"dir","pattern":"test/cases/opt/progen/judgement/","scope":"test/cases/opt/progen/judgement","files":4,"plans":["test/plans/feat/parse/frontend.plan.toml","test/plans/feat/trans/cpp.plan.toml"],"cases":62},
         {"kind":"dir","pattern":"test/cases/regress/","scope":"test/cases/regress","files":1,"plans":["test/plans/feat/parse/frontend.plan.toml","test/plans/regress/nested_loop_stale_read.plan.toml"],"cases":14},
-        {"kind":"dir","pattern":"test/cases/smoke/core/","scope":"test/cases/smoke/core","files":3,"plans":["test/plans/feat/opt/each_find_value_slot.plan.toml","test/plans/feat/opt/each_node.plan.toml","test/plans/feat/parse/frontend.plan.toml","test/plans/smoke"],"cases":16},
+        {"kind":"dir","pattern":"test/cases/smoke/core/","scope":"test/cases/smoke/core","files":3,"plans":["test/plans/feat/opt/each_find_value_slot.plan.toml","test/plans/feat/opt/each_node.plan.toml","test/plans/feat/opt/each_stream_components.plan.toml","test/plans/feat/parse/frontend.plan.toml","test/plans/smoke"],"cases":19},
         {"kind":"dir","pattern":"test/cases/tools/facts/","scope":"test/cases/tools/facts","files":6,"plans":["test/plans/feat/modules","test/plans/feat/parse/frontend.plan.toml","test/plans/feat/tools","test/plans/feat/tools/facts.plan.toml","test/plans/feat/trans"],"cases":2236},
         {"kind":"dir","pattern":"test/cases/tools/unicode/","scope":"test/cases/tools/unicode","files":1,"plans":["test/plans/feat/modules/unicode_paths.plan.toml","test/plans/feat/parse/frontend.plan.toml","test/plans/feat/tools"],"cases":99},
         {"kind":"dir","pattern":"test/cases/trans/cml/","scope":"test/cases/trans/cml","files":20,"plans":["test/plans/feat/parse/frontend.plan.toml","test/plans/feat/trans/cml.plan.toml"],"cases":14},
