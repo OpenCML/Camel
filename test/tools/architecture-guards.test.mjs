@@ -189,6 +189,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-pass-call-operator-registrations': 0,
         'check-fact-kind-registrations': 0,
         'check-prl-item-disposition': 0,
+        'check-ruleset-module-surface': 1000000,
         'check-child-process-imports': 1000000,
         'check-internal-files': 1000000,
         'check-internal-lines': 100000000,
@@ -201,6 +202,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
     assert.match(out.stdout, /check-pass-kernel-registrations: \d+ .*at the baseline/)
     assert.match(out.stdout, /check-internal-files: \d+ .*below the baseline/)
     assert.match(out.stdout, /check-internal-lines: \d+ .*below the baseline/)
+    assert.match(out.stdout, /check-ruleset-module-surface: \d+ .*below the baseline/)
     assert.equal(run('guards.mjs', ['--baseline', file, '--enforce']).status, 1)
 })
 
