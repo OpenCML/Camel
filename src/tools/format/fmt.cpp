@@ -588,6 +588,13 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
     const auto &parentParams = context->get<cst::ParentParams>();
     const auto &typeExpr     = context->type();
     const auto &stmtBlock    = context->get<cst::StmtBlock>();
+    // `native` is a word rather than a reserved one, and the implementation such a declaration
+    // names stands in a `from` clause after the signature and its condition (design principles
+    // 6.4). Both belong to the declaration, so the text the formatter writes carries them; a
+    // text without them reads as a declaration that names no implementation.
+    const bool native =
+        context->tok(TK::Identifier) && context->tok(TK::Identifier)->text() == "native";
+    const auto nativeFrom = context->get<cst::NativeFrom>();
 
     for (const auto &tagUse : context->all<cst::TagUse>()) {
         // The comments written between the tag and the declaration it belongs to are written here,
@@ -620,6 +627,9 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
     // the source stay in the token stream for the real visit.
     const auto buildHead = [&](bool splitParams) {
         string prefix;
+        if (native) {
+            prefix += "native ";
+        }
         // An operator overload is written `func operator +(...)`: the word, one space, the symbol
         // and the parameters right after it (design principles 4.3; the notation is provisional).
         if (const auto operatorName = context->get<cst::OperatorName>()) {
@@ -651,6 +661,14 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
             // (design principles 4.4): it is part of the declaration, so leaving it out changes
             // the AST the text parses to and, with it, the names synthesized from positions.
             clauses.push_back(any_cast<string>(visitWhenClause(whenClause)));
+        }
+        if (nativeFrom) {
+            // The implementation a native declaration names, last (parser.cpp, parseFuncDeclRest):
+            // it stands where a body would, so a declaration that has it and one that does not
+            // are two different declarations.
+            if (const auto uri = nativeFrom->tok(TK::String)) {
+                clauses.push_back("from " + formatStringLiteral(uri->text()));
+            }
         }
         return std::make_pair(signature, clauses);
     };

@@ -4378,8 +4378,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     if (deferredEmpty) {
         node_handle_t next = loopStateValueOf(bodyPart->value);
-        if (bodyPart->returned ||
-            !inferLoopStateFromAppend(bodyPart, condPart, gct, initial, stateTypes, 0, next)) {
+        if (!inferLoopStateFromAppend(bodyPart, condPart, gct, initial, stateTypes, 0, next)) {
             diags_->of(SemanticDiag::LoopStateWithoutType)
                 .atOrigin(gct->loopInitial(0)->origin())
                 .commit(
