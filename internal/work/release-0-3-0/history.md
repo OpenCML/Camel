@@ -3896,3 +3896,13 @@ the staging is not the repository tip and could not be made so:
 - `moved-entries` 的 +1 是**新增条目**（`"new": "modules.dpack5/shape5_spread_by_signature", "added": true`），旧的 `removed` 条目本来就在；`"new"` 445→446、`"old"` 570→570；旧名在 `test/plans` 0 命中、新名在计划条目里恰一处，`ast_hashes` 的 +1 行正对该 case 文件。
 - **一个被误读的数**：合并批印的 `[moved-entries] 8231 entries before, 8232 after` 里的 N **不是 `test/selection/moved-entries.json` 的行数**（那个文件是 445 + 570 = 1015），而是 `check-moved-entries.mjs` 数出来的**计划条目总数**（`a.total`/`b.total`）。⇒ 报"`moved-entries` 8231 → 8232"时要写"条目总数"，别让人去映射文件里找 8231；这个数在文件里 0 命中不是缺陷。
 - 那 4 笔落尖提交全在协调者名下、只动 5 个文件（case +13、plan +14、`ast_hashes` +1、`coverage` 668/668、`moved-entries` +6），无夹带；两笔 "regenerated" 在不同父线上各 668/668，净变化只发生一次。
+## 12-13 下午（四）：待改判的旧卡清单（18:00 报点一起改）
+
+零构建清账扫了 `doing`/`在做`/`blocked` 三类（`todo`/`open`/`taken`/`开卡`/`无主` 没扫），要改判的如下，改动攒到报点，一行一条：
+- 转 `done`（12-02～12-06 的工具面/宿主面读数卡，读数已成文、无在飞枝、完成列空）：`C-1202-17`、`C-1204-167`、`C-1204-168`、`C-1204-169`、`C-1204-210`、`C-1204-215`、`C-1204-216`
+- 转 `todo`（真缺陷清单，不是读数）：`C-1204-174`（`--layer` 模板替换静默丢 `-Build release`）、`C-1204-184`（token 池上界两套数）、`C-1204-212`（`-Wswitch` 11 条）
+- 保留并补一句：`C-1204-47`（两笔只落一半：`d1af8f6b9a` rc=1、`6d8595e1f6` rc=0）
+- 并卡：`C-1123-33` 两行（同卡同题两行）并一；`D-1129-004` 三行并一后关（最新行自述"内容已并进 `D-1130-009`/`D-1130-152`，无剩余步"）
+- 改判：`D-1128-71` → `todo`（自述"已裁定按丙走"）；`C-1124-8` → 等决策（阻塞在决策、不是前置卡）
+- 保留反例（不入改判）：`D-1128-52`（`task-383` 仍 pending）、`C-1204-47`（见上）
+- 判据：车道名与卡号后缀在 1068 条枝名里双 0 命中（`record/promotion-<数字>-<sha>` 那种巧合不计）；11 条逐条回到 tip 副本核过卡号与状态
