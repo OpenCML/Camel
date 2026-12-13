@@ -362,10 +362,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "rulings.open_interval_printed"
-desc = "An interval written with an end left out is a value the program holds: `1..4`, `..3`, `2..` and `..` are bound to names in one program, the field each left-out end stands in has no value, and the program runs to its end -- so what this entry reads is that nothing about the writing refuses the value. The count is taken at the one place a range with both ends has one: `len(1..4)` is 3. A printed range read back as the spelling the program wrote is not what is read here: no printer renders a value as source, so that text would be a promise and not a program."
+name = "rulings.open_interval_in_a_value_position"
+desc = "An interval written with an end left out is a value the program holds in a name: `1..4`, `..3`, `2..` and `..` are bound in one program, the field each left-out end stands in has no value, and the program runs to its end, so nothing about the writing refuses the value. The one count taken is the one a range with both ends has: `len(1..4)` is 3. What the three open forms earn is read elsewhere -- the value's own fields in `open_interval_values.cml`, and the refusal of a reader of a missing end in the entries beside it."
 kind = "behavior"
-case = "../../../cases/parse/rulings/open_interval_printed.cml"
+case = "../../../cases/parse/rulings/open_interval_in_a_value_position.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "3\n"

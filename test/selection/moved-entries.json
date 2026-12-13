@@ -3558,10 +3558,10 @@
           "why": "The same refusal for the second reader of a range's ends, written with the other open spelling: `to_array` of `..b`, so the two spellings are one fact in the reading a negative entry pins."
         },
         {
-          "new": "parse.rulings/rulings.open_interval_printed",
+          "new": "parse.rulings/rulings.open_interval_in_a_value_position",
           "plan": "test/plans/feat/parse/rulings.plan.toml",
           "added": true,
-          "why": "A range value is printed back as the interval the program wrote, with an end that is empty written as the end that is left out, so a printed program that holds an open range re-parses to the same value under the same spelling."
+          "why": "An open interval is a value the program holds in a name: the four writings bind in one program, the field a left-out end stands in has no value, the program runs to its end, and the one count is the one a bounded range has -- `len(1..4)` is 3. The printing of a range back as its source is not part of this entry, because no pass in the tree renders a value as the source that wrote it."
         },
         {
           "old": "modules.dpack5/shape5_spread",
