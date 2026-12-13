@@ -497,9 +497,18 @@ bool nodeKeepsItsInput(node_handle_t node) {
     // empty access list, and an operator nobody declared a clause for is not one (design
     // principles 3.3). This is a node of a draft, so there is no fact to read it at -- and a call a
     // pass wrote by URI alone records no declaration here, which is the same answer: a holder.
-    if (op == nullptr || camel::core::OperatorTable::instance().effectOf((*op)->uri()) !=
-                             camel::core::sem::Effect::Pure) {
+    if (op == nullptr) {
         return true;
+    }
+    const auto &operators = camel::core::OperatorTable::instance();
+    if (operators.effectOf((*op)->uri()) != camel::core::sem::Effect::Pure) {
+        return true;
+    }
+    // An operator whose declaration says its result is a fresh allocation returns storage of its
+    // own, so it does not keep the value it read (`OperatorTraits::freshResult`, read off the
+    // operator's declaration and not off its name).
+    if (operators.freshResult((*op)->uri())) {
+        return false;
     }
     const Type *result = valueTypeOf(nodeTypeOf(node));
     // A string is not an array: a computation that makes one cannot hand out what it read.
