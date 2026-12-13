@@ -142,7 +142,7 @@ timeout_ms = 20000
 [[tests]]
 name = "loops.zero_leaf_state.dump"
 tier = "slow"
-desc = "On the graph the zero-leaf state stays the loop's one state, not a list of components: the state the head declares is the empty struct '{}', and its value enters the named type `Nothing` by the conversion node `:op/enter`, so what the program sees is still a zero-leaf struct of the type it declared. A `for` over a range also carries the stream's cursor and its end beside that state -- that is the loop's own state, not the program's (design principles 5.4) -- so the entry this reads is the user's state, the last component of the tuple."
+desc = "On the graph the zero-leaf state stays the loop's one state, not a list of components: the state the head declares is the empty struct '{}', and its value enters the named type `Nothing` by the conversion node `:op/enter`, so what the program sees is still a zero-leaf struct of the type it declared. The loop's value is a tuple -- the states it carries first, then the array its rounds collect -- so the entry this reads is the user's state, the first component, which the collected array `Nothing[]` follows."
 kind = "behavior"
 case = "../../../cases/linear/loops/zero_leaf_state.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -153,18 +153,31 @@ verify_script = """
 const lines = input.normalized.stdout.split(String.fromCharCode(10))
 const loops = lines.filter((l) => l.includes('type="LOOP"'))
 assert(loops.length > 0, 'the dump has no LOOP node to read the state shape from: ' + input.normalized.stdout)
-// A `for` over a range walks a stream, and a stream's cursor is the loop's own state (design
-// principles 5.4), so that loop carries `(int.., bool)` beside the state the program wrote.
-// What this reads is the user's state: the last component of the tuple, or the only value when
-// the head declares no other state. The premise moved when a range became a value; the reading
-// below is the same one it always made.
+// The loop's value is a tuple: the states it carries come first, then the array its rounds
+// collect. The program's state is the zero-leaf struct it declares, so the tuple's first
+// component is that state's type, `Nothing` -- the empty struct this case writes -- and the
+// collected array of a round's value is what follows it. This reads the head's own state, not a
+// list of components and not the collection.
+const components = (t) => {
+    let depth = 0
+    let cur = ''
+    const out = []
+    for (const ch of t) {
+        if (ch === '(' || ch === '[') depth += 1
+        else if (ch === ')' || ch === ']') depth -= 1
+        if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
+        cur += ch
+    }
+    if (cur.trim() !== '') out.push(cur.trim())
+    return out
+}
 const userState = (l) => {
     const m = l.match(/value_type="([^"]*)"/)
     let t = m ? m[1] : ''
     if (t.startsWith('(') && t.endsWith(')')) { t = t.slice(1, -1) }
-    return t.split(', ').pop() === '{}'
+    return components(t)[0] === 'Nothing'
 }
-assert(loops.every((l) => userState(l)), 'a zero-leaf loop state is not the empty struct: ' + loops.join(' | '))
+assert(loops.every((l) => userState(l)), 'the first component of a zero-leaf loop state is not the empty struct it declares: ' + loops.join(' | '))
 // The state enters the named type by a conversion node, and that node is `:op/enter` (it was
 // `:op/cast` when this case was written): the entry of a region, `type="OPER"`, holding the
 // empty struct it enters with. Same claim, the name the graph gives it today.
