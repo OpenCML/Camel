@@ -367,6 +367,8 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
 
         {"struct/last_arr", __last_arr__},
 
+        {"struct/is_empty_arr", __is_empty_arr__},
+
         {"struct/range", __range__},
 
         // The range as its own value, the record `Range` the interval `a..b` is.
@@ -711,6 +713,7 @@ void registerBuiltinOperatorTraits() {
         "struct/contains_arr",
         "struct/contains_str",
         "struct/iter_str",
+        "struct/is_empty_arr",
         "struct/last_arr",
         "struct/len_arr",
         "struct/len_bytes",
@@ -841,6 +844,9 @@ void registerBuiltinOperatorTraits() {
     // element). A walk that needs to know whether anything reads the elements asks this record the
     // same way it asks the last element's, instead of naming this operator in a special case.
     registry.declareShape("std:struct/len_arr", camel::ops::OperShape::LengthOnly);
+    // Whether a sequence has an element at all: `is_empty(xs)`. It reads no element, and the answer
+    // a repetition's value can give for it is one place -- whether any round ran.
+    registry.declareShape("std:struct/is_empty_arr", camel::ops::OperShape::Emptiness);
     // Which subscript form of the language each of these is: the fact a reader asks instead of the
     // letters of a URI when what it needs is not *which* operator the node names but *what kind of
     // form* it is -- how many ordinary operands it carries, and which one of them is the step

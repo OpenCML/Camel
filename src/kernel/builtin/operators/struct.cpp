@@ -877,6 +877,16 @@ slot_t __last_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return arr->get<slot_t>(n - 1);
 }
 
+// Whether the array has no element at all. It is `len`'s neighbour and its answer reads no element
+// of the array, which is why the shape it declares says so (`OperShape::Emptiness`): a walk that
+// only needs to know whether anything is there asks the operator's record instead of its name.
+slot_t __is_empty_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    Array *arr = norm.get<Array *>(0);
+    return rtdata::toSlot<Bool>(arr->size() == 0);
+}
+
 slot_t __concat_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Array *lhs    = norm.get<Array *>(0);
     Array *rhs    = norm.get<Array *>(1);

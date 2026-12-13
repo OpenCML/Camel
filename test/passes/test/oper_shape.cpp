@@ -59,6 +59,8 @@ const char *shapeText(camel::execute::OperShape shape) {
         return "last_element";
     case camel::execute::OperShape::LengthOnly:
         return "length_only";
+    case camel::execute::OperShape::Emptiness:
+        return "emptiness";
     case camel::execute::OperShape::None:
         break;
     }

@@ -49,6 +49,7 @@ slot_t __add_bytes__(ArgsView &with, ArgsView &norm, camel::core::context::Conte
 slot_t __eq_bytes__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __idx_take_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __last_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __is_empty_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __concat_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __append_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // A private copy of an array: the first state of a loop whose body only appends to it.

@@ -4686,6 +4686,7 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     case execute::OperShape::Refining:
     case execute::OperShape::LastElement:
     case execute::OperShape::LengthOnly:
+    case execute::OperShape::Emptiness:
     case execute::OperShape::None:
         break;
     }

@@ -224,14 +224,15 @@ slot_t runShapedOperator(
         return runConstruction(graph, node, frame);
     case OperShape::Access:
         return runAccess(graph, node, frame);
-    // No kind stands for an entering, a refinement, a read of a last element or a read of a length:
-    // all are OPER nodes with their own kernel (`operators/cast.cpp`), and this function runs a
-    // *kind's* frame. The labels name the shapes the switch would otherwise leave out, and they
-    // reach the answer the kind's absence deserves.
+    // No kind stands for an entering, a refinement, a read of a last element, a read of a
+    // length or a read of the emptiness: all are OPER nodes with their own kernel
+    // (`operators/cast.cpp`), and this function runs a *kind's* frame. The labels name the shapes
+    // the switch would otherwise leave out, and they reach the answer the kind's absence deserves.
     case OperShape::Entering:
     case OperShape::Refining:
     case OperShape::LastElement:
     case OperShape::LengthOnly:
+    case OperShape::Emptiness:
     case OperShape::None:
         break;
     }

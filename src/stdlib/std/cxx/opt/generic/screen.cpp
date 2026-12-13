@@ -162,14 +162,15 @@ bool mayFold(const GCGraph &graph) {
                     return true; // a conversion of a constant
                 }
                 break;
-            // No node kind stands for an entering, a refinement, a copy, a read of a last element
-            // or a read of a length: all are OPER nodes, and this switch reads kinds. The labels
-            // are here so the enum is named in full.
+            // No node kind stands for an entering, a refinement, a copy, a read of a last element,
+            // a read of a length or a read of the emptiness: all are OPER nodes, and this switch
+            // reads kinds. The labels are here so the enum is named in full.
             case camel::execute::OperShape::Entering:
             case camel::execute::OperShape::Refining:
             case camel::execute::OperShape::Clone:
             case camel::execute::OperShape::LastElement:
             case camel::execute::OperShape::LengthOnly:
+            case camel::execute::OperShape::Emptiness:
             case camel::execute::OperShape::None:
                 break;
             }

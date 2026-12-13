@@ -265,6 +265,21 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
             auto *array = state->template get<::Array *>(shape.layout.collectionValueIndex(c));
             const slot_t roundValue =
                 produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c));
+            if (c < 64 && ((shape.layout.lastOnlyCollections >> c) & 1u) != 0) {
+                // Every reader of this slot reads no element of it -- it asks whether the slot is
+                // empty, or reads its last element -- so one cell answers for the rounds: the slot
+                // holds the value the last round produced and keeps nothing before it. The first
+                // round appends, and every round after it writes that one place
+                // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). A round that hands out a run
+                // (`spreadExit`) is not marked: one cell would have to be the run's last element,
+                // which this path does not compute.
+                if (array->size() == 0) {
+                    array->append(roundValue, arrayType);
+                } else {
+                    array->set(0, roundValue, arrayType);
+                }
+                continue;
+            }
             if (shape.layout.spreadExit) {
                 // A round that hands out a run (`...` where the body's value goes) adds the whole
                 // run to the collection: each element of it is appended, so the copy a round costs

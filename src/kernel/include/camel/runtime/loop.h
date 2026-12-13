@@ -83,6 +83,15 @@ struct LoopLayout {
     /// one cell would answer `len` with one, and that changes a value. No slot is marked at the
     /// sixty-fourth or above, so the mask stays 0 for those.
     uint64_t unreadCollections = 0;
+    /// Which collection slots are read only where no element is read: bit `c` is set when every
+    /// reader of slot `c` reads the element count or the emptiness of the array and never an
+    /// element of it (`OperShape::LastElement` or `OperShape::Emptiness`). One cell then answers
+    /// for every round -- the last round's value -- because the only questions left are "is it
+    /// empty" and "what is its last element" (`design/release reference repetition/values` 2.1).
+    /// A slot read with `OperShape::LengthOnly` is NOT marked: its answer is the number of rounds
+    /// the array holds, and one cell would answer 1. A slot whose round hands out a run
+    /// (`spreadExit`) is not marked either, and neither is one below the sixty-fourth slot.
+    uint64_t lastOnlyCollections = 0;
 
     /// k + s: the number of components of a value that wraps its state.
     size_t valueComponentCount() const { return stateCount + collectionCount; }

@@ -1050,6 +1050,13 @@ export func print(r: Range) => void {
 // says how a repetition walks it, and a range is the one type the core reads itself, as it reads
 // an array's first dimension.
 
+/// Whether the array has no element at all: `len(xs) == 0` as one reader, and the one a loop's
+/// sequence is asked when the question is only whether it made a round. It reads no element of the
+/// array (operator shape `Emptiness`), so a reader that asks it does not need the sequence whole.
+/// @example [1, 2]->is_empty()    // false
+/// @example ([] as int[])->is_empty()    // true
+export native func is_empty::<A>(x: A) => bool when is_array::<A>() from 'std:struct/is_empty_arr'
+
 /// The last element. An empty array has none: check len first. Negative indices are not
 /// counted from the end (a negative index is a fault), so this is how the last element is
 /// written.
@@ -1064,7 +1071,7 @@ export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
 /// @example ([] as int[])->last_or<0>    // 0
 with <dflt: T>
 export func last_or::<T>(xs: T[]) => T {
-    return if len(xs) == 0 then dflt else xs->last
+    return if xs->is_empty() then dflt else xs->last
 }
 
 /// The last element a stream hands out. A stream with no element hands out none, so this is the
