@@ -3582,6 +3582,55 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     return eachNode;
 }
 
+node_handle_t
+Builder::buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType) {
+    // The space is a stream and the value is the array its positions make: the rounds are pulled
+    // from the space, and the array is what the conversion asks the repetition for. The join is the
+    // collecting one -- the positions are the value, by position -- and no condition tells the
+    // rounds apart, because the conversion takes all of them (repetition 2.1, streams 1).
+    ENTER("EACH");
+    node_handle_t elementPort{};
+    arm_ptr_t body = buildArm(
+        gct,
+        [&] { return elementPort; },
+        runtime::GCRegionKind::EachBody,
+        [&](ArmBuild &part) {
+            // A body that is the element itself: one port, and that port is the value the region
+            // hands back. Every EACH body is built here, so the node has one construction whatever
+            // wrote it, and a conversion's body is the smallest one of them.
+            elementPort = currGraph_->addRegionPortNode(resultType, std::string("$element"));
+            part.graph->edit().setNodeRegion(nodeIdOf(elementPort), part.region);
+            part.ports.push_back(elementPort);
+            FunctionTypeFactory params;
+            params.addNormArg("$element", resultType, false);
+            params.setExitType(Type::Void());
+            const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(elementPort)};
+            part.graph->edit().setRegionPorts(part.region, ids);
+            part.graph->edit().setRegionParams(part.region, params.build());
+        });
+    // The value is an array, not a stream: a stream space hands its positions to the repetition a
+    // round at a time, and this is the one form that says the positions are a value here, taken as
+    // they come. The node's type is the answer, and the plan reads the delivery from it (a stream
+    // delivers, an array collects) -- there is no second statement of the same fact.
+    Type *valueType = ArrayType::create(resultType);
+    node_handle_t eachNode =
+        currGraph_->addRegionEachNode(runtime::EachJoin::Collect, /*spaceForm=*/0, valueType);
+    registerNodeOrigin(context_, eachNode, gct, "gir.each");
+    stampPermissions(eachNode);
+    linkNodes(LinkType::Norm, space, eachNode);
+    // The With inputs are the results of the regions and the slot the rounds are counted in; this
+    // form has no condition region, so the body is the node's only region and it sits at index 1
+    // (graph_view's regionsOwnedBy reads the condition first, whether or not there is one).
+    linkNodes(LinkType::With, body->output, eachNode);
+    linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), eachNode);
+    auto &draft = currGraph_->transaction().edit();
+    draft.setRegionOwner(body->region, nodeIdOf(eachNode), 1);
+    draft.setRegionResult(body->region, nodeIdOf(body->output));
+    chainStatement(eachNode, eachNode);
+    LEAVE("EACH");
+    return eachNode;
+}
+
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // Whether the space this loop walks is a stream, set where the space is built. Such a loop
     // reads its space through the loop's own framework (the plan gives it a cursor slot), so the
