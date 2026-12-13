@@ -1347,6 +1347,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]
+name = "selfchecks.merge_batch_pregenerate"
+tier = "slow"
+desc = "`test/tools/merge-batch-pregenerate.test.mjs`: a lane that changes the input of a generated build-input file without carrying the regenerated file builds green, because the tool regenerates it before the build in one merge commit; the step after the build rewrites nothing."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-pregenerate.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-pregenerate: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
 name = "selfchecks.merge_batch_docs_only"
 tier = "slow"
 desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge, builds nothing, reads no plan and writes no `Lane-Reading` line."

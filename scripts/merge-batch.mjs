@@ -23,6 +23,13 @@
  *      unchanged on theirs"), and a conflict resolved by taking the other side loses them the same
  *      way. A file missing for either reason stops the tool, unless a later lane of the batch deletes
  *      it on purpose; the report then names that lane.
+ *   2a. Before every build (each prefix of the search in step 4 and each rebuild after a drop, on
+ *      the merged tree it builds), the generated files the build itself reads are made current: the
+ *      entries that are not `host` and whose file is a build input (the diagnostics tables the build's
+ *      own `--check` compares with their registry; a build never regenerates them). Check first,
+ *      regenerate only a stale one, check again, and commit the result as a merge on top of the
+ *      tree, so the build compiles the regenerated files; that commit is part of what is pushed.
+ *      The step of 2b then finds those entries current and does not rewrite them.
  *   2b. After the build has settled which lanes stay (steps 3 and 4), the generated-file step runs
  *      on the merged tree for every batch that merges anything, whether or not the batch touched a
  *      listed file: each of them is made from the whole tree, and two branches' copies can both be
@@ -194,7 +201,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { arrivalClass, docsOnly, reachesBuild } from './lib/reading-scope.mjs'
 import { processTracesReason, readProcessTraces } from './lib/process-traces.mjs'
-import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from './common.js'
+import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS, isBuildInput } from './common.js'
 import { buildTouch, generatorTouch } from './lib/build-scope.mjs'
 import { runWatchedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
@@ -1307,9 +1314,11 @@ function commitMessageTraces(from, to) {
  * are generated from); empty means they run. `skipEntries` is the reason the whole step is not run
  * (the batch changed no generator and nothing a generator loads, so the files cannot have gone stale
  * for a reason it brought): the entries are then left alone and only `formatted` is committed.
+ * `only`, when given, is a predicate over the entries: the step then runs just those local entries
+ * (the pre-build form, see `pregenerateBuildInputs`) and commits only their files.
  * Returns the new tip, or the old one when nothing changed.
  */
-function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', formatted = [], skipEntries = '') {
+function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', formatted = [], skipEntries = '', only = null) {
     // The list the step runs is the one the merged tree carries: a batch can bring a change to this
     // file (a generator moving to the host, say), and the step must act on the tree it is acting on.
     const entries = readGeneratedList(tip)
@@ -1319,13 +1328,14 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
     git(['checkout', '--quiet', '--detach', tip])
     // `formatted` arrives from the caller: formatting ran before the build, and the files it rewrote are
     // committed with the generated ones so the batch pushes one tree.
-    const running = skipEntries ? [] : entries
+    const running = skipEntries ? [] : only ? entries.filter(only) : entries
     if (skipEntries && entries.length > 0) {
         process.stdout.write(`merge-batch: not running the generated-file step (${entries.map((one) => one.file).join(', ')}): ${skipEntries}\n`)
     }
     const addPaths = [...running.map((one) => one.file), ...formatted]
     const local = running.filter((one) => !one.host)
     const hosted = running.filter((one) => one.host)
+    if (only && local.length === 0) return tip
     checkLocalEntries(local)
     if (hosted.length > 0 && skipHost) {
         process.stdout.write(`merge-batch: not running the host half of the generated-file step (${hosted.map((one) => one.file).join(', ')}): ${skipHost}\n`)
@@ -1335,7 +1345,7 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
     if (addPaths.length > 0) git(['add', '-A', '--', ...addPaths])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
-        const title = running.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
+        const title = only ? 'generated build inputs checked and regenerated on the merged tree' : running.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
         // The files go to the output, not into the message: a message is read by someone asking why a
         // line changed, and a list of paths (some of them dated records) is what the process-trace
         // check refuses there.
@@ -1361,6 +1371,18 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
         git(['checkout', '--quiet', '--detach', result])
     }
     return result
+}
+
+/**
+ * The generated files the build itself reads and checks for freshness (the diagnostics tables the
+ * build's own `--check` compares with their registry): they must be current before the build, because
+ * a build never regenerates. Only entries that need no built compiler qualify. Returns the commit to
+ * build for `sha`: `sha` itself when those files are current, else a merge on top of it that carries
+ * their regenerated copies.
+ */
+function pregenerateBuildInputs(baseSha, sha) {
+    git(['checkout', '--quiet', '--detach', sha])
+    return regenerateGenerated(baseSha, sha, [], '', [], '', (one) => !one.host && isBuildInput(one.file))
 }
 
 // The ratchet on plan files: a field a kind does not read is no test. It runs in seconds, and a plan that
@@ -2032,13 +2054,18 @@ function main() {
     // the batch as it stood then, so its list can name a path only the dropped lane had; the landing
     // commit stages the list, and a pathspec no tree carries stops `git add` and the batch with it.
     let dropped = false
+    // The commit the last green build compiled: the last merge, plus the commit that regenerated the build-input generated files when they were stale.
+    let builtTip = null
     if (merged.length > 0 && !pagesOnly && !buildSkipped) {
         for (;;) {
-            git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
+            const target = pregenerateBuildInputs(baseSha, merged[merged.length - 1].sha)
             const full = runBuild(args.build, `${merged.length} merge(s)`)
             buildSeconds += full.seconds
             builds += 1
-            if (full.code === 0 && !full.timedOut) break
+            if (full.code === 0 && !full.timedOut) {
+                builtTip = target
+                break
+            }
             if (full.timedOut || full.code !== args.redExit) {
                 splitOrFail(2, `${noVerdict(full, args.redExit)}; nothing was pushed and no lane was dropped`, null)
             }
@@ -2064,7 +2091,7 @@ function main() {
             let bad = merged.length
             while (bad - good > 1) {
                 const mid = Math.floor((good + bad) / 2)
-                git(['checkout', '--quiet', '--detach', merged[mid - 1].sha])
+                pregenerateBuildInputs(baseSha, merged[mid - 1].sha)
                 const probe = runBuild(args.build, `first ${mid} merge(s)`)
                 buildSeconds += probe.seconds
                 builds += 1
@@ -2096,7 +2123,7 @@ function main() {
     }
 
     stopIfAsked('the generated-file step')
-    let tip = merged.length ? merged[merged.length - 1].sha : baseSha
+    let tip = builtTip ?? (merged.length ? merged[merged.length - 1].sha : baseSha)
     git(['checkout', '--quiet', '--detach', tip])
     if (merged.length > 0) {
         const built = tip
