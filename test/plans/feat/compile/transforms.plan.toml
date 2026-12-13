@@ -3240,6 +3240,19 @@ expect_stderr_contains = ["operator `tensor:maximum`", "the family holds no rule
 timeout_ms = 20000
 
 [[tests]]
+name = "last_read_answers_its_gradient"
+desc = "The gradient of a function whose body reads the last element of an array. The read is linear, so its transpose is a scatter into an array of the operand's length, and that length is the one fact the reverse side cannot compute: a transpose rule is handed the cotangent and no forward value, and `T[]` states no length in its type. The read answers it the same way the array read does -- the linear half takes the tangent in a spelling that states the count (`pick_at(dxs, len(xs) - 1, len(xs))`, the arrangement `jvp_idx_arr` uses for `xs[i]`), so the transposition has the number to build its zeros from and reads nothing of the array. At (3, 2, 5) the value is 5.0 and the gradient is [0, 0, 1]: the position read receives the cotangent and the two the body never read stay zero."
+kind = "behavior"
+case = "../../../cases/compile/transforms/last_read_answers_its_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["value = 5.0", "d/dxs = [0.0, 0.0, 1.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "vjp_answers_abs_log_maximum_and_minimum"
 desc = "The route that does take these gradients, element by element: `split` cuts the forward half out and the transpose turns the **linear** half, so `vjp` answers `abs` at [1, -2, 3] as [1.0, -1.0, 1.0], `log` at [1, 2, 4] as [1.0, 0.5, 0.25], `maximum(x, [1,2,3])` at [0, 2, 4] as [0.0, 1.0, 1.0] and `minimum` there as [1.0, 1.0, 0.0]. Every number is the right one at its point, which is what the removed laws could not be asked to provide without writing the pullback a second time."
 kind = "behavior"

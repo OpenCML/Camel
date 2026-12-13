@@ -1,0 +1,27 @@
+// A gradient of a function whose body reads the last element. `last` is linear -- one position of
+// the array is read -- so its transpose is a scatter: the cotangent of that one element goes back to
+// the last position of an array of the operand's length, and every other position keeps a zero.
+//
+// The length is the whole difficulty. A transpose rule is handed the cotangent and no forward value
+// (design principles 4.3), and `T[]` carries no length in its type (5.4), so the array the zeros are
+// built from is one the reverse side cannot see. The linear half states it instead: the tangent of
+// the read is taken in a spelling that also carries the number of elements, which is the arrangement
+// `tensor.pick_at` exists for and the array read already uses for its own count.
+//
+// At xs = (3, 2, 5) the value is 5.0 and the gradient is [0, 0, 1]: only the position that was read
+// receives anything, and the other two are the zero the body never asked for.
+import rulesets.jvp
+import rulesets.transpose
+import { vjp } from vjp
+
+func read_end(xs: float[]) => float {
+    return last(xs)
+}
+
+func main() sync {
+    let (value, pullback) = vjp(read_end)([3.0, 2.0, 5.0])
+    println(`value = ${value:.1f}`)
+    let cotangents = pullback(1.0)
+    let dxs = cotangents.0
+    println(`d/dxs = [${dxs[0]:.1f}, ${dxs[1]:.1f}, ${dxs[2]:.1f}]`)
+}
