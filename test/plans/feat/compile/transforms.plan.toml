@@ -268,7 +268,10 @@ timeout_ms = 20000
 # The case's only import is `vjp`, so it fails exactly when one of those two lines is missing, and
 # it fails on the library's own line: `transpose has no transpose for this function` (without
 # `rulesets.transpose`, whose absence reads `TRANSPOSE ... skip=rule uri=:op/add_d
-# reason=no-such-family`) or `jvp has no forward rule for :op/mul_d` (without `rulesets.jvp`).
+# reason=no-such-family`). The forward import is not read that way: `jvp` is `reinterp<jvp>` and
+# carries its rule set as a value, so dropping that line leaves the program exiting 0 and printing
+# all four readings, and a rule the family does not hold reads
+# `transforms: jvp has no rule for `<uri>` (<why>)`.
 # `f(x) = x*x*x` at 3 reads 27 three ways: the value, the cotangent, the gradient. The gate is the
 # composition's buildability, so while a step of the walk is still missing this skips and says so;
 # the numbers then run, and a missing ruleset import is a red rather than a skip.
@@ -623,7 +626,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_api.carries_its_own_ruleset"
-desc = "A program whose only import is `vjp` gets a derivative: the library imports the rulesets it composes, so its caller does not have to know that `vjp` is `transpose(split(reinterp<jvp>(f)))`. For `f(x) = x*x*x` at 2 the program prints the value `8.0`, the cotangent `(12.0)` and the gradient `12.0`. The point is chosen so the value and the gradient differ, and every printed line is pinned whole: the reading was `x = 3` before, where value, cotangent and gradient are all `27.0`, so an assertion that only asked whether `27.0` appears answered yes to a gradient computed as the value it differentiates (P2-22 of the review). `expect_output_not_contains` refuses the old point outright, so a case that drifts back to it cannot pass on the ambiguous number again. Take either ruleset import out of `stdlib/vjp.cml` and the run stops at that library's own line with `transpose has no transpose for this function` or `jvp has no forward rule for:op/mul_d` -- never here, and never in a sentence of the form `not implemented yet`."
+desc = "A program whose only import is `vjp` gets a derivative: the library imports the rulesets it composes, so its caller does not have to know that `vjp` is `transpose(split(reinterp<jvp>(f)))`. For `f(x) = x*x*x` at 2 the program prints the value `8.0`, the cotangent `(12.0)` and the gradient `12.0`. The point is chosen so the value and the gradient differ, and every printed line is pinned whole: the reading was `x = 3` before, where value, cotangent and gradient are all `27.0`, so an assertion that only asked whether `27.0` appears answered yes to a gradient computed as the value it differentiates (P2-22 of the review). `expect_output_not_contains` refuses the old point outright, so a case that drifts back to it cannot pass on the ambiguous number again. Take `rulesets.transpose` out of `stdlib/vjp.cml` and the run stops at that library's own line with `transpose has no transpose for this function`; the forward import is carried as a value, so dropping it changes nothing in the run, and a rule the family does not hold reads `transforms: jvp has no rule for <uri> (<why>)` -- never here, and never in a sentence of the form `not implemented yet`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_carries_its_ruleset.cml"
 args = ["${case}", "${backend}"]
