@@ -2537,8 +2537,9 @@ node_handle_t Builder::attachSpreadLoopSequence(
     node_handle_t loopNode, Type *sequenceType, uint32_t member, const GCT::node_ptr_t &gct) {
     // A loop of no state whose round hands out a run: the value is the one collection slot the
     // runs were joined into, read as the array it is -- there is no state for an array of them to
-    // hold, so the value is `T[]` and not `T[][]` (`values.cn.md` 3.1: a loop with no state is
-    // worth its body's value each round, and the rounds' values join in round order). Which
+    // hold, so the value is `T[]` and not `T[][]` (`docs/design/release/repetition/values.cn.md`
+    // 3.1: a loop with no state is worth its body's value each round, and the rounds' values
+    // join in round order). Which
     // member the slot is comes from the plan's layout (`k == 0`), not from a state count.
     node_handle_t value = memberReadNodeOf(loopNode, sequenceType, member);
     registerNodeOrigin(context_, value, gct, "gir.loop.value");
