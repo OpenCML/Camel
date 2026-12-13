@@ -10,6 +10,7 @@
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 
 #include <cstring>
@@ -256,9 +257,9 @@ void documentOrdering() {
 }
 
 /// An order edge whose only longer route runs through a released node. The reduction walks the
-/// draft's successor lists, so a released node is still a step in that route: the edge the program
-/// wrote stands in both readings, or the committed graph loses an order that the draft had, and the
-/// dead node is what took it.
+/// draft's successor lists, so a released node could still be a step in the route that proves the
+/// direct edge redundant. The two readings stand side by side: a live path drops the direct edge,
+/// and the same path with its middle node released leaves the edge where it is.
 void deadNodeOrderEdge() {
     const auto edgeStands = [](bool releaseMiddle) {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
@@ -270,7 +271,8 @@ void deadNodeOrderEdge() {
             draft.eraseNode(middle);
         }
         reduceOrderDependencies(*owner);
-        const auto order = draft.orderInputsOf(last);
+        const std::vector<gc_node_ref_t> order =
+            draft.view().predecessors(last, camel::graph::EdgeKind::Order);
         return std::find(order.begin(), order.end(), first) != order.end();
     };
     // A live path of two edges implies the direct edge, and dropping that edge is what the
