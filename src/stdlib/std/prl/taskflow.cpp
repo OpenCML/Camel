@@ -1706,6 +1706,21 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
     framePool_.release(pooled);
 
     GraphPlan *plan = planFor(graph);
+    // What the repetition the recipe names says it is: a producer's walk runs that repetition's
+    // rounds at the events the plan laid out, so the shape the plan gave it -- a stream to pull one
+    // element from, a space counted by index, a sequence delivered as a stream -- is the shape the
+    // walk will meet. Saying it here puts that shape beside the run that used it.
+    if (options_.diag) {
+        std::cerr << std::format(
+            "[taskflow] region '{}': produced loop join={} hasCond={} cursorSlot={} "
+            "intervalIterates={} delivers={}\n",
+            graph->name(),
+            static_cast<int>(construct->join),
+            construct->hasCond,
+            construct->cursorSlot,
+            construct->intervalIterates,
+            construct->delivers);
+    }
     PrlRegionWalk walk;
     walk.resume(static_cast<size_t>(construct->begin), construct);
 
@@ -2623,10 +2638,12 @@ void TaskflowExecSchedPass::runLinearBody(
 
     const auto &shared   = *plan.shared;
     // The repetition a producer's walk is in the middle of: the round it stopped after named it,
-    // and starting the repetition again would give every round the first state. Every other run of
-    // this function begins outside every repetition.
+    // and starting the repetition again would give every round the first state. A walk that has
+    // not run a round yet is not in the middle of anything: its first pull has to start the
+    // repetition, because the frames it keeps have never been through the construct's Begin. Every
+    // other run of this function begins outside every repetition.
     uint32_t resumedLoop = camel::execute::kNoLoop;
-    if (walk != nullptr && walk->producing != nullptr) {
+    if (walk != nullptr && walk->producing != nullptr && walk->begun) {
         resumedLoop = static_cast<uint32_t>(walk->producing - shared.loops.data());
     }
     for (size_t i = from; i < nodes.size(); ++i) {
@@ -2689,8 +2706,17 @@ void TaskflowExecSchedPass::runLinearBody(
         // the construct's own slot (design/release streams 2.4). The construct is skipped from
         // where it starts to the node it ends at, so none of its rounds runs here. A producer's
         // walk is the one walk that does run them: the elements are its rounds, and the event that
-        // ends one of them is where it stops (below).
-        if (!shared.loops.empty() && (walk == nullptr || walk->producing == nullptr)) {
+        // ends one of them is where it stops (below). It is recorded where the construct starts, so
+        // that a later pull knows which repetition it is in the middle of and the walk stops at
+        // that repetition's event instead of running on into the nodes behind it.
+        if (!shared.loops.empty() && walk != nullptr && walk->producing == nullptr) {
+            if (const camel::runtime::ExecLoop *delivers =
+                    camel::execute::deliveringLoopAt(shared, i);
+                delivers != nullptr) {
+                walk->producing = delivers;
+            }
+        }
+        if (!shared.loops.empty() && walk == nullptr) {
             if (const camel::runtime::ExecLoop *delivers =
                     camel::execute::deliveringLoopAt(shared, i);
                 delivers != nullptr) {
@@ -2749,6 +2775,7 @@ void TaskflowExecSchedPass::runLinearBody(
                 // repetition's slot (joinEachRound), and the walk keeps the place the next round
                 // starts at, so the next pull begins the round after this one. A repetition with no
                 // round left is the stream's end, and the walk says so by handing nothing out.
+                walk->begun = true;
                 if (resume == camel::execute::kNoLoopJump) {
                     return;
                 }

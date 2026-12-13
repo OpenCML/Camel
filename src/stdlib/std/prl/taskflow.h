@@ -265,12 +265,18 @@ class PrlRegionWalk {
     slot_t answer{};
     /// Whether the round just ran handed an element out, as the loop's own pull answered.
     bool yielded = false;
+    /// Whether the repetition was started in the frames this walk keeps. The first pull starts it
+    /// -- `loopBegin` opens what the repetition reads through and sets its state -- and a pull
+    /// after that goes on from the event the round it ended at handed back, so it must not start
+    /// the repetition again.
+    bool begun = false;
 
     /// Goes on from `from`, handing out the elements of `loop` when there is one.
     void resume(size_t from, const camel::runtime::ExecLoop *loop) {
         position  = from;
         producing = loop;
         yielded   = false;
+        begun     = false;
     }
 };
 
