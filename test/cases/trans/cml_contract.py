@@ -75,6 +75,7 @@ CORPUS = [
     CML / "string_conversion.cml",
     CML / "named_type.cml",
     CML / "map_with_closure.cml",
+    CML / "qualified_call.cml",
     CASES / "trans/jgir_duplicate.cml",
     CASES / "linear/nvm/hello.cml",
 ]
@@ -126,12 +127,22 @@ MARKERS = {
     # `func mk(x: int) => P` and never a colon before the type.
     "named_type": ["type P = { x: int, y: int }", "with <m: P>", "p: P", ") => P"],
     "map_with_closure": ["map<", "=>", "let ys"],
+    # A call of a function whose graph name is not a source identifier is written with the name a
+    # program has: a namespace the program declares is written with it -- the printed file opens
+    # that namespace as a block -- and a prelude name is written bare, because the prelude's names
+    # are in scope without an import.
+    "qualified_call": ["Tools::inc(", "len("],
 }
 # What the printed text must not spell, per corpus program: the defect each case pins. An arm whose
 # value is the value its write wrote ends with the write; a `return <temp>` there hands the value on
 # behind no wait at all, so the write is left behind a value that reaches nothing and does not run,
 # which is a different graph from the one the source built.
-NOT_MARKERS = {"arm_write": ["return cml"]}
+NOT_MARKERS = {
+    "arm_write": ["return cml"],
+    # A call qualified with the prelude's module name is not a name a program can write: the prelude
+    # is in scope by itself, and `prelude::len` is `UnresolvedReference`.
+    "qualified_call": ["prelude::"],
+}
 VERDICTS = 0
 
 

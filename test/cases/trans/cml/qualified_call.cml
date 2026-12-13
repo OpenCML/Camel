@@ -1,0 +1,13 @@
+// A call of a function whose graph name is not a source identifier: `Tools::inc` is declared inside
+// a namespace, so the graph carries the qualified name, while the printed file opens that namespace
+// as a block and the call keeps the name the program wrote. A call the printer cannot name is
+// refused as a lambda's; this program is one it can name, so what it prints is a program again.
+namespace Tools {
+    export func inc(x: int) => int {
+        return x + 1
+    }
+}
+
+func main() sync {
+    println(Tools::inc(41), len("abc"))
+}
