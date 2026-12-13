@@ -27,6 +27,10 @@
 // each side is printed as a `note` line under the lists (a `derived` or `merged` row is checked for
 // presence only). A full name declared twice that was not declared twice before is a note too.
 //
+// The names the batch's rows declare are read against the plans after: a new name (an `added` row, or
+// the `new` of a move) that no plan defines, and an old name (a `removed` row, or the `old` of a move
+// that neither splits nor merges) that a plan still defines, are listed under their own heading.
+//
 // The output is a report. It is read by the person who pushes and by the promotion, and no count or
 // note makes the run fail: exit 0 whatever the lists hold, exit 2 on a usage error.
 
@@ -304,6 +308,13 @@ function main(argv) {
         if (entries.length > 1 && entries.length > (a.byName.get(name) || []).length) notes.push(`${name}: declared ${entries.length} times after the batch (${entries.map((e) => e.file).join(', ')})`)
     }
 
+    const mismatched = []
+    for (const entry of map) {
+        const keeps = entry.split === true || entry.merged === true
+        if (typeof entry.new === 'string' && !b.byName.has(entry.new)) mismatched.push(`${entry.new} -- declared new, no plan defines it`)
+        if (typeof entry.old === 'string' && !keeps && b.byName.has(entry.old)) mismatched.push(`${entry.old} -- declared gone, a plan still defines it`)
+    }
+
     const out = []
     const list = (label, names, say) => {
         out.push(`[moved-entries] ${label} (${names.length})${names.length === 0 ? '' : ':'}`)
@@ -313,6 +324,7 @@ function main(argv) {
     list('removed', removed, (name) => `${name}${whyOf.has(name) ? ` -- ${whyOf.get(name)}` : ''}`)
     list('moved', moves.map((entry) => `${entry.old} -> ${entry.new}`), (text) => text)
     for (const note of notes) out.push(`[moved-entries] note: ${note}`)
+    if (mismatched.length > 0) list('names the table declares that the plans do not match', mismatched, (text) => text)
     out.push(`[moved-entries] ${a.total} entries before, ${b.total} after: ${added.length} added, ${removed.length} removed, ${moves.length} moved`)
     console.log(out.join('\n'))
     return 0

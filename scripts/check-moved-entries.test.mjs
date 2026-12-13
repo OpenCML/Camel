@@ -187,6 +187,23 @@ try {
         const r = run(dir, base, after)
         check('a moved row that differs from its source prints a note, exit 0', r.code === 0 && r.out.includes('note: gone/leaves_here'), `${r.code} ${r.out}`)
     }
+    // 7b. Names the table declares that no plan matches are listed, and the exit code stays 0.
+    {
+        const { dir, base, removed, write } = scenario()
+        write(MAP, mapText([
+            { new: 'gone/invented', added: true, why: 'declared but never written' },
+            { old: 'keep/kept', removed: true, why: 'declared gone but still defined' },
+        ]))
+        const after = commit(dir, 'the table names entries the plans do not match')
+        const r = run(dir, base, after)
+        check(
+            'a declared name the plans do not match is listed under its own heading, exit 0',
+            r.code === 0 && r.out.includes('names the table declares that the plans do not match (2):') && r.out.includes('gone/invented') && r.out.includes('keep/kept'),
+            `${r.code} ${r.out}`,
+        )
+        const quiet = run(dir, base, removed)
+        check('and a table that matches the plans prints no such heading', quiet.code === 0 && !quiet.out.includes('do not match'), quiet.out)
+    }
     // 8. A usage error is the one exit 2.
     {
         const { dir } = scenario()
