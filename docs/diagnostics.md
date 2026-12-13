@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
+363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -308,7 +308,6 @@ prints one entry.
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
 | `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
-| `0x0300023F` | [SemanticDiag::LoopBodySpreadNeedsJoin](#loopbodyspreadneedsjoin) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
 | `0x03000241` | [SemanticDiag::LoopSpaceHasNoPullPath](#loopspacehasnopullpath) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
@@ -10047,37 +10046,6 @@ The items written around a spread and the spread's own elements make one array, 
 func main() sync {
     let ints = [1, 2, 3]
     println([0.5, ...ints])
-}
-```
-
-### LoopBodySpreadNeedsJoin
-
-`0x0300023F` · Error · `SemanticDiag::LoopBodySpreadNeedsJoin`
-
-**Fix**
-
-None: runtime: the road is closed today, not the program's mistake
-
-**Message**
-
-```text
-The '...' this repetition's body writes stands for its operand's elements where the round's value goes.
-```
-
-**Help**
-
-```text
-The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.
-```
-
-**Example** (`test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`, run as `camel test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`)
-
-```camel
-// A loop whose head declares no state hands the rounds' values out, so a spread where the body's
-// value goes has a position to stand in; joining a round's segment into what the loop hands out
-// is not built yet, and the shape is reported by name instead of built as something else.
-func main() sync {
-    println(loop for x in [1, 2] do ...[x, x])
 }
 ```
 

@@ -1,0 +1,5 @@
+// A loop whose head declares no state hands the rounds' values out, and a spread where the body's
+// value goes stands for a whole round's run: the runs stand one after another, in round order.
+func main() sync {
+    println(loop for x in [1, 2] do ...[x, x])
+}

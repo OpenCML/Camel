@@ -738,9 +738,6 @@ semantic	ArrayLiteralSpreadNeedsJoin	0x00023D	error	The '...' in this array lite
 #/ The items written around a spread and the spread's own elements have no one type.
 semantic	ArrayLiteralSpreadElementType	0x00023E	error	The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'.	The items written around a spread and the spread's own elements make one array, so every one of them is an element of the same type -- the type the literal's items and all its spreads join to. A spread whose array holds another element type would have to have its elements turned into that type one at a time, and no operator does that yet. Write the spread's operand as an array of the type the other items have, or write those items as elements of the spread's element type.	none: choice: the repair is a decision only the writer can make	gir
 #/ A spread written where a loop body's value goes, in a loop whose head declares no state:
-#/ the repetition puts the round's segment into what it hands out, where the round stands
-#/ (docs/design/release/pick-join/join.cn.md 2). The join itself is not built yet.
-semantic	LoopBodySpreadNeedsJoin	0x00023F	error	The '...' this repetition's body writes stands for its operand's elements where the round's value goes.	The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.	none: runtime: the road is closed today, not the program's mistake	gir
 #/ A spread written where a loop body's value goes, in a loop whose head declares a state:
 #/ the round hands on the next state, and a state is one value, so there is no position a
 #/ segment could stand in (docs/design/release/pick-join/join.cn.md 2).

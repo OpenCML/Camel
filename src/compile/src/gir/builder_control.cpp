@@ -4877,10 +4877,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         spreadValue_                 = enclosingSpreadValue;
         Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
         if (runType == nullptr || runType->code() != TypeCode::Array) {
-            diags_->of(SemanticDiag::LoopBodySpreadNeedsJoin)
-                .atOrigin(gct->loopBody()->origin())
-                .commit();
-            throw BuildAbortException();
+            // A round hands its run over as the one collected value, so the run is an array of
+            // elements here; a round that hands out a stream is the other delivery, which this
+            // path does not build (design/release `join` 5). Saying that is the compiler saying
+            // it has no answer for a shape a program can write, which is what it is until the
+            // stream side lands.
+            throw std::runtime_error(
+                "a round's spread stands for a run of elements, and this round's value is not one");
         }
         // The round's result is the tuple the plan's layout names -- the loop's one collected
         // value at the position a loop of states uses for it (`bodyCollectionResultIndex(0) = 0`)
