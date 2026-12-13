@@ -528,7 +528,7 @@ function endConditionHasArrived(test, output) {
  * A row is written when the case settles, with the verdict it reached then (`slotTiming`, in
  * `runOneTest`'s `finally`). Two verdicts are decided after that, and both are re-filings of the same
  * case rather than second attempts at it: `fail -> notrun` when the case's own output names a library
- * that did not compile (`printResult`), and `xfail -> fail` when a mark's ending has arrived
+ * the preflight read as not compiling (`printResult`), and `xfail -> fail` when a mark's ending has arrived
  * (`settlePassesConditions`). Leaving the row on the old verdict made one line and one roster say
  * two different things about one case -- a run of 4,136 cases read `fail: 88` with 89 rows saying
  * `fail`, and the missing one was `not run: 1` -- while `total` still added up, which is how a
@@ -538,10 +538,13 @@ function refileTimingRow(entry, status) {
     if (!entry || !entry.timing) return
     entry.timing.status = status
     entry.timing.red = isRedStatus(status)
-    // A row that is no longer red has no reason to give: `red_reason` is the first line of the
-    // failure, and the failure this case carried belongs to the library, which the run counts as its
-    // own red (`summary.libraryReds`) and names on the line under it.
-    if (!entry.timing.red) entry.timing.red_reason = null
+    // A row that is not red has no reason and no failure to give: what the case carried belongs to the
+    // library, which the run counts as its own red (`summary.libraryReds`, and the exit code) and
+    // names on the line under the case.
+    if (!entry.timing.red) {
+        entry.timing.red_reason = null
+        entry.timing.first_failure = null
+    }
 }
 
 /**
@@ -947,6 +950,22 @@ function libraryNamedByDiagnostics(outcome, options) {
     return null
 }
 
+/**
+ * The refusal that files a failed case under `not run`, or null: the case's output names a library
+ * and that library is one the preflight read as not compiling for this install
+ * (`options.libraryReds`), or its diagnostics name such a library's file.
+ *
+ * A refusal naming any other library -- one the case ships in its own directory, or one the preflight
+ * read as green -- is the case's own failure and stays `fail` with its reason: the run's exit code
+ * covers the preflight's reds, so `not run` never hides a failure that nothing else reports.
+ */
+export function libraryRefusalFiling(outcome, options) {
+    const reds = Array.isArray(options.libraryReds) ? options.libraryReds : []
+    const refusal = libraryRefusalOf(outcome)
+    if (refusal && reds.some((red) => red.library === refusal.library)) return refusal
+    return libraryNamedByDiagnostics(outcome, options)
+}
+
 /** The first line of a compiler's refusal that names what is wrong, else its first non-empty line. */
 function firstDiagnosticLine(text) {
     const lines = String(text)
@@ -1211,9 +1230,9 @@ const RERUN_SECOND_DIR = 'rerun/second'
 export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 
 // The verdicts that are not red: a pass, a skip, an expected failure, a case the test-time cap cut
-// short and one whose reading the host's load made incomparable. A case that ran nothing is not in
-// this list -- every case now starts (the run's permits are `--jobs`), so "did not run" is a failure
-// to start rather than a verdict. Every other verdict is red, including any the runner adds later. The
+// short, one whose reading the host's load made incomparable and one a library the preflight read as
+// red did not let start. A case that failed to start is not
+// in this list: it is a failure, not a verdict of its own. Every other verdict is red, including any the runner adds later. The
 // summary row states the answer (`red`) so that a reader of the summary does not keep its own list.
 //
 // `capped` is the case the test-time cap (`TEST_CAP_MINUTES`) kept from starting or cut short: it
@@ -1225,7 +1244,10 @@ export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 // (`loadClassOf`). The figure states the scheduling the case got, not the work it did, so
 // it is not red -- nothing was seen going wrong -- and it is not a pass either: nothing was seen going
 // right. Its own summary field, its own roster, and the next quiet reading judges the case.
-const NOT_RED_STATUSES = new Set(['pass', 'skip', 'xfail', 'capped', 'notcomparable'])
+//
+// `notrun` is the case a library the preflight read as red refused: the red belongs to the library,
+// which has its own line, its own summary entry and the exit code, so the case adds none of its own.
+const NOT_RED_STATUSES = new Set(['pass', 'skip', 'xfail', 'capped', 'notcomparable', 'notrun'])
 
 // The most pure test time one run may use. The clock starts when the first case holds a slot -- the
 // build, the merge and the queue before it do not count -- and at the cap the runner starts no new
@@ -6870,12 +6892,14 @@ async function executePlans(plans, options, sharedVars, logDir) {
         }
         // A case the compiler refused because a library its passes come from does not compile never
         // asked its own question: the verdict belongs to the library, and the case is "not run" -- not
-        // a red of its own (one broken library is not N broken cases) and not a skip (the plan did not
-        // choose to leave it out). The library is named from the case's own refusal
-        // (`libraryRefusalOf`), so `std::opt`'s red is filed under `opt` without this runner owning a
-        // table of which pass lives in which library.
+        // a red of its own (one broken library is not N broken cases; the library's red and the exit
+        // code carry it) and not a skip (the plan did not choose to leave it out). The library is named
+        // from the case's own refusal (`libraryRefusalOf`), so `std::opt`'s red is filed under `opt`
+        // without this runner owning a table of which pass lives in which library -- but only when the
+        // preflight read that library as red (`libraryRefusalFiling`). A refusal naming another
+        // library stays a failure of the case.
         if (outcome.status === 'fail') {
-            const refusal = libraryRefusalOf(outcome) || libraryNamedByDiagnostics(outcome, options)
+            const refusal = libraryRefusalFiling(outcome, options)
             if (refusal) {
                 outcome.status = 'notrun'
                 outcome.library = refusal.library
@@ -7840,6 +7864,20 @@ async function main() {
     // first diagnostic and carried into the summary below; the cases it reaches then say `未跑` under
     // their own lines instead of failing one by one, so one broken library reads as one red.
     const libraryPreflight = options.selectionEmpty ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
+    // The runner's self-test has no broken library to read, so it names the libraries the preflight
+    // reads as red. A named library files failures under `not run`, so the names are taken only when
+    // every target is one of the self-test's own plans: on any other run they would hide a failure.
+    const selftestRoot = path.join(REPO_ROOT, 'test', 'tools', 'selftest') + path.sep
+    const onlySelftestPlans =
+        options.targets.length > 0 && options.targets.every((target) => path.resolve(target).startsWith(selftestRoot))
+    const selftestReds = onlySelftestPlans ? process.env.CAMEL_RUNNER_LIBRARY_REDS_FOR_SELFTEST || '' : ''
+    for (const library of selftestReds.split(',').filter(Boolean)) {
+        libraryPreflight.reds.push({
+            library,
+            file: path.join(camelInstall(options), 'stdlib', `${library}.cml`),
+            diagnostic: 'named by the runner self-test',
+        })
+    }
     // The verdicts the run will write need the reds before the run starts: a case whose diagnostics
     // name a library the pre-compile already refused is `未跑`, and that decision is made as the case's
     // line is printed (`libraryNamedByDiagnostics`), not after every line is out.

@@ -1942,7 +1942,9 @@ if (!signalRunName) {
 // `total` still added up. The fixture has both re-filings plus an ordinary red, a
 // timeout and a precondition's skip, and the transcript is read the same way -- it is the copy a
 // person reads, and it must agree with the record a machine reads.
-const tallyRun = runRunner([path.join(here, 'tally', 'tally.plan.toml')])
+const tallyRun = runRunner([path.join(here, 'tally', 'tally.plan.toml')], {
+    CAMEL_RUNNER_LIBRARY_REDS_FOR_SELFTEST: 'opt',
+})
 const tallyRunName = runDirOf(tallyRun.pid)
 if (!tallyRunName) {
     problems.push(`tally: no log directory for the tally run (${logRoot})`)
@@ -2014,8 +2016,52 @@ if (!tallyRunName) {
                 `tally: ${converted}'s row says ${convertedRow ? `${convertedRow.status} (red ${convertedRow.red})` : 'no row'}, expected fail and red`
             )
         }
+        // A refusal names a library, and only a library the preflight read as red files the case under
+        // `not run`: `opt` is named red for this run, so its case is `notrun` and not red, while the
+        // case naming its own library (`fold_constants`) is a failure that stays red with its reason.
+        const refused = timings.find((row) => row.test === 'tally.notrun')
+        if (!refused || refused.status !== 'notrun' || refused.red !== false || refused.red_reason !== null) {
+            problems.push(
+                `tally: tally.notrun's row says ${refused ? `${refused.status} (red ${refused.red}, reason ${refused.red_reason})` : 'no row'}, expected notrun, not red, no reason`
+            )
+        }
+        const own = timings.find((row) => row.test === 'tally.own_library')
+        if (!own || own.status !== 'fail' || own.red !== true || typeof own.red_reason !== 'string') {
+            problems.push(
+                `tally: tally.own_library's row says ${own ? `${own.status} (red ${own.red}, reason ${own.red_reason})` : 'no row'}, expected fail, red, with a reason`
+            )
+        }
+        if (timings.some((row) => row.status === 'notrun' && row.red !== false)) {
+            problems.push('tally: a `notrun` row is red')
+        }
+        if ((summary.notrun || 0) !== 1) {
+            problems.push(`tally: the summary counts ${summary.notrun || 0} not run, expected 1 (tally.notrun)`)
+        }
     } catch (error) {
         problems.push(`tally: the run's records could not be read (${error.message})`)
+    }
+}
+
+// The same refusal with no library read as red: the case is a failure, counted under `fail`, and the
+// run exits non-zero on it. Nothing else in the run is red, so the exit code is the case's own.
+const ownLibraryRun = runRunner([path.join(here, 'tally', 'own_library.plan.toml')])
+const ownLibraryName = runDirOf(ownLibraryRun.pid)
+if (ownLibraryRun.status === 0) {
+    problems.push('tally: a case naming a library the preflight did not read as red exited 0')
+}
+if (!ownLibraryName) {
+    problems.push(`tally: no log directory for the own-library run (${logRoot})`)
+} else {
+    try {
+        const record = JSON.parse(fs.readFileSync(path.join(logRoot, ownLibraryName, 'summary.json'), 'utf8'))
+        const summary = record.summary || {}
+        if ((summary.fail || 0) !== 1 || (summary.notrun || 0) !== 0) {
+            problems.push(
+                `tally: the own-library run counts fail ${summary.fail || 0} and not run ${summary.notrun || 0}, expected 1 and 0`
+            )
+        }
+    } catch (error) {
+        problems.push(`tally: the own-library run's record could not be read (${error.message})`)
     }
 }
 

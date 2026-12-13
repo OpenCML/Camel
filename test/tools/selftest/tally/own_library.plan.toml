@@ -1,0 +1,18 @@
+# Fixture of test/tools/selftest/run.mjs: a case whose refusal names a library the preflight did not
+# read as red. It is the case's own failure, so the run counts it under `fail` and exits non-zero.
+# The plan is not under `test/plans`, so no `--tier` selection reaches it.
+id = "selftest.tally_own_library"
+order = 28
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "tally_case.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "tally.own_library"
+desc = "A case whose own library does not compile: the preflight is green, so the case is a failure."
+args = ["${case}", "own_library"]
+expect_exit = 0
