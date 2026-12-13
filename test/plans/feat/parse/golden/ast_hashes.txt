@@ -2657,6 +2657,7 @@ a0947014aee9dddf ok test/cases/compile/var/loop_write_outside_read.cml
 d219cb044ea5f598 ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
+f633c493a7b4ae6b ok test/cases/compile/var/while_body_value_type.cml
 46325c13a88fbe66 ok test/cases/compile/var/write_in_branch.cml
 47cbda52f3160d66 ok test/cases/compile/var/write_in_loop.cml
 f8c905b5d95c720a ok test/cases/compile/var_closure/err_a_captured_nullable_var_is_not_narrowed.cml
@@ -3446,6 +3447,7 @@ c6a658d93a725b0e ok test/cases/linear/loops/state_in_place_block.cml
 7c8fa26b401c50c5 ok test/cases/linear/loops/state_sequence_struct.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
 c8b9f08950b36fec ok test/cases/linear/loops/tuple_destructure.cml
+b702d2862d6fb075 ok test/cases/linear/loops/while_var_round_value.cml
 06b7deea1c692963 ok test/cases/linear/loops/without_state.cml
 3a8bb97b8108ad91 ok test/cases/linear/loops/zero_leaf_state.cml
 c43b57de6c3862a1 ok test/cases/linear/match/let_multi_binding.cml

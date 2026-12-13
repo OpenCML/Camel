@@ -832,3 +832,14 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "1\n"
 timeout_ms = 20000
+
+[[tests]]
+name = "var.while_body_value_type"
+desc = "A `while` body's value is the next state: a body that hands the `var`'s `int[]` array to the head state `i`, an `int`, is a loop body type mismatch, reported by name instead of built."
+kind = "negative"
+case = "../../../cases/compile/var/while_body_value_type.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopBodyTypeMismatch"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

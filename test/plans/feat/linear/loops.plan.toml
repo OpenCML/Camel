@@ -1025,3 +1025,13 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoopSpaceHasNoPullPath"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+[[tests]]
+name = "loops.while_var_round_value"
+desc = "The `while` form's value is the sequence of the states after the rounds (repetition 2.1): the body's value is the next state, and a `var` the body writes is its own next value, so the sequence is the head state `i` -- `[1, 2, 3]` -- while `acc` and `s` carry through the assignment. The body has to let `i` advance (`i + 1`); a body handing the state's own value leaves `i` where it was."
+kind = "behavior"
+case = "../../../cases/linear/loops/while_var_round_value.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3 [1, 2, 3] [0, 1, 2]\n3 [1, 2, 3] 3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
