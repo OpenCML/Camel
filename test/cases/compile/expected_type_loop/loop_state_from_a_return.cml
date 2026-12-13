@@ -1,0 +1,14 @@
+// The state of a loop whose first value is the empty array `[]` takes its type from what the body
+// appends (design principles 5.1, 5.2). How the body gives that value -- the expression, or a
+// `return` in a block -- does not decide it: a round hands the next state either way, and the loop
+// hands out the sequence of them.
+func rounds(n: int) => int[] sync {
+    let seq = loop acc = [] while len(acc) < n do {
+        return acc->append<len(acc)>
+    }
+    return seq->last
+}
+
+func main() sync {
+    println(rounds(3))
+}
