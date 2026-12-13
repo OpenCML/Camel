@@ -266,3 +266,32 @@
 
 - 存储种类 `switch` 棘轮：本机没有编译命令表，读不到；请构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，报今天的数，以后每天记一行。
 - 认领红合成一处：本轮未核，随下次。
+
+## 每日代码审查（integration 尖 `690a98e4c1`，过去 24 小时非合并提交：`src/kernel`、`src/compile` 55 笔，`src/stdlib/std` 25 笔，其余库与工具 70 笔）
+
+三个只读子代理分审，只给标准不给结论；下表每条都已在尖上读到行。
+
+### 交协调者：代码
+
+| 编号 | 位置 | 问题 | 改法 |
+|---|---|---|---|
+| R1 | `src/stdlib/std/exec/include/camel/execute/loop_driver.h:268-282`；`src/stdlib/std/exec/exec_plan.cpp:486-495` | 注释说交出一段（`spreadExit`）的槽不标"只读末项"，但计划设掩码时不看 `spreadExit`，驱动又先走"只读末项"分支：一轮交出的整段数组被当成一格存下，`->last` 读到的是数组而不是末元素，静默错值 | 计划里 `spreadExit` 为真时不设该槽的 `lastOnly`；补一条用例：每轮交出一段、只被 `->last` 读的循环 |
+| R2 | `src/stdlib/str.cml:103-108`（`cut`） | 改成对循环值取 `->last` 后，`s` 比 `sep` 短（含空串）时循环零轮，`->last` 抛 `IndexOutOfRange`；`split` 的文档写"空串得一个空片段" | 用 `->last_or<([] as string[], 0, 0)>`；补用例 `split('', ',')`、`split('a', '::')` |
+| R3 | `src/stdlib/prelude.cml:1026`（`fold`） | 约束 `is_array::<T[]>()` 恒真，签名改成 `xs: T` 后约束没跟着改，接受任何类型 | 改为 `is_array::<T>() \|\| is_same::<T, Range>()` |
+| R4 | `src/compile/src/gir/builder_call.cpp:263-271` | 缺终点区间的拒绝按被调者名字 `to_array`/`len` 判：用户自己的 `len` 也被拒，别名的 `to_array` 放过 | 按解析后的被调者判（读它声明的事实），或挪到算子读两端的那一处 |
+| R5 | `src/stdlib/std/cml/cml.cpp:4872-4873` | 区间端点是否缺省按打印出的文本 `"null"` 判 | 判输入节点本身（void 类型的常量），再打印 |
+| R6 | `src/kernel/builtin/operators/struct.cpp:304`（`rangeEndValue`）与 `:422`（`sliceBound`） | 逐行同一份读法，注释自己说"与切片边界同一个读者" | 删 `rangeEndValue`，调 `sliceBound` |
+| R7 | `src/stdlib/std/nvm/nodevm.cpp:1350`、`fvm/gotovm.cpp:1317`、`prl/taskflow.cpp:1687` | 流配方的捕获放回在三个后端各写一遍，检查不一致：fvm 拒空 `captures`，nvm/prl 跳过检查、留空槽不报 | 收成 `stream_recipe.cpp` 里一个函数，三处调用，检查一致 |
+| R8 | `src/kernel/include/camel/runtime/core_facts.h:202` | `switch` 已列全形状后的 `return false;` 走不到，新形状加入时不会被 `-Wswitch` 抓到、会静默答"要整串" | 删掉末尾的 `return` |
+| R9 | `exec_plan.cpp:200-201` 与 `core_facts.h:182-202` | 两处各写"不读元素的读者形状"集合，差一个 `LengthOnly` | 在 `oper_shape.h` 给"只问末项或空不空"起一个名字，两处都用它；`readsOnlyTheEndOf` 在其上加 `LengthOnly` |
+| R10 | `loop.h:76`（`LoopLayout::spreadExit`）、`exec_plan.cpp:479`、`runtime/loop.cpp:419` | 区域出口种类在区域记录里已有，布局又存一份，两处各读 | 驱动经 `LoopView` 读区域出口，删布局里的副本（定版后） |
+| R11 | `exec_plan.cpp:169` 与 `loop_driver.h:257`、`:268`；`loop.h:84`、`:93` | 计划在槽数大于 8 时不出掩码，驱动的 `c < 64` 守卫永假，注释说的"第六十四个"不存在 | 删守卫、改注释，或把上限定成 64 并写在一处 |
+| R12 | 注释里的历史叙述：`exec_plan.h:243`、`registry.tsv:36-39`、`:735`、`graph.cpp:680`、`node_roles.cpp:80`、`nodevm.cpp:1519`、`exec_plan.cpp:147-153`、`taskflow.cpp:2742`、`cml.cpp:700-715`；断句：`core_facts.h:165-166`、`registry.tsv:740-741`、`builder_control.cpp:2549-2556` | 写的是过去怎样、哪个读数，不是现在成立什么 | 改成现在成立的规则 |
+
+车道先核（不确定，核清再定）：`prl/taskflow.cpp:2747` 每步都装一次区域开启器（nvm/fvm 每次运行装一次）；`prl/handoff.cpp:151` 与 `taskflow.cpp:923` 同两条事实各判一次；`loop_frame.h:333`、`:508` 由运行期元组类型判"一条流还是几条序列"；`ExecLoop::bodyPortCount`、`hasSpaceCap` 是否该是图的副本——若执行计划本意就是给执行器的无图副本，写一句注释即可。
+
+### 工具（我自己改）
+
+- `internal/tools/camel-remote.ps1:6398` 的构建输入目录清单是 `BUILD_INFO_ROOTS` 的手抄第二份。
+- 崩溃信号在 `camel-remote-run.ps1:129` 与 `test/tools/crash-backtrace.mjs` 各一份；core 前缀在 `camel-remote.ps1` 三条命令里重复。
+- `scripts/diagnostics-catalog.mjs:1907-1921` 注释说例子"此后保持"，同一笔却去掉了 `--write` 的固定，注释与行为不符。
