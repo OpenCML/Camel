@@ -959,11 +959,14 @@ function holdsAfterRegenerate({ check, regenerate }) {
 /**
  * The command of the doc-links check, or null when the seat has no such script. A batch that renames
  * or edits code can break a `file:line` or `path#Symbol` citation in a page it never touched, so the
- * check runs on the tree that is pushed as well as on a re-merge that brought pages.
+ * check runs on the tree that is pushed as well as on a re-merge that brought pages. Both scopes run:
+ * the pages' own links, and `--citations`, which reads every page path cited anywhere in the tree
+ * (a source comment that names a page that moved is found only there).
  */
 function docLinksCommand() {
     if (!fs.existsSync(path.join(seat, 'scripts', 'check-doc-links.mjs'))) return null
-    return `"${process.execPath}" scripts/check-doc-links.mjs`
+    const script = `"${process.execPath}" scripts/check-doc-links.mjs`
+    return `${script} && ${script} --citations`
 }
 
 /** Drop what a probe wrote: tracked files go with the next forced checkout, the entries' own files are cleaned here. */
