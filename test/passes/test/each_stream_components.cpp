@@ -74,10 +74,9 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
     auto *const elementType = camel::core::type::Type::Int32();
     auto *const indexType   = camel::core::type::Type::Int64();
     // The space is written as two sequences, so the node's normal input is a tuple of two streams
-    // and the element of a round is the tuple the two components make (`for (x, y) in (a, b)`).
+    // and a round pulls one element of each (`for (x, y) in (a, b)`).
     auto *const spaceType = TupleType::create(
         {StreamType::create(elementType), StreamType::create(elementType)});
-    auto *const roundType = TupleType::create({elementType, elementType});
 
     struct Case {
         const char *name;
@@ -115,30 +114,31 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             draft.setInsertRegion(body);
-            // The round's ports: the element the round stands for -- here the tuple of the two
-            // components -- and its index, read in the body region as a loop's ports are read.
-            const gc_node_ref_t elementPort =
-                draft.addPortNode(roundType, draft.allocateRuntimeSlot(roundType));
+            // The round's ports, in the plan's order (`loop_frame.h`, `pullEveryComponent`): the
+            // round's number, the round's index, then one per stream component of the space, which
+            // the run pulls into them. A counted component has no port of its own -- the round's
+            // region reads its element at the round's number, which the first port carries.
+            const gc_node_ref_t roundNumberPort =
+                draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
             const gc_node_ref_t indexPort =
                 draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
-            draft.setNodeRegion(elementPort, body);
+            const gc_node_ref_t firstPort =
+                draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
+            const gc_node_ref_t secondPort =
+                draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
+            draft.setNodeRegion(roundNumberPort, body);
             draft.setNodeRegion(indexPort, body);
-            const gc_node_ref_t ports[] = {elementPort, indexPort};
-            draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 2));
-            // What the round computes from the tuple: `x + y`, the two components of the round's
-            // element read out of it. The value is an integer, so the reading the plan asserts is
-            // the array of the rounds' sums -- the pairing by position and the number of rounds at
-            // once -- and the two member reads are what a comprehension's `for (x, y)` does with the
-            // element the executor assembled (builder_control.cpp, `eachElementName`).
-            const gc_node_ref_t first = draft.addMemberReadNode(elementType, 0);
-            draft.setNodeRegion(first, body);
-            draft.setNormInputs(first, std::span<const gc_node_ref_t>(&elementPort, 1));
-            const gc_node_ref_t second = draft.addMemberReadNode(elementType, 1);
-            draft.setNodeRegion(second, body);
-            draft.setNormInputs(second, std::span<const gc_node_ref_t>(&elementPort, 1));
+            draft.setNodeRegion(firstPort, body);
+            draft.setNodeRegion(secondPort, body);
+            const gc_node_ref_t ports[] = {roundNumberPort, indexPort, firstPort, secondPort};
+            draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 4));
+            // What the round computes from the components' elements: `x + y`, read out of the two
+            // ports the run pulled them into. The value is an integer, so the reading the plan
+            // asserts is the array of the rounds' sums -- the pairing by position and the number of
+            // rounds at once.
             const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, camel::core::uri::AddInt32);
             draft.setNodeRegion(round, body);
-            const gc_node_ref_t operands[] = {first, second};
+            const gc_node_ref_t operands[] = {firstPort, secondPort};
             draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
             draft.setRegionResult(body, round);
             draft.setInsertRegion(around);
