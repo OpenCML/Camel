@@ -7,7 +7,7 @@
  */
 func walked_by_for(m: Map<string, int>) => (string, int)[] {
     let out: (string, int)[][] = loop acc = [] for p in m do acc->append<p>
-    return out->last
+    return if len(out) == 0 then [] else out->last
 }
 
 func walked_by_each(m: Map<string, int>) => (string, int)[] {

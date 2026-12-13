@@ -9,7 +9,7 @@
  */
 func walked_by_for(s: string) => string[] {
     let out: string[][] = loop acc = [] for c in s do acc->append<c>
-    return out->last
+    return if len(out) == 0 then [] else out->last
 }
 
 func walked_by_each(s: string) => string[] {
