@@ -1,0 +1,11 @@
+/**
+ * `split` of an empty string against a non-empty separator: one piece, and the piece is empty.
+ * The separator never occurs in an empty string, so nothing is cut and the pieces are the string
+ * itself -- the reading the module's own documentation states for an empty subject.
+ */
+import { split } from str
+
+func main() sync {
+    let parts = ''->split<','>
+    println(parts, len(parts), len(parts[0]))
+}

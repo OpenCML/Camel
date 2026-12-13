@@ -348,3 +348,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 300000
 # Slow layer: it writes and builds a C++ program and runs four back ends over it.
 tier = "slow"
+
+[[tests]]
+name = "stdlib.str_split_empty"
+desc = "`split` of an empty string with a non-empty separator: nothing is cut, so the answer is one piece and the piece is empty (`[] 1 0`) -- the reading the module's documentation states for an empty subject."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/split_empty_string.cml"
+expect_exit = 0
+expect_stdout_exact = "[] 1 0\n"
+
+[[tests]]
+name = "stdlib.str_split_shorter_than_separator"
+desc = "`split` of a string shorter than the separator: the separator cannot occur in it, so the answer is the whole string as one piece (`[a] 1 true`)."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/split_shorter_than_separator.cml"
+expect_exit = 0
+expect_stdout_exact = "[a] 1 true\n"
