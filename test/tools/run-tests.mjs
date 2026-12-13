@@ -10,6 +10,7 @@ import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
+import { crashBacktraceAsked, crashSignalOf, readCrashBacktrace, withCoresEnabled } from './crash-backtrace.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Slots } from './slots.mjs'
 import { CorePool, narrowMaskReason, parseCpuList, pinnableCores, pinnedLaunch, readAllowedCores, readOnlineCores } from './core-mask.mjs'
@@ -1487,6 +1488,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         const childEnv = { ...(env || process.env) }
         if (!('PYTHONDONTWRITEBYTECODE' in childEnv)) childEnv.PYTHONDONTWRITEBYTECODE = '1'
         delete childEnv.CAMEL_CASE_READY_FD
+        // Whether this run takes a stack for a case that crashes (see crash-backtrace.mjs).
+        const backtraceAsked = crashBacktraceAsked()
+        const startedMs = Date.now()
         let stdout = ''
         let stderr = ''
         let cpuReportText = ''
@@ -1508,7 +1512,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             if (timer) clearTimeout(timer)
             if (reapTimer) clearTimeout(reapTimer)
             if (child) LIVE_CHILDREN.delete(child)
-            resolve({
+            const result = {
                 status: typeof status === 'number' ? status : null,
                 signal: signal ?? null,
                 error: error || null,
@@ -1520,10 +1524,22 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 stdout,
                 stderr,
                 cpuReport: cpuReportText,
-            })
+            }
+            // A case that crashed gets its stack from the machine it ran on, appended to its own
+            // stderr; the case is already over, so this adds a reading and changes no verdict.
+            if (backtraceAsked && !timedOut && !error && crashSignalOf(result.status, result.signal)) {
+                readCrashBacktrace({ command, cwd, startedMs, pid: child && child.pid }).then((text) => {
+                    const gap = result.stderr && !result.stderr.endsWith('\n') ? '\n' : ''
+                    if (text) result.stderr += gap + text
+                    resolve(result)
+                })
+                return
+            }
+            resolve(result)
         }
         try {
-            child = spawn(command, args, {
+            const launch = backtraceAsked ? withCoresEnabled(command, args) : { command, args }
+            child = spawn(launch.command, launch.args, {
                 cwd,
                 env: childEnv,
                 stdio: cpuReport ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
