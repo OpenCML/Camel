@@ -761,7 +761,7 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-5a4d2118d1415f15 ok src/stdlib/rulesets/jvp.cml
+3b88fc56b4fd75a5 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
 ae43a6e87df2042a ok src/stdlib/rulesets/transpose.cml
@@ -2377,6 +2377,7 @@ ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.c
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 6130306271748bca ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
+c663860c85f0ff59 ok test/cases/compile/transforms/last_read_answers_its_gradient.cml
 dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
 a547c4e546ae0aa5 ok test/cases/compile/transforms/library_grad_carries_the_second_with_value.cml
 6e6ba62f8b15d7d5 ok test/cases/compile/transforms/library_grad_is_the_composition.cml
