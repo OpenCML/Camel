@@ -6586,6 +6586,33 @@ void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph)
         }
     }
     for (node_handle_t loop : loops) {
+        const camel::runtime::LoopView loopValue(
+            draft,
+            static_cast<runtime::gc_node_ref_t>(nodeIdOf(loop)));
+        // Which components of the loop's value hand out one value per round: the collection slots,
+        // and only those (`LoopLayout::collectionValueIndex`). A *state* member is one value -- the
+        // state the last round left -- not a position of a sequence, so a reader of a state member
+        // cannot see an earlier round's state, and a write in place to that state is invisible to
+        // it. A member read whose index is not a compile-time number may name a collected value,
+        // and answers as one.
+        const size_t stateCount         = loopValue.stateCount();
+        const auto readsACollectedValue = [&](node_handle_t access) {
+            const auto keys = withInputsOf(access);
+            if (keys.empty()) {
+                return true;
+            }
+            const node_handle_t key = nodeDraftOf(access)->ref(keys.front());
+            const Type *keyType     = valueTypeOf(nodeTypeOf(key));
+            if (keyType == nullptr || keyType->code() != TypeCode::Int64) {
+                return true; // not a position this side can read
+            }
+            const std::optional<slot_t> index = staticValueOf(key);
+            if (!index.has_value()) {
+                return true;
+            }
+            const std::int64_t member = camel::core::rtdata::fromSlot<std::int64_t>(*index);
+            return member < 0 || static_cast<size_t>(member) >= stateCount;
+        };
         bool readAsSequence = false;
         // The loop's value is read through the member read the delivery built
         // (`attachVisibleLoopSequence`), one per state: what the program does with that member is
@@ -6594,6 +6621,9 @@ void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph)
             for (runtime::gc_node_ref_t id : users) {
                 const node_handle_t reader = nodeDraftOf(loop)->ref(id);
                 if (isMemberRead(reader)) {
+                    if (!readsACollectedValue(reader)) {
+                        continue; // a state member: one value, not a position of a sequence
+                    }
                     for (const auto &fromMember : {normUsersOf(reader), withUsersOf(reader)}) {
                         for (runtime::gc_node_ref_t inner : fromMember) {
                             if (!readsOnlyTheEnd(reader, nodeDraftOf(reader)->ref(inner))) {
