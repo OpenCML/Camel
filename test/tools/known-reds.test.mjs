@@ -173,10 +173,10 @@ check(
     shortRow.problems.length === 1 && /five tab-separated cells/.test(shortRow.problems[0]) && shortRow.claims.size === 0,
     JSON.stringify({ problems: shortRow.problems, claims: [...shortRow.claims] }),
 )
-// The window itself is a row of its own file, `internal/reports/environment-windows.tsv`, and not a
-// row of the cards table: the cards table says which item answers for a case and is written once per
-// reading, while a window outlives the reading that named it. `environmentWindowsAt` is the one reader:
-// the file's rows, and a `window` row of the cards table only for an entry the file does not name.
+// The window itself is a row of its own file, not a row of the cards table: the cards table says which
+// item answers for a case and is written once per reading, while a window outlives the reading that
+// named it. `environmentWindowsAt` is the one reader: the file's rows, and a `window` row of the cards
+// table only for an entry the file does not name.
 const windowFile = environmentWindows(root)
 check(
     'the tree keeps its windows in one file, one row per entry, and the rows read as windows',
