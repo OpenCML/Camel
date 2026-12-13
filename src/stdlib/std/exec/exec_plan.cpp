@@ -147,9 +147,9 @@ namespace {
 /// `unread`: nothing reads the slot at all -- no non-member user of the loop's value (a reader of
 /// the whole value, or of the sequence as a sequence), no user of a member read of that slot, and
 /// the graph's exit does not take the value the function hands out. A member read of a *state*
-/// member is not a reader of any collection slot and does not keep one -- the rounds of the
-/// collections are a different part of the value (the delivery read of a state member is such a
-/// user, `N18 -> N1A` in the GIR of `path_assigned.allocs`).
+/// member is not a reader of any collection slot and does not keep one: the rounds of the
+/// collections are a different part of the value. A delivery read takes the loop's value itself,
+/// not one member of it, so it keeps every round of every slot.
 ///
 /// `lastOnly`: every reader of the slot can be answered by one cell -- it asks the emptiness
 /// (`OperShape::Emptiness`) or takes the last element (`OperShape::LastElement`) and nothing else.
