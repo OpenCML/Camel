@@ -528,3 +528,24 @@ git checkout <该枝>（在一棵空闲的树里）
 ```
 
 **口径**：① 拿到一条枝要动之前，先 `git worktree list` 与 `git branch --list '<前缀>*'` 两条并看——**枝在哪棵树上、那棵树还活着吗**；② 枝已被一棵活树占着 ⇒ **就在那棵树里干活**（先核 `git status --porcelain` 为空、`git log -1` 与交回一致），**不另开树、不另建枝**；③ 想开"同题新枝"之前先查旧枝（纪律二十五），查到了就换底复用；④ 这条与"池位用完了"是两件事：**池位空着也开不出来**，因为冲突在枝名与工作树，不在槽位。
+
+## 派工必须写"树—枝—人"三件套：路径、`rev-parse` 的枝尖、`porcelain` 为空（12-13，一小时内两回错）
+
+同一个上午两次把活派给了错的枝，两次都不是笔误，是**拿名字当归属**：① 按**工作树的目录名**认车主（`lane-each-strings` 那棵树 pin 的其实是另一条枝）⇒ 一条读数作废、一笔迁移落到别人的枝上；② 按**枝名的字面**认车主（`1224` 与 `1277` 判给了 `lane-streams`，实际在 `lane-prl-each` 手上）⇒ 两条指令发错对象、一轮往返。
+
+树在换手：半小时内 `analysis-fold` 先后被 `1261` 与 `1264` 用、`lane-1219` 先后被 `1262` 与别人用、`lane/C-1210-1187-one-definition` 这个名字被顶掉一次（旧枝成孤儿）。
+
+**口径**：① 派工写三行——**树路径（绝对）、该树上 `git rev-parse --abbrev-ref HEAD` 与 `--short HEAD` 的现读、`git status --porcelain` 的行数**；② 归属只认 `git worktree list` 的 `branch <ref> <- <path>` 那两列，**不认目录名、不认枝名像谁**；③ 枝尖一律由车主在动手前 `rev-parse` 现取，派工里那个 sha 只当"交回那一刻的数"；④ 一条枝被顶掉（`branch --contains <旧尖>` 为空）⇒ 不删、不 rebase、不 force，**另起一个名字把它指回来**再报，物证要有名字才活得过 `gc`。
+
+**同族的两条行号纪律**（半天内各踩一次）：引代码位置要 `git grep -n '<原文>' <sha> -- <文件>` 现取，并写清**数的是哪个字符串**——`k > 0` 在这个文件里只有 1 处（`builder_control.cpp:4058`），而 `streamSpace =`（`:3017`）是另一处表达式、不含它；把"我记得的行号"当读数报出去，下一个人会沿错号找。
+
+## 建树要带两样 git-ignored 的东西；建卡之前先 `git grep` 一遍 `test/`（12-13，一天之内各撞一次）
+
+**建树**：新工作树里缺两样东西时，工具**不是报错、是 `exit 2` 拒跑**，读起来像"这台机器不能跑读数"——
+① `internal/tools/camel-gate.local.json`（原话 "the local settings file has no 'sshHost'"）；
+② `.husky/_`（原话 "a push whose hook cannot be shown to be there is not a guarded push"）。
+两样都 git-ignored，从任一既有树各复制一份即可，`porcelain` 不变。**建树时一起带上**（今天两条车道各撞一次：`misc-1274` 与一条 `1264` 的工作树）。
+
+**`-Plan` 只吃树相对路径**：给绝对路径时报 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，`RUN_EXIT=2` 且**没有 `[SUMMARY]`** ⇒ 按"**没跑**"记，不许记成"跑红"，也不许跳过当绿。
+
+**建卡前先跑一次判据**（铁律 19 的原话）。今天的实例：我给 `C-1210-1274` 开卡时写"这条诊断今天没有任何用例守着"，**没先 `git grep -n 'LoopSequenceNotIterable' test/`** —— 实际 `test/plans/feat/linear/loops.plan.toml` 里 `loops.err_not_iterable`（第 3 行）与 `loops.err_tensor_rank0`（第 12 行）两条都钉着这条诊断，且现尖上**绿**（点名跑：`total 1, pass 1`）。**开卡、派车道、两次构建，全花在一件已经做完的活上。** 判据在基上成立 ⇒ 那是"已经做完的活"，要么改成还没成立的那一条，要么先去查"它为什么已经是 0"。
