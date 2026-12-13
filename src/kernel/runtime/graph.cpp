@@ -3150,7 +3150,8 @@ size_t GCGraph::frameSize() const {
 bool GCGraph::isMacro() const {
     // Two statements, both facts and neither a copy:
     //   1. `#macro` on the declaration, read off the exit node it was recorded on (tag::markMacro)
-    //      -- the same shape `independent` takes. The compiler no longer keeps a flag for it.
+    //      -- the same shape `independent` takes. It lives in the exit node's attributes, not in
+    //      a field of the graph.
     //   2. the operator a call is, where that operator's own record says macro
     //      (operators declared `.macro = true`, e.g. `autodiff:grad`): a graph that is a wrapper
     //      of such a call may be evaluated ahead of time for the same reason the operator may.
