@@ -298,20 +298,19 @@ void requireMovingStep(
             bound(stop)));
 }
 
-/// One end of a range, as the program wrote it: the payload of the `int?` it stood in, or nothing
-/// when the end is left out -- the same reader a slice's bounds have (`sliceBound`,
-/// rtdata/tagged.h), because a left-out end is one fact of the language, not one per construct.
-std::optional<int64_t> rangeEndValue(ArgsView &norm, size_t at) {
+/// One end of a range or one bound of a slice, as the program wrote it: the payload of the `int?`
+/// it stood in, or nothing when the end is left out. One reader serves both constructs, because a
+/// left-out end is one fact of the language and not one per construct. `isAbsent` is where the
+/// absence is answered -- the null `T?` a bound nobody wrote arrives as, and the word with no type
+/// at all (an end nothing has typed), which holds no value either way. What this reader adds to
+/// that answer is the extraction: the payload of the optional, or the word itself when the program
+/// wrote a plain `int`.
+std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
     if (at >= norm.size()) {
         return std::nullopt;
     }
     const slot_t slot = norm.slot(at);
     Type *type        = norm.type(at);
-    if (type == nullptr || type->code() == TypeCode::Void) {
-        // The word an end the program left out arrives as when nothing has given it a type: no
-        // number, which is the empty field.
-        return std::nullopt;
-    }
     if (isAbsent(type, slot)) {
         return std::nullopt;
     }
@@ -330,8 +329,8 @@ std::optional<int64_t> rangeEndValue(ArgsView &norm, size_t at) {
 /// is the empty field of the value (`a..`, `..b`, `..`), which is what makes the value open: a
 /// reader that needs both ends says so where it reads one, and this form does not.
 slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
-    const std::optional<int64_t> start = rangeEndValue(norm, 0);
-    const std::optional<int64_t> stop  = rangeEndValue(norm, 1);
+    const std::optional<int64_t> start = sliceBound(norm, 0);
+    const std::optional<int64_t> stop  = sliceBound(norm, 1);
     const Int64 step                   = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
     requireMovingStep(start, stop, step, spelled);
     const auto *structType = dynamic_cast<const StructType *>(norm.resultType());
@@ -413,26 +412,6 @@ namespace {
 // The forward slice and the range scatter of its gradient both read the range here, so the
 // adjoint puts each element's gradient back where the forward took the element.
 using SliceRange = camel::core::SlicePositions;
-
-/// A bound the call wrote: the port's type is `int?`, so a bound the program did not write is the
-/// null `isAbsent` answers for, and a written one arrives as the payload of the optional (a
-/// value that enters the form by being put into it keeps the plain `int` type it was written with).
-/// What this reader adds to that answer is the extraction: the payload of the optional, or the word
-/// itself when the program wrote a plain `int`.
-std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
-    if (at >= norm.size()) {
-        return std::nullopt;
-    }
-    const slot_t slot = norm.slot(at);
-    Type *type        = norm.type(at);
-    if (isAbsent(type, slot)) {
-        return std::nullopt;
-    }
-    if (asNullable(type) != nullptr) {
-        return static_cast<int64_t>(fromSlot<Int64>(nullablePayload(slot)));
-    }
-    return static_cast<int64_t>(fromSlot<Int64>(slot));
-}
 
 SliceRange sliceRange(
     Int64 extent, std::optional<int64_t> start, std::optional<int64_t> end, Int64 step,
