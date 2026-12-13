@@ -22,9 +22,8 @@ syntax	AngleCloseAfterSpace	0x00000D	error	This '>' follows a space and is read 
 syntax	LineStartsWithOperator	0x00000E	error	A statement cannot start with '{0}': the line break before it ended the statement of the line above.	A line break ends a statement unless the line is visibly unfinished. To continue an expression on the next line, end the line with the operator ('a +', then 'b'). An operator that can only be binary ('*', '->', '&&', '==', ...) also continues the expression when it starts the next line.	edit	parse
 syntax	EmptyInterpolation	0x00000F	error	An interpolation has no expression to format.	Write an expression between '${{' and '}}': ${{value}}. For a literal '${{' write '\${{'.	none: choice: the text to write instead is the writer's	parse
 # A declaration's applicability condition belongs before the body it guards (design principles
-#  4.4). The trailing position a rule used to accept is not read as a
-# condition, and saying so by name is what keeps the program from being told only that a token
-# did not fit.
+#  4.4). A condition written after the body is not read as a condition, and saying so by name is
+# what keeps the program from being told only that a token did not fit.
 syntax	AsRightSideIsType	0x000011	error	The right side of '{0}' is a type; write the interval as '(a..b)'.	'T..' is the stream type (design principles 5.4): the elements of 'T' that arrive one after another. An interval is an expression, and it is written in parentheses: (1..5).	none: choice: the right side of an 'as' is a type, and whether an interval belongs in parentheses here is the writer's to write	parse
 syntax	FuncTypeNeedsNames	0x000014	error	A function type names its parameters: write '(x: float, y: float) => float', not a list of types.	In parentheses a list of types is a tuple type, and '(float, float)' is read as one; the parameters of a function type are written 'name: type'. The names are the writer's to choose, and the types of the function's own parameters already say which is which.	none: choice: the names the parameters take are the writer's, and a function value written with them keeps its meaning	parse
 syntax	WhenAfterBody	0x000010	error	A 'when' condition comes before what it guards, so {0} cannot follow it.	Write it between the parameters and the body: rule add_zero::<T>(x: T) when is_integer::<T>() {{ x + 0 => x }}, or between the patterns of a match case and its arm: case n when n > 0 => n. The trailing form is not read as a condition.	edit	parse
@@ -85,8 +84,7 @@ semantic	VarArgumentTypeMismatch	0x000200	error	The argument of '{0}' at the 'va
 # 0x000026: empty. The number is not reused.
 semantic	ImportNameConflict	0x000027	error	The name '{0}' is imported from the modules '{1}' and '{2}' with {3}.	Two imports that bring the same name with the same parameter types conflict, and so do two that bring a value of the same name; neither is chosen silently. Give one of them another name where it is imported ('import {{ name as other_name }} from m'), or import the name from one of the modules only and reach the other through its module ('import m', then 'm::name').	none: choice: the repair is a decision only the writer can make	gir
 # An error: the construct it reports is not compiled, so a program that uses it must not
-# run. It used to be a warning (0x100000), and the declaration that used the feature was
-# dropped while the rest of the program went on.
+# run. The declaration is reported rather than dropped while the rest of the program goes on.
 # Generic functions and type functions (design principles 5.6).
 semantic	TypeVariableRedeclared	0x000051	error	The type parameter '{0}' is declared twice at the head of this declaration.	A declaration declares each type parameter once, after its name: 'func first::<T>(xs: T[]) => T'. A call names them by position or by name ('f::<T: int>').	none: choice: the repair is a decision only the writer can make	gct
 semantic	TypeVariableNotBindable	0x000052	error	The type variable '{0}' of '{1}' can never be bound: {2}.	A type variable must remain present in a parameter or result type. Its position must be reachable through arrays, tuples, structs and function types.	none: choice: the repair is a decision only the writer can make	gct
@@ -607,11 +605,11 @@ runtime	JitWithoutCodeGenerator	0x100018	warn	`std::jit` has no native code gene
 # still changing.
 #
 # The growth budget is the pass's other bound, and it ends the pass the same way: a round that copies
-# nothing further leaves every count at zero, so `std::opt` used to report that round as its fixed
-# point. It is not one -- the inliner recorded the call it left because the copy did not fit what was
-# left of the budget -- so that round reports here instead, one diagnostic for "the pass stopped at a
-# bound, not at the end of its work" the two bounds share.
-runtime	OptimizationStoppedShort	0x100019	warn	`std::opt` stopped short of a fixed point: {0}.	Every round of `std::opt` keeps the program's meaning, so the program that reaches this bound still does what it says; what it keeps is work the next round would have done (a call that is still a call, a computation left unfolded), which costs run time and nothing else. The pass has two bounds, and either one reports here. The round count is the pass's own, because a recursion whose depth is not static unrolls about one level per round and no bound ends it. The growth budget (`growth_budget`, the nodes specializing and inlining may copy) is the caller's: past it the remaining calls stay calls. A round that changed nothing while the inliner had left a call for that budget reports here and is not a fixed point -- it used to be reported as one, which made a spent budget look like a settled optimizer. Silence it with `-Wno-optimization-stopped-short`, or make it an error with `-Werror`.	none: choice: how far to unroll a recursion of non-static depth is the writer's decision, and the program is correct at every bound	runtime
+# nothing further leaves every count at zero, and that round is not a fixed point -- the inliner
+# recorded the call it left because the copy did not fit what was left of the budget -- so it reports
+# here, one diagnostic for "the pass stopped at a bound, not at the end of its work" the two bounds
+# share.
+runtime	OptimizationStoppedShort	0x100019	warn	`std::opt` stopped short of a fixed point: {0}.	Every round of `std::opt` keeps the program's meaning, so the program that reaches this bound still does what it says; what it keeps is work the next round would have done (a call that is still a call, a computation left unfolded), which costs run time and nothing else. The pass has two bounds, and either one reports here. The round count is the pass's own, because a recursion whose depth is not static unrolls about one level per round and no bound ends it. The growth budget (`growth_budget`, the nodes specializing and inlining may copy) is the caller's: past it the remaining calls stay calls. A round that changed nothing while the inliner had left a call for that budget reports here and is not a fixed point: reported as one it would make a spent budget look like a settled optimizer. Silence it with `-Wno-optimization-stopped-short`, or make it an error with `-Werror`.	none: choice: how far to unroll a recursion of non-static depth is the writer's decision, and the program is correct at every bound	runtime
 # #impl(f) (design principles 10.4): the Camel body of the function is its semantics and the
 # body-less declaration f of the same module is the operator that runs it. The graph builder
 # resolves the tag when it declares the module, so no pass reads it and it names no reader.
