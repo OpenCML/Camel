@@ -130,7 +130,7 @@
 # A build writes out/<tag>/build-info.json -- from scripts/collect-out.js, through
 # scripts/common.js: writeBuildInfo -- recording the HEAD it was built at, whether that tree was
 # dirty, a SHA-256 over the content of every path the build reads (src, include, modules, tools,
-# stdlib, third_party, cmake, test/passes, CMakeLists.txt, conanfile.txt), and the build options it compiled with
+# stdlib, ... -- `BUILD_INFO_ROOTS` and `BUILD_INFO_ROOT_FILES` in scripts/common.js), and the build options it compiled with
 # (scripts/common.js: buildOptions: the `-D` values a build would pass, the two environment
 # overrides cmake/Options.cmake honours, the platform and the compiler selection). `-NoBuild`
 # compares that stamp with the checkout it is about to verify, on the host, before the plan starts:
@@ -4102,6 +4102,9 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
     # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide
     # plan instead of a 32-wide one that oversubscribes a host whose cores are all spoken for. Width
     # `$jobsBudget` (below) sets it, between the request and this line.
+    # Starts every plan command: no core file for the shell itself, and the runner is asked to append
+    # a backtrace to a case that crashed (test/tools/crash-backtrace.mjs).
+    $crashPrefix = 'ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; '
     $runPlan = if ($UpdateGolden) {
         Get-UpdateGoldenCommand -PlanArgs $planArgs -Entry $Entry -TierArg $tierArg -ListKnownArg $listKnownArg
     } elseif ($Changed) {
@@ -4114,11 +4117,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
             # with the layer named, which is the one form the runner does not have to guess a layer
             # for. No `--changed-files`: the change is what selected nothing, and reading the layer
             # through it would be the widening this fallback is not.
-            "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
+            "${crashPrefix}cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
         } else {
             $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
             $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+            "${crashPrefix}cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
         }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
@@ -4129,7 +4132,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+        "${crashPrefix}cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }
@@ -5551,6 +5554,9 @@ backfill_records() {
     # Inserted as a variable, so the bash it carries is exactly as that function wrote it.
     $saveReadings = New-CamelSaveReadingsCommand -LogRoot '$R/test/results/log' -ReadingsRoot '$readings' -RunId $runName -Newer '$R/.readings-newer-than'
 
+    # The roots the build reads, from the one list the stamp is computed over (scripts/common.js).
+    $buildInfoRoots = (& node --input-type=module -e "import('$([uri]::new((Join-Path $PSScriptRoot '..\..\scripts\common.js')).AbsoluteUri)').then((m) => console.log(m.BUILD_INFO_ROOTS.join(' ')))")
+    if ($LASTEXITCODE -ne 0 -or -not $buildInfoRoots) { throw 'camel-remote: could not read BUILD_INFO_ROOTS from scripts/common.js' }
     $remoteScript = @"
 set -u
 $slotPrioritySh
@@ -6395,7 +6401,7 @@ if [ '$NoBuild' = 'True' ]; then
         # are what this run read; the mtime comparison is left out and said so.
         echo "[camel-remote] out/${verifyTag}: the source-newer-than-product comparison is not read for an install found in another checkout (its times are that checkout's); the stamp and the product record are this run's reading"
     elif [ -f "`$art_bin" ]; then
-        art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib test/passes -type f -newer "`$art_bin" 2>/dev/null | head -5 )
+        art_newer=`$(find $buildInfoRoots -type f -newer "`$art_bin" 2>/dev/null | head -5 )
     fi
     if [ -n "`$art_newer" ]; then
         echo "[camel-remote] -NoBuild refused: this run sent sources that are newer than out/$verifyTag/bin/camel (`$art_note); the install below it was built before them"

@@ -663,10 +663,10 @@ export function copyBuildArtifacts(config) {
 // that moves one byte of `src/` changes the fingerprint. `git rev-parse HEAD` and the dirty flag are
 // recorded beside the fingerprint so the refusal can name both revisions; they are not the test.
 //
-// The roots below are exactly what the build consumes: the C++ sources and headers, every module,
-// the tools, `third_party` (globbed into libcamel), `stdlib` (copied verbatim into
-// `out/<tag>/stdlib`, so a comment there *can* move a test --), the CMake glue and the Conan
-// recipe, and `test/passes` (the pass modules the build compiles into `.cmo` files). Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are products, not
+// `BUILD_INFO_ROOTS` below is exactly what the build consumes, and the one list every reader takes
+// (`internal/tools/camel-remote.ps1` reads it from here): `stdlib` is copied verbatim into
+// `out/<tag>/stdlib`, so a comment there *can* move a test, and `test/passes` holds the pass
+// modules the build compiles into `.cmo` files. Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are products, not
 // inputs, and no build writes them into `stdlib/` any more. `docs/`, the rest of `test/` (cases are read at
 // plan time, not by the build), `scripts/`,
 // `agents/`, `editors/`, `pypi/`, `assets/`, `examples/`, `benchmarks/` and the markdown files are

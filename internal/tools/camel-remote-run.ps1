@@ -98,6 +98,16 @@ function Get-CamelRunArgvText {
     return ((@($Request.Argv) -join "`n") + "`n")
 }
 
+# The exit statuses of a crash, as a shell `case` pattern (`132|134|...`): the list is
+# `crashExitStatuses` of test/tools/crash-backtrace.mjs, so the host script and the runner that
+# appends a stack to a crashed case agree on which signals count.
+function Get-CamelCrashExitCases {
+    $module = [uri]::new((Join-Path $PSScriptRoot '..\..\test\tools\crash-backtrace.mjs')).AbsoluteUri
+    $out = & node --input-type=module -e "import('$module').then((m) => console.log(m.crashExitStatuses().join('|')))"
+    if ($LASTEXITCODE -ne 0 -or -not $out) { throw 'camel-remote: could not read the crash signals from test/tools/crash-backtrace.mjs' }
+    return ([string]$out).Trim()
+}
+
 # The script `camel-run plan` executes under a test slot. It starts `camel` with the words of the
 # request, keeps stdout and stderr apart in files of the run's scratch directory, bounds the invocation
 # with `timeout`, and writes the exit code last: a script that was killed before it ended has no exit
@@ -126,7 +136,7 @@ SECONDS=0
 timeout -k 5 LIMIT "$camel" "${argv[@]}" </dev/null >'SCRATCH/run.stdout' 2>'SCRATCH/run.stderr'
 rc=$?
 case "$rc" in
-    132|134|135|136|139)
+    CRASHCASES)
         bash "$PWD/scripts/host-core-backtrace.sh" "$camel" "$core_since" "$PWD" >>'SCRATCH/run.stderr' 2>&1 </dev/null || true
         ;;
 esac
@@ -136,7 +146,7 @@ fi
 printf '%s\n' "$rc" > 'SCRATCH/run.exit'
 exit 0
 '@
-    return $text.Replace('TAGWORD', $VerifyTag).Replace('SCRATCH', $RemoteScratch).Replace('LIMIT', [string]$TimeoutSeconds)
+    return $text.Replace('CRASHCASES', (Get-CamelCrashExitCases)).Replace('TAGWORD', $VerifyTag).Replace('SCRATCH', $RemoteScratch).Replace('LIMIT', [string]$TimeoutSeconds)
 }
 
 # The block of the run script that starts the invocation and sends its reading back, between markers on
