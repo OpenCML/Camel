@@ -831,6 +831,12 @@ void registerBuiltinOperatorTraits() {
     registry.declareShape("std:op/fill", camel::ops::OperShape::Construction);
     registry.declareShape("std:op/access", camel::ops::OperShape::Access);
     registry.declareShape("std:op/access_key", camel::ops::OperShape::Access);
+    // The last element of a sequence (`prelude.cml`: `last` and `last_or`, over an array and over a
+    // stream, all reach this operator). It is the one shape that says which part of its operand is
+    // read: the reader of a sequence that only needs the element a repetition's last round left
+    // asks this record instead of the letters of the operator's name, and the name it would have
+    // compared is not a second statement of the same fact.
+    registry.declareShape("std:struct/last_arr", camel::ops::OperShape::LastElement);
     // Which subscript form of the language each of these is: the fact a reader asks instead of the
     // letters of a URI when what it needs is not *which* operator the node names but *what kind of
     // form* it is -- how many ordinary operands it carries, and which one of them is the step

@@ -55,6 +55,8 @@ const char *shapeText(camel::execute::OperShape shape) {
         return "entering";
     case camel::execute::OperShape::Refining:
         return "refining";
+    case camel::execute::OperShape::LastElement:
+        return "last_element";
     case camel::execute::OperShape::None:
         break;
     }

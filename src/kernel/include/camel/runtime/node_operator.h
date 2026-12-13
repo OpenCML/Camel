@@ -229,6 +229,8 @@ inline NodeOperator nodeOperatorOf(camel::ops::OperShape shape) noexcept {
         return NodeOperator::Fill;
     case camel::ops::OperShape::Access:
         return NodeOperator::Access;
+    case camel::ops::OperShape::LastElement:
+        break; // a read of one position: no lowering of its own, and not one of the four
     case camel::ops::OperShape::None:
         break;
     }

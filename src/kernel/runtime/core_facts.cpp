@@ -11,6 +11,8 @@
 
 #include "camel/runtime/core_facts.h"
 
+#include "camel/runtime/oper_shape.h"
+
 #include "effect_walk.h"
 
 #include "camel/core/operator_semantics.h"
@@ -20,6 +22,7 @@
 #include "camel/core/tags.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/utils/log.h"
 
 #include <charconv>
 #include <format>
@@ -266,6 +269,113 @@ std::optional<EffectSummary> computeOperatorEffects(std::span<const Anchor> anch
 /// that wants one asks one.
 std::vector<std::vector<Anchor>> noBulkAnchors(const Program &, const GCGraph &) { return {}; }
 
+// ---- core.portNeedsWholeSequence -------------------------------------------------------------
+
+/// Whether the operation at `ref` states that it takes only the last element of its ordinary
+/// operand. The statement is the operator's shape (`shapeOfOperation`), which is the one reading
+/// that says what a node does rather than what its name is.
+bool operatorTakesOnlyTheLast(const GCGraph &graph, gc_node_ref_t ref) {
+    return shapeOfOperation(graph, ref) == OperShape::LastElement;
+}
+
+/// The operator `ref` names, or `kNoOper` when the node runs none.
+camel::core::OperId operatorOf(const GCGraph &graph, gc_node_ref_t ref) {
+    const GCNode *node = graph.node(ref);
+    if (node == nullptr || node->kind != GCNodeKind::Oper || !node->hasPayload()) {
+        return camel::core::kNoOper;
+    }
+    const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
+    return body == nullptr ? camel::core::kNoOper : body->oper;
+}
+
+/// Whether the index `ref` names is computed from the length of the value `port` carries -- the
+/// `len(x) - 1` a reader writes to take a sequence's last element by index. A constant or a number
+/// taken from anywhere else is not a statement that only the last element is read.
+bool indexComesFromTheLength(const GCGraph &graph, gc_node_ref_t port, gc_node_ref_t ref) {
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    bool fromTheLength                      = false;
+    for (gc_node_ref_t operand : graph.normInputsOf(ref)) {
+        const camel::core::OperId oper = operatorOf(graph, operand);
+        if (oper == camel::core::kNoOper) {
+            continue; // a constant: a step, not a read of the value
+        }
+        if (table.uri(oper) != camel::core::uri::StructLenArr) {
+            return false;
+        }
+        const auto of = graph.normInputsOf(operand);
+        if (of.size() != 1 || of[0] != port) {
+            return false;
+        }
+        fromTheLength = true;
+    }
+    return fromTheLength;
+}
+
+/// Whether `ref` reads the value `port` carries only through its last element: the shape that says
+/// so, the length (a length is not an element, and a reader that asks it reads no element at all),
+/// or an element read whose index is computed from that length. Every other reader -- the value
+/// passed on whole, iterated (`for e in x`), compared, returned -- reads the sequence.
+bool nodeReadsOnlyTheLast(const GCGraph &graph, gc_node_ref_t port, gc_node_ref_t ref) {
+    if (operatorTakesOnlyTheLast(graph, ref)) {
+        return true;
+    }
+    const camel::core::OperId oper = operatorOf(graph, ref);
+    if (oper == camel::core::kNoOper) {
+        return false;
+    }
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    const std::string_view uri              = table.uri(oper);
+    if (uri == camel::core::uri::StructLenArr) {
+        return true;
+    }
+    if (uri != camel::core::uri::IndexArr) {
+        return false;
+    }
+    const auto inputs = graph.normInputsOf(ref);
+    if (inputs.size() != 2 || inputs[0] != port) {
+        return false;
+    }
+    return indexComesFromTheLength(graph, port, inputs[1]);
+}
+
+/// The ports of a body graph are where `core.portNeedsWholeSequence` has an answer: a PORT node is
+/// where the body names one of its parameters, so the reading is asked at the port and stored
+/// there.
+std::vector<std::vector<Anchor>> portAnchors(const Program &program, const GCGraph &graph) {
+    std::vector<std::vector<Anchor>> all;
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        if (graph.view().kindOf(ref) != camel::graph::NodeKind::Port) {
+            continue;
+        }
+        all.push_back({Anchor{&program, &graph, ref}});
+    }
+    return all;
+}
+
+std::optional<bool> computePortNeedsWholeSequence(std::span<const Anchor> anchors) {
+    const GCGraph &graph     = *anchors[0].graph;
+    const gc_node_ref_t port = anchors[0].node;
+    if (!graph.view().contains(port) || graph.view().kindOf(port) != camel::graph::NodeKind::Port) {
+        return std::nullopt;
+    }
+    CAMEL_LOG_DEBUG(
+        "core.portNeedsWholeSequence computes graph '{}' port {}",
+        graph.name(),
+        static_cast<unsigned>(port));
+    // A port nothing reads hands the sequence to nobody, so nothing needs it whole.
+    for (gc_node_ref_t user : graph.uses().norm(port)) {
+        if (!nodeReadsOnlyTheLast(graph, port, user)) {
+            return true;
+        }
+    }
+    for (gc_node_ref_t user : graph.uses().with(port)) {
+        if (!nodeReadsOnlyTheLast(graph, port, user)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // ---- core.loopDomain -------------------------------------------------------------------------
 
 /// The number of elements a `for` takes along the first dimension of the array `node` holds as a
@@ -397,6 +507,15 @@ CoreKinds registerCoreKinds() {
                 return all;
             },
     });
+    k.portNeedsWholeSequence = registerKind(
+        KindSpec<bool>{
+            .key       = "core.portNeedsWholeSequence",
+            .owner     = "core",
+            .scope     = Scope::Node,
+            .compute   = computePortNeedsWholeSequence,
+            .print     = [](bool whole) { return std::string(whole ? "whole" : "end"); },
+            .anchorsIn = portAnchors,
+        });
     return k;
 }
 
@@ -496,6 +615,13 @@ EffectSummary operatorEffectsOf(
         rejectMissing("core.operatorEffects", graph, node);
     }
     return *summary;
+}
+
+bool portNeedsWholeSequence(
+    FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port) {
+    const Anchor anchor{&program, &graph, port};
+    const auto whole = facts.obtain<bool>(coreKinds().portNeedsWholeSequence, anchor);
+    return whole ? *whole : true;
 }
 
 std::string toString(const TensorShape &shape) {
