@@ -737,7 +737,7 @@ b2399c3f5c6cd2aa ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
-6331826a2a441afc ok src/stdlib/random.cml
+6ec99f8cd51d1e03 ok src/stdlib/random.cml
 78018ceadb70832f ok src/stdlib/re.cml
 26820378f0a5552d ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
@@ -745,7 +745,7 @@ b2399c3f5c6cd2aa ok src/stdlib/prelude.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 6c77276caf1fb363 ok src/stdlib/std.cml
-ce0fee495dc16311 ok src/stdlib/str.cml
+3aad091d2f4ea494 ok src/stdlib/str.cml
 4174728e5c74f4b7 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -4490,6 +4490,8 @@ b578fbb978a5d8bf ok test/cases/modules/stdlib/reduced_reduction_bytes.cml
 30b50fb5e0a6b1fc ok test/cases/modules/stdlib/reduced_widen.cml
 055fed7b93726c2b ok test/cases/modules/stdlib/registry_all.cml
 a7fa8492c15a4b3e ok test/cases/modules/stdlib/registry_tensor.cml
+cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
+2f7899a3b0e0a2f2 ok test/cases/modules/stdlib/split_shorter_than_separator.cml
 0f2ed69800c65461 ok test/cases/modules/stdlib/stats_quantiles.cml
 14660c56ebd80b13 ok test/cases/modules/stdlib/str_chars.cml
 67eab9b3fc094241 ok test/cases/modules/stdlib/str_unicode.cml
