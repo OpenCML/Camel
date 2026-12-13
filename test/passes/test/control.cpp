@@ -254,6 +254,32 @@ void documentOrdering() {
         check(draft.orderInputsOf(second).size() == 1, "a direct pair lost its edge");
     }
 }
+
+/// An order edge whose only longer route runs through a released node. The reduction walks the
+/// draft's successor lists, so a released node is still a step in that route: the edge the program
+/// wrote stands in both readings, or the committed graph loses an order that the draft had, and the
+/// dead node is what took it.
+void deadNodeOrderEdge() {
+    const auto edgeStands = [](bool releaseMiddle) {
+        auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+        auto &draft = owner->edit();
+        const auto first = node(*owner);
+        const auto middle = node(*owner, {first});
+        const auto last = node(*owner, {first, middle});
+        if (releaseMiddle) {
+            draft.eraseNode(middle);
+        }
+        reduceOrderDependencies(*owner);
+        const auto order = draft.orderInputsOf(last);
+        return std::find(order.begin(), order.end(), first) != order.end();
+    };
+    // A live path of two edges implies the direct edge, and dropping that edge is what the
+    // reduction is for: this reading is the control for the one after it.
+    check(!edgeStands(false), "a live path of two edges did not imply the direct edge");
+    check(
+        edgeStands(true),
+        "an order edge was dropped when its only longer path ran through a released node");
+}
 } // namespace
 
 const camel::runtime::Program *
@@ -265,6 +291,7 @@ ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     manyReaders();
     syncChainOrdering();
     documentOrdering();
+    deadNodeOrderEdge();
     os << "CONTROL topology, budgets, branches, gate waits: PASS\n";
     return program;
 }
