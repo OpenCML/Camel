@@ -972,3 +972,22 @@ src/stdlib/onnx/proto/onnx_writer.h   |  9 +++++++++
 - **被终止**（`-Cancel` 真的停了一趟在跑的 run）：回执有 `asked run … to stop` / `it reports state=cancelled` / `the checkout is free`，而批的日志**没有 exit 行**（C1 那趟就是这样）。
 
 ⇒ **口径**：① 报账时**分开写**（"被停住"与"被终止"各一行，各带自己的原文），别混成"这批失败了"；② **判别式只有一条：有没有 exit 行**——别拿"日志里最后一行是什么"或时间戳去猜；③ **排批的人自己算这笔账**：一晚两次双批并行（一次 122 s、这次 122.4 s 一次白编），都是排批的错，不是车道的执行问题。
+### 八十八、批的收场有**三种**（补第四种：编不过）；"生成物过期"是其中一种，且合并批只替你重生成**声明过**的东西（12-14，批 F 实测）
+
+八十七 把收场分成"被到达拒（有 `exit=3`）"与"被终止（无 exit 行）"。今晚补第三种，并且它和前两种**处置完全不同**：
+
+- **构建失败**：`merge-batch: build (N merge(s)) exit 1 in … ⇒ nothing was pushed and no lane was dropped`、`exit=2`、`atomic: the seat is reset to <尖>`。**尖没动、枝没丢、席位复位**——但**这次构建的代价已经付了**，且**没有任何一条枝的读数**（判据全部作废，只有"编不过"这一条读数）。
+
+**今晚的实例（只改注释的批）**：
+```
+compile: 10 of the batch's 10 file(s) reach the build
+merge-batch: the batch changes no generator script; the generated-file step is skipped
+diagnostics registry: 2 problem(s)
+  - …/error/diagnostics/messages/syntax.h is not what …/diagnostics/registry.tsv produces
+  - …/semantic.h is not what …/diagnostics/registry.tsv produces
+[FAIL] The diagnostics registry and the generated code tables disagree, and a build must compile the
+       tables the commit carries, so nothing was regenerated.  ⇒ BUILD_EXIT=1
+```
+`registry.tsv` 的 `#` 注释被 `diagnostics-catalog.mjs --write` 抄进那两个头；而 `scripts/generated-files.json` **只把 `registry.tsv` 声明成两份 docs 页的来源**、没声明这两个头 ⇒ 批按"改生成器脚本 / 生成器读的东西 / 声明过的生成物输入"三条判据都判"不会过期"，**跳过了生成物步**。
+
+**口径**：① **凡改到会被生成器抄走的内容**（注册表的 `#` 注释、示例表、按用例为键的表、`src/stdlib/*.cml` 里的摘要源），**先看 `scripts/generated-files.json` 有没有把它声明成某生成物的来源**；② **没声明 ⇒ 合并批不会替你重生成**，生成物就是**这次交付的一部分**：跑那一条 `--write`，与内容改动**同一枝、相邻一笔**提交；③ **不许手改生成物**（要重生成就跑步令里那一条）；④ 报账按 exit 码分三种，别把"编不过"说成"被拒"：`exit=3` 是到达检查拒、`exit=2` 是构建失败、**没有 exit 行**是被终止；⑤ 这一条与"批只看编不编得过"（十四）并不冲突——批不跑测试，但**它会把生成物的漂移当编译错**，因为表与生成码必须一致才能编。
