@@ -1006,6 +1006,33 @@ this is written where the array may be empty, so a reader does not test `len` it
 - Example: `[1, 2]->last_or<0>` gives `2`
 - Example: `([] as int[])->last_or<0>` gives `0`
 
+#### `last`
+
+```camel
+last: (s: T..) => T
+```
+
+The last element a stream hands out. A stream with no element hands out none, so this is the
+fault an empty array is read with: `last_or` is the reader written where the stream may be
+empty. The stream must end: a stream without end never returns.
+
+- Failure: fault `IndexOutOfRange` when the stream hands out no element.
+- Example: `stream([1, 2, 3])->last` gives `3`
+
+#### `last_or`
+
+```camel
+last_or: <dflt: T> (s: T..) => T
+```
+
+The last element a stream hands out, or `dflt` when it hands out none: the state a sequence of a
+loop's rounds answers when it made no round, `dflt` being the state the loop started from. Unlike
+`last`, this is written where the stream may be empty, so a reader does not test for one. The
+stream must end: a stream without end never returns.
+
+- Example: `stream([1, 2])->last_or<0>` gives `2`
+- Example: `stream([] as int[])->last_or<0>` gives `0`
+
 #### `slice`
 
 ```camel

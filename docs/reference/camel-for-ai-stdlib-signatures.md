@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 87 name(s)
+**`Built-in functions`** — no import — 89 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -140,6 +140,8 @@ len: (r: Range) => int
 print: (r: Range) => void
 last: (xs: T[]) => T panic
 last_or: <dflt: T> (xs: T[]) => T
+last: (s: T..) => T
+last_or: <dflt: T> (s: T..) => T
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
