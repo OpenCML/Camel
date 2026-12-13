@@ -1,0 +1,28 @@
+// A struct as a loop's state, read one position at a time (design/release reference `repetition`
+// 2.1): the value is one array whose element is the struct a round leaves, in round order, with no
+// initial state -- four rounds are four structs. The fields of a struct state are the loop's state
+// components (design principles 10.5), and each position must be that round's struct: the counter
+// grows by one and the array by one element from position to position, and no position shows a
+// later round's array.
+//
+// Hand-computed, starting from { xs: [0], n: 0 }, the body appending 7 and counting up:
+//   position 0: { xs: [0, 7],          n: 1 }
+//   position 1: { xs: [0, 7, 7],       n: 2 }
+//   position 2: { xs: [0, 7, 7, 7],    n: 3 }
+//   position 3: { xs: [0, 7, 7, 7, 7], n: 4 }
+//
+// The walk prints the number of positions, then each position's counter and array length -- rows
+// that differ from one another, which a position showing the loop's one array would not do -- then
+// two fields of one position (they come from that round, not from the last one), and the last
+// position's two numbers.
+func main() sync {
+    let states = loop s = { xs: [0], n: 0 } while s.n < 4 do { xs: s.xs->append<7>, n: s.n + 1 }
+    println(len(states))
+    println(states[0].n, len(states[0].xs))
+    println(states[1].n, len(states[1].xs))
+    println(states[2].n, len(states[2].xs))
+    println(states[3].n, len(states[3].xs))
+    println(states[1].n, states[1].xs[0], states[1].xs[1])
+    let last = states->last
+    println(last.n, len(last.xs))
+}

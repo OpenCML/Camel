@@ -4570,24 +4570,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // one tuple) and the whole value never escapes the loop's parts -- every use of the state,
     // in the body and in the condition, is a part access -- the parts of that value become the
     // state's components, as if the loop had declared one state per part. The body hands back a
-    // tuple of their next values, and the struct is rebuilt once, after the loop.
+    // tuple of their next values, and the struct is rebuilt from them: once per round, in the slot
+    // the rounds are collected in, for a loop whose value is the sequence of those rounds
+    // (docs/design/reference `repetition` 2.1: the value is the state after each round, in round
+    // order, with no initial state).
     //
     // What this buys is the in-place guarantee of design principles 10.5 for an array field: the
     // field is a state of its own, so `s.xs->append<v>` grows the loop's own array each round
     // instead of copying the struct's array. A part that never changes is still handed on, and
     // nothing observable changes: an array part is copied once when the loop is entered, and the
-    // struct a user sees is the one built at the end. A body that uses the struct as a whole (a
-    // call, a branch, `return s`) is left alone.
-    struct SplitPart {
-        Type *type = nullptr;
-        std::vector<size_t> steps;
-        std::string name;
-        bool split = false;
-        std::vector<node_handle_t> bodyNodes;
-        std::vector<node_handle_t> condNodes;
-        std::vector<SplitPart> children;
-        size_t component = 0;
-    };
+    // struct a reader sees is built from the parts of the round that reader names. A body that
+    // uses the struct as a whole (a call, a branch, `return s`) is left alone.
     SplitPart splitRoot;
     std::vector<SplitPart *> splitComponents;
     bool splitApplied    = false;
@@ -4604,11 +4597,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         return access;
     };
 
-    const auto splitStructState = [&](bool valueIsSequence) -> bool {
-        // A loop whose value is the sequence of its states hands out an array of the state, so the
-        // state stays whole: its parts are not what the program reads, and an array of the parts
-        // would not be the array of the struct.
-        if (valueIsSequence) {
+    const auto splitStructState = [&](bool deliversStream) -> bool {
+        // A loop whose value is a stream hands its positions on as the rounds make them: the value
+        // is the loop itself and nothing is rebuilt from the parts, so a struct state stays whole
+        // there. A loop whose value is the sequence of its rounds is the case this split is for: a
+        // struct's fields are the state's components (design principles 10.5), and the collection
+        // assembles each round's struct from them.
+        if (deliversStream) {
             return false;
         }
         if (k != 1 || stateTypes.size() != 1 || bodyPart->returned || bodyPart->value == nullptr ||
@@ -4921,10 +4916,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // stream where the position the loop stands in asks for one. A space that is a stream hands
     // its positions on as its rounds make them, so nothing is collected for it either.
     const bool sequenceDelivery = !deliversStream && declaredStates > 0;
-    splitStructState(sequenceDelivery || deliversStream);
+    splitStructState(deliversStream);
     if (splitApplied) {
-        // The empty-array collection is a slot beside one state; a struct state's parts are not
-        // empty literals, so there is nothing to collect once it is split.
+        // The empty-array collection is a slot beside one state; a part of a struct state is not
+        // an empty literal -- the literal is the struct, and its parts are read out of it -- so no
+        // component starts empty and there is nothing to collect for one.
         emptyInitial.assign(stateTypes.size(), false);
     }
 
@@ -4938,8 +4934,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // stays the program's value and its gradient channel; the slot is internal, and the FILL below
     // hides it from the loop's users. A declared state the program reads as a sequence is one
     // collection slot of its own, whatever its shape: a loop of several states hands out one array
-    // per state, and a struct state an array of the struct (attachVisibleLoopSequence).
-    const size_t sequenceStates = sequenceDelivery ? declaredStates : 0;
+    // of the tuples its rounds leave, and a struct state an array of the struct
+    // (attachVisibleLoopSequence). That slot holds the struct a round leaves, assembled from the
+    // round's parts where the round ends (repetition 2.1: a position is the state after that
+    // round), and not the parts themselves.
+    //
+    // The parts a split made are the parts of one such row, so they are not slots of their own:
+    // the row is.
+    const size_t sequenceStates =
+        splitApplied ? stateTypes.size() : (sequenceDelivery ? declaredStates : 0);
     std::vector<bool> sequenceCollected;
     const std::vector<Type *> collected = deliversStream
                                               ? std::vector<Type *>()
@@ -4950,6 +4953,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     stateTypes,
                                                     emptyInitial,
                                                     sequenceStates,
+                                                    splitApplied ? &splitRoot : nullptr,
                                                     &sequenceCollected);
     // The collection slot the value is delivered from: the one the collection marked. A loop of
     // several declared states marks one slot, the array of the tuples the rounds hand on; a state
@@ -5049,11 +5053,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
-        // state, the tuple when the head writes several. Which of the collections is that sequence
-        // is a question the collection answered (deliverySlot); the slots before it are the wiring
-        // the body grows through, and the slot the sequence sits in comes after the states
-        // (attachVisibleLoopSequence).
-        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
+        // state, the tuple when the head writes several, and the struct where the head's one state
+        // is a struct the builder split -- that element is the row the collection assembled from
+        // the parts. Which of the collections is that sequence is a question the collection
+        // answered (deliverySlot); the slots before it are the wiring the body grows through, and
+        // the slot the sequence sits in comes after the states (attachVisibleLoopSequence).
+        const std::vector<Type *> visible =
+            splitApplied
+                ? std::vector<Type *>{splitRoot.type}
+                : std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopSequence(
             loopNode,
             visible,
@@ -5090,48 +5098,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             gct);
     }
     if (splitApplied) {
-        // The programme sees the struct, not its parts: it is rebuilt from the loop's value,
-        // once, in the layout of the type the state had (nested structs included). Nothing of
-        // the loop's own arrays is copied here; the parts are read out of the loop's value.
-        std::vector<node_handle_t> componentValues(splitComponents.size(), nullptr);
-        for (size_t j = 0; j < splitComponents.size(); ++j) {
-            if (splitComponents.size() == 1) {
-                componentValues[j] = loopValue;
-                continue;
-            }
-            node_handle_t access = memberReadNodeOf(
-                loopValue,
-                splitComponents[j]->type,
-                static_cast<uint32_t>(j),
-                gct);
-            registerNodeOrigin(context_, access, gct, "gir.loop.value");
-            componentValues[j] = access;
-        }
-        std::function<node_handle_t(const SplitPart &)> rebuildPart =
-            [&](const SplitPart &part) -> node_handle_t {
-            if (!part.split) {
-                return componentValues[part.component];
-            }
-            std::vector<node_handle_t> values;
-            for (const SplitPart &child : part.children) {
-                values.push_back(rebuildPart(child));
-            }
-            const size_t count = values.size();
-            std::vector<size_t> slots(count);
-            std::iota(slots.begin(), slots.end(), size_t{0});
-            const bool isStruct = part.type->code() == TypeCode::Struct;
-            const slot_t empty  = isStruct
-                                      ? camel::core::rtdata::toSlot(
-                                            ::Struct::create(count, camel::core::mm::autoSpace()))
-                                      : camel::core::rtdata::toSlot(
-                                            ::Tuple::create(count, camel::core::mm::autoSpace()));
-            node_handle_t source =
-                currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, part.type));
-            node_handle_t fill = fillNodeOf(source, part.type, values);
-            registerNodeOrigin(context_, fill, gct, "gir.loop.split");
-            return fill;
-        };
-        loopValue = rebuildPart(splitRoot);
+        // The programme sees the struct, not its parts, and the loop's value is already that
+        // struct: the collection assembled one row per round from the parts, so there is nothing
+        // to rebuild after the loop and no part of an array of the loop's is copied here.
+        GUARD(
+            sequenceDelivery,
+            "gir.loop: a struct state was split out of a loop whose value is not the sequence of "
+            "its rounds, so the parts have no row to be handed out as");
     }
     LEAVE("LOOP");
     return loopValue;
@@ -5725,7 +5698,7 @@ bool Builder::inferLoopStateFromAppend(
 std::vector<Type *> Builder::collectLoopAppends(
     const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
     const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
-    size_t forceStates, std::vector<bool> *sequenceFlags) {
+    size_t forceStates, const SplitPart *rowRoot, std::vector<bool> *sequenceFlags) {
     const size_t stateCount = stateTypes.size();
     if (stateCount == 0) {
         // Nothing to collect: a head that declares no state hands no sequence at all.
@@ -5737,6 +5710,10 @@ std::vector<Type *> Builder::collectLoopAppends(
         return {};
     }
     const size_t portBase = hasIterable ? 1 : 0;
+    // A delivery that reads several states as one row keeps the round's row values: the row is the
+    // tuple of the states, or the struct a split made of them (`rowType`). One state with no row
+    // type is the plain case -- the state itself is the round's value.
+    const bool deliversOneRow = rowRoot != nullptr || forceStates > 1;
     std::vector<node_handle_t> next(stateCount, nullptr);
     // The read of one state's next value off a value that hands the tuple over whole: the read
     // stands in the round, where the value it reads does.
@@ -5941,16 +5918,19 @@ std::vector<Type *> Builder::collectLoopAppends(
         node_handle_t value = nullptr;
         if (grownInPlace[j] && next[j] != nullptr) {
             // The arms grew this state in place, so the round leaves the array it updated, and that
-            // value is the position the sequence keeps: a state whose sequence anyone reads is the
-            // copying update's, which hands on an array of its own every round (the fallback
+            // value is what the round's row is built from: a state whose sequence anyone reads is
+            // the copying update's, which hands on an array of its own every round (the fallback
             // `fallBackSequencesReadAsSequences` makes), and a state read only at its end is
-            // updated in place with no position anybody looks at.
-            if (forceStates > 1 && j < forceStates) {
+            // updated in place with no position anybody looks at. When the round's value is a row
+            // of several states, the position the sequence keeps is that row -- for a struct state,
+            // the struct assembled from this round's parts -- and this part's array is one of the
+            // row's values, not a position of its own.
+            if (deliversOneRow && j < forceStates) {
                 roundValues[j] = next[j];
             }
             collected.push_back(stateTypes[j]);
             values.push_back(next[j]);
-            sequence.push_back(forceStates > 1 ? false : true);
+            sequence.push_back(deliversOneRow ? false : true);
             continue;
         }
         if (appendedShape(j, element, value)) {
@@ -5958,13 +5938,16 @@ std::vector<Type *> Builder::collectLoopAppends(
             // array those elements make. The position a round leaves is that round's own state
             // value: the append a sequence reader needs is the copying one, which hands on a new
             // array every round, and the in-place append is written only where the sequence is read
-            // at its end alone -- the same rule the in-place marking asks of the state.
-            if (forceStates > 1 && j < forceStates) {
+            // at its end alone -- the same rule the in-place marking asks of the state. A part of a
+            // split struct is that same state here, so its position is the row's and not an array
+            // of its own: what a reader of the sequence sees is the struct built from the round,
+            // whose array field is this round's array.
+            if (deliversOneRow && j < forceStates) {
                 roundValues[j] = next[j];
             }
             collected.push_back(stateTypes[j]);
             values.push_back(next[j]);
-            sequence.push_back(forceStates > 1 ? false : true);
+            sequence.push_back(deliversOneRow ? false : true);
             continue;
         }
         // A state the program reads as a sequence is one collection slot of its own: the value the
@@ -5976,7 +5959,7 @@ std::vector<Type *> Builder::collectLoopAppends(
         // head of several states collects them as one tuple, so its states are not slots of their
         // own: the tuple is.
         if (j < forceStates && next[j] != nullptr) {
-            if (forceStates > 1) {
+            if (deliversOneRow) {
                 roundValues[j] = next[j];
             } else {
                 collected.push_back(stateTypes[j]);
@@ -6010,15 +5993,18 @@ std::vector<Type *> Builder::collectLoopAppends(
             next[j] = memberReadNodeOf(tmpl, stateTypes[j], static_cast<uint32_t>(j));
         }
     }
-    if (forceStates > 1) {
+    if (deliversOneRow) {
         // The round's value of a head of several states is the tuple the head writes, so the
         // sequence is one array of those tuples (design/release reference `repetition` 2.1): one
         // slot whose element is the tuple, not one slot per state. The tuple the body hands on is
         // that value already; a body that hands on something else -- a body of several states whose
-        // value the builder assembles -- is built from the round's values, a FILL the builder
-        // writes in the other places it makes a tuple.
+        // value the builder assembles, or the parts a split made of one struct state -- is built
+        // from the round's values, a FILL the builder writes in the other places it makes a tuple.
+        // With `rowRoot` the round's value is the struct those parts came out of, rebuilt in the
+        // layout the state type had, one FILL per aggregate of the tree.
         std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + forceStates);
-        Type *rowType          = static_cast<Type *>(TupleType::create(visible));
+        Type *rowType =
+            rowRoot != nullptr ? rowRoot->type : static_cast<Type *>(TupleType::create(visible));
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
         node_handle_t row      = nullptr;
         if (returnType == rowType) {
@@ -6026,13 +6012,39 @@ std::vector<Type *> Builder::collectLoopAppends(
         } else {
             const uint32_t outerRegion = draft.insertRegion();
             draft.setInsertRegion(body->region);
-            const slot_t empty = camel::core::rtdata::toSlot(
-                ::Tuple::create(forceStates, camel::core::mm::autoSpace()));
-            node_handle_t source = draft.ref(draft.materializeStaticValue(empty, rowType));
-            std::vector<node_handle_t> parts(
-                roundValues.begin(),
-                roundValues.begin() + forceStates);
-            row = fillNodeOf(source, rowType, parts);
+            std::function<node_handle_t(const SplitPart &)> buildRow =
+                [&](const SplitPart &part) -> node_handle_t {
+                if (!part.split) {
+                    node_handle_t leaf = roundValues[part.component];
+                    return leaf != nullptr ? leaf : next[part.component];
+                }
+                std::vector<node_handle_t> values;
+                for (const SplitPart &child : part.children) {
+                    values.push_back(buildRow(child));
+                }
+                const size_t count = values.size();
+                std::vector<size_t> slots(count);
+                std::iota(slots.begin(), slots.end(), size_t{0});
+                const bool isStruct = part.type->code() == TypeCode::Struct;
+                const slot_t empty =
+                    isStruct ? camel::core::rtdata::toSlot(
+                                   ::Struct::create(count, camel::core::mm::autoSpace()))
+                             : camel::core::rtdata::toSlot(
+                                   ::Tuple::create(count, camel::core::mm::autoSpace()));
+                node_handle_t source = draft.ref(draft.materializeStaticValue(empty, part.type));
+                return fillNodeOf(source, part.type, values);
+            };
+            if (rowRoot != nullptr) {
+                row = buildRow(*rowRoot);
+            } else {
+                const slot_t empty = camel::core::rtdata::toSlot(
+                    ::Tuple::create(forceStates, camel::core::mm::autoSpace()));
+                node_handle_t source = draft.ref(draft.materializeStaticValue(empty, rowType));
+                std::vector<node_handle_t> parts(
+                    roundValues.begin(),
+                    roundValues.begin() + forceStates);
+                row = fillNodeOf(source, rowType, parts);
+            }
             draft.setInsertRegion(outerRegion);
         }
         collected.push_back(rowType);
@@ -6074,13 +6086,18 @@ void Builder::markLoopStateInPlace(
     // The decision is per state, and only a state of these four properties is rewritten: the
     // state is an array, its first value is a literal (a Data or FILL node), its next value is
     // `state->append<v>`, and the body uses that state's port nowhere else. Anything else -- a
-    // struct or tuple state, a first value that is a parameter or an array element, a body that
-    // also reads the state -- keeps the copying `append`; the values are the
-    // same either way, and only the allocation differs (10.5's in-place guarantee is about the
-    // state's data block, not about a promise on the source).
-    // A state that was split out of a struct is a component of the states the loop's parts
-    // declare, so the count is the initial values', not the LOOP node's names; its first value
-    // is a projection of the struct (a value the loop does not own) and is copied once.
+    // first value that is a parameter or an array element, a body that also reads the state --
+    // keeps the copying `append`; the values are the same either way, and only the allocation
+    // differs (10.5's in-place guarantee is about the state's data block, not about a promise on
+    // the source). A struct state reaches this decision as the parts it was split into: the array
+    // field is a state of its own by then, and each part is rewritten or not on its own.
+    // A state that was split out of a struct is a part of the states the loop's parts declare, so
+    // the count is the initial values', not the LOOP node's names; its first value is a projection
+    // of the struct (a value the loop does not own) and is copied once. A loop whose value is the
+    // sequence of its rounds is marked by the same rule: a part is the loop's own array whether the
+    // program reads every position of that sequence or only the last one, because the positions are
+    // built from the parts' values (`Builder::attachVisibleLoopSequence`), not from the array the
+    // loop grew.
     const size_t stateCount = initial.size();
     if (stateCount == 0) {
         return;
