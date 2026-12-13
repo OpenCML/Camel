@@ -212,6 +212,21 @@ struct ExecLoop {
     /// the half-open interval [from, to).
     IntervalBound intervalFrom;
     IntervalBound intervalTo;
+    /// The upper bound on the rounds of a space written as several sequences one of which is a
+    /// stream: the shortest of its counted components, read from the graph by the run (an array's
+    /// length, a range's count, a string's code points -- the builder computes the shortest of them
+    /// and links it as a normal input, and the plan names it here). The counted components
+    /// themselves are read by the round's own region, on the graph, at the round number
+    /// (`pullEveryComponent`); this is the one count the run needs, because it is what says the
+    /// rounds are over before any stream is pulled for a round that cannot exist.
+    ///
+    /// Two states, and they are not the same one: `hasSpaceCap == false` means the space has **no**
+    /// bound at all -- every component is a stream, and the repetition ends when one of them does
+    /// (repetition reference, "任一边结束就结束"). A bound of `0` is a real bound: a counted
+    /// component with no element gives no round, so nothing is pulled and the repetition does not
+    /// run. Reading the absent bound as 0 would run no round where the streams still had elements.
+    bool hasSpaceCap = false;
+    IntervalBound spaceCap;
     gc_data_idx_t condResultSlot = 0;
     gc_data_idx_t bodyResultSlot = 0;
     /// How many ports of an EACH's condition the round binds before the condition runs (the element
@@ -221,6 +236,12 @@ struct ExecLoop {
     /// The slot the rounds are counted in: the number of rounds done while the loop runs, -1 once
     /// its test has stopped it.
     gc_data_idx_t roundSlot = 0;
+    /// How many ports the body declares: they begin at `bodyPortsOffset` and a round binds every
+    /// one of them -- an EACH's element port, its index port when the body declares one, and one
+    /// port per stream component of a space written as several sequences (`pullEveryComponent`).
+    /// 0 for a LOOP: its body's ports are its state's, bound by `bindLoopState`, and a reader that
+    /// sees 0 keeps the reading it had before this count existed.
+    uint32_t bodyPortCount = 0;
     /// loopSlots[slotsOffset ..< +k] the slots of the first values of the state, then k of the
     /// condition's ports (when hasCond), then the body's ports: the element first (when it
     /// iterates), then k.

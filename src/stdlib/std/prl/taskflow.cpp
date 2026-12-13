@@ -2923,8 +2923,21 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     return false;
                 }
                 // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port,
-                // when the body declares one, is named by the plan beside the table.
-                if (loop.bodyPortsOffset < tableSize &&
+                // when the body declares one, is named by the plan beside the table. A space
+                // written as several sequences one of which is a stream binds one port per stream
+                // component after the round's number and its index, and the plan says how many
+                // ports the body has (`ExecLoop::bodyPortCount`): a round binds every one of them,
+                // so none of them is carried from the frame the block was made from -- a carried
+                // stream port would hand the block the element of the round before it.
+                if (loop.bodyPortCount > 0) {
+                    for (uint32_t port = 0; port < loop.bodyPortCount; ++port) {
+                        const auto at = static_cast<size_t>(loop.bodyPortsOffset + port);
+                        if (at < tableSize && loop.slots[at] == slotIdx) {
+                            return true;
+                        }
+                    }
+                } else if (
+                    loop.bodyPortsOffset < tableSize &&
                     loop.slots[loop.bodyPortsOffset] == slotIdx) {
                     return true;
                 }

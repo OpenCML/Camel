@@ -2638,17 +2638,22 @@ Type *Builder::iterableElements(
         // caller builds it; this function answers only what a round is made of, as it does for one
         // sequence.
         //
-        // Three kinds of component make a round here, and each is read its own way: an array along
+        // Four kinds of component make a round here, and each is read its own way: an array along
         // its first dimension, a range by its two bounds and the round's number, a string by its
         // code point at the round's number (a string's indices count code points, so its length and
-        // its element reads agree). A string's round element is the one-character string the
-        // string's own `[]` answers, which is what `for` and `each` walk it as.
+        // its element reads agree), and a stream by one pull a round. A string's round element is
+        // the one-character string the string's own `[]` answers, which is what `for` and `each`
+        // walk it as; a stream's round element is one element as it arrives, and it has no count to
+        // give (the pull that finds nothing is what ends the repetition, and every other component
+        // is asked whether this round exists before one is pulled -- the execution layer's
+        // `pullEveryComponent`). Nothing here says how a component is read: this function answers
+        // only what a round is made of.
         //
-        // A component that is none of them is not a space here: a stream needs a cursor of its own
-        // for each component (the execution layer's, not the builder's), and a map or a named
-        // type's `operator for` answers its elements through an operator that hands over a stream.
-        // The tuple answers nothing and the caller reports it by name, the same report one such
-        // source gets on its own.
+        // A component that is none of them is not a space here: a map or a named type's
+        // `operator for` answers its elements through an operator that hands over a stream, and a
+        // component written as a space of its own (one of those two) is not one of the four forms a
+        // component is read in. The tuple answers nothing and the caller reports it by name, the
+        // same report one such source gets on its own.
         const auto *spaceTuple = tt::as_ptr<TupleType>(type);
         std::vector<Type *> roundElements;
         roundElements.reserve(spaceTuple->size());
@@ -2668,6 +2673,12 @@ Type *Builder::iterableElements(
             if (rangeValueType() != nullptr && component->equals(rangeValueType())) {
                 roundElements.push_back(
                     tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement());
+                continue;
+            }
+            if (component->code() == TypeCode::Stream) {
+                // One element a round, as it arrives: the round's element type is the stream's own,
+                // and no count is asked of it here (`StreamType::elemType`).
+                roundElements.push_back(tt::as_ptr<StreamType>(component)->elemType());
                 continue;
             }
             return nullptr;
@@ -3035,25 +3046,64 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // A space that is a tuple of sequences is one space, taken by position (design repetition,
     // section 2): every round takes one element of each component, and the rounds end when any
     // component does, so an empty component is no round at all -- the same boundary an empty array
-    // has as a space of its own. The rounds are counted here, as a range's are: the space the EACH
-    // walks is `0 .. shortest - 1`, whose element is the round's position, and each component is
-    // read at that position inside the region of the round (`declarePorts` below). Reading them
-    // there is what lets a tuple of arrays and a tuple holding a range walk one space: no array of
-    // the range is built, and the sequences are not paired up first.
+    // has as a space of its own.
+    //
+    // It is walked one of two ways, and the space's own shape says which. A tuple of counted
+    // sequences (arrays, strings, ranges) has a count -- the shortest component's -- so the space
+    // walked is `0 .. shortest - 1`, its element is the round's position, and each component is
+    // read at that position inside the region of the round (`declarePorts` below): no array of a
+    // range is built and the sequences are not paired up first. A tuple holding a stream has no
+    // count to walk -- a stream's elements do not exist until one is asked for -- so the space is
+    // handed over as it is written, the tuple itself: the counted components are read by the
+    // round's own region on the graph, at the round's number, each stream component is pulled
+    // through a consumption of its own and written into a port (`pullEveryComponent`), and the
+    // repetition ends at the shortest counted component or at the first stream that has nothing
+    // left. Nothing is counted here and no interval of positions is built for that space, and the
+    // delivery follows it the way the repetition table says: a tuple with a stream component is
+    // delivered as a stream (`docs/design/release/reference/repetition.cn.md` section 5).
     const bool tupleSpace = spaceType != nullptr && spaceType->code() == TypeCode::Tuple;
+    const auto *spaceTuple = tupleSpace ? tt::as_ptr<TupleType>(spaceType) : nullptr;
+    // Whether a component is a stream, i.e. whether the space is pulled rather than counted: one
+    // flag, read from the space's type, because that is what says how a component is read.
+    bool tuplePulls = false;
+    if (tupleSpace) {
+        for (size_t i = 0; i < spaceTuple->size(); ++i) {
+            const Type *component = spaceTuple->typeAt(i);
+            if (component != nullptr && component->code() == TypeCode::Stream) {
+                tuplePulls = true;
+                break;
+            }
+        }
+    }
+    if (tuplePulls) {
+        // The rounds arrive as the stream's elements do: the EACH is a walk of a stream space and
+        // its value is a stream (the repetition table's row for a tuple of sequences), not an array
+        // of the rounds. `streamWalk` is the one name for that shape below.
+        streamWalk = true;
+    }
     // One read per component, from the component's own value and the round's position: an array
     // along its first dimension, a string by its code point at that position, and a range by its
     // two bounds
-    // (`declarePorts` asks them, with the port as the position).
+    // (`declarePorts` asks them, with the port as the position). One entry per field of the space,
+    // and none for a stream field: a stream's element is a port the run fills, not a read.
     std::vector<std::function<node_handle_t(node_handle_t)>> tupleComponentRead;
+    // The rounds' upper bound for a pulled tuple: the shortest counted component's count, or
+    // nothing when every component is a stream (the rounds then end when one of the streams does).
+    node_handle_t spaceCap = nullptr;
     if (tupleSpace) {
-        const auto *spaceTuple = tt::as_ptr<TupleType>(spaceType);
         if (nameCount != spaceTuple->size()) {
             // The head writes one name per sequence of the space, in that order: a count that does
             // not match has no order to give the names, and no component for one of them.
             diags_->of(SemanticDiag::TupleUnpackingCountMismatch).atOrigin(gct->origin()).commit();
             throw BuildAbortException();
         }
+    }
+    // A counted tuple: the components are read here, one per name, and the space walked is the
+    // interval of the positions they share. A pulled tuple (one with a stream component) builds the
+    // same reads for its counted components and hands the space over as it is written; the streams
+    // are pulled by the run, and its rounds stop at `spaceCap` -- the shortest counted component --
+    // or at the first stream that has nothing left.
+    if (tupleSpace) {
         // The core's two operators a component read stands on, by the names the prelude declares
         // them with: the element read (`:op/idx_arr`) and the length (`:struct/len_arr`). Both are
         // the core's own, and the type each node answers is the one this builder knows, so nothing
@@ -3090,9 +3140,16 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         Type *rangeComponentType = rangeValueType();
         node_handle_t count      = nullptr;
         bool readsBuilt          = true;
-        tupleComponentRead.reserve(spaceTuple->size());
+        tupleComponentRead.assign(spaceTuple->size(), nullptr);
         for (size_t i = 0; i < spaceTuple->size(); ++i) {
-            Type *componentType     = spaceTuple->typeAt(i);
+            Type *componentType = spaceTuple->typeAt(i);
+            if (componentType != nullptr && componentType->code() == TypeCode::Stream) {
+                // A stream component is not read here and has no count: the run pulls one element
+                // a round through a consumption of its own and writes it into a port of the
+                // round's region (`pullEveryComponent`), and the round ends when it has nothing
+                // left. It takes part in no count and in no `shortest`: a stream has none to give.
+                continue;
+            }
             node_handle_t component = memberReadNodeOf(
                 spaceNode,
                 componentType,
@@ -3104,31 +3161,30 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                 Type *element = tt::as_ptr<ArrayType>(componentType)->firstDimensionElement();
                 componentCount =
                     coreOperatorNode(lengthOper, Type::Int64(), {component}, gct->eachSpace());
-                tupleComponentRead.push_back(
+                tupleComponentRead[i] =
                     [this, component, element, indexOper](node_handle_t position) -> node_handle_t {
-                        node_handle_t read = currGraph_->addOperNode(element, indexOper);
-                        stampPermissions(read);
-                        linkNodes(LinkType::Norm, component, read);
-                        linkNodes(LinkType::Norm, position, read);
-                        return read;
-                    });
+                    node_handle_t read = currGraph_->addOperNode(element, indexOper);
+                    stampPermissions(read);
+                    linkNodes(LinkType::Norm, component, read);
+                    linkNodes(LinkType::Norm, position, read);
+                    return read;
+                };
             } else if (componentType->code() == TypeCode::String) {
                 componentCount =
                     coreOperatorNode(lengthStrOper, Type::Int64(), {component}, gct->eachSpace());
-                tupleComponentRead.push_back(
+                tupleComponentRead[i] =
                     [this, component, indexStrOper](node_handle_t position) -> node_handle_t {
-                        node_handle_t read = currGraph_->addOperNode(Type::String(), indexStrOper);
-                        stampPermissions(read);
-                        linkNodes(LinkType::Norm, component, read);
-                        linkNodes(LinkType::Norm, position, read);
-                        return read;
-                    });
+                    node_handle_t read = currGraph_->addOperNode(Type::String(), indexStrOper);
+                    stampPermissions(read);
+                    linkNodes(LinkType::Norm, component, read);
+                    linkNodes(LinkType::Norm, position, read);
+                    return read;
+                };
             } else if (rangeComponentType != nullptr && componentType->equals(rangeComponentType)) {
                 componentCount = rangeHelperCall(rangeCountGraph_, {component}, gct->eachSpace());
-                tupleComponentRead.push_back(
-                    [this, component](node_handle_t position) -> node_handle_t {
-                        return rangeHelperCall(rangeNthGraph_, {component, position}, nullptr);
-                    });
+                tupleComponentRead[i] = [this, component](node_handle_t position) -> node_handle_t {
+                    return rangeHelperCall(rangeNthGraph_, {component, position}, nullptr);
+                };
             } else {
                 readsBuilt = false;
                 break;
@@ -3153,14 +3209,23 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                 .commit(spaceType->toString());
             throw BuildAbortException();
         }
-        // `0 .. count - 1`: the positions the components share. An interval of no round is no round
-        // at all, which is what an empty component asks for.
-        const data_ptr_t zero =
-            tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{0}));
-        node_handle_t zeroNode = currGraph_->addStaticDataNode(zero);
-        rememberConstant(zeroNode, zero);
-        sequence  = intervalValue(zeroNode, count, gct->eachSpace());
-        spaceNode = sequence;
+        if (tuplePulls) {
+            // The space is handed over as the tuple it is written as: the counted components are
+            // read in the round's region at the round's number (`tupleComponentRead`), the streams
+            // are pulled by the run, and `count` -- the shortest counted component, or nothing when
+            // every component is a stream -- is the rounds' upper bound, linked as the EACH's own
+            // input below. No interval of positions is built, because the space is not one.
+            spaceCap = count;
+        } else {
+            // `0 .. count - 1`: the positions the components share. An interval of no round is no
+            // round at all, which is what an empty component asks for.
+            const data_ptr_t zero =
+                tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{0}));
+            node_handle_t zeroNode = currGraph_->addStaticDataNode(zero);
+            rememberConstant(zeroNode, zero);
+            sequence  = intervalValue(zeroNode, count, gct->eachSpace());
+            spaceNode = sequence;
+        }
     }
     // A range that is not written `a .. b` (a parameter, a call's answer, a range built by
     // `to_range`) has no pair of bounds among its inputs: the rounds are then the integers
@@ -3192,10 +3257,12 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // rounds are counted and its element read by `range_nth`, and it keeps the array form.
     node_handle_t intervalFrom = nullptr;
     node_handle_t intervalTo   = nullptr;
-    // A tuple space's count is the interval's own upper bound and its lower bound is the zero the
-    // builder wrote: the rounds are the positions every component has, walked as an interval rather
-    // than through an array of the positions (`[f(x, y) for (x, y) in (xs, ys)]` collects them).
-    if ((tupleSpace ||
+    // A counted tuple space's count is the interval's own upper bound and its lower bound is the
+    // zero the builder wrote: the rounds are the positions every component has, walked as an
+    // interval rather than through an array of the positions (`[f(x, y) for (x, y) in (xs, ys)]`
+    // collects them). A pulled tuple has no such count and its space is the tuple itself, whose
+    // inputs are its components and not an interval's two bounds.
+    if (((tupleSpace && !tuplePulls) ||
          (intervalSpace && intervalLiteralNodes_.contains(
                                {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))})))) {
         intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
@@ -3206,8 +3273,9 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // an `int`, exactly as it is when the range is turned into an array. A space of any other kind
     // has the elements `iterableElements` answered: an array's own, or the ones a `__iter__`
     // overload gives for a string's code points or a map's pairs. A tuple space's round is the
-    // position the components are read at, so the port is an `int` and the names are read from the
-    // components in the region (`declarePorts` below), not from the port.
+    // round's number -- whether the components are counted or pulled -- so the port is an `int` and
+    // the names are read from the components in the region (`declarePorts` below): a counted one at
+    // the port's number, a pulled one from the port the run filled.
     Type *elementType = tupleSpace ? Type::Int64()
                         : intervalSpace
                             ? tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement()
@@ -3226,7 +3294,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     const auto declarePorts = [&](ArmBuild &part) {
-        if (tupleSpace) {
+        if (tupleSpace && !tuplePulls) {
             // The round's position is the port, and a name stands for one component read at that
             // position: the reads are the ones built with the space (`tupleComponentRead`), made
             // here so that they run in the region of the round.
@@ -3246,6 +3314,61 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             params.addNormArg("$round", Type::Int64(), false);
             params.setExitType(Type::Void());
             const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
+            part.graph->edit().setRegionPorts(part.region, ids);
+            part.graph->edit().setRegionParams(part.region, params.build());
+            return;
+        }
+        if (tuplePulls) {
+            // The round of a space written with a stream: the port carries the round's number
+            // (every counted component's name reads it, on the graph, at that number), the second
+            // port is the round's own number again -- the index the plan names beside the table,
+            // which the run writes too -- and then one port per stream component, in the order the
+            // space states them, which the run pulls and fills (`pullEveryComponent`). The order is
+            // the plan's: the ports are the element, the index, then the stream components.
+            node_handle_t roundPort = currGraph_->addRegionPortNode(Type::Int64(), "$round");
+            part.graph->edit().setNodeRegion(nodeIdOf(roundPort), part.region);
+            insertNode("$round", roundPort);
+            part.ports.push_back(roundPort);
+            node_handle_t indexPort = currGraph_->addRegionPortNode(Type::Int64(), "$index");
+            part.graph->edit().setNodeRegion(nodeIdOf(indexPort), part.region);
+            insertNode("$index", indexPort);
+            part.ports.push_back(indexPort);
+            FunctionTypeFactory params;
+            params.addNormArg("$round", Type::Int64(), false);
+            params.addNormArg("$index", Type::Int64(), false);
+            for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                Type *componentType = spaceTuple->typeAt(i);
+                if (componentType != nullptr && componentType->code() == TypeCode::Stream) {
+                    const std::string name = "$stream" + std::to_string(i);
+                    node_handle_t port     = currGraph_->addRegionPortNode(
+                        tt::as_ptr<StreamType>(componentType)->elemType(),
+                        name);
+                    part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+                    part.ports.push_back(port);
+                    params.addNormArg(
+                        name,
+                        tt::as_ptr<StreamType>(componentType)->elemType(),
+                        false);
+                    if (gct->eachElementName(i) != GCT::kDiscardName) {
+                        // The name the head writes for this component is the element the run pulled
+                        // into its port.
+                        insertNode(gct->eachElementName(i), port);
+                    }
+                    continue;
+                }
+                if (gct->eachElementName(i) == GCT::kDiscardName) {
+                    continue;
+                }
+                node_handle_t access = tupleComponentRead[i](roundPort);
+                registerNodeOrigin(context_, access, gct, "gir.each.element");
+                insertNode(gct->eachElementName(i), access);
+            }
+            params.setExitType(Type::Void());
+            std::vector<runtime::gc_node_ref_t> ids;
+            ids.reserve(part.ports.size());
+            for (node_handle_t port : part.ports) {
+                ids.push_back(nodeIdOf(port));
+            }
             part.graph->edit().setRegionPorts(part.region, ids);
             part.graph->edit().setRegionParams(part.region, params.build());
             return;
@@ -3407,12 +3530,14 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                           ? static_cast<Type *>(TupleType::nullable(resultType))
                           : (streamWalk ? static_cast<Type *>(StreamType::create(resultType))
                                         : static_cast<Type *>(ArrayType::create(resultType)));
-    // A tuple space walks the counted interval `0 .. shortest - 1`, so it is the interval form of
+    // A counted tuple space walks the interval `0 .. shortest - 1`, so it is the interval form of
     // the EACH too: the round's element is the round's number, and the components are read at it in
-    // the body (the port is that number).
+    // the body (the port is that number). A pulled tuple space is the tuple itself, so it keeps the
+    // array form: the space is one value, and the round's number and the pulled elements are bound
+    // by the run.
     node_handle_t eachNode = currGraph_->addRegionEachNode(
         combiner.join,
-        (intervalSpace || tupleSpace) ? 1 : 0,
+        (intervalSpace || (tupleSpace && !tuplePulls)) ? 1 : 0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);
@@ -3422,14 +3547,20 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // (design principles 4.2). They are read from the graph -- the normal inputs of the space's
     // `:range/to_range` -- rather than from the shape of the source, so the same fact has one
     // source. The order is fixed: input 0 is the space, 1 the lower bound, 2 the upper bound, and
-    // an array space has only input 0 (exec_plan.cpp reads them in that order). A tuple space's
-    // count is the interval's own upper bound, so its rounds are read the same way.
-    if (intervalSpace || tupleSpace) {
+    // an array space has only input 0 (exec_plan.cpp reads them in that order). A counted tuple
+    // space's count is the interval's own upper bound, so its rounds are read the same way.
+    if (intervalSpace || (tupleSpace && !tuplePulls)) {
         for (size_t bound = 0; bound < 2; ++bound) {
             if (node_handle_t edge = currGraph_->normInputNodeOf(spaceNode, bound)) {
                 linkNodes(LinkType::Norm, edge, eachNode);
             }
         }
+    }
+    // A pulled tuple's upper bound is its counted components' shortest, computed above: it is the
+    // EACH's own input after the space, and a space of streams only has none to link -- its rounds
+    // end when one of the streams does, and that is a different state from a bound of 0.
+    if (tuplePulls && spaceCap != nullptr) {
+        linkNodes(LinkType::Norm, spaceCap, eachNode);
     }
     // The With inputs are the results of the regions (the body's, then the condition's) and the
     // slot the rounds are counted in; the regions are the node's own, the condition at index 0 and
