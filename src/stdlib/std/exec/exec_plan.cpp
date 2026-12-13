@@ -491,8 +491,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 ref,
                 loop.layout.stateCount,
                 loop.layout.collectionCount);
-            loop.layout.unreadCollections   = readers.unread;
-            loop.layout.lastOnlyCollections = readers.lastOnly;
+            loop.layout.unreadCollections = readers.unread;
+            // A round that hands out a run puts a whole array in the slot's place, so the cell a
+            // slot read only at its end would keep is the run and not its last element: such a
+            // slot keeps every element the rounds handed out (`LoopLayout::lastOnlyCollections`).
+            loop.layout.lastOnlyCollections = loop.layout.spreadExit ? 0 : readers.lastOnly;
         }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
