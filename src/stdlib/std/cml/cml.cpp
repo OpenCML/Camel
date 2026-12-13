@@ -4771,6 +4771,71 @@ class CmlPrinter {
             text += ")";
             return {text, 100};
         }
+        // The prelude's `Range` is the interval (design principles 4.2, 5.4), so a value of it is
+        // written back as the interval and not as a literal of three fields: `a..b`, or `a..`,
+        // `..b` and `..` where an end has no value. Which end has none is read from the node. The
+        // literal the tree holds where the separator has no operand is a `void` constant, and a
+        // position that gives it its field's type wraps that constant in the conversion, so the
+        // end underneath the conversions is the end itself. The text an expression prints is not
+        // asked: two nodes of one meaning can print differently, and the question here is whether
+        // the end is there -- a fact of the node and of nothing the printer writes.
+        if (isRangeType(type) && count == 3) {
+            const auto *rangeRecord = static_cast<const StructType *>(type);
+            // Where a position's value is written, seen through the conversions the position adds
+            // (`xs[0]` read as an `int?` is a conversion over the read, and the read is the end).
+            const auto writtenEnd = [&](size_t at) -> std::optional<gc_node_ref_t> {
+                for (size_t i = 0; i < with.size() && i < slots.size(); ++i) {
+                    if (static_cast<size_t>(slots[i]) != at) {
+                        continue;
+                    }
+                    gc_node_ref_t reached = with[i];
+                    for (int peeled = 0; peeled < 4; ++peeled) {
+                        const camel::runtime::GCNode *node = graph_->node(reached);
+                        const auto inner                   = graph_->normInputsOf(reached);
+                        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper ||
+                            inner.size() != 1) {
+                            return reached;
+                        }
+                        reached = inner.front();
+                    }
+                    return std::nullopt;
+                }
+                return std::nullopt;
+            };
+            const auto endIsLeftOut = [&](gc_node_ref_t written) {
+                const camel::runtime::GCNode *node = graph_->node(written);
+                return node != nullptr && node->dataType() != nullptr &&
+                       node->dataType()->code() == TypeCode::Void;
+            };
+            const bool stepIsOne = filled[2] && rangeRecord->typeAt(2) != nullptr &&
+                                   rangeRecord->typeAt(2)->code() == TypeCode::Int64 &&
+                                   fromSlot<int64_t>(values[2]) == 1;
+            const std::optional<gc_node_ref_t> start = writtenEnd(0);
+            const std::optional<gc_node_ref_t> stop  = writtenEnd(1);
+            if (stepIsOne && start && stop) {
+                const bool openStart = endIsLeftOut(*start);
+                const bool openStop  = endIsLeftOut(*stop);
+                if (openStart && openStop) {
+                    return {"..", kIntervalPrecedence};
+                }
+                if (openStart) {
+                    return {
+                        ".." + intervalOperand(expression(*stop), kIntervalPrecedence + 1),
+                        kIntervalPrecedence};
+                }
+                if (openStop) {
+                    return {
+                        intervalOperand(expression(*start), kIntervalPrecedence) + "..",
+                        kIntervalPrecedence};
+                }
+                return {
+                    std::format(
+                        "{}..{}",
+                        intervalOperand(expression(*start), kIntervalPrecedence),
+                        intervalOperand(expression(*stop), kIntervalPrecedence + 1)),
+                    kIntervalPrecedence};
+            }
+        }
         const auto *record = static_cast<const StructType *>(type);
         std::string text   = "{ ";
         for (size_t i = 0; i < items.size(); ++i) {
@@ -4861,29 +4926,15 @@ class CmlPrinter {
         if (uri == "std:range/to_range") {
             // The interval `a..b` is this call with its step of 1 written out (design principles
             // 4.2, 5.4), so a step of one is written back as the interval it is: that keeps the
-            // round trip a round trip. An end that is null is an end the program left out, and it
-            // is written as left out (`a..`, `..b`, `..`) rather than as a bound the program never
-            // wrote. Any other step stays the call it is, under the name its declaration gives it.
+            // round trip a round trip. Any other step stays the call it is, under the name its
+            // declaration gives it. An end is never left out here: the operator's three parameters
+            // are `int`, and a value with an end missing is not this call at all -- the language
+            // builds it as the `Range` record, which the interval's own case above writes back.
             if (inputs.size() == 3) {
                 const Expr step = expression(inputs[2]);
                 if (step.text == "1") {
-                    const Expr start     = expression(inputs[0]);
-                    const Expr stop      = expression(inputs[1]);
-                    const bool openStart = start.text == "null";
-                    const bool openStop  = stop.text == "null";
-                    if (openStart && openStop) {
-                        return {"..", kIntervalPrecedence};
-                    }
-                    if (openStart) {
-                        return {
-                            ".." + intervalOperand(stop, kIntervalPrecedence + 1),
-                            kIntervalPrecedence};
-                    }
-                    if (openStop) {
-                        return {
-                            intervalOperand(start, kIntervalPrecedence) + "..",
-                            kIntervalPrecedence};
-                    }
+                    const Expr start = expression(inputs[0]);
+                    const Expr stop  = expression(inputs[1]);
                     return {
                         std::format(
                             "{}..{}",
