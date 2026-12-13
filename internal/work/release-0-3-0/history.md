@@ -3852,3 +3852,12 @@ the staging is not the repository tip and could not be made so:
 - 未并九枝表（只读，量测时刻尖 `30afc0509e`）：9 条，**无一条有"只改生成物"的提交**；同族用 `git cherry` 独有提交 = 0 判（`1224-cases` 是 `1224-delivery` 的真子集，其余八枝各有独有提交）；重叠用两两 `merge-tree`（与 delivery 真撞的只有 3 枝）。排批顺序：`966` → `1224-delivery` 换底 → `1187-*` 三枝 → `open-range` 换底 → `1042`/`1232`。
 - 今晚一条方法论上的收益：三次"改到了错的一处"（`__range_ints__`、区间端点、`visitLoopNode`）都是**用"这条路有没有被调到"排除的**，最后靠"同一个值的两条消费路、一条对一条坏"定位——**分流读数比机理故事便宜**。
 
+
+## 12-13 上午：重复语义这一轮的三条交付与三条新卡
+
+- `C-1210-1253`（`readRangeConversion` 按参数类型选转换）落地为 `4edc62f2c5` → 尖 `9a015c64ca`：`builder_literal.cpp` 一文件 +31，`compile: 1 of 1`、`ast_hashes` 不动、`moved-entries` 0/0/0、守卫持平。它是一条"不新增红、也不转绿"的枝——负例双向验过（修 + 诱饵 ⇒ 12 条全绿；只回退形状 + 同诱饵 ⇒ 5 条红，`stream.range_value`/`range_value_map`/`range_step`/`range_step_value`/`range_step_runtime`）。
+- `C-1210-1268` 交回 `7ecdee11b3`（去 `&& k > 0`，1 文件 +7/−1，`iterableElements` 未动）：`stream_library.values` 从 `LoopSequenceNotIterable (0x03000120) @ stream.cml:41:45` 变成 `UnresolvedReference 'q' (0x0300000B) @ 41:57`，门确实去掉；反例 `loop for x in 42` 四后端仍报该诊断。剩余红线四条独立：`'q'`（条件区域作用域，待裁）、`last_or` 签名、`scan`、`chunks`。
+- `C-1210-1269` 交回 `445fa11241`（三笔：代码 +4/−1、两份 `each_vs_for_over_*.cml` 迁移 +10/−10、零轮守卫 +2/−2）：`comprehension` 计划 `total 187 / pass 176 / fail 10 / crashed 0`，`each.and_for.over_{string,map}` × 四后端由 fail 全转 pass，新增红 0（对改前读数与 219 基线两把尺子）；未量：`linear/loops` 的对照与负例、流交付自洽尺。
+- `C-1210-1187`（`fold` 两份声明收成一份）交回 `92fc0e7646`：`git grep 'func fold' src/stdlib` 改前 `prelude.cml` 2 条 → 改后 1 条，其余文件逐字不动；`FoldItem<T>` 决定 item 类型，`when` 约束仍写在签名里。
+- 三条新卡：`C-1210-1274`（`LoopSequenceNotIterable` **没有用例守**，反例只活在临时探针里）、`C-1210-1275`（`while` 子句看不见这一轮的元素；`repetition.cn.md:53` 的两种读法，待语言作者裁）、`C-1210-1276`（`stream.cml:108` 的 `scan`、`:127` 的 `chunks` 各自卡重载解析）。
+- 两条派工错记账：① 按工作树的**目录名**认车主，把两条车道派进同一棵树（`lane-each-strings` 其实 pin 着另一条枝），代价是一条读数作废、一笔迁移落到别人的枝上；② 派工里写的行号与计划目录两处过期（`:3926` → `:4063-4064`；`comprehension` 在 `feat/consistency/` 不在 `feat/compile/`）。⇒ 派工写"`rev-parse` 出的枝名 + 该树 `porcelain` 空"两条，不写路径；引函数/行号一律带 `文件:行` 与返回值类型。
