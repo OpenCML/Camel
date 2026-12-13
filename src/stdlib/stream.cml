@@ -133,10 +133,10 @@ export func chunks::<T>(s: T..) => T[].. {
     // hands the sequence of its states, and `stream` takes that sequence as the stream it is read
     // as: over a stream `each` answers a stream, so a segment is handed out on the round that
     // fills it (design/release reference `repetition` 5).
-    let segments = loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
+    let segments = stream(loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
         let filled = st.1->append<x>
         if len(filled) == k then (filled, no_elements::<T>()) else (no_elements::<T>(), filled)
-    }
+    })
     return each for st in segments if len(st.0) == k do st.0
 }
 
