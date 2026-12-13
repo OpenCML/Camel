@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 219,
-  "tip": "c9e0d8614c9d8998a3c164c89ec22f1d1b8d6215",
+  "promotion": 222,
+  "tip": "29e1b64cf543c2c10be0280a6dbac13c86b299c9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/gir/json/gir_canonical.cpp (gir), src/stdlib/std/cpp/cpp_types.cpp (cpp), src/compile/include/camel/compile/gct/node.h (shared), src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gct/tree.cpp (shared) and 5 more changed)",
-    "note": "1136 entries of the fast layer declare more than one back end (3836 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1136,
-    "copies": 3836,
+    "why": "all (because src/compile/src/gir/builder_control.cpp (shared) changed)",
+    "note": "1140 entries of the fast layer declare more than one back end (3847 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1140,
+    "copies": 3847,
     "names": [
       "fvm",
       "inline_fvm",
@@ -484,15 +484,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 455,
-    "hash": "b144a7ea308e029947cf555f512cd8dc896ac8d28deb1a464d6443d5cf1be101"
+    "hash": "69b9e69d52fad83b386d89cea8fde9a764b2b8cacd88cf56c03996990b7f4cca"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T00:36:31.272Z",
+  "measured_at": "2026-12-13T02:41:00.326Z",
   "readings": {
-    "total": 8327,
-    "pass": 7913,
-    "fail": 335,
-    "skip": 74,
+    "total": 8342,
+    "pass": 7940,
+    "fail": 329,
+    "skip": 68,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -501,189 +501,28 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 1,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-218-reds.tsv",
+    "against": "2026-12-13-promotion-221-reds.tsv",
     "baseline_note": null,
-    "new_reds": 6,
+    "new_reds": 3,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "compile.stream stream.fanout_effects",
-      "compile.stream stream.loop_state_consumes",
-      "compile.stream stream.stream_of_sequence",
-      "consistency.comprehension each.over_a_stream_one_round_a_pull.fvm",
-      "consistency.comprehension each.over_a_stream_one_round_a_pull.jit",
-      "consistency.comprehension each.over_a_stream_one_round_a_pull.nvm"
+      "compile.stream stream.probe_gir",
+      "compile.stream stream.probe_once",
+      "gpu.block_residency adam_three_rounds_cuda"
     ],
-    "vanished_reds": 0,
+    "vanished_reds": 12,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "compile.stream stream.arms_consume_once",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.consumed_in_loop",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.consumed_twice",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.delivering_loop_positions",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.for_consumes",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.for_loop",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.for_loop_fvm",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.generic_stream",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.jit",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.operator_for_not_a_plain_function",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.operator_for_user_type",
-        "card": "C-1210-1200"
-      },
-      {
-        "case": "compile.stream stream.pull_order",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.two_loops_consume",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.while_effects",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.fvm",
-        "card": "C-1210-1155"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.jit",
-        "card": "C-1210-1155"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.nvm",
-        "card": "C-1210-1155"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "compile.stream stream.arms_consume_once",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.consumed_in_loop",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.consumed_twice",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.delivering_loop_positions",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.for_consumes",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.for_loop",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.for_loop_fvm",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.generic_stream",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.jit",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.loop_value_stream.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.operator_for_not_a_plain_function",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "compile.stream stream.operator_for_user_type",
-        "card": "C-1210-1200"
-      },
-      {
-        "case": "compile.stream stream.pull_order",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.two_loops_consume",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "compile.stream stream.while_effects",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.fvm",
-        "card": "C-1210-1155"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.jit",
-        "card": "C-1210-1155"
-      },
-      {
-        "case": "opt.splice_place fanout_tuple.opt.nvm",
-        "card": "C-1210-1155"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-13-promotion-219-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-13-promotion-222-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -694,85 +533,48 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "consistency.comprehension/each.imported_stream_for_walks.prl",
-        "signal": "SIGSEGV"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
-  },
-  "red_table": "internal/reports/2026-12-13-promotion-219-reds.tsv",
-  "red_table_rows": 335,
-  "durations_file": "internal/reports/2026-12-13-promotion-219-durations.tsv",
-  "durations_on": "record/promotion-219-c9e0d8614c9d",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-219-reds.tsv",
+  "red_table": "internal/reports/2026-12-13-promotion-222-reds.tsv",
+  "red_table_rows": 329,
+  "durations_file": "internal/reports/2026-12-13-promotion-222-durations.tsv",
+  "durations_on": "record/promotion-222-29e1b64cf543",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-222-reds.tsv",
   "new_red_names": [
-    "compile.stream stream.fanout_effects",
-    "compile.stream stream.loop_state_consumes",
-    "compile.stream stream.stream_of_sequence",
-    "consistency.comprehension each.over_a_stream_one_round_a_pull.fvm",
-    "consistency.comprehension each.over_a_stream_one_round_a_pull.jit",
-    "consistency.comprehension each.over_a_stream_one_round_a_pull.nvm"
+    "compile.stream stream.probe_gir",
+    "compile.stream stream.probe_once",
+    "gpu.block_residency adam_three_rounds_cuda"
   ],
   "merges_in_range": [
-    "c9e0d8614c generated files checked and regenerated on the merged tree",
-    "c84420d766 Merge lane/C-1210-1259-op-native-declarations into integration",
-    "27881b9fd7 generated files checked and regenerated on the merged tree",
-    "9dfdbff93e Merge lane/C-1210-1259-op-native-declarations into integration",
-    "db8b559e64 generated files checked and regenerated on the merged tree",
-    "ec409ff23a Merge lane/C-1210-1260-is-null-type into integration",
-    "9976fca1f6 The release item's branch list names the lanes still in flight",
-    "b42e99ab29 generated files checked and regenerated on the merged tree",
-    "03bc271ed9 Merge lane/C-1210-1232-chunks-value-shape into integration",
-    "ea46f3030f Merge lane/C-1210-1187-join-spread into integration",
-    "4fbf85ca4c Merge lane/C-1210-1187-paired-source into integration",
-    "764d392399 Merge lane/C-1210-966-stream-loop-delivers into integration",
-    "4ded91bb91 generated files checked and regenerated on the merged tree",
-    "aa97c78205 Merge lane/C-1210-1254-len-range into integration",
-    "7b50c98351 Merge record/promotion-218-c02246909d92 into integration",
-    "226fc286fd Record the printer that cannot name a call in its own namespace, the two thin wrappers, and the renamed instruction"
+    "29e1b64cf5 generated files checked and regenerated on the merged tree",
+    "0532586227 Merge lane/C-1210-1250-loop-recipe into integration",
+    "0face711ff Take in the dispatch trio, the tree setup a new worktree needs, and what the three entries the new base turns red actually read",
+    "7fd5761532 generated files checked and regenerated on the merged tree",
+    "8b10796434 Merge lane/C-1210-1187-one-definition into integration",
+    "52bb60f209 Merge lane/C-1210-1269-element-not-position into integration",
+    "2770de433e Merge lane/C-1210-1268-stream-loop-past-the-k-gate into integration",
+    "3571e15a3a Merge record/promotion-221-9a015c64caa7 into integration",
+    "c81b0b13c1 Take in the card rows for the three entries the new base turns red, three cards the repetition round opened, the deliveries it closed, and the two branches still carrying work"
   ],
-  "cards_read_at": "0bc8695e480facb1c80a65c3d6a4c46f9a90c452",
+  "cards_read_at": "c4540a1285c1c481bfce62e2a753899bf6cfaf4d",
   "cards_at_publish": {
-    "read_at": "0bc8695e480facb1c80a65c3d6a4c46f9a90c452",
+    "read_at": "c4540a1285c1c481bfce62e2a753899bf6cfaf4d",
     "known_by_card": [
       {
-        "case": "compile.stream stream.fanout_effects",
-        "card": "C-1210-1234"
+        "case": "compile.stream stream.probe_gir",
+        "card": "C-1210-1279"
       },
       {
-        "case": "compile.stream stream.loop_state_consumes",
-        "card": "C-1210-1213"
+        "case": "compile.stream stream.probe_once",
+        "card": "C-1210-1278"
       },
       {
-        "case": "compile.stream stream.stream_of_sequence",
-        "card": "C-1210-1213"
-      },
-      {
-        "case": "consistency.comprehension each.over_a_stream_one_round_a_pull.fvm",
-        "card": "C-1210-1234"
-      },
-      {
-        "case": "consistency.comprehension each.over_a_stream_one_round_a_pull.jit",
-        "card": "C-1210-1234"
-      },
-      {
-        "case": "consistency.comprehension each.over_a_stream_one_round_a_pull.nvm",
-        "card": "C-1210-1234"
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "c02246909d92a3f71b762698bdb4811554913fb2",
-  "pushed_develop_sha": "c9e0d8614c9d8998a3c164c89ec22f1d1b8d6215",
+  "develop_before": "9a015c64caa7a39932b264c29b2ae6484d1ec583",
+  "pushed_develop_sha": "29e1b64cf543c2c10be0280a6dbac13c86b299c9",
   "published_by": "promote.mjs publish, after the measurement"
 }

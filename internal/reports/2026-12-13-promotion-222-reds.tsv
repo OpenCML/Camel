@@ -1,4 +1,4 @@
-# 340 failed in this layer; 5 taken in as known; 335 left in this table
+# 334 failed in this layer; 5 taken in as known; 329 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -12,10 +12,6 @@ benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_varlen	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.fvm	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.fvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.jit	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.prl	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -42,6 +38,8 @@ compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4,
 642'
 compile.stream	stream.operator_for_not_a_plain_function	exit	expected exit 0, got exit 1
 compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_gir	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_once	exit	expected exit 0, got exit 1
 compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
 compile.stream	stream.stream_of_sequence	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
@@ -53,18 +51,10 @@ compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
 compile.stream	stream.while_effects	exit	expected exit 0, got exit 1
 compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
 compile.var	var.loop_write_outside_read_is_the_let_writing	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
-consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
-consistency.comprehension	each.imported_stream_for_walks.prl	signal	expected exit 0, got signal SIGSEGV (rc=139, 133.63 ms)
+consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.over_a_stream_one_round_a_pull.fvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.over_a_stream_one_round_a_pull.jit	exit	expected exit 0, got exit 1
 consistency.comprehension	each.over_a_stream_one_round_a_pull.nvm	exit	expected exit 0, got exit 1
@@ -95,6 +85,7 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
@@ -260,6 +251,9 @@ opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdou
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
+opt.each_stream_components	components_of_different_lengths_on_fvm	exit	expected exit 0, got exit 1
+opt.each_stream_components	components_of_different_lengths_on_jit	exit	expected exit 0, got exit 1
+opt.each_stream_components	components_of_different_lengths_on_nvm	exit	expected exit 0, got exit 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
