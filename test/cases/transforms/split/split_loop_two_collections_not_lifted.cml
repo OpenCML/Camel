@@ -33,8 +33,8 @@ import { jvp, split } from transforms
 
 func f(x: float) => float {
     let none: int[] = []
-    let (v, a, b) = loop v = x, pa = none, pb = none for k in [2.0, 3.0] do
-        (v * k, pa->append<1>, pb->append<2>)
+    let (v, a, b) = (loop v = x, pa = none, pb = none for k in [2.0, 3.0] do
+        (v * k, pa->append<1>, pb->append<2>))->last
     return v
 }
 
