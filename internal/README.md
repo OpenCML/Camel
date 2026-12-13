@@ -108,3 +108,16 @@
 
 决策者已授权把"**发布时删掉第四旧的那次晋级记录**"写进 `promote.mjs`（`D-1205-093`、`D-1205-094`）⇒ 此后由晋级工具在发布时执行同样规则，**这次是最后一次手工清**。`-durations.tsv` 也一并只留三次：它是留给超时界脚本的逐例时间，不是给人看的报告。
 
+
+## 2026-12-13 internal 留存清理：待办完成行与两份已结卡的页
+按「留存」表六条执行一次，判据读法同上一节。今天 12-13，14 天线是 11-29，7 天线是 12-06。
+
+- **退役**：
+  - `backlog.md` 中状态为完成、更新时间 2026-12-06 或更早的行，112 行（含被折成多行的行）；开放行与读不出状态的行全留，行格式未动。状态词按 `scripts/backlog-open-rows.mjs` 的方法从右往左找，内容里带 `|` 的、更新时间不是日期的行一概留下。
+  - `work/release-0-3-0/env-ledger.cn.md`（台账已在 `test/tools/check-env-switches.mjs` 的 `LEDGER`，计划页标"已落尖"）与 `work/release-0-3-0/promotion-cpu-margin.cn.md`（读数页，所属卡 `D-1207-375` 已结）。两页只有 `backlog.md` 各一处引用，已改指 `2bb58ee050:internal/work/release-0-3-0/env-ledger.cn.md` 与 `e8205fa346:internal/work/release-0-3-0/promotion-cpu-margin.cn.md`。
+- **跳过**：
+  - 晋级记录：只有 227/228/229 三次，没有第四旧的；`*-promotion-reds-cards.tsv` 三份由 `scripts/lib/known-reds.mjs`、`scripts/lib/promotion-cards.mjs`、`scripts/promote.mjs` 读最新一份，旧两份未满 14 天。
+  - `reports/` 其余：最旧 12-07，未满 14 天。
+  - 事项目录：完成或作废的最晚也是 11-30（`commit-check`、`var-paths`），差一天满 14 天；其余完成的事项更晚。`release-0-3-0` 与 `graph-editing-design` 不动。
+  - `work/release-0-3-0/` 里没有计划页引用的 `v1-assert-table`、`axis-position-readings`、`resource-footprint-divergences`、`repetition-gaps`：12-09 至 12-11 才写，对应工作在办，跳过；`work/tools/cpu-budget-retirement.md`：`cpu_budget_ms` 仍有引用，批未收完。
+- **数**：`internal/` 从 297 文件 / 82 721 行降到 295 文件 / 82 226 行（含本节；cap 300 / 85 000）；引用检查 `check-doc-links.mjs --citations` 无断。
