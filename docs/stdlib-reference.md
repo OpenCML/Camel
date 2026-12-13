@@ -945,7 +945,7 @@ no order among them.
 #### `fold`
 
 ```camel
-fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T[]>() || is_same::<T, Range>()
+fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
 ```
 
 The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). One

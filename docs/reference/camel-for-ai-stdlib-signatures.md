@@ -135,7 +135,7 @@ filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
 foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
-fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T[]>() || is_same::<T, Range>()
+fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
 len: (r: Range) => int
 print: (r: Range) => void
 is_empty: (x: A) => bool when is_array::<A>()
