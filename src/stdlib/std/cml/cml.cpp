@@ -4789,16 +4789,24 @@ class CmlPrinter {
                         continue;
                     }
                     gc_node_ref_t reached = with[i];
-                    for (int peeled = 0; peeled < 4; ++peeled) {
-                        const camel::runtime::GCNode *node = graph_->node(reached);
-                        const auto inner                   = graph_->normInputsOf(reached);
-                        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper ||
-                            inner.size() != 1) {
-                            return reached;
+                    // The steps a position inserts between the value and the field are the shapes
+                    // that take their operand as their own type -- a cast, an entering, a
+                    // refinement -- so the end underneath them is the end itself, however many
+                    // stand there; any other node is a reader of the end and is the end the program
+                    // wrote.
+                    for (;;) {
+                        const camel::ops::OperShape shape =
+                            camel::runtime::shapeOfOperation(*graph_, reached);
+                        if (!camel::ops::takesItsOperandAsItsType(shape)) {
+                            break;
+                        }
+                        const auto inner = graph_->normInputsOf(reached);
+                        if (inner.size() != 1) {
+                            break;
                         }
                         reached = inner.front();
                     }
-                    return std::nullopt;
+                    return reached;
                 }
                 return std::nullopt;
             };

@@ -1,0 +1,34 @@
+/**
+ * A loop that appends to its array state starting from a value the program wrote: the loop begins
+ * with a copy of that value (`:struct/copy_arr`), because the literal is the graph's own array and
+ * writing to it in place would edit the program. The copy's result is storage of its own, so the
+ * copy is not a second holder of what it read, and the append that follows is still the in-place
+ * form (`:struct/append_arr_owned`), which asks the array at run time whether it is the only
+ * holder (design principles 10.5, 11.3; docs/design/arrays-memory/README.cn.md 4.3.1).
+ *
+ * Two runs of the same site are the reading on the value side: each starts from the literal
+ * `[0, 1]`, so a program that appended into the literal itself would print the first run's
+ * elements again in the second. Read the graph side with `std::jgir`: one copy, one in-place
+ * append, and no copying append.
+ *
+ * Run: camel test/cases/compile/var/append_after_the_copy.cml std::nvm
+ *      camel test/cases/compile/var/append_after_the_copy.cml std::jgir std::nop
+ *
+ * What this case does not pin: the copy here reads the loop's first value, which is not on the walk
+ * that decides the append (that walk starts at the state's next value and goes up), so taking the
+ * copy's `freshResult` answer out leaves this reading unchanged. It pins that a loop which starts
+ * from a value the program also holds appends in place, and that the literal survives two runs --
+ * not the answer itself.
+ */
+func collect() => int[] {
+    var xs: int[] = [0, 1]
+    let _ = loop i = 2 while i < 4 do sync {
+        xs = xs->append<i>
+        i + 1
+    }
+    return xs
+}
+
+func main() sync {
+    println(collect(), collect())
+}
