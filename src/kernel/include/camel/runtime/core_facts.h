@@ -199,7 +199,6 @@ inline bool readsOnlyTheEndOf(const camel::graph::Graph &graph, camel::graph::No
     case camel::ops::OperShape::Refining:
         return false;
     }
-    return false;
 }
 
 /// Whether the consumers of the value the port `port` names need the whole sequence: `false` when
