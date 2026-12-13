@@ -135,9 +135,9 @@ nodeEffects(FactStore &facts, const Program &program, const GCGraph &graph, gc_n
 /// brings -- which is the kind's own answer at such a node and not a missing fact: the store keeps
 /// no value for a node whose whole reading is "nothing", and every reader of this one wants the
 /// negative answer, so it is stated here once rather than left to each caller to interpret an empty
-/// value. This is the union the node-role registry used to spell out by hand (architecture 2.3):
-/// the accesses the operator's record states united with the ones its function operand's clause
-/// brings, read off the value the declaration names.
+/// value. This is the union the node-role registry reads (architecture 2.3): the accesses the
+/// operator's record states united with the ones its function operand's clause brings, read off the
+/// value the declaration names.
 std::optional<NodeResources>
 nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
@@ -162,17 +162,16 @@ nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, 
 bool portNeedsWholeSequence(
     FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
 
-/// Whether the reader `ref` takes no more than the end and the extent of the value `value` names --
-/// Whether the reader `ref` reads no element of the value whose port `port` is -- the rule
+/// Whether the reader `reader` reads no element of the value it reads -- the rule
 /// `core.portNeedsWholeSequence` is computed from, stated once for both of its callers.
 ///
 /// The reading is the operator's shape and nothing else: a read of the last element takes that
 /// element and reads nothing before it, and a read of the length reads no element at all (a length
 /// is not an element). Every other shape reads its operand -- an element read takes one, a
 /// construction takes its fields, a conversion and an entering take the value -- and so does a node
-/// with no shape at all. `port` is not asked: the shape is the operator's, so it answers the same
-/// wherever the operator stands, and an index the program computed is a reader of the sequence like
-/// any other.
+/// with no shape at all. Where the reader stands is not asked: the shape is the operator's, so it
+/// answers the same wherever the operator stands, and an index the program computed is a reader of
+/// the sequence like any other.
 ///
 /// It is read off `camel::graph::GraphView`, the face a draft graph and a frozen graph share, so a
 /// reader that has the graph at compile time (the builder deciding whether a loop may own its state

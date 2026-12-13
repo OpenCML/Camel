@@ -239,8 +239,8 @@ struct ExecLoop {
     /// How many ports the body declares: they begin at `bodyPortsOffset` and a round binds every
     /// one of them -- an EACH's element port, its index port when the body declares one, and one
     /// port per stream component of a space written as several sequences (`pullEveryComponent`).
-    /// 0 for a LOOP: its body's ports are its state's, bound by `bindLoopState`, and a reader that
-    /// sees 0 keeps the reading it had before this count existed.
+    /// 0 for a LOOP: its body's ports are its state's, bound by `bindLoopState`, so a LOOP has no
+    /// body port of its own.
     uint32_t bodyPortCount = 0;
     /// loopSlots[slotsOffset ..< +k] the slots of the first values of the state, then k of the
     /// condition's ports (when hasCond), then the body's ports: the element first (when it

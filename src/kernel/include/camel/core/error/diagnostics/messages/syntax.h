@@ -44,10 +44,9 @@ enum class SyntaxDiag : uint32_t {
     // naming the parentheses is what keeps the program from being told only that a token did not fit.
     LambdaParametersNeedParentheses = 0x000012,
 
-    // 0x000015: empty. The number is not reused. It named a refusal of the open forms `a..`, `..b` and
-    // `..` -- "a range has only a bounded form, its result is an array" -- which design principles 4.2
-    // does not say: the range is a value of the named type `Range`, whose two ends are `int?` fields,
-    // and those three forms are the value with an end left out.
+    // 0x000015: empty. The number is not reused: the open forms `a..`, `..b` and `..` are a value of
+    // the named type `Range`, whose two ends are `int?` fields, and those three forms are the value with
+    // an end left out (design principles 4.2), so there is no refusal for it to name.
     NativeNeedsFrom              = 0x000016,
     OpenIntervalHasNoFinishedEnd = 0x000017,
 

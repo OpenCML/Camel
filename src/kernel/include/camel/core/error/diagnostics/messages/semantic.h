@@ -518,16 +518,14 @@ enum class SemanticDiag : uint32_t {
     // 2.2, 3.6, 5.4). The number is at the end of the semantic space because the block it would sit
     // beside is full: rest parameters are 0x18A-0x190 and `constas` holds 0x191 and up.
     /// An array literal whose spread operand is not an array. A literal of arrays is joined by `concat`;
-    /// a spread that is a stream needs `JOIN`, which the graph does not have yet. The sentence of design
-    /// principles 5.5 that refused every spread in a literal is void
-    /// (docs/design/release/README.cn.md 9).
+    /// a spread that is a stream needs `JOIN`, which the graph has no operation for. A spread in a literal
+    /// is allowed (design principles 5.5, docs/design/release/README.cn.md 9).
     ArrayLiteralSpreadNeedsJoin = 0x00023D,
     /// The items written around a spread and the spread's own elements have no one type.
     ArrayLiteralSpreadElementType = 0x00023E,
-    /// A spread written where a loop body's value goes, in a loop whose head declares no state:
-    /// A spread written where a loop body's value goes, in a loop whose head declares a state:
-    /// the round hands on the next state, and a state is one value, so there is no position a
-    /// segment could stand in (docs/design/release/pick-join/join.cn.md 2).
+    /// A spread written where a loop body's value goes, in a loop whose head declares a state: the round
+    /// hands on the next state, and a state is one value, so there is no position a segment could stand in
+    /// (docs/design/release/pick-join/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
     /// A `for` whose space is several sequences at once, in a `loop`: the rounds take one element of
     /// every component, and no path in the plan pulls them together (an `each` over the same space is

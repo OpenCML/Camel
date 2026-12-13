@@ -853,9 +853,8 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
 
     // What the walk does at each node of the linear order, and -- for an operator whose function is
     // a plain pointer -- everything its call needs. Both are facts of this graph version, so they
-    // are read once here: an `each` round used to look them up again in every round (see
-    // runNodesInRange). The `opers` table above is filled by this loop, so the steps that copy
-    // from it come after it.
+    // are read once here, and a round reads them off the plan (see runNodesInRange). The `opers`
+    // table above is filled by this loop, so the steps that copy from it come after it.
     plan->linearSteps.resize(plan->topo.size());
     for (size_t i = 0; i < plan->topo.size(); ++i) {
         const gc_node_ref_t ref   = plan->topo[i];

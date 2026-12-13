@@ -33,10 +33,9 @@ syntax	WhenAfterBody	0x000010	error	A 'when' condition comes before what it guar
 # naming the parentheses is what keeps the program from being told only that a token did not fit.
 syntax	LambdaParametersNeedParentheses	0x000012	error	A lambda is written 'func (x) {{ … }}': a name standing before a '=>' that fits nothing is not one.	A lambda is a function declaration without a name (design principles 4.4): 'func (x) {{ x * x }}' or 'func (x: int) => int {{ x }}'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) {{ x => x }}), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.	none: context: the lambda starts with 'func' and has a body, so the repair is more than the name under the arrow	parse
 #
-# 0x000015: empty. The number is not reused. It named a refusal of the open forms `a..`, `..b` and
-# `..` -- "a range has only a bounded form, its result is an array" -- which design principles 4.2
-# does not say: the range is a value of the named type `Range`, whose two ends are `int?` fields,
-# and those three forms are the value with an end left out.
+# 0x000015: empty. The number is not reused: the open forms `a..`, `..b` and `..` are a value of
+# the named type `Range`, whose two ends are `int?` fields, and those three forms are the value with
+# an end left out (design principles 4.2), so there is no refusal for it to name.
 syntax	NativeNeedsFrom	0x000016	error	A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature.	A native declaration has no Camel body, so its meaning is the implementation it names: 'from' says where that implementation lives (design principles 6.4). A function that has a body writes none.	none: choice: the declaration either names its implementation with from 'module:name', or it is an ordinary function with a body	parse
 syntax	OpenIntervalHasNoFinishedEnd	0x000017	error	This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers.	A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.	none: choice: the range to write, or the loop that counts to a condition, is the writer's	gir
 #
@@ -731,16 +730,14 @@ semantic	LoopStateTypeMismatch	0x00023C	error	The first value of the loop state 
 # 2.2, 3.6, 5.4). The number is at the end of the semantic space because the block it would sit
 # beside is full: rest parameters are 0x18A-0x190 and `constas` holds 0x191 and up.
 #/ An array literal whose spread operand is not an array. A literal of arrays is joined by `concat`;
-#/ a spread that is a stream needs `JOIN`, which the graph does not have yet. The sentence of design
-#/ principles 5.5 that refused every spread in a literal is void
-#/ (docs/design/release/README.cn.md 9).
+#/ a spread that is a stream needs `JOIN`, which the graph has no operation for. A spread in a literal
+#/ is allowed (design principles 5.5, docs/design/release/README.cn.md 9).
 semantic	ArrayLiteralSpreadNeedsJoin	0x00023D	error	The '...' in this array literal spreads a '{0}', not an array.	The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.	none: choice: the repair is a decision only the writer can make	gir
 #/ The items written around a spread and the spread's own elements have no one type.
 semantic	ArrayLiteralSpreadElementType	0x00023E	error	The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'.	The items written around a spread and the spread's own elements make one array, so every one of them is an element of the same type -- the type the literal's items and all its spreads join to. A spread whose array holds another element type would have to have its elements turned into that type one at a time, and no operator does that yet. Write the spread's operand as an array of the type the other items have, or write those items as elements of the spread's element type.	none: choice: the repair is a decision only the writer can make	gir
-#/ A spread written where a loop body's value goes, in a loop whose head declares no state:
-#/ A spread written where a loop body's value goes, in a loop whose head declares a state:
-#/ the round hands on the next state, and a state is one value, so there is no position a
-#/ segment could stand in (docs/design/release/pick-join/join.cn.md 2).
+#/ A spread written where a loop body's value goes, in a loop whose head declares a state: the round
+#/ hands on the next state, and a state is one value, so there is no position a segment could stand in
+#/ (docs/design/release/pick-join/join.cn.md 2).
 semantic	LoopStateBodySpread	0x000240	error	A 'loop' whose head declares a state writes '...' where its body's value goes.	Every round of a loop with a state hands on the next state, and a state is one value: there is no position a round's segment could stand in. A spread is written where a round hands on several values -- a loop whose head declares no state, and an 'each' -- and a segment a loop with a state has to keep is kept in the state and joined after the rounds.	none: choice: the repair is a decision only the writer can make	gir
 #/ A `for` whose space is several sequences at once, in a `loop`: the rounds take one element of
 #/ every component, and no path in the plan pulls them together (an `each` over the same space is

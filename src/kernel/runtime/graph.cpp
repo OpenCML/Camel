@@ -677,9 +677,9 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     // demand too and none of them is named before it exists. A finite space -- an array, a bounded
     // interval pair, a tuple of counted components -- is materialised instead (the loop's
     // collection slots), and a value holding a stream would name elements that arrive after the
-    // value was made. A `Range` with no upper bound has no `LoopIterableForm` yet, so a graph built
-    // from one is asked the finite-space question and refused here as one; the form is the decision
-    // of the lane that gives ranges an iteration space, and this check grows with it.
+    // value was made. A `Range` with no upper bound has no `LoopIterableForm`, so a graph built
+    // from one is asked the finite-space question and refused here as one; when ranges have an
+    // iteration space, the form is where this check reads it.
     //
     // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
     // stream may stand"): not an element of a collection, and not a value a closure captures to run
@@ -2239,9 +2239,9 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         // ahead of time (`OperatorTable::mayBeRecomputed`), which the fact layer has no term for.
         // An operator whose result may not be recomputed has to stay where the program wrote it
         // even when it is pure and infallible, and this is the only place a node's own operator is
-        // asked that question. A caller that used to ask with the shapes of the types (`byShape`)
-        // cannot any more: what a pair of types decides is a conversion's fault term, which the
-        // fact reads at the node (`termsOfOperNode`), so a caller holding a pair asks the fact.
+        // asked that question. The shapes of the types (`byShape`) do not answer it: what a pair of
+        // types decides is a conversion's fault term, which the fact reads at the node
+        // (`termsOfOperNode`), so a caller holding a pair asks the fact.
         const camel::core::OperId oper = draftOperatorOf(draft, node);
         if (oper != camel::core::kNoOper &&
             !camel::core::OperatorTable::instance().mayBeRecomputed(oper)) {
