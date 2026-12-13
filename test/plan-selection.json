@@ -71,9 +71,9 @@
             "plans": ["feat/parse/frontend.plan.toml", "feat/modules/onnx.plan.toml", "feat/modules/onnx_with_forms.plan.toml", "feat/trans", "feat/compile/enum.plan.toml", "feat/modules/onnx_c7_in_program.plan.toml", "feat/modules/onnx_cc_backward.plan.toml"]
         },
         {
-            "comment": "The core smoke programs are read by two opt plans as well as by the smoke plan.",
+            "comment": "The core smoke programs are read by three opt plans as well as by the smoke plan.",
             "paths": ["test/cases/smoke/core/"],
-            "plans": ["feat/parse/frontend.plan.toml", "smoke", "feat/opt/each_find_value_slot.plan.toml", "feat/opt/each_node.plan.toml"]
+            "plans": ["feat/parse/frontend.plan.toml", "smoke", "feat/opt/each_find_value_slot.plan.toml", "feat/opt/each_node.plan.toml", "feat/opt/each_stream_components.plan.toml"]
         },
         {
             "comment": "The consistency programs that produce new values are read by the reuse plan beside the copies plan.",
