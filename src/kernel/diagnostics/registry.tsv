@@ -33,15 +33,10 @@ syntax	WhenAfterBody	0x000010	error	A 'when' condition comes before what it guar
 # naming the parentheses is what keeps the program from being told only that a token did not fit.
 syntax	LambdaParametersNeedParentheses	0x000012	error	A lambda is written 'func (x) {{ … }}': a name standing before a '=>' that fits nothing is not one.	A lambda is a function declaration without a name (design principles 4.4): 'func (x) {{ x * x }}' or 'func (x: int) => int {{ x }}'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) {{ x => x }}), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.	none: context: the lambda starts with 'func' and has a body, so the repair is more than the name under the arrow	parse
 #
-# A range has only a bounded form (design principles 4.2): there is no open `a..` that counts on
-# forever, counting until a condition holds is a counting `while`
-# loop, and no syntax is added for one. `..` is an operator, so `1..` makes the parser read the token
-# that follows as its missing right operand and stop on it -- usually the keyword that starts the
-# next line, which is the one token in the file that is not wrong. Naming the range is what keeps
-# the program from being told that a token on the following line did not fit. The reading of `..`
-# that has two operands is untouched: `a..b` is the interval, `T..` is the stream mark of a type,
-# and the composition is `<>`.
-syntax	IntervalHasNoOpenForm	0x000015	error	An interval has two ends: 'a..' has no open form, and this '..' has no right-hand side.	A range has only a bounded form (design principles 4.2): an interval is written 'a..b', it is half-open like the slice 't[a..b]', and its result is an array. There is no 'a..' that counts on forever, and no syntax is added for one. Counting until a condition holds is written as a counting 'while' loop -- loop i = 0, … while condition do (i + 1, …) -- and a step is written 'range(a, b, step)'. '<>' composes two functions and names both of them, so an operand a composition is missing is not an interval with one end.	none: choice: the replacement is another construct the writer chooses -- an interval with both ends, a counting 'while' loop, or 'range(a, b, step)'	parse
+# 0x000015: empty. The number is not reused. It named a refusal of the open forms `a..`, `..b` and
+# `..` -- "a range has only a bounded form, its result is an array" -- which design principles 4.2
+# does not say: the range is a value of the named type `Range`, whose two ends are `int?` fields,
+# and those three forms are the value with an end left out.
 syntax	NativeNeedsFrom	0x000016	error	A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature.	A native declaration has no Camel body, so its meaning is the implementation it names: 'from' says where that implementation lives (design principles 6.4). A function that has a body writes none.	none: choice: the declaration either names its implementation with from 'module:name', or it is an ordinary function with a body	parse
 #
 # Warnings (severity bits = Warn).

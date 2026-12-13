@@ -1,0 +1,17 @@
+/**
+ * A reader that counts a range's integers has no end to count to when the range leaves one out:
+ * `len(1..)` stops with the runtime fault `RangeWithoutEnd`, whose message says which end is
+ * missing (design principles 4.2). The value is not refused where it is written -- the slice
+ * `xs[1..]` above it fills its end in from the array it slices, and `len(1..4)` counts the three
+ * integers of the range that has both ends -- so what has no answer is reading the count of a
+ * range whose stop field has no value.
+ */
+
+func main() sync {
+    let xs = [10, 20, 30, 40]
+    let tail = len(xs[1..])
+    let bounded = 1..4
+    let open = 1..
+    print(tail + len(bounded))
+    print(len(open))
+}

@@ -1,0 +1,15 @@
+/**
+ * A comprehension over a range iterates the range's integers: `[x * 2 for x in 0..3]` is the
+ * three doubled, while `[x * 2 for x in 1..]` stops with the runtime fault `RangeWithoutEnd`,
+ * because the stop the comprehension counts to has no value (design principles 4.2). The value
+ * `1..` is not refused where it is written; the reader that counts it is what has no answer, and
+ * the bounded comprehension beside it keeps its own.
+ */
+
+func main() sync {
+    let doubled = [x * 2 for x in 0..3]
+    print(len(doubled))
+    let open = 1..
+    let unbound = [x * 2 for x in open]
+    print(len(unbound))
+}
