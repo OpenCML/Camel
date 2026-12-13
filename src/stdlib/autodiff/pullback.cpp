@@ -5131,7 +5131,13 @@ LoopBodyPlan Engine::buildLoopBody(
     for (size_t c = 0; c < existingCollections; ++c) {
         const gc_node_ref_t collection = existingComponents[stateCount + c];
         existingValues.push_back(collection);
-        Type *const elementType = typeOf(transaction, collection);
+        // The run holds the state after each round, and the collection slot the builder made for it
+        // is typed with that state. The round's own value can spell the same type anonymously -- a
+        // struct literal appended into a named array is written `{ x, y }` -- and a name is part of
+        // a type (design principles 5.2), so the slot's element type is the one the run has:
+        // reading the round's value there would give the run a different type from the state's.
+        Type *const elementType = c < view.collectionCount() ? view.collectionElemType(c)
+                                                             : typeOf(transaction, collection);
         plan.existingCollectionElemTypes.push_back(elementType);
         plan.existingCollectionTypes.push_back(ArrayType::create(elementType));
     }

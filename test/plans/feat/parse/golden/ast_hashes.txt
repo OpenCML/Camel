@@ -3415,6 +3415,7 @@ f042dbb00502e379 ok test/cases/linear/loops/err_space_several_sequences.cml
 c4492db171d34dc0 ok test/cases/linear/loops/grad_array_index.cml
 0c5944609a08f45f ok test/cases/linear/loops/grad_array_loop.cml
 501b5c9cac71fb78 ok test/cases/linear/loops/grad_loop_collect.cml
+58f68d25fad9a8ef ok test/cases/linear/loops/grad_struct_array_name.cml
 009795c10b16cbdb ok test/cases/linear/loops/grad_through_loop.cml
 fd858b3c9903562b ok test/cases/linear/loops/hof_block_alloc.cml
 e7968005026b1a81 ok test/cases/linear/loops/iterate_empty.cml

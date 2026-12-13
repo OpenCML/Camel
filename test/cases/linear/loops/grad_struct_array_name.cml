@@ -1,0 +1,34 @@
+// A loop that appends structs takes a gradient through the type the state declares, whether the
+// appended value is spelled with the named type or with an anonymous literal: a name is part of a
+// type (design principles 5.2), and both spellings build the same run.
+//
+// `named` appends a `P`, so the round's own value is the named type; `anon` appends a literal, whose
+// value is the anonymous `{ x, y }`. The state `P[]` types the run either way, so both read `3.0`.
+import { grad } from autodiff
+
+type P = { x: float, y: float }
+
+func mk(i: int, w: float) => P {
+    return { x: float(i) * w, y: 0.0 }
+}
+
+with <w: float>
+func named() => float {
+    let empty: P[] = []
+    let rounds = loop acc = empty for i in [1, 2] do acc->append<mk(i, w)>
+    let ps = rounds->last
+    return ps[0].x + ps[1].x
+}
+
+with <w: float>
+func anon() => float {
+    let empty: P[] = []
+    let rounds = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    let ps = rounds->last
+    return ps[0].x + ps[1].x
+}
+
+func main() sync {
+    println('named', named<2.0>(), grad(named)<2.0>());
+    println('anon', anon<2.0>(), grad(anon)<2.0>());
+}
