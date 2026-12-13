@@ -2,7 +2,8 @@
 
 > 读数页。形状来自**只编译不跑**的扫描（每个文件一条 `camel <file> std::nop`，记它的第一条诊断）；
 > 对账是把 `test/plans` 里的 `case` 引用、`test/cases/**` 的 52 个红文件、以及
-> [`2026-12-12-promotion-204-reds.tsv`](2026-12-12-promotion-204-reds.tsv) 逐条对起来。
+> 204 那次晋级（尖 `fa4f747b88d8`）的红表逐条对起来——那份表已按留存规则退役，内容在提交
+> `8dbe38c8b0`（`git show 8dbe38c8b0:internal/reports/2026-12-12-promotion-204-reds.tsv`）。
 > 只读，没有构建，没有改动任何用例或计划。2026-12-12。
 
 ## 它回答什么
