@@ -3568,6 +3568,12 @@
           "removed": true,
           "plan": "test/plans/feat/modules/dpack5.plan.toml",
           "why": "The refusal it pinned was the spelling `q(..t)` read as a rest argument written with two dots, which the parser reported as `expected '...'`. A leading `..` in an argument is the open-start range now -- `..b` is a value whose start is empty -- so the two-dot spelling is not a token to report but another writing of the range, and the file is gone with the entry: a call that passes a range where a pack is expected is refused by the signature, not by the token."
+        },
+        {
+          "new": "modules.dpack5/shape5_spread_by_signature",
+          "plan": "test/plans/feat/modules/dpack5.plan.toml",
+          "added": true,
+          "why": "The other half of the removal: a leading `..` in an argument is the interval that leaves its start out (design principles 4.2), so `f(..x)` passes a `Range` where an `(int, int)` is taken, and what refuses the program is the signature at the call -- `SemanticDiag::NoMatchingFunction` over `<> (Range)` -- while the two-dot spelling earns no `expected '...'`."
         }
       ]
 }
