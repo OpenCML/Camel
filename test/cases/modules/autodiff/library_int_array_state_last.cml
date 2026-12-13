@@ -1,0 +1,27 @@
+/**
+ * A loop whose state is an `int[]`, read out with `->last`, under the library's `grad`. An array of
+ * integers has no member that moves: the tangent of an integer is not a value of a wider type, so
+ * neither the integer nor an array of them has a direction of its own, and design principles 9.9
+ * give the array of them the gradient type it already has and no tangent besides. The lift therefore
+ * carries the state as it is, and it must not start pairing the array merely because an array is
+ * also the shape a collected value has. The program reads the loop's value and multiplies by the
+ * weight that does move, so the reading says the discrete state neither stopped the lift nor put a
+ * direction of its own into the answer.
+ */
+import { grad as engine_grad } from autodiff
+import { abs } from math
+import { grad } from vjp
+
+with <x: float>
+func runs() => float {
+    let (xs, i) = (loop xs = [1, 2] as int[], i = 1 while i <= 3 do (xs, i + 1))->last
+    return x * float(len(xs) + i)
+}
+
+func main() sync {
+    let r = grad(runs)<0.5>()
+    let er = engine_grad(runs)<0.5>()
+    let fd = (runs<0.5001>() - runs<0.4999>()) / 0.0002
+    println(`int_array_state library={} engine={} central={:.6f}`->format<r, er, fd>)
+    println(`int_array_state all_same={}`->format<r == er && abs(r - fd) < 1.0e-5>)
+}
