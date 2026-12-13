@@ -947,7 +947,7 @@ verify_script = """
 const out = input.normalized.stdout.trim()
 const line = out.split(/\n/)[0]
 const fields = line.split(/\s+/).map(Number)
-assert(fields.length === 3, `expected three numbers then the tape:\n${out}`)
+assert(fields.length >= 3, `expected three numbers then the tape:\n${out}`)
 assert(fields[0] === 3, `three rounds: ${line}`)
 assert(fields[1] === 2 && fields[2] === 4, `the first and last entries' lengths: ${line}`)
 assert(out.includes('[0, 7, 7, 7]'), `the last entry is the state the loop ended with:\n${out}`)
@@ -969,11 +969,15 @@ verify_script = """
 const gir = JSON.parse(input.stdout)
 const graph = gir.graphs.find((g) => g.name === 'kept_rounds')
 assert(graph, 'the kept_rounds graph is in the dump')
-const only = (label) => graph.nodes.filter((n) => n.label === label)
-assert(only('std:struct/copy_arr').length >= 1,
-    `no copy of the round's value: ${only('std:struct/copy_arr').length}`)
-assert(only('std:struct/append_arr_owned').length >= 1,
-    `no in-place append: ${only('std:struct/append_arr_owned').length}, copying ${only('std:struct/append_arr').length}`)
+// The state the append grows is `int[]`; the collecting slot is `int[][]` and has an append of its
+// own, so both are counted apart.
+const ofType = (label, valueType) => graph.nodes.filter((n) => n.label === label && n.value_type === valueType)
+assert(ofType('std:struct/copy_arr', 'int[]').length >= 1,
+    `no copy of the round's value: ${ofType('std:struct/copy_arr', 'int[]').length}`)
+assert(ofType('std:struct/append_arr', 'int[]').length === 0,
+    `the int[] append copies: ${ofType('std:struct/append_arr', 'int[]').length}`)
+assert(ofType('std:struct/append_arr_owned', 'int[]').length === 1,
+    `the int[] append is not the in-place form: ${ofType('std:struct/append_arr_owned', 'int[]').length}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

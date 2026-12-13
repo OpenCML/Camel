@@ -13,6 +13,12 @@
  *
  * Run: camel test/cases/compile/var/append_after_the_copy.cml std::nvm
  *      camel test/cases/compile/var/append_after_the_copy.cml std::jgir std::nop
+ *
+ * What this case does not pin: the copy here reads the loop's first value, which is not on the walk
+ * that decides the append (that walk starts at the state's next value and goes up), so taking the
+ * copy's `freshResult` answer out leaves this reading unchanged. It pins that a loop which starts
+ * from a value the program also holds appends in place, and that the literal survives two runs --
+ * not the answer itself.
  */
 func collect() => int[] {
     var xs: int[] = [0, 1]
