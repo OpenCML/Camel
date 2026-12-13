@@ -589,12 +589,12 @@ merge-batch: regenerate on the host took 84.1 s (exit 0, after one build)
 
 **口径**：① 核槽状态**只读回执**（`discarding …` 列出被丢的路径、`N untracked file(s)` 给出数量），**不在槽里跑 git**；② 要清槽里某个残留文件，只删**自己那一趟**放的、且**点名的那一个**；**别人正在用的探针不动**（那可能是它下一趟的读数）；③ 与"`reset`/`checkout` 只清本地树、不清共享槽"（规则卅九）配对：**本地 `porcelain 0` 不等于槽干净，槽干净也不等于本地干净**，两边各看各的证据。
 
-## `camel-remote` 的三条形状口径（12-14 实测：派工形状被工具自己否掉）
+## `camel-remote` 的形状口径（12-14 实测）
 
-改运行链路的批要"真跑一次不带计划的最小运行"时，会发现**"不带计划 + `-Env`"这个形状根本走不到构建**：
+改运行链路的批要"真跑一次不带计划的最小运行"时，**`-Env` 现在可以配 `-RunCamel` 一起给**（工具在 12-14 补的这一处，落点 `e04d74e750` 那批）：
 
-- **`-RunCamel` 与 `-Env` 互斥**。工具原话：`-RunCamel starts one camel invocation by itself and is no part of a plan, a check or a merge reading, so it cannot be given beside -Env.` ⇒ 要读 `-Env`，就**必须带一条计划项**（`-Plan <计划> -Entry '<plan id>/<name>'`），用它跑最小的已知绿条目。
+- **`-RunCamel` 可以带 `-Env`**：`-Env` 被拼成宿主脚本里 `timeout` 之前的前缀（`MALLOC_CHECK_='1' MALLOC_PERTURB_='42' timeout -k 5 300 "$camel" …`），所以单跑一次 camel 就能带堆检查。**这个前缀在工具回显里看不到**（它是宿主脚本内部文本）⇒ 证据只有两条：同一命令的 `RUN_EXIT` 与取回目录里的 `run.exit`（实测 `-RunCamel … -Env …`：`RUN_EXIT=0`、`run.exit=0`、stdout 与用例一致）。带一条计划项（`-Plan <计划> -Entry '<plan id>/<name>'`）也仍然可用，那是"整条计划跑一趟"的读法。
 - **`-Env` 是一个逗号连写的词**：`-Env 'MALLOC_CHECK_=1,MALLOC_PERTURB_=42'`。按数组给（`-Env 'A=1','B=2'`）经 `pwsh -File` 会被拼成一个带引号的词并被拒：`-Env takes NAME=VALUE words, got ''A=1','B=2''`。
 - **`-Plan` 要树内相对、正斜杠**：给 Windows 绝对路径会 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，而这一趟**构建成功**、只有计划阶段 `RUN_EXIT=2` 且无 `[SUMMARY]` ⇒ 按**"没跑"**记，不算红、也不算绿。
 
-配套两条读数口径：**计划运行没有 `run.exit`**（那个文件属 `-RunCamel` 形态），真退出看 `RUN_EXIT` 与 `summary.json` 的 `summary` 段；**`-Env` 没有回显行**，要"白名单收了什么"就问工具自己的 helper（`Get-CamelEnvAssignments -Values @('NAME=值')`），它给出的 `Text` 正是被拼进主机计划命令的那一段。
+配套两条读数口径：**计划运行没有 `run.exit`**（那个文件属 `-RunCamel` 形态），真退出看 `RUN_EXIT` 与 `summary.json` 的 `summary` 段；**`-Env` 没有回显行**（`-RunCamel` 那趟也没有——它只出现在宿主脚本里），要"白名单收了什么"就问工具自己的 helper（`Get-CamelEnvAssignments -Values @('NAME=值')`），它给出的 `Text` 正是被拼进主机计划命令的那一段。
