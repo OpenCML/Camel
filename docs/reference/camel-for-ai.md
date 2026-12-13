@@ -406,7 +406,7 @@ These two come from the sources the compiler itself reads, so they cannot drift 
  7  andExpr             &                                  repeat, left
  8  equalityExpr        === !== == !=                      repeat, left
  9  relationalExpr      < > <= >=                          repeat, left
-10  rangeExpr           .. <>                              repeat, left
+10  rangeExpr           ..                                 construct
 11  additiveExpr        + -                                repeat, left
 12  multiplicativeExpr  * / @ %                            repeat, left
 13  powerExpr           ^                                  right, one
@@ -431,7 +431,7 @@ orExpr             : andExpr ('|' andExpr)*
 andExpr            : equalityExpr ('&' equalityExpr)*
 equalityExpr       : relationalExpr (('===' | '!==' | '==' | '!=') relationalExpr)*
 relationalExpr     : rangeExpr (('<' | '>' | '<=' | '>=') rangeExpr)*
-rangeExpr          : additiveExpr (('..' | '<>') additiveExpr)*
+rangeExpr          : '..' additiveExpr?
 additiveExpr       : multiplicativeExpr (('+' | '-') multiplicativeExpr)*
 multiplicativeExpr : powerExpr (('*' | '/' | '@' | '%') powerExpr)*
 powerExpr          : nullableExpr ('^' powerExpr)?

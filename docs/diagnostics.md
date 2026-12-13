@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
+362 diagnostics: 340 errors, 22 warnings. 15 carry a machine-applicable edit, 347 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -47,7 +47,6 @@ prints one entry.
 | `0x02000011` | [SyntaxDiag::AsRightSideIsType](#asrightsideistype) | Error | no |
 | `0x02000012` | [SyntaxDiag::LambdaParametersNeedParentheses](#lambdaparametersneedparentheses) | Error | no |
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
-| `0x02000015` | [SyntaxDiag::IntervalHasNoOpenForm](#intervalhasnoopenform) | Error | no |
 | `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
@@ -1195,40 +1194,6 @@ func g(x: float, y: float) => float sync { return x + y }
 
 func main() sync {
     let f: (float, float) => float = g
-}
-```
-
-### IntervalHasNoOpenForm
-
-`0x02000015` · Error · `SyntaxDiag::IntervalHasNoOpenForm`
-
-**Fix**
-
-None: choice: the replacement is another construct the writer chooses -- an interval with both ends, a counting 'while' loop, or 'range(a, b, step)'
-
-**Message**
-
-```text
-An interval has two ends: 'a..' has no open form, and this '..' has no right-hand side.
-```
-
-**Help**
-
-```text
-A range has only a bounded form (design principles 4.2): an interval is written 'a..b', it is half-open like the slice 't[a..b]', and its result is an array. There is no 'a..' that counts on forever, and no syntax is added for one. Counting until a condition holds is written as a counting 'while' loop -- loop i = 0, … while condition do (i + 1, …) -- and a step is written 'range(a, b, step)'. '<>' composes two functions and names both of them, so an operand a composition is missing is not an interval with one end.
-```
-
-**Example** (`test/cases/parse/rulings/open_range.cml`, run as `camel test/cases/parse/rulings/open_range.cml`)
-
-```camel
-func inc(x: int) => int { return x + 1 }
-func dbl(x: int) => int { return x * 2 }
-
-func main() => int {
-    let bounded = 1..4
-    let composed = inc <> dbl
-    let open = 1..
-    return len(open)
 }
 ```
 
