@@ -5831,11 +5831,10 @@ std::vector<Type *> Builder::collectLoopAppends(
     std::vector<Type *> collected;
     std::vector<node_handle_t> values;
     std::vector<bool> sequence;
-    // What each state hands on this round, for the states the delivery reads: the next value, and
-    // for a state the body grows by `append` the copy of it. A loop of several declared states
-    // collects them as one tuple a round, so these are the components of that tuple.
+    // What each state hands on this round, for the states the delivery reads: the next value a
+    // round leaves. A loop of several declared states collects them as one tuple a round, so these
+    // are the components of that tuple.
     std::vector<node_handle_t> roundValues(stateCount, nullptr);
-    bool roundNeedsCopy = false;
     // The append shape of one state: it starts empty, the body's next value for it is
     // `state->append<v>`, the append reads the state's own port and nothing else reads it, and `v`
     // is the element the collection then holds. Anything else is not this shape.
@@ -5941,41 +5940,30 @@ std::vector<Type *> Builder::collectLoopAppends(
         Type *element       = nullptr;
         node_handle_t value = nullptr;
         if (grownInPlace[j] && next[j] != nullptr) {
-            // The arms grew this state in place, so the round leaves the array it appended to: the
-            // position is a copy of it, taken in the round, once per round -- the same copy
-            // `appendedShape` makes, at the place the append itself is one arm's component.
-            const uint32_t grownRegion = draft.insertRegion();
-            draft.setInsertRegion(body->region);
-            node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
-            draft.setInsertRegion(grownRegion);
+            // The arms grew this state in place, so the round leaves the array it updated, and that
+            // value is the position the sequence keeps: a state whose sequence anyone reads is the
+            // copying update's, which hands on an array of its own every round (the fallback
+            // `fallBackSequencesReadAsSequences` makes), and a state read only at its end is
+            // updated in place with no position anybody looks at.
             if (forceStates > 1 && j < forceStates) {
-                roundValues[j] = snapshot;
-                roundNeedsCopy = true;
+                roundValues[j] = next[j];
             }
             collected.push_back(stateTypes[j]);
-            values.push_back(snapshot);
+            values.push_back(next[j]);
             sequence.push_back(forceStates > 1 ? false : true);
             continue;
         }
         if (appendedShape(j, element, value)) {
             // The append is the collection of the elements, and the state the rounds grew is the
-            // array those elements make. The state itself is one array every round writes into, so
-            // the position a round leaves is a copy of it, taken before the next round writes: the
-            // k-th position is the state the k-th round left (design/release reference
-            // `repetition` 2.1), and without the copy every position would be the final array.
-            // The state keeps growing in place; the copy is the sequence's.
-            const uint32_t appendedRegion = draft.insertRegion();
-            draft.setInsertRegion(body->region);
-            node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
-            draft.setInsertRegion(appendedRegion);
+            // array those elements make. The position a round leaves is that round's own state
+            // value: the append a sequence reader needs is the copying one, which hands on a new
+            // array every round, and the in-place append is written only where the sequence is read
+            // at its end alone -- the same rule the in-place marking asks of the state.
             if (forceStates > 1 && j < forceStates) {
-                // The copy is the state's position in the tuple the rounds hand on; the slot of the
-                // state itself stays beside it, for the readers that grew the state by appending.
-                roundValues[j] = snapshot;
-                roundNeedsCopy = true;
+                roundValues[j] = next[j];
             }
             collected.push_back(stateTypes[j]);
-            values.push_back(snapshot);
+            values.push_back(next[j]);
             sequence.push_back(forceStates > 1 ? false : true);
             continue;
         }
@@ -6026,13 +6014,14 @@ std::vector<Type *> Builder::collectLoopAppends(
         // The round's value of a head of several states is the tuple the head writes, so the
         // sequence is one array of those tuples (design/release reference `repetition` 2.1): one
         // slot whose element is the tuple, not one slot per state. The tuple the body hands on is
-        // that value already, unless a state of it had to be copied; then it is built from the
-        // round's values, a FILL the builder writes in the other places it makes a tuple.
+        // that value already; a body that hands on something else -- a body of several states whose
+        // value the builder assembles -- is built from the round's values, a FILL the builder
+        // writes in the other places it makes a tuple.
         std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + forceStates);
         Type *rowType          = static_cast<Type *>(TupleType::create(visible));
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
         node_handle_t row      = nullptr;
-        if (!roundNeedsCopy && returnType == rowType) {
+        if (returnType == rowType) {
             row = returned;
         } else {
             const uint32_t outerRegion = draft.insertRegion();
