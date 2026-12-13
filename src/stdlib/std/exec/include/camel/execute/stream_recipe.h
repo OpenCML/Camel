@@ -22,6 +22,13 @@ namespace camel::execute {
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct);
 
+/// The slots of a graph's parameters, in the order a recipe holds them: its normal ports, then its
+/// with ports. A consumption of a recipe runs the producer's graph in a frame of its own, and the
+/// constructs that graph is made of read those parameters where they stand, so the values are taken
+/// from the frame the recipe is written in and put back in the frame the consumption runs in.
+std::vector<camel::runtime::gc_data_idx_t>
+recipeParameterSlots(const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph);
+
 /// The values a recipe holds, in the order a consumption puts them back: the graph's parameters
 /// first -- the constructs a producer's graph is made of read them where they stand, and a
 /// consumption runs that graph in a frame of its own -- then the values the construct reads from

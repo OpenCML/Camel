@@ -1305,17 +1305,23 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     if (const Tuple *captures = recipe.captures(); captures != nullptr) {
-        // What the construct read from outside it, put back where its rounds read it: the run
-        // starts at the construct's first round in a frame of its own, and the first round finds
-        // the repetition's state (or the EACH's iterable) in these slots.
+        // What the run starts with, put back where the graph's constructs read it: the graph's
+        // parameters first, then what the construct read from outside it. The run starts at the
+        // construct's first round in a frame of its own, and the first round finds the repetition's
+        // state (or the EACH's iterable) in these slots.
+        const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
+            camel::execute::recipeParameterSlots(plan, *graph);
         const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
             camel::execute::constructInputSlots(construct);
         GUARD(
-            captures->size() == inputSlots.size(),
-            "A region recipe holds a different number of values than the construct reads from "
-            "outside it.");
+            captures->size() == parameterSlots.size() + inputSlots.size(),
+            "A region recipe holds a different number of values than the graph's parameters and "
+            "the construct's outside reads together.");
+        for (size_t i = 0; i < parameterSlots.size(); ++i) {
+            pooled->set(parameterSlots[i], captures->slotAt(i));
+        }
         for (size_t i = 0; i < inputSlots.size(); ++i) {
-            pooled->set(inputSlots[i], captures->slotAt(i));
+            pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
         }
     }
     Frame *held = frames->adopt(pooled);

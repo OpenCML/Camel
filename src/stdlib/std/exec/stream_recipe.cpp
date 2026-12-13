@@ -38,22 +38,29 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     return slots;
 }
 
+std::vector<camel::runtime::gc_data_idx_t>
+recipeParameterSlots(const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph) {
+    std::vector<camel::runtime::gc_data_idx_t> slots;
+    // A graph's parameters are node-like values of the graph itself, so the plan already holds the
+    // slot each of them has: a port with no slot contributes nothing, because a value the graph
+    // never put in a frame is not one a fresh frame can be given.
+    const auto take = [&](std::span<const camel::runtime::gc_node_ref_t> ports) {
+        for (const camel::runtime::gc_node_ref_t port : ports) {
+            if (port < plan.dataIndexByRef.size() && plan.dataIndexByRef[port] != 0) {
+                slots.push_back(plan.dataIndexByRef[port]);
+            }
+        }
+    };
+    take(graph.normPorts());
+    take(graph.withPorts());
+    return slots;
+}
+
 RecipeCaptures recipeCaptureSlots(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct) {
     RecipeCaptures answer;
-    // A graph's parameters are node-like values of the graph itself, so the plan already holds the
-    // slot each of them has: a port with no slot contributes nothing, because a value the graph
-    // never put in a frame is not one a fresh frame can be given.
-    const auto takeParameters = [&](std::span<const camel::runtime::gc_node_ref_t> ports) {
-        for (const camel::runtime::gc_node_ref_t port : ports) {
-            if (port < plan.dataIndexByRef.size() && plan.dataIndexByRef[port] != 0) {
-                answer.slots.push_back(plan.dataIndexByRef[port]);
-            }
-        }
-    };
-    takeParameters(graph.normPorts());
-    takeParameters(graph.withPorts());
+    answer.slots                                            = recipeParameterSlots(plan, graph);
     answer.parameterCount                                   = answer.slots.size();
     const std::vector<camel::runtime::gc_data_idx_t> inputs = constructInputSlots(construct);
     answer.slots.insert(answer.slots.end(), inputs.begin(), inputs.end());
