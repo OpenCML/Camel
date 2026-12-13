@@ -34,6 +34,13 @@ class FrameActivities {
     /// Drops everything this frame opened: the frame is going back to the pool, whether the run
     /// reached the end of its loops or a fault abandons them.
     static void releaseAll(const Frame *frame);
+    /// Drops every activity: a run that gave up never reached the ends of its loops, so the frames
+    /// it abandoned are gone while their activities are still here, and each of them owns the frame
+    /// a suspended walk stopped in. It is asked on the failure path, while this table is alive --
+    /// left to the exit it is destroyed from inside the destruction of that table, and an activity
+    /// freeing its frame erases that frame's entry, which is an erase into the table being
+    /// destroyed.
+    static void clear();
 };
 
 } // namespace camel::core::context

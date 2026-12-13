@@ -54,4 +54,15 @@ void FrameActivities::close(const Frame *frame, std::size_t place) {
 
 void FrameActivities::releaseAll(const Frame *frame) { tables().erase(frame); }
 
+void FrameActivities::clear() {
+    // The table is taken out of the way before any of it is destroyed: an activity holds the frame
+    // its walk stopped in, and freeing that frame drops the frame's entry (`ActiveFrameStore`'s
+    // destructor and `release`). Erasing into a table that is being destroyed is what the failure
+    // path did at exit, so the entries are moved out first and the erases that follow reach the
+    // table that is still here.
+    std::unordered_map<const Frame *, Table> taken = std::move(tables());
+    tables().clear();
+    taken.clear();
+}
+
 } // namespace camel::core::context
