@@ -1,0 +1,10 @@
+/**
+ * `split` of a string shorter than the separator: one piece, the whole string. The separator
+ * cannot occur in a string shorter than itself, so nothing is cut and the answer is that string.
+ */
+import { split } from str
+
+func main() sync {
+    let parts = 'a'->split<'::'>
+    println(parts, len(parts), parts[0] == 'a')
+}
