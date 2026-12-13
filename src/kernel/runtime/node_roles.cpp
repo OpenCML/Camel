@@ -60,8 +60,8 @@ NodeRoleRegistry::NodeRoleRegistry() {
              // operator's record states united with the ones its function operand's clause brings,
              // what it allocates, and whether it reaches outside the program (design principles
              // 3.3). A node that touches nothing is no effect; every other answer is one, and the
-             // fact says which. The union this role used to spell out here was the same rule as a
-             // third predicate, kept in step by hand (architecture 2.3).
+             // fact says which. The union is one fact, so no reader keeps a third
+             // predicate of its own in step with it (architecture 2.3).
              if (site.graph == nullptr || site.program == nullptr || site.facts == nullptr) {
                  // No store holds this graph (a draft), so there is no fact to read: the role says
                  // nothing rather than working the union out a second time.
@@ -77,12 +77,9 @@ NodeRoleRegistry::NodeRoleRegistry() {
     // Where branch arms meet: every arm must produce the type the branch carries. The merge and the
     // PICK are one node -- a branch is one node that owns its arms and whose value is the value of
     // the arm taken (`camel/runtime/node_kind.h`, `NodeKind::Pick`) -- so the node the arms meet at
-    // is the node that owns them, and this role belongs to it. The guard that used to stand here
-    // asked for a PICK with no arms, on the reading that the merge was a second node that closed
-    // them; the kind they are now one entry under has no such node, and the guard excluded exactly
-    // the node the role is about: `role="branch-contract"` had left every annotated dump. A PICK
-    // that has lost its arms is still a branch: that is a reading of a degraded graph, and this
-    // role is an annotation on a dump, not a fact anything runs by.
+    // is the node that owns them, and this role belongs to it. The role asks that node whatever its
+    // arms are: a PICK that has lost its arms is still a branch, that is a reading of a degraded
+    // graph, and this role is an annotation on a dump, not a fact anything runs by.
     entries_.push_back(
         {{"branch-contract", "branch contract (arms agree on the result type)", "#d9d2e9"},
          [](const NodeRoleSite &site, NodeRef ref) -> std::optional<std::string> {
