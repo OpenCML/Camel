@@ -5,9 +5,11 @@
 
 #include "builtin/operators/struct.h"
 #include "camel/core/numeric_convert.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/oper_shape.h"
 #include "fault_sites.h"
 
 #include <format>
@@ -2036,12 +2038,36 @@ Rules buildRules() {
     return r;
 }
 
+/// The rule for an operator whose record states a shape: the registry owns the operator's identity,
+/// and the shape says how a lowering treats its one operand, so this table writes the operator
+/// without naming it -- a second operator of the same shape takes the same rule.
+const OperatorRule *ruleOfShape(camel::ops::OperShape shape) {
+    // Whether the array has any element at all: `rt::length` answers the extent of the first
+    // dimension, which is the extent `struct.cpp`'s `__is_empty_arr__` reads as `size()`, so
+    // nothing at all is that extent being zero. Not inlined: the answer is a comparison, and a
+    // caller that negates it would read `!rt::length(x) == 0` for `!(rt::length(x) == 0)`.
+    static const OperatorRule emptiness{
+        [](OperatorCall &c) -> std::optional<std::string> {
+            return std::format("rt::length({}) == 0", c.operand(0));
+        },
+        false,
+    };
+    return shape == camel::ops::OperShape::Emptiness ? &emptiness : nullptr;
+}
+
 } // namespace
 
 const OperatorRule *findOperatorRule(std::string_view uri) {
     static const Rules rules = buildRules();
     auto it                  = rules.find(std::string(uri));
-    return it == rules.end() ? nullptr : &it->second;
+    if (it != rules.end()) {
+        return &it->second;
+    }
+    // A rule this table does not key by name: an operator the record states a shape for. The lookup
+    // asks the registry for the identity the graph's node already holds (`OperId`), never for the
+    // operator's name; one nobody declared a shape for answers None and has no rule, as before.
+    const auto id = camel::core::OperatorTable::instance().lookup(uri);
+    return id ? ruleOfShape(camel::runtime::shapeOfOperator(*id)) : nullptr;
 }
 
 } // namespace camel::passes::cpp

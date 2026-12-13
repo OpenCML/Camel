@@ -1,0 +1,13 @@
+// `is_empty(xs)` (:struct/is_empty_arr): whether the array has any element at all -- the question
+// `len` answers as the extent of the first dimension being zero, and one that reads no element of
+// the array (the operator's shape says so). `last_or` is written on it (prelude.cml), so a program
+// that asks it carries the reader and the operator under it: the empty array answers the default,
+// the other its last element.
+
+func main() sync {
+    let none: int[] = []
+    let some: int[] = [4, 5, 6]
+    println(none->is_empty(), some->is_empty())
+    println(len(none), len(some))
+    println(none->last_or<0>, some->last_or<0>)
+}
