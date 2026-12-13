@@ -295,3 +295,8 @@
 - `internal/tools/camel-remote.ps1:6398` 的构建输入目录清单是 `BUILD_INFO_ROOTS` 的手抄第二份。
 - 崩溃信号在 `camel-remote-run.ps1:129` 与 `test/tools/crash-backtrace.mjs` 各一份；core 前缀在 `camel-remote.ps1` 三条命令里重复。
 - `scripts/diagnostics-catalog.mjs:1907-1921` 注释说例子"此后保持"，同一笔却去掉了 `--write` 的固定，注释与行为不符。
+
+### 两样每日读数（integration 尖 `3b79ce11a8`）
+
+- 存储种类 `switch` 棘轮：本机仍没有编译命令表，读不到；交协调者在构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，把 `guard-count` 那一行原样记在这里作为基线，之后每天比。
+- 认领红已合成一处：卡只从按日期的卡表（`internal/reports/*-promotion-reds-cards.tsv`）读，读者是 `scripts/lib/known-reds.mjs` 与 `scripts/lib/promotion-cards.mjs`；`promote` 的 `--reds` 注册已不存在（`test/tools/promote.test.mjs` 断言它被拒为未知参数）。
