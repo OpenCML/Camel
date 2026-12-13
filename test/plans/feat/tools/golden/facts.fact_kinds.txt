@@ -1,5 +1,6 @@
 core.effects
 core.resources
+core.portNeedsWholeSequence
 core.controlRegions
 core.arrangeable
 std.execPlan
