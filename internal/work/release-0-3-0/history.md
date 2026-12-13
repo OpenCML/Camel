@@ -3947,3 +3947,7 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 理由（判据级，不是"试了不行"）：转置那半只有余切、`T[]` 类型不带长度（原则 5.4），而 scatter 必须知道长度；同文件 `pick_at_t` 能写是因为**长度是它的操作数**、`idx_arr_t` 能写是因为**类型带 extents**，`last(xs)` 两者皆无——`jvp_last_arr` 的注释与 `derivative.cpp#lastArrayVjp` 都写明"核心自己的规则从值里读长度"。⇒ 缺的是正向的 `_stated` 形制，属 `C-1210-1054`，不是一条 transpose 规则；`1092` 的"补规则"做法在今天形状下证否。
 红数核平：本趟 32 条红全在 `modules.autodiff_library_reverse`，与基线 224 表 16 个名字逐一对上 × 两后端，`opt.algebra_rules` 0 红 ⇒ 新增红 0。
 另两件（split、fvm 边不变量）无靶子：`1164` 讲的是"读数读不到正文"、不是"split 缺规则"；`fvm 边不变量` 在 backlog 字面 0 命中 ⇒ 转通道请决策者指认。
+## 12-13 下午（九）：打印器那一半修好了，拒因推到更深一层
+
+`C-1210-1257`（cml 打印器给不了带 `::` 限定名调用的可写名）：改 `callNameOf` 之后，改前那句 `cannot print prelude::len: … (a lambda)` 消失，拒因变成 `prelude.cml:929:25 std::cml cannot print prelude::range_count: the operator 'std:op/tag_is_null'`（`0x030001A5`）⇒ **调用名这一半修好**；露出的是"要打印模块函数的**体**"（`range_count` 是前奏里用 Camel 写的，进了 `graphs_` 就被当声明打印），而体里的 `??` 不在可打印子集、卡面写明不许为它放宽 ⇒ 另开 `C-1210-1293`（要不要打印模块函数的体，待决策者裁定），不在这张卡里凑绿。
+判据也跟着改了：新条目要改成**不触碰 `??` 的形状**（程序自己的 `namespace` 函数 + 无体可打的前奏函数），让"调用名可写"独立可绿；一条永久红且无人认领的用例会直接踩发布闸。
