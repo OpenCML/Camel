@@ -5946,6 +5946,28 @@ function layerLeftOutLine(named, filtered, layer) {
 }
 
 /**
+ * The sentence for `--entry` patterns that name a copy of an entry on a back end this run does not
+ * select, or '' when none does. Such a name exists: the run's back ends (`--backends`, one by
+ * default) choose which copies are entries of this run, so "matched no entry" alone would read as a
+ * name that is wrong. The sentence names the copies and the flag that reads them.
+ */
+function backEndLeftOutLine(patterns) {
+    const regexes = patterns.map(
+        (pattern) => new RegExp('^' + pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'),
+    )
+    const hits = []
+    for (const [full, one] of backEndsNotSelected) {
+        const bare = full.slice(full.indexOf('/') + 1)
+        if (regexes.some((regex) => regex.test(full) || regex.test(bare))) hits.push({ name: bare, backend: one.__backend })
+    }
+    if (hits.length === 0) return ''
+    const backends = [...new Set(hits.map((hit) => hit.backend))].sort()
+    const shown = hits.slice(0, 5).map((hit) => `'${hit.name}'`).join(', ')
+    const rest = hits.length > 5 ? ` and ${hits.length - 5} more` : ''
+    return `${shown}${rest} ${hits.length === 1 ? 'is a copy' : 'are copies'} on back end ${backends.join('/')}, which this run does not select: --backends with ${backends.join(',')} in the list reads ${hits.length === 1 ? 'it' : 'them'}. `
+}
+
+/**
  * The sentence a `--entry` pattern that named nothing gets, and never a smaller run.
  *
  * The pattern is quoted as typed, and beside it the entries this run would have started that are
@@ -7596,7 +7618,7 @@ async function main() {
     if (unmatchedPatterns.length > 0) {
         console.log(
             `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${entryRefusalLine(unmatchedPatterns, seen())}. ` +
-                'Nothing was started.',
+                `${backEndLeftOutLine(unmatchedPatterns)}Nothing was started.`,
         )
         process.exitCode = 2
         return 2
