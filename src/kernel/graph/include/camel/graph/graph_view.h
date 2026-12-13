@@ -248,8 +248,18 @@ enum class RegionKind : std::uint8_t {
  * of an arm to handle. Who migrates: everything that walks `regionCount()`/`region()` today, and
  * `ControlRegions` first, because it is the one the other three build on.
  */
+/// What a region's exit hands out, as the record's own field (`GCRegion::exit`, the same one, not a
+/// second copy): one value, or a run whose elements the delivery hands out (`...` where a
+/// repetition's body value goes; `docs/design/release/pick-join/join.cn.md` rule 1 and section 4).
+enum class RegionExit : std::uint8_t {
+    Value  = 0,
+    Spread = 1,
+};
+
 struct RegionRecord {
     RegionKind kind = RegionKind::Root;
+    /// Whether the exit yields one value or a run of elements (`GCRegion::exit`).
+    RegionExit exit = RegionExit::Value;
     /// The PICK, LOOP or EACH node that owns this region; `kNoNode` for the body.
     NodeRef owner = kNoNode;
     /// Which arm, for `RegionKind::Arm`; 0 otherwise.

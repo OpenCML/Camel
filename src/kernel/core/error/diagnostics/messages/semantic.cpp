@@ -2078,14 +2078,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::LoopBodySpreadNeedsJoin,
-            {
-                "LoopBodySpreadNeedsJoin",
-                "The '...' this repetition's body writes stands for its operand's elements where the round's value goes.",
-                "The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.",
-            },
-        },
-        {
             SemanticDiag::LoopStateBodySpread,
             {
                 "LoopStateBodySpread",

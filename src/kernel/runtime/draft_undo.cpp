@@ -120,7 +120,7 @@ bool sameRegions(const GraphDraft &draft, const UndoSnapshot &snapshot) {
     for (uint32_t id = 0; id < static_cast<uint32_t>(snapshot.regions.size()); ++id) {
         const GCRegion &found = snapshot.regions[id];
         const GCRegion &here  = draft.region(id);
-        if (here.kind != found.kind || here.reserved0 != found.reserved0 ||
+        if (here.kind != found.kind || here.exit != found.exit ||
             here.reserved1 != found.reserved1 || here.parent != found.parent ||
             here.owner != found.owner || here.index != found.index || here.result != found.result ||
             here.portBegin != found.portBegin || here.portCount != found.portCount ||

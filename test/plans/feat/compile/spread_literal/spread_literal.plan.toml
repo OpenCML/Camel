@@ -71,12 +71,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "loop_body_spread_join_not_built"
-desc = "A loop whose head declares no state hands the rounds' values out, so the body's spread has a position there; the join that puts a round's segment in it is not built yet, so the shape is reported by name rather than as an unknown node."
-kind = "negative"
-case = "../../../../cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoopBodySpreadNeedsJoin"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+name = "loop_body_spread"
+desc = "A loop whose head declares no state hands the rounds' values out, and a spread where the body's value goes stands for a whole round's run: the runs stand one after another, in round order, and the round's run is joined into what the loop hands out."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/loop_body_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 1, 2, 2]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

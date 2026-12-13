@@ -395,6 +395,14 @@ void validateRuntimeLoopInterface(
                         typeText(stateTypes[j])));
             }
         }
+        // Whether a round hands out a run (`...` where the body's value goes), read from the kind
+        // of exit the body region records (`GCRegionExit` -- the one fact the plan copies into the
+        // loop's layout, so nothing here guesses at it from the types): such a round hands out the
+        // whole array its slot's tape is made of, and the tape takes that run's elements, one per
+        // element appended. A round that hands out one value hands out exactly an element of the
+        // tape, and is still held to that.
+        const GCRegion *bodyRecord = graph->region(bodyRegion);
+        const bool spreadExit = bodyRecord != nullptr && bodyRecord->exit == GCRegionExit::Spread;
         for (size_t c = 0; c < s; ++c) {
             Type *array = valueTuple->typeAt(k + c);
             if (array == nullptr || array->code() != TypeCode::Array) {
@@ -406,7 +414,8 @@ void validateRuntimeLoopInterface(
                         k + c,
                         typeText(array)));
             }
-            collectedTypes.push_back(static_cast<ArrayType *>(array)->elemType());
+            collectedTypes.push_back(
+                spreadExit ? array : static_cast<ArrayType *>(array)->elemType());
             if (collectedTypes.back() == nullptr) {
                 loopFails(graph, node, std::format("collection slot {} has no element type", c));
             }
@@ -415,8 +424,11 @@ void validateRuntimeLoopInterface(
         bodyTypes.insert(bodyTypes.end(), collectedTypes.begin(), collectedTypes.end());
         expected                       = TupleType::create(std::move(bodyTypes));
         std::vector<Type *> valueTypes = stateTypes;
-        for (Type *collected : collectedTypes) {
-            valueTypes.push_back(ArrayType::create(collected));
+        for (size_t c = 0; c < s; ++c) {
+            // A round that hands out a run leaves the slot's array as it is; a round that hands
+            // out one value has the tape made of that value, so the slot is an array of it.
+            valueTypes.push_back(
+                spreadExit ? valueTuple->typeAt(k + c) : ArrayType::create(collectedTypes[c]));
         }
         expectedValue = TupleType::create(std::move(valueTypes));
     }

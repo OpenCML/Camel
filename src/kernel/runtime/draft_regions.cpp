@@ -81,6 +81,18 @@ void GraphDraft::setRegionResult(uint32_t id, gc_node_ref_t result) {
     regions_[id].result = result;
 }
 
+void GraphDraft::setRegionExit(uint32_t id, GCRegionExit exit) {
+    noteOriginalRegions();
+    ++mutations_;
+    ASSERT(id > 0 && id < regions_.size(), "No such region.");
+    regions_[id].exit = exit;
+}
+
+GCRegionExit GraphDraft::regionExit(uint32_t id) const {
+    ASSERT(id < regions_.size(), "No such region.");
+    return regions_[id].exit;
+}
+
 void GraphDraft::setRegionPorts(uint32_t id, std::span<const gc_node_ref_t> ports) {
     noteOriginalRegions();
     ++mutations_;
