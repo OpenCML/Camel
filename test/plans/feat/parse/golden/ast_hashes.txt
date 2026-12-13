@@ -3656,6 +3656,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
 6e0b73912752ed4b ok test/cases/modules/autodiff/library_grad_after_inline_bytecode.cml
 7d7fc0120272354f ok test/cases/modules/autodiff/library_helper_call_in_recursion.cml
+787671b2ccc228d5 ok test/cases/modules/autodiff/library_int_array_state_last.cml
 87e81a9ae9ce1f5e ok test/cases/modules/autodiff/library_layer_norm_both_legs.cml
 b6e62b4c3bdbce04 ok test/cases/modules/autodiff/library_literal_both_legs.cml
 4ebbce5df426c20d ok test/cases/modules/autodiff/library_local_tensor_start.cml
