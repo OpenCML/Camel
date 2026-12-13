@@ -733,7 +733,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-bcdb08b8ac4d6536 ok src/stdlib/prelude.cml
+44d3934eb6e8a559 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -2128,6 +2128,7 @@ f7c31154224b57ee ok test/cases/compile/stream/consumed_twice.cml
 d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 43991bea992cb478 ok test/cases/compile/stream/delivering_loop_positions.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
+621d99985af59660 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 a8eb2f9882dfbb37 ok test/cases/compile/stream/fanout_effects.cml
 41bdd148c9f88341 ok test/cases/compile/stream/fanout_tuple.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
