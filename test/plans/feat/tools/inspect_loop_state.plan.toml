@@ -1,0 +1,211 @@
+id = "tools.inspect_loop_state"
+tier = "fast"
+tags = ["feat", "tools", "inspect", "reuse", "loop_state"]
+desc = "`camel inspect --loop-state` answers, for every value of a loop's state, the decision the plan computes beside the one the build wrote into the graph (the operator each update of the state's chain runs), and whether the two agree; a state whose chain the plan cannot read is reported as `not-compared` with the reason and counted apart."
+# What is pinned here, and what is not.
+#
+# The decision this reading is about is the one docs/design/arrays-memory/README.cn.md 4.3.1 says
+# has to live in one place: whether a loop's round may write its state's array in place. The build
+# writes that decision into the graph today, by retargeting the round's updates to the in-place form
+# of their operator (or leaving them in the copying form). The plan computes it too, from the frozen
+# graph, and this reading prints the two answers side by side. What it does not pin is that the two
+# must agree in general: a row that disagrees says the plan's computation and the build's rule part
+# somewhere, and the case this plan reads is expected to agree in every state it can compare -- that
+# expectation is what makes a disagreement a failure here.
+#
+# Each answer is one of two words and both words are answers. "Not in place" is not a refusal to
+# answer: a state whose value is not an array, whose round hands it back unchanged, or whose chain
+# has an update with no in-place form is one both sides answer `copying` for, and that is an
+# agreement. So the reading has a denominator for the whole state family, not only for the values
+# that happen to be written in place.
+#
+# The observed line is the account of the reading: `states` is every state value it enumerated, and
+# `agree + disagree + not-compared == states`. `not-compared` is reserved for a value the reading
+# cannot read off the graph at all (the round's result does not say which value it hands the state);
+# a value it can read is compared, and compared values are `agree + disagree`.
+#
+# The observed line is the account of the reading: `states` is every state value it enumerated, and
+# `agree + disagree + not-compared == states`. `not-compared` is reserved for a value the reading
+# cannot read off the graph at all (the round's result does not say which value it hands the state);
+# a value it can read is compared, and compared values are `agree + disagree`.
+#
+# The case is `linear/loops/state_in_place.cml`: `grow` and `gather` bind a literal the loop copies
+# once and then writes in place, `growCounted`/`countAndGrow`/`growBoth` carry an array beside a
+# counter (per-state decision), `growAndPeek` reads the state beside appending to it,
+# `growConst` writes a constant as another state's next value, `growNamed`/`growNamedAlias` name the
+# tuple before returning it, and `growFrom`/`growCountedFrom`/`growThroughCall` are the controls the
+# build answers differently (`growFrom`'s first value is a parameter and is copied once in front of
+# the loop; `growThroughCall`'s update is in the body of another function's graph). The multi-state
+# programs are why `state <j>` is in the row: the decision is per state and not per loop.
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "inspect.loop_state.row_shape"
+build = ["release"]
+desc = "Every line of the reading is one of its three shapes -- a state row `LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying> builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>`, a state the reading could not compare `LOOPSTATE <place> state <j> not-compared: <reason>`, or the program's single `LOOPSTATE observed ...` line -- the state number is a count, both answers are one of the two words, and `initial` is one of the two words."
+case = "../../../cases/linear/loops/state_in_place.cml"
+args = ["inspect", "--loop-state", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --loop-state exited 0: ' + input.exit_code + ' ' + said)
+  const lines = input.normalized.stdout.split('\n').filter(l => l.startsWith('LOOPSTATE '))
+  assert(lines.length > 0, 'the tool printed a reading: ' + said)
+  const observed = lines.filter(l => l.startsWith('LOOPSTATE observed '))
+  assert(observed.length === 1, 'one observed line for the program: ' + said)
+  const rows = lines.filter(l => l !== observed[0])
+  assert(rows.length > 0, 'the case has loop states to read: ' + said)
+  const compared = rows.filter(l => !l.includes(' not-compared: '))
+  const reason = rows.filter(l => l.includes(' not-compared: '))
+  assert(compared.length + reason.length === rows.length,
+    'every row is a comparison or a reasoned not-compared: ' + rows.join(' | '))
+  // A compared row: place, `state`, number, `plan=`, `builder=`, `initial=`, `agree=`.
+  const shape = /^\S+:\d+:\d+ state \d+ plan=(in-place|copying) builder=(in-place|copying) initial=(copied|reused) agree=(yes|no)$/
+  const bad = compared.filter(l => !shape.test(l.replace('LOOPSTATE ', '')))
+  assert(bad.length === 0, 'a compared row is the seven fields of the shape: ' + bad.join(' | '))
+  // A state with a reason names one: it is never an empty column.
+  const emptyReason = reason.filter(l => l.split('not-compared: ')[1].trim().length === 0)
+  assert(emptyReason.length === 0, 'a not-compared row says why: ' + emptyReason.join(' | '))
+}
+'''
+
+[[tests]]
+name = "inspect.loop_state.agrees_with_the_build"
+build = ["release"]
+desc = "The plan's computation agrees with the decision the build wrote, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is at most 2, so 'not in place' is being answered and compared rather than skipped; at least 18 of the values agree, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0."
+case = "../../../cases/linear/loops/state_in_place.cml"
+args = ["inspect", "--loop-state", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --loop-state exited 0: ' + input.exit_code + ' ' + said)
+  const out = input.normalized.stdout.split('\n')
+  const line = out.find(l => l.startsWith('LOOPSTATE observed '))
+  assert(line !== undefined, 'the reading ends with its observed line: ' + said)
+  const fields = line.split(' ')
+  const at = name => Number(fields[fields.indexOf(name) + 1])
+  const states = at('states')
+  const agree = at('agree')
+  const disagree = at('disagree')
+  const notCompared = at('not-compared')
+  assert(agree + disagree + notCompared === states,
+    'every enumerated state is agreed, disagreed or reasoned: ' + line)
+  // The case's whole state family, and the reading has to reach it: "not in place" is an answer, so
+  // only a value the graph does not speak for may stay uncompared.
+  assert(states === 21, 'the case has 21 values of loop state: ' + line)
+  assert(notCompared <= 2, 'at most two values are left unread: ' + line)
+  assert(agree >= 18, 'at least 18 values agree: ' + line)
+  const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== line)
+  // The count is the reading's own account of how many values it enumerated, checked against the
+  // rows it printed before any of the three counts is trusted.
+  assert(rows.length === states,
+    'the enumerated count is the rows the reading printed: ' + rows.length + ' vs ' + states + ' ' + said)
+  const compared = rows.filter(l => !l.includes(' not-compared: '))
+  const reasons = rows.filter(l => l.includes(' not-compared: '))
+  assert(compared.length === agree + disagree,
+    'the compared rows are the agreed and the disagreed: ' + compared.length + ' vs ' + (agree + disagree) + ' ' + said)
+  assert(reasons.length === notCompared,
+    'the reasoned rows are the ones the line counts: ' + reasons.length + ' vs ' + notCompared + ' ' + said)
+  const saysYes = compared.filter(l => l.endsWith('agree=yes'))
+  assert(saysYes.length === agree,
+    'the agreeing rows are the ones counted: ' + saysYes.length + ' vs ' + agree + ' ' + said)
+  const saidNo = compared.filter(l => l.endsWith('agree=no'))
+  assert(saidNo.length === disagree,
+    'the disagreeing rows are the ones counted: ' + saidNo.length + ' vs ' + disagree + ' ' + said)
+  // The one place a gap would show: the rows that part, with the two answers they give.
+  assert(disagree === 0, 'the plan agrees with the build in every compared state: ' + saidNo.join(' | ') + ' | ' + line)
+}
+'''
+
+[[tests]]
+name = "inspect.loop_state.says_what_copies_says"
+build = ["release"]
+desc = "The two readings of one subject are printed in one run and tell the same story, with each compared row carrying the agreement its own two words say: a row is `agree=yes` exactly when its `plan` and `builder` words are the same and (where the plan answers in place) its first value is copied as the build copied it, `--copies` still lists every update row and its per-graph summaries still count exactly the rows printed, so the new reading neither replaces nor disturbs the old one. The case does not have to contain a state written in place for this to hold: 'not in place' is a comparable answer too."
+case = "../../../cases/linear/loops/state_in_place.cml"
+args = ["inspect", "--loop-state", "--copies", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --loop-state --copies exited 0: ' + input.exit_code + ' ' + said)
+  const out = input.normalized.stdout.split('\n')
+  // Every compared row has to carry the agreement its own two words give it: the row claims
+  // agreement exactly when the plan's answer and the build's answer are the same word.
+  const rows = out.filter(l => l.startsWith('LOOPSTATE ') && !l.startsWith('LOOPSTATE observed '))
+    .filter(l => !l.includes(' not-compared: '))
+  assert(rows.length > 0, 'the case has compared states: ' + said)
+  const word = (l, name) => {
+    const m = l.match(new RegExp(name + '=([a-z-]+)'))
+    return m === null ? null : m[1]
+  }
+  const wrong = rows.filter(l => {
+    const same = word(l, 'plan') === word(l, 'builder')
+    return same !== l.endsWith('agree=yes')
+  })
+  assert(wrong.length === 0,
+    'each row agrees exactly when its two words are the same: ' + wrong.join(' | ') + ' ' + said)
+  // An in-place pair is compared on its first value too: the build copies a value the loop does not
+  // own before it writes in place, and the plan asks for that copy.
+  const inPlace = rows.filter(l => word(l, 'plan') === 'in-place' && word(l, 'builder') === 'in-place')
+  // This is a guard against the build no longer retargeting its updates at all, not a demand that
+  // the reading print `in-place`: with no retargeting the `by-count` rows disappear together and
+  // every row would quietly agree on "not in place", which is the failure this case exists to
+  // catch. The rule the reading is judged by is the row's own two words, above.
+  assert(inPlace.length > 0, 'the build still retargets the case\'s updates: ' + said)
+  const notCopied = inPlace.filter(l => word(l, 'initial') !== 'copied')
+  assert(notCopied.length === 0,
+    'every in-place state copies its first value: ' + notCopied.join(' | ') + ' ' + said)
+  // A graph name may hold a space (`prelude::last_or<(int[], int)>`), so the shapes are matched as
+  // whole lines rather than as columns split on spaces.
+  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied)$/
+  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+)$/
+  const noPlan = /^COPIES .+ no-plan$/
+  const copies = out.filter(l => l.startsWith('COPIES '))
+  const updates = copies.filter(l => update.test(l))
+  const summaries = copies.filter(l => summary.test(l))
+  const plans = copies.filter(l => noPlan.test(l))
+  assert(updates.length + summaries.length + plans.length === copies.length,
+    'every COPIES line is an update row, a graph summary or a no-plan: ' + said)
+  const summed = summaries.reduce((n, l) => n + Number(l.match(summary)[2]), 0)
+  assert(summed === updates.length,
+    'the graph summaries count exactly the update rows: ' + summed + ' vs ' + updates.length + ' ' + said)
+  const byCount = updates.filter(l => l.endsWith(' by-count'))
+  assert(byCount.length >= inPlace.length,
+    'the in-place forms the reading names are among the by-count rows: ' + byCount.length + ' vs ' + inPlace.length + ' ' + said)
+}
+'''
+
+[[tests]]
+name = "inspect.loop_state.leaves_copies_alone"
+desc = "`camel inspect --copies` does not grow a `LOOPSTATE` line when the new flag is not asked for: every line of its output is still an update row, a graph summary or a `no-plan`, and its summaries still count the rows printed -- the new reading reads the same plan and must not leak into the old reading's output."
+case = "../../../cases/linear/loops/state_in_place.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --copies exited 0: ' + input.exit_code + ' ' + said)
+  const leaked = input.normalized.stdout.split('\n').filter(l => l.startsWith('LOOPSTATE'))
+  assert(leaked.length === 0, 'no LOOPSTATE line in --copies output: ' + leaked.join(' | '))
+  const out = input.normalized.stdout.split('\n').filter(l => l.startsWith('COPIES '))
+  assert(out.length > 0, 'the old reading still prints: ' + said)
+  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied)$/
+  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+)$/
+  const noPlan = /^COPIES .+ no-plan$/
+  const updates = out.filter(l => update.test(l))
+  const summaries = out.filter(l => summary.test(l))
+  const plans = out.filter(l => noPlan.test(l))
+  assert(updates.length + summaries.length + plans.length === out.length,
+    'every line is an update row, a graph summary or a no-plan: ' + out.join(' | '))
+  const summed = summaries.reduce((n, l) => n + Number(l.match(summary)[2]), 0)
+  assert(summed === updates.length,
+    'the graph summaries count exactly the update rows: ' + summed + ' vs ' + updates.length + ' ' + said)
+}
+'''

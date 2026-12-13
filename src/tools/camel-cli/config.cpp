@@ -449,6 +449,8 @@ bool dumpTies        = false; // Whether to dump the canonical numbering's tie g
 bool dumpCopies      = false; // Whether to dump what the plan decided about every update node
 bool dumpReuse =
     false; // Whether to dump each operator node's uses, last use and the run's reuse counts
+bool dumpLoopState =
+    false;             // Whether to dump, per loop state, the plan's decision beside the build's
 bool geneCode = false; // Whether to generate code from GIR
 int passUntil = -1;    // Pass until the given pass
 } // namespace Inspect
@@ -853,6 +855,9 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "print, at the end of the run, what its plans decided about storage reuse and what "
              "the arrays answered (in-place or copied); with `inspect`, the same reading plus one "
              "line per operator node",
+         option("--loop-state").set(dumpLoopState) %
+             "print, for every value of a loop's state, the decision the plan computes beside the "
+             "one the build wrote into the graph, and whether the two agree",
          globalOps,
          opt_values("input", targetFiles) %
              "input file (optional if --input given; at least one required)");
@@ -948,6 +953,11 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 "(the plans' marks and the arrays' answers); the alias column is `unknown` at "
                 "compile "
                 "time, because whether another live value shares the bytes is a run-time fact",
+            option("--loop-state").set(dumpLoopState) %
+                "print, for every value of a loop's state, the decision the plan computes beside "
+                "the one the build wrote into the graph (the operator the node runs), and whether "
+                "the two agree; a state whose inputs the plan cannot read is reported as such and "
+                "counted apart",
             option("--gen", "--gene-code").set(geneCode) % "generate code from AST",
             (option("-p", "-P", "--pass-until") & integer("pass until", passUntil)) %
                 "pass until the given pass",
