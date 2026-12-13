@@ -1308,24 +1308,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
     auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
     GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
-    // A producer's own inputs are the values it captured, not arguments: a graph with ports is a
-    // function whose arguments the recipe would have to hold, and a recipe holds the values the
-    // construct read from outside it (`streams note 2.4`). A recipe naming such a graph is a
-    // consumption this back end cannot open -- the graph takes parameters and the recipe has none
-    // to give it -- and there is no activity to answer with, so the run is told what it met rather
-    // than stopped on the invariant.
-    if (!graph->normPorts().empty() || !graph->withPorts().empty()) {
-        throwRuntimeFault(
-            RuntimeDiag::RuntimeError,
-            std::format(
-                "the graph this region recipe names takes parameters ('{}' has ports), and a "
-                "recipe holds the values its construct captured, not arguments for them: a "
-                "consumption opened for it has no arguments to give, since the recipe a construct "
-                "delivers is the one its own rounds write. The execution layer has no path for a "
-                "consumption of a recipe whose graph takes parameters yet. This is a gap of the "
-                "execution layer, not an error of the program",
-                graph->name()));
-    }
+    // A producer's graph may take parameters: the constructs it is made of read them where they
+    // stand, and the run that meets this one has just computed them, so the recipe holds their
+    // values and this consumption puts them back where the graph reads them (`streams note 2.4`).
 
     // The construct the recipe names, in the plan of the graph it names: a pull walks the segment
     // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
@@ -1357,20 +1342,27 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     if (const Tuple *captures = recipe.captures(); captures != nullptr) {
-        // What the construct read from outside it, put back where its rounds read it: the walk
-        // starts at the construct's first position, and the first round finds the repetition's
-        // state (or the EACH's iterable) in these slots (design/release streams 2.4).
+        // What the run starts with, put back where the graph's constructs read it: the graph's
+        // parameters first, then what the construct read from outside it. The walk starts at the
+        // construct's first position, and the first round finds the repetition's state (or the
+        // EACH's iterable) in these slots (design/release streams 2.4).
+        const std::vector<gc_data_idx_t> parameterSlots =
+            camel::execute::recipeParameterSlots(plan, *graph);
         const std::vector<gc_data_idx_t> inputSlots =
             camel::execute::constructInputSlots(*construct);
         GUARD(
-            captures->size() == inputSlots.size(),
+            captures->size() == parameterSlots.size() + inputSlots.size(),
             std::format(
-                "A region recipe holds {} value(s) and the construct it names reads {} from "
-                "outside it.",
+                "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
+                "the construct it names reads {} from outside it.",
                 captures->size(),
+                parameterSlots.size(),
                 inputSlots.size()));
+        for (size_t i = 0; i < parameterSlots.size(); ++i) {
+            pooled->set(parameterSlots[i], captures->slotAt(i));
+        }
         for (size_t i = 0; i < inputSlots.size(); ++i) {
-            pooled->set(inputSlots[i], captures->slotAt(i));
+            pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
         }
     }
     Frame *held = frames->adopt(pooled);

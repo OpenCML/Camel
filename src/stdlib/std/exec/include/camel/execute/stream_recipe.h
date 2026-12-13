@@ -22,6 +22,28 @@ namespace camel::execute {
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct);
 
+/// The slots of a graph's parameters, in the order a recipe holds them: its normal ports, then its
+/// with ports. A consumption of a recipe runs the producer's graph in a frame of its own, and the
+/// constructs that graph is made of read those parameters where they stand, so the values are taken
+/// from the frame the recipe is written in and put back in the frame the consumption runs in.
+std::vector<camel::runtime::gc_data_idx_t>
+recipeParameterSlots(const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph);
+
+/// The values a recipe holds, in the order a consumption puts them back: the graph's parameters
+/// first -- the constructs a producer's graph is made of read them where they stand, and a
+/// consumption runs that graph in a frame of its own -- then the values the construct reads from
+/// outside it (`constructInputSlots`). `parameterCount` is how many of the leading slots are the
+/// graph's parameters; the rest are the construct's. Both ends of a recipe ask this one question,
+/// so the writer and the opener cannot disagree about the order.
+struct RecipeCaptures {
+    std::vector<camel::runtime::gc_data_idx_t> slots;
+    std::size_t parameterCount = 0;
+};
+
+RecipeCaptures recipeCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct);
+
 /// The repetition that delivers its sequence as a stream and starts at the plan's position `at`, if
 /// one does: what a walk hands on there is a recipe and not a run (`streams note 2.4`). One
 /// reading, the plan's -- the plan made the construct deliver when it laid the graph out -- so
