@@ -421,6 +421,13 @@ void Builder::readRangeConversion() {
     // itself, of the one the prelude writes for it: `to_array(r: Range): int[]`. Read from the
     // declaration's signature, so the compiler names neither type itself.
     //
+    // Which declaration is that one is decided by its parameter: a range is a value of the type the
+    // prelude's own range helpers take, so the parameter of the conversion has to be that type, and
+    // a declaration of the same name whose parameter is another type is a different conversion
+    // (`bytes` writes `to_array(Bytes): int[]` too). Asking the shape alone -- one parameter and an
+    // array exit -- left the choice to the order of the prelude's table, where a second declaration
+    // of that shape would have been read as the conversion of a range with nothing to report it.
+    //
     // The declaration is looked up again until it is found: it belongs to the prelude, whose
     // declarations are read while a module is being loaded, so the first call that needs the
     // conversion may come before it is there -- `len(1 .. 3)` reads the array position of `len`
@@ -428,6 +435,24 @@ void Builder::readRangeConversion() {
     // range out of every later position of the program, one statement at a time, which is a
     // different program from the one written: so only a read that found the declaration is the
     // last one.
+    //
+    // The type a range value has is read the same way, from a declaration and not from a name: the
+    // prelude's `range_nth(r, k)` counts the integer of round `k` of a range, so its first
+    // parameter is that type. When that declaration is not there yet, this read answers nothing and
+    // the next call reads again.
+    Type *rangeMaterial = nullptr;
+    for (const compile_graph_ptr_t &helper :
+         preludeOperatorOverloadsOf(std::string("range_nth"), true).graphs) {
+        FunctionType *helperType = helper != nullptr ? helper->funcType() : nullptr;
+        if (helperType == nullptr || helperType->normTypesCount() != 2) {
+            continue;
+        }
+        rangeMaterial = helperType->normTypeAt(0);
+        break;
+    }
+    if (rangeMaterial == nullptr) {
+        return;
+    }
     const OperatorOverloads &overloads =
         preludeOperatorOverloadsOf(std::string(camel::core::kRangeToArray), true);
     for (const compile_graph_ptr_t &graph : overloads.graphs) {
@@ -438,6 +463,12 @@ void Builder::readRangeConversion() {
         Type *param = type->normTypeAt(0);
         Type *exit  = type->exitType();
         if (param == nullptr || exit == nullptr || exit->code() != TypeCode::Array) {
+            continue;
+        }
+        // The conversion is the one that takes the range itself. Exact match on that type is the
+        // choice, so a declaration whose parameter is another type cannot take its place however
+        // the prelude orders its table.
+        if (!param->equals(rangeMaterial)) {
             continue;
         }
         rangeValueType_       = param;
