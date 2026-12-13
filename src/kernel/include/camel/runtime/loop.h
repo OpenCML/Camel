@@ -85,8 +85,8 @@ struct LoopLayout {
     /// slot with (design/release reference `repetition/values` 2.1: what nobody reads is not kept).
     /// The plan decides it from the frozen graph, where every reader the program has is in it.
     /// Reading a *state* member says nothing about a collection slot, so it is not a reader of one.
-    /// A slot read only at its end is NOT marked: an array's length is the elements it holds, so
-    /// one cell would answer `len` with one, and that changes a value.
+    /// A slot read only at its end is not in this mask: it is read, so what it keeps is the
+    /// question `lastOnlyCollections` answers.
     uint64_t unreadCollections = 0;
     /// Which collection slots are read only as one cell can answer them: bit `c` is set when every
     /// reader of slot `c` asks the emptiness of the array or its last element and nothing else

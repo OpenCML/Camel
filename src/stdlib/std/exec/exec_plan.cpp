@@ -482,9 +482,9 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (!each && loop.collectionCount != 0) {
             // How the collection slots are read is a question about storage, asked of the frozen
             // graph, where every reader is in it: the rounds of a slot with no reader are not
-            // stored, and a slot whose readers read no element of it keeps one cell
-            // (`LoopLayout::unreadCollections` and `LoopLayout::lastOnlyCollections`, read by the
-            // driver's `takeLoopRound`).
+            // stored, and a slot whose readers ask only the emptiness or the last element keeps one
+            // cell (`LoopLayout::unreadCollections` and `LoopLayout::lastOnlyCollections`, read by
+            // the driver's `takeLoopRound`).
             const CollectionReaders readers = collectionReaders(
                 view,
                 graph,
