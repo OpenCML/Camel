@@ -2854,7 +2854,7 @@ export function mergeReadingKnownCounts(options, outcome) {
     const table = slowRedTable(root, { planIds: planIdsOf(root, plans) })
     const slowKnown = table.keys ?? new Set()
     const cards = cardsTable(root)
-    // The claims are the cards table's; the windows are the reports directory's own file, read with
+    // The claims are the cards table's; the windows are the selection data's own file, read with
     // the same reader the hook's record uses, so a count and a record cannot disagree about a red.
     const windowed = cards.claims.size > 0 ? environmentWindowsAt(root, cards) : { windows: new Map(), problems: [] }
     let environment = null

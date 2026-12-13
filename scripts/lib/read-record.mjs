@@ -274,7 +274,7 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
     }
     let environment = null
     if (cards.claims.size > 0) {
-        // The claims are the cards table's; the windows are the reports directory's own file, and a
+        // The claims are the cards table's; the windows are the selection data's own file, and a
         // `# window` row of the cards table is read only for an entry the file does not name. One
         // reader answers both this record and the count a merge prints.
         const windowed = environmentWindowsAt(root, cards)
