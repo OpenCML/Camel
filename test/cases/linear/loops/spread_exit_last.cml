@@ -1,0 +1,10 @@
+// A round that hands out a run (`...` where the body's value goes) puts every element of the run in
+// the collection, so a loop read nowhere but at its last element reads the last element of the last
+// round's run. The runs stand one after another in round order: `xs` is [1, 11, 2, 12, 3, 13] and
+// `ys` is [400, 500].
+func main() sync {
+    let xs = loop for x in [1, 2, 3] do ...[x, x + 10]
+    println(xs->last)
+    let ys = loop for x in [4, 5] do ...[x * 100]
+    println(ys->last)
+}

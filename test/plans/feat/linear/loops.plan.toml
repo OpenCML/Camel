@@ -1035,3 +1035,16 @@ expect_exit = 0
 expect_stdout_exact = "3 [1, 2, 3] [0, 1, 2]\n3 [1, 2, 3] 3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "loops.spread_exit_last"
+desc = "A round that hands out a run (`...` where the body's value goes) puts every element of that run in the collection, so a loop whose value is read nowhere but at its last element reads the last element of the last round's run rather than that round's run: the runs stand one after another in round order. A slot whose rounds hand out runs keeps every element -- the one cell a slot read only at its end would otherwise keep would be the run, not the element it ends with (design/release reference `repetition/values` 2.1)."
+kind = "behavior"
+case = "../../../cases/linear/loops/spread_exit_last.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "13\n500\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
