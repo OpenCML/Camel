@@ -10,6 +10,7 @@
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 
 #include <cstring>
@@ -254,6 +255,33 @@ void documentOrdering() {
         check(draft.orderInputsOf(second).size() == 1, "a direct pair lost its edge");
     }
 }
+
+/// An order edge whose only longer route runs through a released node. The reduction walks the
+/// draft's successor lists, so a released node could still be a step in the route that proves the
+/// direct edge redundant. The two readings stand side by side: a live path drops the direct edge,
+/// and the same path with its middle node released leaves the edge where it is.
+void deadNodeOrderEdge() {
+    const auto edgeStands = [](bool releaseMiddle) {
+        auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+        auto &draft = owner->edit();
+        const auto first = node(*owner);
+        const auto middle = node(*owner, {first});
+        const auto last = node(*owner, {first, middle});
+        if (releaseMiddle) {
+            draft.eraseNode(middle);
+        }
+        reduceOrderDependencies(*owner);
+        const std::vector<gc_node_ref_t> order =
+            draft.view().predecessors(last, camel::graph::EdgeKind::Order);
+        return std::find(order.begin(), order.end(), first) != order.end();
+    };
+    // A live path of two edges implies the direct edge, and dropping that edge is what the
+    // reduction is for: this reading is the control for the one after it.
+    check(!edgeStands(false), "a live path of two edges did not imply the direct edge");
+    check(
+        edgeStands(true),
+        "an order edge was dropped when its only longer path ran through a released node");
+}
 } // namespace
 
 const camel::runtime::Program *
@@ -265,6 +293,7 @@ ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     manyReaders();
     syncChainOrdering();
     documentOrdering();
+    deadNodeOrderEdge();
     os << "CONTROL topology, budgets, branches, gate waits: PASS\n";
     return program;
 }
