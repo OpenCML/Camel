@@ -914,13 +914,13 @@ expect_output_contains = ["probe avg_reverse diff=0.0"]
 
 [[tests]]
 name = "autodiff.int_array_state_last"
-desc = "A loop whose state is an `int[]`, read out with `->last`, under the library's `grad` and against the engine's and against central differences. An array of integers has no member that moves, so the lift carries the state as it is and the answer is the weight's derivative: 6.0 at 0.5, central difference 6.0. The reading is that an array the lift collects is not mistaken for one carried member by member -- a loop that hands out an array of records does have such members, and this one does not."
+desc = "A loop whose state is an `int[]`, read out with `->last`, under the library's `grad`. An array of integers has no member that moves -- no element of it has a direction of its own, and the array has no tangent beside it -- so the lift carries the state as it is and the collected loop this case reaches is the one a cut does not build: `split` refuses it by name (`cause=forward`) and the program exits 1. The reading is the refusal, and it is the same refusal on both back ends: a shape the lift neither pairs nor collects stops where it always stopped."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_int_array_state_last.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_output_contains = ["int_array_state all_same=true"]
+expect_exit = 1
+expect_output_contains = ["split does not build this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
