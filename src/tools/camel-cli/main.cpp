@@ -54,10 +54,12 @@
 #include "timeit.h"
 
 #include <array>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -234,6 +236,31 @@ class JsonReports {
         std::cerr << (body.empty() ? "[]" : "[\n" + body + "\n]") << std::endl;
     }
 };
+
+} // namespace
+
+namespace {
+
+/// Where the `std::profile` session's report goes, and the guard that writes it once.
+std::ostream *profileReportOut = nullptr;
+
+/// The report of a whole run (`std::profile report=true`), written by whichever of the two
+/// reaches it first: the statement after a run that returns, or the exit handler the driver
+/// registers beside it. A run that ends by dying -- a memory space's limit, a fault the program
+/// raised -- never reaches a statement after it, and that run is the one its report is wanted for
+/// most; an exit handler still runs there (camel/profile/profile.h, and the space reports that
+/// already print this way in camel/core/mm.h).
+void writeProfileReportOnce() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        if (profileReportOut == nullptr || !camel::profile::enabled() ||
+            !camel::profile::reportOptions().report) {
+            return;
+        }
+        camel::profile::reportText(*profileReportOut, camel::profile::reportOptions());
+        profileReportOut->flush();
+    });
+}
 
 } // namespace
 
@@ -414,6 +441,13 @@ int runCommand(int argc, char *argv[]) {
         }
         diagOut << endl;
     };
+    // `std::profile`'s report is written once, by whichever of the run's own end or this exit
+    // handler reaches it first (`writeProfileReportOnce`): the statement after the run keeps it
+    // where a run that returns has always printed it, and the handler covers the run that ends by
+    // dying. The stream is the one the report already used: standard output, or standard error
+    // under `--diag-format json`, where the diagnostics array owns standard output.
+    profileReportOut = useJsonFormat ? &std::cerr : &os;
+    std::atexit(writeProfileReportOnce);
     try {
         ctx = Context::create(
             EntryConfig{
@@ -1100,11 +1134,10 @@ int runCommand(int argc, char *argv[]) {
             // driver has seen the compilation, the pipeline and the fallback pass; the session
             // itself was started by the pass. The text form joins the program's output; under
             // `--diag-format json` it goes to standard error, so the diagnostics array on the
-            // standard output keeps its shape.
-            if (camel::profile::enabled() && camel::profile::reportOptions().report) {
-                std::ostream &reportOut = useJsonFormat ? std::cerr : os;
-                camel::profile::reportText(reportOut, camel::profile::reportOptions());
-            }
+            // standard output keeps its shape. A run that ends before this statement -- a pass
+            // that dies, a fault -- gets the same report from the exit handler registered above,
+            // and the guard makes the two one report.
+            writeProfileReportOnce();
 
             if (!useJsonFormat && warningsNotShown() > 0) {
                 std::cerr << "camel: " << warningsNotShown()
