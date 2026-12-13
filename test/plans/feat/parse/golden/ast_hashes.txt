@@ -1149,6 +1149,7 @@ b3d5b77596d0afeb ok test/cases/compile/escapes/plain.cml
 a935fadb5d532357 ok test/cases/compile/expected_type_loop/err_state_type.cml
 8a34d2292ca81d5a ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
 d961668dc400b173 ok test/cases/compile/expected_type_loop/loop_parts.cml
+00467d7e0ca5db42 ok test/cases/compile/expected_type_loop/loop_state_from_a_return.cml
 4c4d796f3feb7b0f ok test/cases/compile/expected_type_loop/stated_state.cml
 0edc3ad41bf49460 ok test/cases/compile/extents/computed.cml
 9f8da8764df98a99 ok test/cases/compile/extents/computed_call.cml
