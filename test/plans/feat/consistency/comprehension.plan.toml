@@ -1557,11 +1557,11 @@ timeout_ms = 30000
 # rounds are the set's elements, the shortest component's end is its count.
 [[tests]]
 name = "each.tuple_space_with_a_stream"
-desc = "`each` over `(stream, array)`: one element of each component a round, the counted one at the round's number and the streamed one as it arrives, ending at whichever component ends first (`repetition.cn.md` section 5: a tuple with a stream component delivers a stream). The body is `void`, so the rounds run for their effects and print `x * 100 + y`, a number that pairs the two components of one round: four rounds, a stream that ends first, an array that ends first, and a range component read at the round's number with no array of it built. An element read from another round, or a component read at another position, prints a number outside the set. The parallel back end has no path for a space it must pull from -- it wants a round count before it starts, and this space has none."
+desc = "`each` over `(stream, array)`: one element of each component a round, the counted one at the round's number and the streamed one as it arrives, ending at whichever component ends first (`repetition.cn.md` section 5: a tuple with a stream component delivers a stream). The body is `void`, so the rounds run for their effects and print `x * 100 + y`, a number that pairs the two components of one round: four rounds, a stream that ends first, an array that ends first, and a range component read at the round's number with no array of it built. An element read from another round, or a component read at another position, prints a number outside the set. The parallel back end runs these rounds the linear way, through the same loop events the other three back ends use: a space it must pull from has no round count before the first pull, and that count is what a block is cut from."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_tuple_with_stream.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 verify_script = """
