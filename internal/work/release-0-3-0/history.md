@@ -3906,3 +3906,15 @@ the staging is not the repository tip and could not be made so:
 - 改判：`D-1128-71` → `todo`（自述"已裁定按丙走"）；`C-1124-8` → 等决策（阻塞在决策、不是前置卡）
 - 保留反例（不入改判）：`D-1128-52`（`task-383` 仍 pending）、`C-1204-47`（见上）
 - 判据：车道名与卡号后缀在 1068 条枝名里双 0 命中（`record/promotion-<数字>-<sha>` 那种巧合不计）；11 条逐条回到 tip 副本核过卡号与状态
+## 12-13 下午（五）：`1212` 前半落地——六个流条目转绿，第二个缺口另立卡
+
+同四份计划、同层、`-Build release`、基 `4abd1dfa5e` 对照：
+```
+枝 d1908465c4：total 145, pass 78, fail 21, skip 46, killed by a signal 1
+基           ：total 145, pass 72, fail 27, skip 46, killed by a signal 1
+libraryReds 两边 [] ｜ crashed 两边 1（take_short_stream 既有）｜ timedOut 两边 0
+```
+- **转绿 6 条**：`stream.generic_stream`、`consumed_twice`、`two_loops_consume`、`arms_consume_once`、`consumed_in_loop`、`for_consumes`；**新增红 0**（`opt/splice_place` 两条与 `walk_state.fvm` 两边都红）。
+- 判据全过：`libraryReds` 仍 `[]`（绑参数顺序没打死库侧）⇒ 两笔同枝（`3322fd3128` 记录图的参数、`d1908465c4` nvm/fvm 绑回）可以进队列。
+- **另一个缺口**（报点写卡）：`pull_order`/`fanout_effects`/`operator_for_*` 仍报 `loop_frame.h` 的 "a construction that delivers a stream holds a value that is not a recipe"，但**不在 `openRegion` 这一步**——是"构造交出的值根本没写成 recipe"（`writeRegionRecipe` 没在该位置被调用 / `deliveringLoopAt` 没认出）。该侧文件是 `builder_control.cpp`，正在 `1291` 手里 ⇒ 排在 `1291` 之后。
+- 读数形状：`map_three_owners` 仍红但**红因换层**（不再是 gap 诊断，而是 stdout 内容不对）——**形态变化要单独列**，不当恶化也不当转绿。
