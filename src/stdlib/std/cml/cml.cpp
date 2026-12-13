@@ -384,14 +384,6 @@ std::string intervalConstantOperand(int64_t value) {
     return value < 0 ? "(" + text + ")" : text;
 }
 
-std::string functionNameOf(const GCGraph *graph) {
-    if (graph == nullptr) {
-        return {};
-    }
-    const std::string &name = graph->name();
-    return isIdentifier(name) ? name : std::string{};
-}
-
 } // namespace
 
 namespace {
@@ -707,10 +699,49 @@ class CmlPrinter {
     }
 
     /// The name a printed *call* of this graph writes: the same, but a graph with no source name
-    /// (a lambda) is refused by the caller rather than named after its internal label.
-    std::string callNameOf(const GCGraph *graph) const {
+    /// (a lambda) is refused by the caller rather than named after its internal label, and a graph
+    /// whose name carries the module that declares it (`prelude::range_count`) is written the way
+    /// a program writes it -- the local part where that module's names are in scope without an
+    /// import, the qualified name otherwise, with the module imported whole, which is the shape a
+    /// call of a module operator takes (`moduleNameOf`).
+    std::string callNameOf(const GCGraph *graph) {
         const auto found = functionNames_.find(graph);
-        return found != functionNames_.end() ? found->second : functionNameOf(graph);
+        if (found != functionNames_.end()) {
+            return found->second;
+        }
+        const std::string name = graph != nullptr ? graph->name() : std::string{};
+        if (isIdentifier(name)) {
+            return name;
+        }
+        // A name that carries a generic argument list is an instance, not a declaration: the call
+        // site writes it in the generic function's own form.
+        if (!isNamespaceName(name)) {
+            return {};
+        }
+        const size_t at         = name.rfind("::");
+        const std::string space = name.substr(0, at);
+        const std::string local = name.substr(at + 2);
+        const auto prelude      = context_ != nullptr ? context_->preludeModule() : nullptr;
+        const auto entry        = context_ != nullptr ? context_->mainModule() : nullptr;
+        // The prelude's names and the entry module's are in scope without an import, so the local
+        // part is the name a program writes; the qualified one is a name the printed file does not
+        // have, because a call is not a declaration and no `namespace` block opens around it.
+        if ((prelude != nullptr && space == prelude->name()) ||
+            (entry != nullptr && space == entry->name())) {
+            return local;
+        }
+        // A namespace a source file declares is printed as a `namespace` block and its calls keep
+        // it (`Tools::inc`). A module's namespace is not printed as a block: the module is imported
+        // whole, which is what a call of one of its names is written against.
+        if (context_ != nullptr) {
+            for (const auto &module : context_->allUserModules()) {
+                if (module != nullptr && !module->name().empty() && module->name() == space) {
+                    moduleImports_.insert(space);
+                    break;
+                }
+            }
+        }
+        return name;
     }
 
     std::string sourceNameIt(const GCGraph *graph, gc_node_ref_t ref) const {
