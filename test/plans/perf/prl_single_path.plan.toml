@@ -8,21 +8,36 @@ tags = ["perf", "para", "prl"]
 # that makes the instrument run on the build host, not a speed reading: iron law 22 -- the build
 # machine decides right and wrong, the workstation window decides fast and slow -- so every number
 # the entry prints is a build-host reading whose `[load]` line and gate verdict say "不可比", and
-# nothing here asserts a ratio. The real timing table (nine runs, two clusters, pinned to a quiet
-# window) is taken on the workstation line; this entry is sized to the runner's cap instead: pure
-# test time is capped at 30 minutes (`test/tools/run-tests.mjs`: `TEST_CAP_MINUTES = 30`, not a user
-# option), and the full nine-run two-cluster reading over the five programs and six configurations
-# does not fit that cap on a shared host -- it was capped at 1800 s on 12-07. Five runs in one
-# cluster does fit, and it is what this entry asks for.
+# nothing here asserts a ratio.
+#
+# Who runs it, and how often: the numbers are measured on the owner's workstation, in a window
+# taken once per milestone -- nine runs over two clusters, pinned cores, high priority, the high
+# performance power plan -- and the owner runs it; that table is the one the spec's appendix holds.
+# This entry runs in the milestone layer on the build host, where nothing is timed: it starts the
+# instrument and checks that the table it prints has its columns, and its numbers are not a reading
+# of any speed.
+#
+# The real timing table (nine runs, two clusters, pinned to a quiet window) is taken on the
+# workstation line; this entry is sized to the runner's cap instead: pure test time is capped at 30
+# minutes (`test/tools/run-tests.mjs`: `TEST_CAP_MINUTES = 30`, not a user option), and the full
+# nine-run two-cluster reading over the five programs and six configurations does not fit that cap
+# on a shared host -- it was capped at 1800 s on 12-07. Five runs in one cluster does fit, and it is
+# what this entry asks for.
 [[tests]]
 name = "p0_baseline"
-desc = "The P0 instrument reaches the build host and starts real runs: `benchmarks/parallel/prl_timing.py --p0` runs the spec's five programs (`fib(30)`, `map_heavy`, `merge_sort`, `mc_pi`, `asian_mc`) on `std::fvm` and on `std::prl` at 1, 2, 4, 8 and 16 threads, five runs each in one cluster, writing every sample to `out/p0/` and printing per program and configuration the run count, minimum, median, CPU time, thread count, load and exit, then T_S, T_1, T_P and the three ratios. The entry asserts the instrument ran and the table has those columns -- the `[equivalence]` line and the samples are the proof that `std::prl` was really started, not skipped -- and it asserts no speed: this is the build host, whose numbers say right or wrong and not fast or slow, and the `[load]` line and the gate verdict say the window is not comparable. Five runs instead of the spec's nine is the runner's 30-minute cap, not a measurement choice; the nine-run two-cluster table is the workstation line's."
+desc = "The P0 instrument reaches the build host and starts real runs: `benchmarks/parallel/prl_timing.py --p0` runs the spec's five programs (`fib(30)`, `map_heavy`, `merge_sort`, `mc_pi`, `asian_mc`) on `std::fvm` and on `std::prl` at 1, 2, 4, 8 and 16 threads, five runs each in one cluster, writing every sample to `out/p0/` and printing per program and configuration the run count, minimum, median, CPU time, thread count, load and exit, then T_S, T_1, T_P and the three ratios. The entry asserts the instrument ran and that every one of the six configurations printed its rung of the table -- `T_S=` for `std::fvm`, `T_1=` and `T_1/T_S=` for one thread, `T_S/T_2=` through `T_S/T_16=` for the rest -- with the `[equivalence]` line and the samples as the proof that `std::prl` was really started, not skipped, and `verdict=` as the gate's own word on the window (on a comparable window it reads `verdict=可比的窗口`; the instrument also repeats it on stderr when the window is not comparable). It asserts no speed: this is the build host, whose numbers say right or wrong and not fast or slow. Five runs instead of the spec's nine is the runner's 30-minute cap, not a measurement choice; the nine-run two-cluster table is the workstation line's, taken once per milestone by the owner."
 kind = "behavior"
 tool = "python"
 case = "../../../benchmarks/parallel/prl_timing.py"
 args = ["${case}", "--p0", "--runs", "5", "--clusters", "1", "--json", "out/p0/p0-baseline.json", "--out", "out/p0/p0-baseline.md"]
 expect_exit = 0
-expect_stdout_contains = ["[gate] verdict=", "T_S=", "T_1=", "T_1/T_S=", "T_S/T_P=", "cpu med", "load med"]
+# Every literal below is one the instrument itself prints, each checked against a real run's
+# output rather than read off the spec's wording: the spec writes `T_S/T_P`, while the instrument
+# prints one column per rung (`T_S/T_2=` .. `T_S/T_16=`, plus `T_1/T_S=` for the one-thread rung),
+# and `verdict=` is on the line every window prints -- the stderr repetition of it exists only when
+# the window is not comparable (`benchmarks/parallel/prl_timing.py`:903), so asserting it there
+# would fail exactly on the quiet workstation window this entry is sized for.
+expect_stdout_contains = ["verdict=", "T_S=", "T_1=", "T_1/T_S=", "T_S/T_2=", "T_S/T_4=", "T_S/T_8=", "T_S/T_16=", "T_1/T_16=", "cpu med", "load med"]
 normalizers = ["normalize_newlines"]
 # Five programs times six configurations times six samples (one warm-up and five timed): on a quiet
 # host this is minutes, well inside the 30-minute cap, and far more than any layer with a two-second
