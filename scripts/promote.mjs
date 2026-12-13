@@ -2116,8 +2116,9 @@ async function runWorker(flags) {
             pass: count('pass'),
             // The runner's own `fail:` of the [SUMMARY] line: the cases whose final verdict is
             // `fail`. `red` is the rows of the red table, which also holds the verdicts the runner
-            // prints under their own names (`not run`) and leaves out the cases the host ended that
-            // passed alone, so the two numbers differ by those cases and neither stands in for the other.
+            // prints under their own names and leaves out the cases the host ended that passed alone,
+            // so the two numbers differ by those cases and neither stands in for the other. The
+            // `not_run` cases are not red: the red of their library is the run's own.
             fail: count('fail'),
             red: red.size,
             not_run: count('notrun'),

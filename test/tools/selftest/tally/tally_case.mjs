@@ -18,6 +18,10 @@ if (mode === 'refused') {
     console.error("its library 'opt' does not compile: fixture: the library was never asked")
     process.exit(1)
 }
+if (mode === 'own_library') {
+    console.error("its library 'fold_constants' does not compile: fixture: the case's own library")
+    process.exit(1)
+}
 if (mode === 'timeout') {
     setTimeout(() => console.log('WALL fixture=tally finished after its bound'), 30000)
 } else {

@@ -2,8 +2,11 @@
 #
 # One run, one case per verdict the line has a field for, and two of them are verdicts the runner
 # reaches *after* the case's row in `test_timings[]` was written:
-#   * `tally.notrun`    -- the case's own output names a library that does not compile, so the runner
-#                          files it under `not run` instead of `fail`;
+#   * `tally.notrun`    -- the case's own output names a library the preflight read as red (the
+#                          self-test names `opt` to the runner), so the runner files it under
+#                          `not run`, not red, instead of `fail`;
+#   * `tally.own_library` -- the output names a library the preflight did not read as red, so the case
+#                          stays `fail` and red;
 #   * `tally.known_ended` -- a mark whose ending has arrived (`passes "tally.pass"`), filed under
 #                          `fail` instead of `known`.
 # One case, one verdict: whichever field the summary files a case under, its row must carry the same
@@ -48,8 +51,14 @@ timeout_ms = 800
 
 [[tests]]
 name = "tally.notrun"
-desc = "A case whose output names a library that does not compile: filed under `not run`, not `fail`."
+desc = "A case whose output names a library the preflight read as red: filed under `not run`, not `fail`."
 args = ["${case}", "refused"]
+expect_exit = 0
+
+[[tests]]
+name = "tally.own_library"
+desc = "A case whose output names a library the preflight did not read as red: stays `fail`, red."
+args = ["${case}", "own_library"]
 expect_exit = 0
 
 [[tests]]
