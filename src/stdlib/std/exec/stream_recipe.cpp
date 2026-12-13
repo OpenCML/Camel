@@ -37,6 +37,21 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     return slots;
 }
 
+const camel::runtime::ExecLoop *
+deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
+    for (const uint32_t code : plan.loopEventsAt(at)) {
+        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) !=
+            camel::runtime::ExecLoopEvent::Begin) {
+            continue;
+        }
+        const camel::runtime::ExecLoop &loop = plan.loops[code / 3];
+        if (loop.delivers) {
+            return &loop;
+        }
+    }
+    return nullptr;
+}
+
 void writeRegionRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecLoop &construct, const camel::runtime::Program *program,

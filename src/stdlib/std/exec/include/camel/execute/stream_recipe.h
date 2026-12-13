@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "camel/core/context/frame.h"
@@ -20,6 +21,14 @@ namespace camel::execute {
 /// answers it; nothing here reads the graph.
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct);
+
+/// The repetition that delivers its sequence as a stream and starts at the plan's position `at`, if
+/// one does: what a walk hands on there is a recipe and not a run (`streams note 2.4`). One
+/// reading, the plan's -- the plan made the construct deliver when it laid the graph out -- so
+/// every walk asks the same question and keeps nothing of its own, and a walk that meets none goes
+/// on to run the rounds where it stands.
+const camel::runtime::ExecLoop *
+deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at);
 
 /// Writes the recipe of a construct that delivers its product as a stream into the construct's own
 /// slot in `frame` (`streams note 2.4`): the graph, its version, the construct, and the values the

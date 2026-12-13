@@ -22,6 +22,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
@@ -912,6 +913,12 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
             const auto &loop = loops[l];
             if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
                 continue; // a LOOP carries state: its rounds have an order
+            }
+            if (loop.delivers) {
+                // A construct that delivers its sequence as a stream is not run where it stands:
+                // the linear walk writes its recipe and skips its rounds, so its blocks never run
+                // either (design/release streams 2.4).
+                continue;
             }
             bool plain = true;
             for (size_t other = 0; other < loops.size() && plain; ++other) {
@@ -2533,6 +2540,31 @@ void TaskflowExecSchedPass::runLinearBody(
                     i = static_cast<size_t>(each.position) - 1;
                     continue;
                 }
+            }
+        }
+        // A repetition that delivers its sequence as a stream is not run by the walk that meets it:
+        // its elements are made when a consumer pulls, and what the walk hands on is the recipe --
+        // the graph, its version, the construct and the values captured out of it -- written into
+        // the construct's own slot (design/release streams 2.4). The construct is skipped from
+        // where it starts to the node it ends at, so none of its rounds runs here. This walk opens
+        // no region of its own and so is never a producer's, which is why the question is asked
+        // here for every construct rather than for the walks that are not producing.
+        if (!shared.loops.empty()) {
+            if (const camel::runtime::ExecLoop *delivers =
+                    camel::execute::deliveringLoopAt(shared, i);
+                delivers != nullptr) {
+                try {
+                    camel::execute::writeRegionRecipe(
+                        *frame,
+                        shared,
+                        *delivers,
+                        &programs_.of(graph),
+                        graph);
+                } catch (const camel::core::error::RuntimeFault &fault) {
+                    raiseFault(fault, graph, nodes[i]);
+                }
+                tillPos = static_cast<size_t>(delivers->position) + 1;
+                continue;
             }
         }
         // A loop of the graph starts, tests its round, or ends one here (stepLoops). The round's
