@@ -255,15 +255,57 @@ void FastVMSchedPass::populateDirectCallFrame(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[0]),
                 readCallSlot(callerFrame, srcArgs[0])));
+    } else {
+        for (size_t argIndex = 0; argIndex < srcArgs.size(); ++argIndex) {
+            writeCallSlot(
+                calleeFrame,
+                dstSlots[argIndex],
+                camel::runtime::formalSlotValue(
+                    static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
+                    readCallSlot(callerFrame, srcArgs[argIndex])));
+        }
+    }
+    requireCallCoversPorts(callerFrame, calleeFrame, dstSlots);
+}
+
+void FastVMSchedPass::requireCallCoversPorts(
+    Frame *callerFrame, Frame *calleeFrame, data_arr_t written) {
+    auto *target = calleeFrame->graph();
+    if (target == nullptr) {
         return;
     }
-    for (size_t argIndex = 0; argIndex < srcArgs.size(); ++argIndex) {
-        writeCallSlot(
-            calleeFrame,
-            dstSlots[argIndex],
-            camel::runtime::formalSlotValue(
-                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
-                readCallSlot(callerFrame, srcArgs[argIndex])));
+    const std::string callerName = callerFrame != nullptr && callerFrame->graph() != nullptr
+                                       ? callerFrame->graph()->name()
+                                       : "(none)";
+    const auto covers = [&](camel::runtime::gc_data_idx_t slot) {
+        return std::find(written.begin(), written.end(), slot) != written.end();
+    };
+    const auto refuse = [&](camel::runtime::gc_node_ref_t portRef,
+                            camel::runtime::gc_data_idx_t slot,
+                            const char *group) {
+        throw std::runtime_error(
+            std::format(
+                "FastVM direct call leaves a parameter of graph '{}' without a value: its {} port "
+                "{} (slot {}) is not one of the {} argument slot(s) the call encodes, so the "
+                "callee's body reads that slot with nothing in it. The caller is graph '{}'.",
+                target->name(),
+                group,
+                static_cast<unsigned>(portRef),
+                static_cast<unsigned>(slot),
+                written.size(),
+                callerName));
+    };
+    for (const auto portRef : target->normPorts()) {
+        const auto *port = target->node(portRef);
+        if (port != nullptr && !covers(port->dataIndex)) {
+            refuse(portRef, port->dataIndex, "normal");
+        }
+    }
+    for (const auto portRef : target->withPorts()) {
+        const auto *port = target->node(portRef);
+        if (port != nullptr && !covers(port->dataIndex)) {
+            refuse(portRef, port->dataIndex, "with");
+        }
     }
 }
 
@@ -297,16 +339,19 @@ void FastVMSchedPass::populateDirectCallFrameFromValues(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[0]),
                 argValues[0]));
-        return;
+    } else {
+        for (size_t argIndex = 0; argIndex < argValues.size(); ++argIndex) {
+            writeCallSlot(
+                calleeFrame,
+                dstSlots[argIndex],
+                camel::runtime::formalSlotValue(
+                    static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
+                    argValues[argIndex]));
+        }
     }
-    for (size_t argIndex = 0; argIndex < argValues.size(); ++argIndex) {
-        writeCallSlot(
-            calleeFrame,
-            dstSlots[argIndex],
-            camel::runtime::formalSlotValue(
-                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
-                argValues[argIndex]));
-    }
+    // A tail call reuses its caller's activation, so there is no caller frame to name here; the
+    // callee and the uncovered port are what the reader acts on.
+    requireCallCoversPorts(nullptr, calleeFrame, dstSlots);
 }
 
 void FastVMSchedPass::populateFunctionClosureFrame(Frame *calleeFrame, Function *func) {

@@ -223,6 +223,12 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// hand the address to the next graph it builds.
     std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
 
+    /// Refuses a call whose encoded argument slots do not cover the ports of the graph the frame
+    /// was made for: such a call leaves a parameter's slot with nothing in it, and the callee's
+    /// body reads it as a value -- a member of an aggregate reads through no aggregate. The message
+    /// names the port, its slot, the callee and the caller.
+    void
+    requireCallCoversPorts(ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t written);
     void populateDirectCallFrame(
         ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots,
         data_arr_t argTypes);
