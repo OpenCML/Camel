@@ -14,8 +14,8 @@
  * Run: camel test/cases/compile/var/loop_let.cml
  */
 func sum(n: int) => int sync {
-    let (_, totals) = loop i = 0, acc = 0 while i < n do (i + 1, acc + 1)
-    return if len(totals) == 0 then 0 else totals->last
+    let states = loop i = 0, acc = 0 while i < n do (i + 1, acc + 1)
+    return if len(states) == 0 then 0 else (states->last).1
 }
 
 func main() sync {

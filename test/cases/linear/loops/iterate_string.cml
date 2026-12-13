@@ -11,5 +11,5 @@ func main() sync {
     let empty = loop n = 7 for c in '' do n + 1
     let nested = (loop n = 0 for c in 'ab' do n + ((loop m = 0 for d in c do m + 1)->last))->last
     let three = (loop n = 0 for c in 'abcdef' while n < 3 do n + 1)->last
-    println(ascii, wide, first, same.0, len(empty), nested, three)
+    println(ascii, wide, first, (same->last).0, len(empty), nested, three)
 }
