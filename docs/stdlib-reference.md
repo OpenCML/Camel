@@ -945,13 +945,14 @@ no order among them.
 #### `fold`
 
 ```camel
-fold: <f: (acc: U, item: int) => U, initial: U> (r: R) => U when is_same::<R, Range>()
+fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T[]>() || is_same::<T, Range>()
 ```
 
-The integers of r combined from left to right with initial:
-f(...f(f(initial, start), start + step)..., the last one). Both are written in the angle
-brackets, as `fold` on an array writes them.
+The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). One
+definition for an array and for a range alike: both are walked in order, and a sequence with no
+element leaves the initial value.
 
+- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 - Example: `(0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
 
 #### `len`
@@ -1156,16 +1157,6 @@ read past it.
 
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
 - Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
-
-#### `fold`
-
-```camel
-fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
-```
-
-The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
-
-- Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
 #### `reduce`
 
