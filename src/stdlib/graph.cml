@@ -438,8 +438,7 @@ export func show(n: Node) => string spelling
 /// read `creation_id` (which declares `spelling`) for the draft's own order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example id(n)
-#op('graph:id')
-export func id(h: Node) => int
+export native func id(h: Node) => int from 'graph:id'
 
 /// The number a graph, a node or an operator was created with inside its program: the GraphId, the
 /// NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
@@ -447,12 +446,9 @@ export func id(h: Node) => int
 /// writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }
-#op('graph:creation_id')
-export func creation_id(h: Graph) => int spelling
-#op('graph:creation_id')
-export func creation_id(h: Node) => int spelling
-#op('graph:creation_id')
-export func creation_id(h: Op) => int spelling
+export native func creation_id(h: Graph) => int spelling from 'graph:creation_id'
+export native func creation_id(h: Node) => int spelling from 'graph:creation_id'
+export native func creation_id(h: Op) => int spelling from 'graph:creation_id'
 
 // ---- facts ----
 
@@ -639,18 +635,12 @@ func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>()
 // `==` of the handle types (design principles 4.3): a library defines the operators of its own
 // types. Two handles are equal when they name the same thing of the same function.
 
-#op('graph:eq')
-export func operator ==(a: Graph, b: Graph) => bool
-#op('graph:eq')
-export func operator ==(a: Node, b: Node) => bool
-#op('graph:eq')
-export func operator ==(a: Region, b: Region) => bool
-#op('graph:eq')
-export func operator ==(a: TypeRef, b: TypeRef) => bool
-#op('graph:eq')
-export func operator ==(a: Op, b: Op) => bool
-#op('graph:eq')
-export func operator ==(a: Tag, b: Tag) => bool
+export native func operator ==(a: Graph, b: Graph) => bool from 'graph:eq'
+export native func operator ==(a: Node, b: Node) => bool from 'graph:eq'
+export native func operator ==(a: Region, b: Region) => bool from 'graph:eq'
+export native func operator ==(a: TypeRef, b: TypeRef) => bool from 'graph:eq'
+export native func operator ==(a: Op, b: Op) => bool from 'graph:eq'
+export native func operator ==(a: Tag, b: Tag) => bool from 'graph:eq'
 
 /// The self-test of two checks that answer "a node the program has": makes a handle that claims a
 /// node the program does not have and reports whether the claim was refused where the handle was

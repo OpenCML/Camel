@@ -1575,7 +1575,10 @@ ProofObject::Chain findChain(
 slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    // The run's seventh field is `proof: Proof?`, so its declared type is what says whether the
+    // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
+    const auto *runType = static_cast<const StructType *>(norm.type(0));
+    if (isAbsent(runType->typeAt(7), field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
@@ -1594,7 +1597,10 @@ slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    // The run's seventh field is `proof: Proof?`, so its declared type is what says whether the
+    // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
+    const auto *runType = static_cast<const StructType *>(norm.type(0));
+    if (isAbsent(runType->typeAt(7), field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
@@ -1640,7 +1646,10 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
 slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
-    if (isNullValue(field)) {
+    // The run's seventh field is `proof: Proof?`, so its declared type is what says whether the
+    // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
+    const auto *runType = static_cast<const StructType *>(norm.type(0));
+    if (isAbsent(runType->typeAt(7), field)) {
         return makeError(
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",

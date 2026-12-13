@@ -1143,7 +1143,7 @@ std::optional<std::string> ProgramValues::constant(slot_t slot, const Type *t) {
         return hoist(*cpp, *items, "array");
     }
     if (const TupleType *tuple = asTuple(t); tuple != nullptr && tuple->isNullable()) {
-        if (camel::core::rtdata::isNullValue(slot)) {
+        if (camel::core::rtdata::isNullWord(slot)) {
             return std::format("{}{{}}", *cpp);
         }
         auto payload = constant(camel::core::rtdata::nullablePayload(slot), tuple->payloadType());

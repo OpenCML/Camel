@@ -26,9 +26,13 @@ slot_t nullablePayload(slot_t nullable) {
     return fromSlot<::Tuple *>(nullable)->get<slot_t>(kValueSlot);
 }
 
-bool boundIsLeftOut(const type::Type *type, slot_t word) {
+bool isAbsent(const type::Type *type, slot_t word) {
+    // A position the caller could not name a type for is not a position holding a value: there is
+    // nothing there to hold one. That is a different answer from "the value is empty", which is
+    // what the `T?` case below states; both are absences, and a reader that has no type to offer is
+    // asking the first.
     if (type == nullptr) {
-        return false;
+        return true;
     }
     if (type->code() == type::TypeCode::Void) {
         return true;
@@ -36,7 +40,7 @@ bool boundIsLeftOut(const type::Type *type, slot_t word) {
     // `asNullable` reads the type and writes nothing, so the constness of this reader's parameter
     // is not in its way; the callers that hand the type over hold it to read too.
     const type::TupleType *nullable = type::asNullable(const_cast<type::Type *>(type));
-    return nullable != nullptr && isNullValue(word);
+    return nullable != nullptr && isNullWord(word);
 }
 
 slot_t makeSome(slot_t value, const type::TupleType *nullableType) {

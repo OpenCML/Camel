@@ -1124,7 +1124,7 @@ class CanonicalDocument {
         case TypeCode::Tuple: {
             auto *tupleType = static_cast<type::TupleType *>(t);
             if (tupleType->isNullable()) {
-                if (camel::core::rtdata::isNullValue(slot))
+                if (camel::core::rtdata::isNullWord(slot))
                     return json{{"k", "null"}};
                 return json{
                     {"k", "nullable"},

@@ -371,7 +371,7 @@ struct StaticSliceRange {
 
 /// The value a slice bound's word states, when the compiler knows it: `std::nullopt` for a bound
 /// whose value only the run knows, and a null `std::optional` for the null the lowering writes
-/// where the program left the bound out. Which of those the word is, `boundIsLeftOut` answers; what
+/// where the program left the bound out. Which of those the word is, `isAbsent` answers; what
 /// this reader adds is the knowledge it has and the run does not -- the constant the compiler
 /// holds, and the extraction of that constant's payload when the word is a written optional.
 std::optional<std::optional<int64_t>>
@@ -381,7 +381,7 @@ staticSliceBound(const type_vec_t &norm, static_args_t statics, size_t index) {
     }
     Type *type        = norm[index];
     const slot_t word = *statics[index].value;
-    if (boundIsLeftOut(type, word)) {
+    if (isAbsent(type, word)) {
         return std::optional<std::optional<int64_t>>(std::nullopt);
     }
     if (asNullable(type) != nullptr) {

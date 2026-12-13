@@ -446,7 +446,7 @@ Value lowerConcat(const LowerContext &ctx) {
 
 /**
  * Whether argument `index` of a slice node is a bound the source left out -- the null
- * `boundIsLeftOut` answers for. What this reader adds is where it asks: an ONNX graph has no index
+ * `isAbsent` answers for. What this reader adds is where it asks: an ONNX graph has no index
  * for that null, so the lowerings below spell what it stands for, and a bound the run computes is
  * one the source wrote (a left-out bound is always the null the lowering writes, so it is always a
  * constant).
@@ -456,7 +456,7 @@ bool boundLeftOut(const LowerContext &ctx, size_t index) {
     if (!bound.isConstant() || bound.ty == nullptr) {
         return false;
     }
-    return rtdata::boundIsLeftOut(bound.ty, bound.slot);
+    return rtdata::isAbsent(bound.ty, bound.slot);
 }
 
 /**

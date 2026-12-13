@@ -1,0 +1,15 @@
+// A null test asks the position's type first (design principles 3.8): an `int` holding 0 is a value
+// that happens to be zero, while a `T?` that holds nothing is an absence. Both readings are pinned
+// here, because the null slot is the zero slot: a judgement made on the word alone calls the zero
+// absent, and then `??` takes its default for a value the program wrote.
+
+func main() sync {
+    let zero: int = 0
+    let absent: int? = null
+    let zero_held: int? = 0
+    println(zero ?? 7)
+    println(absent ?? 7)
+    println(zero_held ?? 7)
+    println(zero == null)
+    println(absent == null)
+}
