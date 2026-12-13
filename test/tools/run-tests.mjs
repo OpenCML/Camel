@@ -33,7 +33,7 @@ import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
 import { buildReadRecord, measuredAtOf, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
-import { cardsTable, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
+import { cardsTable, environmentWindowsAt, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark, treeRestoredMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
@@ -2854,12 +2854,15 @@ export function mergeReadingKnownCounts(options, outcome) {
     const table = slowRedTable(root, { planIds: planIdsOf(root, plans) })
     const slowKnown = table.keys ?? new Set()
     const cards = cardsTable(root)
+    // The claims are the cards table's; the windows are the reports directory's own file, read with
+    // the same reader the hook's record uses, so a count and a record cannot disagree about a red.
+    const windowed = cards.claims.size > 0 ? environmentWindowsAt(root, cards) : { windows: new Map(), problems: [] }
     let environment = null
-    let refused = cards.problems.join('; ')
+    let refused = [...cards.problems, ...windowed.problems].join('; ')
     if (!refused && cards.claims.size > 0 && promotion) {
         try {
             const record = JSON.parse(fs.readFileSync(path.join(root, 'internal', 'reports', promotion.record), 'utf8'))
-            environment = { windows: cards.windows, claims: cards.claims, measuredAt: measuredAtOf(record) }
+            environment = { windows: windowed.windows, claims: cards.claims, measuredAt: measuredAtOf(record) }
         } catch (error) {
             refused = error.message
         }
