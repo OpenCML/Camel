@@ -3861,3 +3861,11 @@ the staging is not the repository tip and could not be made so:
 - `C-1210-1187`（`fold` 两份声明收成一份）交回 `92fc0e7646`：`git grep 'func fold' src/stdlib` 改前 `prelude.cml` 2 条 → 改后 1 条，其余文件逐字不动；`FoldItem<T>` 决定 item 类型，`when` 约束仍写在签名里。
 - 三条新卡：`C-1210-1274`（`LoopSequenceNotIterable` **没有用例守**，反例只活在临时探针里）、`C-1210-1275`（`while` 子句看不见这一轮的元素；`repetition.cn.md:53` 的两种读法，待语言作者裁）、`C-1210-1276`（`stream.cml:108` 的 `scan`、`:127` 的 `chunks` 各自卡重载解析）。
 - 两条派工错记账：① 按工作树的**目录名**认车主，把两条车道派进同一棵树（`lane-each-strings` 其实 pin 着另一条枝），代价是一条读数作废、一笔迁移落到别人的枝上；② 派工里写的行号与计划目录两处过期（`:3926` → `:4063-4064`；`comprehension` 在 `feat/consistency/` 不在 `feat/compile/`）。⇒ 派工写"`rev-parse` 出的枝名 + 该树 `porcelain` 空"两条，不写路径；引函数/行号一律带 `文件:行` 与返回值类型。
+## 12-13 中午：三条落地、一条裁定、两张新卡
+
+- `open-range` 落地（`22211a4159` 生成步 → `8a1b781e30` 合并，`builds 1 / 411.2 s`）：`compile: 12 of 24`（推算 12 of 23，多的那条是 `docs/design-principles.en.md`，不进构建）；`ast_hashes` 4 加 2 改 1 删；`moved-entries +3/−1`（8228 → 8230，`removed` 记 `modules.dpack5/shape5_spread`）；诊断目录 `--verify-doc` **先 1 后 0**（文档相对新 `registry.tsv` 过期 → 重生成 → 复核），推出去的是 0；批里尖又动 10 笔（只动 docs/internal）⇒ 重合不重编，`builds` 仍 1；`check-internal-lines` 批 82527 / 落点 82529（+2，同 `1281` 那处）。
+- `1234`（`last`/`last_or` 的流重载）落地：`b8ef5b6e7f`（合并）← `f681c312bb`（生成步），`builds 1 / 41.0 s`，`compile` **1 of 3**（`src/stdlib/prelude.cml`，另两份是用例与计划，不是构建输入）；`ast_hashes` 正好两处（`prelude.cml` 摘要 → `44d3934eb6e8a559`、新用例 `err_last_of_an_empty_stream.cml` 添加）；`moved-entries 8230 → 8231`（+1 添加、0 删、0 改名）；生成步产出 `docs/stdlib-reference.md` 等四份。车主读数：新负例绿、`subscript.last_empty` 绿、`summary.libraryReds` **9 → `[]`**；判据① 未绿但红因换层（`generic_stream` 运行期报 recipe 缺口、`walk_state` 挂在行 61）⇒ 归 `C-1210-1212`。
+- 裁定（`D-1207-1026`）：`1275` 那两处形态恶化的根**不在库、在编译器**——`builder_control.cpp:4852-4855` 的 `deliversStream` 仍带"期望类型是流"这一项；`while` 形应当无条交流，数组位置上落到流值是类型错并提示 `as T[]`。同枝迁用例、附改前/改后红数。
+- 两张新卡：`C-1210-1288`（`stream.take_short_stream` 在 `1224` 之后从 `exit 1` 变 SIGSEGV；`std::gir` 打图 `run.exit=0`、`24396 B` ⇒ 崩在运行期首轮，不在建图期）、`C-1210-1289`（开区间作实参交给 pack 形参由签名拒绝，这一新事实没有用例钉）。
+- 一条读数纪律的实例：`take_short_stream` 的机理我先写成"EACH 的 payload 没有'空间是流'的编码"，被 `exec_plan.cpp:385-390`（流空间另有 `cursorSlot` 专路）推翻并撤回——**红因分层写错时，先撤回再换问法**。
+- `fsh-dev` 那笔（`9101ad86ed`，`streams/README.cn.md` 把 `fold` 改成读末态 `last_or`）已并到尖（`a191c49190`）。
