@@ -3695,7 +3695,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 continue;
             }
             if (k == 1 && state->code() == TypeCode::Array) {
-                stateExpected[j] = state;
+                // The state's type is the element of the position the loop's value goes to: the
+                // value is the sequence of the states, one dimension more than a state (design
+                // principles 5.1, 5.2).
+                stateExpected[j] = tt::as_ptr<ArrayType>(state)->firstDimensionElement();
                 continue;
             }
             if (literalEnters(gct->loopInitial(j), state)) {
