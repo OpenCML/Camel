@@ -1679,29 +1679,11 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
     auto frames = std::make_unique<ctx::ActiveFrameStore>();
     frames->registerGcTracer();
     ctx::Frame *pooled = framePool_.acquire(graph->frameLayout());
-    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
-        // What the run starts with, put back where the graph's constructs read it: the graph's
-        // parameters first, then what the construct read from outside it (design/release streams
-        // 2.4). The rounds then find the repetition's state (or its iterable) in these slots.
-        const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
-            camel::execute::recipeParameterSlots(execPlan, *graph);
-        const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
-            camel::execute::constructInputSlots(*construct);
-        GUARD(
-            captures->size() == parameterSlots.size() + inputSlots.size(),
-            std::format(
-                "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
-                "the construct it names reads {} from outside it.",
-                captures->size(),
-                parameterSlots.size(),
-                inputSlots.size()));
-        for (size_t i = 0; i < parameterSlots.size(); ++i) {
-            pooled->set(parameterSlots[i], captures->slotAt(i));
-        }
-        for (size_t i = 0; i < inputSlots.size(); ++i) {
-            pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
-        }
-    }
+    // What the run starts with, put back where the graph's constructs read it: the graph's
+    // parameters first, then what the construct read from outside it, in the one place every back
+    // end asks (`putRecipeCapturesBack`), which also refuses a recipe holding a different number of
+    // values than these slots.
+    camel::execute::putRecipeCapturesBack(execPlan, *graph, *construct, recipe.captures(), *pooled);
     ctx::Frame *held = frames->adopt(pooled);
     framePool_.release(pooled);
 
