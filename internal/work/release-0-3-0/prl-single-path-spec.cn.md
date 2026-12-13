@@ -507,3 +507,51 @@ cont:
 ### 6.3 裁定
 
 第 6.2 节十一条照推荐定。D3、D4 改的原则与设计页已随本规格一起改好（`principles.cn.md` 9.10、`repetition/scheduling.cn.md` 故障一条）；D5、D11 改的排期已改：P0–P2 在第 2 周，第 3 周从 P3 起。
+
+---
+
+## 附录 A：P0 的基线表
+
+本附录的表由 `benchmarks/parallel/prl_timing.py --p0` 填，口径见 0.7 与 SCH 第 7 节：`T_S` 是 `std::fvm` 单线程，`T_1` 是 `std::prl` 一个线程，`T_P` 是 `-t P`；各档轮流排、九次取中位、两簇独立读数、整宽票。**表在工作站窗口取，不在构建机取**：构建机那一趟走 `test/plans/perf/prl_single_path.plan.toml`，只证明这个量具在构建机上能跑、表头齐全，它打出来的每个数都带 `不可比` 的判词——构建机判对错，不判快慢。
+
+```sh
+benchmarks/parallel/prl_timing.py --p0 --runs 9 --clusters 2 \
+    --cpus <核号> --json out/p0/p0-baseline.json --out out/p0/p0-baseline.md
+```
+
+表头已经带的四样，缺一样该趟就是"不可比"：构建的 rev 与 `camel` 的 sha256、`--cpus` 的核号与 `affinity_get()` 读回的集合、电源计划（high performance 或 ultimate performance）、窗口本身（没有别的 camel 活着、`[load]` 不超过 `--load-max`，表头的 `verdict=可比的窗口`）。
+
+### A.1 窗口
+
+| 项 | 值 |
+|---|---|
+| 构建 rev | — |
+| `camel` sha256（前 16） | — |
+| 核号（`--cpus` / 读回） | — / — |
+| 电源计划 | — |
+| `[load]` begin / max | — |
+| 判词 | 待窗口 |
+
+### A.2 三个时间（ms，九次中位）
+
+| 程序 | `T_S` | `T_1` | `T_2` | `T_4` | `T_8` | `T_16` |
+|---|---|---|---|---|---|---|
+| `fib(30)` | — | — | — | — | — | — |
+| `map_heavy` | — | — | — | — | — | — |
+| `merge_sort` | — | — | — | — | — | — |
+| `mc_pi` | — | — | — | — | — | — |
+| `asian_mc` | — | — | — | — | — | — |
+
+### A.3 三个比（按档位）
+
+每个程序六行（`fvm`、`prl -t1/2/4/8/16`），每行三个比；这里只留 `-t16` 一行的形状，其余档位照 `--out` 打出来的表逐档贴进来。
+
+| 程序 | 档位 | `T_1/T_S` | `T_S/T_P` | `T_1/T_P` |
+|---|---|---|---|---|
+| `fib(30)` | `-t16` | — | — | — |
+| `map_heavy` | `-t16` | — | — | — |
+| `merge_sort` | `-t16` | — | — | — |
+| `mc_pi` | `-t16` | — | — | — |
+| `asian_mc` | `-t16` | — | — | — |
+
+profile 构建的那一趟另附 `stats=true` 的 `[taskflow…]` / `[prl-join…]` 行（每个被拿走的任务的成本以纳秒计），与同一趟的时间并排，不另跑一次。表里没有阈值：目标写在 6.2 的 D10，达到与否先看每段成本与三种时间。
