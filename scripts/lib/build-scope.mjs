@@ -29,7 +29,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from '../common.js'
+import { isBuildInput } from '../common.js'
 
 /** The scripts a build runs: the npm entry points a build or a plan run goes through. */
 export const BUILD_SCRIPT_ENTRIES = ['scripts/build.js', 'scripts/collect-out.js', 'scripts/diagnostics-catalog.mjs']
@@ -133,8 +133,7 @@ export function buildTouch(files, root) {
     }
     const hits = []
     for (const file of files) {
-        if (BUILD_INFO_ROOT_FILES.includes(file)) hits.push({ file, set: 'build-input' })
-        else if (BUILD_INFO_ROOTS.includes(file.split('/')[0])) hits.push({ file, set: 'build-input' })
+        if (isBuildInput(file)) hits.push({ file, set: 'build-input' })
         else if (file === 'package.json') hits.push({ file, set: 'package.json' })
         else if (reading.files.has(file)) hits.push({ file, set: 'build-script' })
     }

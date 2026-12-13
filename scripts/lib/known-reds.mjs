@@ -306,7 +306,7 @@ export function cardsTable(tree) {
 }
 
 /**
- * The windows of the environment entries, read from `environment-windows.tsv` in the reports
+ * The windows of the environment entries, read from `environment-windows.tsv` in the selection data
  * directory: `item<TAB>from<TAB>to<TAB>one line saying what it is`. Both ends are ISO 8601 instants;
  * `to` is required, because an entry with no end would hold every red after it -- the shape of the
  * defect this file exists to stop -- so a row with no end, an end that is not an instant, an end that
@@ -368,7 +368,7 @@ export function parseEnvironmentWindows(text) {
 
 /** The tree's window file, parsed: `{ present, file, windows, problems }`. */
 export function environmentWindows(tree) {
-    const file = path.join(tree, 'internal', 'reports', 'environment-windows.tsv')
+    const file = path.join(tree, 'test', 'selection', 'environment-windows.tsv')
     let text
     try {
         text = fs.readFileSync(file, 'utf8')

@@ -177,6 +177,21 @@ function backendsRepo(name, backendsOf4) {
 const coveredRepo = backendsRepo('repo-backends-all', 'all')
 const narrowRepo = backendsRepo('repo-backends-fvm', 'fvm')
 
+// A previous promotion whose table holds one case that failed by exit code and one that a signal
+// ended: the first may turn into a crash (a new crash), the second stays one (not new).
+const crashRepo = path.join(root, 'repo-crash-table')
+fs.cpSync(repo, crashRepo, { recursive: true })
+write(
+    path.join(crashRepo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'),
+    '# 3 failed in this layer; 0 taken in as known; 3 left in this table\n' +
+        '# plan\ttest\tclass\tevidence\n' +
+        'p\told_red\tassertion\tverification exited 1\n' +
+        'p\twas_exit\texit\texpected exit 0, got exit 1\n' +
+        'p\twas_signal\tsignal\texpected exit 0, got signal SIGSEGV (rc=139)\n',
+)
+write(path.join(crashRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
+const crashTip = commitAll(crashRepo, 'reports of promotion 5, whose reds are an exit and a signal')
+
 // ---- the stubs: one for the layer, one for the publish
 write(
     path.join(stubs, 'treemaker.mjs'),
@@ -2227,6 +2242,70 @@ if (want('compare')) {
     )
     const judgedThird = judgeReading([row('p', 'a.fvm', 'notcomparable')], { known: new Set([k('p', 'a.fvm')]), added: new Set(), tierOfCase: () => 'fast' })
     check('and it is not a new red', judgedThird.newReds.length === 0 && judgedThird.red.size === 0, JSON.stringify(judgedThird))
+}
+}
+
+// ---- a red that turns into a crash is a new crash, even under a card; a crash that stays one is not
+if (want('compare')) {
+{
+    const rows = [
+        ...BASE_ROWS.slice(0, 4),
+        row('q', 'slow', 'pass'),
+        row('p', 'old_red', 'fail'),
+        row('p', 'was_exit', 'fail', { signal: 'SIGSEGV' }),
+        row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' }),
+    ]
+    const s = scenario({ repo: crashRepo, tip: crashTip, rows })
+    promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    check(
+        'a red that was an exit in the previous table and is a signal now is a new crash, and the verdict says so',
+        job.verdict === 'new crash' && (job.newCrashes || []).join() === 'p was_exit' && (job.newReds || []).length === 0,
+        `${job.verdict} ${JSON.stringify(job.newCrashes)} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`,
+    )
+    check('a new crash publishes nothing', !fs.existsSync(s.file('published.json')))
+    const files = reportsOf(job)
+    const recordName = Object.keys(files).find((name) => /^promotion-\d+\.record\.json$/.test(name))
+    const record = recordName ? JSON.parse(fs.readFileSync(files[recordName], 'utf8')) : { comparison: {} }
+    check(
+        'the record names the new crash apart from the new reds',
+        record.comparison?.new_crashes === 1 && record.comparison.new_crash_names?.join() === 'p was_exit' && record.comparison.new_reds === 0,
+        JSON.stringify(record.comparison),
+    )
+}
+{
+    // The same name under a card: the card owns the red, and the crash is still refused.
+    const dir = path.join(root, 'repo-crash-card')
+    fs.cpSync(crashRepo, dir, { recursive: true })
+    write(path.join(dir, 'internal/reports/2026-11-26-promotion-reds-cards.tsv'), '# plan\tentry\titem\np\twas_exit\tC-0000-000\n')
+    const cardTip = commitAll(dir, 'a card for the case that turns into a crash')
+    const rows = [...BASE_ROWS.slice(0, 4), row('q', 'slow', 'pass'), row('p', 'old_red', 'fail'), row('p', 'was_exit', 'fail', { signal: 'SIGSEGV' }), row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' })]
+    const s = scenario({ repo: dir, tip: cardTip, rows })
+    promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    check(
+        'a card that owns the name does not answer for the crash',
+        job.verdict === 'new crash' && (job.newCrashes || []).join() === 'p was_exit' && !fs.existsSync(s.file('published.json')),
+        `${job.verdict} ${JSON.stringify(job.newCrashes)} ${job.error ?? ''}`,
+    )
+}
+{
+    // The signal case was a signal before, and the other is a plain red still: nothing is new.
+    const rows = [
+        ...BASE_ROWS.slice(0, 4),
+        row('q', 'slow', 'pass'),
+        row('p', 'old_red', 'fail'),
+        row('p', 'was_exit', 'fail'),
+        row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' }),
+    ]
+    const s = scenario({ repo: crashRepo, tip: crashTip, rows })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check(
+        'a row that was a signal and is a signal again is not a new crash',
+        job.verdict === 'no new red' && (job.newCrashes || []).length === 0,
+        `${job.verdict} ${JSON.stringify(job.newCrashes)} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`,
+    )
 }
 }
 

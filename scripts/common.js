@@ -658,7 +658,7 @@ export function copyBuildArtifacts(config) {
 // the remote helper.
 //
 // What is compared is the **content** of the paths a build reads or copies into the install, not the
-// commit: a commit that only touches `docs/`, `test/` or `scripts/` leaves the compiled bytes and the
+// commit: a commit that only touches `docs/`, a test case or `scripts/` leaves the compiled bytes and the
 // installed stdlib unchanged, and refusing there would train people to pass the override. A commit
 // that moves one byte of `src/` changes the fingerprint. `git rev-parse HEAD` and the dirty flag are
 // recorded beside the fingerprint so the refusal can name both revisions; they are not the test.
@@ -666,8 +666,9 @@ export function copyBuildArtifacts(config) {
 // The roots below are exactly what the build consumes: the C++ sources and headers, every module,
 // the tools, `third_party` (globbed into libcamel), `stdlib` (copied verbatim into
 // `out/<tag>/stdlib`, so a comment there *can* move a test --), the CMake glue and the Conan
-// recipe. Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are products, not
-// inputs, and no build writes them into `stdlib/` any more. `docs/`, `test/`, `scripts/`,
+// recipe, and `test/passes` (the pass modules the build compiles into `.cmo` files). Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are products, not
+// inputs, and no build writes them into `stdlib/` any more. `docs/`, the rest of `test/` (cases are read at
+// plan time, not by the build), `scripts/`,
 // `agents/`, `editors/`, `pypi/`, `assets/`, `examples/`, `benchmarks/` and the markdown files are
 // not read by the build and are not fingerprinted.
 export const BUILD_INFO_FILE = 'build-info.json'
@@ -681,13 +682,18 @@ export const BUILD_INFO_FILE = 'build-info.json'
 export const BUILD_INFO_SCHEMA = 3
 
 /** Bumped when the fingerprint algorithm or `BUILD_INFO_ROOTS` changes. */
-export const FINGERPRINT_VERSION = 1
+export const FINGERPRINT_VERSION = 2
 
 /** Stamped file by tag (`latest`, `debug`, or a release mirror tag). */
-export const BUILD_INFO_ROOTS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib']
+export const BUILD_INFO_ROOTS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib', 'test/passes']
 
 /** Single files at the repository root that the build reads. */
 export const BUILD_INFO_ROOT_FILES = ['CMakeLists.txt', 'conanfile.txt']
+
+/** Whether a repository-relative path (forward slashes) is a build input: a root file, or under a root. */
+export function isBuildInput(file) {
+    return BUILD_INFO_ROOT_FILES.includes(file) || BUILD_INFO_ROOTS.some((root) => file.startsWith(`${root}/`))
+}
 
 const FINGERPRINT_SKIP_DIRS = new Set(['.git', 'node_modules', '__pycache__', 'build', 'out'])
 const FINGERPRINT_SKIP_FILE = /\.(o|obj|a|lib|so|dll|dylib|pdb|ilk|cmo|pyc|pyo|pyd|exe)$/i

@@ -194,6 +194,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { arrivalClass, docsOnly, reachesBuild } from './lib/reading-scope.mjs'
 import { processTracesReason, readProcessTraces } from './lib/process-traces.mjs'
+import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from './common.js'
 import { buildTouch, generatorTouch } from './lib/build-scope.mjs'
 import { runWatchedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
@@ -859,7 +860,7 @@ function generatedFailureLines(done) {
  * is what a pure `benchmarks/` batch used to fail on: its run left `exit 4, nothing was pushed` before
  * it had read anything.
  */
-const BUILD_INPUTS = ['src', 'stdlib', 'third_party', 'cmake', 'CMakeLists.txt', 'conanfile.txt']
+const BUILD_INPUTS = [...BUILD_INFO_ROOTS, ...BUILD_INFO_ROOT_FILES]
 
 /** The paths of the build inputs `a..b` changes: empty means the install of `b` is the one of `a`. */
 function changedBuildInputs(a, b) {
