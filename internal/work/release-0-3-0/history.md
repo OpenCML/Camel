@@ -3975,3 +3975,13 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 `1092` 后两类的归族结论推翻了分类表：`loop_branch_in_machine` 是**编译期** `TypeNotIndexable`（用例旧主张，已迁；迁后红因变成 `transpose … std:struct/last_arr` ⇒ 归 `1054`），`loop_in_place` 与 `two_loops` 是 `split` 拒绝（`cause=tangent` / `cause=branch`），**"边不变量"一条都没有**；已为这两条开 `C-1210-1295`。
 
 清理与重做：`hook-two-diffs` 与 `env-window` 两条枝在仓里已不存在，`4445324476` 原本没有任何 ref ⇒ 建本地 `refs/archive/env-window-4445324476` 防 gc；两条任务改成"等车主重做"，`env-window` 已派给杂项以外的熟悉红表口径的车道重做。
+## 12-13 下午（十二）：`inline` 之后流值丢在哪——图上指到边，不是节点
+
+`for_loop` 的两个条目（无后缀与 `_fvm`）后端相同，唯一差别是 `std::cxx::inline`。两张 `std::gir` 图的对照给出了落点：**节点都在、`value_type` 都对，变的是边**。
+- 基线：交付流的 `count` 的 `while`（`16:11-16:49`, `int..`）只有一份；消费的 `for`（`20:15-20:49`）的进边是 `PORT s -> LOOP for [0|0 NORM]`。
+- 内联后：交付 loop 在 `main` 里有 4 份副本（`FUNC` 12 → 0，节点 109 → 205，边 115 → 358）；`for` 的进边变成 `DATA "0"（acc=0 的初值）[0|1 NORM]` 与 `OPER add_l [0|0 WITH]`，**交付 loop 与消费者之间只剩 ORDER、没有 NORM/WITH**。同图里 `total` 自己那份未内联的仍是对的。
+
+⇒ 这条退化在**内联遍的边/端口 splice** 上，与 `1212` 的"recipe 捕获栏没记参数与外部读"是两条路。已开卡，判据写成"指出 splice 那一处、修好后空间端口重新有 NORM 边指向交付 loop 的值"。
+两条候选落点仍属推断（未量）：`stream_recipe.cpp:105-108` 在 `stateSlot == 0` 时静默不写、`:128-137` 记的是 `graph->id()`。
+
+**方法上的一条**：这次是先写三条可证伪预测（节点变/边变/两图无差别），再取图；结果命中第二条（"是构造、但不是 region/sequence"），于是"改判到别层"那条分支没被走。**写得出的预测表让一次读数同时排除两个方向。**
