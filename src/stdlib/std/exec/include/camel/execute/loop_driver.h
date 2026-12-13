@@ -270,10 +270,10 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c));
             if (c < camel::runtime::LoopLayout::kMarkedCollections &&
                 ((shape.layout.lastOnlyCollections >> c) & 1u) != 0) {
-                // Every reader of this slot reads no element of it -- it asks whether the slot is
-                // empty, or reads its last element -- so one cell answers for the rounds: the slot
-                // holds the value the last round produced and keeps nothing before it. The first
-                // round appends, and every round after it writes that one place
+                // Every reader of this slot can be answered by one cell -- it asks whether the slot
+                // is empty, or reads its last element -- so one cell answers for the rounds: the
+                // slot holds the value the last round produced and keeps nothing before it. The
+                // first round appends, and every round after it writes that one place
                 // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). A round that hands out a run
                 // (`spreadExit`) is not marked: one cell would have to be the run's last element,
                 // which this path does not compute.
