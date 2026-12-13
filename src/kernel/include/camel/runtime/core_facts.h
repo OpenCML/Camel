@@ -108,8 +108,8 @@ struct LoopDomain {
 
 /// The ids of the core's kinds (registered on the first call).
 struct CoreKinds {
-    KindId effects, nodeEffects, regionEffects, operatorEffects,
-        loopDomain, resources;
+    KindId effects, nodeEffects, regionEffects, operatorEffects, loopDomain, resources,
+        portNeedsWholeSequence;
 };
 const CoreKinds &coreKinds();
 
@@ -135,6 +135,27 @@ nodeEffects(FactStore &facts, const Program &program, const GCGraph &graph, gc_n
 /// brings, read off the value the declaration names.
 std::optional<NodeResources>
 nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+
+/// Whether a consumer of the value a parameter carries into a body graph needs the whole sequence:
+/// the `core.portNeedsWholeSequence` fact, stored at the body graph's PORT node -- the place the
+/// body names the parameter at, so the answer is the function's own and a reader of the fact asks
+/// it once (design: a body's use of its parameter is the body's fact, not something each caller
+/// re-derives).
+///
+/// The question is what the consumers need, not which element they take. A consumer that takes only
+/// the last element (the operator shape that says so), one that asks the length, and one that takes
+/// an element by an index computed from that length all need no more than an end and an extent, so
+/// the body answers false for them; a value passed on whole, iterated over (`for e in x`), compared
+/// or returned is a consumer of the sequence and answers true. A body that asks only the length
+/// needs no element at all and still answers false: the length is not the sequence.
+///
+/// Absent at every node that is not a PORT, and the reader answers true there: nothing states that
+/// a node which is not a parameter of a body leaves the sequence whole.
+///
+/// This is the body's own reading and does not follow the calls the body makes: whether a callee
+/// needs the whole sequence of *its* parameter is that body's fact, asked at its own port.
+bool portNeedsWholeSequence(
+    FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
 
 /// The effects of the regions a control node runs (`core.regionEffects`): a merge's arms, a LOOP's
 /// body and condition, an EACH's body and condition. Empty for every other node. A region is not an
