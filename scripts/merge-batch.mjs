@@ -955,6 +955,16 @@ function holdsAfterRegenerate({ check, regenerate }) {
     return commands.length > 0 && commands.every((command) => quietPass(command)) && quietPass(check)
 }
 
+/**
+ * The command of the doc-links check, or null when the seat has no such script. A batch that renames
+ * or edits code can break a `file:line` or `path#Symbol` citation in a page it never touched, so the
+ * check runs on the tree that is pushed as well as on a re-merge that brought pages.
+ */
+function docLinksCommand() {
+    if (!fs.existsSync(path.join(seat, 'scripts', 'check-doc-links.mjs'))) return null
+    return `"${process.execPath}" scripts/check-doc-links.mjs`
+}
+
 /** Drop what a probe wrote: tracked files go with the next forced checkout, the entries' own files are cleaned here. */
 function forgetProbe(files) {
     for (const file of [files].flat()) if (file) git(['clean', '-fdq', '--', file], { allowFailure: true })
@@ -2133,6 +2143,19 @@ function main() {
           const guarded = tip
           tip = gateGuards(tip, guardsBefore, merged)
           if (tip !== guarded) carryRecords(guarded, tip)
+        // The doc links are read on the tree the push sends: a batch of code can break a citation in
+        // a page it did not touch, and the pushed tip would stay stale until someone ran the checker.
+        const linksCommand = docLinksCommand()
+        if (linksCommand) {
+            git(['checkout', '--quiet', '--force', '--detach', tip])
+            const links = spawnSync(linksCommand, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+            if (links.status !== 0) {
+                const lines = `${links.stdout || ''}${links.stderr || ''}`.trim()
+                splitOrFail(2, `the doc-links check fails on the tree that would be pushed (exit ${links.status ?? -1}): ${linksCommand}
+${lines}
+nothing was pushed`)
+            }
+        }
     }
 
     stopIfAsked('the push')
@@ -2308,11 +2331,14 @@ function main() {
                     if (one.regenerate && !same.entry.regenerates.includes(one.regenerate)) same.entry.regenerates.push(one.regenerate)
                 } else gates.push({ command: one.check, entry: { files: [one.file], regenerates: one.regenerate ? [one.regenerate] : [] } })
             }
-            for (const script of ['check-doc-links.mjs', 'reports-index.mjs --check']) {
-                if (!fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0]))) continue
-                const runs = script.startsWith('check-doc-links') ? pagesArrived : reportsArrived
-                account(script, runs)
-                if (runs) gates.push({ command: `"${process.execPath}" scripts/${script}` })
+            const linksCommand = docLinksCommand()
+            if (linksCommand) {
+                account('check-doc-links.mjs', pagesArrived)
+                if (pagesArrived) gates.push({ command: linksCommand })
+            }
+            if (fs.existsSync(path.join(seat, 'scripts', 'reports-index.mjs'))) {
+                account('reports-index.mjs --check', reportsArrived)
+                if (reportsArrived) gates.push({ command: `"${process.execPath}" scripts/reports-index.mjs --check` })
             }
             process.stdout.write(
                 `merge-batch: the tip moved from ${since.slice(0, 12)} to ${arrived.slice(0, 12)}, the ${count} new commit(s) touch no build input; after the re-merge it ran: ${ran.join(', ') || 'nothing'}; skipped: ${skippedSteps.join(', ') || 'nothing'}\n`,
