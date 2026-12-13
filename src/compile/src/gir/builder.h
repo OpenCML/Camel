@@ -3596,6 +3596,13 @@ class Builder {
     node_handle_t attachVisibleLoopSequence(
         node_handle_t loopNode, const std::vector<camel::core::type::Type *> &states,
         uint32_t firstCollection, const GCT::node_ptr_t &gct);
+    /// The value of a loop whose round hands out a run (`...` where the body's value goes) and
+    /// whose head declares no state: the one collection slot the runs are joined into, read as the
+    /// array it is (`T[]`, not an array of the runs). `member` is that slot's position in the
+    /// loop's value, which the plan's layout gives (`k == 0`, so the first collection slot).
+    node_handle_t attachSpreadLoopSequence(
+        node_handle_t loopNode, camel::core::type::Type *sequenceType, uint32_t member,
+        const GCT::node_ptr_t &gct);
     /// The value a loop leaves each carried `var` with, once the loop is built: the component of
     /// the loop's value at the state's position among the loop's states (visitLoopNode). `states`
     /// are the loop's state types in order, so `firstState` is the index of the first carried `var`

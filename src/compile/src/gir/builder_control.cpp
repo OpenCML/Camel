@@ -2533,6 +2533,18 @@ node_handle_t Builder::attachVisibleLoopSequence(
     return value;
 }
 
+node_handle_t Builder::attachSpreadLoopSequence(
+    node_handle_t loopNode, Type *sequenceType, uint32_t member, const GCT::node_ptr_t &gct) {
+    // A loop of no state whose round hands out a run: the value is the one collection slot the
+    // runs were joined into, read as the array it is -- there is no state for an array of them to
+    // hold, so the value is `T[]` and not `T[][]` (`values.cn.md` 3.1: a loop with no state is
+    // worth its body's value each round, and the rounds' values join in round order). Which
+    // member the slot is comes from the plan's layout (`k == 0`), not from a state count.
+    node_handle_t value = memberReadNodeOf(loopNode, sequenceType, member);
+    registerNodeOrigin(context_, value, gct, "gir.loop.value");
+    return value;
+}
+
 void Builder::handCarriedStatesOut(
     node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
     const std::vector<Type *> &states, size_t firstState, uint32_t firstMember, bool wrapped,
@@ -3674,23 +3686,25 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A spread written where the body's value goes asks the repetition to put the round's whole
     // segment into what it hands out, where the round stands (design/release pick-join `join` 2).
     // A loop whose head declares a state has no such position: every round hands on the next
-    // state, and a state is one value. A loop without one has the position, and joining a round's
-    // segment is not in this compiler yet, so the shape is refused by name rather than built as
-    // something else. The body is a block whose value is its last statement, and a spread in any
-    // other position is a call's rest argument or an array literal's item, which have their own
-    // positions and their own rules -- so only the body's value is asked here.
+    // state, and a state is one value. A loop without one hands out the run its round's body
+    // gives: the rounds' runs join in round order, which the region records as its exit's kind
+    // (`GCRegionExit::Spread`) and the plan carries as one collection slot. The body is a block
+    // whose value is its last statement, and a spread in any other position is a call's rest
+    // argument or an array literal's item, which have their own positions and their own rules --
+    // so only the body's value is asked here.
+    bool spreadBody = false;
     if (const GCT::node_ptr_t body = gct->loopBody(); body != nullptr) {
         const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
                                               ? body->at(body->size() - 1)
                                               : body;
         if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
-            diags_
-                ->of(
-                    k == 0 ? SemanticDiag::LoopBodySpreadNeedsJoin
-                           : SemanticDiag::LoopStateBodySpread)
-                .atOrigin(bodyValue->origin())
-                .commit();
-            throw BuildAbortException();
+            if (k != 0) {
+                diags_->of(SemanticDiag::LoopStateBodySpread)
+                    .atOrigin(bodyValue->origin())
+                    .commit();
+                throw BuildAbortException();
+            }
+            spreadBody = true;
         }
     }
 
@@ -4844,6 +4858,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         return true;
     };
+    // The run a spread round hands out, read off the value the body built: the body's value is
+    // the operand of the `...` (the value-position case `Builder::dispatch` answers), and a run
+    // that is not an array is the stream side's -- still refused by name, because this path
+    // collects an array and nothing here reads a stream.
+    Type *spreadRunType = nullptr;
+    if (spreadBody) {
+        const node_handle_t runValue = loopStateValueOf(bodyPart->value);
+        Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
+        if (runType == nullptr || runType->code() != TypeCode::Array) {
+            diags_->of(SemanticDiag::LoopBodySpreadNeedsJoin)
+                .atOrigin(gct->loopBody()->origin())
+                .commit();
+            throw BuildAbortException();
+        }
+        spreadRunType = runType;
+    }
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. The space
@@ -4903,7 +4933,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         deliverySlot = sequenceCollected.size();
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
-    if (deliversStream) {
+    if (spreadBody) {
+        // `k == 0` and `s == 1`: the loop's value is the tuple of its one collection slot, the
+        // array the rounds' runs are joined into (`LoopLayout{0, 1}`). The program reads that slot
+        // itself, as the array it is -- `T[]`, not an array of the runs -- so the value type here
+        // is the tuple the plan's layout names and the visible value is its one component.
+        loopValueType = TupleType::create({spreadRunType});
+    } else if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
     } else if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
@@ -4914,10 +4950,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     node_handle_t loopNode = currGraph_->addRegionLoopNode(kind, loopValueType);
-    if (!collected.empty()) {
+    if (!collected.empty() || spreadBody) {
+        // The one collection slot a spread round fills: `k == 0` and `s == 1`, so the slot is the
+        // body's per-round result itself (`bodyCollectionResultIndex(0) = 0`) and the driver joins
+        // the runs into it as the rounds end.
         currGraph_->edit().setLoopCollectionCount(
             nodeIdOf(loopNode),
-            static_cast<uint32_t>(collected.size()));
+            spreadBody ? 1u : static_cast<uint32_t>(collected.size()));
     }
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
@@ -4936,6 +4975,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         linkNodes(LinkType::Norm, node, loopNode);
     }
     attachLoopParts(loopNode, bodyPart, condPart, gct);
+    if (spreadBody) {
+        // The round's exit hands out a run: the region keeps that fact (`GCRegionExit`), which is
+        // where the plan reads it from and what the graph dump shows. It is the one record that
+        // says "this round gave a run" -- the builder does not rewrite the round into an
+        // accumulation, so the graph still shows the spread as written.
+        currGraph_->edit().setRegionExit(bodyPart->region, runtime::GCRegionExit::Spread);
+    }
 
     // The program sees the states its head declares: not the collection slots beside them, and not
     // the `var`s the body wrote, which are the loop's own state and no value of the program's (a
@@ -4952,12 +4998,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
     // body the collection cannot read as the states leaves no sequence to hand out, and a loop that
     // declares states has no other value: the delivery names the loop it happened at instead of
-    // answering the state tuple in silence.
+    // answering the state tuple in silence. A body whose value is a spread hands out the run its
+    // round made instead: the rounds' runs join in round order and the loop's value is that one
+    // sequence, which the plan collects in one slot (spreadBody).
     node_handle_t loopValue = nullptr;
-    if (declaredStates == 0) {
+    if (declaredStates == 0 && !spreadBody) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
         registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else if (spreadBody) {
+        loopValue = attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
