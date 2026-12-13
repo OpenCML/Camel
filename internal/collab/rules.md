@@ -904,3 +904,17 @@ src/stdlib/onnx/proto/onnx_writer.h   |  9 +++++++++
 1. **编译器接受什么不是语义证据**——实现与库签名（`prelude.cml` 的 `last::<T>(xs: T[])`）是**同一个实现的两面**，拿它们互相印证是循环论证。**语义只以设计页为准**；实现与设计不一致时，改的是实现，不是用例。
 2. **“三处独立确认”要先问是否独立**：同一条实现派生出的报错原文、库签名、类型检查，算**一处**。真正独立的只有设计页与规格页。
 3. **迁移写法跟着裁定改、不跟着报错改**：报错会随形状的修正而变；**形状定之前不要按报错批量改写用例**（`lane-slimming` 退回 34 份、`lane-streams` 停手不写，两次都是这条在起作用）。
+
+### 八十二、读晋级的比较结论要读 `record.comparison`，不拿两张红表相减（12-13，`D-1207-1084`）
+
+一份晋级的结论**已经在 record 里分好类**，`comparison` 段有 `new_reds` / `new_crashes` / `attribute_reds` / `vanished_reds` / `unread_reds` / `unread_red_names` / `unjudgeable_reds` 与一句 `unread_note`。**自己把两张红表相减得到的数，不是"消失"。**
+
+当晚实例（`internal/reports/2026-12-13-promotion-234.record.json`）：
+```json
+"against": "2026-12-13-promotion-233-reds.tsv", "new_reds": 0, "new_crashes": 0,
+"vanished_reds": 0, "unread_reds": 79,
+"unread_note": "baseline read all, this reading read fvm; 79 red copies of the baseline were not read here and are not in the comparison"
+```
+我把 `233` 的 241 红与 `234` 的 162 红相减报成"**消失 79 条**"——那 79 条**一条都没消失**，它们是**只读了 `fvm` 之后没读到的带后端后缀副本**，record 已单列在 `unread_reds` 里。**"消失"与"没读到"方向相反。**
+
+**口径**：① 报"消失/新增"一律**引 `comparison` 的字面值**，并**连 `unread_note` 原话一起引**；② 红表条数变化**只能当"两张表的规模差"**，不能当"修好了几条"；③ 只读某后端（本趟 `backends: read = fvm`）时，带 `.nvm/.jit/.prl` 的副本必然进 `unread`，**这不是读数异常**；④ 与铁律 13「读不到 ≠ 没变化」、规则五（"消失红不算 vanish"）同族，这条补的是**判别式：读 record，不做减法**。
