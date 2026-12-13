@@ -5,6 +5,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/exec/stream_activity.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -254,7 +255,7 @@ class TaskflowGcGate {
 /// field and not something a caller recomputes from `position`: a loop's rounds are run at the
 /// events of the plan and the node only reads the state they left, so "did this round hand an
 /// element out" is not the same question as "which node comes next".
-class RegionWalk {
+class PrlRegionWalk {
   public:
     /// The node this walk goes on from.
     size_t position = 0;
@@ -375,6 +376,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
     void buildAndDump(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph, std::ostream &os);
+    /// One consumption of a region recipe, opened for the loop that pulls its elements: the pass
+    /// that runs the producer (`camel::core::exec::RegionOpener`, stream_activity.h). The walk runs
+    /// the plan of the graph the recipe names from where the last pull stopped, so the frames it
+    /// holds keep what it computed between two pulls.
+    std::unique_ptr<camel::core::exec::StreamActivity>
+    openRegion(const ::Stream &recipe, std::shared_ptr<TaskflowExecSchedPass> owner);
 
     tf::Taskflow mainFlow_;
     ctx::TaskflowFramePool framePool_{1 * camel::core::mm::MB};
@@ -873,9 +880,15 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // frame and the reservation back. A fault of the activation is not the fault that ends this
     // run.
     void abandonPendingCall(TaskflowGcRegion &region, PendingCall &pending);
+    /// The nodes of `plan` in `frame`, from `from`: a run of the whole graph starts at 0, and a
+    /// producer's walk starts where its last pull stopped (`walk->position`).
+    /// `walk`: the producer whose elements this run makes, when the run is a pull. The walk stops
+    /// at the event that ends a round of the repetition it produces, with that round's element in
+    /// `walk->answer` and the place the next round starts at in `walk->position`; a repetition with
+    /// no round left ends the run with `walk->yielded` false, which is the stream's end.
     void runLinearBody(
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
-        TaskflowGcRegion &region);
+        TaskflowGcRegion &region, size_t from = 0, PrlRegionWalk *walk = nullptr);
     /// Runs the repeating chain of `plan` that starts at `loop.begin` on the pool: the rounds are
     /// given out in blocks, each block runs in a frame of its own, and the join the loop's payload
     /// names decides what the rounds' results become (exec_plan.h, ExecLoop::Join). `false` when

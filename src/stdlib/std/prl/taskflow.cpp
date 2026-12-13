@@ -1647,6 +1647,128 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Regions: the producer side of a stream loop
+// ---------------------------------------------------------------------------------------------
+
+std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRegion(
+    const ::Stream &recipe, std::shared_ptr<TaskflowExecSchedPass> owner) {
+    GUARD(recipe.isRegion(), "A region's consumption is opened from a region recipe.");
+    const camel::runtime::Program *program = recipe.program();
+    GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
+    auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
+    GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
+
+    // The construct the recipe names, in the plan of the graph it names: a pull runs the rounds of
+    // that repetition, not the whole graph, and the recipe's number is the place its repetition has
+    // in the plan, so the two cannot disagree about which one they mean.
+    const camel::runtime::ExecPlan &execPlan = graph->execPlan();
+    GUARD(
+        recipe.construct() < execPlan.loops.size(),
+        std::format(
+            "A region recipe names the construct {} of a plan that has {} of them.",
+            recipe.construct(),
+            execPlan.loops.size()));
+    const camel::runtime::ExecLoop *construct = &execPlan.loops[recipe.construct()];
+    GUARD(
+        construct->delivers,
+        "A region recipe names a repetition that does not deliver its sequence as a stream.");
+
+    // The consumption's frames are its own: a producer that stops between two pulls outlives the
+    // frames opened after it, and the pool hands frames back last in, first out (frame.h,
+    // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
+    auto frames = std::make_unique<ctx::ActiveFrameStore>();
+    frames->registerGcTracer();
+    ctx::Frame *pooled = framePool_.acquire(graph->frameLayout());
+    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
+        // What the run starts with, put back where the graph's constructs read it: the graph's
+        // parameters first, then what the construct read from outside it (design/release streams
+        // 2.4). The rounds then find the repetition's state (or its iterable) in these slots.
+        const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
+            camel::execute::recipeParameterSlots(execPlan, *graph);
+        const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
+            camel::execute::constructInputSlots(*construct);
+        GUARD(
+            captures->size() == parameterSlots.size() + inputSlots.size(),
+            std::format(
+                "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
+                "the construct it names reads {} from outside it.",
+                captures->size(),
+                parameterSlots.size(),
+                inputSlots.size()));
+        for (size_t i = 0; i < parameterSlots.size(); ++i) {
+            pooled->set(parameterSlots[i], captures->slotAt(i));
+        }
+        for (size_t i = 0; i < inputSlots.size(); ++i) {
+            pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
+        }
+    }
+    ctx::Frame *held = frames->adopt(pooled);
+    framePool_.release(pooled);
+
+    GraphPlan *plan = planFor(graph);
+    PrlRegionWalk walk;
+    walk.resume(static_cast<size_t>(construct->begin), construct);
+
+    /// One consumption of a region recipe: the walk that runs the producer, the frames it runs in,
+    /// and the element it last stopped with. A pull is one round of the repetition, which goes on
+    /// from where the walk stopped and stops again at the event that ends that round.
+    class WalkActivity final : public camel::core::exec::StreamActivity {
+      public:
+        WalkActivity(
+            std::shared_ptr<TaskflowExecSchedPass> owner, GraphPlan *plan, ctx::Frame *frame,
+            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk)
+            : owner_(std::move(owner)), plan_(plan), frame_(frame), frames_(std::move(frames)),
+              walk_(walk) {}
+
+        void resume() override {
+            // The region is the producer's own and is not kept: it is entered for the round this
+            // pull runs and left when the round is over, so a thread that runs a round leaves the
+            // regions empty for the collector at every stop between two pulls.
+            TaskflowGcRegion region;
+            region.enter();
+            walk_.yielded = false;
+            std::atomic<uint32_t> tailNode{0};
+            owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
+            region.leave();
+            started_ = true;
+        }
+        bool done() const override { return started_ && !walk_.yielded; }
+        bool delivered(slot_t &element) const override {
+            if (!walk_.yielded) {
+                return false;
+            }
+            element = walk_.answer;
+            return true;
+        }
+
+      private:
+        std::shared_ptr<TaskflowExecSchedPass> owner_;
+        GraphPlan *plan_   = nullptr;
+        ctx::Frame *frame_ = nullptr;
+        /// The frames this consumption holds: the walk's, kept alive and traced for as long as the
+        /// activity is, so a producer that stopped between two pulls keeps what it computed.
+        std::unique_ptr<ctx::ActiveFrameStore> frames_;
+        PrlRegionWalk walk_;
+        bool started_ = false;
+    };
+
+    return std::make_unique<WalkActivity>(std::move(owner), plan, held, std::move(frames), walk);
+}
+
+namespace {
+
+/// The scheduler's answer to `camel::core::exec::regionOpener()`: one consumption of a region
+/// recipe, whose producer the taskflow walks drive (stream_activity.h). Installed where this pass
+/// runs, so a run of any other back end finds the slot as that back end left it.
+std::unique_ptr<camel::core::exec::StreamActivity> openRegionOnTaskflow(const ::Stream &recipe) {
+    GUARD(recipe.program() != nullptr, "A region recipe names the program its graph is read in.");
+    auto pass = std::make_shared<TaskflowExecSchedPass>(recipe.program()->context());
+    return pass->openRegion(recipe, pass);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------------------------
 // Evaluation
 // ---------------------------------------------------------------------------------------------
 
@@ -2466,7 +2588,8 @@ class RegionHeld {
 } // namespace
 
 void TaskflowExecSchedPass::runLinearBody(
-    GraphPlan &plan, Frame *frame, std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region) {
+    GraphPlan &plan, Frame *frame, std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region,
+    size_t from, PrlRegionWalk *walk) {
     auto *graph = plan.graph;
     const std::span<const gc_node_ref_t> nodes(plan.topo);
 
@@ -2499,8 +2622,14 @@ void TaskflowExecSchedPass::runLinearBody(
     };
 
     const auto &shared   = *plan.shared;
+    // The repetition a producer's walk is in the middle of: the round it stopped after named it,
+    // and starting the repetition again would give every round the first state. Every other run of
+    // this function begins outside every repetition.
     uint32_t resumedLoop = camel::execute::kNoLoop;
-    for (size_t i = 0; i < nodes.size(); ++i) {
+    if (walk != nullptr && walk->producing != nullptr) {
+        resumedLoop = static_cast<uint32_t>(walk->producing - shared.loops.data());
+    }
+    for (size_t i = from; i < nodes.size(); ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
         const auto *node            = requireNode(graph, nodeRef);
         if (!atomicLast.empty()) {
@@ -2558,10 +2687,10 @@ void TaskflowExecSchedPass::runLinearBody(
         // its elements are made when a consumer pulls, and what the walk hands on is the recipe --
         // the graph, its version, the construct and the values captured out of it -- written into
         // the construct's own slot (design/release streams 2.4). The construct is skipped from
-        // where it starts to the node it ends at, so none of its rounds runs here. This walk opens
-        // no region of its own and so is never a producer's, which is why the question is asked
-        // here for every construct rather than for the walks that are not producing.
-        if (!shared.loops.empty()) {
+        // where it starts to the node it ends at, so none of its rounds runs here. A producer's
+        // walk is the one walk that does run them: the elements are its rounds, and the event that
+        // ends one of them is where it stops (below).
+        if (!shared.loops.empty() && (walk == nullptr || walk->producing == nullptr)) {
             if (const camel::runtime::ExecLoop *delivers =
                     camel::execute::deliveringLoopAt(shared, i);
                 delivers != nullptr) {
@@ -2585,6 +2714,11 @@ void TaskflowExecSchedPass::runLinearBody(
         // described it. It is described at the node the walk is at, which is the repetition's.
         if (!shared.loops.empty()) {
             size_t resume = camel::execute::kNoLoopJump;
+            // Opening a region consumption is this scheduler's own answer, given where it opens one
+            // instead of installed for the whole program: a run that hands part of its work to
+            // another executor leaves that one's opener in the slot, and a region loop opened here
+            // would then be read by an executor that has no places for its graph's loops.
+            camel::core::exec::setRegionOpener(&openRegionOnTaskflow);
             try {
                 resume = camel::execute::stepLoops(
                     shared,
@@ -2608,6 +2742,20 @@ void TaskflowExecSchedPass::runLinearBody(
                 throw; // located where it was raised
             } catch (const camel::core::error::RuntimeFault &fault) {
                 raiseFault(fault, graph, nodes[i]);
+            }
+            if (walk != nullptr && walk->producing != nullptr &&
+                i == static_cast<size_t>(walk->producing->position)) {
+                // The event that ends this walk's round: a round that ran left its element in the
+                // repetition's slot (joinEachRound), and the walk keeps the place the next round
+                // starts at, so the next pull begins the round after this one. A repetition with no
+                // round left is the stream's end, and the walk says so by handing nothing out.
+                if (resume == camel::execute::kNoLoopJump) {
+                    return;
+                }
+                walk->answer   = frame->get<slot_t>(walk->producing->stateSlot);
+                walk->yielded  = true;
+                walk->position = resume;
+                return;
             }
             if (resume != camel::execute::kNoLoopJump) {
                 i = resume - 1;
