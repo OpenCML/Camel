@@ -2094,6 +2094,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::LoopSpaceHasNoPullPath,
+            {
+                "LoopSpaceHasNoPullPath",
+                "The space of this 'for' is several sequences at once ('{0}'): a round takes one element of every component, and a 'loop' has no path that pulls them together.",
+                "The space is legal (design repetition 2.1): 'each for (x, y) in (xs, ys)' and 'loop for (x, y) in (xs, ys)' walk the same space, one element of every component per round, and the rounds end when any component does. An 'each' builds it today -- its rounds are positions every component has, and a component that is a stream is pulled one element per round -- while a 'loop' has no such path in the plan yet, so the shape is reported by name rather than built as something else. Until it is built, write the repetition as an 'each' over the same space, or walk one sequence at a time.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

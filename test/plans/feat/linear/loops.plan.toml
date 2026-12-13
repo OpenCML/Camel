@@ -953,3 +953,14 @@ expect_exit = 0
 expect_stdout_exact = "12 3\n1 7\n10.0 2\n12 3\n3 3\n3 3\n3 3\n2 0.0 0.5 2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "loops.err_space_several_sequences"
+desc = "A `loop` whose space is several sequences at once: `(xs, ys)` is one iteration space, taken by position, and an `each` walks it today -- a `loop` has no path that pulls the components together, so the shape is refused by name rather than built as one of its components."
+kind = "negative"
+case = "../../../cases/linear/loops/err_space_several_sequences.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopSpaceHasNoPullPath"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
