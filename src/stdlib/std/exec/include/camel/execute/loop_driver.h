@@ -254,7 +254,10 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 shape.valueType);
         }
         for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
-            if (c < 64 && ((shape.layout.unreadCollections >> c) & 1u) != 0) {
+            // The masks speak about the first `kMarkedCollections` slots and nothing else: a loop
+            // with more of them is not marked at all, so a slot at or above that number has no bit.
+            if (c < camel::runtime::LoopLayout::kMarkedCollections &&
+                ((shape.layout.unreadCollections >> c) & 1u) != 0) {
                 // Nothing reads this slot's value, so the rounds are not stored: the loop hands out
                 // the empty array it started the slot with and pays no growth for it
                 // (`LoopLayout::unreadCollections`, `ExecPlan`).
@@ -265,7 +268,8 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
             auto *array = state->template get<::Array *>(shape.layout.collectionValueIndex(c));
             const slot_t roundValue =
                 produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c));
-            if (c < 64 && ((shape.layout.lastOnlyCollections >> c) & 1u) != 0) {
+            if (c < camel::runtime::LoopLayout::kMarkedCollections &&
+                ((shape.layout.lastOnlyCollections >> c) & 1u) != 0) {
                 // Every reader of this slot reads no element of it -- it asks whether the slot is
                 // empty, or reads its last element -- so one cell answers for the rounds: the slot
                 // holds the value the last round produced and keeps nothing before it. The first
