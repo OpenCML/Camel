@@ -3399,6 +3399,7 @@ cfa4d6ff181169a3 ok test/cases/linear/loops/err_body_type.cml
 a695d94b6eeed0a2 ok test/cases/linear/loops/err_condition.cml
 e8cf0b7a60fe27bd ok test/cases/linear/loops/err_not_iterable.cml
 c62c548838d0a572 ok test/cases/linear/loops/err_repeated_name.cml
+f042dbb00502e379 ok test/cases/linear/loops/err_space_several_sequences.cml
 440208ddc357a48f ok test/cases/linear/loops/err_tensor_rank0.cml
 703e2d0a2ad29cf2 ok test/cases/linear/loops/err_untyped_state.cml
 640332cb663adbbe ok test/cases/linear/loops/fault.cml

@@ -4175,6 +4175,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 }
             }
         }
+        // A space of several sequences at once is one iteration space, taken by position (design
+        // repetition 2.1): a round takes one element of every component, and a component that is a
+        // stream is pulled one element per round. An EACH builds it -- `iterableElements` answers
+        // what a round is made of, the round reads each component at its number, and the plan pulls
+        // the streams -- while a LOOP has no such path: its plan gives one cursor over one
+        // sequence, and nothing pulls two components together, so the shape would reach the run
+        // with no answer for it. The space is legal and the road is closed here, so it is refused
+        // by name; building it as one of its components would answer a question the program did not
+        // ask.
+        if (!intervalIterable && !streamRecipeSpace && sequenceType != nullptr &&
+            sequenceType->code() == TypeCode::Tuple) {
+            diags_->of(SemanticDiag::LoopSpaceHasNoPullPath)
+                .atOrigin(expr->origin())
+                .commit(sequenceType->toString());
+            throw BuildAbortException();
+        }
     }
     // The states the loop carries: the ones its head declares, and the `var`s its body writes.
     const size_t stateCount = stateTypes.size();
