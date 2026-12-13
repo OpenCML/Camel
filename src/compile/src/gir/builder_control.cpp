@@ -3693,6 +3693,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // argument or an array literal's item, which have their own positions and their own rules --
     // so only the body's value is asked here.
     bool spreadBody = false;
+    // A spread written in this body stands for this round, and one written in a body inside it
+    // stands for that one: the value the operand is built as is kept while the body is built and
+    // the enclosing one is put back after (spreadValue_).
+    const node_handle_t enclosingSpreadValue = spreadValue_;
     if (const GCT::node_ptr_t body = gct->loopBody(); body != nullptr) {
         const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
                                               ? body->at(body->size() - 1)
@@ -3704,7 +3708,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     .commit();
                 throw BuildAbortException();
             }
-            spreadBody = true;
+            spreadBody   = true;
+            spreadValue_ = nullptr;
         }
     }
 
@@ -4864,7 +4869,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // collects an array and nothing here reads a stream.
     Type *spreadRunType = nullptr;
     if (spreadBody) {
-        const node_handle_t runValue = loopStateValueOf(bodyPart->value);
+        // The run is the value the `...`'s operand was built as (`spreadValue_`, kept while the
+        // body was built): the body's own value is the round's result -- the state tuple, which is
+        // empty for a head of no state -- so the run is not part of it. The round hands out the
+        // run: the body's result is that value, the loop's one collected component (k == 0, s ==
+        // 1).
+        const node_handle_t runValue = spreadValue_;
+        spreadValue_                 = enclosingSpreadValue;
         Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
         if (runType == nullptr || runType->code() != TypeCode::Array) {
             diags_->of(SemanticDiag::LoopBodySpreadNeedsJoin)
@@ -4872,7 +4883,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 .commit();
             throw BuildAbortException();
         }
-        spreadRunType = runType;
+        bodyPart->value  = runValue;
+        bodyPart->output = runValue;
+        spreadRunType    = runType;
     }
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand

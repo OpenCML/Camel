@@ -240,6 +240,22 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         return;
     }
     const size_t k = shape.layout.stateCount;
+    if (shape.layout.spreadExit && k == 0) {
+        // A round that hands out a run, with a head of no state: the round's result is the run
+        // itself (the body's value is not a tuple around it), and the loop's one collection slot
+        // takes its elements, so the copy a round costs is what it handed out. The value tuple
+        // holds that slot alone.
+        auto *run         = camel::core::rtdata::fromSlot<::Array *>(result);
+        auto *state       = camel::core::rtdata::fromSlot<::Tuple *>(host.stateValue());
+        const size_t slot = shape.layout.collectionValueIndex(0);
+        auto *arrayType =
+            static_cast<const camel::core::type::ArrayType *>(shape.valueType->typeAt(slot));
+        auto *array = state->template get<::Array *>(slot);
+        for (size_t i = 0; i < run->size(); ++i) {
+            array->append(run->get<slot_t>(i), arrayType);
+        }
+        return;
+    }
     // Growing a tape is the loop's allocation. A memory exhaustion anywhere in the rounds is
     // reported at the loop rather than as a bare pass failure: the tapes are the only values a
     // collecting loop keeps across rounds, so the loop is what outgrew the limit (the GC may
