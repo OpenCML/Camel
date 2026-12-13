@@ -96,6 +96,23 @@ const Body *nodeBodyOrNull(const camel::runtime::GCGraph &graph, gc_node_ref_t r
     return node != nullptr && node->hasPayload() ? graph.nodeBodyAs<Body>(ref) : nullptr;
 }
 
+/// Whether a value of this type holds a direction in its parts while having no tangent space of
+/// its own: a `hasPartialTangent` aggregate (a weight beside a counter), or an array whose
+/// elements are such values. An array is not an aggregate (`derivative.cpp#isAggregate` is the
+/// tuple and the struct) and its tangent is its element's, so the answer for an array is the
+/// element's answer, all the way down.
+bool carriesAPartialTangent(const camel::core::type::Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (camel::core::hasPartialTangent(type)) {
+        return true;
+    }
+    return type->code() == camel::core::type::TypeCode::Array &&
+           carriesAPartialTangent(
+               static_cast<const camel::core::type::ArrayType *>(type)->elemType());
+}
+
 /// The type of the lifted *pair* of a value: `(v, dv)`, written at the value's own type, because
 /// the tangent of a value is a value of its own type wherever `tangentSpaceOf` answers `Self`. Null
 /// when the value has no pair this transform can write.
@@ -110,13 +127,33 @@ const Body *nodeBodyOrNull(const camel::runtime::GCGraph &graph, gc_node_ref_t r
 /// value the language takes and the derivative of which `tangentSpaceOf` has already named. So one
 /// question is asked here, and what a *reader* of a pair can do with an aggregate pair is the
 /// reader's question, asked where the pair is read -- not a second gate at the door.
+///
+/// A value that has no tangent space of its own and a gradient of its own type all the same
+/// (`hasPartialTangent`) has a pair too: its gradient keeps every member in its own place and a
+/// discrete member's is the zero of its own type, so the pair is `(value, gradient)` and the two
+/// halves are the same type. That is the answer the lifted signature already declares
+/// (`liftedShapeOf`, which asks `gradientTypeOf`), the answer `split` gives a parameter's tangent
+/// slot, and the answer `transpose` keeps a cotangent in
+/// (`transpose/walkmachinery.cpp#aggregateCotangentTypeOf`); this is the walk asking the same
+/// question. An array of such values pairs with an array of its own type, for the same reason a
+/// number's tangent is a number: a tangent has the shape of the value it differentiates. A bare
+/// discrete value -- an `int`, a `bool` -- still has none, and neither has an array of them: it
+/// holds no member that moves.
 camel::core::type::TupleType *pairTypeOf(camel::core::type::Type *type) {
     if (type == nullptr) {
         return nullptr;
     }
     const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(type);
     if (space.kind != camel::core::TangentSpaceKind::Self || space.space != type) {
-        return nullptr;
+        if (!carriesAPartialTangent(type)) {
+            return nullptr;
+        }
+        camel::core::type::Type *const gradient = camel::core::gradientTypeOf(type);
+        if (gradient == nullptr) {
+            return nullptr;
+        }
+        return camel::core::type::TupleType::create(
+            std::vector<camel::core::type::Type *>{type, gradient});
     }
     return camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{type, type});
 }
@@ -1169,6 +1206,12 @@ struct JvpLift {
     std::vector<std::string> usedRules;
     std::unordered_map<const Type *, gc_node_ref_t> zeroConstants;
     std::unordered_set<gc_node_ref_t> zeroMade;
+    /// The zero of a value of `type` with no value at hand: the constant the type states
+    /// (`zeroTangentConstantOf`), a static array of zeros for an array of floating scalars, and a
+    /// construction of the members' zeros for a value that has no tangent space of its own and a
+    /// gradient of its own type all the same (`hasPartialTangent`) -- every member in its own
+    /// place, a discrete member's the zero of its own type (design principles 9.9). Null when this
+    /// transform cannot write the zero, which the caller reads as "this value has no zero here".
     gc_node_ref_t zeroConstantFor(Type *type, const ::Array *shapeOf = nullptr) {
         // A zero whose shape was read off one value is that value's zero and is not shared with
         // the next value of the same open type.
@@ -1225,6 +1268,35 @@ struct JvpLift {
                         type,
                         rt::kGCNodeFlagConstant);
                 }
+            }
+        } else if (camel::core::hasPartialTangent(type)) {
+            // A value with a gradient of its own type and no tangent space of its own: its zero
+            // is every member in its own place at its own zero, the discrete member's being the
+            // zero of that member's type. A construction rather than one static value because a
+            // member's zero may be built in turn (an array member, a nested aggregate).
+            std::vector<gc_node_ref_t> members;
+            const size_t count = camel::core::aggregateSize(type);
+            members.reserve(count);
+            bool complete = true;
+            for (size_t j = 0; j < count && complete; ++j) {
+                Type *const member = camel::core::aggregateElement(type, j);
+                gc_node_ref_t zero = zeroConstantFor(member);
+                if (zero == rt::kInvalidNodeRef) {
+                    if (const std::optional<slot_t> discrete =
+                            camel::core::discreteZeroSlot(member)) {
+                        zero = transaction.edit().materializeStaticValue(
+                            *discrete,
+                            member,
+                            rt::kGCNodeFlagConstant);
+                    }
+                }
+                complete = zero != rt::kInvalidNodeRef;
+                if (complete) {
+                    members.push_back(zero);
+                }
+            }
+            if (complete) {
+                made = fillTupleOf(type, members);
             }
         }
         if (shareable) {
