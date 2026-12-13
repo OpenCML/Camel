@@ -2998,6 +2998,26 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             }
         }
     }
+    // A Loop carries tensors, scalars, and tuples or structs of them: what a recursion carries,
+    // checked the same way (emitLoop checks the shapes of each round). Asked before the array that
+    // is both a state and a collected value is read as one: a state the Loop cannot carry has
+    // nothing to say about which of the two owners an array has, and the answer that names the
+    // construct the program wrote is the state's own.
+    for (size_t j = 0; j < states; ++j) {
+        if (fromScan[j].has_value()) {
+            continue;
+        }
+        std::vector<Value> leaves;
+        if (!carriableLeaves(init[j], leaves)) {
+            unsupported(
+                act,
+                std::format(
+                    "state {} of the loop is {}, and a Loop carries tensors and scalars and "
+                    "tuples and structs of them",
+                    j + 1,
+                    carriedKind(init[j])));
+        }
+    }
     // The states the Loop carries, in the order they are carried: the ones that are no
     // collection, and the position each has in the vector emitLoopScanning works with.
     //
@@ -3065,23 +3085,6 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             carriedInit.push_back(sequenceEmptyValue(carried, emitter_));
         } else {
             carriedInit.push_back(init[j]);
-        }
-    }
-    // A Loop carries tensors, scalars, and tuples or structs of them: what a recursion carries,
-    // checked the same way (emitLoop checks the shapes of each round).
-    for (size_t j = 0; j < states; ++j) {
-        if (fromScan[j].has_value()) {
-            continue;
-        }
-        std::vector<Value> leaves;
-        if (!carriableLeaves(init[j], leaves)) {
-            unsupported(
-                act,
-                std::format(
-                    "state {} of the loop is {}, and a Loop carries tensors and scalars and "
-                    "tuples and structs of them",
-                    j + 1,
-                    carriedKind(init[j])));
         }
     }
     // What the regions read from outside the loop is the model's own: translated before the
