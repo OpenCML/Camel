@@ -55,8 +55,7 @@ export func decode(text: string) => Json!
 /// @pure
 /// @fails fault `InvalidArgument` when the Json holds no document (the slot of a `Json!` that failed)
 /// @example decode('[1]') -> kind !! ''    // 'array'
-#op('json:kind')
-export func kind(j: Json) => string panic
+export native func kind(j: Json) => string panic from 'json:kind'
 
 /// Whether a Json is the JSON null.
 /// @example decode('null') -> is_null !! false    // true
@@ -148,9 +147,8 @@ export func as_object(j: Json!?) => Map<string, Json>!?
 /// @fails fault `InvalidArgument` when indent is negative
 /// @example [1, 2]->encode    // '[1,2]'
 /// @example [1, 2]->encode<indent: 2>    // '[\n  1,\n  2\n]'
-#op('json:encode')
 with <indent: int? = null>
-export func encode::<T>(value: T) => string panic when has_json_form::<T>()
+export native func encode::<T>(value: T) => string panic when has_json_form::<T>() from 'json:encode'
 
 /// The value a JSON text (or a Json decoded before) describes, decoded to the type T. A part of
 /// T typed `Json` takes whatever is there. T is given where the call is written or taken from
@@ -159,6 +157,5 @@ export func encode::<T>(value: T) => string panic when has_json_form::<T>()
 /// @fails error value `JsonTypeError` when the text is JSON of another type (the message gives the path of the mismatch); error value `JsonParseError` when the text is not JSON; error value `JsonTooDeep` when the document nests deeper than the limit
 /// @fails fault `InvalidArgument` when the Json it is given holds no document (the slot of a `Json!` that failed)
 /// @example decode_as::<Map<string, int>>('{"a": 1}')    // {a: 1}
-#op('json:decode_as')
-export func decode_as::<T>(source: string) => T! panic when has_json_form::<T>()
+export native func decode_as::<T>(source: string) => T! panic when has_json_form::<T>() from 'json:decode_as'
 export func decode_as::<T>(source: Json) => T! panic when has_json_form::<T>()

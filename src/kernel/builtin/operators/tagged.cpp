@@ -34,7 +34,10 @@ using namespace camel::core::rtdata;
 using namespace camel::core::type;
 
 slot_t __is_null__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot<Bool>(isNullValue(norm.slot(0)));
+    // The operand's type answers first: a `T?` is absent when it holds the null slot, and a
+    // position of any other type holds a value -- an `int` holding 0 is that value, not an absence
+    // (the null slot is the zero slot, so the word alone would say it was absent).
+    return toSlot<Bool>(isAbsent(norm.type(0), norm.slot(0)));
 }
 
 slot_t __null_value__(ArgsView &with, ArgsView &norm, Context &ctx) {

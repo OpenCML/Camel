@@ -1,4 +1,4 @@
-# 325 failed in this layer; 5 taken in as known; 320 left in this table
+# 341 failed in this layer; 5 taken in as known; 336 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -25,14 +25,25 @@ compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.arms_consume_once	exit	expected exit 0, got exit 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
+compile.stream	stream.consumed_in_loop	exit	expected exit 0, got exit 1
 compile.stream	stream.consumed_twice	exit	expected exit 0, got exit 1
+compile.stream	stream.delivering_loop_positions	exit	expected exit 0, got exit 1
+compile.stream	stream.fanout_effects	exit	expected exit 0, got exit 1
 compile.stream	stream.for_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.for_loop	exit	expected exit 0, got exit 1
 compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.generic_stream	exit	expected exit 0, got exit 1
-compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
+compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
+compile.stream	stream.loop_value_stream.fvm	exit	expected exit 0, got exit 1
+compile.stream	stream.loop_value_stream.jit	exit	expected exit 0, got exit 1
+compile.stream	stream.loop_value_stream.nvm	exit	expected exit 0, got exit 1
+compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4, 6]
+[0, 2, 4, 6]
+642'
 compile.stream	stream.operator_for_not_a_plain_function	exit	expected exit 0, got exit 1
+compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
 compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
+compile.stream	stream.stream_of_sequence	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.two_loops_consume	exit	expected exit 0, got exit 1
@@ -50,10 +61,13 @@ consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got
 consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
 consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
-consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
-consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
-consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\n3\n", got "[2, 23, 234]\n[1, 2, 3]\n"
+consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
+consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
+consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
+consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
+consistency.comprehension	each.over_a_stream_one_round_a_pull.fvm	exit	expected exit 0, got exit 1
+consistency.comprehension	each.over_a_stream_one_round_a_pull.jit	exit	expected exit 0, got exit 1
+consistency.comprehension	each.over_a_stream_one_round_a_pull.nvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
@@ -81,8 +95,9 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
-linear.fvm_nvm_agree	walk_state.fvm	assertion	differs from walk_state.nvm: exit_code
+linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.in_place.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
 linear.loop_collect	loops.collect.in_place.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
@@ -252,9 +267,12 @@ opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
+opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.opt.nvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.opt.prl	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.fvm	assertion	differs from fanout_tuple.reference.nvm: exit_code
-opt.splice_place	fanout_tuple.reference.jit	assertion	differs from fanout_tuple.reference.nvm: exit_code
+opt.splice_place	fanout_tuple.reference.fvm	exit	expected exit 0, got exit 1
+opt.splice_place	fanout_tuple.reference.jit	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.reference.nvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.reference.prl	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.fvm	exit	expected exit 0, got exit 1

@@ -1,7 +1,8 @@
 // The accumulator `keep` takes and answers is `int[]`, and the `initial` written beside it is a
-// range: no `reduce` takes the call, and the two arguments were enough for every candidate to be
-// refused. What the call must answer is that refusal (the receiver is a `Range`, so the prelude's
-// range form is the candidate whose own `with` parameters are what does not fit).
+// range: the call has the shape of the one `fold`, which takes `f: (acc: U, item: FoldItem<T>) => U`
+// and `initial: U`, so the `with` position is what refuses it -- the item is an `int` there and the
+// accumulator `keep` gives is an array -- and the call is reported (GenericArgumentsMismatch), exit
+// 1. What the call must answer is that refusal at the call, not a retry of the overloads.
 func keep(acc: int[], i: int) => int[] { return acc }
 
 func main() sync {

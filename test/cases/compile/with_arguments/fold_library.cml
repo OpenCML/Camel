@@ -1,0 +1,19 @@
+/**
+ * One `fold` reduces an array and a range alike: the item type is `FoldItem<T>`, decided by the
+ * container the ordinary argument states -- the element type of an array, the integers of a range --
+ * so one declaration admits both call forms once that container has bound `T`. The accumulator is a
+ * type of its own, so `0.0` makes the integers add in f64, and `sum` reaches the same declaration
+ * through the float accumulator it adds in. A range's end is exclusive, so `0 .. 3` is its three
+ * integers and `0 .. 4` its four.
+ */
+
+import { sum } from array
+
+func main() sync {
+    println([1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>)
+    println((0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>)
+    println(sum([1.0, 2.0, 3.0]))
+    println([1, 2, 3]->sum())
+    println((0 .. 3)->fold<func (acc: float, x: int) => float { acc + float(x) }, 0.0>)
+    println((0 .. 4)->fold<func (acc: float, x: int) => float { acc + float(x) }, 0.0>)
+}

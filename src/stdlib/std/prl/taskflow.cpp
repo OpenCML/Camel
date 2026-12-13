@@ -22,6 +22,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
@@ -912,6 +913,12 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
             const auto &loop = loops[l];
             if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
                 continue; // a LOOP carries state: its rounds have an order
+            }
+            if (loop.delivers) {
+                // A construct that delivers its sequence as a stream is not run where it stands:
+                // the linear walk writes its recipe and skips its rounds, so its blocks never run
+                // either (design/release streams 2.4).
+                continue;
             }
             bool plain = true;
             for (size_t other = 0; other < loops.size() && plain; ++other) {
@@ -2535,6 +2542,31 @@ void TaskflowExecSchedPass::runLinearBody(
                 }
             }
         }
+        // A repetition that delivers its sequence as a stream is not run by the walk that meets it:
+        // its elements are made when a consumer pulls, and what the walk hands on is the recipe --
+        // the graph, its version, the construct and the values captured out of it -- written into
+        // the construct's own slot (design/release streams 2.4). The construct is skipped from
+        // where it starts to the node it ends at, so none of its rounds runs here. This walk opens
+        // no region of its own and so is never a producer's, which is why the question is asked
+        // here for every construct rather than for the walks that are not producing.
+        if (!shared.loops.empty()) {
+            if (const camel::runtime::ExecLoop *delivers =
+                    camel::execute::deliveringLoopAt(shared, i);
+                delivers != nullptr) {
+                try {
+                    camel::execute::writeRegionRecipe(
+                        *frame,
+                        shared,
+                        *delivers,
+                        &programs_.of(graph),
+                        graph);
+                } catch (const camel::core::error::RuntimeFault &fault) {
+                    raiseFault(fault, graph, nodes[i]);
+                }
+                tillPos = static_cast<size_t>(delivers->position) + 1;
+                continue;
+            }
+        }
         // A loop of the graph starts, tests its round, or ends one here (stepLoops). The round's
         // element is bound here too, for the repetitions that do not run in blocks, and binding it
         // raises a fault of the same kind as the blocks path's: no node behind it, nothing having
@@ -2891,8 +2923,21 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     return false;
                 }
                 // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port,
-                // when the body declares one, is named by the plan beside the table.
-                if (loop.bodyPortsOffset < tableSize &&
+                // when the body declares one, is named by the plan beside the table. A space
+                // written as several sequences one of which is a stream binds one port per stream
+                // component after the round's number and its index, and the plan says how many
+                // ports the body has (`ExecLoop::bodyPortCount`): a round binds every one of them,
+                // so none of them is carried from the frame the block was made from -- a carried
+                // stream port would hand the block the element of the round before it.
+                if (loop.bodyPortCount > 0) {
+                    for (uint32_t port = 0; port < loop.bodyPortCount; ++port) {
+                        const auto at = static_cast<size_t>(loop.bodyPortsOffset + port);
+                        if (at < tableSize && loop.slots[at] == slotIdx) {
+                            return true;
+                        }
+                    }
+                } else if (
+                    loop.bodyPortsOffset < tableSize &&
                     loop.slots[loop.bodyPortsOffset] == slotIdx) {
                     return true;
                 }

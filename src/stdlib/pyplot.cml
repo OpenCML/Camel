@@ -22,8 +22,7 @@
 /// plot. matplotlib is used when it is importable, and an SVG file is written otherwise.
 /// @effect writes an image file
 /// @example plot([1.0, 2.0, 3.0], "myplot.png")
-#op('pyplot:plot')
-export func plot(data: i32[]) => void panic
+export native func plot(data: i32[]) => void panic from 'pyplot:plot'
 export func plot(data: int[]) => void panic
 export func plot(data: f32[]) => void panic
 export func plot(data: float[]) => void panic

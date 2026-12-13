@@ -28,8 +28,6 @@ export resource channel observed
 /// program writes `debug::print(x)` and never the place itself. Inside this module the name is
 /// `print`, which is the spelling an `@example` written here is compiled with.
 /// @example print(1)    // writes 1, and where the call was written, to the standard error
-#op('debug:print')
 with <fmt: string>
-export func print::<T>(x: T, place: string = '') => T panic
-#op('debug:print')
-export func print::<T>(x: T, place: string = '') => T panic
+export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'
+export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'

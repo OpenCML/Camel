@@ -159,41 +159,24 @@ node_handle_t Builder::buildCompositionWith(
         }
         return composeFunctionValue(lhs, rhs, lhsFunc, rhsFunc, gct);
     }
-    // Two integers are the interval `[a, b)` (design principles 4.2): `int` is the language's
-    // integer type (`Type::Int()` is `Int64`), and the value is the prelude's `to_range` with the
-    // step of 1 written out. Either end may be the null literal the program left out (`a..`,
-    // `..b`, `..`), and an end that is written may itself be an `int?`: `to_range` declares both
-    // ends `int?`, and the value keeps the ends it has. A reader that needs both ends says so
-    // where it reads one; this form does not. `<>` has no such reading: an interval is written
-    // `..`.
-    if (intervalOnly) {
-        // An end is an integer or an optional integer. `int?` is the declaration's own type, so an
-        // end the program computed as an optional is one too; anything else is the mismatch below.
-        const auto isEnd = [](Type *type) {
-            if (type == nullptr) {
-                return false;
-            }
-            if (type->code() == TypeCode::Int64) {
-                return true;
-            }
-            TupleType *tagged = asNullable(type);
-            if (tagged == nullptr) {
-                return false;
-            }
-            Type *payload = tagged->payloadType();
-            return payload != nullptr && payload->code() == TypeCode::Int64;
-        };
-        // The null literal the AST writes where an end is left out: a data node with no type of
-        // its own yet, because the place it stands in gives it `int?`.
-        const auto isLeftOutEnd = [](const GCT::node_ptr_t &expr) {
-            return expr != nullptr && expr->type() == GCT::NodeKind::DATA &&
-                   expr->data() != nullptr && expr->data()->type()->code() == TypeCode::Void;
-        };
-        const bool openStart = gct->size() >= 3 && isLeftOutEnd(gct->at(1));
-        const bool openEnd   = gct->size() >= 3 && isLeftOutEnd(gct->at(2));
-        if ((openStart || isEnd(lhsType)) && (openEnd || isEnd(rhsType))) {
-            return intervalValue(lhs, rhs, gct);
-        }
+    // Two integers are the interval `[a, b)` (design principles 4.2), and so is either end left
+    // out: an end that is not written is the `null` literal the tree holds where the separator has
+    // no operand, and a value with no type of its own -- the literal is `void` until a position
+    // gives it one -- is that end. An end that is written is an `int`: the language's integer type
+    // (`Type::Int()` is `Int64`). `<>` does not have this reading: an interval is written `..`, and
+    // it has no open form.
+    const bool openLeft   = lhsType != nullptr && lhsType->code() == TypeCode::Void;
+    const bool openRight  = rhsType != nullptr && rhsType->code() == TypeCode::Void;
+    const auto writtenEnd = [](Type *type) {
+        return type != nullptr && type->code() == TypeCode::Int64;
+    };
+    if (intervalOnly && (openLeft || openRight) && (openLeft || writtenEnd(lhsType)) &&
+        (openRight || writtenEnd(rhsType))) {
+        return intervalValue(lhs, rhs, gct, openLeft, openRight);
+    }
+    if (intervalOnly && lhsType != nullptr && rhsType != nullptr &&
+        lhsType->code() == TypeCode::Int64 && rhsType->code() == TypeCode::Int64) {
+        return intervalValue(lhs, rhs, gct, false, false);
     }
     // A name of a generic function that neither the position nor the other operand settles: the
     // composition is refused by that name, together with the two ways to settle it (
@@ -298,8 +281,9 @@ node_handle_t Builder::composeFunctionValue(
     return createFuncDataNode(graph, true, false);
 }
 
-node_handle_t
-Builder::intervalValue(node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr_t &gct) {
+node_handle_t Builder::intervalValue(
+    node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr_t &gct, bool openLeft,
+    bool openRight) {
     // `a..b` of two integers is the range from `a` up to, not including, `b` -- left closed and
     // right open, as the slice `t[a..b]` is (design principles 4.2). The value is the library's
     // named type `Range`, not an array (design principles 5.4), and it is the step-1 case of
@@ -311,24 +295,41 @@ Builder::intervalValue(node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr
         return node;
     };
     const auto nameNode = [&](const std::string &name) { return make(tree_->makeDRef(name)); };
-    // Each end is the record's own `int?` field (`to_range(start: int?, stop: int?, step: int)`),
-    // and the operator's rule matches its operands by type: a written end is an `int` and an end
-    // the program left out is a `void` word, so each is boxed into that field's type before it is
-    // bound, and the boxed value is the operand the call reads. The same box is what the runtime
-    // and the C++ back end read as one field, so the four spellings build one call.
-    Type *const endType       = TupleType::nullable(Type::Int64());
-    const std::string lhsName = bindTemporary(coerceTo(lhs, endType, gct));
-    const std::string rhsName = bindTemporary(coerceTo(rhs, endType, gct));
-    GCT::node_ptr_t call      = make(tree_->makeLink(3));
-    *call << make(tree_->makeDRef(std::string(kRangeCall))) << nameNode(lhsName)
-          << nameNode(rhsName)
-          << make(tree_->makeData(
-                 tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{1}))));
-    node_handle_t value = visitLinkNode(call);
-    nodeScope_->erase(lhsName, false);
-    nodeScope_->erase(rhsName, false);
-    // The node's own inputs are the two bounds: an EACH over it reads them there.
-    intervalLiteralNodes_.insert({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(value))});
+    GCT::node_ptr_t stepNode = make(
+        tree_->makeData(tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(int64_t{1}))));
+    if (!openLeft && !openRight) {
+        const std::string lhsName = bindTemporary(lhs);
+        const std::string rhsName = bindTemporary(rhs);
+        GCT::node_ptr_t call      = make(tree_->makeLink(3));
+        *call << make(tree_->makeDRef(std::string(kRangeCall))) << nameNode(lhsName)
+              << nameNode(rhsName) << stepNode;
+        node_handle_t value = visitLinkNode(call);
+        nodeScope_->erase(lhsName, false);
+        nodeScope_->erase(rhsName, false);
+        // The node's own inputs are the two bounds: an EACH over it reads them there.
+        intervalLiteralNodes_.insert({currGraph_.get(), static_cast<uint32_t>(nodeIdOf(value))});
+        return value;
+    }
+    // An end is left out: the value is the same record, made by the language's own construction
+    // (`:op/fill` of `fill::<T, ...F>`, the one a record literal makes) with the `int?` field the
+    // operand stands in having no value. The two ends are fields of type `int?` -- the record's
+    // declaration gives them that type and this value gives the written ones the type of the
+    // position, exactly as a record literal does -- so no operator is handed a box where it
+    // expects an `int`: the record stores the slots and a reader reads the field as the `int?` it
+    // is declared to be.
+    Type *const endType      = TupleType::nullable(Type::Int64());
+    Type *const rangeType    = rangeValueType();
+    node_handle_t startField = coerceTo(lhs, endType, gct);
+    node_handle_t stopField  = coerceTo(rhs, endType, gct);
+    if (rangeType == nullptr || startField == nullptr || stopField == nullptr) {
+        return nullptr;
+    }
+    const slot_t empty =
+        camel::core::rtdata::toSlot(::Struct::create(3, camel::core::mm::autoSpace()));
+    node_handle_t tmpl =
+        currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, rangeType));
+    node_handle_t stepField = valueNodeOf(visit(stepNode));
+    node_handle_t value     = fillNodeOf(tmpl, rangeType, {startField, stopField, stepField});
     return value;
 }
 

@@ -148,12 +148,11 @@ func relax(weights: int[], deps: int[][], start: int[]) => int[] {
     var d = start
     loop i = 0 while i < len(weights) do {
         let before = deps[i]
-        // The inner loop's value is one element per dependency -- the step's two states -- so the
-        // chain after the last dependency is the last element's second state. A node with no
-        // dependency makes no round, and its chain ends at itself: the longest chain is the
-        // initial `m`, which is `0`.
-        let steps = loop j = 0, m = 0 while j < len(before) do (j + 1, later(m, d[before[j]]))
-        let best = if len(steps) == 0 then 0 else (steps->last).1
+        // The longest chain a node waits for is the longest of the chains its dependencies end
+        // with, combined from left to right over the array of dependencies. A node of no
+        // dependency folds nothing and waits for nothing, which is the initial zero. The
+        // combination stays one scalar throughout; the chains of the rounds between are not formed.
+        let best = before->fold<func (m: int, node: int) => int { later(m, d[node]) }, 0>
         d[i] = weights[i] + best
         i + 1
     }

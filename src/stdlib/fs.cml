@@ -38,9 +38,8 @@ export func read_bytes(path: string) => Bytes!
 /// @effect reads a file
 /// @fails fault `InvalidArgument` when offset or size is negative; error value `NotFound`, `PermissionDenied` or `IOError` as for `read_bytes`
 /// @example 'notes.txt'->read_chunk<0, 16> !! encode('')    // the first 16 bytes
-#op('fs:read_chunk')
 with <offset: int, size: int>
-export func read_chunk(path: string) => Bytes! panic
+export native func read_chunk(path: string) => Bytes! panic from 'fs:read_chunk'
 
 // ---- writing ----
 

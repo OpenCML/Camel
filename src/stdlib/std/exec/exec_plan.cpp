@@ -413,6 +413,15 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                         loop.cursorSlot  = streamLoops;
                         loop.cursorCount = streams;
                         streamLoops += streams;
+                        // The counted components' shortest is the rounds' upper bound: the builder
+                        // computes it and links it as the loop's second normal input, after the
+                        // space. A space of streams only has no such bound (`hasSpaceCap` stays
+                        // false), and its rounds end when one of the streams does; the two states
+                        // are not the same, and a bound of 0 is a real one (no round at all).
+                        if (norm.size() >= 2) {
+                            loop.hasSpaceCap = true;
+                            loop.spaceCap    = boundOf(graph, norm[1]);
+                        }
                     }
                 }
             }
@@ -498,6 +507,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // index: the second port, which the round binds from its round number.
             const std::span<const gc_node_ref_t> ports = view.regionParameters(bodyRegion);
             loop.indexPortSlot = ports.size() > 1 ? dataIndexOf(graph, ports[1]) : 0;
+            // How many ports the body declares, for a reader that has to know where the segment
+            // ends: the ports a round binds are this many, and they begin at `bodyPortsOffset`. A
+            // space written as several sequences binds one port per stream component after the
+            // round's number and its index (`pullEveryComponent`), and the parallel back end copies
+            // a block's frame by slots it must not carry -- both read this count rather than
+            // counting a region's ports again.
+            loop.bodyPortCount = static_cast<uint32_t>(ports.size());
             // An EACH's condition has ports of its own and the round binds them from its element
             // and its round number, not from a state it does not have: the count is what says where
             // the body's ports begin in `plan.loopSlots` (loop_frame.h, `bindEachRound`).

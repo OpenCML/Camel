@@ -174,10 +174,12 @@ SemanticDiag::KnownNotNull	test/cases/compile/tagged/err_plain_left.cml
 SemanticDiag::LambdaParameterWithoutType	test/cases/compile/lambda_inference/no_expected.cml
 SemanticDiag::LiteralNotRepresentable	test/cases/compile/generics/err_literal.cml
 SemanticDiag::LogicalOperandNotBool	test/cases/compile/tagged/err_optional_operand.cml
+SemanticDiag::LoopBodySpreadNeedsJoin	test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml
 SemanticDiag::LoopBodyTypeMismatch	test/cases/compile/static_expansion/static_loop_body_type.cml
 SemanticDiag::LoopConditionNotBool	test/cases/linear/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
 SemanticDiag::LoopSequenceNotIterable	test/cases/linear/loops/err_not_iterable.cml
+SemanticDiag::LoopStateBodySpread	test/cases/compile/spread_literal/err_loop_body_spread_state.cml
 SemanticDiag::LoopStateTypeMismatch	test/cases/compile/expected_type_loop/err_state_type.cml
 SemanticDiag::LoopStateTypesPartial	test/cases/compile/expected_type_loop/err_state_types_partial.cml
 SemanticDiag::LoopStateWithoutType	test/cases/linear/loops/err_untyped_state.cml

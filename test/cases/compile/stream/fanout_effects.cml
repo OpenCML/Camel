@@ -3,6 +3,8 @@
 // elements twice, and each `for` gives the same total. What the program sees is a fan-out -- each
 // consumption runs the producer -- not two readers of one run.
 
+import stream
+
 func count(n: int) => int.. sync {
     return loop st = n + 1 while st > 1 do sync {
         println(st - 1)
@@ -12,6 +14,6 @@ func count(n: int) => int.. sync {
 
 func main() sync {
     let s = count(3)
-    println((loop acc = 0 for x in s do acc + x)->last)
-    println((loop acc = 0 for x in s do acc + x)->last)
+    println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
+    println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
 }

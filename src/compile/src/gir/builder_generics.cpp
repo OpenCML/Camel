@@ -1911,15 +1911,37 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // 1. The arguments that have a type of their own bind the variables they mention first, as
     // they always have: what a value says about a variable stands, and the position a call stands
     // in never converts it (design principles 5.1). A literal argument is left to the position.
+    //
+    // A parameter whose type holds a type function of one of its own variables states a type only
+    // once that variable is bound: `f: (acc: U, item: FoldItem<T>) => U` cannot be compared with a
+    // function value until `T` is, since the position the value has to fit is the type the function
+    // computes (design principles 5.6). The call's `with` arguments stand before the ordinary ones,
+    // so that position is met before the argument that says what its `T` is, and binding in the
+    // order the parameters are written would read it as an argument that does not fit. It is
+    // therefore tried again after the arguments have bound what they say (step 4): a position that
+    // binds nothing there is the rejection it was -- the order says which argument a variable comes
+    // from, never whether a position binds.
+    const auto rejectPosition = [&](size_t i) {
+        reject(describe(i) + " needs a type of that form to bind its type variables");
+    };
+    // The positions whose parameter holds a type function of one of its variables, met before the
+    // argument that binds it: they are tried again, below, once the arguments have said what their
+    // variables are (the array or range the call reduces, and then the literals).
+    std::vector<size_t> waitsForComputedType;
     for (int pass = 0; pass < 2; ++pass) {
         for (size_t i = 0; i < withCount + normCount; ++i) {
             if (waiting[i] || literalArgument(i) ||
                 isUnnamedStructArgument(actualAt(i)) != (pass == 1)) {
                 continue;
             }
-            if (!bindEntering(patternAt(i), bindingActualAt(i))) {
-                reject(describe(i) + " needs a type of that form to bind its type variables");
+            if (bindEntering(patternAt(i), bindingActualAt(i))) {
+                continue;
             }
+            if (containsTypeCall(patternAt(i))) {
+                waitsForComputedType.push_back(i);
+                continue;
+            }
+            rejectPosition(i);
         }
     }
     // 2. A variable that its first binding position left open (the argument there is `null`, or a
@@ -1949,15 +1971,32 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             bindings);
     }
     // 4. The literals: what they are written as fills a variable nothing else fixed and does not
-    // override the type the position gave it.
-    for (size_t i = 0; i < withCount + normCount; ++i) {
-        if (waiting[i] || !literalArgument(i)) {
-            continue;
+    // override the type the position gave it. The ordinary arguments' literals stand first: the
+    // array or range a call reduces is one of them, and what it says about the container is what
+    // the computed-type parameters are waiting for. The `with` arguments' literals come after the
+    // positions that read a value's own type, so a literal written for an accumulator takes the
+    // type the function value states for it (`0` in `fold<f, 0>` is the `float` `f` adds in).
+    const auto retryComputedType = [&](bool rejectIfStillWaiting) {
+        for (const size_t i : waitsForComputedType) {
+            if (!bindEntering(patternAt(i), bindingActualAt(i)) && rejectIfStillWaiting) {
+                rejectPosition(i);
+            }
         }
-        if (!bindEntering(patternAt(i), bindingActualAt(i))) {
-            reject(describe(i) + " needs a type of that form to bind its type variables");
+    };
+    const auto bindLiterals = [&](bool withPositions) {
+        for (size_t i = 0; i < withCount + normCount; ++i) {
+            if (waiting[i] || !literalArgument(i) || (i < withCount) != withPositions) {
+                continue;
+            }
+            if (!bindEntering(patternAt(i), bindingActualAt(i))) {
+                rejectPosition(i);
+            }
         }
-    }
+    };
+    bindLiterals(false);
+    retryComputedType(false);
+    bindLiterals(true);
+    retryComputedType(true);
     // 5. The waiting arguments, as long as one of them can be given its types: the parameter
     // it is passed to, with what is known so far, is the function it has to be; its instance
     // then says what is still open in that parameter (its return type).

@@ -669,13 +669,17 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     }
 
     // What a sequence is handed on as (streams note 1.1, 1.6): a `LOOP`/`EACH` that keeps the
-    // rounds' values hands a stream on only when the space it walks need never end -- the space is
-    // itself a stream, or the loop is the `while` form, whose condition alone decides when it
-    // stops. A finite space -- an array, a bounded interval pair -- is materialised instead (the
-    // loop's collection slots), and a value holding a stream would name elements that arrive after
-    // the value was made. A `Range` with no upper bound has no `LoopIterableForm` yet, so a graph
-    // built from one is asked the finite-space question and refused here as one; the form is the
-    // decision of the lane that gives ranges an iteration space, and this check grows with it.
+    // rounds' values hands a stream on only when the space it walks need never end -- the space
+    // holds a stream, or the loop is the `while` form, whose condition alone decides when it stops.
+    // The space holds a stream either as the sequence itself or as a component: a space of several
+    // sequences one of which is a stream is walked a pull a round
+    // (`docs/design/release/reference/repetition.cn.md` section 5), so its elements arrive on
+    // demand too and none of them is named before it exists. A finite space -- an array, a bounded
+    // interval pair, a tuple of counted components -- is materialised instead (the loop's
+    // collection slots), and a value holding a stream would name elements that arrive after the
+    // value was made. A `Range` with no upper bound has no `LoopIterableForm` yet, so a graph built
+    // from one is asked the finite-space question and refused here as one; the form is the decision
+    // of the lane that gives ranges an iteration space, and this check grows with it.
     //
     // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
     // stream may stand"): not an element of a collection, and not a value a closure captures to run
@@ -712,9 +716,11 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             continue;
         }
         if (node->kind == GCNodeKind::Loop && holdsStreamType(node->dataType())) {
+            // A space hands its rounds on as a stream when it holds one: the sequence itself, or a
+            // component of the tuple the space is written as.
             bool spaceMayNotEnd = false;
             for (gc_node_ref_t space : graph->normInputsOf(ref)) {
-                spaceMayNotEnd = spaceMayNotEnd || isStreamType(typeOf(space));
+                spaceMayNotEnd = spaceMayNotEnd || holdsStreamType(typeOf(space));
             }
             if (node->hasPayload() &&
                 graph->nodeBodyAs<GCLoopBody>(ref)->kind == camel::core::LoopKind::While) {
@@ -732,9 +738,11 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             }
         }
         if (node->kind == GCNodeKind::Each && holdsStreamType(node->dataType())) {
+            // The same question for the `each`: a space of several sequences one of which is a
+            // stream hands its rounds on as a stream, a pull a round.
             bool spaceMayNotEnd = false;
             for (gc_node_ref_t space : graph->normInputsOf(ref)) {
-                spaceMayNotEnd = spaceMayNotEnd || isStreamType(typeOf(space));
+                spaceMayNotEnd = spaceMayNotEnd || holdsStreamType(typeOf(space));
             }
             if (!spaceMayNotEnd) {
                 throw std::runtime_error(

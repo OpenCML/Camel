@@ -29,3 +29,25 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "1\n1\n121\n"
+
+[[tests]]
+name = "with_arguments.computed_type"
+desc = "A `with` parameter whose type is a type function of a variable the ordinary argument binds: `f: (acc: U, item: FoldItem<T>) => U` binds once `xs: T` says what `T` is, an array and a range both."
+kind = "behavior"
+case = "../../../cases/compile/with_arguments/computed_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "6\n3\n0.75\n"
+
+[[tests]]
+name = "with_arguments.fold_library"
+desc = "`fold` is one declaration for an array and for a range because its item type is `FoldItem<T>`, a type function of the container the ordinary argument states; the container binds `T` before that `with` position is read, so an array's element type and a range's integers both fit it. An accumulator of another type (`0.0`) and `sum`'s float accumulation go through the same declaration."
+kind = "behavior"
+case = "../../../cases/compile/with_arguments/fold_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "6\n3\n6.0\n6\n3.0\n6.0\n"

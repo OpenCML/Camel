@@ -32,7 +32,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnterminatedComment` | Unterminated comment: {0}. |
 | `InvalidEscapeSequence` | Invalid escape sequence in string: {0}. |
 
-**Syntax — errors** (`SyntaxDiag`) — 21
+**Syntax — errors** (`SyntaxDiag`) — 20
 
 | `MissingClosingDelimiter` | Expected '{0}' before {2}, to close the '{1}'. |
 | `UnmatchedClosingDelimiter` | Unexpected '{0}': no '{1}' is open here. |
@@ -53,14 +53,13 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `FuncTypeNeedsNames` | A function type names its parameters: write '(x: float, y: float) => float', not a list of types. |
 | `WhenAfterBody` | A 'when' condition comes before what it guards, so {0} cannot follow it. |
 | `LambdaParametersNeedParentheses` | A lambda is written 'func (x) { … }': a name standing before a '=>' that fits nothing is not one. |
-| `IntervalHasNoOpenForm` | An interval has two ends: 'a..' has no open form, and this '..' has no right-hand side. |
 | `NativeNeedsFrom` | A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature. |
 
 **Syntax — warnings** (`SyntaxDiag`) — 1
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 258
+**Semantic — errors** (`SemanticDiag`) — 260
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -320,6 +319,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
 | `ArrayLiteralSpreadNeedsJoin` | The '...' in this array literal spreads a '{0}', not an array. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
+| `LoopBodySpreadNeedsJoin` | The '...' this repetition's body writes stands for its operand's elements where the round's value goes. |
+| `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 

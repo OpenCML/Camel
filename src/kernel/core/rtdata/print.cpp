@@ -312,7 +312,7 @@ void printValueImpl(std::ostream &os, slot_t data, Type *type, size_t arrayLimit
             const auto *tuple     = fromSlot<const Tuple *>(v);
             const auto *tupleType = static_cast<const TupleType *>(t);
             if (tupleType->isNullable()) {
-                if (isNullValue(v)) {
+                if (isNullWord(v)) {
                     os << "null";
                 } else {
                     pushSlot(stack, nullablePayload(v), tupleType->payloadType());

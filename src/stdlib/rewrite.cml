@@ -122,9 +122,8 @@ export type CheckReport = { rows: CheckRow[] }
 ///     let rules = [int_add_zero]
 ///     let g = f->rewrite<rules> !! f
 ///     g(3)    // 3
-#op('rewrite:rewrite')
 with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
-export func rewrite::<F>(f: F) => F! panic when is_function::<F>()
+export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
 
 /// Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
 /// every writing the saturation found; `extract` chooses among them. `protect_faults` selects
@@ -140,9 +139,8 @@ export func rewrite::<F>(f: F) => F! panic when is_function::<F>()
 ///     let rules = [int_add_zero]
 ///     let saturated = f->saturate<rules, rounds: 20> !! f
 ///     saturated    // every writing the rules found; extract chooses one
-#op('rewrite:saturate')
 with <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
-export func saturate::<F>(f: F) => F! panic when is_function::<F>()
+export native func saturate::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:saturate'
 
 /// Chooses one writing of every value that has several, the one of least total cost. The cost of
 /// a writing is `cost(n, inputs)`: the node and the costs of the writings of its inputs. The node
@@ -155,9 +153,8 @@ export func saturate::<F>(f: F) => F! panic when is_function::<F>()
 ///     let saturated = f->saturate<rules> !! f
 ///     let g = saturated->extract<size_cost> !! saturated
 ///     g(3)    // 3
-#op('rewrite:extract')
 with <cost: (n: Node, inputs: float[]) => float>
-export func extract::<F>(f: F) => F! when is_function::<F>()
+export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrite:extract'
 
 /// Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
 /// what the application cost. This is `rewrite` with the round budget explicit and the cost kept.
@@ -172,9 +169,8 @@ export func extract::<F>(f: F) => F! when is_function::<F>()
 ///         case error e => { }
 ///         case r => r.rewrites    // 1: int_add_zero fired once, and the second round found nothing
 ///     }
-#op('rewrite:run')
 with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
-export func run::<F>(f: F) => Run<F>! panic when is_function::<F>()
+export native func run::<F>(f: F) => Run<F>! panic when is_function::<F>() from 'rewrite:run'
 
 // ---- checking rules ----
 
@@ -186,9 +182,8 @@ export func run::<F>(f: F) => Run<F>! panic when is_function::<F>()
 /// checked at the types every operator group registered.
 /// @example-fragment `rules` comes from the caller
 /// @example rules->check<samples: 1000, seed: 7>
-#op('rewrite:check')
 with <samples: int = 100, seed: int = 0>
-export func check(rules: Rule[]) => CheckReport panic
+export native func check(rules: Rule[]) => CheckReport panic from 'rewrite:check'
 
 /// The same, with the law also checked at the types of the values `over` has, each once, in the
 /// order its graphs write them. `over` is an ordinary argument, not a `with` one, so that both
@@ -202,10 +197,9 @@ export func check(rules: Rule[]) => CheckReport panic
 /// `rules->check<8, 1>(f)`.
 /// @example-fragment `rules` comes from the caller
 /// @example rules->check(func (x: int) { x + 1 })
-#op('rewrite:check_over')
 with <samples: int = 100, seed: int = 0>
-export func check::<F>(rules: Rule[], over: F) => CheckReport panic
-    when is_function::<F>()
+export native func check::<F>(rules: Rule[], over: F) => CheckReport panic
+    when is_function::<F>() from 'rewrite:check_over'
 
 /// The report's fixed rendering, one line per row, for a caller that wants it as a value.
 /// @example-fragment `report` is the report a check gives back: the example writes what reads it, and a doc example has no check to run
@@ -237,9 +231,8 @@ export let coverage_table: string
 ///             r->explain<nodes(d)[0], nodes(d)[0]>    // the chain from a value to itself
 ///         }
 ///     }
-#op('rewrite:explain')
 with <a: Node, b: Node>
-export func explain::<F>(r: Run<F>) => Proof!
+export native func explain::<F>(r: Run<F>) => Proof! from 'rewrite:explain'
 
 /// Every rewrite of the run `r`, in the order it made them, each naming the rule, the round, the
 /// graph and the nodes that matched, were produced and were erased. This is the full record
@@ -252,8 +245,7 @@ export func explain::<F>(r: Run<F>) => Proof!
 ///         case error e => { }
 ///         case r => explain_all(r)    // every rewrite the run made, in order
 ///     }
-#op('rewrite:explain_all')
-export func explain_all::<F>(r: Run<F>) => Proof!
+export native func explain_all::<F>(r: Run<F>) => Proof! from 'rewrite:explain_all'
 
 /// Why the rule `rule` did not fire at the value `v` of the run `r`: the first place the left side
 /// fails to match, the value the pattern wanted there and the value the program has, a missing
@@ -269,32 +261,27 @@ export func explain_all::<F>(r: Run<F>) => Proof!
 ///             r->why_not<int_add_zero, nodes(d)[0]>    // whether the rule fired there, or why not
 ///         }
 ///     }
-#op('rewrite:why_not')
 with <rule: Rule, v: Node>
-export func why_not::<F>(r: Run<F>) => string! panic
+export native func why_not::<F>(r: Run<F>) => string! panic from 'rewrite:why_not'
 
 // ---- reading a rule ----
 
 /// The name of the rule `r`.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_name(r)    // 'int_add_zero'
-#op('rewrite:name')
-export func rule_name(r: Rule) => string
+export native func rule_name(r: Rule) => string from 'rewrite:name'
 
 /// Whether the rule `r` may also be applied from right to left.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_two_way(r)    // false
-#op('rewrite:two_way')
-export func rule_two_way(r: Rule) => bool
+export native func rule_two_way(r: Rule) => bool from 'rewrite:two_way'
 
 /// How many rewrites the rule `r` needs before it may fire.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_needs(r)    // 0
-#op('rewrite:needs')
-export func rule_needs(r: Rule) => int
+export native func rule_needs(r: Rule) => int from 'rewrite:needs'
 
 /// How many constants the rule `r` adds to the function.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_consts(r)    // 0
-#op('rewrite:consts')
-export func rule_consts(r: Rule) => int
+export native func rule_consts(r: Rule) => int from 'rewrite:consts'

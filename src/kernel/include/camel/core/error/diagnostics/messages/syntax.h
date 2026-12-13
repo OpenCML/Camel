@@ -44,14 +44,11 @@ enum class SyntaxDiag : uint32_t {
     // naming the parentheses is what keeps the program from being told only that a token did not fit.
     LambdaParametersNeedParentheses = 0x000012,
 
-    // A range's two ends are both optional: `a..`, `..b` and `..` are values with one end, or both,
-    // left out (design principles 4.2). What refuses an open value is not the value but the reader that
-    // needs both ends -- `to_array` and `len` count the integers a range names, and a range with no
-    // finished end names none. The mistake is named where such a reader is written, with the calls
-    // that read a range's ends, because the same value is the right thing in a subscript, where the
-    // array fills the missing end in.
-    OpenIntervalHasNoFinishedEnd = 0x000015,
-    NativeNeedsFrom              = 0x000016,
+    // 0x000015: empty. The number is not reused. It named a refusal of the open forms `a..`, `..b` and
+    // `..` -- "a range has only a bounded form, its result is an array" -- which design principles 4.2
+    // does not say: the range is a value of the named type `Range`, whose two ends are `int?` fields,
+    // and those three forms are the value with an end left out.
+    NativeNeedsFrom = 0x000016,
 
     // Warnings (severity bits = Warn).
     ComparisonAcrossLines = 0x100001,

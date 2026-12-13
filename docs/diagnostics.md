@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-361 diagnostics: 339 errors, 22 warnings. 15 carry a machine-applicable edit, 346 say why they carry none.
+362 diagnostics: 340 errors, 22 warnings. 15 carry a machine-applicable edit, 347 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -47,7 +47,6 @@ prints one entry.
 | `0x02000011` | [SyntaxDiag::AsRightSideIsType](#asrightsideistype) | Error | no |
 | `0x02000012` | [SyntaxDiag::LambdaParametersNeedParentheses](#lambdaparametersneedparentheses) | Error | no |
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
-| `0x02000015` | [SyntaxDiag::IntervalHasNoOpenForm](#intervalhasnoopenform) | Error | no |
 | `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
@@ -308,6 +307,8 @@ prints one entry.
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
 | `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
+| `0x0300023F` | [SemanticDiag::LoopBodySpreadNeedsJoin](#loopbodyspreadneedsjoin) | Error | no |
+| `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -1193,40 +1194,6 @@ func g(x: float, y: float) => float sync { return x + y }
 
 func main() sync {
     let f: (float, float) => float = g
-}
-```
-
-### IntervalHasNoOpenForm
-
-`0x02000015` · Error · `SyntaxDiag::IntervalHasNoOpenForm`
-
-**Fix**
-
-None: choice: the replacement is another construct the writer chooses -- an interval with both ends, a counting 'while' loop, or 'range(a, b, step)'
-
-**Message**
-
-```text
-An interval has two ends: 'a..' has no open form, and this '..' has no right-hand side.
-```
-
-**Help**
-
-```text
-A range has only a bounded form (design principles 4.2): an interval is written 'a..b', it is half-open like the slice 't[a..b]', and its result is an array. There is no 'a..' that counts on forever, and no syntax is added for one. Counting until a condition holds is written as a counting 'while' loop -- loop i = 0, … while condition do (i + 1, …) -- and a step is written 'range(a, b, step)'. '<>' composes two functions and names both of them, so an operand a composition is missing is not an interval with one end.
-```
-
-**Example** (`test/cases/parse/rulings/open_range.cml`, run as `camel test/cases/parse/rulings/open_range.cml`)
-
-```camel
-func inc(x: int) => int { return x + 1 }
-func dbl(x: int) => int { return x * 2 }
-
-func main() => int {
-    let bounded = 1..4
-    let composed = inc <> dbl
-    let open = 1..
-    return len(open)
 }
 ```
 
@@ -10042,6 +10009,68 @@ The items written around a spread and the spread's own elements make one array, 
 func main() sync {
     let ints = [1, 2, 3]
     println([0.5, ...ints])
+}
+```
+
+### LoopBodySpreadNeedsJoin
+
+`0x0300023F` · Error · `SemanticDiag::LoopBodySpreadNeedsJoin`
+
+**Fix**
+
+None: runtime: the road is closed today, not the program's mistake
+
+**Message**
+
+```text
+The '...' this repetition's body writes stands for its operand's elements where the round's value goes.
+```
+
+**Help**
+
+```text
+The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`, run as `camel test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`)
+
+```camel
+// A loop whose head declares no state hands the rounds' values out, so a spread where the body's
+// value goes has a position to stand in; joining a round's segment into what the loop hands out
+// is not built yet, and the shape is reported by name instead of built as something else.
+func main() sync {
+    println(loop for x in [1, 2] do ...[x, x])
+}
+```
+
+### LoopStateBodySpread
+
+`0x03000240` · Error · `SemanticDiag::LoopStateBodySpread`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+A 'loop' whose head declares a state writes '...' where its body's value goes.
+```
+
+**Help**
+
+```text
+Every round of a loop with a state hands on the next state, and a state is one value: there is no position a round's segment could stand in. A spread is written where a round hands on several values -- a loop whose head declares no state, and an 'each' -- and a segment a loop with a state has to keep is kept in the state and joined after the rounds.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_loop_body_spread_state.cml`, run as `camel test/cases/compile/spread_literal/err_loop_body_spread_state.cml`)
+
+```camel
+// A loop whose head declares a state hands on the next state every round, and a state is one
+// value: a spread written where the body's value goes has no position to stand in, so it is
+// reported by name rather than read as something else.
+func main() sync {
+    println(loop acc = 0 for x in [1, 2] do ...[acc + x])
 }
 ```
 

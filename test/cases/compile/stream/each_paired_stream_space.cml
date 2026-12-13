@@ -1,0 +1,12 @@
+// A repetition whose space is a tuple of sequences, one of them a stream: what the graph makes of
+// the space, and what a run does with it. Read by the plan entries that name it.
+
+func count(n: int) => int.. {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func main() sync {
+    let s = count(3)
+    let v = loop acc = 0 for x in (s, 0 .. 3) do acc + 1
+    println(v)
+}

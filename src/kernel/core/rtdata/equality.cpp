@@ -198,8 +198,8 @@ bool comparePair(slot_t a, slot_t b, const Type *type, std::vector<EqualPair> &p
     case TypeCode::Tuple: {
         const auto *tuple = static_cast<const TupleType *>(type);
         if (tuple->isNullable()) {
-            if (isNullValue(a) || isNullValue(b)) {
-                return isNullValue(a) && isNullValue(b);
+            if (isNullWord(a) || isNullWord(b)) {
+                return isNullWord(a) && isNullWord(b);
             }
             pending.push_back({nullablePayload(a), nullablePayload(b), tuple->payloadType()});
             return true;

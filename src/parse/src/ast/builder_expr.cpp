@@ -26,10 +26,10 @@ inline std::string quoteForDiagnostic(std::string text) {
 
 inline syn::TokenRef tokenOf(syn::Child child) { return child.token(); }
 
-// The end of an interval the program left out (`..b`, `a..`, `..`): the `null` literal, written at
-// the token that leaves it out. An interval's two ends are the `int?` fields of its value, and a
-// null end is what "left out" means there (design principles 4.2), so the tree holds the same
-// literal a `null` written by the program is.
+// The end of an interval the program left out (`..b`, `a..`, `..`): the `null` literal, written
+// at the token that leaves it out. An interval's two ends are the `int?` fields of its value, so
+// an end that is not written is a field with no value (design principles 4.2), and the tree holds
+// the same literal a `null` written by the program is.
 inline node_ptr_t openEndOf(syn::Child separator) {
     const syn::TokenRef token = separator.token();
     node_ptr_t node           = createNodeAs<LiteralLoad>(Literal(LiteralType::Null, "null"));
@@ -1101,17 +1101,16 @@ rangeExpr
     ;
 `..` is the interval and `<>` the composition (design principles 4.2). The two are different node
 kinds below, so the readings are decided by the token rather than left to the types of the
-operands: an interval and a composition are not one construct in the tree.
-An end the program left out (`..b`, `a..`, `..`) is the null of the interval's own field: the
-value's two ends are `int?`, and a null end is what "left out" means there (design principles
-4.2), so the tree holds the literal `null` that an end not written means, at the token that left
-it out. Which ends a value has is then in the value, and no reader has to know the spelling.
+operands: an interval and a composition are not one construct in the tree. An interval's end may be
+left out (`a..`, `..b`, `..`): the value's two ends are the `int?` fields of its record, so the
+operand a separator has not got is the `null` literal, written at that separator. A composition has
+both of its operands, so the same rule never leaves one out there.
 */
 Value Builder::visitRangeExpr(cst::RangeExpr context) {
     ENTER("RangeExpr");
-    // The operators are the node's token children, in the order the program wrote them; the
-    // operands are its expression children, so the two ends one operator joins are the operands
-    // on either side of it.
+    // The operators are the node's token children, in the order the program wrote them, and the
+    // operands are its expression children: the ends one operator joins are the operands on
+    // either side of it.
     std::vector<syn::Child> operators;
     for (size_t i = 0; i < context->childCount(); i++) {
         if (context->child(i).isToken()) {
@@ -1629,11 +1628,25 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     }
     const auto forClause   = context->get<cst::LoopFor>();
     const auto whileClause = context->get<cst::LoopWhile>();
-    Reference binder;
+    std::vector<Reference> binders;
     if (forClause) {
-        binder = Reference(forClause->get<cst::IdentDef>()->text());
+        if (const auto tuple = forClause->get<cst::EnumTuplePattern>()) {
+            // One name per sequence of a space that pairs several by position: the pattern the
+            // `each` head reads (`visitEachExpr`). A leaf that binds nothing takes its position
+            // like the names beside it and names nothing (`_`), so the positions after it still
+            // name the components they were written against.
+            for (const auto field : tuple->all<cst::Pattern>()) {
+                if (const auto name = field->get<cst::IdentRef>()) {
+                    binders.emplace_back(name->text());
+                } else {
+                    binders.emplace_back("_");
+                }
+            }
+        } else {
+            binders.emplace_back(forClause->get<cst::IdentDef>()->text());
+        }
     }
-    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binder, stateTypes);
+    node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binders, stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
     node_ptr_t sequence = createNodeAs<OptionalLoad>("Data");

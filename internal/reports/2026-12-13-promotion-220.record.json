@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 216,
-  "tip": "6c8c30b8be7f6b5acf3bd4094c86035d246fdb0c",
+  "promotion": 220,
+  "tip": "f68a99f15d5c078b39a091639f38c53f8663cac0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/gct/builder_data.cpp (shared), src/compile/src/gct/tree.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_expr.cpp (shared), src/compile/src/gir/builder_rest.cpp (shared) and 2 more changed)",
-    "note": "1134 entries of the fast layer declare more than one back end (3828 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1134,
-    "copies": 3828,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/exec/include/camel/execute/stream_recipe.h (exec), src/stdlib/std/exec/stream_recipe.cpp (exec), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_composition.cpp (shared) and 2 more changed)",
+    "note": "1139 entries of the fast layer declare more than one back end (3844 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1139,
+    "copies": 3844,
     "names": [
       "fvm",
       "inline_fvm",
@@ -484,15 +484,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 455,
-    "hash": "cd3028f2421e8af7c6badd221e4c4f7dfbc9a185a65333762b07b841bb17c246"
+    "hash": "d88ad8c01a1431e44eb6beafdb961c80612c83ea708804c8e89540078261bd5e"
   },
   "jobs": 8,
-  "measured_at": "2026-12-12T19:35:26.668Z",
+  "measured_at": "2026-12-13T01:41:44.359Z",
   "readings": {
-    "total": 8311,
-    "pass": 7912,
-    "fail": 320,
-    "skip": 74,
+    "total": 8337,
+    "pass": 7927,
+    "fail": 336,
+    "skip": 69,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -504,13 +504,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-215-reds.tsv",
+    "against": "2026-12-13-promotion-219-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 3,
+    "unattributed_reds": [
+      "gpu.block_residency adam_zero_rounds_cuda"
+    ],
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -518,7 +520,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-13-promotion-216-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-13-promotion-220-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -530,21 +532,40 @@
     "still_red_not_timeout": []
   },
   "missing_cases": [
-    "parse.core/syntax.no_spread_in_array_literal"
+    "parse.rulings/rulings.open_range_not_in_language"
   ],
-  "red_table": "internal/reports/2026-12-13-promotion-216-reds.tsv",
-  "red_table_rows": 320,
-  "durations_file": "internal/reports/2026-12-13-promotion-216-durations.tsv",
-  "durations_on": "record/promotion-216-6c8c30b8be7f",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-216-reds.tsv",
-  "cards_read_at": "6c8c30b8be7f6b5acf3bd4094c86035d246fdb0c",
+  "red_table": "internal/reports/2026-12-13-promotion-220-reds.tsv",
+  "red_table_rows": 336,
+  "durations_file": "internal/reports/2026-12-13-promotion-220-durations.tsv",
+  "durations_on": "record/promotion-220-f68a99f15d5c",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-220-reds.tsv",
+  "new_red_names": [
+    "gpu.block_residency adam_zero_rounds_cuda"
+  ],
+  "merges_in_range": [
+    "f68a99f15d Bring the language references' grammar blocks and the item's branch list up to the tip",
+    "77a937697a Merge the batch built at fc3e87641972: lane/C-1210-1261-analysis-fold, lane/C-1210-1262-fold-argument-order",
+    "4038c7b943 List the branches the release item owns as they stand, so every open branch has an owner",
+    "aa2a48fa6b Merge lane/C-1210-1263-prl-region-recipe into integration",
+    "8220f09548 generated files checked and regenerated on the merged tree",
+    "b83cde827e Merge lane/C-1210-1258 into integration",
+    "bd7c889696 Merge record/promotion-219-c9e0d8614c9d into integration",
+    "0bc8695e48 Record the cards that own the six reds the newest layer reading compared as new: two go to the array-only last_or of the stream library, two to the cases still written for a loop that hands back an array",
+    "77957ef8d4 Merge fsh-dev into integration"
+  ],
+  "cards_read_at": "71f57f3cd6741ef932ece52797e136f531ea44a5",
   "cards_at_publish": {
-    "read_at": "6c8c30b8be7f6b5acf3bd4094c86035d246fdb0c",
-    "known_by_card": [],
+    "read_at": "71f57f3cd6741ef932ece52797e136f531ea44a5",
+    "known_by_card": [
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "4730ceee87b60d0f085040bb6a1146120560c149",
-  "pushed_develop_sha": "6c8c30b8be7f6b5acf3bd4094c86035d246fdb0c",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "c9e0d8614c9d8998a3c164c89ec22f1d1b8d6215",
+  "pushed_develop_sha": "f68a99f15d5c078b39a091639f38c53f8663cac0",
+  "published_by": "promote.mjs publish, after the measurement"
 }

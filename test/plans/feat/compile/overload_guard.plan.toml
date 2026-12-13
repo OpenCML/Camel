@@ -10,21 +10,21 @@ timeout_ms = 20000
 
 [[tests]]
 name = "overload_guard.retry_range_reduce"
-desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so no candidate takes the call; it is reported at the call (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
+desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so the `with` position does not fit the one declaration and the call is reported there (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
 kind = "negative"
 case = "../../../cases/compile/overload_guard/err_range_reduce_initial.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 
 [[tests]]
 name = "overload_guard.array_reduce_control"
-desc = "The same two `with` arguments over an array literal: `NoMatchingFunction` at the call, exit 1 -- the reading the range form has to match."
+desc = "The same two `with` arguments over an array literal: the same refusal at the `with` position (GenericArgumentsMismatch), exit 1 -- the reading the range form has to match."
 kind = "negative"
 case = "../../../cases/compile/overload_guard/err_array_reduce_initial.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 
 [[tests]]
 name = "overload_guard.range_reduce_legal"

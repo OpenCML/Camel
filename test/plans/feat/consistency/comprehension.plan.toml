@@ -1545,3 +1545,39 @@ expect_stdout_exact = "[50, fault, 20, fault, 10]\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
+# A space of several sequences one of which is a stream: every round takes one element of each --
+# the counted component on the graph at the round's number, the streamed one as it arrives -- and
+# the rounds end when any component does. The space stays the tuple the program wrote: there is no
+# count to walk, because a stream's elements do not exist until a round asks for one. The body's
+# value is `void`, so the repetition runs for its effects and each round prints one number; a space
+# with a stream component delivers a stream, and this build has no collector for one. The printed
+# numbers pair the two components of a round (`x * 100 + y`), so a round that read another round's
+# element prints a number outside the set, and the groups tell the two stop conditions apart: the
+# rounds are the set's elements, the shortest component's end is its count.
+[[tests]]
+name = "each.tuple_space_with_a_stream"
+desc = "`each` over `(stream, array)`: one element of each component a round, the counted one at the round's number and the streamed one as it arrives, ending at whichever component ends first (`repetition.cn.md` section 5: a tuple with a stream component delivers a stream). The body is `void`, so the rounds run for their effects and print `x * 100 + y`, a number that pairs the two components of one round: four rounds, a stream that ends first, an array that ends first, and a range component read at the round's number with no array of it built. An element read from another round, or a component read at another position, prints a number outside the set. The parallel back end has no path for a space it must pull from -- it wants a round count before it starts, and this space has none."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_over_tuple_with_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+expect_exit = 0
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+verify_script = """
+({ input, assert }) => {
+// The rounds are the effects of a `void` body, so their order is the `each`'s own: what the reading
+// fixes is the set of rounds and each round's pairing, not the order they were printed in. The four
+// groups add a thousand each, so a group's numbers say which pair of components made them: the
+// stream's element hundreds and the counted one units.
+const printed = input.normalized.stdout.split(String.fromCharCode(10)).map((one) => one.trim()).filter((one) => one.length > 0)
+const expected = ['110', '220', '330', '440', '1110', '1220', '2110', '2220', '3100', '3201', '3302']
+const seen = printed.slice().sort((a, b) => Number(a) - Number(b))
+assert(seen.length === expected.length, `the walk printed ${seen.length} number(s): ${JSON.stringify(printed)}. The four groups name 11 rounds, and a group that ran the wrong number of them is a stop condition that did not hold`)
+for (let i = 0; i < expected.length; ++i) {
+  assert(seen[i] === expected[i], `the printed numbers are ${JSON.stringify(seen)}, expected ${JSON.stringify(expected)}: a number outside the set pairs the components of two different rounds, or reads a component at another position`)
+}
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

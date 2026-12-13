@@ -427,7 +427,7 @@ slot_t __json_encode__(ArgsView &with, ArgsView &norm, Context &ctx) {
         slot_t slot = with.slot(0);
         bool given  = true;
         if (asNullable(with.type(0)) != nullptr) {
-            given = !isNullValue(slot);
+            given = !isNullWord(slot);
             slot  = nullablePayload(slot);
         } else if (with.type(0)->code() != TypeCode::Int64) {
             given = false; // the type of `null`
@@ -568,7 +568,7 @@ JsonAccessorArg jsonAccessorArg(ArgsView &norm, size_t i) {
         return arg;
     }
     if (tagged->isNullable()) {
-        if (isNullValue(slot)) {
+        if (isNullWord(slot)) {
             return arg; // a null `Json?`, or the null of a `Json!?`
         }
         slot = nullablePayload(slot);

@@ -256,19 +256,25 @@ void ParserImpl::parseRelational() {
 /// composition by pipe).
 /// `..` is the interval and `<>` is the composition; each has one reading (design principles
 /// 4.2), and the AST builder tells them apart by the operator token.
-/// An interval's two ends are both optional: `a..`, `..b` and `..` name the same value with one
-/// end, or both, left out (design principles 4.2). The value keeps the ends it has in its own
-/// fields, so the forms are read here and not refused; the forms that need a finished end say so
-/// where they read one. A composition has no open form: after `<>` the right operand is written,
-/// and a missing one is the error it always was.
+/// An interval's two ends are both optional: `a..`, `..b` and `..` are the same value with one
+/// end, or both, left out (design principles 4.2). The value's two ends are the `int?` fields of
+/// its record, so an end that is not written is a field with no value and the forms are read here
+/// rather than refused; a reader that needs a finished end says so where it reads one. A
+/// composition has no open form: after `<>` the right operand is written, and a missing one is
+/// the error it always was.
 /// Inside a subscript the `..` is the slice's separator, and `noRange_` is on there: the
 /// dimension reads `a..b` as two ends, not as a range value (see `parseSliceIndices`).
 void ParserImpl::parseRange() {
     const size_t m = mark();
+    // An operand that continues the line: a `+` or `-` that starts one starts a statement
+    // instead (rule 2), so it is not the end the interval leaves out.
+    const auto startsOperand = [&]() {
+        return startsExpr(cur_) && !(lineBreak() && (cur_ == TK::Plus || cur_ == TK::Minus));
+    };
     // `..b` and `..` begin with the separator: the start of the interval is left out.
     if (cur_ == TK::DotDot && !noRange_ && !panic_) {
         bump();
-        if (startsExpr(cur_)) {
+        if (startsOperand()) {
             parseAdditive();
         }
         close(m, NK::RangeExpr);
@@ -279,9 +285,8 @@ void ParserImpl::parseRange() {
     while ((cur_ == TK::DotDot || cur_ == TK::LtGt) && !noRange_ && !panic_) {
         const bool interval = cur_ == TK::DotDot;
         bump();
-        // A left-out end is the interval's (`a..`); the composition's right operand is written,
-        // and reading it here is what reports it when it is missing.
-        if (startsExpr(cur_) || !interval) {
+        // A left-out end is the interval's (`a..`); the composition's right operand is written.
+        if (startsOperand() || !interval) {
             parseAdditive();
         }
         any = true;
@@ -752,17 +757,27 @@ void ParserImpl::parseLiteral() {
     close(m, NK::Literal);
 }
 
+/// spreadValue : '...' dataExpr
+/// `...e` stands for the elements of `e`, in the position it is written in: the arguments left
+/// over (a compile-time tuple, design principles 5.5), an item of an array literal, or the value
+/// a repetition's round hands on. A `..` is reported as the spelling `...` and then read as the
+/// spread it was meant to be, so one mistake is one sentence.
+void ParserImpl::parseSpreadValue() {
+    const size_t m = mark();
+    bump();
+    parseExpr();
+    close(m, NK::RestValue);
+}
+
 /// indexValue : '...'? dataExpr
 /// `...e` is a rest argument: the arguments left over, as a compile-time tuple (design
-/// principles 5.5). A leading `..` is not that mark: `..b` is a range that leaves its start out
-/// (design principles 4.2), so it is read as the expression it starts, and only the three dots
-/// are the rest argument.
+/// principles 5.5). A leading `..` is not that mark: `..b` and `..` are intervals leaving an end
+/// out (design principles 4.2), so they are read as the expression they start, and only the three
+/// dots are the rest argument.
 void ParserImpl::parseIndexValue() {
     if (cur_ == TK::Ellipsis) {
-        const size_t m = mark();
-        bump();
-        parseExpr();
-        return close(m, NK::RestValue);
+        parseSpreadValue();
+        return;
     }
     parseExpr();
 }
@@ -1616,17 +1631,20 @@ void ParserImpl::parseEnumStructPattern() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
-///          | 'loop' loopFor 'do' blockExpr
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' loopBody
+///          | 'loop' loopFor 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
-/// loopFor : 'for' identDef 'in' logicalOrExpr
+/// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
 /// A loop is an expression with a state (design principles 3.10): each
 /// name of the state is declared once in the head with its first value, several separated by
 /// commas; the expression after `do` is evaluated once per round and its value is the state of
 /// the next round (a tuple when the state has several names); the value of the loop is the last
 /// state. `for` takes the elements of a sequence one per round, `while` goes on as long as its
-/// condition holds, and with both the loop ends when either does.
+/// condition holds, and with both the loop ends when either does. A space whose rounds pair several
+/// sequences by position is one tuple value, and the head takes one name per sequence as a tuple
+/// pattern -- `for (x, y) in (xs, ys)` -- so the round sees the pair; the pattern is the one
+/// `match` reads, as in an `each` head.
 /// The state may be left out when the loop only walks a sequence for its effects -- `loop for x in
 /// xs do println(x)`: nothing is carried from one round to the next, so there is no first value to
 /// write either, and the loop's value is void. `while` alone is still refused (a loop with no state
@@ -1636,6 +1654,10 @@ void ParserImpl::parseEnumStructPattern() {
 /// follows. A comma after a first value starts another name of the state only when a name and
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
+/// A body written `...e` hands on the elements of `e` instead of one value: the round puts a
+/// whole segment into what the repetition hands out, where the round stands (design/release
+/// pick-join `join` 2). Only a loop whose head declares no state has that position -- a loop with
+/// a state hands on the next state, which is one value -- and the builder refuses the rest by name.
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();
@@ -1667,7 +1689,13 @@ void ParserImpl::parseLoop() {
     if (cur_ == TK::KwFor && !panic_) {
         const size_t fm = mark();
         bump();
-        parseIdentDef();
+        // One name per sequence of a paired space: the tuple pattern `match` reads, which is the
+        // one an `each` head reads too (`parseEnumTuplePattern`).
+        if (cur_ == TK::LParen) {
+            parseEnumTuplePattern();
+        } else {
+            parseIdentDef();
+        }
         if (!panic_ && expect(TK::KwIn)) {
             parseLogicalOr();
         }
@@ -1685,9 +1713,23 @@ void ParserImpl::parseLoop() {
         unexpected({e(TK::KwFor), e(TK::KwWhile)});
     }
     if (!panic_ && expect(TK::KwDo)) {
-        parseBlockExpr();
+        parseLoopBody();
     }
     close(m, NK::LoopExpr);
+}
+
+/// loopBody : spreadValue | blockExpr
+/// What a round hands on is the body's value; `...e` puts the elements of `e` there instead of
+/// one value, and every other body is read the way what follows `then` is.
+void ParserImpl::parseLoopBody() {
+    if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
+        if (cur_ == TK::DotDot) {
+            unexpected({e(TK::Ellipsis)});
+        }
+        parseSpreadValue();
+        return;
+    }
+    parseBlockExpr();
 }
 
 /// eachExpr : ('each' | 'find' | 'race') eachFor eachIf?
