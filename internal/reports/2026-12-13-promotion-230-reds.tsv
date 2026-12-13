@@ -1,19 +1,9 @@
-# 290 failed in this layer; 5 taken in as known; 285 left in this table
+# 256 failed in this layer; 5 taken in as known; 251 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
-benchmarks.smoke	benchmarks.rq1.b1_mandelbrot	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.c0_markov_chain	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.c1_monte_carlo	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.c2_mandelbrot_rows	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.adaptive_ode	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.early_stop_train	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_varlen	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
-compile.fold_arms	fold_arms.after_inline_gate	exit	expected exit 0, got exit 1
-compile.fold_arms	fold_arms.std_opt_fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -63,15 +53,10 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 defun	defun.stream.pull_lowered	assertion	verification exited 1
 defun	defun.stream.pull_through_opt	assertion	verification exited 1
-feat.capture.lang_column	lang_column.reads	exit	expected exit 0, got exit 1
-feat.capture.lang_column	odeint_adaptive.fvm	exit	expected exit 0, got exit 1
-feat.capture.lang_column	reinforce_episode.fvm	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
-gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
@@ -167,7 +152,6 @@ modules.fusion_group	fusion_group.profile.none	exit	expected exit 0, got exit 1
 modules.graph	constant_folding_makes_a_value	exit	expected exit 0, got exit 1
 modules.graph	constants_of_every_type	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
-modules.graph_function	graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 11 chars, got 19 chars): expected "6 8\nedited\n", got "[1, 3, 6] 8\nedited\n"
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -210,29 +194,11 @@ opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdou
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
-opt.e9	rc05_seed256.opt.fvm	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.opt.jit	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.opt.nvm	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.opt.prl	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.without_the_pass.fvm	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.without_the_pass.jit	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.without_the_pass.nvm	exit	expected exit 0, got exit 1
-opt.e9	rc05_seed256.without_the_pass.prl	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.inline_dce.fvm	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.inline_dce.jit	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.inline_dce.nvm	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.inline_dce.prl	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.without_the_pass.fvm	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.without_the_pass.jit	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.without_the_pass.nvm	exit	expected exit 0, got exit 1
-opt.e9	rc07_seed140.without_the_pass.prl	exit	expected exit 0, got exit 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
-opt.progen8_arm	progen8_arm.inline_then_fold.nvm	exit	expected exit 0, got exit 1
-opt.progen8_arm	progen8_arm.reference.nvm	exit	expected exit 0, got exit 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
 opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
