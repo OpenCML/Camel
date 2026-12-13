@@ -4,6 +4,7 @@
 #include "camel/core/mm/deferred.h"
 
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <vector>
 
