@@ -1,0 +1,25 @@
+/**
+ * A loop that appends to its array state and also hands each round's state to a collecting slot:
+ * the slot keeps every round's value apart, so the round's state is read once more before the next
+ * one is built (`:struct/copy_arr` per round). That reader's result is storage of its own, so it
+ * does not hold the value it read, and the append is still the in-place form
+ * (`:struct/append_arr_owned`, which asks the array at run time whether it is the only holder;
+ * design principles 10.5, 11.3; docs/design/arrays-memory/README.cn.md 4.3.1, the loop's collecting
+ * slot among the conflicts).
+ *
+ * The reading is the tape: one entry per round, the entry is the state as that round handed it on,
+ * and the last entry is the state the loop ended with. Read the graph side with `std::jgir`: a copy
+ * per round beside one in-place append and no copying append.
+ *
+ * Run: camel test/cases/compile/var/append_after_a_snapshot.cml std::nvm
+ *      camel test/cases/compile/var/append_after_a_snapshot.cml std::jgir std::nop
+ */
+func tape_of_states(n: int) => (int[][], int[]) {
+    let states = loop xs = [0], tape = [] as int[][] while len(xs) < n do (xs->append<7>, tape->append<xs>)
+    return if len(states) == 0 then ([] as int[][], [0]) else ((states->last).1, (states->last).0)
+}
+
+func main() sync {
+    let (tape, last) = tape_of_states(200)
+    println(len(tape), len(tape[0]), len(tape[198]), len(last), last[199])
+}

@@ -884,3 +884,49 @@ assert(only('std:struct/append_arr').length === 0,
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+# The collecting slot reads the round's state before the next one is built, and that read is a copy
+# whose result is storage of its own: it does not hold the value, so the append stays in place.
+[[tests]]
+name = "var.append_after_a_snapshot"
+desc = "A loop state appended in place while a second state keeps every round's value (`tape->append<xs>`): 200 rounds give 200 tape entries whose lengths run 1 to 200, and the last round's state is 200 long with the appended value at its end."
+kind = "behavior"
+case = "../../../cases/compile/var/append_after_a_snapshot.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const fields = out.split(/\s+/).map(Number)
+assert(fields.length === 5, `expected five numbers:\n${out}`)
+assert(fields[0] === 199 && fields[1] === 1 && fields[2] === 199,
+    `the tape's entries, first length and last length: ${out}`)
+assert(fields[3] === 200 && fields[4] === 7, `the last round's state: ${out}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_after_a_snapshot.gir"
+desc = "The graph side of the same case: the rounds read their state through one copy each and append it in place, so the collected graph holds `:struct/copy_arr` beside `:struct/append_arr_owned` -- a copy does not hold what it read."
+kind = "behavior"
+case = "../../../cases/compile/var/append_after_a_snapshot.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const gir = JSON.parse(input.stdout)
+const graph = gir.graphs.find((g) => g.name === 'tape_of_states')
+assert(graph, 'the tape_of_states graph is in the dump')
+const only = (label) => graph.nodes.filter((n) => n.label === label)
+assert(only('std:struct/copy_arr').length >= 1,
+    `no copy of the round's state: ${only('std:struct/copy_arr').length}`)
+assert(only('std:struct/append_arr_owned').length >= 1,
+    `no in-place append: ${only('std:struct/append_arr_owned').length}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
