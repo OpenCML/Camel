@@ -3442,6 +3442,7 @@ b07f29410b92defc ok test/cases/linear/loops/shapes.cml
 c6a658d93a725b0e ok test/cases/linear/loops/state_in_place_block.cml
 90443753b7791c24 ok test/cases/linear/loops/state_in_place_multi.cml
 1183e50c466f63f4 ok test/cases/linear/loops/state_nested_in_place.cml
+7c8fa26b401c50c5 ok test/cases/linear/loops/state_sequence_struct.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
 c8b9f08950b36fec ok test/cases/linear/loops/tuple_destructure.cml
 06b7deea1c692963 ok test/cases/linear/loops/without_state.cml
