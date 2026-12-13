@@ -20,6 +20,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -6545,19 +6546,40 @@ void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph)
     }
     auto &draft       = graph->edit();
     const auto &table = camel::core::OperatorTable::instance();
-    // A reader that cannot see the sequence as a sequence: `len` asks how many rounds there were
-    // and `last` takes the state the final round left, so neither reads an earlier position.
-    const auto readsOnlyTheEnd = [&](node_handle_t node) {
-        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+    // Whether `reader` takes no more than the end and the extent of the value `value` names. The
+    // rule is the one the runtime fact is computed from (`fact::readsOnlyTheEndOf`, read off the
+    // graph view the draft and a frozen graph share), so this side does not state the reading
+    // again. A reader that is a call has no shape of its own: what it needs of the value is the
+    // callee body's answer at the port that takes this argument, and that body is asked once, at
+    // its own port (`fact::portConsumersNeedWholeSequence`).
+    const auto readsOnlyTheEnd = [&](node_handle_t value, node_handle_t reader) {
+        if (camel::runtime::fact::readsOnlyTheEndOf(draft, reader.id)) {
+            return true;
+        }
+        if (!graph->hasFuncTarget(reader.id)) {
             return false;
         }
-        const camel::core::OperId oper = operIdOf(node);
-        if (oper == camel::core::kNoOper) {
+        const auto &target = graph->funcTarget(reader.id);
+        if (target == nullptr) {
             return false;
         }
-        const auto spelled = table.uri(oper);
-        return spelled == camel::core::uri::StructLastArr ||
-               spelled == camel::core::uri::StructLenArr;
+        const auto inputs = normInputsOf(reader);
+        size_t position   = inputs.size();
+        for (size_t i = 0; i < inputs.size(); ++i) {
+            if (inputs[i] == nodeIdOf(value)) {
+                position = i;
+                break;
+            }
+        }
+        if (position == inputs.size()) {
+            return false;
+        }
+        const camel::graph::Graph *callee = &target->view();
+        const auto ports                  = callee->view().ports(camel::graph::PortGroup::Normal);
+        if (position >= ports.size()) {
+            return false;
+        }
+        return !camel::runtime::fact::portConsumersNeedWholeSequence(*callee, ports[position]);
     };
     const auto isMemberRead = [&](node_handle_t node) {
         if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
@@ -6585,14 +6607,14 @@ void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph)
                 if (isMemberRead(reader)) {
                     for (const auto &fromMember : {normUsersOf(reader), withUsersOf(reader)}) {
                         for (runtime::gc_node_ref_t inner : fromMember) {
-                            if (!readsOnlyTheEnd(nodeDraftOf(reader)->ref(inner))) {
+                            if (!readsOnlyTheEnd(reader, nodeDraftOf(reader)->ref(inner))) {
                                 readAsSequence = true;
                             }
                         }
                     }
                     continue;
                 }
-                if (!readsOnlyTheEnd(reader)) {
+                if (!readsOnlyTheEnd(loop, reader)) {
                     readAsSequence = true;
                 }
             }

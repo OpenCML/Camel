@@ -148,11 +148,6 @@ namespace uri {
 inline constexpr std::string_view StructAppendArr      = "std:struct/append_arr";
 inline constexpr std::string_view StructAppendArrOwned = "std:struct/append_arr_owned";
 inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
-/// The last element of an array (`last`, `prelude.cml`): the one read of a loop's sequence that
-/// takes its end and nothing else. A reader that has the node compares this name rather than
-/// spelling it, as it does `StructLenArr` -- a loop read through this one does not read its old
-/// state again, so it may own that state in place.
-inline constexpr std::string_view StructLastArr = "std:struct/last_arr";
 /// The length of a string's code points and the one character at a code point: the same pair of
 /// names a string needs that `StructLenArr` and `IndexArr` are for an array. A reader that walks a
 /// string by position -- a repetition whose space pairs a string with another sequence -- asks the

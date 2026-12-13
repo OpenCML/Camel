@@ -61,11 +61,14 @@ gc_node_ref_t addInt(GraphTransaction &transaction, int64_t value) {
         camel::core::rtdata::toSlot<int64_t>(value), Type::Int64());
 }
 
-/// The value of the LOOP node after the rewrite: (state…, array_0, array_1).
-Type *collectedValueType(const std::vector<Type *> &stateTypes, Type *elem) {
+/// The value of the LOOP node after the rewrite: (state…, one array per slot), the slots the loop
+/// already collected before the two this pass adds.
+Type *collectedValueType(
+    const std::vector<Type *> &stateTypes, const std::vector<Type *> &slotElems) {
     std::vector<Type *> components = stateTypes;
-    components.push_back(ArrayType::create(elem));
-    components.push_back(ArrayType::create(elem));
+    for (Type *elem : slotElems) {
+        components.push_back(ArrayType::create(elem));
+    }
     return TupleType::create(std::move(components));
 }
 
@@ -82,23 +85,40 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
     size_t changed = 0;
     for (gc_node_ref_t id : loops) {
         const LoopView view(*owner, id);
-        if (view.collectionCount() != 0) {
-            continue; // already a collecting loop (the pass ran before)
+        // The slots the loop already collects keep their places: the body gives this round's value
+        // for each of them where it already does, and the two this pass adds follow at the end.
+        const size_t s = view.collectionCount();
+        bool bodyGivesSlots = true;
+        for (size_t c = 0; c < s; ++c) {
+            bodyGivesSlots = bodyGivesSlots && view.collectionSlotValue(c) != kInvalidNodeRef;
         }
-        // The summary form is (state, len, len): it is defined for a loop whose state is one value.
-        // A loop with more -- a stream's (stream, done, state), a state the program wrote as two --
-        // is left exactly as the program wrote it. Leaving it alone is what this pass may do and
-        // refusing is not: it runs on legal programs, and a shape it does not summarize is not a
-        // program that failed (an optimization never makes a legal program fail). Nothing is
-        // printed for it either: a pass that did not fire is not news the program's output carries.
-        if (summary && view.stateCount() != 1) {
+        if (!bodyGivesSlots) {
+            CAMEL_LOG_DEBUG_S(
+                "LoopCollect",
+                "the loop at origin {} in graph {} collects {} slot(s) but its body does not give "
+                "their values; it is left as it is",
+                owner->nodeOrigin(id),
+                owner->name(),
+                s);
+            continue;
+        }
+        // The summary form is (state, len, len): it is defined for a loop whose state is one value and
+        // that collects nothing beside these two slots. A loop with more -- a stream's (stream, done,
+        // state), a state the program wrote as two, a loop whose value already carries collected
+        // slots -- is left exactly as the program wrote it, because the form has no place for them and
+        // a reader of the loop's value reads the places it has. Leaving it alone is what this pass may
+        // do and refusing is not: it runs on legal programs, and a shape it does not summarize is not
+        // a program that failed (an optimization never makes a legal program fail). Nothing is printed
+        // for it either: a pass that did not fire is not news the program's output carries.
+        if (summary && (view.stateCount() != 1 || s != 0)) {
             CAMEL_LOG_DEBUG_S(
                 "LoopCollect",
                 "the summary form is (state, len, len); the loop at origin {} in graph {} has {} "
-                "state value(s) and is left as it is",
+                "state value(s) and {} collected slot(s), and is left as it is",
                 owner->nodeOrigin(id),
                 owner->name(),
-                view.stateCount());
+                view.stateCount(),
+                s);
             continue;
         }
         const uint64_t origin = owner->nodeOrigin(id);
@@ -123,14 +143,26 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         Type *const elem      = stateTypes.front();
         const bool increments = elem != nullptr && elem->equals(Type::Int64());
 
-        // The body: return (state_0 … state_{k-1}, next_state_0, next_state_0 + 1).
+        // The body: the state values, the value each slot the loop already collects gets this round,
+        // then the two this pass adds -- next_state_0 and next_state_0 + 1.
         const gc_node_ref_t produced = body.draftIdOfSourceRef(view.nextState());
         ASSERT(produced != kInvalidNodeRef, "A LOOP body's result is not in its draft.");
+        std::vector<Type *> slotElems;
+        for (size_t c = 0; c < s; ++c) {
+            slotElems.push_back(view.collectionElemType(c));
+        }
+        const bool bodyResultIsTuple = k > 1 || s > 0;
         std::vector<gc_node_ref_t> values;
         for (size_t j = 0; j < k; ++j) {
             values.push_back(
-                k == 1 ? produced
-                       : addAccs(transaction, produced, stateTypes[j], static_cast<uint32_t>(j)));
+                bodyResultIsTuple
+                    ? addAccs(transaction, produced, stateTypes[j], static_cast<uint32_t>(j))
+                    : produced);
+        }
+        for (size_t c = 0; c < s; ++c) {
+            const gc_node_ref_t kept = body.draftIdOfSourceRef(view.collectionSlotValue(c));
+            ASSERT(kept != kInvalidNodeRef, "A collecting LOOP's body does not give a slot's value.");
+            values.push_back(kept);
         }
         const gc_node_ref_t slot0 = values.front();
         const gc_node_ref_t slot1 = increments
@@ -143,12 +175,16 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                                         : slot0;
         values.push_back(slot0);
         values.push_back(slot1);
+        slotElems.push_back(elem);
+        slotElems.push_back(elem);
 
         std::vector<Type *> bodyComponents = stateTypes;
-        bodyComponents.push_back(elem);
-        bodyComponents.push_back(elem);
+        for (Type *slotElem : slotElems) {
+            bodyComponents.push_back(slotElem);
+        }
         auto *const bodyType       = TupleType::create(std::move(bodyComponents));
-        auto *const empty          = ::Tuple::create(k + 2, camel::core::mm::autoSpace());
+        auto *const empty = ::Tuple::create(static_cast<size_t>(k) + slotElems.size(),
+                                            camel::core::mm::autoSpace());
         const gc_node_ref_t source = body.materializeStaticValue(
             camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(empty),
             bodyType);
@@ -160,13 +196,15 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         results[0] = fill;
         body.setWithInputs(loopId, results);
 
-        // The node: its value is the state and the two tapes.
+        // The node: its value is the state and one array per slot, the ones it already collected
+        // and the two the pass added.
         auto &ownerDraft      = body;
         const gc_node_ref_t draftId = loopId;
-        Type *const valueType = collectedValueType(stateTypes, elem);
+        Type *const valueType = collectedValueType(stateTypes, slotElems);
         ownerDraft.setNodeDataType(draftId, valueType);
         ownerDraft.setNodeDataIndex(draftId, ownerDraft.allocateRuntimeSlot(valueType));
-        ownerDraft.setLoopCollectionCount(draftId, 2);
+        const uint32_t slotCount = static_cast<uint32_t>(slotElems.size());
+        ownerDraft.setLoopCollectionCount(draftId, slotCount);
 
         if (summary) {
             // The loop's users keep seeing a compact value: (state, len(tape0), len(tape1)).
@@ -182,11 +220,12 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
             const bool isReturn = ownerDraft.returnNode() == draftId;
 
             const auto *const valueTuple = static_cast<const TupleType *>(valueType);
+            const uint32_t firstAdded    = static_cast<uint32_t>(k + s);
             const gc_node_ref_t state    = addAccs(transaction, draftId, stateTypes.front(), 0);
             const gc_node_ref_t tape0 =
-                addAccs(transaction, draftId, valueTuple->typeAt(1), static_cast<uint32_t>(1));
+                addAccs(transaction, draftId, valueTuple->typeAt(firstAdded), firstAdded);
             const gc_node_ref_t tape1 =
-                addAccs(transaction, draftId, valueTuple->typeAt(2), static_cast<uint32_t>(2));
+                addAccs(transaction, draftId, valueTuple->typeAt(firstAdded + 1), firstAdded + 1);
             const gc_node_ref_t len0 = addOper(
                 transaction,
                 Type::Int64(),
