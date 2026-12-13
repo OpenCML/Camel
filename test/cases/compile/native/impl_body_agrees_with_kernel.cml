@@ -1,0 +1,34 @@
+/**
+ * `#impl` keeps two answers for one function (design principles 10.4): the kernel declared beside
+ * it runs the program, and its body is the meaning the passes that look inside expand. The two have
+ * to answer the same thing, so one program asks both about the same edge cases -- an empty subject,
+ * and a subject shorter than the separator, where the body reads a last element of a sequence no
+ * round wrote.
+ *
+ * The kernel answers through the ordinary call, which is one operator. The body answers through
+ * `grad`, whose lift has to look inside `split` to differentiate it; the derivative carries the
+ * count of pieces and the length of the first one, so a body that raised the fault of reading that
+ * absent element fails the run, and a body that answered anything else prints another number.
+ */
+import { split } from str
+import { grad } from vjp
+
+// One count per reading: the pieces and the length of the first piece, for each subject.
+func count_of(empty: string[], short: string[]) => int {
+    return len(empty) * 1000000 + len(empty[0]) * 10000 + len(short) * 100 + len(short[0])
+}
+
+func through_the_kernel() => float {
+    return float(count_of(''->split<','>, 'a'->split<'::'>))
+}
+
+with <x: float>
+func through_the_body() => float {
+    return x * float(count_of(''->split<','>, 'a'->split<'::'>))
+}
+
+func main() sync {
+    let kernel = through_the_kernel()
+    let body = grad(through_the_body)<2.0>()
+    println(`impl_body_agrees_with_kernel kernel={} body={} agrees={}`->format<kernel, body, kernel == body>)
+}
