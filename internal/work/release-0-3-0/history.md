@@ -3935,3 +3935,53 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 - **派工号不是卡号**：决策者的 `D-1207-1014` 在派工消息里被写成"1014 里的三件"，我当成卡号 `C-1210-1014` 派下去；现尖上该号 **0 命中**（`git grep`、`backlog.md`、`internal/work` 三处）。内容一字不差的是 `C-1210-1257`（`internal/backlog.md:6101`，`cml.cpp:387 functionNameOf` 的 `isIdentifier` 判空、`:703 printedNameOf` 有第二条来源、`:711 callNameOf` 没有）⇒ 按 `C-1210-1257` 开枝 `lane/C-1210-1257-cml-printer-qualified-call`；决策者随后确认 1014 只是派工号。
 - **同一卡号历史上被用过两次**：`history.md:3626` 里 `C-1210-1257` 记的是另一件事（`lane/C-1210-1257-each-over-stream`，each 的迭代空间可以是流）。⇒ 报"某号是什么"之前先看它今天在 `backlog.md` 里指哪一条，历史页里同号可能是另一件事。
 - **一次正确的停手**：车道查到号不存在后，把"内容逐字吻合的邻近卡"找出来、**同时指出不拿它顶替**，交出三条 0 命中证据与只读侦察（打印器在 `src/stdlib/std/cml/cml.cpp`、调用点 `:4401/:4558/:5333`），未开枝未改文件。⇒ 口径：**名字查不到不自己编靶子**；派工里的纯数字先问"派工号还是卡号"。
+## 12-13 下午（八）：转置补不出 `last_arr`——负结果带判据
+
+决策者点的三件里，autodiff 那件证否（枝退回零笔、净内容为零 ⇒ 判无交付）：
+```
+改前 `READING_REFUSAL {"transform":"transpose","uri":"std:struct/last_arr"}`（点名了算子）
+改后 `READING_REFUSAL {"transform":"transpose","cause":"none"}` + "the rule's right side reads a value the transposed
+     function is not handed, and no declaration of a shape supplies it"
+⇒ 诊断**变粗**，不是变准 ⇒ 按判据不算进展，撤回
+```
+理由（判据级，不是"试了不行"）：转置那半只有余切、`T[]` 类型不带长度（原则 5.4），而 scatter 必须知道长度；同文件 `pick_at_t` 能写是因为**长度是它的操作数**、`idx_arr_t` 能写是因为**类型带 extents**，`last(xs)` 两者皆无——`jvp_last_arr` 的注释与 `derivative.cpp#lastArrayVjp` 都写明"核心自己的规则从值里读长度"。⇒ 缺的是正向的 `_stated` 形制，属 `C-1210-1054`，不是一条 transpose 规则；`1092` 的"补规则"做法在今天形状下证否。
+红数核平：本趟 32 条红全在 `modules.autodiff_library_reverse`，与基线 224 表 16 个名字逐一对上 × 两后端，`opt.algebra_rules` 0 红 ⇒ 新增红 0。
+另两件（split、fvm 边不变量）无靶子：`1164` 讲的是"读数读不到正文"、不是"split 缺规则"；`fvm 边不变量` 在 backlog 字面 0 命中 ⇒ 转通道请决策者指认。
+## 12-13 下午（九）：打印器那一半修好了，拒因推到更深一层
+
+`C-1210-1257`（cml 打印器给不了带 `::` 限定名调用的可写名）：改 `callNameOf` 之后，改前那句 `cannot print prelude::len: … (a lambda)` 消失，拒因变成 `prelude.cml:929:25 std::cml cannot print prelude::range_count: the operator 'std:op/tag_is_null'`（`0x030001A5`）⇒ **调用名这一半修好**；露出的是"要打印模块函数的**体**"（`range_count` 是前奏里用 Camel 写的，进了 `graphs_` 就被当声明打印），而体里的 `??` 不在可打印子集、卡面写明不许为它放宽 ⇒ 另开 `C-1210-1293`（要不要打印模块函数的体，待决策者裁定），不在这张卡里凑绿。
+判据也跟着改了：新条目要改成**不触碰 `??` 的形状**（程序自己的 `namespace` 函数 + 无体可打的前奏函数），让"调用名可写"独立可绿；一条永久红且无人认领的用例会直接踩发布闸。
+## 12-13 下午（十）：晋级 225 落地；两条卡面预测被读数推翻
+
+晋级 225 发布：`develop 80c534c473ca → 3880783ad3`，tag `promotion/225`，记录落 integration `2fdb6f5310f2`。`verdict: no new red`，`[SUMMARY] total: 8351, pass: 7975, fail: 304, skip: 65, killed by a signal: 1`，基线回到 223（工具自注 "promotion 224 read fvm, which does not cover this reading's back ends (all)"）。`new_reds 0`、`unowned []`、`unread_reds 0`、消失红 14 行（含 `generic_stream`）、转红但都有卡 9 条。
+
+**signal 仍只有 1 条**：`compile.stream/stream.take_short_stream` SIGSEGV `rc=139`（归 `C-1210-1288`）；闸门"新增崩溃为 0"这一项没变坏也没变好。
+
+**两条预测不符（读数我放这里，归因等查）**：`stream.for_loop`、`stream.while_effects`、`stream.generic_stream` 已绿，但 **`stream.for_loop_fvm` 与 `stream.stream_of_sequence` 仍红 `0x04000000`「a construction that delivers a stream holds a value that is not a recipe」**（`for_loop.cml:21:16`、`stream_of_sequence.cml:10:13`）⇒ **同一个 case，带 `.fvm` 后缀的副本红、无后缀的绿**。`unfold`/`unfold_fvm` 的 `ReturnTypeMismatch 0x03000011` 与 `chunks_shapes` 的 `NoMatchingFunction 0x0300000F` 仍在（等 `1290`）。`moved-entries` 四段均 `8232 → 8232 (0/0/0)`。
+
+**量具里的计数差第二次出现且方向一致**：`[SUMMARY] fail 304` vs record `fail 306`，差 2（224 是 207/209 同为差 2）⇒ 报决策者（元层）。
+
+**`1290` 的迁移面被复量改写**：早先粗筛的 154/72 与 51/54 都作废；现尖上口径是 **会红 46 = `len(循环值)` 45 + 下标 1**（`v->append` 真例 0，都是子串匹配的假阳性），可用出口是 `collect`（`stream.cml:152`）与 `last`/`last_or`（`prelude.cml:1075/:1086`），已写进卡面；排期在 `1292` 之后。
+## 12-13 下午（十一）：第一个由批落地的打印器用例；崩溃从"段错误"变成"具名诊断"
+
+`1257` 由合并批落进 integration：`2fdb6f5310..6c7b154d0d`，`compile: 1 of the batch's 4 file(s) reach the build: src/stdlib/std/cml/cml.cpp`、`builds 1 (62.3 s)`、`ast_hashes` 多 `qualified_call.cml` 一行、`moved-entries 8232 → 8233（added 1: trans.cml/cml.print_qualified_call）`、面 5 条含 `coverage-table.json` 的 672/672 对称位移、守卫 `297 files / 82741 lines`、`ls-remote` 同值。**我给的"`moved-entries` 不该动"是错的**：计划里新增一条 `[[tests]]` 就是一条 added；以后给三分法（这批改用例还是改 `src/stdlib`），不给结论。条目本身只在车主枝上跑过（`[PASS]`、`6/1`）⇒ 尖上按"待晋级确认"记。
+
+`1288` 的崩溃定位完成后，第一处守卫落地并**验到了**：`accsOf` 的 Tuple/Struct 两支在取值为空时抛 `RuntimeDiag::PassInternalError 0x0400000C`，带槽号、成员号、聚合种类与"生产者帧没写它"；`gotovm.cpp#openRegion` 另把"配方值个数 vs 参数槽+外部读槽"的比对从 `captures != nullptr` 里提出来（这条这一趟没触发，属防再犯）。`PROBE R held=3 params=2 inputs=1` 把卡面"回填清单漏参数"的猜想在数量层否掉。**但 `failures[0]` 仍是 SIGSEGV** ⇒ 第二处崩（解栈/收尾），"新增崩溃 0"还没达到；而"打印完诊断仍 SIGSEGV"这句只有 `meta.json` 支撑、**没有栈**，按推断记。
+
+一条要进簿子的纪律（槽被抢换来的）：**`-Build` 与 `gdb` 必须在同一次交付里连着做**——槽是共享的，隔一趟就被别的车道重建成别人的 revision，栈还是那张栈，但不再是你要的那份二进制。
+
+`1292` 的准备段交回：`test/cases/**` 里"值接到非构造结尾的 loop"共 19 处 / 12 文件；`builder_control.cpp` 的交付决定与 `collectLoopAppends` 的六个 bail 都给了行号。**范围被我收窄**：决策者的裁定只说"branch / `match` 结尾的体也交序列"，而**append 形状（状态端口单用户）按设计交的就是最终状态**（`edges.cml` 的 `squares`），因此 `:5632` 那组不动、`state_in_place_block.cml:13` 从清单划掉；若代码层分不开这两种 `returned`，停下报。
+
+`1092` 后两类的归族结论推翻了分类表：`loop_branch_in_machine` 是**编译期** `TypeNotIndexable`（用例旧主张，已迁；迁后红因变成 `transpose … std:struct/last_arr` ⇒ 归 `1054`），`loop_in_place` 与 `two_loops` 是 `split` 拒绝（`cause=tangent` / `cause=branch`），**"边不变量"一条都没有**；已为这两条开 `C-1210-1295`。
+
+清理与重做：`hook-two-diffs` 与 `env-window` 两条枝在仓里已不存在，`4445324476` 原本没有任何 ref ⇒ 建本地 `refs/archive/env-window-4445324476` 防 gc；两条任务改成"等车主重做"，`env-window` 已派给杂项以外的熟悉红表口径的车道重做。
+## 12-13 下午（十二）：`inline` 之后流值丢在哪——图上指到边，不是节点
+
+`for_loop` 的两个条目（无后缀与 `_fvm`）后端相同，唯一差别是 `std::cxx::inline`。两张 `std::gir` 图的对照给出了落点：**节点都在、`value_type` 都对，变的是边**。
+- 基线：交付流的 `count` 的 `while`（`16:11-16:49`, `int..`）只有一份；消费的 `for`（`20:15-20:49`）的进边是 `PORT s -> LOOP for [0|0 NORM]`。
+- 内联后：交付 loop 在 `main` 里有 4 份副本（`FUNC` 12 → 0，节点 109 → 205，边 115 → 358）；`for` 的进边变成 `DATA "0"（acc=0 的初值）[0|1 NORM]` 与 `OPER add_l [0|0 WITH]`，**交付 loop 与消费者之间只剩 ORDER、没有 NORM/WITH**。同图里 `total` 自己那份未内联的仍是对的。
+
+⇒ 这条退化在**内联遍的边/端口 splice** 上，与 `1212` 的"recipe 捕获栏没记参数与外部读"是两条路。已开卡，判据写成"指出 splice 那一处、修好后空间端口重新有 NORM 边指向交付 loop 的值"。
+两条候选落点仍属推断（未量）：`stream_recipe.cpp:105-108` 在 `stateSlot == 0` 时静默不写、`:128-137` 记的是 `graph->id()`。
+
+**方法上的一条**：这次是先写三条可证伪预测（节点变/边变/两图无差别），再取图；结果命中第二条（"是构造、但不是 region/sequence"），于是"改判到别层"那条分支没被走。**写得出的预测表让一次读数同时排除两个方向。**
