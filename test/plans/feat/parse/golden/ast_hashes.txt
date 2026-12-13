@@ -3389,7 +3389,7 @@ cc70c9e07769ef04 ok test/cases/linear/loops/collection.cml
 77f450f79ad00446 ok test/cases/linear/loops/collection_in_place.cml
 93c2fcb408665c34 ok test/cases/linear/loops/collection_large.cml
 4f3b1d5d662397cb ok test/cases/linear/loops/collection_oom.cml
-ef87da4cbe6bf57e ok test/cases/linear/loops/compiled.cml
+37563ecb92ec1a73 ok test/cases/linear/loops/compiled.cml
 14195ebb82ef0cf7 ok test/cases/linear/loops/compiled_churn.cml
 23a3a1a860e6879c ok test/cases/linear/loops/compiled_fault.cml
 8649cff7b044c84c ok test/cases/linear/loops/compiled_native.cml
@@ -3435,8 +3435,8 @@ dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 7e6293266d68924c ok test/cases/linear/loops/reduce_view.cml
 38ff8ca8d8389b90 ok test/cases/linear/loops/refuse_loop_no_channel.cml
 b07f29410b92defc ok test/cases/linear/loops/shapes.cml
-320666714f86b747 ok test/cases/linear/loops/state_in_place.cml
-5e826557c5d85e60 ok test/cases/linear/loops/state_in_place_block.cml
+985ba1c3ecde1ed3 ok test/cases/linear/loops/state_in_place.cml
+c4ea608cbf871d11 ok test/cases/linear/loops/state_in_place_block.cml
 90443753b7791c24 ok test/cases/linear/loops/state_in_place_multi.cml
 1183e50c466f63f4 ok test/cases/linear/loops/state_nested_in_place.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
@@ -3676,7 +3676,7 @@ f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 33bb8e7d01308066 ok test/cases/modules/autodiff/library_refuses_reduce.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
-557d366e931362d1 ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
+979b1a39d33c731a ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
 c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
@@ -3687,10 +3687,10 @@ d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
-b50c7fe7c9864728 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
+cab6a281085251c0 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
 0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
 233bbf2a20f59f5d ok test/cases/modules/autodiff/library_struct_whole_and_member_both_legs.cml
-a60a84585d82baa0 ok test/cases/modules/autodiff/library_tuple_state_while_write.cml
+0da0640b82655761 ok test/cases/modules/autodiff/library_tuple_state_while_write.cml
 b5a32a040abe9309 ok test/cases/modules/autodiff/library_two_loops.cml
 bb49cbd414405e95 ok test/cases/modules/autodiff/library_unread_member.cml
 ec01840c794c7919 ok test/cases/modules/autodiff/library_vjp_rule.cml
@@ -5232,9 +5232,9 @@ cc05ee6b122ee0b3 ok test/cases/para/handoff/shapes.cml
 89638b574a9531da ok test/cases/para/prl/nested_three_deep.cml
 7f845acb4f0fced3 ok test/cases/perf/dependency_chain.cml
 10e3731c5d04d754 ok test/cases/perf/fib_recursive.cml
-00571c551ef03c60 ok test/cases/perf/gemm_canonical_shapes.cml
+7708d0033d167baa ok test/cases/perf/gemm_canonical_shapes.cml
 f71ccbd648199ccc ok test/cases/perf/gemm_library_status.cml
-9c25b0c577457bc8 ok test/cases/perf/gemm_threads_curve.cml
+233bae33e7088c93 ok test/cases/perf/gemm_threads_curve.cml
 6f4c4ad7676d0c68 ok test/cases/perf/mlp_step.cml
 981e55b0cfde1e3b ok test/cases/perf/transformer_step.cml
 b70ed975fed5efb5 ok test/cases/perf/gc/alloc_small.cml
