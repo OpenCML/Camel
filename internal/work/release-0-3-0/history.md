@@ -3869,3 +3869,11 @@ the staging is not the repository tip and could not be made so:
 - 两张新卡：`C-1210-1288`（`stream.take_short_stream` 在 `1224` 之后从 `exit 1` 变 SIGSEGV；`std::gir` 打图 `run.exit=0`、`24396 B` ⇒ 崩在运行期首轮，不在建图期）、`C-1210-1289`（开区间作实参交给 pack 形参由签名拒绝，这一新事实没有用例钉）。
 - 一条读数纪律的实例：`take_short_stream` 的机理我先写成"EACH 的 payload 没有'空间是流'的编码"，被 `exec_plan.cpp:385-390`（流空间另有 `cursorSlot` 专路）推翻并撤回——**红因分层写错时，先撤回再换问法**。
 - `fsh-dev` 那笔（`9101ad86ed`，`streams/README.cn.md` 把 `fold` 改成读末态 `last_or`）已并到尖（`a191c49190`）。
+## 12-13 中午：一条定性的红、一条被更正的归属、一条被切开的旧枝
+
+- `C-1210-1074` 定性为**用例侧**：`count_until.cml:10` 报 `SemanticDiag::TypeNotIndexable 0x0300000E`（`'(int, int)[]' does not support index access`）⇒ 多状态 `while` 的值就是元组的序列，被拒的是解构（它按下标取）。迁移到 `let (n, total) = (loop …)->last`，四后端预期一起转绿；`:9` 未报错 ⇒ `1234` 的流重载不被牵连。用例注释里"解构是一个要状态本身的位置"在 `docs/design/release` 下 0 命中。
+- `C-1210-1291`（多状态 loop 值的**按位置交付残留**）读码定到行：`builder_control.cpp:2488-2515 attachVisibleLoopState` 造末状态元组，`:4969-4971` 在 body 有 `append`/`var` 时选它，而 `:2517-2534 attachVisibleLoopSequence` 与 `:4957-4968` 交序列 ⇒ 同一个解构写法会因为 body 的副产物而有时能过、有时被 `builder_with.cpp:411-420` 拒。处置随之定死：删 `:4969-4971`，值一律是序列，`attachVisibleLoopState` 只留给内部（`var` 写回、`autodiff`），用例同枝迁 `->last`；排在 `1074`/`1275` 之后。迁移工作单已列：解构 52 处、`.N` 取字段 26 处、`src/stdlib` 11 处里 2 处会破。
+- `C-1210-1288` 的归属**被更正**：先前"是 1244 那 16 笔一直没合"作废——`f9cf077a1e`/`0701acd68d`/`7ecdee11b3` 都是崩点那颗尖的祖先，机制已在尖上而崩照旧。两轮探针把窗口压到"内层 `each for (x, i) in (s, 0..n)` 第 0 轮、元素已取出、`loopEnd` 未进"，最后一次探针进一步分层到 `pullOneStreamElement` 的 sequence 分支。同族的一条：`1244` 的 A3 不是"端口半截没落"，尖上已按"每个流分量一个端口"设计（`builder_control.cpp:3348-3400` + `loop_frame.h:465-493` + `exec_plan.cpp:502-516` 三处成对），照"只改两处"移植会命中自己的守卫、读成假阳性。
+- `C-1210-1289`（开区间当实参交给 pack 形参）落到**签名拒绝**：rest 参数不能写类型（`RestParameterTypeNotSupported`），`q(..t)` 先倒在 `CompOperandMismatch`，而 `f(p: (int, int))` 收 `f(..x)` 给 `NoMatchingFunction … <> (Range)`；条目 `dpack5/shape5_spread_by_signature` 带反向断言 `expected '...'` 不出现。
+- `C-1210-1290`（`while` 无条交流）保留裁定、落地挂 `C-1210-1212`：实测拿掉 `expectedValueType_` 后两条红变 SIGSEGV、6 个 stdlib 模块编不过。
+- 旧枝清理：`1224` 四条（`git cherry` 在这批上判据不成立，改逐文件比内容，均已被 rebase 后的落点取代）与 `open-range`（其 `-rebased` 已合）各存档后删，`lane/*` 32 → 26；`ast_hashes` 与 `moved-entries` 的账面口径不变。
