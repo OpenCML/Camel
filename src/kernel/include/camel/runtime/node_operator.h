@@ -233,6 +233,8 @@ inline NodeOperator nodeOperatorOf(camel::ops::OperShape shape) noexcept {
         break; // a read of one position: no lowering of its own, and not one of the four
     case camel::ops::OperShape::LengthOnly:
         break; // a read of the length: likewise no lowering, and not one of the four
+    case camel::ops::OperShape::Emptiness:
+        break; // a read of the emptiness: likewise no lowering, and not one of the four
     case camel::ops::OperShape::None:
         break;
     }

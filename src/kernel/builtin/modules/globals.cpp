@@ -1973,6 +1973,13 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // ======= struct =======
         // The rules of `len` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("len", {}),
+        // The rules of `is_empty` are the declarations of stdlib/prelude.cml: the operator that
+        // reads no element of a sequence, `struct/is_empty_arr`, and the `Range` form the prelude
+        // writes as a function of its own. A declaration of the prelude joins the group of its own
+        // name, so the group is here, empty, and the declaration fills it -- the kernel's operator
+        // answers `std:struct/is_empty_arr` and its shape says it reads no element
+        // (`oper_shape.h`, `OperShape::Emptiness`).
+        OperatorGroup::create("is_empty", {}),
         // `extent_of::<A>()`: the extents an array type writes down, as an `int[]`
         // (`float[2, 3]` -> `[2, 3]`). A fact of the type argument and of nothing else, which is
         // why

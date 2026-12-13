@@ -700,6 +700,7 @@ bool FunctionEmitter::lowerNode(
     case camel::execute::OperShape::Refining:
     case camel::execute::OperShape::LastElement:
     case camel::execute::OperShape::LengthOnly:
+    case camel::execute::OperShape::Emptiness:
     case camel::execute::OperShape::None:
         break;
     }

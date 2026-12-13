@@ -54,6 +54,7 @@ enum class OperShape : uint8_t {
     Refining,     // SHAPECHK: its one ordinary input taken as the node's type, its extents checked
     LastElement,  // LAST: its one ordinary input read to its last element, the rest of it not read
     LengthOnly,   // LENGTH: its one ordinary input's length read, and no element of it read
+    Emptiness,    // EMPTY: its one ordinary input asked whether it has an element, no element read
 };
 
 /// Whether the operator takes its one ordinary operand and hands back a value of the node's own
@@ -93,6 +94,8 @@ constexpr const char *shapeName(OperShape shape) {
         return "LAST";
     case OperShape::LengthOnly:
         return "LENGTH";
+    case OperShape::Emptiness:
+        return "EMPTY";
     case OperShape::None:
         break;
     }

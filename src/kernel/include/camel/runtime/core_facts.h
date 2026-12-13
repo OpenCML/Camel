@@ -188,6 +188,7 @@ inline bool readsOnlyTheEndOf(const camel::graph::Graph &graph, camel::graph::No
     switch (view.shapeOf(reader)) {
     case camel::ops::OperShape::LastElement:
     case camel::ops::OperShape::LengthOnly:
+    case camel::ops::OperShape::Emptiness:
         return true;
     case camel::ops::OperShape::None:
     case camel::ops::OperShape::Conversion:
