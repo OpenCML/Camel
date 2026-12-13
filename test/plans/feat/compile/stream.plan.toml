@@ -1266,3 +1266,21 @@ expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "stream.probe_once"
+desc = "A repetition whose space is a tuple holding a stream, run as it stands: the reading says whether the space builds and what a run does with it."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_paired_stream_space.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.probe_gir"
+desc = "The same case translated: the space node and the repetition's value type as the graph writes them. Its output is read by eye, so nothing is pinned."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_paired_stream_space.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 30000
