@@ -257,9 +257,21 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
             const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
                 shape.valueType->typeAt(shape.layout.collectionValueIndex(c)));
             auto *array = state->template get<::Array *>(shape.layout.collectionValueIndex(c));
-            array->append(
-                produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c)),
-                arrayType);
+            const slot_t roundValue =
+                produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c));
+            if (shape.layout.spreadExit) {
+                // A round that hands out a run (`...` where the body's value goes) adds the whole
+                // run to the collection: each element of it is appended, so the copy a round costs
+                // is the elements it handed out and the cost stays O(1) an element. A run that is
+                // not an array is the stream side's, which this path does not take: the plan says
+                // the exit hands out a run only for the array path it was built for.
+                auto *run = camel::core::rtdata::fromSlot<::Array *>(roundValue);
+                for (size_t i = 0; i < run->size(); ++i) {
+                    array->append(run->get<slot_t>(i), arrayType);
+                }
+            } else {
+                array->append(roundValue, arrayType);
+            }
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         throw e.during("collecting the values a loop produces each round", shape.origin);

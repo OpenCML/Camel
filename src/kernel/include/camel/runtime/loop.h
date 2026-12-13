@@ -69,6 +69,11 @@ class GraphDraft;
 struct LoopLayout {
     size_t stateCount      = 0; // k
     size_t collectionCount = 0; // s
+    /// Whether a round hands out a run rather than one value (`...` where the body's value goes).
+    /// The plan copies the region's exit kind (`GCRegionExit::Spread`) here once, and the driver
+    /// joins the round's run into the collection slot element by element. It says nothing about a
+    /// run that is a stream: the array path is the only one that reads it.
+    bool spreadExit = false;
 
     /// k + s: the number of components of a value that wraps its state.
     size_t valueComponentCount() const { return stateCount + collectionCount; }
