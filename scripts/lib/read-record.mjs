@@ -51,6 +51,7 @@ import crypto from 'node:crypto'
 import { execFileSync } from './child-process.mjs'
 import {
     cardsTable,
+    environmentWindowsAt,
     newestPromotionTable,
     parseRedTable,
     slowRedTable,
@@ -273,8 +274,18 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
     }
     let environment = null
     if (cards.claims.size > 0) {
+        // The claims are the cards table's; the windows are the reports directory's own file, and a
+        // `# window` row of the cards table is read only for an entry the file does not name. One
+        // reader answers both this record and the count a merge prints.
+        const windowed = environmentWindowsAt(root, cards)
+        if (windowed.problems.length > 0) {
+            return refuse(
+                `the environment windows cannot be read: ${windowed.problems.join('; ')}`,
+                'a window is item, from, to and what it is, four cells; `to` is required, because an entry with no end would hold every red after it',
+            )
+        }
         try {
-            environment = { windows: cards.windows, claims: cards.claims, measuredAt: measuredAtOf(baselineRecord) }
+            environment = { windows: windowed.windows, claims: cards.claims, measuredAt: measuredAtOf(baselineRecord) }
         } catch (error) {
             return refuse(
                 `the baseline ${promotion.record} cannot say when its reading was measured: ${error.message}`,

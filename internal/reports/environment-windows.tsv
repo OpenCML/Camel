@@ -1,0 +1,32 @@
+# The window an environment entry holds its cases for
+#
+# `env-…` in the cards table is not a card: it names a shift in which the host carried more work than
+# it has cores, and the cases that went red by timing out under it. Nobody is fixing a night of load,
+# so the entry answers for those cases only for the time it names here. A reading measured inside the
+# window met the load and its reds are known; a reading measured after the window met the reds with the
+# load gone, so the claim comes off and the red is new -- named as a new red, with the entry that had
+# held it.
+#
+# The cards table says which item answers for a case; this file says for how long. They are one
+# statement read by one reader (`known-reds.mjs#environmentWindowsAt`), so the count a merge prints and
+# the record a hook writes cannot disagree about the same red.
+#
+# This file is where a window is defined. A `# window` line of a cards table is read only for an entry
+# this file does not name, and only because the older shape is still written there: it is a transitional
+# reading, not a second place to define one, so a window is written here and not in the cards table.
+#
+# Four tab-separated cells: item, from, to, and one line saying what the window is.
+#
+#   item	from	to	what it is
+#
+# `from` and `to` are ISO 8601 instants and `to` is required. An entry with no end would hold every red
+# after it, and "no end" read as "for ever" is the shape of the defect this file exists to stop. A row
+# with the wrong number of cells, an end that is not an instant, an end that is not after its start, or
+# a second window for one entry is a problem the reader reports instead of reading the entry as
+# unclaimed.
+#
+# Where the two ends came from is written in the last cell, apart from what was measured: the ends of
+# both windows below are inferred from the cards table's comment for the entry -- no reading names them
+# -- and the figures after them are the reading's own.
+env-load-1207	2026-12-07T18:00:00+08:00	2026-12-07T23:59:59+08:00	the window's two ends are inferred from the cards table's comment for this entry, not measured; the load it names: 1m/5m/15m 105.36 81.39 69.81 on a 32-core host, the case timed out at 12312 ms and passed in 4.09 s once alone
+env-load-1208	2026-12-07T00:00:00+08:00	2026-12-08T23:59:59+08:00	the window's two ends are inferred from the cards table's comment for this entry, not measured; the load it names: 1m/5m/15m 26.09 45.38 68.76 on a 32-core host, twelve cases timed out and eleven timed out again on the re-run
