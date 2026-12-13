@@ -4950,9 +4950,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // (design/release reference `repetition` 2.1), or the stream those positions make where the
     // space is one. A body that ends in a branch or a `match` hands that sequence too: the merge
     // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
-    // body whose value the collection cannot read as the states -- a call's tuple, or a block that
-    // ends in `return` -- still goes through the fall-back below and hands out the state tuple.
-    node_handle_t loopValue = loopNode;
+    // body the collection cannot read as the states leaves no sequence to hand out, and a loop that
+    // declares states has no other value: the delivery names the loop it happened at instead of
+    // answering the state tuple in silence.
+    node_handle_t loopValue = nullptr;
     if (declaredStates == 0) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
@@ -4961,6 +4962,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
+        loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
         // state, the tuple when the head writes several. Which of the collections is that sequence
@@ -4973,6 +4975,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             visible,
             static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
+    } else {
+        // The collection made no sequence for a loop that hands no stream, so no value was made for
+        // it. This is the collection and the delivery disagreeing about the same body: a fault of
+        // the compiler, said with the loop it was found at rather than answered with a value the
+        // design does not describe.
+        throw std::logic_error(
+            "gir.loop: a loop that declares states collected no sequence to hand out, so it has no "
+            "value; the body it was built from is one the collection does not read (node " +
+            std::to_string(nodeIdOf(loopNode)) + ", " + std::to_string(declaredStates) +
+            " declared state(s))");
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's
@@ -5631,7 +5643,8 @@ std::vector<Type *> Builder::collectLoopAppends(
     const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
     size_t forceStates, std::vector<bool> *sequenceFlags) {
     const size_t stateCount = stateTypes.size();
-    if (stateCount == 0 || emptyInitial.size() != stateCount || body->returned) {
+    if (stateCount == 0) {
+        // Nothing to collect: a head that declares no state hands no sequence at all.
         return {};
     }
     auto &draft            = currGraph_->transaction().edit();
@@ -5641,6 +5654,21 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     const size_t portBase = hasIterable ? 1 : 0;
     std::vector<node_handle_t> next(stateCount, nullptr);
+    // The read of one state's next value off a value that hands the tuple over whole: the read
+    // stands in the round, where the value it reads does.
+    const auto readComponent = [&](node_handle_t value, size_t j) -> node_handle_t {
+        if (stateTypes[j] == nullptr) {
+            return nullptr;
+        }
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(body->region);
+        // The read is a call of `access`, and a call carries its value only once the slot it sits
+        // in says what that value is: a node the round's tuple is built from needs it.
+        node_handle_t read = memberReadNodeOf(value, stateTypes[j], static_cast<uint32_t>(j));
+        retypeValueNode(currGraph_.get(), read, stateTypes[j]);
+        draft.setInsertRegion(outerRegion);
+        return read;
+    };
     // The arm each state's next value comes from, when the body ends in a branch or a `match`: one
     // entry per state, holding that state's component on each arm. Empty when the body hands its
     // tuple over as one construction, which is the other way a head of several states ends.
@@ -5651,43 +5679,53 @@ std::vector<Type *> Builder::collectLoopAppends(
         // A body that ends in an `if` or a `match` hands on the tuple of one arm, the merge
         // forwarding the arm that ran. The state's next value is a component of that tuple, read
         // off the merge; which component an arm grew, and how, is asked of the arm (below).
+        //
+        // A body that gives its tuple as one value -- a call's result, or the tuple a `return` in a
+        // block gave -- hands the same tuple over, so each state's next value is read off it at the
+        // state's slot. There is one value and not one per arm, so the trace below asks it alone
+        // whether it grew a state in place.
         const std::vector<node_handle_t> arms = loopArmResultsOf(returned);
         if (arms.size() <= 1) {
-            return {};
-        }
-        armComponents.resize(stateCount);
-        for (node_handle_t arm : arms) {
-            const Type *armType = valueTypeOf(nodeTypeOf(arm));
-            if (armType == nullptr || armType->code() != TypeCode::Tuple) {
+            const Type *oneType = valueTypeOf(nodeTypeOf(returned));
+            if (oneType == nullptr || oneType->code() != TypeCode::Tuple) {
                 return {};
             }
-            const auto armKind = constructionKindOf(arm, const_cast<Type *>(armType));
-            if (!armKind.has_value() || *armKind != runtime::GCFillKind::Tuple) {
-                return {};
-            }
-            std::vector<node_handle_t> bySlot(stateCount, nullptr);
-            for (const auto &[slot, component] : constructionValuesOf(arm)) {
-                if (slot >= stateCount) {
+            armComponents.resize(stateCount);
+            for (size_t j = 0; j < stateCount; ++j) {
+                next[j] = readComponent(returned, j);
+                if (next[j] == nullptr) {
                     return {};
                 }
-                bySlot[slot] = component;
+                armComponents[j].push_back(next[j]);
+            }
+        } else {
+            armComponents.resize(stateCount);
+            for (node_handle_t arm : arms) {
+                const Type *armType = valueTypeOf(nodeTypeOf(arm));
+                if (armType == nullptr || armType->code() != TypeCode::Tuple) {
+                    return {};
+                }
+                const auto armKind = constructionKindOf(arm, const_cast<Type *>(armType));
+                if (!armKind.has_value() || *armKind != runtime::GCFillKind::Tuple) {
+                    return {};
+                }
+                std::vector<node_handle_t> bySlot(stateCount, nullptr);
+                for (const auto &[slot, component] : constructionValuesOf(arm)) {
+                    if (slot >= stateCount) {
+                        return {};
+                    }
+                    bySlot[slot] = component;
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    armComponents[j].push_back(bySlot[j]);
+                }
             }
             for (size_t j = 0; j < stateCount; ++j) {
-                armComponents[j].push_back(bySlot[j]);
+                next[j] = readComponent(returned, j);
+                if (next[j] == nullptr) {
+                    return {};
+                }
             }
-        }
-        for (size_t j = 0; j < stateCount; ++j) {
-            if (stateTypes[j] == nullptr) {
-                return {};
-            }
-            // The read stands in the round, where the merge it reads does.
-            const uint32_t outerRegion = draft.insertRegion();
-            draft.setInsertRegion(body->region);
-            next[j] = memberReadNodeOf(returned, stateTypes[j], static_cast<uint32_t>(j));
-            // The read is a call of `access`, and a call carries its value only once the slot it
-            // sits in says what that value is: a node the round's tuple is built from needs it.
-            retypeValueNode(currGraph_.get(), next[j], stateTypes[j]);
-            draft.setInsertRegion(outerRegion);
         }
     } else {
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
@@ -5718,7 +5756,9 @@ std::vector<Type *> Builder::collectLoopAppends(
     // `state->append<v>`, the append reads the state's own port and nothing else reads it, and `v`
     // is the element the collection then holds. Anything else is not this shape.
     const auto appendedShape = [&](size_t j, Type *&element, node_handle_t &value) -> bool {
-        if (!emptyInitial[j] || next[j] == nullptr ||
+        // A state with no entry in `emptyInitial` is not one the head started empty -- the vector
+        // says which states did, and a state it does not reach did not.
+        if (j >= emptyInitial.size() || !emptyInitial[j] || next[j] == nullptr ||
             !nodeIsKind(next[j], runtime::GCNodeKind::Oper)) {
             return false;
         }
