@@ -4054,8 +4054,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // through it (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin` and
         // `loopTest`), so no form of the space is written into the graph and a space that is a name
         // or a parameter reads the same as one that is a call.
+        //
+        // A loop that carries no state is the same loop: it makes the same rounds, and it hands on
+        // the body's values as its sequence when the body has a value (`stream.cml`'s `unfold`
+        // walks the pairs it makes that way). What a repetition hands on is decided by the space
+        // and the body, not by whether the head also carries state, so the space is read here for
+        // both.
         if (!intervalIterable && spaceDeclaredType != nullptr &&
-            spaceDeclaredType->code() == TypeCode::Stream && k > 0) {
+            spaceDeclaredType->code() == TypeCode::Stream) {
             // Every loop whose space is a stream is an ordinary LOOP: the plan gives it a cursor
             // slot, and the round's element is one pull of the space the loop's own framework holds
             // the position of (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin`
