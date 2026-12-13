@@ -3890,3 +3890,9 @@ the staging is not the repository tip and could not be made so:
 - 三条红因的分层定了：`iterate` 的 `ReturnTypeMismatch` 要 `1290` + `1212` 两件齐；`chunks` 的 `NoMatchingFunction` 只等 `1212`；`unfold` 的 `len(int..)` 用例侧一行即可（`unfold.cml:19-20` 改 `last_or<0>`，依赖的 `1234` 流重载已在尖上）。⇒ **`C-1210-1212` 是关"`chunks`/`iterate`"这一族的关键路径**，已派。
 - `C-1210-1285`（对流取 `len`/`->last` 的 6 行）派出去，只动用例。
 - 共享槽那次 `discarding 1 change(s): loop_frame.h` 判定为**过期副本**（`git log -S 'PROBE'` 在枝上 0 命中、本地 `porcelain 0`、HEAD 里 `cstdio` 0 命中）⇒ 没有人要重做已完成的活。
+## 12-13 下午（三）：生成物两项抽查，与一个被误读的数
+
+- `coverage-table.json` 的 `668/668` 核清了：改前改后均 2478 行、2453 个 `pattern`，只前有/只后有各 0；擦掉数字字段与 `sha256` 后两份逐行同序比较不同行数为 0；所有 `cases` 变化恰为 +1（`8350→8351`×470、`8311→8312`×100 …），`files` 只有 `4→5` 与 `9885→9886` 各一处 ⇒ **一条新用例滚进每个计数行**，不是条目位移、没有覆盖行丢失。
+- `moved-entries` 的 +1 是**新增条目**（`"new": "modules.dpack5/shape5_spread_by_signature", "added": true`），旧的 `removed` 条目本来就在；`"new"` 445→446、`"old"` 570→570；旧名在 `test/plans` 0 命中、新名在计划条目里恰一处，`ast_hashes` 的 +1 行正对该 case 文件。
+- **一个被误读的数**：合并批印的 `[moved-entries] 8231 entries before, 8232 after` 里的 N **不是 `test/selection/moved-entries.json` 的行数**（那个文件是 445 + 570 = 1015），而是 `check-moved-entries.mjs` 数出来的**计划条目总数**（`a.total`/`b.total`）。⇒ 报"`moved-entries` 8231 → 8232"时要写"条目总数"，别让人去映射文件里找 8231；这个数在文件里 0 命中不是缺陷。
+- 那 4 笔落尖提交全在协调者名下、只动 5 个文件（case +13、plan +14、`ast_hashes` +1、`coverage` 668/668、`moved-entries` +6），无夹带；两笔 "regenerated" 在不同父线上各 668/668，净变化只发生一次。
