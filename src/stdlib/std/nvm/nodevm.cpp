@@ -1341,30 +1341,11 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     auto frames = std::make_unique<ActiveFrameStore>();
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
-    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
-        // What the run starts with, put back where the graph's constructs read it: the graph's
-        // parameters first, then what the construct read from outside it. The walk starts at the
-        // construct's first position, and the first round finds the repetition's state (or the
-        // EACH's iterable) in these slots (design/release streams 2.4).
-        const std::vector<gc_data_idx_t> parameterSlots =
-            camel::execute::recipeParameterSlots(plan, *graph);
-        const std::vector<gc_data_idx_t> inputSlots =
-            camel::execute::constructInputSlots(*construct);
-        GUARD(
-            captures->size() == parameterSlots.size() + inputSlots.size(),
-            std::format(
-                "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
-                "the construct it names reads {} from outside it.",
-                captures->size(),
-                parameterSlots.size(),
-                inputSlots.size()));
-        for (size_t i = 0; i < parameterSlots.size(); ++i) {
-            pooled->set(parameterSlots[i], captures->slotAt(i));
-        }
-        for (size_t i = 0; i < inputSlots.size(); ++i) {
-            pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
-        }
-    }
+    // What the run starts with, put back where the graph's constructs read it: the graph's
+    // parameters first, then what the construct read from outside it, in the one place every back
+    // end asks (`putRecipeCapturesBack`), which also refuses a recipe holding a different number of
+    // values than these slots.
+    camel::execute::putRecipeCapturesBack(plan, *graph, *construct, recipe.captures(), *pooled);
     Frame *held = frames->adopt(pooled);
     framePool_.release(pooled);
     walk.frame = walk.rootFrame = held;

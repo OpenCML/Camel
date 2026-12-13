@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "camel/core/context/frame.h"
+#include "camel/core/rtdata/tuple.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -43,6 +44,18 @@ struct RecipeCaptures {
 RecipeCaptures recipeCaptureSlots(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct);
+
+/// The other end of a recipe: what the writer captured (`recipeCaptureSlots`) goes back into the
+/// slots the graph and the construct read, in a frame the consumption owns. A recipe holding a
+/// different number of values than those slots is refused here, once, so every back end that opens
+/// a consumption says the same thing about the same recipe: a slot left without a value is a frame
+/// that reads nothing where the program put something, and the reads that meet it are not the place
+/// to say so. A recipe with no values at all is the same question answered with zero, not a case to
+/// skip -- a construct that reads nothing outside it has no slot to leave empty.
+void putRecipeCapturesBack(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct, const ::Tuple *captures,
+    camel::core::context::Frame &frame);
 
 /// The repetition that delivers its sequence as a stream and starts at the plan's position `at`, if
 /// one does: what a walk hands on there is a recipe and not a run (`streams note 2.4`). One

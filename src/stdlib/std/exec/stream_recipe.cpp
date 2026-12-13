@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 
+#include <format>
 #include <span>
 #include <utility>
 
@@ -135,6 +136,37 @@ void writeRegionRecipe(
                 captures,
                 captureType,
                 camel::core::mm::autoSpace())));
+}
+
+void putRecipeCapturesBack(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct, const ::Tuple *captures,
+    camel::core::context::Frame &frame) {
+    // One list, the writer's: the graph's parameters then the values the construct reads from
+    // outside it. A recipe with no values held says the same thing as a recipe with some -- the
+    // count is compared, not the presence of a tuple -- so a construct that reads something and has
+    // nothing to read it from is refused rather than run on an empty frame.
+    const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
+        recipeParameterSlots(plan, graph);
+    const std::vector<camel::runtime::gc_data_idx_t> inputSlots = constructInputSlots(construct);
+    const size_t held = captures == nullptr ? 0 : captures->size();
+    if (held != parameterSlots.size() + inputSlots.size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {std::format(
+                "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
+                "the "
+                "construct it names reads {} from outside it.",
+                held,
+                parameterSlots.size(),
+                inputSlots.size())});
+    }
+    for (size_t i = 0; i < parameterSlots.size(); ++i) {
+        frame.set(parameterSlots[i], captures->slotAt(i));
+    }
+    for (size_t i = 0; i < inputSlots.size(); ++i) {
+        frame.set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
+    }
 }
 
 } // namespace camel::execute
