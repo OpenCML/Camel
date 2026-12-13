@@ -2,8 +2,10 @@
 // `std::mem::blocks()` counts the numeric array blocks allocated, so the writes can be asked
 // instead of argued: the array is 40 ints (320 bytes), past the 256 bytes an array may keep in
 // its value, so it has a block of its own. The first write copies once — the value in the cell
-// is not one this variable's own update made, so the plan marks that update to copy — and every
-// write after it allocates nothing, in straight-line code and in a loop. A read of the variable
+// is not one this variable's own update made, so the plan marks that update to copy — and no
+// write after it copies, in straight-line code and in a loop; the loop pays one array for the
+// sequence it delivers, made on its first round and once whatever the number of rounds, so a
+// loop's window counts one when a round ran and none when no round did. A read of the variable
 // (`let kept = v`) ends the proof that the old value has no other observer, so the write after it
 // copies, and `kept` keeps the value it was read as. The last loop is the control: a read in
 // every round makes every round's write copy, so the counter is not always zero.
