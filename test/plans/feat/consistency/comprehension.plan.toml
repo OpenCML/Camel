@@ -823,11 +823,12 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.over_a_stream_one_round_a_pull"
-desc = "`each` over a stream space: the space is a stream a repetition delivered, and the EACH reads it through the same consumption a LOOP reads a stream through -- a round starts when its element is pulled, and the pull that finds nothing ends the repetition, said where that round would have started instead of after the last round (a stop decided on the last round's own event would drop it, and the walk hands a round's value out only when that event says the repetition goes on). The program is `each for x in counting do x + 1` over `counting` = 1, 2, 3, so the elements are 2, 3, 4: one round per pull, in pull order, and `stream::collect` receives all three. The space is asked what it is, never read as an array the plan might have declared. The three back ends that consume a repetition's stream round the same way; the parallel back end is left out because it has no path for that stream at all (a repetition's stream collected there faults before any `each` runs)."
+desc = "`each` over a stream space: the space is a stream a repetition delivered, and the EACH reads it through the same consumption a LOOP reads a stream through -- a round starts when its element is pulled, and the pull that finds nothing ends the repetition, said where that round would have started instead of after the last round (a stop decided on the last round's own event would drop it, and the walk hands a round's value out only when that event says the repetition goes on). The program is `each for x in counting do x + 1` over `counting` = 1, 2, 3, so the elements are 2, 3, 4: one round per pull, in pull order, and `stream::collect` receives all three. The space is asked what it is, never read as an array the plan might have declared. The four back ends that consume a repetition's stream round the same way: the parallel back end opens the consumption of the recipe the repetition's node hands on, and runs the repetition's rounds from the event that ended the round it stopped after."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_stream.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
