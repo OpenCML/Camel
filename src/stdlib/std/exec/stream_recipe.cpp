@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 
+#include <span>
 #include <utility>
 
 namespace camel::execute {
@@ -35,6 +36,28 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
         }
     }
     return slots;
+}
+
+RecipeCaptures recipeCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct) {
+    RecipeCaptures answer;
+    // A graph's parameters are node-like values of the graph itself, so the plan already holds the
+    // slot each of them has: a port with no slot contributes nothing, because a value the graph
+    // never put in a frame is not one a fresh frame can be given.
+    const auto takeParameters = [&](std::span<const camel::runtime::gc_node_ref_t> ports) {
+        for (const camel::runtime::gc_node_ref_t port : ports) {
+            if (port < plan.dataIndexByRef.size() && plan.dataIndexByRef[port] != 0) {
+                answer.slots.push_back(plan.dataIndexByRef[port]);
+            }
+        }
+    };
+    takeParameters(graph.normPorts());
+    takeParameters(graph.withPorts());
+    answer.parameterCount                                   = answer.slots.size();
+    const std::vector<camel::runtime::gc_data_idx_t> inputs = constructInputSlots(construct);
+    answer.slots.insert(answer.slots.end(), inputs.begin(), inputs.end());
+    return answer;
 }
 
 const camel::runtime::ExecLoop *
@@ -79,7 +102,8 @@ void writeRegionRecipe(
     // The values the construct reads from outside it go into the recipe: the run of the construct
     // starts at its first position in a frame of its own, so nothing it reads there was computed
     // in that frame, and the run that meets the construct is the one that has just computed them.
-    const std::vector<camel::runtime::gc_data_idx_t> inputSlots = constructInputSlots(construct);
+    const RecipeCaptures captured = recipeCaptureSlots(plan, *graph, construct);
+    const std::vector<camel::runtime::gc_data_idx_t> &inputSlots = captured.slots;
     ::Tuple *captures                                           = nullptr;
     const camel::core::type::TupleType *captureType             = nullptr;
     if (!inputSlots.empty()) {
