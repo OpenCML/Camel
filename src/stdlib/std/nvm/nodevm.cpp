@@ -68,24 +68,6 @@ bool hasLoopRegions(const camel::graph::GraphView &graph, gc_node_ref_t loop) {
     return !graph.regionsOwnedBy(loop).empty();
 }
 
-/// The repetition that delivers a stream and starts at the walk's position, if one does: what the
-/// walk hands on there is a recipe and not a run (design/release streams 2.4). One reading, the
-/// plan's -- the node's value type made `delivers` true when the plan was built -- so the walk asks
-/// the same question the graph answers and stores nothing of its own.
-const camel::runtime::ExecLoop *deliveringLoopAt(const camel::runtime::ExecPlan &plan, size_t at) {
-    for (const uint32_t code : plan.loopEventsAt(at)) {
-        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) !=
-            camel::runtime::ExecLoopEvent::Begin) {
-            continue;
-        }
-        const camel::runtime::ExecLoop &loop = plan.loops[code / 3];
-        if (loop.delivers) {
-            return &loop;
-        }
-    }
-    return nullptr;
-}
-
 void bindMarkedFunctionFrame(
     Frame *frame, Function *func, std::span<const slot_t> normArgs,
     std::span<const slot_t> withArgs = {}) {
@@ -681,7 +663,8 @@ loop_start: {
             // written into the node's own slot (design/release streams 2.4). The construct is
             // skipped from where it starts to the node it ends at, so none of its rounds runs here.
             if (walk.producing == nullptr) {
-                const camel::runtime::ExecLoop *delivers = deliveringLoopAt(*currPlan, i);
+                const camel::runtime::ExecLoop *delivers =
+                    camel::execute::deliveringLoopAt(*currPlan, i);
                 if (delivers != nullptr) {
                     camel::execute::writeRegionRecipe(
                         *currFrame,
