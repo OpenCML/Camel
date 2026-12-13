@@ -626,6 +626,41 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "loops.grad_struct_array_name"
+desc = "A loop state grown by appending structs takes its gradient through the state's declared type whether the appended value is a named struct or an anonymous literal: both read 3.0."
+kind = "behavior"
+case = "../../../cases/linear/loops/grad_struct_array_name.cml"
+args = ["${case}", "std::macro"]
+expect_exit = 0
+expect_stdout_exact = "named 6.0 3.0\nanon 6.0 3.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "loops.grad_struct_array_name_types"
+desc = "The types of loops.grad_struct_array_name as the differentiated graph spells them: the run's element keeps the name P (so the reverse pass seeds from the run's last element), and the appended literal keeps its anonymous type -- the rewrite renames no value."
+kind = "behavior"
+case = "../../../cases/linear/loops/grad_struct_array_name.cml"
+args = ["${case}", "std::macro", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+assert(input.exit_code === 0)
+const text = input.normalized.stdout
+const count = (needle) => text.split(needle).length - 1
+// The anonymous loop's differentiated value: the state, then the run -- and the run's place is the
+// named P[], not the literal's '{ x: float, y: float }[]'. The members after it are the second
+// order's, and those still spell the literal's own anonymous type: the rewrite renames no value.
+assert(count('(P[], P[][], P[][], { x: float, y: float }[]') >= 1, 'the anonymous run is not spelled with the named type')
+assert(count('(P[], { x: float, y: float }[][]') === 0, 'a run is spelled with the anonymous struct')
+// Both runs seed from the run's last element: the named one and the anonymous one.
+assert(count('std:tangent/last_arr') >= 4, 'a run seeds from something other than its last element: ' + count('std:tangent/last_arr'))
+// The appended literal keeps the type it was written with.
+assert(count('{ x: float, y: float }') >= 1, 'the appended literal lost its anonymous type')
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "loops.refuse_loop_no_channel"
 desc = "A loop whose value has no tangent is refused, located at the loop, when it reads a value that depends on a differentiated parameter: skipping it would drop the gradient without a sign. Pipeline: std::nvm, where the transformation runs with the program."
 kind = "negative"
