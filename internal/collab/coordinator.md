@@ -576,3 +576,25 @@ merge-batch: regenerate on the host took 84.1 s (exit 0, after one build)
 ⇒ **真因**：新用例多一个 `.cml` ⇒ `ast_hashes.txt` 那一行 stale；而 `ast_hashes` 与四份 stdlib 文档都"由编译器产物生成"，只能在宿主上用一次构建跑。
 ⇒ **口径**：① **`compile: 0 of N`（无构建输入）与"生成步不启动"是两件事**——前者是批的编译判据，后者由生成物 stale 与否决定；② **`-NoBuild` 不是"省一次构建"的开关**，install 不是这次源码编的时它自己会拒绝并改真编一次；③ 排纯用例批时**预期它也可能真编一次**，预算别按 0 写；④ 判据里"生成步不该启动"这类话一律不写，改写成"生成步若启动，报 4 个生成物的逐条 rc 与收尾那句"。
 - **`test/passes/test/**` 的读数要先问宿主槽里那份 `build/` 是不是这一趟配的**（座位 2 在 1277 落点上量出来的）：构建指纹只算构建输入，`test/` 不在其中，于是"只差 `test/`"的树会**静默复用旧 `.cmo`**，`exit=0` 也不提示 ⇒ 这类改动（`test/passes/test/**`）的读数值只在"`build/` 是空的那一趟从头配过"或"`provenance` 的 `binary built` 时刻在这次建树之后"时才作数；两样都读不到就报"读数可能来自旧 `.cmo`"，不报绿。1277 那趟之所以作数，是因为槽里 `build/` 空、从头配了 938 个目标（`[799/938] … node_body_without_payload.cpp.o`）——**作数是运气，不是形状**。
+
+## 判"某个标识符还在不在树上"，只能对着那一棵树的 sha 查（12-14 我错一次，撤回了一次正确的指认）
+
+一条车道引 `writeRegionRecipe`、`producing` 与 `taskflow.cpp:2712/:2719` 论证一个机理。我用主检出 `D:\Projects\Camel` 跑 `git grep`，读到 **0 命中**，因此让车道把那段引文整个撤掉。**它是对的，我是错的**：主检出那棵树不在尖上（负责人那边停在更早的状态），而对着 `47fa1c77e5` 查，两个标识符都在（`stream_recipe.h:72`、`stream_recipe.cpp:86`、`taskflow.cpp:2705`、`:2693`、`:2697`）。
+
+**口径**：① 判"这个名字/这个文件在不在树上"一律 `git grep <sha> -- <路径>`，**sha 必须是那件事所在的那棵树**；主检出、`out/latest`、另一条车道的树都只代表它们各自那一刻；② 派工里要别人"先核标识符"时，**把 sha 写进判据**（"在你的 HEAD `xxxx` 上 `git grep -c …` 报数"），否则两边核的是两棵树，0 与 5 都对；③ 与"`out/latest` 是某个时刻的安装，不是现在"同族：**读数绑树与时刻，这一条连"存在性"也一样绑**；④ 撤回别人的结论之前，先确认自己的量具站在哪棵树上——**"0 命中"是最容易读错的读数**，因为它看起来是确定的（同族：命令本身形状错也会给 0，如 `git status --porcelain -u normal`）。
+
+## 宿主槽不是 git 仓库：槽的干净程度只有工具回执能说（12-14，座位实测）
+
+想核"槽里还剩几个未跟踪文件"时，`git status --porcelain` 在 `/home/zjwei/camel-work/.slots/build-1` 里给的是 `fatal: not a git repository`——**槽是一次 tar 拷贝出来的树，没有 `.git`**。那个数是 `camel-remote` **拿本地树与槽比对**算出来的（回执里的 `N untracked file(s) in the tree` 与 `restored … discarding N change(s): <路径>`）。
+
+**口径**：① 核槽状态**只读回执**（`discarding …` 列出被丢的路径、`N untracked file(s)` 给出数量），**不在槽里跑 git**；② 要清槽里某个残留文件，只删**自己那一趟**放的、且**点名的那一个**；**别人正在用的探针不动**（那可能是它下一趟的读数）；③ 与"`reset`/`checkout` 只清本地树、不清共享槽"（规则卅九）配对：**本地 `porcelain 0` 不等于槽干净，槽干净也不等于本地干净**，两边各看各的证据。
+
+## `camel-remote` 的三条形状口径（12-14 实测：派工形状被工具自己否掉）
+
+改运行链路的批要"真跑一次不带计划的最小运行"时，会发现**"不带计划 + `-Env`"这个形状根本走不到构建**：
+
+- **`-RunCamel` 与 `-Env` 互斥**。工具原话：`-RunCamel starts one camel invocation by itself and is no part of a plan, a check or a merge reading, so it cannot be given beside -Env.` ⇒ 要读 `-Env`，就**必须带一条计划项**（`-Plan <计划> -Entry '<plan id>/<name>'`），用它跑最小的已知绿条目。
+- **`-Env` 是一个逗号连写的词**：`-Env 'MALLOC_CHECK_=1,MALLOC_PERTURB_=42'`。按数组给（`-Env 'A=1','B=2'`）经 `pwsh -File` 会被拼成一个带引号的词并被拒：`-Env takes NAME=VALUE words, got ''A=1','B=2''`。
+- **`-Plan` 要树内相对、正斜杠**：给 Windows 绝对路径会 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，而这一趟**构建成功**、只有计划阶段 `RUN_EXIT=2` 且无 `[SUMMARY]` ⇒ 按**"没跑"**记，不算红、也不算绿。
+
+配套两条读数口径：**计划运行没有 `run.exit`**（那个文件属 `-RunCamel` 形态），真退出看 `RUN_EXIT` 与 `summary.json` 的 `summary` 段；**`-Env` 没有回显行**，要"白名单收了什么"就问工具自己的 helper（`Get-CamelEnvAssignments -Values @('NAME=值')`），它给出的 `Text` 正是被拼进主机计划命令的那一段。
