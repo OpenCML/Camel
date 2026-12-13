@@ -6,8 +6,12 @@
 // and the arms of a `match` grow the state without an allocation of their own. Their value is not
 // the state but the sequence of the states the rounds leave (design/release reference `repetition`
 // 2.1) -- a body that gives the round's value with `return` is one of these too -- and the position a
-// round has in it is a copy of the array that round leaves: the round's own block, for 200 rounds.
-// `std::mem::blocks()` between the operations shows it, whatever form the body is written in.
+// round has in it holds the state that round leaves: the k-th position is the state after the k-th
+// round, and the positions' values do not affect each other. How many buffers hold those positions is
+// storage and not a guarantee (design/release reference `repetition/values`, 2.1: the in-place shape
+// is storage alone, so the value is the same however many buffers it takes), and the array the three
+// bodies of the first half hand on spends one allocation for 200 rounds -- `std::mem::blocks()`
+// between the operations shows that, whatever form the body is written in.
 func grown(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
@@ -56,19 +60,17 @@ func main() sync {
     let after = std::mem::blocks()
     let (c, r) = grownWithCounter(200)
     let last = std::mem::blocks()
-    let beforeIf = std::mem::blocks()
+    // The four bodies of the second half are asked for their value alone: which states their rounds
+    // leave, position by position. What holds those positions is storage, and the case says nothing
+    // about it.
     let (d, dr) = grownByIf(200)
-    let afterIf = std::mem::blocks()
     let (e, er) = grownOrKept(200)
-    let afterKept = std::mem::blocks()
     let (f, fr) = grownByChain(199)
-    let afterChain = std::mem::blocks()
     let (g, gr) = grownByMatch(200)
-    let afterMatch = std::mem::blocks()
     println(len(a), len(b), len(c), r)
     println(mid.allocs - before.allocs, after.allocs - mid.allocs, last.allocs - after.allocs)
-    println(len(d), dr, d[1], d[2], d[199], afterIf.allocs - beforeIf.allocs)
-    println(len(e), er, e[1], e[2], e[4], afterKept.allocs - afterIf.allocs)
-    println(len(f), fr, f[1], f[2], f[3], f[199], afterChain.allocs - afterKept.allocs)
-    println(len(g), gr, g[1], g[2], g[3], g[199], afterMatch.allocs - afterChain.allocs)
+    println(len(d), dr, d[1], d[2], d[199])
+    println(len(e), er, e[1], e[2], e[4])
+    println(len(f), fr, f[1], f[2], f[3], f[199])
+    println(len(g), gr, g[1], g[2], g[3], g[199])
 }

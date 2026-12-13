@@ -3439,7 +3439,7 @@ dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 38ff8ca8d8389b90 ok test/cases/linear/loops/refuse_loop_no_channel.cml
 b07f29410b92defc ok test/cases/linear/loops/shapes.cml
 985ba1c3ecde1ed3 ok test/cases/linear/loops/state_in_place.cml
-c4ea608cbf871d11 ok test/cases/linear/loops/state_in_place_block.cml
+c6a658d93a725b0e ok test/cases/linear/loops/state_in_place_block.cml
 90443753b7791c24 ok test/cases/linear/loops/state_in_place_multi.cml
 1183e50c466f63f4 ok test/cases/linear/loops/state_nested_in_place.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
