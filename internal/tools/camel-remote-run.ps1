@@ -117,7 +117,9 @@ function Get-CamelRunHostScript {
     param(
         [Parameter(Mandatory = $true)][string]$VerifyTag,
         [Parameter(Mandatory = $true)][string]$RemoteScratch,
-        [Parameter(Mandatory = $true)][int]$TimeoutSeconds
+        [Parameter(Mandatory = $true)][int]$TimeoutSeconds,
+        # `-Env` assignments (`NAME='value' ` each), set for this invocation alone.
+        [string]$EnvText = ''
     )
     $text = @'
 #!/bin/bash
@@ -133,7 +135,7 @@ rm -f 'SCRATCH/run.stdout' 'SCRATCH/run.stderr' 'SCRATCH/run.exit' 'SCRATCH/run.
 ulimit -S -c unlimited 2>/dev/null
 core_since=$(( $(date +%s) - 1 ))
 SECONDS=0
-timeout -k 5 LIMIT "$camel" "${argv[@]}" </dev/null >'SCRATCH/run.stdout' 2>'SCRATCH/run.stderr'
+ENVTEXTtimeout -k 5 LIMIT "$camel" "${argv[@]}" </dev/null >'SCRATCH/run.stdout' 2>'SCRATCH/run.stderr'
 rc=$?
 case "$rc" in
     CRASHCASES)
@@ -146,7 +148,7 @@ fi
 printf '%s\n' "$rc" > 'SCRATCH/run.exit'
 exit 0
 '@
-    return $text.Replace('CRASHCASES', (Get-CamelCrashExitCases)).Replace('TAGWORD', $VerifyTag).Replace('SCRATCH', $RemoteScratch).Replace('LIMIT', [string]$TimeoutSeconds)
+    return $text.Replace('CRASHCASES', (Get-CamelCrashExitCases)).Replace('TAGWORD', $VerifyTag).Replace('SCRATCH', $RemoteScratch).Replace('LIMIT', [string]$TimeoutSeconds).Replace('ENVTEXT', $EnvText)
 }
 
 # The block of the run script that starts the invocation and sends its reading back, between markers on

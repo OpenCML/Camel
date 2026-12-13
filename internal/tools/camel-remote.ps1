@@ -1088,7 +1088,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'Env', 'ApprovedBy') |
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -1154,7 +1154,7 @@ if ($AsMerge) {
     $FromThisRun = $true
 }
 # Parameters of a test run, given to a run with no test in it -- no -Plan, no -Changed and no
-# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env`
+# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env` (unless `-RunCamel` takes it)
 # reaches that run's environment on the host, and `-CancelCheckout` names the checkout `-Cancel`
 # ends. A request nobody carries out must not look like one that ran, so each is refused here, before
 # the machine settings are read and before anything is pushed.
@@ -1164,8 +1164,8 @@ if (-not $planRunNamed) {
         Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan, -Changed or -AsMerge this run starts no plan. Give one, or drop -Backends.'
         exit 2
     }
-    if ($Env.Count -gt 0) {
-        Write-Host '[camel-remote] -Env sets the environment of the test run; with no -Plan, -Changed or -AsMerge this run starts no test. Give one, or drop -Env.'
+    if ($Env.Count -gt 0 -and $RunCamel -eq '') {
+        Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed, -AsMerge or -RunCamel this run starts neither. Give one, or drop -Env.'
         exit 2
     }
 }
@@ -7059,7 +7059,7 @@ exit `$code
         [System.IO.File]::WriteAllText((Join-Path $scratch 'run-argv.txt'), (Get-CamelRunArgvText -Request $runRequest),
             (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $scratch 'run-camel.sh'),
-            ((Get-CamelRunHostScript -VerifyTag $verifyTag -RemoteScratch $remoteScratch -TimeoutSeconds $RunCamelTimeoutSeconds) -replace "`r`n", "`n"),
+            ((Get-CamelRunHostScript -VerifyTag $verifyTag -RemoteScratch $remoteScratch -TimeoutSeconds $RunCamelTimeoutSeconds -EnvText $hostEnvText) -replace "`r`n", "`n"),
             (New-Object System.Text.UTF8Encoding($false)))
     }
     $scriptFile = Join-Path $scratch 'run.sh'
