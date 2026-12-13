@@ -730,7 +730,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-71f7eea846bf050e ok src/stdlib/prelude.cml
+bcdb08b8ac4d6536 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -1759,8 +1759,8 @@ c1b1c9d8fb46d0ff ok test/cases/compile/operators/int_of_bool.cml
 70ab5160891e45f6 ok test/cases/compile/operators/struct_add_assign.cml
 a663d4a8c320744d ok test/cases/compile/operators/struct_no_add_assign.cml
 09cee92b1265b398 ok test/cases/compile/operators/tensor_add_assign.cml
-cfa524cc4731fafe ok test/cases/compile/overload_guard/err_array_reduce_initial.cml
-5f49b7cd2841453c ok test/cases/compile/overload_guard/err_range_reduce_initial.cml
+c8a090f0a86b7552 ok test/cases/compile/overload_guard/err_array_reduce_initial.cml
+bcfa10046bd4b0da ok test/cases/compile/overload_guard/err_range_reduce_initial.cml
 b3101140f1653d76 ok test/cases/compile/overload_guard/range_reduce_legal.cml
 94ece3e760a964fb ok test/cases/compile/overload_guard/range_reduce_literal_initial.cml
 ce21a6ff5b5b914d ok test/cases/compile/overloads/ambiguous_composite.cml
@@ -2726,7 +2726,7 @@ c83654bc3bf109da ok test/cases/compile/when_overloads/err_no_when.cml
 586944db5158f237 ok test/cases/compile/when_overloads/unselected_conversion.cml
 3c80160295aab39d ok test/cases/compile/when_overloads/values.cml
 c084e4a7b5b9fd6b ok test/cases/compile/with_arguments/computed_type.cml
-bc7f6359bae52fff ok test/cases/compile/with_arguments/fold_library.cml
+f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
 dfd5a8fc71e7607c ok test/cases/compile/with_arguments/overloads_by_count.cml
 37db64cc97ee9aa1 ok test/cases/compile/with_arguments/positions.cml
 05f1560effb7f57e ok test/cases/compile/with_defaults/after_default.cml
@@ -2803,8 +2803,8 @@ bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
 d07a0dc1eb0f978e ok test/cases/consistency/comprehension/each_over_tuple_with_stream.cml
 aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
-be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
-e6f1dc96b0896810 ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
+f6105369e37f53d4 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
+102c6cf7b7e4b02b ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
 3fd3e8460ff0ec9b ok test/cases/consistency/comprehension/each_zip_array_and_range.cml
 f4b783e80ced7226 ok test/cases/consistency/comprehension/each_zip_empty.cml
 5903257734246507 ok test/cases/consistency/comprehension/each_zip_unequal.cml

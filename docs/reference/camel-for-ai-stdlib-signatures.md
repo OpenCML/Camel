@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 88 name(s)
+**`Built-in functions`** — no import — 87 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -135,7 +135,7 @@ filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
 foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
-fold: <f: (acc: U, item: int) => U, initial: U> (r: R) => U when is_same::<R, Range>()
+fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T[]>() || is_same::<T, Range>()
 len: (r: Range) => int
 print: (r: Range) => void
 last: (xs: T[]) => T panic
@@ -151,7 +151,6 @@ append: <value: T> (xs: T[]) => T[]
 map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 select: (c: bool[], a: T[], b: T[]) => T[]
-fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]>()
 reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
