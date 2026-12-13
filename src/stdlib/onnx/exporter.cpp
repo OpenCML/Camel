@@ -4681,6 +4681,7 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
         return evalAccs(act, ref, norm.front(), read);
     }
     case execute::OperShape::Refining:
+    case execute::OperShape::LastElement:
     case execute::OperShape::None:
         break;
     }

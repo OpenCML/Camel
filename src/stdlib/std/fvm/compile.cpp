@@ -409,11 +409,13 @@ static bytecode_vec_t compileRuntimeGraph(
                 return;
             }
 
-            // No inline form stands for an entering or a refinement: `inlineShapeOf` answers None
-            // for an OPER node, so a call of either takes the branch below and its own kernel. The
-            // labels complete the enum and reach the same return.
+            // No inline form stands for an entering, a refinement or a read of a last element:
+            // `inlineShapeOf` answers None for an OPER node, so a call of any of them takes the
+            // branch below and its own kernel. The labels complete the enum and reach the same
+            // return.
             case camel::execute::OperShape::Entering:
             case camel::execute::OperShape::Refining:
+            case camel::execute::OperShape::LastElement:
             case camel::execute::OperShape::None:
                 return;
             }
