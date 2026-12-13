@@ -1,0 +1,13 @@
+// shape 5: a spread call written with two dots. A leading `..` in an argument is the interval
+// that leaves its start out (design principles 4.2), not a rest argument written with the wrong
+// number of dots: `..x` is a `Range` value, so the call passes a range where `f` takes an
+// `(int, int)`, and what refuses the program is the signature at the call -- the argument types it
+// names -- rather than the token.
+
+func f(p: (int, int)) => int { return 0 }
+
+func main() => int sync {
+    let x = 2
+    println(f(..x))
+    return 0
+}

@@ -3813,6 +3813,7 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 2d81ae8d891b2c10 no test/cases/modules/dpack5/dpack2_with.cml
 8927fe1d274101df no test/cases/modules/dpack5/dpack3_rank.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
+1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
 330fb406c8f6cc84 ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b3a29a17602316af ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
