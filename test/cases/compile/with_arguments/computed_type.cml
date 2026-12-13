@@ -1,0 +1,28 @@
+/**
+ * A `with` parameter whose type is computed from a type variable: `f` takes
+ * `(acc: U, item: FoldItem<T>) => U`, and `T` is stated by the ordinary argument, so the type the
+ * function value has to fit is known only after that argument is bound -- `FoldItem<T>` is `float`
+ * once `T` is `float[]`. The positions are therefore bound in the order that has something to say,
+ * not the order the parameters are written in; a position that binds nothing there is refused as
+ * before.
+ */
+
+import { is_array, is_same } from types
+
+type FoldItem<T> = match type T {
+    case E[...Dims] => E
+    case E[...] => E
+    case Range => int
+}
+
+with <f: (acc: U, item: FoldItem<T>) => U, initial: U>
+func tally::<U, T>(xs: T) => U when is_array::<T[]>() || is_same::<T, Range>() {
+    let folded = loop acc = initial for x in xs do f(acc, x)
+    return if len(folded) == 0 then initial else folded->last
+}
+
+func main() sync {
+    println([1, 2, 3]->tally<func (acc: int, x: int) => int { acc + x }, 0>)
+    println((0 .. 3)->tally<func (acc: int, x: int) => int { acc + x }, 0>)
+    println([0.5, 0.25]->tally<func (acc: float, x: float) => float { acc + x }, 0.0>)
+}
