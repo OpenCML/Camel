@@ -3322,7 +3322,7 @@ cc6679d109862ab1 ok test/cases/linear/byref/path_arg_value_semantics.cml
 6a39aa5fa2fd65a9 ok test/cases/linear/byref/path_arg_with_argument.cml
 6a92739d36831aba ok test/cases/linear/byref/path_arg_written_many_times.cml
 277279217e93ae38 ok test/cases/linear/byref/path_assigned.cml
-9cabefdc9c83db73 ok test/cases/linear/byref/path_assigned_allocs.cml
+2f9df7b990579968 ok test/cases/linear/byref/path_assigned_allocs.cml
 6a5ebb8e8639eded ok test/cases/linear/byref/ref_handle_capture.cml
 024ccd41cbd20ec7 ok test/cases/linear/byref/var_alias_captured.cml
 63607c3f09608dcc ok test/cases/linear/byref/var_alias_read_then_param.cml
