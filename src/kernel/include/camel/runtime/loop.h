@@ -74,14 +74,19 @@ struct LoopLayout {
     /// joins the round's run into the collection slot element by element. It says nothing about a
     /// run that is a stream: the array path is the only one that reads it.
     bool spreadExit = false;
+    /// The collection slots a mask speaks about: the plan fills both masks below only for a loop
+    /// with at most this many slots (`collectionReaders`, `ExecPlan`), and a loop with more is not
+    /// marked at all -- both masks stay 0, so every round is kept in every slot and the loop is
+    /// correct, only larger. One number, read by the plan that fills the masks and by the driver
+    /// that reads them.
+    static constexpr std::size_t kMarkedCollections = 8;
     /// Which collection slots nothing reads: bit `c` is set when the program reads slot `c`'s value
     /// nowhere, so the rounds are not stored and the loop hands out the empty array it started the
     /// slot with (design/release reference `repetition/values` 2.1: what nobody reads is not kept).
     /// The plan decides it from the frozen graph, where every reader the program has is in it.
     /// Reading a *state* member says nothing about a collection slot, so it is not a reader of one.
     /// A slot read only at its end is NOT marked: an array's length is the elements it holds, so
-    /// one cell would answer `len` with one, and that changes a value. No slot is marked at the
-    /// sixty-fourth or above, so the mask stays 0 for those.
+    /// one cell would answer `len` with one, and that changes a value.
     uint64_t unreadCollections = 0;
     /// Which collection slots are read only where no element is read: bit `c` is set when every
     /// reader of slot `c` reads the element count or the emptiness of the array and never an
@@ -90,7 +95,8 @@ struct LoopLayout {
     /// empty" and "what is its last element" (`design/release reference repetition/values` 2.1).
     /// A slot read with `OperShape::LengthOnly` is NOT marked: its answer is the number of rounds
     /// the array holds, and one cell would answer 1. A slot whose round hands out a run
-    /// (`spreadExit`) is not marked either, and neither is one below the sixty-fourth slot.
+    /// (`spreadExit`) is not marked either, and a loop with more than `kMarkedCollections` slots is
+    /// not marked at all.
     uint64_t lastOnlyCollections = 0;
 
     /// k + s: the number of components of a value that wraps its state.

@@ -166,7 +166,7 @@ CollectionReaders collectionReaders(
     const camel::graph::GraphView &view, const GCGraph &graph, camel::graph::NodeRef ref,
     size_t stateCount, size_t collectionCount) {
     CollectionReaders marks;
-    if (collectionCount == 0 || collectionCount > 8) {
+    if (collectionCount == 0 || collectionCount > camel::runtime::LoopLayout::kMarkedCollections) {
         return marks;
     }
     // 0: not a member read; 1: a member read of a state; 2 or more: the index+2 of a collection.
