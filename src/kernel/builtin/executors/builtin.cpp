@@ -381,6 +381,8 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
 
         {"struct/append_arr", __append_arr__},
 
+        {"struct/concat_into", __concat_into__},
+
         {"struct/contains_arr", __contains_arr__},
         {"struct/contains_str", __contains_str__},
 
@@ -708,6 +710,7 @@ void registerBuiltinOperatorTraits() {
         "str/join",
         "struct/append_arr",
         "struct/concat_arr",
+        "struct/concat_into",
         "struct/contains_arr",
         "struct/contains_str",
         "struct/iter_str",
@@ -879,6 +882,9 @@ void registerBuiltinOperatorTraits() {
     registry.declareReusesOperand("std:op/set_index_in_place");
     // The in-place form of `append` is the loop-state append: it appends inside storage the loop
     // holds alone and copies when the array has another holder (`__append_owned_arr__`).
+    // The loop-state join: it appends a whole run inside storage the holder has alone, and copies
+    // when the array has another holder, the way the loop-state append does.
+    registry.declareReusesOperand("std:struct/concat_into");
     registry.setInPlaceForm("std:struct/append_arr", "std:struct/append_arr_owned");
     registry.declareReusesOperand("std:struct/append_arr_owned");
     // What a program writes for the loop-state append (Builder::markLoopStateInPlace):

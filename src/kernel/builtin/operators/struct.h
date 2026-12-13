@@ -55,6 +55,9 @@ slot_t __append_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 slot_t __copy_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The loop-state form of `append`: may write into the array's own block.
 slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+// The loop-state form of the join: appends a whole run, writing inside the array's own block when
+// it holds it alone.
+slot_t __concat_into__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __contains_str__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 

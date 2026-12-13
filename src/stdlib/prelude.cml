@@ -1117,6 +1117,12 @@ export native func slice(x: Bytes) => Bytes panic from 'std:op/slice_bytes'
 /// @example concat([1], [2, 3])    // [1, 2, 3]
 export native func concat::<T>(xs: T[], ys: T[]) => T[] from 'std:struct/concat_arr'
 
+/// The elements of xs followed by those of ys, written into the array xs holds where nothing else
+/// holds it: the join a repetition of runs accumulates with, so the rounds cost linear copies
+/// instead of a new array each.
+/// @example concat_into([1], [2, 3])    // [1, 2, 3]
+export native func concat_into::<T>(xs: T[], ys: T[]) => T[] from 'std:struct/concat_into'
+
 /// Whether an element of xs equals value, by the `==` of the element type (by content for
 /// arrays, tuples and structs).
 /// @example [1, 2, 3]->contains<2>    // true

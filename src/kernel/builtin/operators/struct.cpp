@@ -958,6 +958,32 @@ slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(arr);
 }
 
+// `xs.concat_into(ys)`: the elements of xs and then those of ys, in the array xs holds -- the
+// loop-state form of the join, what a round that hands out a run (`GCRegionExit::Spread`) adds to
+// the accumulation. The run's elements are copied once; xs's own only when xs is storage another
+// holder has, so the copy a repetition of such rounds costs stays linear in the elements it hands
+// out. `concat` answers a new array with both sides copied, which is what an array literal's `...`
+// needs (design principles 11.3); this one is the form a growing accumulation uses instead.
+slot_t __concat_into__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    Array *xs        = norm.get<Array *>(0);
+    const Array *run = norm.get<Array *>(1);
+    auto *arrType    = tt::as_ptr<ArrayType>(norm.type(0));
+    const size_t n   = run->size();
+    if (!xs->writableInPlace()) {
+        Array *res = copyWithRoom(xs, n, arrType);
+        for (size_t i = 0; i < n; ++i) {
+            res->append(run->get<slot_t>(i), arrType);
+        }
+        return rtdata::toSlot(res);
+    }
+    for (size_t i = 0; i < n; ++i) {
+        xs->append(run->get<slot_t>(i), arrType);
+    }
+    return rtdata::toSlot(xs);
+}
+
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // "Equals" is the `==` of the element type: by content for arrays, tuples and structs,
     // as numbers for floats (design principles 4.2).
