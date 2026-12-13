@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 223,
-  "tip": "ba999e03d5a3007f78da44dec1bfcf4f69454ba9",
+  "promotion": 226,
+  "tip": "64052cb84869be9893aa109e693d6e2bd3bafd04",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/include/camel/standalone/record.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cml/cml.cpp (cml), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_control.cpp (shared) and 3 more changed)",
+    "why": "all (because src/stdlib/std/fvm/bytecode_semantics.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/cml/cml.cpp (cml), src/kernel/execute/pass.cpp (exec), src/compile/src/gir/builder_control.cpp (shared), src/kernel/core/context/frame_activities.cpp (shared) changed)",
     "note": "1140 entries of the fast layer declare more than one back end (3847 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1140,
     "copies": 3847,
@@ -255,6 +255,7 @@
       "test/plans/feat/modules/ddpm_primitives.plan.toml",
       "test/plans/feat/modules/debug_observation.plan.toml",
       "test/plans/feat/modules/definitions.plan.toml",
+      "test/plans/feat/modules/dpack5.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
       "test/plans/feat/modules/graph.plan.toml",
@@ -483,16 +484,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 455,
-    "hash": "553a96fd07ce8ecf92c9d48833bf2cf55b382630088624ce5a31a111dcb0e363"
+    "count": 456,
+    "hash": "3905b5178a46237193de2e0574f0dacc44f23e3006841585af24d56494137bfc"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T04:16:12.720Z",
+  "measured_at": "2026-12-13T05:59:12.604Z",
   "readings": {
-    "total": 8350,
-    "pass": 7955,
-    "fail": 311,
-    "skip": 72,
+    "total": 8352,
+    "pass": 8001,
+    "fail": 281,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -501,130 +502,47 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 2,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 7
+    ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-222-reds.tsv",
+    "against": "2026-12-13-promotion-225-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 17,
-    "unread_reds": 1,
-    "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda"
-    ],
-    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 25,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-13-promotion-223-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-13-promotion-226-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 7,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "compile.stream/stream.unfold_sequence",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "linear.fvm_nvm_agree/walk_state.nvm",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "linear.fvm_nvm_agree/walk_state.fvm",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.nvm",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.fvm",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.jit",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.prl",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "compile.stream/stream.chunks_shapes",
-        "signal": "SIGSEGV"
-      },
-      {
-        "case": "compile.stream/stream.take_short_stream",
-        "signal": "SIGSEGV"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": [
-      {
-        "case": "compile.stream/stream.unfold_sequence",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "linear.fvm_nvm_agree/walk_state.nvm",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "linear.fvm_nvm_agree/walk_state.fvm",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.nvm",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.fvm",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.jit",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.prl",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      }
-    ]
-  },
-  "red_table": "internal/reports/2026-12-13-promotion-223-reds.tsv",
-  "red_table_rows": 311,
-  "durations_file": "internal/reports/2026-12-13-promotion-223-durations.tsv",
-  "durations_on": "record/promotion-223-ba999e03d5a3",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-223-reds.tsv",
-  "cards_read_at": "ba999e03d5a3007f78da44dec1bfcf4f69454ba9",
+  "red_table": "internal/reports/2026-12-13-promotion-226-reds.tsv",
+  "red_table_rows": 281,
+  "durations_file": "internal/reports/2026-12-13-promotion-226-durations.tsv",
+  "durations_on": "record/promotion-226-64052cb84869",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-226-reds.tsv",
+  "cards_read_at": "64052cb84869be9893aa109e693d6e2bd3bafd04",
   "cards_at_publish": {
-    "read_at": "ba999e03d5a3007f78da44dec1bfcf4f69454ba9",
+    "read_at": "64052cb84869be9893aa109e693d6e2bd3bafd04",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "29e1b64cf543c2c10be0280a6dbac13c86b299c9",
-  "pushed_develop_sha": "ba999e03d5a3007f78da44dec1bfcf4f69454ba9",
+  "develop_before": "3880783ad364797596ed4e2b3caec39ddd4cd3e9",
+  "pushed_develop_sha": "64052cb84869be9893aa109e693d6e2bd3bafd04",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
