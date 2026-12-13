@@ -3877,3 +3877,16 @@ the staging is not the repository tip and could not be made so:
 - `C-1210-1289`（开区间当实参交给 pack 形参）落到**签名拒绝**：rest 参数不能写类型（`RestParameterTypeNotSupported`），`q(..t)` 先倒在 `CompOperandMismatch`，而 `f(p: (int, int))` 收 `f(..x)` 给 `NoMatchingFunction … <> (Range)`；条目 `dpack5/shape5_spread_by_signature` 带反向断言 `expected '...'` 不出现。
 - `C-1210-1290`（`while` 无条交流）保留裁定、落地挂 `C-1210-1212`：实测拿掉 `expectedValueType_` 后两条红变 SIGSEGV、6 个 stdlib 模块编不过。
 - 旧枝清理：`1224` 四条（`git cherry` 在这批上判据不成立，改逐文件比内容，均已被 rebase 后的落点取代）与 `open-range`（其 `-rebased` 已合）各存档后删，`lane/*` 32 → 26；`ast_hashes` 与 `moved-entries` 的账面口径不变。
+## 12-13 下午：第一条闸门项落尖，崩溃从两条变一条
+
+- `C-1210-1275` 落尖（`70f16cbc05`，批 `compile 1 of 2`、`ast_hashes` 两行、`moved-entries 0/0/0`、面只有 `src/stdlib/stream.cml` 与 `count_until.cml` 两文件）。内容三件：`iterate` 不再套 `stream(...)`、`chunks` 把状态交给转换、`count_until.cml:10` 改成 `(loop …)->last` 后解构；那趟点名读数（旧基）是四条闸门无 SIGSEGV/超时/OOM、`count_until_by_while` 四后端全绿。
+- 落尖的形态变化：`stream.chunks_shapes` 从 `SIGSEGV rc=139` 变成编译期红（`stream.cml:136:26 NoMatchingFunction`）⇒ 发布闸那句"新增崩溃为 0"从差 2 条降到差 1 条，剩下 `stream.take_short_stream` 归 `C-1210-1288`。
+- `C-1210-1288` 的窗口又缩了一层：分层探针（1 次构建）证明 `nextIndex`／取 sequence／`requireFirstDimension`／`loopRoundValue` 四步都安全返回（`form=0 isSequence=1`、`seqTypeCode` 属数组家族 ⇒ 那个强转合法），崩点落在 `pullEveryComponent:492` 的 `frame.set(port, value)` 或内层 `loopTest` 绑定；`bodyPortCount=3`、`cursorCount=1` ⇒ `:465` 守卫是过的。槽位表（`$round`/`$index`/`$stream<c>` 三格谁写谁读）已写进卡面，另留一个分叉点：`loopTest:783` 的 `first` 与 `pullEveryComponent` 的 `bodyPortsOffset` 是两套算法，内层一旦带条件就会分叉。手工探针到此为止，下一层等调用栈。
+- 同趟把三条红分清，不再混记：`take_short_stream`=本卡；`chunks_shapes`=`C-1210-1212` 的 recipe 缺口（运行期具名 `0x04000000`）；`unfold_sequence` 的内部断言只见于含 A2 的探针树（尖上是单条超时挂死、`unmeasured`），不据此开卡。
+- 两次"枝上带只改生成物提交"被原子批拒（`1289` 的 `ast_hashes` 一笔、`1275` 的同形一笔）：处置统一为收进父笔或丢掉、批的生成步重录，不开 `--records-branch`。
+## 12-13 下午（续）：两条落尖、关键路径点到 1212
+
+- `C-1210-1289`（开区间当实参交给 pack 形参）落尖 `4abd1dfa5e`：批 `builds 0`、`moved-entries` 8231 → 8232、`ast_hashes` 只多新用例一行；落尖后点名 `shape5_spread_by_signature` 得 `[PASS] 29.09 ms`（`crashed 0 / timedOut 0 / libraryReds []`）⇒ 两点实参的读法在尖上成立，不再是"待晋级确认"。生成步的 `-NoBuild` 被宿主拒、工具自己补了一次构建（100.1 s）⇒ `builds: 0` 只代表批没为合并构建，两个数分开记。
+- 三条红因的分层定了：`iterate` 的 `ReturnTypeMismatch` 要 `1290` + `1212` 两件齐；`chunks` 的 `NoMatchingFunction` 只等 `1212`；`unfold` 的 `len(int..)` 用例侧一行即可（`unfold.cml:19-20` 改 `last_or<0>`，依赖的 `1234` 流重载已在尖上）。⇒ **`C-1210-1212` 是关"`chunks`/`iterate`"这一族的关键路径**，已派。
+- `C-1210-1285`（对流取 `len`/`->last` 的 6 行）派出去，只动用例。
+- 共享槽那次 `discarding 1 change(s): loop_frame.h` 判定为**过期副本**（`git log -S 'PROBE'` 在枝上 0 命中、本地 `porcelain 0`、HEAD 里 `cstdio` 0 命中）⇒ 没有人要重做已完成的活。
