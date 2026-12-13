@@ -568,9 +568,18 @@ constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
 /// (`src/kernel/runtime/graph.cpp`); a caller asks it like any other predicate over the graph.
 bool ownsControlRegions(GCNodeKind kind);
 
+/// What a region's exit hands out: one value, or the elements of a run (`...` written where the
+/// value of a repetition's body goes; `docs/design/release/pick-join/join.cn.md` rule 1 and
+/// section 4). It is one field of the stored record, so an array delivery and a stream delivery
+/// read the same answer and cannot disagree about it.
+enum class GCRegionExit : uint8_t {
+    Value  = 0, // the exit yields one value
+    Spread = 1, // the exit yields a run, whose elements the delivery hands out
+};
+
 struct GCRegion {
     GCRegionKind kind      = GCRegionKind::Root;
-    uint8_t reserved0      = 0;
+    GCRegionExit exit      = GCRegionExit::Value; // the kind of exit the region records
     uint16_t reserved1     = 0;
     uint32_t parent        = 0;               // the region it is in; 0 for the body
     gc_node_ref_t owner    = kInvalidNodeRef; // control regions: the PICK, LOOP or EACH node

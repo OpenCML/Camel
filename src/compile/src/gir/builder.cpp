@@ -950,6 +950,14 @@ any Builder::dispatch(const GCT::node_ptr_t &node) {
         return visitStaticLoopNode(node);
     case GCT::NodeKind::SACC:
         return visitStaticAccessNode(node);
+    case GCT::NodeKind::SPRD:
+        // A spread read where a value goes is the value of its operand: the run it stands for is
+        // handed out by the place that reads it -- a repetition's round (whose region records that
+        // its exit yields a run, `GCRegionExit`) or an array literal's item (`builder_rest.cpp`,
+        // which builds the pieces itself). A rest argument and a `with` list read the node's own
+        // shape before a value is built for it (`builder_call.cpp`, `builder_with.cpp`), so this
+        // case never takes their place.
+        return dispatch(node->at(0));
     default:
         throw std::runtime_error("Unknown GCT NodeType");
     }

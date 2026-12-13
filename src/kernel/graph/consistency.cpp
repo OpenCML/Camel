@@ -85,6 +85,13 @@ std::string regionDifference(const GraphView &draft, const GraphView &frozen, Re
             draft.regionNodes(id).size(),
             frozen.regionNodes(id).size());
     }
+    if (left.exit != right.exit) {
+        return std::format(
+            "region {}: exit draft={} frozen={}",
+            id,
+            static_cast<int>(left.exit),
+            static_cast<int>(right.exit));
+    }
     if (left.owner != right.owner) {
         return std::format("region {}: owner draft={} frozen={}", id, left.owner, right.owner);
     }

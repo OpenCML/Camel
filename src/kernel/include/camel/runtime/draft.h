@@ -1393,6 +1393,10 @@ class GraphDraft : public camel::graph::Graph {
     /// An Inline region: the body of `callee`, which replaced the call `callSite`.
     uint32_t addInlineRegion(uint32_t parent, GraphId callee, gc_node_ref_t callSite);
     void setRegionResult(uint32_t id, gc_node_ref_t result);
+    /// Whether the region's exit yields one value or a run of elements (`GCRegionExit`): the one
+    /// record the array delivery and the stream delivery both read.
+    void setRegionExit(uint32_t id, GCRegionExit exit);
+    GCRegionExit regionExit(uint32_t id) const;
     void setRegionPorts(uint32_t id, std::span<const gc_node_ref_t> ports);
     void setRegionOrigin(uint32_t id, uint32_t origin);
     /// `name` is the interned name of the function when the caller has it (a copy of a region), 0
