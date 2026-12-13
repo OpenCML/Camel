@@ -637,3 +637,4 @@ compile.stream	stream.stream_of_sequence	C-1210-1213
 consistency.comprehension	each.over_a_stream_one_round_a_pull.fvm	C-1210-1234
 consistency.comprehension	each.over_a_stream_one_round_a_pull.jit	C-1210-1234
 consistency.comprehension	each.over_a_stream_one_round_a_pull.nvm	C-1210-1234
+gpu.block_residency	adam_zero_rounds_cuda	C-1210-1273
