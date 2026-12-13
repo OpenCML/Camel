@@ -1,0 +1,10 @@
+// A `while` body's value is the next state: a body that hands an `int[]` to an `int` state is a
+// loop body type mismatch, whether or not the body also writes a `var`.
+func main() sync {
+    var acc: int[] = []
+    let rounds = loop i = 0 while i < 3 do sync {
+        acc = acc->append<i>
+        acc
+    }
+    println(len(rounds), rounds)
+}

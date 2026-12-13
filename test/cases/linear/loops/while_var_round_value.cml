@@ -1,0 +1,25 @@
+// The `while` form hands out the states after the rounds (design/release reference `repetition`
+// 2.1): the body's value is the next state, and a `var` the body writes is its own next value.
+// The sequence is the head state `i` -- `[1, 2, 3]` -- and `acc`, `s` carry through the assignment.
+func array_tier() sync {
+    var acc: int[] = []
+    let rounds = loop i = 0 while i < 3 do sync {
+        acc = acc->append<i>
+        i + 1
+    }
+    println(len(rounds), rounds, acc)
+}
+
+func scalar_tier() sync {
+    var s: int = 0
+    let rounds = loop i = 0 while i < 3 do sync {
+        s = s + i
+        i + 1
+    }
+    println(len(rounds), rounds, s)
+}
+
+func main() sync {
+    array_tier()
+    scalar_tier()
+}
