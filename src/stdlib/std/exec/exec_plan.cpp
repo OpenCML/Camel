@@ -151,12 +151,12 @@ namespace {
 /// collections are a different part of the value (the delivery read of a state member is such a
 /// user, `N18 -> N1A` in the GIR of `path_assigned.allocs`).
 ///
-/// `lastOnly`: every reader of the slot reads no element of it -- it asks the emptiness
+/// `lastOnly`: every reader of the slot can be answered by one cell -- it asks the emptiness
 /// (`OperShape::Emptiness`) or takes the last element (`OperShape::LastElement`) and nothing else.
-/// One cell then answers every question the program can ask, so one cell is all the slot keeps. A
-/// reader that counts the elements (`OperShape::LengthOnly`) is not one of these: its answer is the
-/// number of rounds the array holds, and one cell would answer 1 (design/release reference
-/// `repetition/values` 2.1).
+/// One cell is the value the last round produced, so it answers both, and one cell is all the slot
+/// keeps. A reader that counts the elements (`OperShape::LengthOnly`) is not one of these: its
+/// answer is the number of rounds the array holds, and one cell would answer 1 (design/release
+/// reference `repetition/values` 2.1).
 struct CollectionReaders {
     uint64_t unread   = 0;
     uint64_t lastOnly = 0;
