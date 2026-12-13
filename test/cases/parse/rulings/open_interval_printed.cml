@@ -1,12 +1,13 @@
-// A range is printed back as the program wrote it (design principles 4.2, 5.4): a value built with
-// the step of one is written as an interval, and an end that is empty is written as the end that is
-// left out -- `a..`, `..b`, `..` -- rather than as a bound the program never wrote or as the
-// `to_range` call the graph holds. The program is not run here (the graph is dropped after the
-// print), so what is read is the text alone.
+// An interval written with an end left out is a value the program holds (design principles 4.2):
+// `1..4`, `..3`, `2..` and `..` are bound to names here, the field each left-out end stands in has
+// no value, and the program runs to its end -- nothing about the writing refuses the value. What
+// the entry beside this file reads is that run, and the count is taken where a range with both
+// ends has one: `len(bounded)` is the three integers of `1..4`.
 //
-// A line that ends on `..` is visibly unfinished, so the line after it is read as the missing end
-// when it starts an expression: the two lines whose value is written with no end at all come last,
-// where what follows them is `}`.
+// Printing a range back as the spelling the program wrote is not what is read here: no printer
+// renders a value as its source yet, so a reading that wanted that text would be reading a
+// promise. The value form's own readings are `open_interval_values.cml`'s, and the refusal a
+// reader of a left-out end earns is the entry beside it -- `len(1..)` written at the call.
 
 func main() sync {
     let bounded = 1..4
