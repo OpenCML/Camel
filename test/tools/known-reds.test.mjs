@@ -24,7 +24,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
     cardsTable,
+    environmentWindows,
+    environmentWindowsAt,
     parseCardsTable,
+    parseEnvironmentWindows,
     planPathOf,
     splitReds,
     unmeasuredSection,
@@ -169,6 +172,67 @@ check(
     'a window line with three cells is a problem too, not a claim with a stray item',
     shortRow.problems.length === 1 && /five tab-separated cells/.test(shortRow.problems[0]) && shortRow.claims.size === 0,
     JSON.stringify({ problems: shortRow.problems, claims: [...shortRow.claims] }),
+)
+// The window itself is a row of its own file, `internal/reports/environment-windows.tsv`, and not a
+// row of the cards table: the cards table says which item answers for a case and is written once per
+// reading, while a window outlives the reading that named it. `environmentWindowsAt` is the one reader:
+// the file's rows, and a `window` row of the cards table only for an entry the file does not name.
+const windowFile = environmentWindows(root)
+check(
+    'the tree keeps its windows in one file, one row per entry, and the rows read as windows',
+    windowFile.present &&
+        windowFile.problems.length === 0 &&
+        windowFile.windows.has('env-load-1207') &&
+        windowFile.windows.has('env-load-1208') &&
+        Date.parse(windowFile.windows.get('env-load-1207').from) < Date.parse(windowFile.windows.get('env-load-1207').to),
+    JSON.stringify({ present: windowFile.present, problems: windowFile.problems, items: [...windowFile.windows.keys()] }),
+)
+check(
+    'and each row says where its two ends came from, set apart from what the reading measured',
+    /inferred from the cards table's comment/.test(windowFile.windows.get('env-load-1207').what) &&
+        /inferred from the cards table's comment/.test(windowFile.windows.get('env-load-1208').what) &&
+        /measured/.test(windowFile.windows.get('env-load-1207').what),
+    JSON.stringify({
+        '1207': windowFile.windows.get('env-load-1207').what,
+        '1208': windowFile.windows.get('env-load-1208').what,
+    }),
+)
+const fileNoEnd = parseEnvironmentWindows('env-a\t2026-12-07T00:00:00Z\t\tthe night\n')
+check(
+    'a window row in the file with no end is a problem, and is not read as a window that never ends',
+    fileNoEnd.problems.length === 1 && /has no end/.test(fileNoEnd.problems[0]) && fileNoEnd.windows.size === 0,
+    JSON.stringify({ problems: fileNoEnd.problems, windows: [...fileNoEnd.windows] }),
+)
+const fileBackwards = parseEnvironmentWindows('env-a\t2026-12-08T00:00:00Z\t2026-12-07T00:00:00Z\tthe night\n')
+check(
+    'and an end before its start is a problem, not a window of no length',
+    fileBackwards.problems.length === 1 && /ends before it starts/.test(fileBackwards.problems[0]) && fileBackwards.windows.size === 0,
+    JSON.stringify({ problems: fileBackwards.problems, windows: [...fileBackwards.windows] }),
+)
+const fileShort = parseEnvironmentWindows('env-a\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\n')
+check(
+    'and a row with three cells is a problem, not a window with an empty description',
+    fileShort.problems.length === 1 && /four tab-separated cells/.test(fileShort.problems[0]) && fileShort.windows.size === 0,
+    JSON.stringify({ problems: fileShort.problems, windows: [...fileShort.windows] }),
+)
+const fileTwice = parseEnvironmentWindows(
+    'env-a\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tone\nenv-a\t2026-12-08T00:00:00Z\t2026-12-09T00:00:00Z\ttwo\n',
+)
+check(
+    'and one entry has one window, so a second row for it is a problem',
+    fileTwice.problems.length === 1 && /already has a window/.test(fileTwice.problems[0]) && fileTwice.windows.size === 1,
+    JSON.stringify({ problems: fileTwice.problems, windows: [...fileTwice.windows.keys()] }),
+)
+const mergedFromBoth = environmentWindowsAt(root, {
+    windows: new Map([['env-a', { item: 'env-a', from: '2026-12-07T00:00:00Z', to: '2026-12-08T00:00:00Z' }]]),
+    problems: [],
+})
+check(
+    'the file answers for an entry it names and the cards row for an entry it does not, so neither shape loses a window',
+    mergedFromBoth.windows.get('env-load-1207') !== undefined &&
+        mergedFromBoth.windows.get('env-a') !== undefined &&
+        mergedFromBoth.problems.length === 0,
+    JSON.stringify({ items: [...mergedFromBoth.windows.keys()], problems: mergedFromBoth.problems }),
 )
 const heldByEntry = cards.claims
 const heldRow = [{ plan: 'exemplars', test: '01_scalar_boundary' }]
