@@ -3999,3 +3999,18 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 - **`AppendAllText` 追加卡行要在前面补换行**：`backlog.md` 尾行没有换行时，新卡行会**粘在上一行末尾**（三张卡一度挤成一行），修法是按"行首 `\| \`C-…\` \|`"重新切行。
 
 **清枝**（按"先找干完活的树、再找已合的枝"）：`lane/*` 已合 `develop` 的 23 条压到 10 条，全程只用 `-d`、一条 `-D` 都没用；占树的 7 条一律不删；`-d` 拒的 1 条按规矩留着。`tmp-push*`/`docs*` 等 232 条同属已合但属主不明，一条没碰。
+## 12-13 傍晚（十四）：闸门那一项收口了；一条枝连拒两次；卡号也进了过程痕迹
+
+**闸门最关键的一项今天有了读数：`C-1210-1297` 交回，`signal 1 → 0`。** 根因不是"配方漏值"（早被否掉），是**退出期重入**：`FrameActivities::releaseAll` 就是 `tables().erase(frame)`（`frame_activities.cpp:55`），而 `~ActiveFrameStore`（`frame.h:696`）与 `store.release()`（`frame.h:793`）在释放自己持有的帧时都调它 ⇒ 失败路径上条目留着，退出期 `tables()` 析构时去 erase **正在被析构的那张表**。修法没有碰 `~ActiveFrameStore`、没有碰 `frame.h`：清空点放在 `src/kernel/execute/pass.cpp` 的 `reportPassFailure(...)` 第一行（pass 层唯一接收"跑着的 pass 抛了"的地方，运行期、记录诊断之前），新增 `FrameActivities::clear()` 先 `std::move` 出表、清空静态表、**再**销毁活动，于是那些 `erase` 落到还活着且为空的表上。三条红线（键失效判据 / `Frame*→序号` / 退出前统一 detach）一条未踩。
+
+读数三段并列，**中间那段是反例**：改前（尖 `3880783ad3`）`compile.stream` 整份 `total 93 / pass 77 / fail 16 / signal 1`；只带本修、不带 `1288` 守卫（`420a138ac8`）**一模一样**——进程在 `accsOf` 空指针处先死，走不到失败回退；带守卫（`0008f34b11`）`signal` 消失，用例 `take_short_stream` 的 `failures[0]` 由 `got signal SIGSEGV (rc=139)` 变 `got exit 1`，同段 gdb `exited with code 01`、`No stack.`。⇒ **证据必须同段**：同一条用例的两处崩，内层的守卫先立起来，外层那一处才可观测。
+
+**`env-window` 一条枝连拒两次，两次都拒得对。** 第一次：`known-reds.test.mjs:176` 的注释里写了 `internal/reports/environment-windows.tsv` 这条**交接路径**，命中 `check-process-traces.mjs:253` 的 `handoverAlternative`；改法是把路径留在**代码**里、注释只说"它自己文件里的一行"。第二次：第 2 笔**只改 `internal/reports/environment-windows.tsv`** ⇒ 命中"枝上不许有只改生成物/记录的提交"；处置是**压进主笔**（内容一字未变，改的是笔的形状）——压笔用固定起点 `reset --hard`，不用 `--soft` 到会移动的引用，压完 `git diff <旧尖> HEAD` 为空、且**重跑**了痕迹检查（压笔会换窗口）。`--records-branch` 这类绕过点没有开。
+
+由这次拒挖出一条结构问题并开了卡 `C-1210-1299`：那份窗数据是**判据运行时读的数据**，却放在记录区（也是协调者的单写区）⇒ 以后每个改它的枝都会撞同一条规矩。决策者裁了方向 1：搬到 `test/selection/`（与 `moved-entries.json`、`coverage-table.json` 同处），读者路径与两条测试同笔改，**这一步归他做**，不派车道。
+
+**元层第二条：`check-node-kind-switch` 今天的并集读数取不到。** `18 unit(s): 16 read, 2 unreadable`，其中 **`src/stdlib/std/fvm/gotovm.cpp` 正是 `1212` 今天改过的文件**，原因是 reader 编那两份 TU 时 `fatal error: 'nlohmann/json.hpp' file not found` ⇒ checker `exit 2`，而**按它自己的文档 `exit 2` 时 `guard-count:` 根本不印** ⇒ **不能报"0 处"**。已读到两项：`node_kind.h` 1 switch / 11 arm / default no；`prl/taskflow.cpp` 6 switch / 40 arm / default yes / home no。开卡 `C-1210-1300`，**不换范围重试**。
+
+**三张旧卡的审计（`C-1204-174 / 184 / 212`）**：174 与 212 早在尖上是"已完成"，审计确认判据成立（212：`-Werror=switch` 已进 `cmake/Warnings.cmake#CAMEL_WARNINGS_FATAL` 并挂三个 target，三个报点位也已补齐）；184 改判为**归档**——它要判的 `host-tokens.sh` **在尖上不存在**，三件事全落在宿主侧脚本上，仓内无靶。三张在 12-13 卡表里 0 命中，不挡发布闸。
+
+**一条我自己踩的（同日两次同族）**：`check-process-traces-commits` 拒了 commit message 里的**卡号**（`C-<年>-<号>`）与我写的 "ruling" 一词，两次都要重写消息才推得上去。判断上钩子是对的——它禁的正是"谁在什么时候决定了什么"；要记的是**这条规则只出现在拒绝原话里**，第一次撞上会以为枝坏了。另外清掉 192 条已合的文档推枝（`-d`，工作树占着的与未合的一律不删）。
