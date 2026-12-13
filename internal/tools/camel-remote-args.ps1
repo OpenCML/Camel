@@ -159,15 +159,16 @@ function Get-CamelGlobProblems {
 
 # The environment variables a run may hand to the test on the host (`-Env NAME=VALUE`). The lists are
 # here and only here: Camel's own settings are not environment variables, and this channel exists for the
-# forensic tools under test/tools (the allocation shim's CAMEL_ALLOCSHIM_*) and for the test runner's own
-# timeout scale, so it must not become a way to change how the runtime behaves. A name on neither list is
-# refused.
+# forensic tools under test/tools (the allocation shim's CAMEL_ALLOCSHIM_*), for the C library's heap
+# checks (`MALLOC_CHECK_` stops at the first corruption it finds and names it, `MALLOC_PERTURB_` fills
+# freed memory so a read after free shows), and for the test runner's own timeout scale, so it must not
+# become a way to change how the runtime behaves. A name on neither list is refused.
 #
 # The two lists differ in what they match: a prefix admits every name under it (`CAMEL_ALLOCSHIM_SITES`),
 # an exact name admits that name and nothing else -- `CAMEL_TEST_TIMEOUT_SCALE_X` is a different variable
 # and stays out, which is why the second list is not folded into the first.
 $script:CamelHostEnvPrefixes = @('CAMEL_ALLOCSHIM_')
-$script:CamelHostEnvExact = @('CAMEL_TEST_TIMEOUT_SCALE')
+$script:CamelHostEnvExact = @('CAMEL_TEST_TIMEOUT_SCALE', 'MALLOC_CHECK_', 'MALLOC_PERTURB_')
 
 # `-Env` words as the host shell receives them: `NAME='value' ` for each, one trailing space each, in
 # the order given. A word is `NAME=VALUE`; `pwsh -File` joins `-Env A=1,B=2` into one word, so a
