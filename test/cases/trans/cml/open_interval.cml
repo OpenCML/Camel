@@ -1,0 +1,35 @@
+// The interval written with an end left out, printed back as the interval it is. `1..` leaves the
+// stop out, `..4` leaves the start out and `..` leaves both out: each is the library's `Range`
+// record with the field the left-out end stands in having no value (design principles 4.2), and
+// `std::cml` writes that value as the marks a program writes, not as a literal of three fields --
+// the round trip of a printed program stays a round trip.
+//
+// The end that has no value is a `void` constant in the graph, and a position that gives it the
+// field's `int?` wraps it in a conversion; which fields those are is read from the nodes, not from
+// the text they happen to print. The last two functions are the closed interval and the call it is
+// written out as: both spell `1..4`, which is unchanged.
+import { Range } from prelude
+
+func open_stop(xs: int[]) => Range {
+    return xs[0]..
+}
+
+func open_start(xs: int[]) => Range {
+    return ..xs[0]
+}
+
+func open_both() => Range {
+    return ..
+}
+
+func closed() => Range {
+    return 1..4
+}
+
+func explicit_call() => Range {
+    return to_range(1, 4, 1)
+}
+
+func main() sync {
+    println(open_both().step, closed().step)
+}
