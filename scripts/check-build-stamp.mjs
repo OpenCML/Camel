@@ -56,11 +56,13 @@ const READ = {
     'stdlib/std.cml': '// the standard library\n',
     'third_party/p/one.txt': 'third party\n',
     'cmake/Options.cmake': 'option(CAMEL_X "" OFF)\n',
+    'test/passes/test/pass.cpp': 'int pass() { return 0; }\n',
     'CMakeLists.txt': 'project(camel CXX)\n',
     'conanfile.txt': '[requires]\n',
 }
-// Read by a person or a test, not by the build: `docs/`, `test/`, `scripts/` and the markdown files
-// are outside `BUILD_INFO_ROOTS` on purpose (`scripts/common.js` says why), and a stamp that moved
+// Read by a person or a test, not by the build: `docs/`, `scripts/`, the markdown files and
+// test cases (`test/` except `test/passes`, which the build compiles) are outside `BUILD_INFO_ROOTS` on purpose
+// (`scripts/common.js` says why), and a stamp that moved
 // on them would recompile the stamp units for a comment.
 const UNREAD = {
     'docs/notes.md': '# notes\n',

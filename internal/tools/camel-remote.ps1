@@ -130,7 +130,7 @@
 # A build writes out/<tag>/build-info.json -- from scripts/collect-out.js, through
 # scripts/common.js: writeBuildInfo -- recording the HEAD it was built at, whether that tree was
 # dirty, a SHA-256 over the content of every path the build reads (src, include, modules, tools,
-# stdlib, third_party, cmake, CMakeLists.txt, conanfile.txt), and the build options it compiled with
+# stdlib, third_party, cmake, test/passes, CMakeLists.txt, conanfile.txt), and the build options it compiled with
 # (scripts/common.js: buildOptions: the `-D` values a build would pass, the two environment
 # overrides cmake/Options.cmake honours, the platform and the compiler selection). `-NoBuild`
 # compares that stamp with the checkout it is about to verify, on the host, before the plan starts:
@@ -6381,7 +6381,7 @@ if [ '$NoBuild' = 'True' ]; then
         # are what this run read; the mtime comparison is left out and said so.
         echo "[camel-remote] out/${verifyTag}: the source-newer-than-product comparison is not read for an install found in another checkout (its times are that checkout's); the stamp and the product record are this run's reading"
     elif [ -f "`$art_bin" ]; then
-        art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
+        art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib test/passes -type f -newer "`$art_bin" 2>/dev/null | head -5 )
     fi
     if [ -n "`$art_newer" ]; then
         echo "[camel-remote] -NoBuild refused: this run sent sources that are newer than out/$verifyTag/bin/camel (`$art_note); the install below it was built before them"

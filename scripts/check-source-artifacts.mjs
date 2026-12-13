@@ -35,16 +35,18 @@ import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { parseOptions } from './lib/args.mjs'
+import { BUILD_INFO_ROOTS } from './common.js'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const THIS_FILE = path.join(SCRIPT_DIR, 'check-source-artifacts.mjs')
 const HERE = path.resolve(SCRIPT_DIR, '..')
 
-// The directories a build reads (BUILD_INFO_ROOTS in scripts/common.js). `test/` is not one of
-// them: a test case is read at plan time, and its fixtures may be whatever they test. The block
+// The directories a build reads (BUILD_INFO_ROOTS in scripts/common.js). `test/passes` is one (its
+// modules are compiled); the rest of `test/` is not: a test case is read at plan time, and its
+// fixtures may be whatever they test. The block
 // directories the layout map files the sources under are listed beside the roots they replaced: a
 // list of stale names scans nothing and passes, which is the reading this check exists to deny.
-const SOURCE_DIRS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib']
+const SOURCE_DIRS = BUILD_INFO_ROOTS
 // Vendored Python runtimes: binary by nature, not produced by this build, and git-ignored.
 const VENDORED = /^(?:lib|modules)\/python\/(?:sdks|dlls)\//
 // A `.cmo` is a module binary only in the places a module can be built from.

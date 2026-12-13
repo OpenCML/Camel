@@ -7,11 +7,11 @@
  * taken earlier still stands: a range that changes neither kind of path leaves a reading as it was.
  */
 
-import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from '../common.js'
+import { isBuildInput } from '../common.js'
 
 /** Whether any of the files is one the build reads; the list is the one the build's stamp hashes. */
 export function reachesBuild(files) {
-    return files.some((file) => BUILD_INFO_ROOT_FILES.includes(file) || BUILD_INFO_ROOTS.includes(file.split('/')[0]))
+    return files.some(isBuildInput)
 }
 
 /**

@@ -724,9 +724,9 @@ check_integration_built() {
             reads=$(git diff --name-only "$commit^1" "$commit" 2>/dev/null | node --input-type=module -e '
 import { pathToFileURL } from "url"
 import fs from "fs"
-const { BUILD_INFO_ROOTS, BUILD_INFO_ROOT_FILES } = await import(pathToFileURL(process.argv[1] + "/common.js").href)
+const { isBuildInput } = await import(pathToFileURL(process.argv[1] + "/common.js").href)
 const paths = fs.readFileSync(0, "utf8").split("\n").filter(Boolean)
-const hit = paths.find(p => BUILD_INFO_ROOT_FILES.includes(p) || BUILD_INFO_ROOTS.includes(p.split("/")[0]))
+const hit = paths.find(isBuildInput)
 console.log(hit ?? "")
 ' "$scripts_dir") || {
                 echo "pre-push: refusing to push $local_ref to $integration_ref: which paths $commit changes could not be read against the build's inputs." >&2
