@@ -62,9 +62,80 @@
             "from": "kernel/diagnostics/registry.tsv"
         },
         {
+            "file": "src/kernel/include/camel/core/error/diagnostics/messages/internal.h",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/include/camel/core/error/diagnostics/messages/lexical.h",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/include/camel/core/error/diagnostics/messages/runtime.h",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/include/camel/core/error/diagnostics/messages/semantic.h",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/include/camel/core/error/diagnostics/messages/syntax.h",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/core/error/diagnostics/messages/internal.cpp",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/core/error/diagnostics/messages/lexical.cpp",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/core/error/diagnostics/messages/runtime.cpp",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/core/error/diagnostics/messages/semantic.cpp",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
+            "file": "src/kernel/core/error/diagnostics/messages/syntax.cpp",
+            "regenerate": "node scripts/diagnostics-catalog.mjs --generate",
+            "check": "node scripts/diagnostics-catalog.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"]
+        },
+        {
             "file": "docs/diagnostics.md",
             "regenerate": "node scripts/diagnostics-catalog.mjs --write",
             "check": "node scripts/diagnostics-catalog.mjs --verify-doc",
+            "inputs": ["src/kernel/diagnostics/registry.tsv"],
             "from": "the diagnostic registry (kernel/diagnostics/registry.tsv), as regenerated above"
         },
         {
