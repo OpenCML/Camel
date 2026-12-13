@@ -3962,3 +3962,16 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 **量具里的计数差第二次出现且方向一致**：`[SUMMARY] fail 304` vs record `fail 306`，差 2（224 是 207/209 同为差 2）⇒ 报决策者（元层）。
 
 **`1290` 的迁移面被复量改写**：早先粗筛的 154/72 与 51/54 都作废；现尖上口径是 **会红 46 = `len(循环值)` 45 + 下标 1**（`v->append` 真例 0，都是子串匹配的假阳性），可用出口是 `collect`（`stream.cml:152`）与 `last`/`last_or`（`prelude.cml:1075/:1086`），已写进卡面；排期在 `1292` 之后。
+## 12-13 下午（十一）：第一个由批落地的打印器用例；崩溃从"段错误"变成"具名诊断"
+
+`1257` 由合并批落进 integration：`2fdb6f5310..6c7b154d0d`，`compile: 1 of the batch's 4 file(s) reach the build: src/stdlib/std/cml/cml.cpp`、`builds 1 (62.3 s)`、`ast_hashes` 多 `qualified_call.cml` 一行、`moved-entries 8232 → 8233（added 1: trans.cml/cml.print_qualified_call）`、面 5 条含 `coverage-table.json` 的 672/672 对称位移、守卫 `297 files / 82741 lines`、`ls-remote` 同值。**我给的"`moved-entries` 不该动"是错的**：计划里新增一条 `[[tests]]` 就是一条 added；以后给三分法（这批改用例还是改 `src/stdlib`），不给结论。条目本身只在车主枝上跑过（`[PASS]`、`6/1`）⇒ 尖上按"待晋级确认"记。
+
+`1288` 的崩溃定位完成后，第一处守卫落地并**验到了**：`accsOf` 的 Tuple/Struct 两支在取值为空时抛 `RuntimeDiag::PassInternalError 0x0400000C`，带槽号、成员号、聚合种类与"生产者帧没写它"；`gotovm.cpp#openRegion` 另把"配方值个数 vs 参数槽+外部读槽"的比对从 `captures != nullptr` 里提出来（这条这一趟没触发，属防再犯）。`PROBE R held=3 params=2 inputs=1` 把卡面"回填清单漏参数"的猜想在数量层否掉。**但 `failures[0]` 仍是 SIGSEGV** ⇒ 第二处崩（解栈/收尾），"新增崩溃 0"还没达到；而"打印完诊断仍 SIGSEGV"这句只有 `meta.json` 支撑、**没有栈**，按推断记。
+
+一条要进簿子的纪律（槽被抢换来的）：**`-Build` 与 `gdb` 必须在同一次交付里连着做**——槽是共享的，隔一趟就被别的车道重建成别人的 revision，栈还是那张栈，但不再是你要的那份二进制。
+
+`1292` 的准备段交回：`test/cases/**` 里"值接到非构造结尾的 loop"共 19 处 / 12 文件；`builder_control.cpp` 的交付决定与 `collectLoopAppends` 的六个 bail 都给了行号。**范围被我收窄**：决策者的裁定只说"branch / `match` 结尾的体也交序列"，而**append 形状（状态端口单用户）按设计交的就是最终状态**（`edges.cml` 的 `squares`），因此 `:5632` 那组不动、`state_in_place_block.cml:13` 从清单划掉；若代码层分不开这两种 `returned`，停下报。
+
+`1092` 后两类的归族结论推翻了分类表：`loop_branch_in_machine` 是**编译期** `TypeNotIndexable`（用例旧主张，已迁；迁后红因变成 `transpose … std:struct/last_arr` ⇒ 归 `1054`），`loop_in_place` 与 `two_loops` 是 `split` 拒绝（`cause=tangent` / `cause=branch`），**"边不变量"一条都没有**；已为这两条开 `C-1210-1295`。
+
+清理与重做：`hook-two-diffs` 与 `env-window` 两条枝在仓里已不存在，`4445324476` 原本没有任何 ref ⇒ 建本地 `refs/archive/env-window-4445324476` 防 gc；两条任务改成"等车主重做"，`env-window` 已派给杂项以外的熟悉红表口径的车道重做。
