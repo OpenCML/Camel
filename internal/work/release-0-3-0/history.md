@@ -3951,3 +3951,14 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 
 `C-1210-1257`（cml 打印器给不了带 `::` 限定名调用的可写名）：改 `callNameOf` 之后，改前那句 `cannot print prelude::len: … (a lambda)` 消失，拒因变成 `prelude.cml:929:25 std::cml cannot print prelude::range_count: the operator 'std:op/tag_is_null'`（`0x030001A5`）⇒ **调用名这一半修好**；露出的是"要打印模块函数的**体**"（`range_count` 是前奏里用 Camel 写的，进了 `graphs_` 就被当声明打印），而体里的 `??` 不在可打印子集、卡面写明不许为它放宽 ⇒ 另开 `C-1210-1293`（要不要打印模块函数的体，待决策者裁定），不在这张卡里凑绿。
 判据也跟着改了：新条目要改成**不触碰 `??` 的形状**（程序自己的 `namespace` 函数 + 无体可打的前奏函数），让"调用名可写"独立可绿；一条永久红且无人认领的用例会直接踩发布闸。
+## 12-13 下午（十）：晋级 225 落地；两条卡面预测被读数推翻
+
+晋级 225 发布：`develop 80c534c473ca → 3880783ad3`，tag `promotion/225`，记录落 integration `2fdb6f5310f2`。`verdict: no new red`，`[SUMMARY] total: 8351, pass: 7975, fail: 304, skip: 65, killed by a signal: 1`，基线回到 223（工具自注 "promotion 224 read fvm, which does not cover this reading's back ends (all)"）。`new_reds 0`、`unowned []`、`unread_reds 0`、消失红 14 行（含 `generic_stream`）、转红但都有卡 9 条。
+
+**signal 仍只有 1 条**：`compile.stream/stream.take_short_stream` SIGSEGV `rc=139`（归 `C-1210-1288`）；闸门"新增崩溃为 0"这一项没变坏也没变好。
+
+**两条预测不符（读数我放这里，归因等查）**：`stream.for_loop`、`stream.while_effects`、`stream.generic_stream` 已绿，但 **`stream.for_loop_fvm` 与 `stream.stream_of_sequence` 仍红 `0x04000000`「a construction that delivers a stream holds a value that is not a recipe」**（`for_loop.cml:21:16`、`stream_of_sequence.cml:10:13`）⇒ **同一个 case，带 `.fvm` 后缀的副本红、无后缀的绿**。`unfold`/`unfold_fvm` 的 `ReturnTypeMismatch 0x03000011` 与 `chunks_shapes` 的 `NoMatchingFunction 0x0300000F` 仍在（等 `1290`）。`moved-entries` 四段均 `8232 → 8232 (0/0/0)`。
+
+**量具里的计数差第二次出现且方向一致**：`[SUMMARY] fail 304` vs record `fail 306`，差 2（224 是 207/209 同为差 2）⇒ 报决策者（元层）。
+
+**`1290` 的迁移面被复量改写**：早先粗筛的 154/72 与 51/54 都作废；现尖上口径是 **会红 46 = `len(循环值)` 45 + 下标 1**（`v->append` 真例 0，都是子串匹配的假阳性），可用出口是 `collect`（`stream.cml:152`）与 `last`/`last_or`（`prelude.cml:1075/:1086`），已写进卡面；排期在 `1292` 之后。
