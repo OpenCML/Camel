@@ -501,6 +501,11 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 funcId,
                 *at,
                 escape(title));
+            if (region.exit != camel::runtime::GCRegionExit::Value) {
+                // What the exit hands out, where it is not one value: the record says so, and the
+                // dump is where a reader sees the graph's own answer (`join.cn.md` rule 1).
+                res += std::format("{}{}region_exit=\"spread\";\n", baseIndent_, indent_);
+            }
             if (region.attrs != camel::core::attr::kNoAttrs) {
                 res += std::format(
                     "{}{}region_attrs=\"{}\";\n",

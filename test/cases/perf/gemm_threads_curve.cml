@@ -63,10 +63,10 @@ func time_fast(
 ) => void sync {
     let warm = fast(a, b)
     let started = now()
-    let measured = loop i = 0, s = 0.0 while i < reps do {
+    let measured = (loop i = 0, s = 0.0 while i < reps do {
         let product = fast(a, b)
         return (i + 1, s + float(sum(product)))
-    }
+    })->last_or<(0, 0.0)>
     let elapsed = now() - started
     'gemm_threads_curve round={} t={} shape={} path=library ms={} checksum={}'->format<round, num_threads(), label, elapsed * 1000.0 / float(reps), measured.1>->println
 }
@@ -80,10 +80,10 @@ func time_exact(
 ) => void sync {
     let warm = exact(a, b)
     let started = now()
-    let measured = loop i = 0, s = 0.0 while i < reps do {
+    let measured = (loop i = 0, s = 0.0 while i < reps do {
         let product = exact(a, b)
         return (i + 1, s + float(sum(product)))
-    }
+    })->last_or<(0, 0.0)>
     let elapsed = now() - started
     'gemm_threads_curve round={} t={} shape={} path=canonical ms={} checksum={}'->format<round, num_threads(), label, elapsed * 1000.0 / float(reps), measured.1>->println
 }

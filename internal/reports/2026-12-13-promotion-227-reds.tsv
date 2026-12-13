@@ -1,6 +1,7 @@
-# 340 failed in this layer; 5 taken in as known; 335 left in this table
+# 290 failed in this layer; 5 taken in as known; 285 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+benchmarks.smoke	benchmarks.rq1.b1_mandelbrot	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq1.c0_markov_chain	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq1.c1_monte_carlo	exit	expected exit 0, got exit 1
@@ -10,64 +11,37 @@ benchmarks.smoke	benchmarks.rq3.early_stop_train	exit	expected exit 0, got exit 
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_varlen	exit	expected exit 0, got exit 1
-compile.expected_type_loop	expected_type_loop.stated_state.fvm	exit	expected exit 0, got exit 1
-compile.expected_type_loop	expected_type_loop.stated_state.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.fvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.jit	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.prl	exit	expected exit 0, got exit 1
+benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
+compile.fold_arms	fold_arms.after_inline_gate	exit	expected exit 0, got exit 1
+compile.fold_arms	fold_arms.std_opt_fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
-compile.ssa_lowering	ssa_lowering.fannkuch	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.stream	stream.arms_consume_once	exit	expected exit 0, got exit 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_in_loop	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_twice	exit	expected exit 0, got exit 1
-compile.stream	stream.delivering_loop_positions	exit	expected exit 0, got exit 1
 compile.stream	stream.fanout_effects	exit	expected exit 0, got exit 1
-compile.stream	stream.for_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop	exit	expected exit 0, got exit 1
 compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.generic_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.jit	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.nvm	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4, 6]
 [0, 2, 4, 6]
 642'
 compile.stream	stream.operator_for_not_a_plain_function	exit	expected exit 0, got exit 1
 compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_gir	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_once	exit	expected exit 0, got exit 1
 compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
 compile.stream	stream.stream_of_sequence	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
-compile.stream	stream.two_loops_consume	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-compile.stream	stream.while_effects	exit	expected exit 0, got exit 1
-compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
-compile.var	var.loop_write_outside_read_is_the_let_writing	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
-consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
-consistency.comprehension	each.imported_stream_for_walks.prl	signal	expected exit 0, got signal SIGSEGV (rc=139, 133.63 ms)
-consistency.comprehension	each.over_a_stream_one_round_a_pull.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.over_a_stream_one_round_a_pull.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.over_a_stream_one_round_a_pull.nvm	exit	expected exit 0, got exit 1
+consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
@@ -90,14 +64,19 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 defun	defun.stream.pull_lowered	assertion	verification exited 1
 defun	defun.stream.pull_through_opt	assertion	verification exited 1
 feat.capture.lang_column	lang_column.reads	exit	expected exit 0, got exit 1
+feat.capture.lang_column	odeint_adaptive.fvm	exit	expected exit 0, got exit 1
 feat.capture.lang_column	reinforce_episode.fvm	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
+linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds
+'
 linear.loop_collect	loops.collect.in_place.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
 linear.loop_collect	loops.collect.in_place.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
 linear.loop_collect	loops.collect.in_place.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 244 chars, got 138 chars): expected "([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n([0, 7, 7, 7, 7], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]], [[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]])\n", got "[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
@@ -107,36 +86,16 @@ linear.loop_collect	loops.collect.shapes.jit	assertion	expect_stdout_exact diffe
 linear.loop_collect	loops.collect.shapes.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 linear.loop_collect	loops.collect.shapes.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 linear.loops	loops.discrete_loop_state	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 4 chars): expected "2.0\n", got "0.0\n"
-linear.loops	loops.edges.fvm	exit	expected exit 0, got exit 1
-linear.loops	loops.edges.jit	exit	expected exit 0, got exit 1
-linear.loops	loops.edges.nvm	exit	expected exit 0, got exit 1
-linear.loops	loops.edges.prl	exit	expected exit 0, got exit 1
 linear.loops	loops.grad_array_loop	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
 linear.loops	loops.grad_array_loop_fvm	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
 linear.loops	loops.grad_loop_collect	exit	expected exit 0, got exit 1
 linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
 linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
 linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
-linear.loops	loops.iterate_map.fvm	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_map.jit	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_map.nvm	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_map.prl	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_string.fvm	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_string.jit	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_string.nvm	exit	expected exit 0, got exit 1
-linear.loops	loops.iterate_string.prl	exit	expected exit 0, got exit 1
-linear.loops	loops.not_recursion.fvm	exit	expected exit 0, got exit 1
-linear.loops	loops.not_recursion.jit	exit	expected exit 0, got exit 1
-linear.loops	loops.not_recursion.nvm	exit	expected exit 0, got exit 1
-linear.loops	loops.not_recursion.prl	exit	expected exit 0, got exit 1
 linear.loops	loops.state_in_place.multi.fvm	assertion	expect_stdout_exact differs: first difference at offset 113 (expected 128 chars, got 130 chars): expected "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n", got "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 199 1 1 3 1 2 1 2\n"
 linear.loops	loops.state_in_place.multi.jit	assertion	expect_stdout_exact differs: first difference at offset 113 (expected 128 chars, got 130 chars): expected "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n", got "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 199 1 1 3 1 2 1 2\n"
 linear.loops	loops.state_in_place.multi.nvm	assertion	expect_stdout_exact differs: first difference at offset 113 (expected 128 chars, got 130 chars): expected "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n", got "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 199 1 1 3 1 2 1 2\n"
 linear.loops	loops.state_in_place.multi.prl	assertion	expect_stdout_exact differs: first difference at offset 113 (expected 128 chars, got 130 chars): expected "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n", got "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 199 1 1 3 1 2 1 2\n"
-linear.loops	loops.tuple_state.fvm	exit	expected exit 0, got exit 1
-linear.loops	loops.tuple_state.jit	exit	expected exit 0, got exit 1
-linear.loops	loops.tuple_state.nvm	exit	expected exit 0, got exit 1
-linear.loops	loops.tuple_state.prl	exit	expected exit 0, got exit 1
 linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
 linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
 linear.var_reference	path_assigned.allocs.fvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 34 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 1\n10 11 39 3\n1\n10 100\n11\n9 19\n"
@@ -179,43 +138,36 @@ modules.autodiff	loop_residual_grad.macro.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.runtime.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.fvm	assertion	stderr does not contain '"construct":"a linear half"'
 modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.nvm	assertion	stderr does not contain '"construct":"a linear half"'
-modules.autodiff_library_reverse	autodiff.effect_in_callee_of_looped_body.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.effect_in_callee_of_looped_body.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.effect_runs_once_with_a_loop.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.effect_runs_once_with_a_loop.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.fvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.nvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
-modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
 modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_range.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_range.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_tangent.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_tangent.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_output_times_weight.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_output_times_weight.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.record_array.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.record_array.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.struct_discrete_member.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.struct_discrete_member.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.vjp_rule_called_in_a_loop_body.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.vjp_rule_called_in_a_loop_body.nvm	exit	expected exit 0, got exit 1
 modules.fusion_group	fusion_group.profile.group	exit	expected exit 0, got exit 1
 modules.fusion_group	fusion_group.profile.none	exit	expected exit 0, got exit 1
 modules.graph	constant_folding_makes_a_value	exit	expected exit 0, got exit 1
 modules.graph	constants_of_every_type	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
+modules.graph_function	graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 11 chars, got 19 chars): expected "6 8\nedited\n", got "[1, 3, 6] 8\nedited\n"
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -241,8 +193,6 @@ modules.stream_library	stream_library.values.fvm	exit	expected exit 0, got exit 
 modules.stream_library	stream_library.values.jit	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.nvm	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.prl	exit	expected exit 0, got exit 1
-modules.stream_library	stream_library.zip_takes_streams_unqualified.fvm	exit	expected exit 0, got exit 1
-modules.stream_library	stream_library.zip_takes_streams_unqualified.nvm	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -260,11 +210,29 @@ opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdou
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
+opt.e9	rc05_seed256.opt.fvm	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.opt.jit	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.opt.nvm	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.opt.prl	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.without_the_pass.fvm	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.without_the_pass.jit	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.without_the_pass.nvm	exit	expected exit 0, got exit 1
+opt.e9	rc05_seed256.without_the_pass.prl	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.inline_dce.fvm	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.inline_dce.jit	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.inline_dce.nvm	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.inline_dce.prl	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.without_the_pass.fvm	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.without_the_pass.jit	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.without_the_pass.nvm	exit	expected exit 0, got exit 1
+opt.e9	rc07_seed140.without_the_pass.prl	exit	expected exit 0, got exit 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
 opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+opt.progen8_arm	progen8_arm.inline_then_fold.nvm	exit	expected exit 0, got exit 1
+opt.progen8_arm	progen8_arm.reference.nvm	exit	expected exit 0, got exit 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
 opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
 opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
@@ -277,19 +245,9 @@ opt.splice_place	fanout_tuple.reference.prl	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.fvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.nvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.prl	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.fvm	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.jit	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.nvm	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.prl	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n2	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n3	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n4	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n5	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n6	exit	expected exit 0, got exit 1
-regress.nested_loop_stale_read	fannkuch_n7	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
@@ -298,7 +256,8 @@ runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_sche
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
-split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contain 'READING_REFUSAL'
+split	split_loop_taped_rounds.nvm	assertion	output does not contain 'type=(float) => (float, (float) => float pure) pure residuals=1 loop=1 tape=2 invariants=0'
+split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contain 'split does not build this function'
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
@@ -316,12 +275,9 @@ transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
 transforms	stated_shape_loop_gradient.fvm	exit	expected exit 0, got exit 1
 transforms	stated_shape_loop_gradient.nvm	exit	expected exit 0, got exit 1
-transforms	transforms.with_grad_library_matches_engine.fvm	exit	expected exit 0, got exit 1
-transforms	transforms.with_grad_library_matches_engine.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'TRANSPOSE function=halve skip=state node='
 transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=std:op/idx_arr'
 transforms	transpose_loop_escape.a_value_read_makes_it_nonlinear.nvm	assertion	output does not contain 'TRANSPOSE function=read_outer ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float'
-transforms	transpose_loop_escape.int_is_a_zero_tangent_space.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
@@ -332,8 +288,3 @@ transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exi
 transforms	vjp_loop.rounds_are_undone_in_reverse.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.nvm	exit	expected exit 0, got exit 1
-transforms	vjp_loop_gradient.fvm	exit	expected exit 0, got exit 1
-transforms	vjp_loop_gradient.nvm	exit	expected exit 0, got exit 1
-transforms	vjp_loop_state_unread_answers_zero.fvm	exit	expected exit 0, got exit 1
-transforms	vjp_loop_state_unread_answers_zero.nvm	exit	expected exit 0, got exit 1
-var_closure	ok.a_closure_made_in_each_turn_of_a_loop	exit	expected exit 0, got exit 1

@@ -389,6 +389,8 @@ RegionRecord FrozenGraphAdapter::region(RegionId id) const {
     record.result = stored->result == camel::runtime::kInvalidNodeRef
                         ? kNoNode
                         : static_cast<NodeRef>(stored->result);
+    // Whether the exit yields one value or a run of elements is the stored record's own field.
+    record.exit = static_cast<RegionExit>(stored->exit);
     // The region's tag set is a field of the record the graph keeps, so it is copied with the rest.
     record.attrs = static_cast<camel::core::attr::AttrSetId>(stored->attrs);
     return record;

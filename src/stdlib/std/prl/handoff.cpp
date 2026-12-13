@@ -142,6 +142,19 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
     if (opensFaultBoundary(graph)) {
         return "its own exit is a fault boundary";
     }
+    // A repetition over a stream is run by the walk that meets it, one pull per round, and a
+    // repetition that delivers its sequence as a stream is where that stream's rounds run: neither
+    // has a meaning inside an interpreter, which would open the consumption with its own opener and
+    // has no places for the producer's graph. Only the graphs holding one of the two are left to
+    // the walk; every other graph of the run is handed off as before.
+    for (const camel::runtime::ExecLoop &loop : plan.shared->loops) {
+        if (loop.cursorSlot != UINT32_MAX) {
+            return "a repetition of it reads a stream, one pull per round";
+        }
+        if (loop.delivers) {
+            return "a repetition of it delivers its sequence as a stream";
+        }
+    }
     // Everything else here is the graph's content, so it is asked of the face: the nodes it has,
     // what each one is, and the operator it names. `nodes()` skips exactly the places that carry no
     // answer -- a merge and a tombstone take no place in the view -- and both answered

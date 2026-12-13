@@ -362,8 +362,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "rulings.open_interval_in_a_value_position"
+desc = "An interval written with an end left out is a value the program holds in a name: `1..4`, `..3`, `2..` and `..` are bound in one program, the field each left-out end stands in has no value, and the program runs to its end, so nothing about the writing refuses the value. The one count taken is the one a range with both ends has: `len(1..4)` is 3. What the three open forms earn is read elsewhere -- the value's own fields in `open_interval_values.cml`, and the refusal of a reader of a missing end in the entries beside it."
+kind = "behavior"
+case = "../../../cases/parse/rulings/open_interval_in_a_value_position.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "rulings.open_interval_counted"
-desc = "A reader that counts a range's integers has no end to count to when the range leaves one out: `len(1..)` stops with the runtime fault `RangeWithoutEnd`, whose message names the end that has no value, while the same program's `len(1..4)` counts the three integers of the bounded range and `len(xs[1..])` counts the slice the dimension fills in."
+desc = "A reader that counts a range's integers has no end to count to when the range leaves one out. Here the open range reaches the reader through a name (`let open = 1..`, then `len(open)`), so the end is not one the call site writes: the refusal is the runtime fault `RangeWithoutEnd`, which names the end that has no value, and not the compile-time `OpenIntervalHasNoFinishedEnd` the two written forms meet (12-05: what only the run knows is a fault). The same program's `len(1..4)` counts the three integers of the bounded range and `len(xs[1..])` counts the slice the dimension fills in."
 kind = "negative"
 case = "../../../cases/parse/rulings/open_interval_counted.cml"
 args = ["${case}"]
@@ -374,23 +385,27 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.open_interval_walked"
-desc = "A walk over a range counts the integers it has: `loop s = 0 for x in 0..3 do s + x` adds the three of `0..3`, and the same walk over `1..` stops with the runtime fault `RangeWithoutEnd`, because the count it asks the range for has no end to stop at. The value `1..` is not refused where it is written, and the bounded walk beside it keeps its answer."
+desc = "A walk over a range counts the integers it has, and a range written with its stop left out has no last integer: the head that writes such a range has no stop to count to, so the walk is refused by name where it is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` -- because the end is missing where the value is written and the compiler can see it. A head that also writes a `while` counts to a condition of its own, and a range whose end only the run knows keeps the fault `RangeWithoutEnd`, which `open_range_has_no_rounds` writes."
 kind = "negative"
 case = "../../../cases/parse/rulings/open_interval_walked.cml"
-args = ["${case}"]
+args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::RangeWithoutEnd", "an open range has no rounds: stop is left out"]
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
+expect_diagnostic_line = 15
+expect_output_contains = ["'for'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "rulings.open_interval_mapped"
-desc = "A comprehension over a range iterates the range's integers: `[x * 2 for x in 0..3]` is the three doubled, and `[x * 2 for x in 1..]` stops with the runtime fault `RangeWithoutEnd`, because the stop it counts to has no value. The bounded comprehension beside it keeps its own, so what has no answer is counting the open range and not the form that writes it."
+desc = "A comprehension counts the rounds its space has, and a range written with an end left out names no integers: the comprehension that writes one is refused by name where it is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` -- because the end is missing where the value is written and the compiler can see it. The value `1..` itself is not refused, and a comprehension over a range whose end only the run knows keeps the fault `RangeWithoutEnd`, which `open_interval_counted` writes."
 kind = "negative"
 case = "../../../cases/parse/rulings/open_interval_mapped.cml"
-args = ["${case}"]
+args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::RangeWithoutEnd", "an open range has no rounds: stop is left out"]
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
+expect_diagnostic_line = 13
+expect_output_contains = ["'each for'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -429,3 +444,25 @@ expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_stderr_contains = ["Unexpected 'const'; expected 'var', 'constas', a name or '>'."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "rulings.open_interval_read_len"
+desc = "len counts the integers a range names, and a range written with an end left out names none: len(1..) is refused by name where the call is written, saying which reader was written."
+kind = "negative"
+case = "../../../cases/parse/rulings/open_interval_read_len.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
+expect_diagnostic_line = 10
+expect_output_contains = ["'len'"]
+
+[[tests]]
+name = "rulings.open_interval_read_to_array"
+desc = "	o_array builds the array a range's integers are, and a range with an end left out has no array: 	o_array(..3) is refused by name where the call is written, with the same rule the .. form meets."
+kind = "negative"
+case = "../../../cases/parse/rulings/open_interval_read_to_array.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::OpenIntervalHasNoFinishedEnd"
+expect_diagnostic_line = 8
+expect_output_contains = ["'to_array'"]

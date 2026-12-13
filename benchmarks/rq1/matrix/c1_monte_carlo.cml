@@ -16,18 +16,18 @@ func hit(k: Key, i: int) => int {
 }
 
 func stream_hits(k: Key, m: int) => int {
-    return loop acc = 0 for i in 0 .. m do acc + hit(k, i)
+    return (loop acc = 0 for i in 0 .. m do acc + hit(k, i))->last_or<0>
 }
 
 func main(streams: int, m: int) sync {
     let root = key(42)
     let hits = [ stream_hits(fold(root, s), m) for s in 0 .. streams ]
-    println(loop acc = 0 for h in hits do acc + h)
+    println((loop acc = 0 for h in hits do acc + h)->last_or<0>)
 }
 
 // Every stream as one unit (see `count_queens`).
 export func total_hits(streams: int, m: int) => int sync {
     let root = key(42)
     let hits = [ stream_hits(fold(root, s), m) for s in 0 .. streams ]
-    return loop acc = 0 for h in hits do acc + h
+    return (loop acc = 0 for h in hits do acc + h)->last_or<0>
 }

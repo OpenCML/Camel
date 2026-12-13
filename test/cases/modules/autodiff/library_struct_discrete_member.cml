@@ -30,10 +30,10 @@ func array() => float {
 
 with <x: float>
 func rounds() => float {
-    let (acc, i) = loop acc = 1.0, i = 1 while i <= 3 do {
+    let (acc, i) = (loop acc = 1.0, i = 1 while i <= 3 do {
         let p = { w: acc * x, n: i }
         return (p.w + acc * float(p.n), i + 1)
-    }
+    })->last
     return acc
 }
 

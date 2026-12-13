@@ -55,10 +55,11 @@ func bestNested(xs: ((int, int), int)[]) => ((int, int), int) {
     }, ((0, 0), 5)>
 }
 
-// A left fold written as a loop: the state (best, index) is a tuple the loop keeps across rounds.
+// A left fold written as a loop: the state (best, index) is a tuple the loop keeps across rounds,
+// and the value is the sequence of the tuples the rounds left.
 func foldLoop(xs: (int, int)[]) => (int, int) {
     let pair = loop best = (0, 5), i = 0 while i < len(xs) do if xs[i].1 > best.1 then (xs[i], i + 1) else (best, i + 1)
-    return pair.0
+    return (pair->last).0
 }
 
 // The same accumulator after `filter` and after `map`: the element a tuple state takes its

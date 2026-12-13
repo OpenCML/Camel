@@ -3409,6 +3409,15 @@ class Builder {
         std::string_view opText);
     /// Whether `expr` is written `a..b`: the GCT link of `kCompositionCall`.
     static bool isIntervalExpr(const GCT::node_ptr_t &expr);
+    /// Whether `expr` is an interval written with an end left out (`a..`, `..b`, `..`): the link
+    /// of `kCompositionCall` with a `void` operand, the word a left-out end stands in. The value
+    /// is a value all the same (design principles 4.2); the readers that count its ends refuse it
+    /// where they read one, and this is the judgement they make.
+    static bool isOpenIntervalExpr(const GCT::node_ptr_t &expr);
+    /// The number a round counts from, read from one of a range's ends: the payload of the `int?`
+    /// the end is, read the way `??` reads one (`tag_null_value`). A bound that is already an
+    /// integer is itself. Reading the slot as an integer instead would count from the box.
+    node_handle_t rangeBoundNumber(node_handle_t bound, const GCT::node_ptr_t &where);
     /// The composition `f <> g` as the lambda `(x) => g(f(x))`: a graph of one parameter whose body
     /// calls `f` and then `g`, both of them captures of it.
     node_handle_t composeFunctionValue(
@@ -3502,6 +3511,13 @@ class Builder {
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
     /// the condition that keeps a round.
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
+    /// The EACH a value written as a conversion asks for (`x as T[]` over a stream of `T`): the
+    /// space is the stream, the body is the round's element itself, and the value is the array the
+    /// positions make once they are taken -- the one shape a space that is a stream hands to a
+    /// value position, which is what the conversion is for (repetition 2.1, streams 1). It is built
+    /// where every EACH is built, so the node has one construction whatever wrote it.
+    node_handle_t
+    buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType);
     /// A repetition whose rounds are not ordered has no state to leave a value in, so a round
     /// cannot assign to a name the body does not declare. This reports that write, naming the name
     /// and the statement that makes it (docs/design/release/repetition/values.cn.md 3.2); the body
@@ -3580,6 +3596,21 @@ class Builder {
     node_handle_t attachVisibleLoopSequence(
         node_handle_t loopNode, const std::vector<camel::core::type::Type *> &states,
         uint32_t firstCollection, const GCT::node_ptr_t &gct);
+    /// The value of a loop whose round hands out a run (`...` where the body's value goes) and
+    /// whose head declares no state: the one collection slot the runs are joined into, read as the
+    /// array it is (`T[]`, not an array of the runs). `member` is that slot's position in the
+    /// loop's value, which the plan's layout gives (`k == 0`, so the first collection slot).
+    node_handle_t attachSpreadLoopSequence(
+        node_handle_t loopNode, camel::core::type::Type *sequenceType, uint32_t member,
+        const GCT::node_ptr_t &gct);
+    /// The value a `...` read where a value goes was built as (its operand), kept for the one
+    /// reader that needs it: a repetition's round whose body ends in a spread, where the body's
+    /// value is the round's result -- the state tuple -- and the run is not part of it
+    /// (visitLoopNode). The loop that reads it clears the field before it builds its body and puts
+    /// the enclosing value back when it is done, so a spread written in a body does not stand for
+    /// the outer one. No other position reads it: a rest argument and a `with` list read the node
+    /// before a value is built for it.
+    node_handle_t spreadValue_ = nullptr;
     /// The value a loop leaves each carried `var` with, once the loop is built: the component of
     /// the loop's value at the state's position among the loop's states (visitLoopNode). `states`
     /// are the loop's state types in order, so `firstState` is the index of the first carried `var`

@@ -1,0 +1,11 @@
+// A reader that counts a range's integers needs both of its ends (design principles 4.2). A value
+// with an end left out is a value all the same -- a subscript fills the missing end in from the
+// array it slices -- but `len` reads the ends it counts between, so a range written with an end
+// left out is refused by name where the call is written: SyntaxDiag::OpenIntervalHasNoFinishedEnd,
+// naming the call. The `..` in the argument is the whole of what the end it leaves out is: the call
+// is written around it, so no line ends on a `..` and nothing else in the file has to be read as
+// its missing end.
+
+func main() sync {
+    println(len(1..))
+}

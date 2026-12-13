@@ -30,7 +30,7 @@ func row_sum(y: int, size: int) => int {
         else if x == size - 1 then (x + 1, 0, 0, bit_xor(sum, a * 2 ^ (8 - b)))
         else (x + 1, a, b, sum)
     }
-    return r.3
+    return if len(r) == 0 then 0 else (r->last).3
 }
 
 func main(size: int) sync {

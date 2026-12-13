@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-362 diagnostics: 340 errors, 22 warnings. 15 carry a machine-applicable edit, 347 say why they carry none.
+363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -48,6 +48,7 @@ prints one entry.
 | `0x02000012` | [SyntaxDiag::LambdaParametersNeedParentheses](#lambdaparametersneedparentheses) | Error | no |
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
 | `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
+| `0x02000017` | [SyntaxDiag::OpenIntervalHasNoFinishedEnd](#openintervalhasnofinishedend) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
 | `0x03000001` | [SemanticDiag::Redeclaration](#redeclaration) | Error | no |
@@ -307,8 +308,8 @@ prints one entry.
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
 | `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
-| `0x0300023F` | [SemanticDiag::LoopBodySpreadNeedsJoin](#loopbodyspreadneedsjoin) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
+| `0x03000241` | [SemanticDiag::LoopSpaceHasNoPullPath](#loopspacehasnopullpath) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -1221,6 +1222,42 @@ A native declaration has no Camel body, so its meaning is the implementation it 
 
 ```camel
 export native func absent(x: int) => int
+```
+
+### OpenIntervalHasNoFinishedEnd
+
+`0x02000017` · Error · `SyntaxDiag::OpenIntervalHasNoFinishedEnd`
+
+**Fix**
+
+None: choice: the range to write, or the loop that counts to a condition, is the writer's
+
+**Message**
+
+```text
+This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers.
+```
+
+**Help**
+
+```text
+A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.
+```
+
+**Example** (`test/cases/parse/rulings/open_interval_read_len.cml`, run as `camel --diag-format short test/cases/parse/rulings/open_interval_read_len.cml`)
+
+```camel
+// A reader that counts a range's integers needs both of its ends (design principles 4.2). A value
+// with an end left out is a value all the same -- a subscript fills the missing end in from the
+// array it slices -- but `len` reads the ends it counts between, so a range written with an end
+// left out is refused by name where the call is written: SyntaxDiag::OpenIntervalHasNoFinishedEnd,
+// naming the call. The `..` in the argument is the whole of what the end it leaves out is: the call
+// is written around it, so no line ends on a `..` and nothing else in the file has to be read as
+// its missing end.
+
+func main() sync {
+    println(len(1..))
+}
 ```
 
 ### ComparisonAcrossLines
@@ -10012,37 +10049,6 @@ func main() sync {
 }
 ```
 
-### LoopBodySpreadNeedsJoin
-
-`0x0300023F` · Error · `SemanticDiag::LoopBodySpreadNeedsJoin`
-
-**Fix**
-
-None: runtime: the road is closed today, not the program's mistake
-
-**Message**
-
-```text
-The '...' this repetition's body writes stands for its operand's elements where the round's value goes.
-```
-
-**Help**
-
-```text
-The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.
-```
-
-**Example** (`test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`, run as `camel test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml`)
-
-```camel
-// A loop whose head declares no state hands the rounds' values out, so a spread where the body's
-// value goes has a position to stand in; joining a round's segment into what the loop hands out
-// is not built yet, and the shape is reported by name instead of built as something else.
-func main() sync {
-    println(loop for x in [1, 2] do ...[x, x])
-}
-```
-
 ### LoopStateBodySpread
 
 `0x03000240` · Error · `SemanticDiag::LoopStateBodySpread`
@@ -10071,6 +10077,41 @@ Every round of a loop with a state hands on the next state, and a state is one v
 // reported by name rather than read as something else.
 func main() sync {
     println(loop acc = 0 for x in [1, 2] do ...[acc + x])
+}
+```
+
+### LoopSpaceHasNoPullPath
+
+`0x03000241` · Error · `SemanticDiag::LoopSpaceHasNoPullPath`
+
+**Fix**
+
+None: runtime: the road is closed today, not the program's mistake
+
+**Message**
+
+```text
+The space of this 'for' is several sequences at once ('{0}'): a round takes one element of every component, and a 'loop' has no path that pulls them together.
+```
+
+**Help**
+
+```text
+The space is legal (design repetition 2.1): 'each for (x, y) in (xs, ys)' and 'loop for (x, y) in (xs, ys)' walk the same space, one element of every component per round, and the rounds end when any component does. An 'each' builds it today -- its rounds are positions every component has, and a component that is a stream is pulled one element per round -- while a 'loop' has no such path in the plan yet, so the shape is reported by name rather than built as something else. Until it is built, write the repetition as an 'each' over the same space, or walk one sequence at a time.
+```
+
+**Example** (`test/cases/linear/loops/err_space_several_sequences.cml`, run as `camel --diag-format short test/cases/linear/loops/err_space_several_sequences.cml`)
+
+```camel
+// A `for` whose space is several sequences at once is one iteration space (design repetition 2.1):
+// a round takes one element of every component, and the rounds end when any component does. An
+// `each` walks that space today; a `loop` has no path that pulls the components together, so the
+// shape is reported by name rather than built as one of its components.
+func main() sync {
+    let xs = [1, 2]
+    let ys = [3, 4]
+    let total = loop acc = 0 for x in (xs, ys) do acc + 1
+    println(total)
 }
 ```
 

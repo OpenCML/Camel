@@ -1,4 +1,4 @@
-# 341 failed in this layer; 5 taken in as known; 336 left in this table
+# 311 failed in this layer; 5 taken in as known; 306 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
@@ -12,10 +12,6 @@ benchmarks.smoke	benchmarks.rq3.rnn_residual	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_varlen	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.fvm	exit	expected exit 0, got exit 1
 compile.expected_type_loop	expected_type_loop.stated_state.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.fvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.jit	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.nvm	exit	expected exit 0, got exit 1
-compile.literal_context	context.empty_array.prl	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -23,51 +19,30 @@ compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.ssa_lowering	ssa_lowering.fannkuch	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.stream	stream.arms_consume_once	exit	expected exit 0, got exit 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_in_loop	exit	expected exit 0, got exit 1
-compile.stream	stream.consumed_twice	exit	expected exit 0, got exit 1
-compile.stream	stream.delivering_loop_positions	exit	expected exit 0, got exit 1
 compile.stream	stream.fanout_effects	exit	expected exit 0, got exit 1
-compile.stream	stream.for_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop	exit	expected exit 0, got exit 1
 compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.generic_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.fvm	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.jit	exit	expected exit 0, got exit 1
-compile.stream	stream.loop_value_stream.nvm	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4, 6]
 [0, 2, 4, 6]
 642'
 compile.stream	stream.operator_for_not_a_plain_function	exit	expected exit 0, got exit 1
 compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_gir	exit	expected exit 0, got exit 1
+compile.stream	stream.probe_once	exit	expected exit 0, got exit 1
 compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
 compile.stream	stream.stream_of_sequence	exit	expected exit 0, got exit 1
-compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
+compile.stream	stream.take_short_stream	signal	expected exit 0, got signal SIGSEGV (rc=139, 119.83 ms)
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
-compile.stream	stream.two_loops_consume	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-compile.stream	stream.while_effects	exit	expected exit 0, got exit 1
 compile.var	var.a_loop_assignment_is_the_loops_state	exit	expected exit 0, got exit 1
 compile.var	var.loop_write_outside_read_is_the_let_writing	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
-consistency.comprehension	each.and_for.over_map.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_map.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.and_for.over_string.prl	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
-consistency.comprehension	each.over_a_stream_one_round_a_pull.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.over_a_stream_one_round_a_pull.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.over_a_stream_one_round_a_pull.nvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
@@ -95,6 +70,7 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
@@ -242,8 +218,6 @@ modules.stream_library	stream_library.values.fvm	exit	expected exit 0, got exit 
 modules.stream_library	stream_library.values.jit	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.nvm	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.prl	exit	expected exit 0, got exit 1
-modules.stream_library	stream_library.zip_takes_streams_unqualified.fvm	exit	expected exit 0, got exit 1
-modules.stream_library	stream_library.zip_takes_streams_unqualified.nvm	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -278,10 +252,6 @@ opt.splice_place	fanout_tuple.reference.prl	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.fvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.nvm	exit	expected exit 0, got exit 1
 para.core	bootstrap_medians.prl	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.fvm	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.jit	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.nvm	exit	expected exit 0, got exit 1
-parse.rulings	rulings.count_until_by_while.prl	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1

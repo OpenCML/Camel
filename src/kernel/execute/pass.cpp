@@ -3,6 +3,7 @@
 
 #include "camel/execute/pass.h"
 #include "camel/common/scope.h"
+#include "camel/core/context/frame_activities.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
@@ -2382,6 +2383,11 @@ namespace {
 /// runtime diagnostics the pass uses when it runs -- so the two places have the same job, and a
 /// second copy of this would be a second answer to what a pass's failure is called.
 void reportPassFailure(const context_ptr_t &ctx, const std::string &name, const std::exception &e) {
+    // The run this pass was part of is over, and the loops it left behind never reached their
+    // ends: the activities they opened own the frames their walks stopped in, and those frames are
+    // gone with the frames the run had. Dropping them here, while this table is alive, is what
+    // keeps the exit from destroying an activity that erases into the table being destroyed.
+    camel::core::context::FrameActivities::clear();
     // A pass that gives up with a plain exception (graph validation at commit, the execution-order
     // builder meeting a cycle, an arena limit) hit a defect of the compiler, not of the program. It
     // is still reported as a diagnostic, so that --output-format json stays a valid diagnostics

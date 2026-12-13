@@ -92,13 +92,29 @@ inline slot_t lenOf(camel::core::context::Frame &frame, const Bytecode &bc, cons
 inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, const char *where) {
     const TypeCode srcCode = frame.codeAt(bc.fastop[0]);
     const auto index       = static_cast<size_t>(bc.fastop[1]);
+    // A slot whose type says aggregate and whose value is nothing is a frame that was never handed
+    // the value: the read names the slot and the member it looked for, so the report says which
+    // place the run found empty instead of stopping in the dispatcher on a null aggregate.
+    const auto emptyAggregate = [&](const char *aggregate) {
+        return "ACCS reads member " + std::to_string(index) + " of the " + aggregate + " in slot " +
+               std::to_string(bc.fastop[0]) +
+               ", and the slot holds no value: the frame this run was given has nothing written "
+               "there, so the read has no aggregate to take the member from. This is a gap of the "
+               "execution layer, not an error of the program";
+    };
     if (srcCode == TypeCode::Tuple) {
         Tuple *tuple = frame.get<Tuple *>(bc.fastop[0]);
+        if (tuple == nullptr) {
+            throw detail::noHandler(where, emptyAggregate("tuple").c_str());
+        }
         GUARD(index < tuple->size(), "Tuple access index out of range.");
         return tuple->get<slot_t>(index);
     }
     if (srcCode == TypeCode::Struct) {
         Struct *structure = frame.get<Struct *>(bc.fastop[0]);
+        if (structure == nullptr) {
+            throw detail::noHandler(where, emptyAggregate("struct").c_str());
+        }
         GUARD(index < structure->size(), "Struct access index out of range.");
         return structure->get<slot_t>(index);
     }

@@ -1,6 +1,0 @@
-// A loop whose head declares no state hands the rounds' values out, so a spread where the body's
-// value goes has a position to stand in; joining a round's segment into what the loop hands out
-// is not built yet, and the shape is reported by name instead of built as something else.
-func main() sync {
-    println(loop for x in [1, 2] do ...[x, x])
-}

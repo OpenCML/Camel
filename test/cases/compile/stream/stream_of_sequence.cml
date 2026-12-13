@@ -10,5 +10,5 @@ func main() {
     let n = loop k = 0 for x in stream::<int>([]) do k + 1
     println(a->last)
     println(b->last)
-    println(len(n))
+    println(n->last_or<0>)
 }

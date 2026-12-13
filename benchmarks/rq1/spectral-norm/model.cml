@@ -20,20 +20,22 @@ func a(i: int, j: int) => float {
 
 /** out[i] = sum_j a(i, j) * v[j] */
 export func multiply_av(v: float[], n: int, var out: float[]) => int {
-    return loop i = 0 while i < n do {
+    let rounds = loop i = 0 while i < n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
-        out[i] = s.1
+        out[i] = (if len(s) == 0 then 0.0 else (s->last).1)
         i + 1
     }
+    return if len(rounds) == 0 then 0 else rounds->last
 }
 
 /** out[i] = sum_j a(j, i) * v[j] */
 func multiply_atv(v: float[], n: int, var out: float[]) => int {
-    return loop i = 0 while i < n do {
+    let rounds = loop i = 0 while i < n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j])
-        out[i] = s.1
+        out[i] = (if len(s) == 0 then 0.0 else (s->last).1)
         i + 1
     }
+    return if len(rounds) == 0 then 0 else rounds->last
 }
 
 func main(n: int) sync {
@@ -53,5 +55,7 @@ func main(n: int) sync {
     let bv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + u[i] * v[i])
     let vv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + v[i] * v[i])
 
-    '{:.9f}'->format<sqrt(bv.1 / vv.1)>->println
+    let bvLast = (if len(bv) == 0 then (0, 0.0) else bv->last).1
+    let vvLast = (if len(vv) == 0 then (0, 0.0) else vv->last).1
+    '{:.9f}'->format<sqrt(bvLast / vvLast)>->println
 }

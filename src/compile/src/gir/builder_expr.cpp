@@ -34,6 +34,8 @@
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
 
@@ -1491,6 +1493,22 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     // Safe conversions always; an Unsafe one only into a module type or an array, which then
     // check the value when the conversion runs (Type::castSlotFrom: an array checks its shape).
     // Primitive conversions that may lose information stay refused.
+    //
+    // `x as T[]` over a stream of `T` is the conversion that says the positions of the stream are
+    // a value here, taken as they come (repetition 2.1, streams 1): no such value exists until the
+    // rounds make it, so the graph builds the repetition that fills the array -- an EACH over the
+    // stream whose body is the element itself. The array is the node's value type, which is what
+    // states the delivery; the elements are converted by the run, not by this cast.
+    if (targetType->code() == TypeCode::Array && asTagged(targetType) == nullptr &&
+        valueTypeOf(sourceType)->code() == TypeCode::Stream) {
+        Type *element = tt::as_ptr<StreamType>(valueTypeOf(sourceType))->elemType();
+        Type *wanted  = tt::as_ptr<ArrayType>(targetType)->elemType();
+        if (element != nullptr && wanted != nullptr && element->equals(valueTypeOf(wanted))) {
+            node_handle_t eachNode = buildEachValue(gct, valueNode, wanted);
+            LEAVE("CAST");
+            return eachNode;
+        }
+    }
     const CastSafety safety = targetType->castSafetyFrom(sourceType);
     if (safety != CastSafety::Safe &&
         !(safety == CastSafety::Unsafe &&

@@ -1,48 +1,51 @@
 // The in-place append of a loop state does not depend on how the body is written (design
 // principles 10.5): a body that is a block, binds names with `let` and hands the next state back
 // with `return` appends to the state's own array exactly as the body that is one expression does.
-// A body that ends in an `if` or a `match` is the same: each arm holds the state once, only one
-// arm runs, and the join forwards the array the arm appended to, so the arms that append, the arm
-// that leaves the state as it was, an `else if` chain and the arms of a `match` take one block too.
-// `std::mem::blocks()` between the operations shows one block for the 200 rounds of each.
+// A body that ends in an `if` or a `match` appends to it too: each arm holds the state once and only
+// one arm runs, so the arms that append, the arm that leaves the state as it was, an `else if` chain
+// and the arms of a `match` grow the state without an allocation of their own. Their value is not
+// the state but the sequence of the states the rounds leave (design/release reference `repetition`
+// 2.1) -- a body that gives the round's value with `return` is one of these too -- and the position a
+// round has in it is a copy of the array that round leaves: the round's own block, for 200 rounds.
+// `std::mem::blocks()` between the operations shows it, whatever form the body is written in.
 func grown(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func grownByReturn(n: int) => int[] {
-    return loop xs = [0] while len(xs) < n do {
+    return (loop xs = [0] while len(xs) < n do {
         let v = 7
         return xs->append<v>
-    }
+    })->last_or<[0]>
 }
 
 func grownWithCounter(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do {
+    return (loop xs = [0], rounds = 0 while len(xs) < n do {
         let next = rounds + 1
         let v = next * 0 + 7
         return (xs->append<v>, next)
-    }
+    })->last_or<([0], 0)>
 }
 
 func grownByIf(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do if rounds % 2 == 0 then (xs->append<rounds>, rounds + 1) else (xs->append<-rounds>, rounds + 1)
+    return (loop xs = [0], rounds = 0 while len(xs) < n do if rounds % 2 == 0 then (xs->append<rounds>, rounds + 1) else (xs->append<-rounds>, rounds + 1))->last
 }
 
 func grownOrKept(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while rounds < n do if rounds % 4 == 0 then (xs, rounds + 1) else (xs->append<rounds>, rounds + 1)
+    return (loop xs = [0], rounds = 0 while rounds < n do if rounds % 4 == 0 then (xs, rounds + 1) else (xs->append<rounds>, rounds + 1))->last
 }
 
 func grownByChain(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while rounds < n do if rounds % 3 == 0 then (xs->append<1>, rounds + 1)
-    else if rounds % 3 == 1 then (xs->append<2>, rounds + 1) else (xs->append<3>, rounds + 1)
+    return (loop xs = [0], rounds = 0 while rounds < n do if rounds % 3 == 0 then (xs->append<1>, rounds + 1)
+    else if rounds % 3 == 1 then (xs->append<2>, rounds + 1) else (xs->append<3>, rounds + 1))->last
 }
 
 func grownByMatch(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do match rounds % 3 {
+    return (loop xs = [0], rounds = 0 while len(xs) < n do match rounds % 3 {
         case 0 => (xs->append<10>, rounds + 1)
         case 1 => (xs->append<20>, rounds + 1)
         case _ => (xs->append<30>, rounds + 1)
-    }
+    })->last
 }
 
 func main() sync {

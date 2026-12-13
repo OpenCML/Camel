@@ -2533,6 +2533,18 @@ node_handle_t Builder::attachVisibleLoopSequence(
     return value;
 }
 
+node_handle_t Builder::attachSpreadLoopSequence(
+    node_handle_t loopNode, Type *sequenceType, uint32_t member, const GCT::node_ptr_t &gct) {
+    // A loop of no state whose round hands out a run: the value is the one collection slot the
+    // runs were joined into, read as the array it is -- there is no state for an array of them to
+    // hold, so the value is `T[]` and not `T[][]` (`values.cn.md` 3.1: a loop with no state is
+    // worth its body's value each round, and the rounds' values join in round order). Which
+    // member the slot is comes from the plan's layout (`k == 0`), not from a state count.
+    node_handle_t value = memberReadNodeOf(loopNode, sequenceType, member);
+    registerNodeOrigin(context_, value, gct, "gir.loop.value");
+    return value;
+}
+
 void Builder::handCarriedStatesOut(
     node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
     const std::vector<Type *> &states, size_t firstState, uint32_t firstMember, bool wrapped,
@@ -2927,6 +2939,17 @@ void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
     walk(gct->eachBody());
 }
 
+node_handle_t Builder::rangeBoundNumber(node_handle_t bound, const GCT::node_ptr_t &where) {
+    if (bound == nullptr) {
+        return nullptr;
+    }
+    Type *boundType = valueTypeOf(nodeTypeOf(bound));
+    if (boundType == nullptr || asNullable(boundType) == nullptr) {
+        return bound;
+    }
+    return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(bound), where);
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
     // A round has nowhere to leave a value: what it hands out is the round's own value, by
@@ -2984,6 +3007,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         sequence          = functionValueOf(spaceNode, gct->eachSpace());
     }
     Type *spaceType = valueTypeOf(nodeTypeOf(sequence));
+
+    // An interval written with an end left out names no integers, and a comprehension walks the
+    // integers it names: `each for x in 1..` has no stop to count to, so the mistake is named
+    // here, where the walk is written, and the value `1..` itself is not refused -- what a
+    // subscript does with it is fill the end in from the array it slices (design principles 4.2).
+    if (isOpenIntervalExpr(gct->eachSpace())) {
+        diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+            .atOrigin(gct->eachSpace()->origin())
+            .commit("each for");
+        throw BuildAbortException();
+    }
 
     // The space is an array, or a range. A range is iterated by index -- the element of a round is
     // the integer its two bounds and the round's number give, and no array of it is ever built
@@ -3267,6 +3301,11 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))})))) {
         intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
         intervalTo   = currGraph_->normInputNodeOf(spaceNode, 1);
+        // The bounds of a range value are the two ends its declaration takes — `int?` — so the
+        // number a round counts from is the payload of the optional, the read the scalar form of a
+        // loop makes too (`rangeBoundNumber`), not a second one.
+        intervalFrom = rangeBoundNumber(intervalFrom, gct);
+        intervalTo   = rangeBoundNumber(intervalTo, gct);
     }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
@@ -3582,6 +3621,55 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     return eachNode;
 }
 
+node_handle_t
+Builder::buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType) {
+    // The space is a stream and the value is the array its positions make: the rounds are pulled
+    // from the space, and the array is what the conversion asks the repetition for. The join is the
+    // collecting one -- the positions are the value, by position -- and no condition tells the
+    // rounds apart, because the conversion takes all of them (repetition 2.1, streams 1).
+    ENTER("EACH");
+    node_handle_t elementPort{};
+    arm_ptr_t body = buildArm(
+        gct,
+        [&] { return elementPort; },
+        runtime::GCRegionKind::EachBody,
+        [&](ArmBuild &part) {
+            // A body that is the element itself: one port, and that port is the value the region
+            // hands back. Every EACH body is built here, so the node has one construction whatever
+            // wrote it, and a conversion's body is the smallest one of them.
+            elementPort = currGraph_->addRegionPortNode(resultType, std::string("$element"));
+            part.graph->edit().setNodeRegion(nodeIdOf(elementPort), part.region);
+            part.ports.push_back(elementPort);
+            FunctionTypeFactory params;
+            params.addNormArg("$element", resultType, false);
+            params.setExitType(Type::Void());
+            const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(elementPort)};
+            part.graph->edit().setRegionPorts(part.region, ids);
+            part.graph->edit().setRegionParams(part.region, params.build());
+        });
+    // The value is an array, not a stream: a stream space hands its positions to the repetition a
+    // round at a time, and this is the one form that says the positions are a value here, taken as
+    // they come. The node's type is the answer, and the plan reads the delivery from it (a stream
+    // delivers, an array collects) -- there is no second statement of the same fact.
+    Type *valueType = ArrayType::create(resultType);
+    node_handle_t eachNode =
+        currGraph_->addRegionEachNode(runtime::EachJoin::Collect, /*spaceForm=*/0, valueType);
+    registerNodeOrigin(context_, eachNode, gct, "gir.each");
+    stampPermissions(eachNode);
+    linkNodes(LinkType::Norm, space, eachNode);
+    // The With inputs are the results of the regions and the slot the rounds are counted in; this
+    // form has no condition region, so the body is the node's only region and it sits at index 1
+    // (graph_view's regionsOwnedBy reads the condition first, whether or not there is one).
+    linkNodes(LinkType::With, body->output, eachNode);
+    linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), eachNode);
+    auto &draft = currGraph_->transaction().edit();
+    draft.setRegionOwner(body->region, nodeIdOf(eachNode), 1);
+    draft.setRegionResult(body->region, nodeIdOf(body->output));
+    chainStatement(eachNode, eachNode);
+    LEAVE("EACH");
+    return eachNode;
+}
+
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // Whether the space this loop walks is a stream, set where the space is built. Such a loop
     // reads its space through the loop's own framework (the plan gives it a cursor slot), so the
@@ -3598,23 +3686,30 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A spread written where the body's value goes asks the repetition to put the round's whole
     // segment into what it hands out, where the round stands (design/release pick-join `join` 2).
     // A loop whose head declares a state has no such position: every round hands on the next
-    // state, and a state is one value. A loop without one has the position, and joining a round's
-    // segment is not in this compiler yet, so the shape is refused by name rather than built as
-    // something else. The body is a block whose value is its last statement, and a spread in any
-    // other position is a call's rest argument or an array literal's item, which have their own
-    // positions and their own rules -- so only the body's value is asked here.
+    // state, and a state is one value. A loop without one hands out the run its round's body
+    // gives: the rounds' runs join in round order, which the region records as its exit's kind
+    // (`GCRegionExit::Spread`) and the plan carries as one collection slot. The body is a block
+    // whose value is its last statement, and a spread in any other position is a call's rest
+    // argument or an array literal's item, which have their own positions and their own rules --
+    // so only the body's value is asked here.
+    bool spreadBody = false;
+    // A spread written in this body stands for this round, and one written in a body inside it
+    // stands for that one: the value the operand is built as is kept while the body is built and
+    // the enclosing one is put back after (spreadValue_).
+    const node_handle_t enclosingSpreadValue = spreadValue_;
     if (const GCT::node_ptr_t body = gct->loopBody(); body != nullptr) {
         const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
                                               ? body->at(body->size() - 1)
                                               : body;
         if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
-            diags_
-                ->of(
-                    k == 0 ? SemanticDiag::LoopBodySpreadNeedsJoin
-                           : SemanticDiag::LoopStateBodySpread)
-                .atOrigin(bodyValue->origin())
-                .commit();
-            throw BuildAbortException();
+            if (k != 0) {
+                diags_->of(SemanticDiag::LoopStateBodySpread)
+                    .atOrigin(bodyValue->origin())
+                    .commit();
+                throw BuildAbortException();
+            }
+            spreadBody   = true;
+            spreadValue_ = nullptr;
         }
     }
 
@@ -3983,6 +4078,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
         Type *spaceDeclaredType = nullptr;
+        // A walk that counts the rounds of an interval written with an end left out has no stop to
+        // count to: `loop s = 0 for x in 1.. do …` is refused where the walk is written, the same
+        // judgement the comprehension makes (visitEachNode). A head that also writes a `while`
+        // counts to a condition of its own, so only the head with none is refused, and the value
+        // `1..` itself is not (design principles 4.2).
+        if (isOpenIntervalExpr(expr) && !camel::core::loopHasCondition(kind)) {
+            diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+                .atOrigin(expr->origin())
+                .commit("for");
+            throw BuildAbortException();
+        }
         {
             // The sequence is not the loop's value, so the position the loop stands in does not
             // reach it (design principles 5.1): its literals have the types they are written with.
@@ -3997,17 +4103,21 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             sequence          = functionValueOf(spaceValue, expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
-        // The interval is the one the builder made a `:range/to_range` call for with the step `1`,
-        // and its two bounds are that call's normal inputs: read from the graph rather than from
-        // the shape of the source, so the same fact has one source here and in the comprehension.
-        // The pair of bounds is a FILL because that is what a reader of the graph asks for them
-        // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes.
+        // The interval is the value the builder made of the `..` link (`intervalValue`,
+        // builder_composition.cpp), and its two bounds are that value's first two inputs: read
+        // from the graph rather than from the shape of the source, so the same fact has one
+        // source here and in the comprehension. The pair of bounds is a FILL because that is what
+        // a reader of the graph asks for them (`GCGraph::intervalBoundsOf`), and the kind is the
+        // type it makes. The ends are the record's `int?` fields, so the number a round counts is
+        // the payload of the optional (`rangeBoundNumber`), not the box.
         if (sequenceType != nullptr && rangeValueType() != nullptr &&
             sequenceType->equals(rangeValueType()) &&
             intervalLiteralNodes_.contains(
                 {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(sequence))})) {
             node_handle_t intervalFrom = currGraph_->normInputNodeOf(sequence, 0);
             node_handle_t intervalTo   = currGraph_->normInputNodeOf(sequence, 1);
+            intervalFrom               = rangeBoundNumber(intervalFrom, expr);
+            intervalTo                 = rangeBoundNumber(intervalTo, expr);
             if (intervalFrom != nullptr && intervalTo != nullptr) {
                 Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
                 const slot_t shape =
@@ -4125,6 +4235,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     }
                 }
             }
+        }
+        // A space of several sequences at once is one iteration space, taken by position (design
+        // repetition 2.1): a round takes one element of every component, and a component that is a
+        // stream is pulled one element per round. An EACH builds it -- `iterableElements` answers
+        // what a round is made of, the round reads each component at its number, and the plan pulls
+        // the streams -- while a LOOP has no such path: its plan gives one cursor over one
+        // sequence, and nothing pulls two components together, so the shape would reach the run
+        // with no answer for it. The space is legal and the road is closed here, so it is refused
+        // by name; building it as one of its components would answer a question the program did not
+        // ask.
+        if (!intervalIterable && !streamRecipeSpace && sequenceType != nullptr &&
+            sequenceType->code() == TypeCode::Tuple) {
+            diags_->of(SemanticDiag::LoopSpaceHasNoPullPath)
+                .atOrigin(expr->origin())
+                .commit(sequenceType->toString());
+            throw BuildAbortException();
         }
     }
     // The states the loop carries: the ones its head declares, and the `var`s its body writes.
@@ -4737,6 +4863,49 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         return true;
     };
+    // The run a spread round hands out, read off the value the body built: the body's value is
+    // the operand of the `...` (the value-position case `Builder::dispatch` answers), and a run
+    // that is not an array is the stream side's -- still refused by name, because this path
+    // collects an array and nothing here reads a stream.
+    Type *spreadRunType        = nullptr;
+    Type *spreadValueTupleType = nullptr;
+    if (spreadBody) {
+        // The run is the value the `...`'s operand was built as (`spreadValue_`, kept while the
+        // body was built): the body's own value is the round's result -- the state tuple, which is
+        // empty for a head of no state -- so the run is not part of it.
+        const node_handle_t runValue = spreadValue_;
+        spreadValue_                 = enclosingSpreadValue;
+        Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
+        if (runType == nullptr || runType->code() != TypeCode::Array) {
+            // A round hands its run over as the one collected value, so the run is an array of
+            // elements here; a round that hands out a stream is the other delivery, which this
+            // path does not build (design/release `join` 5). Saying that is the compiler saying
+            // it has no answer for a shape a program can write, which is what it is until the
+            // stream side lands.
+            throw std::runtime_error(
+                "a round's spread stands for a run of elements, and this round's value is not one");
+        }
+        // The round's result is the tuple the plan's layout names -- the loop's one collected
+        // value at the position a loop of states uses for it (`bodyCollectionResultIndex(0) = 0`)
+        // -- and it is filled in the body's region, where the run is built, with the same type the
+        // loop's value gets below. A round's result is a tuple, never the run itself.
+        Type *valueTupleType       = TupleType::create({runType});
+        auto &bodyDraft            = currGraph_->transaction().edit();
+        const uint32_t outerRegion = bodyDraft.insertRegion();
+        bodyDraft.setInsertRegion(bodyPart->region);
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(1, camel::core::mm::autoSpace()));
+        node_handle_t source =
+            bodyDraft.ref(bodyDraft.materializeStaticValue(empty, valueTupleType));
+        std::vector<node_handle_t> components{runValue};
+        node_handle_t filled = fillNodeOf(source, valueTupleType, components);
+        bodyDraft.setInsertRegion(outerRegion);
+        registerNodeOrigin(context_, filled, gct->loopBody(), "gir.loop.value");
+        bodyPart->value      = filled;
+        bodyPart->output     = filled;
+        spreadRunType        = runType;
+        spreadValueTupleType = valueTupleType;
+    }
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. The space
@@ -4796,7 +4965,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         deliverySlot = sequenceCollected.size();
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
-    if (deliversStream) {
+    if (spreadBody) {
+        // `k == 0` and `s == 1`: the loop's value is the tuple of its one collection slot, the
+        // array the rounds' runs are joined into (`LoopLayout{0, 1}`). The program reads that slot
+        // itself, as the array it is -- `T[]`, not an array of the runs -- so the value type here
+        // is the tuple the plan's layout names and the visible value is its one component.
+        loopValueType = spreadValueTupleType;
+    } else if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
     } else if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
@@ -4807,10 +4982,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     node_handle_t loopNode = currGraph_->addRegionLoopNode(kind, loopValueType);
-    if (!collected.empty()) {
+    if (!collected.empty() || spreadBody) {
+        // The one collection slot a spread round fills: `k == 0` and `s == 1`, so the slot is the
+        // body's per-round result itself (`bodyCollectionResultIndex(0) = 0`) and the driver joins
+        // the runs into it as the rounds end.
         currGraph_->edit().setLoopCollectionCount(
             nodeIdOf(loopNode),
-            static_cast<uint32_t>(collected.size()));
+            spreadBody ? 1u : static_cast<uint32_t>(collected.size()));
     }
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
@@ -4829,6 +5007,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         linkNodes(LinkType::Norm, node, loopNode);
     }
     attachLoopParts(loopNode, bodyPart, condPart, gct);
+    if (spreadBody) {
+        // The round's exit hands out a run: the region keeps that fact (`GCRegionExit`), which is
+        // where the plan reads it from and what the graph dump shows. It is the one record that
+        // says "this round gave a run" -- the builder does not rewrite the round into an
+        // accumulation, so the graph still shows the spread as written.
+        currGraph_->edit().setRegionExit(bodyPart->region, runtime::GCRegionExit::Spread);
+    }
 
     // The program sees the states its head declares: not the collection slots beside them, and not
     // the `var`s the body wrote, which are the loop's own state and no value of the program's (a
@@ -4838,15 +5023,28 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // 3.10), so it is written where a statement goes and there is no
     // value to bind. The node's own value is still the state the rounds hand on -- the empty tuple,
     // or the `var`s the body wrote -- which is the plan's business and not the program's.
-    node_handle_t loopValue = loopNode;
-    if (declaredStates == 0) {
+    //
+    // A head that declares state hands the sequence of the states its rounds leave
+    // (design/release reference `repetition` 2.1), or the stream those positions make where the
+    // space is one. A body that ends in a branch or a `match` hands that sequence too: the merge
+    // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
+    // body the collection cannot read as the states leaves no sequence to hand out, and a loop that
+    // declares states has no other value: the delivery names the loop it happened at instead of
+    // answering the state tuple in silence. A body whose value is a spread hands out the run its
+    // round made instead: the rounds' runs join in round order and the loop's value is that one
+    // sequence, which the plan collects in one slot (spreadBody).
+    node_handle_t loopValue = nullptr;
+    if (declaredStates == 0 && !spreadBody) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
         registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
+    } else if (spreadBody) {
+        loopValue = attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
+        loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
         // state, the tuple when the head writes several. Which of the collections is that sequence
@@ -4859,9 +5057,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             visible,
             static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
-    } else if (!collected.empty() || !carried.empty()) {
-        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
-        loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
+    } else {
+        // The collection made no sequence for a loop that hands no stream, so no value was made for
+        // it. This is the collection and the delivery disagreeing about the same body: a fault of
+        // the compiler, said with the loop it was found at rather than answered with a value the
+        // design does not describe.
+        throw std::logic_error(
+            "gir.loop: a loop that declares states collected no sequence to hand out, so it has no "
+            "value; the body it was built from is one the collection does not read (node " +
+            std::to_string(nodeIdOf(loopNode)) + ", " + std::to_string(declaredStates) +
+            " declared state(s))");
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's
@@ -5520,7 +5725,8 @@ std::vector<Type *> Builder::collectLoopAppends(
     const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
     size_t forceStates, std::vector<bool> *sequenceFlags) {
     const size_t stateCount = stateTypes.size();
-    if (stateCount == 0 || emptyInitial.size() != stateCount || body->returned) {
+    if (stateCount == 0) {
+        // Nothing to collect: a head that declares no state hands no sequence at all.
         return {};
     }
     auto &draft            = currGraph_->transaction().edit();
@@ -5530,12 +5736,80 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     const size_t portBase = hasIterable ? 1 : 0;
     std::vector<node_handle_t> next(stateCount, nullptr);
+    // The read of one state's next value off a value that hands the tuple over whole: the read
+    // stands in the round, where the value it reads does.
+    const auto readComponent = [&](node_handle_t value, size_t j) -> node_handle_t {
+        if (stateTypes[j] == nullptr) {
+            return nullptr;
+        }
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(body->region);
+        // The read is a call of `access`, and a call carries its value only once the slot it sits
+        // in says what that value is: a node the round's tuple is built from needs it.
+        node_handle_t read = memberReadNodeOf(value, stateTypes[j], static_cast<uint32_t>(j));
+        retypeValueNode(currGraph_.get(), read, stateTypes[j]);
+        draft.setInsertRegion(outerRegion);
+        return read;
+    };
+    // The arm each state's next value comes from, when the body ends in a branch or a `match`: one
+    // entry per state, holding that state's component on each arm. Empty when the body hands its
+    // tuple over as one construction, which is the other way a head of several states ends.
+    std::vector<std::vector<node_handle_t>> armComponents;
     if (stateCount == 1) {
         next[0] = returned;
-    } else {
-        if (!isConstruction(returned)) {
-            return {};
+    } else if (!isConstruction(returned)) {
+        // A body that ends in an `if` or a `match` hands on the tuple of one arm, the merge
+        // forwarding the arm that ran. The state's next value is a component of that tuple, read
+        // off the merge; which component an arm grew, and how, is asked of the arm (below).
+        //
+        // A body that gives its tuple as one value -- a call's result, or the tuple a `return` in a
+        // block gave -- hands the same tuple over, so each state's next value is read off it at the
+        // state's slot. There is one value and not one per arm, so the trace below asks it alone
+        // whether it grew a state in place.
+        const std::vector<node_handle_t> arms = loopArmResultsOf(returned);
+        if (arms.size() <= 1) {
+            const Type *oneType = valueTypeOf(nodeTypeOf(returned));
+            if (oneType == nullptr || oneType->code() != TypeCode::Tuple) {
+                return {};
+            }
+            armComponents.resize(stateCount);
+            for (size_t j = 0; j < stateCount; ++j) {
+                next[j] = readComponent(returned, j);
+                if (next[j] == nullptr) {
+                    return {};
+                }
+                armComponents[j].push_back(next[j]);
+            }
+        } else {
+            armComponents.resize(stateCount);
+            for (node_handle_t arm : arms) {
+                const Type *armType = valueTypeOf(nodeTypeOf(arm));
+                if (armType == nullptr || armType->code() != TypeCode::Tuple) {
+                    return {};
+                }
+                const auto armKind = constructionKindOf(arm, const_cast<Type *>(armType));
+                if (!armKind.has_value() || *armKind != runtime::GCFillKind::Tuple) {
+                    return {};
+                }
+                std::vector<node_handle_t> bySlot(stateCount, nullptr);
+                for (const auto &[slot, component] : constructionValuesOf(arm)) {
+                    if (slot >= stateCount) {
+                        return {};
+                    }
+                    bySlot[slot] = component;
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    armComponents[j].push_back(bySlot[j]);
+                }
+            }
+            for (size_t j = 0; j < stateCount; ++j) {
+                next[j] = readComponent(returned, j);
+                if (next[j] == nullptr) {
+                    return {};
+                }
+            }
         }
+    } else {
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
         if (returnType == nullptr || returnType->code() != TypeCode::Tuple) {
             return {};
@@ -5564,7 +5838,9 @@ std::vector<Type *> Builder::collectLoopAppends(
     // `state->append<v>`, the append reads the state's own port and nothing else reads it, and `v`
     // is the element the collection then holds. Anything else is not this shape.
     const auto appendedShape = [&](size_t j, Type *&element, node_handle_t &value) -> bool {
-        if (!emptyInitial[j] || next[j] == nullptr ||
+        // A state with no entry in `emptyInitial` is not one the head started empty -- the vector
+        // says which states did, and a state it does not reach did not.
+        if (j >= emptyInitial.size() || !emptyInitial[j] || next[j] == nullptr ||
             !nodeIsKind(next[j], runtime::GCNodeKind::Oper)) {
             return false;
         }
@@ -5601,9 +5877,84 @@ std::vector<Type *> Builder::collectLoopAppends(
         value = nodeDraftOf(next[j])->ref(withIns.front());
         return true;
     };
+    // Which states an arm grows by an update of the state's own port: such a state is one array
+    // across rounds, so the value a round leaves for it is that array and the position the sequence
+    // keeps is a copy of it (the copy a body that hands the append back itself gets from
+    // `appendedShape`). The question is asked of the arms' components, and it decides the copy
+    // alone: the shape of the value is decided above, in one place. An update is an operator the
+    // table gives a form a loop owns its state with -- the same answer the in-place marking asks
+    // for -- so a component merely computed from the state is not one.
+    const auto &operatorTable = camel::core::OperatorTable::instance();
+    const auto isStateUpdate  = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const camel::core::OperId oper = operIdOf(node);
+        if (oper == camel::core::kNoOper) {
+            return false;
+        }
+        // The form the loop owns the state with, or the form it replaced once the update was
+        // retargeted to it: both are the same update.
+        return operatorTable.inPlaceForm(operatorTable.uri(oper)).has_value() ||
+               operatorTable.plainForm(operatorTable.uri(oper)).has_value();
+    };
+    std::vector<bool> grownInPlace(stateCount, false);
+    if (!armComponents.empty()) {
+        for (size_t j = 0; j < stateCount; ++j) {
+            const size_t portAt = portBase + j;
+            if (portAt >= body->ports.size() || body->ports[portAt] == nullptr ||
+                stateTypes[j] == nullptr || stateTypes[j]->code() != TypeCode::Array) {
+                continue;
+            }
+            node_handle_t port = body->ports[portAt];
+            bool reaches       = !armComponents[j].empty();
+            bool updated       = false;
+            for (node_handle_t component : armComponents[j]) {
+                node_handle_t at = component;
+                if (at == nullptr) {
+                    reaches = false;
+                    break;
+                }
+                while (at != port) {
+                    if (!isStateUpdate(at)) {
+                        reaches = false;
+                        break;
+                    }
+                    const auto normIns = normInputsOf(at);
+                    if (normIns.empty()) {
+                        reaches = false;
+                        break;
+                    }
+                    at      = nodeDraftOf(at)->ref(normIns.front());
+                    updated = true;
+                }
+                if (!reaches) {
+                    break;
+                }
+            }
+            grownInPlace[j] = reaches && updated;
+        }
+    }
     for (size_t j = 0; j < stateCount; ++j) {
         Type *element       = nullptr;
         node_handle_t value = nullptr;
+        if (grownInPlace[j] && next[j] != nullptr) {
+            // The arms grew this state in place, so the round leaves the array it appended to: the
+            // position is a copy of it, taken in the round, once per round -- the same copy
+            // `appendedShape` makes, at the place the append itself is one arm's component.
+            const uint32_t grownRegion = draft.insertRegion();
+            draft.setInsertRegion(body->region);
+            node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
+            draft.setInsertRegion(grownRegion);
+            if (forceStates > 1 && j < forceStates) {
+                roundValues[j] = snapshot;
+                roundNeedsCopy = true;
+            }
+            collected.push_back(stateTypes[j]);
+            values.push_back(snapshot);
+            sequence.push_back(forceStates > 1 ? false : true);
+            continue;
+        }
         if (appendedShape(j, element, value)) {
             // The append is the collection of the elements, and the state the rounds grew is the
             // array those elements make. The state itself is one array every round writes into, so

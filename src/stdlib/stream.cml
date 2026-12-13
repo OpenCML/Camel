@@ -29,17 +29,25 @@ export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
         case null => empty::<T>()
         case head => {
             // The pairs the step answers: the first one, then the one after each state it hands
-            // on, and nothing past the answer that has no pair. The loop hands the sequence of the
-            // pairs, and `stream` takes that sequence as the stream it is read as: over a stream
-            // `each` answers a stream, so the consumer pulls one pair per round.
+            // on, and nothing past the answer that has no pair -- every step after an answer with no
+            // pair is `null` too, so the stream has one position per state the step answered for.
+            // `iterate` hands it out one position per round, so a consumer that stops stops it.
             let pairs = head->iterate<func (p: (T, S)?) => (T, S)? {
                 match p {
                     case null => null
                     case q => step(q.1)
                 }
             }>
-            let kept = stream(loop for q in pairs while q != null do q)
-            return each for p in kept do match p {
+            // A round hands out the pair the round before it read and keeps the one it read for the
+            // round after it. The state is that pair and the one just read, so the condition reads
+            // the state and not the element: a round whose read answered with no pair is the last
+            // one, and the condition of the round after it is false before another pair is read --
+            // reading a pair is consuming it.
+            let first: (T, S)? = head
+            let rounds = loop st = (first, first) for next in pairs while st.1 != null do {
+                (st.1, next)
+            }
+            return each for st in rounds do match st.0 {
                 case null => head.0
                 case next => next.0
             }
@@ -64,12 +72,13 @@ export func from_array::<T>(xs: T[]) => T.. {
 with <f: (x: T) => T>
 export func iterate::<T>(x: T) => T.. {
     // The value before the k-th round is the k-th position: the first round hands its state back
-    // unchanged, and every round after it applies `f` to the value it was given. The loop hands the
-    // sequence of those states, and `stream` takes that sequence as the stream it is read as: the
-    // positions are handed out one per round, so a consumer that stops stops the repetition.
-    return each for st in stream(loop st = (x, true) while true do {
+    // unchanged, and every round after it applies `f` to the value it was given. The space is a
+    // while form, so the loop hands the stream of its states: a consumer that stops stops the
+    // repetition.
+    let states = loop st = (x, true) while true do {
         if st.1 then (st.0, false) else (f(st.0), false)
-    }) do st.0
+    }
+    return each for st in states do st.0
 }
 
 // ---- transforming ----
@@ -103,9 +112,9 @@ export func take::<T>(s: T..) => T.. {
 /// @example from_array([1, 2, 3])->scan<func (acc: int, x: int) { acc + x }, 0>->collect    // [1, 3, 6]
 with <f: (acc: A, x: T) => A, init: A>
 export func scan::<T, A>(s: T..) => A.. {
-    // The loop hands the sequence of its states, one per element; a stream position takes that
-    // sequence through the conversion, the same one `empty` and `from_array` use.
-    return stream(loop acc = init for x in s do f(acc, x))
+    // The space is a stream, so the loop hands the stream of its states, one per element: a
+    // consumer's round reads one state, and no conversion stands between the two.
+    return loop acc = init for x in s do f(acc, x)
 }
 
 // The array with no element of type T: an empty literal states no element type, so it is bound to one.
@@ -143,11 +152,10 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 /// @example from_array([1, 2, 3])->collect    // [1, 2, 3]
 /// @example empty::<int>()->collect    // []
 export func collect::<T>(s: T..) => T[] {
-    let none: T[] = []
-    // The loop hands the sequence of its states, and the collector answers its last one: the array
-    // the rounds grew. A stream with no element makes no round, and the sequence such a loop leaves
-    // is empty, so the answer is the state the loop started from -- the empty array. `last_or` says
-    // that without asking `->last` for an element an empty sequence has not got.
-    let runs = loop out = none for x in s do out->append<x>
-    return runs->last_or<none>
+    // The elements as they arrive, taken into an array: the conversion is the one thing this
+    // library cannot say for itself -- that the positions of this stream are a value here, taken as
+    // they come, rather than read one at a time -- and the graph builder makes it the repetition
+    // that fills the array. No round of a stream leaves a state behind, so the loop below cannot:
+    // the array is the conversion's answer, and a stream with no element makes an array with none.
+    return s as T[]
 }

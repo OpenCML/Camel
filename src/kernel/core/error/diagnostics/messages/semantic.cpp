@@ -2078,19 +2078,19 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::LoopBodySpreadNeedsJoin,
-            {
-                "LoopBodySpreadNeedsJoin",
-                "The '...' this repetition's body writes stands for its operand's elements where the round's value goes.",
-                "The shape is allowed: a round stands for a whole segment, and the segments stand one after another, in round order. Building it needs the repetition to join a round's segment into what it hands out, which is not in this compiler yet. Until it is, keep the segments in a state and join them after the loop.",
-            },
-        },
-        {
             SemanticDiag::LoopStateBodySpread,
             {
                 "LoopStateBodySpread",
                 "A 'loop' whose head declares a state writes '...' where its body's value goes.",
                 "Every round of a loop with a state hands on the next state, and a state is one value: there is no position a round's segment could stand in. A spread is written where a round hands on several values -- a loop whose head declares no state, and an 'each' -- and a segment a loop with a state has to keep is kept in the state and joined after the rounds.",
+            },
+        },
+        {
+            SemanticDiag::LoopSpaceHasNoPullPath,
+            {
+                "LoopSpaceHasNoPullPath",
+                "The space of this 'for' is several sequences at once ('{0}'): a round takes one element of every component, and a 'loop' has no path that pulls them together.",
+                "The space is legal (design repetition 2.1): 'each for (x, y) in (xs, ys)' and 'loop for (x, y) in (xs, ys)' walk the same space, one element of every component per round, and the rounds end when any component does. An 'each' builds it today -- its rounds are positions every component has, and a component that is a stream is pulled one element per round -- while a 'loop' has no such path in the plan yet, so the shape is reported by name rather than built as something else. Until it is built, write the repetition as an 'each' over the same space, or walk one sequence at a time.",
             },
         },
         {

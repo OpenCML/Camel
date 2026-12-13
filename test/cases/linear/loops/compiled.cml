@@ -64,11 +64,12 @@ func ticks(n: int) => int sync {
     return if len(states) == 0 then 0 else (states->last).1
 }
 
-// A block whose `return` ends it with the next state (design principles 3.10, 39_loops.md 2.3).
+// A block whose `return` ends it with the next state (design principles 3.10, 39_loops.md 2.3): the
+// block gives the round's value, and the loop hands out the sequence of the rounds' values.
 func sum_to(n: int) => int {
-    let (i, acc) = loop i = 0, acc = 0 while i < n do {
+    let (i, acc) = (loop i = 0, acc = 0 while i < n do {
         return (i + 1, acc + i)
-    }
+    })->last_or<(0, 0)>
     return acc
 }
 

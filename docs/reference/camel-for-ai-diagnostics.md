@@ -32,7 +32,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnterminatedComment` | Unterminated comment: {0}. |
 | `InvalidEscapeSequence` | Invalid escape sequence in string: {0}. |
 
-**Syntax — errors** (`SyntaxDiag`) — 20
+**Syntax — errors** (`SyntaxDiag`) — 21
 
 | `MissingClosingDelimiter` | Expected '{0}' before {2}, to close the '{1}'. |
 | `UnmatchedClosingDelimiter` | Unexpected '{0}': no '{1}' is open here. |
@@ -54,6 +54,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `WhenAfterBody` | A 'when' condition comes before what it guards, so {0} cannot follow it. |
 | `LambdaParametersNeedParentheses` | A lambda is written 'func (x) { … }': a name standing before a '=>' that fits nothing is not one. |
 | `NativeNeedsFrom` | A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature. |
+| `OpenIntervalHasNoFinishedEnd` | This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers. |
 
 **Syntax — warnings** (`SyntaxDiag`) — 1
 
@@ -319,8 +320,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
 | `ArrayLiteralSpreadNeedsJoin` | The '...' in this array literal spreads a '{0}', not an array. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
-| `LoopBodySpreadNeedsJoin` | The '...' this repetition's body writes stands for its operand's elements where the round's value goes. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
+| `LoopSpaceHasNoPullPath` | The space of this 'for' is several sequences at once ('{0}'): a round takes one element of every component, and a 'loop' has no path that pulls them together. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 

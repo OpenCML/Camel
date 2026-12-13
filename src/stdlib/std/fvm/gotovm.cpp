@@ -1304,19 +1304,36 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     auto frames = std::make_unique<ActiveFrameStore>();
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
-    if (const Tuple *captures = recipe.captures(); captures != nullptr) {
-        // What the construct read from outside it, put back where its rounds read it: the run
-        // starts at the construct's first round in a frame of its own, and the first round finds
-        // the repetition's state (or the EACH's iterable) in these slots.
-        const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
-            camel::execute::constructInputSlots(construct);
-        GUARD(
-            captures->size() == inputSlots.size(),
-            "A region recipe holds a different number of values than the construct reads from "
-            "outside it.");
-        for (size_t i = 0; i < inputSlots.size(); ++i) {
-            pooled->set(inputSlots[i], captures->slotAt(i));
-        }
+    // What the run starts with, put back where the graph's constructs read it: the graph's
+    // parameters first, then what the construct read from outside it. The run starts at the
+    // construct's first round in a frame of its own, and the first round finds the repetition's
+    // state (or the EACH's iterable) in these slots.
+    //
+    // The list is the writer's (`recipeCaptureSlots`), and a recipe holding a different number of
+    // values than these slots is refused here: a slot left without a value is a frame that reads
+    // nothing where the program put something, and the reads that meet it are not the place to say
+    // so.
+    const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
+        camel::execute::recipeParameterSlots(plan, *graph);
+    const std::vector<camel::runtime::gc_data_idx_t> inputSlots =
+        camel::execute::constructInputSlots(construct);
+    const Tuple *captures = recipe.captures();
+    if ((captures != nullptr ? captures->size() : 0) != parameterSlots.size() + inputSlots.size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a region recipe holds " + std::to_string(captures != nullptr ? captures->size() : 0) +
+             " values, and graph " + std::to_string(static_cast<uint32_t>(graph->id())) + " has " +
+             std::to_string(parameterSlots.size()) + " parameters and the construct reads " +
+             std::to_string(inputSlots.size()) +
+             " values from outside it: a consumption runs the graph in a frame of its own, so a "
+             "parameter or an outside read with no value in the recipe leaves its slot empty. This "
+             "is a gap of the execution layer, not an error of the program"});
+    }
+    for (size_t i = 0; i < parameterSlots.size(); ++i) {
+        pooled->set(parameterSlots[i], captures->slotAt(i));
+    }
+    for (size_t i = 0; i < inputSlots.size(); ++i) {
+        pooled->set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
     }
     Frame *held = frames->adopt(pooled);
     framePool_.release(pooled);

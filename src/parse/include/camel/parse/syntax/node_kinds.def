@@ -118,7 +118,7 @@ CAMEL_NODE(BangExpr, Expr)             // the postfix ! of x!: takes the value o
 CAMEL_NODE(CastExpr, Expr)             // linkExpr ('as' | 'is') typeExpr
 CAMEL_NODE(UnaryExpr, Expr)            // ('!' | '~') linkExpr, '-' negPower
 CAMEL_NODE(LinkExpr, Expr)             // negExpr ('->' annoExpr)*
-CAMEL_NODE(RangeExpr, Expr)            // additiveExpr (('..' | '<>') additiveExpr)*
+CAMEL_NODE(RangeExpr, Expr)            // '..' additiveExpr? | additiveExpr (('..' | '<>') additiveExpr?)*
 CAMEL_NODE(AnnoExpr, Expr)             // accessExpr (indices | parentArgues | structData | angledValues | typeArguments | memberAccess)*
 CAMEL_NODE(AccessExpr, Expr)           // primaryData ('.' (IDENTIFIER | INTEGER | REAL))*
 CAMEL_NODE(RefData, Expr)              // identRef, as an operand

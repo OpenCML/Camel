@@ -306,6 +306,98 @@ export function cardsTable(tree) {
 }
 
 /**
+ * The windows of the environment entries, read from `environment-windows.tsv` in the reports
+ * directory: `item<TAB>from<TAB>to<TAB>one line saying what it is`. Both ends are ISO 8601 instants;
+ * `to` is required, because an entry with no end would hold every red after it -- the shape of the
+ * defect this file exists to stop -- so a row with no end, an end that is not an instant, an end that
+ * is not after its start, other than four cells, or a second window for one entry is a problem, and
+ * the caller reports it instead of reading the entry as unclaimed.
+ *
+ * A file that is not there says the tree keeps no windows, which is not an error: a tree whose cards
+ * table claims no red for an entry never asks a window anything.
+ */
+export function parseEnvironmentWindows(text) {
+    const windows = new Map()
+    const problems = []
+    let line = 0
+    for (const raw of String(text).split(/\r?\n/)) {
+        line += 1
+        const filled = raw.trimEnd()
+        if (!filled || filled.startsWith('#')) continue
+        const cells = filled.split('\t')
+        if (cells.length < 4) {
+            problems.push(
+                `line ${line}: a window is four tab-separated cells, item, from, to and what it is; this one has ${cells.length}`,
+            )
+            continue
+        }
+        const item = cells[0].trim()
+        const from = cells[1].trim()
+        const to = cells[2].trim()
+        if (!item) {
+            problems.push(`line ${line}: a window names no item`)
+            continue
+        }
+        if (!to) {
+            problems.push(`line ${line}: the window of ${item} has no end, and an entry with no end would hold every red after it`)
+            continue
+        }
+        if (!isInstant(from) || !isInstant(to)) {
+            problems.push(`line ${line}: the window of ${item} is not two instants (${from} .. ${to})`)
+            continue
+        }
+        if (!(Date.parse(from) < Date.parse(to))) {
+            problems.push(`line ${line}: the window of ${item} ends before it starts (${from} .. ${to})`)
+            continue
+        }
+        if (windows.has(item)) {
+            problems.push(`line ${line}: ${item} already has a window, and one entry has one window`)
+            continue
+        }
+        windows.set(item, {
+            item,
+            from,
+            to,
+            what: cells.slice(3).join('\t').trim(),
+            fromMs: Date.parse(from),
+            toMs: Date.parse(to),
+        })
+    }
+    return { windows, problems }
+}
+
+/** The tree's window file, parsed: `{ present, file, windows, problems }`. */
+export function environmentWindows(tree) {
+    const file = path.join(tree, 'internal', 'reports', 'environment-windows.tsv')
+    let text
+    try {
+        text = fs.readFileSync(file, 'utf8')
+    } catch {
+        return { present: false, file: null, windows: new Map(), problems: [] }
+    }
+    return { present: true, file, ...parseEnvironmentWindows(text) }
+}
+
+/**
+ * The windows a reading is judged against, as one map: the window file's, and a `# window` row of the
+ * cards table only for an entry the file does not name. The cards row is the older shape -- the window
+ * written beside the claims it belongs to -- and is still read, so a tree that keeps one does not lose
+ * an entry that was already judged by it. The file answers where both name an entry: it holds the
+ * entry's window apart from any one reading, and the cards row is carried table to table.
+ *
+ * One reader for both callers (`read-record` writes the hook's record, the merge count prints its
+ * sentence): a count judged by one and a record written by another would disagree about the same red.
+ */
+export function environmentWindowsAt(tree, cards) {
+    const file = environmentWindows(tree)
+    const windows = new Map(file.windows)
+    for (const [item, window] of (cards && cards.windows) || []) {
+        if (!windows.has(item)) windows.set(item, window)
+    }
+    return { present: file.present, file: file.file, windows, problems: file.problems }
+}
+
+/**
  * The cases a reading ended without measuring, from the record's `host_fate.unmeasured`: the host
  * ended them and the reading has no CPU figure, so they are neither red nor green. Named one by one,
  * because a case absent from the red table is exactly what a reader takes for green when nothing else

@@ -357,6 +357,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // instead of carrying one, so its record says so with the empty layout.
         loop.layout =
             each ? camel::runtime::LoopLayout{0, 0} : camel::runtime::LoopView(graph, ref).layout();
+        if (!each && bodyRegion != 0) {
+            // Whether a round hands out a run: copied here once, at build time, from the region
+            // that ends the round (the builder wrote the exit's kind there, `GCRegionExit`). The
+            // executor reads the plan's copy, never the graph, and nothing else in the plan
+            // restates it.
+            loop.layout.spreadExit =
+                view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
+        }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
         loop.stateSlot = dataIndexOf(graph, ref);

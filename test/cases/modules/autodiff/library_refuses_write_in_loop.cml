@@ -15,9 +15,9 @@ func bump(x: float) => float sync {
 
 with <m: float>
 func inloop(x: float) => float sync {
-    let (acc, i) = loop acc = x, i = 0 while i < 3 do {
+    let (acc, i) = (loop acc = x, i = 0 while i < 3 do {
         return (bump<m>(acc), i + 1)
-    }
+    })->last
     return acc
 }
 

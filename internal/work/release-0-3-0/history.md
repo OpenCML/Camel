@@ -3861,3 +3861,156 @@ the staging is not the repository tip and could not be made so:
 - `C-1210-1187`（`fold` 两份声明收成一份）交回 `92fc0e7646`：`git grep 'func fold' src/stdlib` 改前 `prelude.cml` 2 条 → 改后 1 条，其余文件逐字不动；`FoldItem<T>` 决定 item 类型，`when` 约束仍写在签名里。
 - 三条新卡：`C-1210-1274`（`LoopSequenceNotIterable` **没有用例守**，反例只活在临时探针里）、`C-1210-1275`（`while` 子句看不见这一轮的元素；`repetition.cn.md:53` 的两种读法，待语言作者裁）、`C-1210-1276`（`stream.cml:108` 的 `scan`、`:127` 的 `chunks` 各自卡重载解析）。
 - 两条派工错记账：① 按工作树的**目录名**认车主，把两条车道派进同一棵树（`lane-each-strings` 其实 pin 着另一条枝），代价是一条读数作废、一笔迁移落到别人的枝上；② 派工里写的行号与计划目录两处过期（`:3926` → `:4063-4064`；`comprehension` 在 `feat/consistency/` 不在 `feat/compile/`）。⇒ 派工写"`rev-parse` 出的枝名 + 该树 `porcelain` 空"两条，不写路径；引函数/行号一律带 `文件:行` 与返回值类型。
+## 12-13 中午：三条落地、一条裁定、两张新卡
+
+- `open-range` 落地（`22211a4159` 生成步 → `8a1b781e30` 合并，`builds 1 / 411.2 s`）：`compile: 12 of 24`（推算 12 of 23，多的那条是 `docs/design-principles.en.md`，不进构建）；`ast_hashes` 4 加 2 改 1 删；`moved-entries +3/−1`（8228 → 8230，`removed` 记 `modules.dpack5/shape5_spread`）；诊断目录 `--verify-doc` **先 1 后 0**（文档相对新 `registry.tsv` 过期 → 重生成 → 复核），推出去的是 0；批里尖又动 10 笔（只动 docs/internal）⇒ 重合不重编，`builds` 仍 1；`check-internal-lines` 批 82527 / 落点 82529（+2，同 `1281` 那处）。
+- `1234`（`last`/`last_or` 的流重载）落地：`b8ef5b6e7f`（合并）← `f681c312bb`（生成步），`builds 1 / 41.0 s`，`compile` **1 of 3**（`src/stdlib/prelude.cml`，另两份是用例与计划，不是构建输入）；`ast_hashes` 正好两处（`prelude.cml` 摘要 → `44d3934eb6e8a559`、新用例 `err_last_of_an_empty_stream.cml` 添加）；`moved-entries 8230 → 8231`（+1 添加、0 删、0 改名）；生成步产出 `docs/stdlib-reference.md` 等四份。车主读数：新负例绿、`subscript.last_empty` 绿、`summary.libraryReds` **9 → `[]`**；判据① 未绿但红因换层（`generic_stream` 运行期报 recipe 缺口、`walk_state` 挂在行 61）⇒ 归 `C-1210-1212`。
+- 裁定（`D-1207-1026`）：`1275` 那两处形态恶化的根**不在库、在编译器**——`builder_control.cpp:4852-4855` 的 `deliversStream` 仍带"期望类型是流"这一项；`while` 形应当无条交流，数组位置上落到流值是类型错并提示 `as T[]`。同枝迁用例、附改前/改后红数。
+- 两张新卡：`C-1210-1288`（`stream.take_short_stream` 在 `1224` 之后从 `exit 1` 变 SIGSEGV；`std::gir` 打图 `run.exit=0`、`24396 B` ⇒ 崩在运行期首轮，不在建图期）、`C-1210-1289`（开区间作实参交给 pack 形参由签名拒绝，这一新事实没有用例钉）。
+- 一条读数纪律的实例：`take_short_stream` 的机理我先写成"EACH 的 payload 没有'空间是流'的编码"，被 `exec_plan.cpp:385-390`（流空间另有 `cursorSlot` 专路）推翻并撤回——**红因分层写错时，先撤回再换问法**。
+- `fsh-dev` 那笔（`9101ad86ed`，`streams/README.cn.md` 把 `fold` 改成读末态 `last_or`）已并到尖（`a191c49190`）。
+## 12-13 中午：一条定性的红、一条被更正的归属、一条被切开的旧枝
+
+- `C-1210-1074` 定性为**用例侧**：`count_until.cml:10` 报 `SemanticDiag::TypeNotIndexable 0x0300000E`（`'(int, int)[]' does not support index access`）⇒ 多状态 `while` 的值就是元组的序列，被拒的是解构（它按下标取）。迁移到 `let (n, total) = (loop …)->last`，四后端预期一起转绿；`:9` 未报错 ⇒ `1234` 的流重载不被牵连。用例注释里"解构是一个要状态本身的位置"在 `docs/design/release` 下 0 命中。
+- `C-1210-1291`（多状态 loop 值的**按位置交付残留**）读码定到行：`builder_control.cpp:2488-2515 attachVisibleLoopState` 造末状态元组，`:4969-4971` 在 body 有 `append`/`var` 时选它，而 `:2517-2534 attachVisibleLoopSequence` 与 `:4957-4968` 交序列 ⇒ 同一个解构写法会因为 body 的副产物而有时能过、有时被 `builder_with.cpp:411-420` 拒。处置随之定死：删 `:4969-4971`，值一律是序列，`attachVisibleLoopState` 只留给内部（`var` 写回、`autodiff`），用例同枝迁 `->last`；排在 `1074`/`1275` 之后。迁移工作单已列：解构 52 处、`.N` 取字段 26 处、`src/stdlib` 11 处里 2 处会破。
+- `C-1210-1288` 的归属**被更正**：先前"是 1244 那 16 笔一直没合"作废——`f9cf077a1e`/`0701acd68d`/`7ecdee11b3` 都是崩点那颗尖的祖先，机制已在尖上而崩照旧。两轮探针把窗口压到"内层 `each for (x, i) in (s, 0..n)` 第 0 轮、元素已取出、`loopEnd` 未进"，最后一次探针进一步分层到 `pullOneStreamElement` 的 sequence 分支。同族的一条：`1244` 的 A3 不是"端口半截没落"，尖上已按"每个流分量一个端口"设计（`builder_control.cpp:3348-3400` + `loop_frame.h:465-493` + `exec_plan.cpp:502-516` 三处成对），照"只改两处"移植会命中自己的守卫、读成假阳性。
+- `C-1210-1289`（开区间当实参交给 pack 形参）落到**签名拒绝**：rest 参数不能写类型（`RestParameterTypeNotSupported`），`q(..t)` 先倒在 `CompOperandMismatch`，而 `f(p: (int, int))` 收 `f(..x)` 给 `NoMatchingFunction … <> (Range)`；条目 `dpack5/shape5_spread_by_signature` 带反向断言 `expected '...'` 不出现。
+- `C-1210-1290`（`while` 无条交流）保留裁定、落地挂 `C-1210-1212`：实测拿掉 `expectedValueType_` 后两条红变 SIGSEGV、6 个 stdlib 模块编不过。
+- 旧枝清理：`1224` 四条（`git cherry` 在这批上判据不成立，改逐文件比内容，均已被 rebase 后的落点取代）与 `open-range`（其 `-rebased` 已合）各存档后删，`lane/*` 32 → 26；`ast_hashes` 与 `moved-entries` 的账面口径不变。
+## 12-13 下午：第一条闸门项落尖，崩溃从两条变一条
+
+- `C-1210-1275` 落尖（`70f16cbc05`，批 `compile 1 of 2`、`ast_hashes` 两行、`moved-entries 0/0/0`、面只有 `src/stdlib/stream.cml` 与 `count_until.cml` 两文件）。内容三件：`iterate` 不再套 `stream(...)`、`chunks` 把状态交给转换、`count_until.cml:10` 改成 `(loop …)->last` 后解构；那趟点名读数（旧基）是四条闸门无 SIGSEGV/超时/OOM、`count_until_by_while` 四后端全绿。
+- 落尖的形态变化：`stream.chunks_shapes` 从 `SIGSEGV rc=139` 变成编译期红（`stream.cml:136:26 NoMatchingFunction`）⇒ 发布闸那句"新增崩溃为 0"从差 2 条降到差 1 条，剩下 `stream.take_short_stream` 归 `C-1210-1288`。
+- `C-1210-1288` 的窗口又缩了一层：分层探针（1 次构建）证明 `nextIndex`／取 sequence／`requireFirstDimension`／`loopRoundValue` 四步都安全返回（`form=0 isSequence=1`、`seqTypeCode` 属数组家族 ⇒ 那个强转合法），崩点落在 `pullEveryComponent:492` 的 `frame.set(port, value)` 或内层 `loopTest` 绑定；`bodyPortCount=3`、`cursorCount=1` ⇒ `:465` 守卫是过的。槽位表（`$round`/`$index`/`$stream<c>` 三格谁写谁读）已写进卡面，另留一个分叉点：`loopTest:783` 的 `first` 与 `pullEveryComponent` 的 `bodyPortsOffset` 是两套算法，内层一旦带条件就会分叉。手工探针到此为止，下一层等调用栈。
+- 同趟把三条红分清，不再混记：`take_short_stream`=本卡；`chunks_shapes`=`C-1210-1212` 的 recipe 缺口（运行期具名 `0x04000000`）；`unfold_sequence` 的内部断言只见于含 A2 的探针树（尖上是单条超时挂死、`unmeasured`），不据此开卡。
+- 两次"枝上带只改生成物提交"被原子批拒（`1289` 的 `ast_hashes` 一笔、`1275` 的同形一笔）：处置统一为收进父笔或丢掉、批的生成步重录，不开 `--records-branch`。
+## 12-13 下午（续）：两条落尖、关键路径点到 1212
+
+- `C-1210-1289`（开区间当实参交给 pack 形参）落尖 `4abd1dfa5e`：批 `builds 0`、`moved-entries` 8231 → 8232、`ast_hashes` 只多新用例一行；落尖后点名 `shape5_spread_by_signature` 得 `[PASS] 29.09 ms`（`crashed 0 / timedOut 0 / libraryReds []`）⇒ 两点实参的读法在尖上成立，不再是"待晋级确认"。生成步的 `-NoBuild` 被宿主拒、工具自己补了一次构建（100.1 s）⇒ `builds: 0` 只代表批没为合并构建，两个数分开记。
+- 三条红因的分层定了：`iterate` 的 `ReturnTypeMismatch` 要 `1290` + `1212` 两件齐；`chunks` 的 `NoMatchingFunction` 只等 `1212`；`unfold` 的 `len(int..)` 用例侧一行即可（`unfold.cml:19-20` 改 `last_or<0>`，依赖的 `1234` 流重载已在尖上）。⇒ **`C-1210-1212` 是关"`chunks`/`iterate`"这一族的关键路径**，已派。
+- `C-1210-1285`（对流取 `len`/`->last` 的 6 行）派出去，只动用例。
+- 共享槽那次 `discarding 1 change(s): loop_frame.h` 判定为**过期副本**（`git log -S 'PROBE'` 在枝上 0 命中、本地 `porcelain 0`、HEAD 里 `cstdio` 0 命中）⇒ 没有人要重做已完成的活。
+## 12-13 下午（三）：生成物两项抽查，与一个被误读的数
+
+- `coverage-table.json` 的 `668/668` 核清了：改前改后均 2478 行、2453 个 `pattern`，只前有/只后有各 0；擦掉数字字段与 `sha256` 后两份逐行同序比较不同行数为 0；所有 `cases` 变化恰为 +1（`8350→8351`×470、`8311→8312`×100 …），`files` 只有 `4→5` 与 `9885→9886` 各一处 ⇒ **一条新用例滚进每个计数行**，不是条目位移、没有覆盖行丢失。
+- `moved-entries` 的 +1 是**新增条目**（`"new": "modules.dpack5/shape5_spread_by_signature", "added": true`），旧的 `removed` 条目本来就在；`"new"` 445→446、`"old"` 570→570；旧名在 `test/plans` 0 命中、新名在计划条目里恰一处，`ast_hashes` 的 +1 行正对该 case 文件。
+- **一个被误读的数**：合并批印的 `[moved-entries] 8231 entries before, 8232 after` 里的 N **不是 `test/selection/moved-entries.json` 的行数**（那个文件是 445 + 570 = 1015），而是 `check-moved-entries.mjs` 数出来的**计划条目总数**（`a.total`/`b.total`）。⇒ 报"`moved-entries` 8231 → 8232"时要写"条目总数"，别让人去映射文件里找 8231；这个数在文件里 0 命中不是缺陷。
+- 那 4 笔落尖提交全在协调者名下、只动 5 个文件（case +13、plan +14、`ast_hashes` +1、`coverage` 668/668、`moved-entries` +6），无夹带；两笔 "regenerated" 在不同父线上各 668/668，净变化只发生一次。
+## 12-13 下午（四）：待改判的旧卡清单（18:00 报点一起改）
+
+零构建清账扫了 `doing`/`在做`/`blocked` 三类（`todo`/`open`/`taken`/`开卡`/`无主` 没扫），要改判的如下，改动攒到报点，一行一条：
+- 转 `done`（12-02～12-06 的工具面/宿主面读数卡，读数已成文、无在飞枝、完成列空）：`C-1202-17`、`C-1204-167`、`C-1204-168`、`C-1204-169`、`C-1204-210`、`C-1204-215`、`C-1204-216`
+- 转 `todo`（真缺陷清单，不是读数）：`C-1204-174`（`--layer` 模板替换静默丢 `-Build release`）、`C-1204-184`（token 池上界两套数）、`C-1204-212`（`-Wswitch` 11 条）
+- 保留并补一句：`C-1204-47`（两笔只落一半：`d1af8f6b9a` rc=1、`6d8595e1f6` rc=0）
+- 并卡：`C-1123-33` 两行（同卡同题两行）并一；`D-1129-004` 三行并一后关（最新行自述"内容已并进 `D-1130-009`/`D-1130-152`，无剩余步"）
+- 改判：`D-1128-71` → `todo`（自述"已裁定按丙走"）；`C-1124-8` → 等决策（阻塞在决策、不是前置卡）
+- 保留反例（不入改判）：`D-1128-52`（`task-383` 仍 pending）、`C-1204-47`（见上）
+- 判据：车道名与卡号后缀在 1068 条枝名里双 0 命中（`record/promotion-<数字>-<sha>` 那种巧合不计）；11 条逐条回到 tip 副本核过卡号与状态
+## 12-13 下午（五）：`1212` 前半落地——六个流条目转绿，第二个缺口另立卡
+
+同四份计划、同层、`-Build release`、基 `4abd1dfa5e` 对照：
+```
+枝 d1908465c4：total 145, pass 78, fail 21, skip 46, killed by a signal 1
+基           ：total 145, pass 72, fail 27, skip 46, killed by a signal 1
+libraryReds 两边 [] ｜ crashed 两边 1（take_short_stream 既有）｜ timedOut 两边 0
+```
+- **转绿 6 条**：`stream.generic_stream`、`consumed_twice`、`two_loops_consume`、`arms_consume_once`、`consumed_in_loop`、`for_consumes`；**新增红 0**（`opt/splice_place` 两条与 `walk_state.fvm` 两边都红）。
+- 判据全过：`libraryReds` 仍 `[]`（绑参数顺序没打死库侧）⇒ 两笔同枝（`3322fd3128` 记录图的参数、`d1908465c4` nvm/fvm 绑回）可以进队列。
+- **另一个缺口**（报点写卡）：`pull_order`/`fanout_effects`/`operator_for_*` 仍报 `loop_frame.h` 的 "a construction that delivers a stream holds a value that is not a recipe"，但**不在 `openRegion` 这一步**——是"构造交出的值根本没写成 recipe"（`writeRegionRecipe` 没在该位置被调用 / `deliveringLoopAt` 没认出）。该侧文件是 `builder_control.cpp`，正在 `1291` 手里 ⇒ 排在 `1291` 之后。
+- 读数形状：`map_three_owners` 仍红但**红因换层**（不再是 gap 诊断，而是 stdout 内容不对）——**形态变化要单独列**，不当恶化也不当转绿。
+## 12-13 下午（六）：晋级 224 发布，闸门只差一条
+
+```
+job 20261213-043513-80c534c4  tip 80c534c473ca  verdict: no new red  elapsed 6m44s
+develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integration 4a5d9b8d60b8
+[s] total 9343, pass 5399, fail 207, skip 3732, back end not selected 3690
+红表：`# 212 failed in this layer; 3 taken in as known; 209 left`｜record readings.fail 209（与 summary 差 2，照抄待查）
+```
+- 与 223 逐名比：**新增 5 条全部落在已有卡上**（223 里那些 `unmeasured` 这次被测出：`unfold_sequence`→`1078`、两条 gpu→`1280`/`1273`、`walk_state.fvm`→`1074`、`stream_library.values.fvm`→`1078`）；**消失 2 条都是"这次没读那个后端"**（`.nvm`/`.prl`）⇒ 记未读，不记修好；**class 变化 1 条且方向正确**：`chunks_shapes` `signal → exit`。
+- **发布闸"新增崩溃为 0"还差 1 条**：全表 `signal` 只剩 `stream.take_short_stream`（`C-1210-1288`）。`new_reds 0 / unowned []`。
+- **覆盖缺口（重要）**：224 只读 `fvm`（5653 例），223 读 `backends all`（8350 例）⇒ `unread_reds = 105`。下一趟要查明 223 是不是带了 `--backends all`，并**默认把副本读回来**——未读的副本不算通过。
+- 环境：`[load] 1m 19.4 > 8` ⇒ 只取 PASS/FAIL 与 class，毫秒数不作基线。
+## 12-13 下午（七）：两个"号"的混淆与一次正确的停手
+
+- **派工号不是卡号**：决策者的 `D-1207-1014` 在派工消息里被写成"1014 里的三件"，我当成卡号 `C-1210-1014` 派下去；现尖上该号 **0 命中**（`git grep`、`backlog.md`、`internal/work` 三处）。内容一字不差的是 `C-1210-1257`（`internal/backlog.md:6101`，`cml.cpp:387 functionNameOf` 的 `isIdentifier` 判空、`:703 printedNameOf` 有第二条来源、`:711 callNameOf` 没有）⇒ 按 `C-1210-1257` 开枝 `lane/C-1210-1257-cml-printer-qualified-call`；决策者随后确认 1014 只是派工号。
+- **同一卡号历史上被用过两次**：`history.md:3626` 里 `C-1210-1257` 记的是另一件事（`lane/C-1210-1257-each-over-stream`，each 的迭代空间可以是流）。⇒ 报"某号是什么"之前先看它今天在 `backlog.md` 里指哪一条，历史页里同号可能是另一件事。
+- **一次正确的停手**：车道查到号不存在后，把"内容逐字吻合的邻近卡"找出来、**同时指出不拿它顶替**，交出三条 0 命中证据与只读侦察（打印器在 `src/stdlib/std/cml/cml.cpp`、调用点 `:4401/:4558/:5333`），未开枝未改文件。⇒ 口径：**名字查不到不自己编靶子**；派工里的纯数字先问"派工号还是卡号"。
+## 12-13 下午（八）：转置补不出 `last_arr`——负结果带判据
+
+决策者点的三件里，autodiff 那件证否（枝退回零笔、净内容为零 ⇒ 判无交付）：
+```
+改前 `READING_REFUSAL {"transform":"transpose","uri":"std:struct/last_arr"}`（点名了算子）
+改后 `READING_REFUSAL {"transform":"transpose","cause":"none"}` + "the rule's right side reads a value the transposed
+     function is not handed, and no declaration of a shape supplies it"
+⇒ 诊断**变粗**，不是变准 ⇒ 按判据不算进展，撤回
+```
+理由（判据级，不是"试了不行"）：转置那半只有余切、`T[]` 类型不带长度（原则 5.4），而 scatter 必须知道长度；同文件 `pick_at_t` 能写是因为**长度是它的操作数**、`idx_arr_t` 能写是因为**类型带 extents**，`last(xs)` 两者皆无——`jvp_last_arr` 的注释与 `derivative.cpp#lastArrayVjp` 都写明"核心自己的规则从值里读长度"。⇒ 缺的是正向的 `_stated` 形制，属 `C-1210-1054`，不是一条 transpose 规则；`1092` 的"补规则"做法在今天形状下证否。
+红数核平：本趟 32 条红全在 `modules.autodiff_library_reverse`，与基线 224 表 16 个名字逐一对上 × 两后端，`opt.algebra_rules` 0 红 ⇒ 新增红 0。
+另两件（split、fvm 边不变量）无靶子：`1164` 讲的是"读数读不到正文"、不是"split 缺规则"；`fvm 边不变量` 在 backlog 字面 0 命中 ⇒ 转通道请决策者指认。
+## 12-13 下午（九）：打印器那一半修好了，拒因推到更深一层
+
+`C-1210-1257`（cml 打印器给不了带 `::` 限定名调用的可写名）：改 `callNameOf` 之后，改前那句 `cannot print prelude::len: … (a lambda)` 消失，拒因变成 `prelude.cml:929:25 std::cml cannot print prelude::range_count: the operator 'std:op/tag_is_null'`（`0x030001A5`）⇒ **调用名这一半修好**；露出的是"要打印模块函数的**体**"（`range_count` 是前奏里用 Camel 写的，进了 `graphs_` 就被当声明打印），而体里的 `??` 不在可打印子集、卡面写明不许为它放宽 ⇒ 另开 `C-1210-1293`（要不要打印模块函数的体，待决策者裁定），不在这张卡里凑绿。
+判据也跟着改了：新条目要改成**不触碰 `??` 的形状**（程序自己的 `namespace` 函数 + 无体可打的前奏函数），让"调用名可写"独立可绿；一条永久红且无人认领的用例会直接踩发布闸。
+## 12-13 下午（十）：晋级 225 落地；两条卡面预测被读数推翻
+
+晋级 225 发布：`develop 80c534c473ca → 3880783ad3`，tag `promotion/225`，记录落 integration `2fdb6f5310f2`。`verdict: no new red`，`[SUMMARY] total: 8351, pass: 7975, fail: 304, skip: 65, killed by a signal: 1`，基线回到 223（工具自注 "promotion 224 read fvm, which does not cover this reading's back ends (all)"）。`new_reds 0`、`unowned []`、`unread_reds 0`、消失红 14 行（含 `generic_stream`）、转红但都有卡 9 条。
+
+**signal 仍只有 1 条**：`compile.stream/stream.take_short_stream` SIGSEGV `rc=139`（归 `C-1210-1288`）；闸门"新增崩溃为 0"这一项没变坏也没变好。
+
+**两条预测不符（读数我放这里，归因等查）**：`stream.for_loop`、`stream.while_effects`、`stream.generic_stream` 已绿，但 **`stream.for_loop_fvm` 与 `stream.stream_of_sequence` 仍红 `0x04000000`「a construction that delivers a stream holds a value that is not a recipe」**（`for_loop.cml:21:16`、`stream_of_sequence.cml:10:13`）⇒ **同一个 case，带 `.fvm` 后缀的副本红、无后缀的绿**。`unfold`/`unfold_fvm` 的 `ReturnTypeMismatch 0x03000011` 与 `chunks_shapes` 的 `NoMatchingFunction 0x0300000F` 仍在（等 `1290`）。`moved-entries` 四段均 `8232 → 8232 (0/0/0)`。
+
+**量具里的计数差第二次出现且方向一致**：`[SUMMARY] fail 304` vs record `fail 306`，差 2（224 是 207/209 同为差 2）⇒ 报决策者（元层）。
+
+**`1290` 的迁移面被复量改写**：早先粗筛的 154/72 与 51/54 都作废；现尖上口径是 **会红 46 = `len(循环值)` 45 + 下标 1**（`v->append` 真例 0，都是子串匹配的假阳性），可用出口是 `collect`（`stream.cml:152`）与 `last`/`last_or`（`prelude.cml:1075/:1086`），已写进卡面；排期在 `1292` 之后。
+## 12-13 下午（十一）：第一个由批落地的打印器用例；崩溃从"段错误"变成"具名诊断"
+
+`1257` 由合并批落进 integration：`2fdb6f5310..6c7b154d0d`，`compile: 1 of the batch's 4 file(s) reach the build: src/stdlib/std/cml/cml.cpp`、`builds 1 (62.3 s)`、`ast_hashes` 多 `qualified_call.cml` 一行、`moved-entries 8232 → 8233（added 1: trans.cml/cml.print_qualified_call）`、面 5 条含 `coverage-table.json` 的 672/672 对称位移、守卫 `297 files / 82741 lines`、`ls-remote` 同值。**我给的"`moved-entries` 不该动"是错的**：计划里新增一条 `[[tests]]` 就是一条 added；以后给三分法（这批改用例还是改 `src/stdlib`），不给结论。条目本身只在车主枝上跑过（`[PASS]`、`6/1`）⇒ 尖上按"待晋级确认"记。
+
+`1288` 的崩溃定位完成后，第一处守卫落地并**验到了**：`accsOf` 的 Tuple/Struct 两支在取值为空时抛 `RuntimeDiag::PassInternalError 0x0400000C`，带槽号、成员号、聚合种类与"生产者帧没写它"；`gotovm.cpp#openRegion` 另把"配方值个数 vs 参数槽+外部读槽"的比对从 `captures != nullptr` 里提出来（这条这一趟没触发，属防再犯）。`PROBE R held=3 params=2 inputs=1` 把卡面"回填清单漏参数"的猜想在数量层否掉。**但 `failures[0]` 仍是 SIGSEGV** ⇒ 第二处崩（解栈/收尾），"新增崩溃 0"还没达到；而"打印完诊断仍 SIGSEGV"这句只有 `meta.json` 支撑、**没有栈**，按推断记。
+
+一条要进簿子的纪律（槽被抢换来的）：**`-Build` 与 `gdb` 必须在同一次交付里连着做**——槽是共享的，隔一趟就被别的车道重建成别人的 revision，栈还是那张栈，但不再是你要的那份二进制。
+
+`1292` 的准备段交回：`test/cases/**` 里"值接到非构造结尾的 loop"共 19 处 / 12 文件；`builder_control.cpp` 的交付决定与 `collectLoopAppends` 的六个 bail 都给了行号。**范围被我收窄**：决策者的裁定只说"branch / `match` 结尾的体也交序列"，而**append 形状（状态端口单用户）按设计交的就是最终状态**（`edges.cml` 的 `squares`），因此 `:5632` 那组不动、`state_in_place_block.cml:13` 从清单划掉；若代码层分不开这两种 `returned`，停下报。
+
+`1092` 后两类的归族结论推翻了分类表：`loop_branch_in_machine` 是**编译期** `TypeNotIndexable`（用例旧主张，已迁；迁后红因变成 `transpose … std:struct/last_arr` ⇒ 归 `1054`），`loop_in_place` 与 `two_loops` 是 `split` 拒绝（`cause=tangent` / `cause=branch`），**"边不变量"一条都没有**；已为这两条开 `C-1210-1295`。
+
+清理与重做：`hook-two-diffs` 与 `env-window` 两条枝在仓里已不存在，`4445324476` 原本没有任何 ref ⇒ 建本地 `refs/archive/env-window-4445324476` 防 gc；两条任务改成"等车主重做"，`env-window` 已派给杂项以外的熟悉红表口径的车道重做。
+## 12-13 下午（十二）：`inline` 之后流值丢在哪——图上指到边，不是节点
+
+`for_loop` 的两个条目（无后缀与 `_fvm`）后端相同，唯一差别是 `std::cxx::inline`。两张 `std::gir` 图的对照给出了落点：**节点都在、`value_type` 都对，变的是边**。
+- 基线：交付流的 `count` 的 `while`（`16:11-16:49`, `int..`）只有一份；消费的 `for`（`20:15-20:49`）的进边是 `PORT s -> LOOP for [0|0 NORM]`。
+- 内联后：交付 loop 在 `main` 里有 4 份副本（`FUNC` 12 → 0，节点 109 → 205，边 115 → 358）；`for` 的进边变成 `DATA "0"（acc=0 的初值）[0|1 NORM]` 与 `OPER add_l [0|0 WITH]`，**交付 loop 与消费者之间只剩 ORDER、没有 NORM/WITH**。同图里 `total` 自己那份未内联的仍是对的。
+
+⇒ 这条退化在**内联遍的边/端口 splice** 上，与 `1212` 的"recipe 捕获栏没记参数与外部读"是两条路。已开卡，判据写成"指出 splice 那一处、修好后空间端口重新有 NORM 边指向交付 loop 的值"。
+两条候选落点仍属推断（未量）：`stream_recipe.cpp:105-108` 在 `stateSlot == 0` 时静默不写、`:128-137` 记的是 `graph->id()`。
+
+**方法上的一条**：这次是先写三条可证伪预测（节点变/边变/两图无差别），再取图；结果命中第二条（"是构造、但不是 region/sequence"），于是"改判到别层"那条分支没被走。**写得出的预测表让一次读数同时排除两个方向。**
+## 12-13 下午（十三）：两条卡面被读数推翻；清枝与一次四层同查
+
+**`C-1210-1296` 关掉了，因为它自己的前提被推翻。** 我先按"内联后交付 loop 与消费者之间只剩 ORDER"立了卡，判据写"重接那条边"。车主去读原文后自己撤回：`N13(LOOP while) -> N22(GATE) [0|0 NORM] -> N16(LOOP for)` 这两跳**都在**，节点性质与 `value_type` 未变，`[0|1] NORM` 是初值槽、`[0|0] WITH` 是体，位置与基线一模一样——漏链的原因是**按手挑的 id 筛边**。随后零构建把三处可能读死：`dataIndexOf` 只取节点自己的 `dataIndex`（`exec_plan.cpp:51-55`）；消费方的空间槽是**穿过 GATE 之后那个值**的槽（`:378`、`:385-386` 配 `graph.h:1701-1717`）；recipe 写的 `stateSlot` 与它是同一个节点的同一个槽（`:362` 配 `stream_recipe.cpp:128-137`），`loop_frame.h:88` 读的就是它。⇒ 边、节点性质、槽等、splice 端口映射四处全排除；未连上的一环（"空间里为什么不是 recipe"）并入 `C-1210-1212`：内联后 `main` 里有 4 份交付 loop 副本，且留着被内联函数的参数端口，而 `recipeParameterSlots` 只取该图自己声明的端口 ⇒ 那份端口没有任何一栏记。
+
+**`C-1210-1288` 的方向也被读数否掉一半。** 第 4 次构建打出 `PROBE F at=resume … frame_=…f380` 与 `PROBE F at=accsOf frame=…bb30` ⇒ **`accsOf` 读的不是生产者帧**，而 opener 刚把三个非空值写进生产者帧。于是"配方/回填漏值"到此为止（`held=3=2+1`、`values=[1 1 1]` 两次已证配方侧自洽），新开 `C-1210-1298` 问"生产者的字节码在哪个帧上执行、这个帧由谁给"。同一条用例的第二处崩（`~ActiveFrameStore` ← `~InterpreterRegionActivity` ← `__run_exit_handlers`）判到 `C-1210-1297`，并写死两条禁令：不许在 `~ActiveFrameStore` 里加"键已失效"判据续命、不许"退出前统一 detach"。
+
+**闸门读数没动**：`signal` 仍 1。第一处崩变成具名诊断 `0x0400000C`，第二处换了个地方，所以这批落尖**不让闸门前进**——批记录里写的是"闸门项不变、仍等运行读数"，不是"崩溃已修"。
+
+**方法账三条**（都是这天换来的）：
+- **手挑 id 筛边会漏链**：报"缺边"之前按 `->` 反查入边，别按记得的几个 id 之间筛；
+- **`-Build` 与 `gdb` 未必同段就够**：槽是共享的，别的车道可能在你 ssh 之前就重建；拿到的栈若 `revision` 不是自己那一份，**一律作废、不当读数**；
+- **`AppendAllText` 追加卡行要在前面补换行**：`backlog.md` 尾行没有换行时，新卡行会**粘在上一行末尾**（三张卡一度挤成一行），修法是按"行首 `\| \`C-…\` \|`"重新切行。
+
+**清枝**（按"先找干完活的树、再找已合的枝"）：`lane/*` 已合 `develop` 的 23 条压到 10 条，全程只用 `-d`、一条 `-D` 都没用；占树的 7 条一律不删；`-d` 拒的 1 条按规矩留着。`tmp-push*`/`docs*` 等 232 条同属已合但属主不明，一条没碰。
+## 12-13 傍晚（十四）：闸门那一项收口了；一条枝连拒两次；卡号也进了过程痕迹
+
+**闸门最关键的一项今天有了读数：`C-1210-1297` 交回，`signal 1 → 0`。** 根因不是"配方漏值"（早被否掉），是**退出期重入**：`FrameActivities::releaseAll` 就是 `tables().erase(frame)`（`frame_activities.cpp:55`），而 `~ActiveFrameStore`（`frame.h:696`）与 `store.release()`（`frame.h:793`）在释放自己持有的帧时都调它 ⇒ 失败路径上条目留着，退出期 `tables()` 析构时去 erase **正在被析构的那张表**。修法没有碰 `~ActiveFrameStore`、没有碰 `frame.h`：清空点放在 `src/kernel/execute/pass.cpp` 的 `reportPassFailure(...)` 第一行（pass 层唯一接收"跑着的 pass 抛了"的地方，运行期、记录诊断之前），新增 `FrameActivities::clear()` 先 `std::move` 出表、清空静态表、**再**销毁活动，于是那些 `erase` 落到还活着且为空的表上。三条红线（键失效判据 / `Frame*→序号` / 退出前统一 detach）一条未踩。
+
+读数三段并列，**中间那段是反例**：改前（尖 `3880783ad3`）`compile.stream` 整份 `total 93 / pass 77 / fail 16 / signal 1`；只带本修、不带 `1288` 守卫（`420a138ac8`）**一模一样**——进程在 `accsOf` 空指针处先死，走不到失败回退；带守卫（`0008f34b11`）`signal` 消失，用例 `take_short_stream` 的 `failures[0]` 由 `got signal SIGSEGV (rc=139)` 变 `got exit 1`，同段 gdb `exited with code 01`、`No stack.`。⇒ **证据必须同段**：同一条用例的两处崩，内层的守卫先立起来，外层那一处才可观测。
+
+**`env-window` 一条枝连拒两次，两次都拒得对。** 第一次：`known-reds.test.mjs:176` 的注释里写了 `internal/reports/environment-windows.tsv` 这条**交接路径**，命中 `check-process-traces.mjs:253` 的 `handoverAlternative`；改法是把路径留在**代码**里、注释只说"它自己文件里的一行"。第二次：第 2 笔**只改 `internal/reports/environment-windows.tsv`** ⇒ 命中"枝上不许有只改生成物/记录的提交"；处置是**压进主笔**（内容一字未变，改的是笔的形状）——压笔用固定起点 `reset --hard`，不用 `--soft` 到会移动的引用，压完 `git diff <旧尖> HEAD` 为空、且**重跑**了痕迹检查（压笔会换窗口）。`--records-branch` 这类绕过点没有开。
+
+由这次拒挖出一条结构问题并开了卡 `C-1210-1299`：那份窗数据是**判据运行时读的数据**，却放在记录区（也是协调者的单写区）⇒ 以后每个改它的枝都会撞同一条规矩。决策者裁了方向 1：搬到 `test/selection/`（与 `moved-entries.json`、`coverage-table.json` 同处），读者路径与两条测试同笔改，**这一步归他做**，不派车道。
+
+**元层第二条：`check-node-kind-switch` 今天的并集读数取不到。** `18 unit(s): 16 read, 2 unreadable`，其中 **`src/stdlib/std/fvm/gotovm.cpp` 正是 `1212` 今天改过的文件**，原因是 reader 编那两份 TU 时 `fatal error: 'nlohmann/json.hpp' file not found` ⇒ checker `exit 2`，而**按它自己的文档 `exit 2` 时 `guard-count:` 根本不印** ⇒ **不能报"0 处"**。已读到两项：`node_kind.h` 1 switch / 11 arm / default no；`prl/taskflow.cpp` 6 switch / 40 arm / default yes / home no。开卡 `C-1210-1300`，**不换范围重试**。
+
+**三张旧卡的审计（`C-1204-174 / 184 / 212`）**：174 与 212 早在尖上是"已完成"，审计确认判据成立（212：`-Werror=switch` 已进 `cmake/Warnings.cmake#CAMEL_WARNINGS_FATAL` 并挂三个 target，三个报点位也已补齐）；184 改判为**归档**——它要判的 `host-tokens.sh` **在尖上不存在**，三件事全落在宿主侧脚本上，仓内无靶。三张在 12-13 卡表里 0 命中，不挡发布闸。
+
+**一条我自己踩的（同日两次同族）**：`check-process-traces-commits` 拒了 commit message 里的**卡号**（`C-<年>-<号>`）与我写的 "ruling" 一词，两次都要重写消息才推得上去。判断上钩子是对的——它禁的正是"谁在什么时候决定了什么"；要记的是**这条规则只出现在拒绝原话里**，第一次撞上会以为枝坏了。另外清掉 192 条已合的文档推枝（`-d`，工作树占着的与未合的一律不删）。

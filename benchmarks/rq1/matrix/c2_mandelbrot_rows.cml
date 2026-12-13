@@ -14,7 +14,7 @@ func escapes(cr: float, ci: float) => int {
         let nzizi = nzi * nzi
         (z + 1, nzrzr, nzi, nzizi, if nzrzr + nzizi > 4.0 then 1 else 0)
     }
-    return r.4
+    return if len(r) == 0 then 0 else (r->last).4
 }
 
 func row_sum(y: int, size: int) => int {
@@ -27,17 +27,17 @@ func row_sum(y: int, size: int) => int {
         else if x == size - 1 then (x + 1, 0, 0, bit_xor(sum, a * 2 ^ (8 - b)))
         else (x + 1, a, b, sum)
     }
-    return r.3
+    return if len(r) == 0 then 0 else (r->last).3
 }
 
 func main(size: int) sync {
     let sums = [ row_sum(y, size) for y in 0 .. size ]
-    let total = loop acc = 0 for s in sums do bit_xor(acc, s)
+    let total = (loop acc = 0 for s in sums do bit_xor(acc, s))->last_or<0>
     println(total)
 }
 
 // The whole gather-and-xor as one unit (see `count_queens`).
 export func sweep_sums(size: int) => int sync {
     let sums = [ row_sum(y, size) for y in 0 .. size ]
-    return loop acc = 0 for s in sums do bit_xor(acc, s)
+    return (loop acc = 0 for s in sums do bit_xor(acc, s))->last_or<0>
 }

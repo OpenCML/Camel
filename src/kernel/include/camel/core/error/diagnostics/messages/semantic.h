@@ -525,13 +525,14 @@ enum class SemanticDiag : uint32_t {
     /// The items written around a spread and the spread's own elements have no one type.
     ArrayLiteralSpreadElementType = 0x00023E,
     /// A spread written where a loop body's value goes, in a loop whose head declares no state:
-    /// the repetition puts the round's segment into what it hands out, where the round stands
-    /// (docs/design/release/pick-join/join.cn.md 2). The join itself is not built yet.
-    LoopBodySpreadNeedsJoin = 0x00023F,
     /// A spread written where a loop body's value goes, in a loop whose head declares a state:
     /// the round hands on the next state, and a state is one value, so there is no position a
     /// segment could stand in (docs/design/release/pick-join/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
+    /// A `for` whose space is several sequences at once, in a `loop`: the rounds take one element of
+    /// every component, and no path in the plan pulls them together (an `each` over the same space is
+    /// built -- repetition 2.1, docs/design/release/reference/repetition.cn.md).
+    LoopSpaceHasNoPullPath = 0x000241,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.
