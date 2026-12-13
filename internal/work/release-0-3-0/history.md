@@ -3890,3 +3890,43 @@ the staging is not the repository tip and could not be made so:
 - 三条红因的分层定了：`iterate` 的 `ReturnTypeMismatch` 要 `1290` + `1212` 两件齐；`chunks` 的 `NoMatchingFunction` 只等 `1212`；`unfold` 的 `len(int..)` 用例侧一行即可（`unfold.cml:19-20` 改 `last_or<0>`，依赖的 `1234` 流重载已在尖上）。⇒ **`C-1210-1212` 是关"`chunks`/`iterate`"这一族的关键路径**，已派。
 - `C-1210-1285`（对流取 `len`/`->last` 的 6 行）派出去，只动用例。
 - 共享槽那次 `discarding 1 change(s): loop_frame.h` 判定为**过期副本**（`git log -S 'PROBE'` 在枝上 0 命中、本地 `porcelain 0`、HEAD 里 `cstdio` 0 命中）⇒ 没有人要重做已完成的活。
+## 12-13 下午（三）：生成物两项抽查，与一个被误读的数
+
+- `coverage-table.json` 的 `668/668` 核清了：改前改后均 2478 行、2453 个 `pattern`，只前有/只后有各 0；擦掉数字字段与 `sha256` 后两份逐行同序比较不同行数为 0；所有 `cases` 变化恰为 +1（`8350→8351`×470、`8311→8312`×100 …），`files` 只有 `4→5` 与 `9885→9886` 各一处 ⇒ **一条新用例滚进每个计数行**，不是条目位移、没有覆盖行丢失。
+- `moved-entries` 的 +1 是**新增条目**（`"new": "modules.dpack5/shape5_spread_by_signature", "added": true`），旧的 `removed` 条目本来就在；`"new"` 445→446、`"old"` 570→570；旧名在 `test/plans` 0 命中、新名在计划条目里恰一处，`ast_hashes` 的 +1 行正对该 case 文件。
+- **一个被误读的数**：合并批印的 `[moved-entries] 8231 entries before, 8232 after` 里的 N **不是 `test/selection/moved-entries.json` 的行数**（那个文件是 445 + 570 = 1015），而是 `check-moved-entries.mjs` 数出来的**计划条目总数**（`a.total`/`b.total`）。⇒ 报"`moved-entries` 8231 → 8232"时要写"条目总数"，别让人去映射文件里找 8231；这个数在文件里 0 命中不是缺陷。
+- 那 4 笔落尖提交全在协调者名下、只动 5 个文件（case +13、plan +14、`ast_hashes` +1、`coverage` 668/668、`moved-entries` +6），无夹带；两笔 "regenerated" 在不同父线上各 668/668，净变化只发生一次。
+## 12-13 下午（四）：待改判的旧卡清单（18:00 报点一起改）
+
+零构建清账扫了 `doing`/`在做`/`blocked` 三类（`todo`/`open`/`taken`/`开卡`/`无主` 没扫），要改判的如下，改动攒到报点，一行一条：
+- 转 `done`（12-02～12-06 的工具面/宿主面读数卡，读数已成文、无在飞枝、完成列空）：`C-1202-17`、`C-1204-167`、`C-1204-168`、`C-1204-169`、`C-1204-210`、`C-1204-215`、`C-1204-216`
+- 转 `todo`（真缺陷清单，不是读数）：`C-1204-174`（`--layer` 模板替换静默丢 `-Build release`）、`C-1204-184`（token 池上界两套数）、`C-1204-212`（`-Wswitch` 11 条）
+- 保留并补一句：`C-1204-47`（两笔只落一半：`d1af8f6b9a` rc=1、`6d8595e1f6` rc=0）
+- 并卡：`C-1123-33` 两行（同卡同题两行）并一；`D-1129-004` 三行并一后关（最新行自述"内容已并进 `D-1130-009`/`D-1130-152`，无剩余步"）
+- 改判：`D-1128-71` → `todo`（自述"已裁定按丙走"）；`C-1124-8` → 等决策（阻塞在决策、不是前置卡）
+- 保留反例（不入改判）：`D-1128-52`（`task-383` 仍 pending）、`C-1204-47`（见上）
+- 判据：车道名与卡号后缀在 1068 条枝名里双 0 命中（`record/promotion-<数字>-<sha>` 那种巧合不计）；11 条逐条回到 tip 副本核过卡号与状态
+## 12-13 下午（五）：`1212` 前半落地——六个流条目转绿，第二个缺口另立卡
+
+同四份计划、同层、`-Build release`、基 `4abd1dfa5e` 对照：
+```
+枝 d1908465c4：total 145, pass 78, fail 21, skip 46, killed by a signal 1
+基           ：total 145, pass 72, fail 27, skip 46, killed by a signal 1
+libraryReds 两边 [] ｜ crashed 两边 1（take_short_stream 既有）｜ timedOut 两边 0
+```
+- **转绿 6 条**：`stream.generic_stream`、`consumed_twice`、`two_loops_consume`、`arms_consume_once`、`consumed_in_loop`、`for_consumes`；**新增红 0**（`opt/splice_place` 两条与 `walk_state.fvm` 两边都红）。
+- 判据全过：`libraryReds` 仍 `[]`（绑参数顺序没打死库侧）⇒ 两笔同枝（`3322fd3128` 记录图的参数、`d1908465c4` nvm/fvm 绑回）可以进队列。
+- **另一个缺口**（报点写卡）：`pull_order`/`fanout_effects`/`operator_for_*` 仍报 `loop_frame.h` 的 "a construction that delivers a stream holds a value that is not a recipe"，但**不在 `openRegion` 这一步**——是"构造交出的值根本没写成 recipe"（`writeRegionRecipe` 没在该位置被调用 / `deliveringLoopAt` 没认出）。该侧文件是 `builder_control.cpp`，正在 `1291` 手里 ⇒ 排在 `1291` 之后。
+- 读数形状：`map_three_owners` 仍红但**红因换层**（不再是 gap 诊断，而是 stdout 内容不对）——**形态变化要单独列**，不当恶化也不当转绿。
+## 12-13 下午（六）：晋级 224 发布，闸门只差一条
+
+```
+job 20261213-043513-80c534c4  tip 80c534c473ca  verdict: no new red  elapsed 6m44s
+develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integration 4a5d9b8d60b8
+[s] total 9343, pass 5399, fail 207, skip 3732, back end not selected 3690
+红表：`# 212 failed in this layer; 3 taken in as known; 209 left`｜record readings.fail 209（与 summary 差 2，照抄待查）
+```
+- 与 223 逐名比：**新增 5 条全部落在已有卡上**（223 里那些 `unmeasured` 这次被测出：`unfold_sequence`→`1078`、两条 gpu→`1280`/`1273`、`walk_state.fvm`→`1074`、`stream_library.values.fvm`→`1078`）；**消失 2 条都是"这次没读那个后端"**（`.nvm`/`.prl`）⇒ 记未读，不记修好；**class 变化 1 条且方向正确**：`chunks_shapes` `signal → exit`。
+- **发布闸"新增崩溃为 0"还差 1 条**：全表 `signal` 只剩 `stream.take_short_stream`（`C-1210-1288`）。`new_reds 0 / unowned []`。
+- **覆盖缺口（重要）**：224 只读 `fvm`（5653 例），223 读 `backends all`（8350 例）⇒ `unread_reds = 105`。下一趟要查明 223 是不是带了 `--backends all`，并**默认把副本读回来**——未读的副本不算通过。
+- 环境：`[load] 1m 19.4 > 8` ⇒ 只取 PASS/FAIL 与 class，毫秒数不作基线。
