@@ -737,7 +737,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
-6ec99f8cd51d1e03 ok src/stdlib/random.cml
+6331826a2a441afc ok src/stdlib/random.cml
 78018ceadb70832f ok src/stdlib/re.cml
 26820378f0a5552d ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
