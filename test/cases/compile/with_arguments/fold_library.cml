@@ -1,0 +1,17 @@
+/**
+ * What the library's reductions reach: a `fold` over an array of ints and a `fold` over a range,
+ * each with an accumulator of the container's own type and with one of another type (`0.0` makes
+ * the integers add in f64), and `sum` through the float accumulator it adds in. A range's end is
+ * exclusive, so `0 .. 3` is its three integers and `0 .. 4` its four.
+ */
+
+import { sum } from array
+
+func main() sync {
+    println([1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>)
+    println((0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>)
+    println(sum([1.0, 2.0, 3.0]))
+    println([1, 2, 3]->sum())
+    println((0 .. 3)->fold<func (acc: float, x: int) => float { acc + float(x) }, 0.0>)
+    println((0 .. 4)->fold<func (acc: float, x: int) => float { acc + float(x) }, 0.0>)
+}
