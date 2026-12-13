@@ -75,6 +75,12 @@ struct LoopShape {
     /// record carries the same layout (camel::runtime::LoopLayout), so no interpreter adds the
     /// offset itself.
     camel::runtime::LoopLayout layout{1, 0};
+    /// The region the loop's body is in, as the plan's record names it. The kind of exit a round
+    /// makes -- one value, or a run the collection joins element by element -- is that region's own
+    /// record (`GCRegionExit`), which is why this is the id and not the answer: `takeLoopRound`
+    /// asks the graph the host runs (the graph the plan was built for) for it. 0 for an EACH, which
+    /// collects nothing and has no round to join.
+    uint32_t bodyRegion = 0;
     /// The loop's value tuple when it wraps its state (k > 1 or it collects): the k state values,
     /// then one array per collection slot. nullptr when the value is the state itself (k == 1,
     /// no collection). LoopView::valueType() is the same type.
@@ -240,6 +246,27 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         return;
     }
     const size_t k = shape.layout.stateCount;
+    // Whether a round hands out a run (`...` where the body's value goes): the kind of exit the
+    // body region records, read from the graph the host runs, which is the graph the plan was
+    // built for. It is not in the layout because it is the region's fact, so the id is what the
+    // record names and this is where it is answered. A collecting loop always has that region; an
+    // EACH collects nothing and never gets here, so an id of 0 is a record that lost its region,
+    // and region 0 is the graph's own body -- a record that answers `Value` -- which is why it is
+    // refused here instead of read.
+    GUARD(
+        shape.bodyRegion != 0,
+        "A collecting loop has no body region: the kind of exit its rounds make is that region's "
+        "record, and region 0 is the graph's own body, not the loop's.");
+    const camel::runtime::GCGraph *roundGraph = host.graph();
+    GUARD(
+        roundGraph != nullptr,
+        "A collecting loop runs in no graph: the kind of exit its rounds make is its body region's "
+        "record, read from the graph the record's plan was built for.");
+    const camel::runtime::GCRegion *bodyRegion = roundGraph->region(shape.bodyRegion);
+    GUARD(
+        bodyRegion != nullptr,
+        "A collecting loop's body region is not in the graph its plan was built for.");
+    const bool handsOutARun = bodyRegion->exit == camel::runtime::GCRegionExit::Spread;
     // Growing a tape is the loop's allocation. A memory exhaustion anywhere in the rounds is
     // reported at the loop rather than as a bare pass failure: the tapes are the only values a
     // collecting loop keeps across rounds, so the loop is what outgrew the limit (the GC may
@@ -274,9 +301,9 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 // is empty, or reads its last element -- so one cell answers for the rounds: the
                 // slot holds the value the last round produced and keeps nothing before it. The
                 // first round appends, and every round after it writes that one place
-                // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). A round that hands out a run
-                // (`spreadExit`) is not marked: one cell would have to be the run's last element,
-                // which this path does not compute.
+                // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). A round that hands out a run is
+                // not marked: one cell would have to be the run's last element, which this path
+                // does not compute.
                 if (array->size() == 0) {
                     array->append(roundValue, arrayType);
                 } else {
@@ -284,7 +311,7 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 }
                 continue;
             }
-            if (shape.layout.spreadExit) {
+            if (handsOutARun) {
                 // A round that hands out a run (`...` where the body's value goes) adds the whole
                 // run to the collection: each element of it is appended, so the copy a round costs
                 // is the elements it handed out and the cost stays O(1) an element. A run that is
@@ -320,6 +347,9 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
  *   Array *iterable()                         the array a `for` iterates, read at each round
  *   const type::Type *elementType()           the declared type of the round's element port (what
  *                                             the round hand over must have, loopRoundValue)
+ *   const camel::runtime::GCGraph *graph()    the graph the loop's plan was built for: the kind of
+ *                                             exit a round makes is its body region's record, read
+ *                                             there (takeLoopRound)
  */
 template <typename Host> inline void driveLoopRounds(const LoopShape &shape, Host &host) {
     startLoopState(shape, host);
