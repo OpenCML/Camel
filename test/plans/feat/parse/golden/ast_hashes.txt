@@ -46,7 +46,10 @@ c52fec6465c58bb2 no test/cases/parse/rulings/loop_is_keyword.cml
 c3d66500d0ac01e5 ok test/cases/parse/rulings/minus.cml
 a2cd5233c1e79627 ok test/cases/parse/rulings/not_by_precedence.cml
 6fd77ab7084ce86e ok test/cases/parse/rulings/null_compare.cml
-adedd38f0006ee91 no test/cases/parse/rulings/open_range.cml
+c22a7d1dc204578d ok test/cases/parse/rulings/open_interval_counted.cml
+eae53bc00495a1d5 ok test/cases/parse/rulings/open_interval_mapped.cml
+3f9b6106332c0da8 ok test/cases/parse/rulings/open_interval_values.cml
+96f2e1fb499b83a9 ok test/cases/parse/rulings/open_interval_walked.cml
 d7988111a3f83049 no test/cases/parse/rulings/optional_comp_removed.cml
 371ae3df48531d51 ok test/cases/parse/rulings/power.cml
 f2be001e4bc5a4fd ok test/cases/parse/rulings/reserved_and.cml
@@ -3794,13 +3797,13 @@ c7c25a24ee1bd136 ok test/cases/modules/definitions/mean_empty.cml
 5f43172549ec1e74 ok test/cases/modules/definitions/mean_empty_int.cml
 2dc5b6ec3f4ec20e ok test/cases/modules/definitions/numel_shape.cml
 a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
-80e252c8464dfa2a no test/cases/modules/dpack/dpack_old_pack.cml
+34ea3f26b2fabb64 no test/cases/modules/dpack/dpack_old_pack.cml
 8927fe1d274101df no test/cases/modules/dpack/dpack_old_rank.cml
 21a776dd4c21cb17 no test/cases/modules/dpack5/dpack1_param.cml
 2d81ae8d891b2c10 no test/cases/modules/dpack5/dpack2_with.cml
 8927fe1d274101df no test/cases/modules/dpack5/dpack3_rank.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
-6f6ac7f1f0f509e9 no test/cases/modules/dpack5/dpack5_spread.cml
+21a776dd4c21cb17 no test/cases/modules/dpack5/dpack5_spread.cml
 330fb406c8f6cc84 ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b3a29a17602316af ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml

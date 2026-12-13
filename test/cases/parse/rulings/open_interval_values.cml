@@ -1,0 +1,40 @@
+/**
+ * A range written with an end left out is a value: `1..` leaves the stop out, `..4` leaves the
+ * start out and `..` leaves both out. Each of the three is the same record -- the library's
+ * `Range = { start: int?, stop: int?, step: int }` -- with the field the left-out end stands in
+ * having no value (design principles 4.2), so a value says which end it has not got and the end
+ * it kept is still there: `1..` is the range that starts at 1, and `..4` is the one that stops
+ * at 4. The three reads below go through `??` on the field each form left out, and the step of an
+ * open form is the same 1 the bounded one has; the last two numbers are slices the same marks
+ * take inside a subscript (`xs[1..]` is the tail from 1, `xs[..2]` is the two before 2), where
+ * the dimension fills a missing end in from the array it slices -- the reason a left-out end is a
+ * value's field and not a refusal of the value.
+ *
+ * The second line is where the marks meet: `ends(..4)`, `ends(1..)` and `ends(..)` hand a range
+ * to a parameter, so a `..` that begins an argument is read as the value it begins and not as the
+ * rest argument `...` (design principles 5.5), which takes a compile-time tuple and not a range.
+ */
+
+func kept(x: int?) => int {
+    return x ?? 0
+}
+
+func ends(r: Range) => int {
+    return (r.start ?? 0) * 10 + (r.stop ?? 0)
+}
+
+func main() sync {
+    let bounded = 1..4
+    let open_stop = 1..
+    let open_start = ..4
+    let open_both = ..
+    let xs = [10, 20, 30, 40]
+    let start = kept(open_stop.start)
+    let stop = kept(open_start.stop)
+    let neither = kept(open_both.start)
+    let step = open_both.step
+    let tail = len(xs[1..])
+    let head = len(xs[..2])
+    print(bounded.start ?? 0, bounded.stop ?? 0, start, stop, neither, step, tail, head)
+    print(ends(..4), ends(1..), ends(..))
+}

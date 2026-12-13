@@ -26,6 +26,21 @@ inline std::string quoteForDiagnostic(std::string text) {
 
 inline syn::TokenRef tokenOf(syn::Child child) { return child.token(); }
 
+// The end of an interval the program left out (`..b`, `a..`, `..`): the `null` literal, written
+// at the token that leaves it out. An interval's two ends are the `int?` fields of its value, so
+// an end that is not written is a field with no value (design principles 4.2), and the tree holds
+// the same literal a `null` written by the program is.
+inline node_ptr_t openEndOf(syn::Child separator) {
+    const syn::TokenRef token = separator.token();
+    node_ptr_t node           = createNodeAs<LiteralLoad>(Literal(LiteralType::Null, "null"));
+    setNodeTokenRange(
+        node,
+        static_cast<size_t>(token->index()),
+        static_cast<size_t>(token->index()) + 1);
+    setNodeOriginByOffsets(node, token->begin(), token->end());
+    return node;
+}
+
 } // namespace
 
 /*
@@ -1081,32 +1096,65 @@ Value Builder::visitLinkExpr(cst::LinkExpr context) {
 
 /*
 rangeExpr
-    : additiveExpr (('..' | '<>') additiveExpr)*
+    : '..' additiveExpr?
+    | additiveExpr (('..' | '<>') additiveExpr?)*
     ;
 `..` is the interval and `<>` the composition (design principles 4.2). The two are different node
 kinds below, so the readings are decided by the token rather than left to the types of the
-operands: an interval and a composition are not one construct in the tree.
+operands: an interval and a composition are not one construct in the tree. An interval's end may be
+left out (`a..`, `..b`, `..`): the value's two ends are the `int?` fields of its record, so the
+operand a separator has not got is the `null` literal, written at that separator. A composition has
+both of its operands, so the same rule never leaves one out there.
 */
 Value Builder::visitRangeExpr(cst::RangeExpr context) {
     ENTER("RangeExpr");
-    node_ptr_t lhsNode = any2node(visitExpr(context->expr(0)));
-    for (size_t i = 1; i < context->exprs().size(); i++) {
-        string strOp        = context->child(i * 2 - 1)->text();
+    // The operators are the node's token children, in the order the program wrote them, and the
+    // operands are its expression children: the ends one operator joins are the operands on
+    // either side of it.
+    std::vector<syn::Child> operators;
+    for (size_t i = 0; i < context->childCount(); i++) {
+        if (context->child(i).isToken()) {
+            operators.push_back(context->child(i));
+        }
+    }
+    const auto isSeparator = [](const syn::Child &child) {
+        return child.isToken() &&
+               (child.token()->kind() == TK::DotDot || child.token()->kind() == TK::LtGt);
+    };
+    std::vector<node_ptr_t> operands;
+    const size_t childCount = context->childCount();
+    const bool openStart    = childCount > 0 && isSeparator(context->child(0));
+    const bool openEnd      = childCount > 0 && isSeparator(context->child(childCount - 1));
+    if (openStart) {
+        operands.push_back(openEndOf(context->child(0)));
+    }
+    for (const auto &operand : context->exprs()) {
+        operands.push_back(any2node(visitExpr(operand)));
+    }
+    if (openEnd) {
+        operands.push_back(openEndOf(context->child(childCount - 1)));
+    }
+    if (operands.empty()) {
+        // A tree with errors: the operator was reported with nothing to join, and there is no
+        // value here to build.
+        LEAVE("RangeExpr");
+        return any2node(node_ptr_t{});
+    }
+    node_ptr_t lhsNode = operands.front();
+    for (size_t i = 1; i < operands.size() && (i - 1) < operators.size(); i++) {
+        string strOp        = operators[i - 1].text();
         const bool compose  = strOp == "<>";
         node_ptr_t dataNode = createNodeAs<ReservedExprLoad>(
             compose ? ReservedDataOp::Compose : ReservedDataOp::Comp);
         setNodeTokenRangeByContext(dataNode, context);
-        node_ptr_t rhsNode = any2node(visitExpr(context->expr(i)));
+        node_ptr_t rhsNode = operands[i];
         *dataNode << lhsNode << rhsNode;
         registerAstSemanticBundle(
             dataNode,
             {
                 semanticPart(
                     camel::source::SemanticRole::Operator,
-                    deriveAstAnchorOrigin(
-                        dataNode,
-                        tokenOf(context->child(i * 2 - 1)),
-                        "ast.comp.operator"),
+                    deriveAstAnchorOrigin(dataNode, tokenOf(operators[i - 1]), "ast.comp.operator"),
                     -1,
                     strOp),
                 semanticPart(camel::source::SemanticRole::Argument, nodeOrigin(lhsNode), 0, "lhs"),
