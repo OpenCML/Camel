@@ -176,6 +176,14 @@ Carriage carriageOf(camel::core::type::Type *type) {
     if (type == nullptr) {
         return Carriage::Plain;
     }
+    if (carriesAPartialTangent(type)) {
+        // A value whose members move while the value itself has no tangent space of its own is
+        // carried member by member -- that is what a loop hands around and what a fill writes --
+        // and an array of one is carried that way element by element. That it also has a pair at
+        // the boundary (`pairTypeOf` answers its gradient of its own type too) is the boundary's
+        // answer: nothing inside the graph writes that pair, so nothing inside may read it.
+        return Carriage::Members;
+    }
     if (pairTypeOf(type) != nullptr) {
         return Carriage::Pair;
     }
@@ -585,10 +593,14 @@ LiftedMember liftedMemberOf(Type *member) {
         return read;
     }
     // A value component is `(ti, Tangent<ti>)` **exactly**: the second half is the first half's
-    // tangent space and nothing else. A member whose second half is not that tangent is not a form
-    // `Lift` writes, so the law does not answer for it -- which is the refusal, not a guess.
-    const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(value);
-    if (!space.hasSpace() || space.space != tangent) {
+    // gradient type and nothing else. A member whose second half is not that gradient is not a form
+    // `Lift` writes, so the law does not answer for it -- which is the refusal, not a guess. The
+    // gradient is the type law's answer about the value (`gradientTypeOf`, design principles 9.9: a
+    // tangent has the shape of the value it differentiates), so a value that is its own tangent
+    // space and a value whose gradient keeps every member in its own place are both read here.
+    camel::core::type::Type *const gradient =
+        camel::core::gradientTypeOf(const_cast<camel::core::type::Type *>(value));
+    if (gradient == nullptr || !gradient->equals(const_cast<camel::core::type::Type *>(tangent))) {
         return read;
     }
     read.forward = value;
@@ -1095,6 +1107,13 @@ struct JvpLift {
         pairTypes.emplace(type, made);
         return made;
     }
+    /// The pair a body writes for a value it carries as one -- the question every site *inside* the
+    /// graph asks. Null where the value is carried member by member (`mixedMemberTypeOf`), even
+    /// though the boundary's `pairOf` answers a pair for it: the pair of the whole is written where
+    /// a function hands a value out or takes one in, and nowhere inside a body.
+    TupleType *interiorPairOf(Type *type) {
+        return mixedMemberTypeOf(type) != nullptr ? nullptr : pairOf(type);
+    }
     Type *valueTypeOf(gc_node_ref_t ref) {
         if (ref >= function.nodeCount()) {
             return nullptr;
@@ -1108,7 +1127,7 @@ struct JvpLift {
             return nullptr;
         }
         if (stateCount == 1 && collectionCount == 0) {
-            TupleType *whole = pairOf(valueType);
+            TupleType *whole = interiorPairOf(valueType);
             return whole != nullptr ? static_cast<Type *>(whole) : valueType;
         }
         if (valueType->code() != camel::core::type::TypeCode::Tuple) {
@@ -1123,7 +1142,7 @@ struct JvpLift {
         lifted.reserve(parts);
         for (size_t j = 0; j < stateCount; ++j) {
             Type *stateType      = tuple->typeAt(j);
-            TupleType *statePair = pairOf(stateType);
+            TupleType *statePair = interiorPairOf(stateType);
             lifted.push_back(statePair != nullptr ? static_cast<Type *>(statePair) : stateType);
         }
         for (size_t c = stateCount; c < parts; ++c) {
@@ -1164,7 +1183,7 @@ struct JvpLift {
         lifted.reserve(count);
         for (size_t j = 0; j < count; ++j) {
             Type *memberType      = camel::core::aggregateElement(valueType, j);
-            TupleType *memberPair = pairOf(memberType);
+            TupleType *memberPair = interiorPairOf(memberType);
             lifted.push_back(memberPair != nullptr ? static_cast<Type *>(memberPair) : memberType);
         }
         return TupleType::create(std::move(lifted));
@@ -1195,7 +1214,15 @@ struct JvpLift {
             return false;
         }
         for (size_t c = stateCount; c < whole->size(); ++c) {
-            if (pairOf(const_cast<Type *>(whole->typeAt(c))) == nullptr) {
+            Type *const collected = const_cast<Type *>(whole->typeAt(c));
+            if (carriesAPartialTangent(collected)) {
+                // A collection whose element the lift carries member by member would need a tape
+                // holding that element's members; the tape this lift writes holds a value and the
+                // tangent of the whole beside it. Left unlifted, the loop keeps the value it has
+                // rather than gaining a slot nothing writes.
+                return false;
+            }
+            if (pairOf(collected) == nullptr) {
                 return false;
             }
         }
@@ -1446,7 +1473,7 @@ struct JvpLift {
                 }
                 Type *const memberType = const_cast<Type *>(members->typeAt(j));
                 values.push_back(fields->second[j].first);
-                if (pairOf(memberType) != nullptr) {
+                if (interiorPairOf(memberType) != nullptr) {
                     if (fields->second[j].second == rt::kInvalidNodeRef) {
                         return std::nullopt;
                     }
@@ -1493,7 +1520,7 @@ struct JvpLift {
             const gc_node_ref_t member =
                 transaction.edit().addMemberReadNode(liftedType, static_cast<uint32_t>(j));
             transaction.edit().setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
-            if (pairOf(memberType) != nullptr) {
+            if (interiorPairOf(memberType) != nullptr) {
                 const gc_node_ref_t half = transaction.edit().addMemberReadNode(memberType, 0);
                 transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
                 const gc_node_ref_t halfTangent =
@@ -1609,7 +1636,7 @@ struct JvpLift {
                             exitCopyType->code() == camel::core::type::TypeCode::Tuple &&
                             static_cast<TupleType *>(exitCopyType)->size() == tuple->size();
         for (size_t j = 0; copyHasPairs && j < stateCount; ++j) {
-            if (TupleType *statePair = pairOf(tuple->typeAt(j)); statePair != nullptr) {
+            if (TupleType *statePair = interiorPairOf(tuple->typeAt(j)); statePair != nullptr) {
                 const Type *held = static_cast<TupleType *>(exitCopyType)->typeAt(j);
                 copyHasPairs     = held == statePair || statePair->equals(const_cast<Type *>(held));
             }
@@ -1632,7 +1659,7 @@ struct JvpLift {
                 members.push_back(filled->second[j]);
                 continue;
             }
-            if (pairOf(tuple->typeAt(j)) == nullptr) {
+            if (interiorPairOf(tuple->typeAt(j)) == nullptr) {
                 const gc_node_ref_t half = transaction.edit().addMemberReadNode(
                     tuple->typeAt(j),
                     static_cast<uint32_t>(j));
@@ -1643,7 +1670,7 @@ struct JvpLift {
                 continue;
             }
             if (copyHasPairs) {
-                TupleType *pairType = pairOf(tuple->typeAt(j));
+                TupleType *pairType = interiorPairOf(tuple->typeAt(j));
                 const gc_node_ref_t held =
                     transaction.edit().addMemberReadNode(pairType, static_cast<uint32_t>(j));
                 transaction.edit().setNormInputs(
@@ -1682,7 +1709,7 @@ struct JvpLift {
                 // The member the body collects and its tangent: the halves of the pair the
                 // fill was written with, or the same place of the value tuple and of the
                 // tangent tuple.
-                TupleType *memberPair = pairOf(tuple->typeAt(index));
+                TupleType *memberPair = interiorPairOf(tuple->typeAt(index));
                 gc_node_ref_t value   = rt::kInvalidNodeRef;
                 gc_node_ref_t tangent = rt::kInvalidNodeRef;
                 const auto filled     = membersOfFill.find(exitCopy);
@@ -1755,7 +1782,7 @@ struct JvpLift {
             // lifted graph, so the node that joins the arms is the pair's type -- the value's
             // own
             // (`pairTypeOf`), not one type written for the whole transform.
-            TupleType *joinPairType = pairOf(join->dataType());
+            TupleType *joinPairType = interiorPairOf(join->dataType());
             // A value with no tangent space of its own may still carry members that have one:
             // the state tuple of a loop over a range is `(int.., bool, float)`, and the arms
             // yield it with the accumulator already paired (`NodeCase::Fill` lifts a member at
@@ -2199,7 +2226,7 @@ std::optional<bool> JvpLift::liftPort(
         copyOf[ref] = transaction.edit().addPortNode(
             node->dataType(),
             transaction.edit().allocateRuntimeSlot(node->dataType()));
-        if (pairOf(node->dataType()) != nullptr) {
+        if (interiorPairOf(node->dataType()) != nullptr) {
             tangentOf[ref] = zeroConstantFor(node->dataType());
         }
         copied[ref] = true;
@@ -2207,7 +2234,7 @@ std::optional<bool> JvpLift::liftPort(
         return std::nullopt;
     }
     if (portRegionBody != nullptr && portRegionBody->kind == rt::GCRegionKind::LoopBody) {
-        TupleType *statePair = pairOf(node->dataType());
+        TupleType *statePair = interiorPairOf(node->dataType());
         const bool carried   = statePair != nullptr;
         camel::core::type::Type *portType =
             carried ? static_cast<Type *>(statePair) : node->dataType();
@@ -2374,8 +2401,8 @@ std::optional<bool> JvpLift::liftFill(
                 valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member];
             memberParts.emplace_back(
                 plain,
-                pairOf(memberType) != nullptr ? tangentOf[member] : rt::kInvalidNodeRef);
-            if (pairOf(memberType) == nullptr) {
+                interiorPairOf(memberType) != nullptr ? tangentOf[member] : rt::kInvalidNodeRef);
+            if (interiorPairOf(memberType) == nullptr) {
                 // A member with no tangent space stays the value it is.
                 values.push_back(plain);
             } else if (tangentOf[member] != rt::kInvalidNodeRef) {
@@ -2437,7 +2464,7 @@ std::optional<bool> JvpLift::liftFill(
                 continue;
             }
             if (tupleWithConstantPairs &&
-                pairOf(camel::core::aggregateElement(node->dataType(), field)) == nullptr) {
+                interiorPairOf(camel::core::aggregateElement(node->dataType(), field)) == nullptr) {
                 continue;
             }
             if (!templateSlot.has_value()) {
@@ -2451,7 +2478,7 @@ std::optional<bool> JvpLift::liftFill(
                     : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)->slotAt(field),
                 fieldType,
                 rt::kGCNodeFlagConstant);
-            const bool paired        = pairOf(fieldType) != nullptr;
+            const bool paired        = interiorPairOf(fieldType) != nullptr;
             const gc_node_ref_t zero = paired ? zeroConstantFor(fieldType) : rt::kInvalidNodeRef;
             if (paired && zero == rt::kInvalidNodeRef) {
                 allCopied = false;
@@ -2685,10 +2712,10 @@ std::optional<bool> JvpLift::liftAccs(
         // A loop whose value has a pair as a whole -- every state has a tangent space,
         // so a struct or a tuple of floats -- is read through that pair below; only a
         // value that mixes states with and without one is read member by member here.
-        if (loopBody != nullptr && pairOf(loopFace->dataType()) == nullptr &&
+        if (loopBody != nullptr && interiorPairOf(loopFace->dataType()) == nullptr &&
             loopStateCountOf(tuple, *loopBody) + loopBody->collectionCount > 1 && tupleIndexed &&
             node->dataType() != nullptr) {
-            TupleType *memberPair = pairOf(node->dataType());
+            TupleType *memberPair = interiorPairOf(node->dataType());
             Type *memberType =
                 memberPair != nullptr ? static_cast<Type *>(memberPair) : node->dataType();
             const gc_node_ref_t member =
@@ -2749,7 +2776,7 @@ std::optional<bool> JvpLift::liftAccs(
             node->dataType()->code() == camel::core::type::TypeCode::Function) {
             memberShape = liftedShapeOf(node->dataType());
         } else {
-            TupleType *memberPair = pairOf(node->dataType());
+            TupleType *memberPair = interiorPairOf(node->dataType());
             memberShape           = LiftedShape{memberPair, memberPair != nullptr};
         }
         if (memberShape.type != nullptr) {
@@ -3726,7 +3753,8 @@ std::optional<bool> JvpLift::liftLoop(
     // tuple and the tangent tuple, filled from the components' halves. A loop that
     // keeps collection slots is left alone: its value carries the tapes, and no reader
     // wants half of a recording.
-    if ((body.collectionCount == 0 || liftCollections) && pairOf(node->dataType()) != nullptr) {
+    if ((body.collectionCount == 0 || liftCollections) &&
+        interiorPairOf(node->dataType()) != nullptr) {
         if (stateCount == 1 && body.collectionCount == 0) {
             const gc_node_ref_t loopPair = copyOf[ref];
             const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
@@ -4613,7 +4641,7 @@ bool JvpLift::run() {
                 if (!loopInputsOf.empty() && loopInputsOf.front() < function.nodeCount() &&
                     loopBody->kind == camel::core::LoopKind::For && mayMove[loopInputsOf.front()] &&
                     portNode != nullptr && portNode->dataType() != nullptr &&
-                    pairOf(portNode->dataType()) != nullptr) {
+                    interiorPairOf(portNode->dataType()) != nullptr) {
                     const Type *iterableType = valueTypeOf(loopInputsOf.front());
                     // The array hands one element a round, and the element is the array's own
                     // (a number of a vector, a record of an array of records): a tensor of a
@@ -4671,13 +4699,13 @@ bool JvpLift::run() {
                 copyOf[port] = transaction.edit().addPortNode(
                     portType,
                     transaction.edit().allocateRuntimeSlot(portType));
-                if (pairOf(portType) != nullptr) {
+                if (interiorPairOf(portType) != nullptr) {
                     tangentOf[port] = zeroConstantFor(portType);
                 }
             } else {
                 // A carried state: the port takes the pair, and the body reads the two halves
                 // through projections -- the one shape a lifted loop's region can have.
-                TupleType *statePair = pairOf(portType);
+                TupleType *statePair = interiorPairOf(portType);
                 Type *type   = statePair != nullptr ? static_cast<Type *>(statePair) : portType;
                 copyOf[port]         = transaction.edit().addPortNode(
                     type,
@@ -5258,7 +5286,7 @@ bool JvpLift::run() {
                 loopInputs.push_back(copy);
                 continue;
             }
-            if (in != nullptr && pairOf(in->dataType()) != nullptr) {
+            if (in != nullptr && interiorPairOf(in->dataType()) != nullptr) {
                 if (tangentOf[input] == rt::kInvalidNodeRef) {
                     complete   = false;
                     loopGiveUp = "the state has no lifted pair (no tangent)";
