@@ -549,3 +549,29 @@ git checkout <该枝>（在一棵空闲的树里）
 **`-Plan` 只吃树相对路径**：给绝对路径时报 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，`RUN_EXIT=2` 且**没有 `[SUMMARY]`** ⇒ 按"**没跑**"记，不许记成"跑红"，也不许跳过当绿。
 
 **建卡前先跑一次判据**（铁律 19 的原话）。今天的实例：我给 `C-1210-1274` 开卡时写"这条诊断今天没有任何用例守着"，**没先 `git grep -n 'LoopSequenceNotIterable' test/`** —— 实际 `test/plans/feat/linear/loops.plan.toml` 里 `loops.err_not_iterable`（第 3 行）与 `loops.err_tensor_rank0`（第 12 行）两条都钉着这条诊断，且现尖上**绿**（点名跑：`total 1, pass 1`）。**开卡、派车道、两次构建，全花在一件已经做完的活上。** 判据在基上成立 ⇒ 那是"已经做完的活"，要么改成还没成立的那一条，要么先去查"它为什么已经是 0"。
+
+## `compile: N of M` 的两个数都不是"枝数"推得出来的；`check-grammar` 每批都查（12-13，合并位更正我两处）
+
+```
+原话（主检出，`3571e15a3a..7fd5761532` 那一批）：
+compile: 2 of the batch's 10 file(s) reach the build: src/compile/src/gir/builder_control.cpp (build-input),
+         src/stdlib/prelude.cml (build-input)
+```
+**M = 这批改动面去重后的文件数**（三条枝：`builder_control.cpp` 两枝共用、两份 `each_vs_for_over_*`、`prelude.cml`、三份用例、三份计划 = 10）；
+**N = 其中构建输入的数**（2）。我按"三条枝"推成 `3 of 3`，**分子分母都错**——**枝数不是文件数，文件数也不是输入数**。派工时写"推算 + 以工具真值为准"，落批时报真值并并列写我算错的数。
+
+**`check-grammar` 每一批都跑 check。** `scripts/generated-files.json` 里 `inputs` 那三个 glob 管的是"**要不要跑生成步（重写）**"，不管"要不要 check 这一条"——那只由 `check:`→`regenerate:` 的**失败**触发。所以"本批没碰 `inputs` ⇒ 不触发 check"是错的（我这么说过一次，合并位按工具更正）。批的原话：`check … (4 files: docs/language/…) took 0.2 s (exit 0)`，其后 `generated docs/language/…` 那 4 行**仍是 check，不是 `--write`**，落点面 `docs/language` **0 文件**。
+
+**`check-doc-links` 成功时一行都不打**（`merge-batch.mjs` 只在 `status !== 0` 时 `splitOrFail(2, 'the doc-links check fails … nothing was pushed')`）⇒ **"日志里没有它"既不等于没跑、也不能当证据**。要报就得报两条：批内它是静默通过的（有失败必打印并 `exit 2`），以及**另外单独跑一次 `node scripts/check-doc-links.mjs` 的正读**（`rc=0`、"no broken links in 60 document(s)"），并写明后者是人跑的、不是批的证据。
+
+## 生成步会不会启动，看"生成物是否 stale"，不看"构建输入是否为 0"（12-13，我给错一句、合并位按工具改）
+
+我给一条纯用例批（`1250`，2 个文件都是 `test/cases/**` 与 `test/plans/**`）写判据时说过"0 构建输入 ⇒ 生成步不该启动、不会走到宿主重生成那一步"。**工具的原话否掉了这半句**：
+
+```
+merge-batch: regenerate on the host (…4 份 docs + ast_hashes.txt), with the install this tree was built for (-NoBuild)
+merge-batch: the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build
+merge-batch: regenerate on the host took 84.1 s (exit 0, after one build)
+```
+⇒ **真因**：新用例多一个 `.cml` ⇒ `ast_hashes.txt` 那一行 stale；而 `ast_hashes` 与四份 stdlib 文档都"由编译器产物生成"，只能在宿主上用一次构建跑。
+⇒ **口径**：① **`compile: 0 of N`（无构建输入）与"生成步不启动"是两件事**——前者是批的编译判据，后者由生成物 stale 与否决定；② **`-NoBuild` 不是"省一次构建"的开关**，install 不是这次源码编的时它自己会拒绝并改真编一次；③ 排纯用例批时**预期它也可能真编一次**，预算别按 0 写；④ 判据里"生成步不该启动"这类话一律不写，改写成"生成步若启动，报 4 个生成物的逐条 rc 与收尾那句"。
