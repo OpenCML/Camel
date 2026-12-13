@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 89 name(s)
+**`Built-in functions`** — no import — 90 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -138,6 +138,7 @@ find: <pred: (item: int) => bool> (r: Range) => int?
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T[]>() || is_same::<T, Range>()
 len: (r: Range) => int
 print: (r: Range) => void
+is_empty: (x: A) => bool when is_array::<A>()
 last: (xs: T[]) => T panic
 last_or: <dflt: T> (xs: T[]) => T
 last: (s: T..) => T
