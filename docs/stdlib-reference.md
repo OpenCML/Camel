@@ -980,6 +980,19 @@ The integers of r, written as the array they are.
 
 - Example: `(0 .. 3)->print()` gives `[0, 1, 2]`
 
+#### `is_empty`
+
+```camel
+is_empty: (x: A) => bool when is_array::<A>()
+```
+
+Whether the array has no element at all: `len(xs) == 0` as one reader, and the one a loop's
+sequence is asked when the question is only whether it made a round. It reads no element of the
+array (operator shape `Emptiness`), so a reader that asks it does not need the sequence whole.
+
+- Example: `[1, 2]->is_empty()` gives `false`
+- Example: `([] as int[])->is_empty()` gives `true`
+
 #### `last`
 
 ```camel
