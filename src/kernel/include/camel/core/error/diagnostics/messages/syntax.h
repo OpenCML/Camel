@@ -48,7 +48,8 @@ enum class SyntaxDiag : uint32_t {
     // `..` -- "a range has only a bounded form, its result is an array" -- which design principles 4.2
     // does not say: the range is a value of the named type `Range`, whose two ends are `int?` fields,
     // and those three forms are the value with an end left out.
-    NativeNeedsFrom = 0x000016,
+    NativeNeedsFrom              = 0x000016,
+    OpenIntervalHasNoFinishedEnd = 0x000017,
 
     // Warnings (severity bits = Warn).
     ComparisonAcrossLines = 0x100001,

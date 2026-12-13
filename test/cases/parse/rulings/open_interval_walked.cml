@@ -1,18 +1,17 @@
 /**
- * A walk over a range counts the integers it has, and a range that leaves its stop out has no last
- * integer: `loop s = 0 for x in 0..3 do s + x` adds the three of `0..3`, while the same walk over
- * `1..` stops with the runtime fault `RangeWithoutEnd`, because the count the walk asks the range
- * for (`range_count`) has no end to stop at (design principles 4.2). The value itself is not
- * refused where it is written -- `1..` is a value whose stop field has no value, and the walk that
- * counts it is what has no answer -- and the bounded walk above it keeps its answer, so a change
- * that refused the form everywhere would be red here.
+ * A walk over a range counts the integers it has, and a range written with its stop left out has no
+ * last integer: `loop s = 0 for x in 1.. do s + x` counts to an end that is not there, so it is
+ * refused by name where the walk is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` (design
+ * principles 4.2). The refusal is a compile-time one and not the runtime fault `RangeWithoutEnd`,
+ * because the head writes the range with its end left out and the compiler can see it (12-05: what
+ * the compiler knows is a compile error, what only the run knows is a fault). The value `1..`
+ * itself is not refused -- a subscript fills its end in from the array it slices -- and a head that
+ * also writes a `while` counts to a condition of its own, so only the head with none is refused.
+ * A head over a range held in a name keeps the runtime fault, which `open_interval_counted.cml`
+ * writes.
  */
 
 func main() sync {
-    let bounded = 0..3
-    let sum = loop s = 0 for x in bounded do s + x
-    print(sum)
-    let open = 1..
-    let endless = loop s = 0 for x in open do s + 1
+    let endless = loop s = 0 for x in 1.. do s + 1
     print(endless)
 }

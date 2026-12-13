@@ -346,6 +346,7 @@ SyntaxDiag::MissingComma	test/cases/compile/lambda_inference/func_type.cml
 SyntaxDiag::MissingInitializer	test/cases/parse/syntax/missing_initializer.cml
 SyntaxDiag::MissingThen	test/cases/parse/syntax/missing_then.cml
 SyntaxDiag::MissingToken	test/cases/modules/rules/fact_no_type.cml
+SyntaxDiag::OpenIntervalHasNoFinishedEnd	test/cases/parse/rulings/open_interval_read_len.cml
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
 SyntaxDiag::UnmatchedClosingDelimiter	test/cases/parse/syntax/unmatched_closing_delimiter.cml

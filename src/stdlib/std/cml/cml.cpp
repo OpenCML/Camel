@@ -4830,16 +4830,34 @@ class CmlPrinter {
         if (uri == "std:range/to_range") {
             // The interval `a..b` is this call with its step of 1 written out (design principles
             // 4.2, 5.4), so a step of one is written back as the interval it is: that keeps the
-            // round trip a round trip. Any other step stays the call it is, under the name its
-            // declaration gives it.
+            // round trip a round trip. An end that is null is an end the program left out, and it
+            // is written as left out (`a..`, `..b`, `..`) rather than as a bound the program never
+            // wrote. Any other step stays the call it is, under the name its declaration gives it.
             if (inputs.size() == 3) {
                 const Expr step = expression(inputs[2]);
                 if (step.text == "1") {
+                    const Expr start     = expression(inputs[0]);
+                    const Expr stop      = expression(inputs[1]);
+                    const bool openStart = start.text == "null";
+                    const bool openStop  = stop.text == "null";
+                    if (openStart && openStop) {
+                        return {"..", kIntervalPrecedence};
+                    }
+                    if (openStart) {
+                        return {
+                            ".." + intervalOperand(stop, kIntervalPrecedence + 1),
+                            kIntervalPrecedence};
+                    }
+                    if (openStop) {
+                        return {
+                            intervalOperand(start, kIntervalPrecedence) + "..",
+                            kIntervalPrecedence};
+                    }
                     return {
                         std::format(
                             "{}..{}",
-                            intervalOperand(expression(inputs[0]), kIntervalPrecedence),
-                            intervalOperand(expression(inputs[1]), kIntervalPrecedence + 1)),
+                            intervalOperand(start, kIntervalPrecedence),
+                            intervalOperand(stop, kIntervalPrecedence + 1)),
                         kIntervalPrecedence};
                 }
                 return {

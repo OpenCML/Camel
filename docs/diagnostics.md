@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
+364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -48,6 +48,7 @@ prints one entry.
 | `0x02000012` | [SyntaxDiag::LambdaParametersNeedParentheses](#lambdaparametersneedparentheses) | Error | no |
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
 | `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
+| `0x02000017` | [SyntaxDiag::OpenIntervalHasNoFinishedEnd](#openintervalhasnofinishedend) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
 | `0x03000001` | [SemanticDiag::Redeclaration](#redeclaration) | Error | no |
@@ -1222,6 +1223,42 @@ A native declaration has no Camel body, so its meaning is the implementation it 
 
 ```camel
 export native func absent(x: int) => int
+```
+
+### OpenIntervalHasNoFinishedEnd
+
+`0x02000017` · Error · `SyntaxDiag::OpenIntervalHasNoFinishedEnd`
+
+**Fix**
+
+None: choice: the range to write, or the loop that counts to a condition, is the writer's
+
+**Message**
+
+```text
+This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers.
+```
+
+**Help**
+
+```text
+A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.
+```
+
+**Example** (`test/cases/parse/rulings/open_interval_read_len.cml`, run as `camel --diag-format short test/cases/parse/rulings/open_interval_read_len.cml`)
+
+```camel
+// A reader that counts a range's integers needs both of its ends (design principles 4.2). A value
+// with an end left out is a value all the same -- a subscript fills the missing end in from the
+// array it slices -- but `len` reads the ends it counts between, so a range written with an end
+// left out is refused by name where the call is written: SyntaxDiag::OpenIntervalHasNoFinishedEnd,
+// naming the call. The `..` in the argument is the whole of what the end it leaves out is: the call
+// is written around it, so no line ends on a `..` and nothing else in the file has to be read as
+// its missing end.
+
+func main() sync {
+    println(len(1..))
+}
 ```
 
 ### ComparisonAcrossLines

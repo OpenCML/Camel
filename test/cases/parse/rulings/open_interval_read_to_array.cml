@@ -1,0 +1,9 @@
+// `to_array` builds the array a range names, and a range with an end left out names none
+// (design principles 4.2): the array of its integers is what the end it does not have would say.
+// The refusal is by name, where the call is written -- SyntaxDiag::OpenIntervalHasNoFinishedEnd --
+// and it names the call, so the message says which reader of the value was written. The `..b` form
+// is written here rather than `a..`, the two being one fact.
+
+func main() sync {
+    println(to_array(..3))
+}

@@ -1684,20 +1684,32 @@ Rules buildRules() {
             // loop the way any other walk of a range writes it. A step written out may be 0, and
             // then there is no walk to name: the helper faults at the site the array form does,
             // and a step of one (`a..b`) carries no site at all.
+            // An end is the record's own `int?` field, and the endpoint the source leaves out is a
+            // `void` word (`a..`, `..b`, `..`): the emitted field is a null `rt::Opt<int64_t>`,
+            // not the `std::nullopt` a `std::optional` parameter would take, because the record's
+            // field is the library's `T?` and the shape is written once, in record.h. A written end
+            // is already an `int` or an `rt::Opt<int64_t>` and is passed through.
+            const auto end = [&c](size_t index) -> std::string {
+                const Type *type = c.normType(index);
+                if (type != nullptr && type->code() == TypeCode::Void) {
+                    return std::string("rt::Opt<int64_t>()");
+                }
+                return c.operand(index);
+            };
             if (c.normCount() > 2) {
                 return std::format(
                     "rt::makeRange<{}>({}, {}, {}, {})",
                     c.cppType(c.resultType()),
-                    c.norm(0).text,
-                    c.norm(1).text,
+                    end(0),
+                    end(1),
                     c.norm(2).text,
                     c.site(RuntimeDiag::InvalidArgument, marks(2)));
             }
             return std::format(
                 "rt::makeRange<{}>({}, {}, 1)",
                 c.cppType(c.resultType()),
-                c.norm(0).text,
-                c.norm(1).text);
+                end(0),
+                end(1));
         },
         false,
     };
