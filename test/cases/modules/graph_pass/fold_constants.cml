@@ -46,7 +46,7 @@ func foldAdd(g: Graph, n: Node) => bool sync {
 }
 
 func churn(rounds: int) => string {
-    let (i, acc) = loop i = 0, acc = '' while i < rounds do (i + 1, acc + 'h36-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+    let (i, acc) = (loop i = 0, acc = '' while i < rounds do (i + 1, acc + 'h36-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))->last
     return acc
 }
 
