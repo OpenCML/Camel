@@ -4485,6 +4485,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             }
             components[declaredStates + j] = next;
         }
+        // The head state's next value has to fit the type the head gave it (design/release
+        // reference `repetition` 2.1: a body's value is the next state, and a value that does not
+        // fit the state's type is a `LoopBodyTypeMismatch`). A `var` the body writes is its own
+        // next value, so the components checked here are the head's.
+        for (size_t j = 0; j < declaredStates; ++j) {
+            if (components[j] == nullptr || stateTypes[j] == nullptr) {
+                continue;
+            }
+            Type *givenType = valueTypeOf(nodeTypeOf(components[j]));
+            if (givenType != nullptr && !stateTypes[j]->assignableFrom(givenType)) {
+                diags_->of(SemanticDiag::LoopBodyTypeMismatch)
+                    .atOrigin(gct->loopBody()->origin())
+                    .commit(givenType->toString(), stateTypes[j]->toString());
+                throw BuildAbortException();
+            }
+        }
         node_handle_t result = components.empty() ? nullptr : components.front();
         Type *nextType       = stateCount == 1 ? stateTypes.front() : nullptr;
         if (stateCount > 1) {
