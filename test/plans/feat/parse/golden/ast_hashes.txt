@@ -733,7 +733,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-b2399c3f5c6cd2aa ok src/stdlib/prelude.cml
+87f4d72e3ece7613 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -1630,6 +1630,7 @@ a337839647f1cc80 ok test/cases/compile/native/graph_declaration_import.cml
 7f31ffac8976933c ok test/cases/compile/native/hash_declaration_import.cml
 ec76860fcee22f38 ok test/cases/compile/native/hash_type.cml
 ccce405e64a0f1ad ok test/cases/compile/native/impl_agreement.cml
+842e47efc9613c66 ok test/cases/compile/native/impl_body_agrees_with_kernel.cml
 90aa2b73b116f59d ok test/cases/compile/native/impl_cross_module.cml
 1a362cd1f6b02a1c ok test/cases/compile/native/impl_cross_module_disagreement.cml
 6d2d69baa5b5e58f ok test/cases/compile/native/impl_differential.cml
@@ -3440,6 +3441,7 @@ dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 7e6293266d68924c ok test/cases/linear/loops/reduce_view.cml
 38ff8ca8d8389b90 ok test/cases/linear/loops/refuse_loop_no_channel.cml
 b07f29410b92defc ok test/cases/linear/loops/shapes.cml
+d188e35c1a9ebd41 ok test/cases/linear/loops/spread_exit_last.cml
 985ba1c3ecde1ed3 ok test/cases/linear/loops/state_in_place.cml
 c6a658d93a725b0e ok test/cases/linear/loops/state_in_place_block.cml
 90443753b7791c24 ok test/cases/linear/loops/state_in_place_multi.cml
