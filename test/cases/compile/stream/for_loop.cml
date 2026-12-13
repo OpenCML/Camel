@@ -9,9 +9,8 @@
  * What the loop leaves is the sequence of the states its rounds leave
  * (`docs/design/release/reference/repetition.cn.md:36`), so a program that wants one state reads
  * the sequence's last entry. A stream that runs no round leaves the empty sequence, which has no
- * last entry: a reading that has to answer something writes that case out
- * (`docs/design/release/repetition/values.cn.md:99`), and the state a loop is written with is the
- * answer the program gives it.
+ * last entry: `last_or` is the reading written for it, and its answer for that case is the state
+ * the loop was written with (`docs/design/release/repetition/values.cn.md:99`).
  */
 
 func count(n: int) => int.. {
@@ -20,7 +19,7 @@ func count(n: int) => int.. {
 
 func total(s: int..) => int {
     let sums = loop acc = 0 for x in s do acc + x
-    return if len(sums) == 0 then 0 else sums->last
+    return sums->last_or<0>
 }
 
 func bounded(s: int..) => int {
