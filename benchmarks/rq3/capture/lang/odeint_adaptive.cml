@@ -27,11 +27,14 @@ func adaptiveStep(t: int, y: int, h: int) => (int, int, int) {
     return (t + h, nextY, nextH)
 }
 
-// `while next_t > rk_state.t1`: the rounds, the value they reached, and how many they took.
+// `while next_t > rk_state.t1`: the rounds, the value they reached, and how many they took. The
+// loop hands the sequence of the states its rounds leave, so the state the integration ends at is
+// its last one; a condition that stops it before the first round leaves the state it started from.
 func integrate(y0: int, t1: int) => (int, int, int) {
-    let out: (int, int, int, int) = loop t = 0, y = y0, h = 50, rounds = 0
+    let states = loop t = 0, y = y0, h = 50, rounds = 0
         while t < t1 do
         stepOrEnd(t, y, h, rounds, t1)
+    let out = if len(states) == 0 then (0, y0, 50, 0) else states->last
     (out.0, out.1, out.3)
 }
 

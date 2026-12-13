@@ -31,7 +31,8 @@ func core(h0: f64[...], seq: float[]) => float {
 
 func ramp(n: int, s: float, o: float, q: int) => float[] {
     let empty: float[] = []
-    return loop acc = empty for i in range(0, n, 1) do acc->append<s * float(i % q) + o>
+    let rounds = loop acc = empty for i in range(0, n, 1) do acc->append<s * float(i % q) + o>
+    return if len(rounds) == 0 then empty else rounds->last
 }
 
 func sequence(n: int) => float[] {
@@ -39,10 +40,11 @@ func sequence(n: int) => float[] {
 }
 
 func churn(rounds: int) => int sync {
-    let (k, total) = loop i = rounds, total = 0 while i > 0 do {
+    let states = loop i = rounds, total = 0 while i > 0 do {
         let tmp = (0 .. 400000)->to_array()
         (i - 1, total + len(tmp))
     }
+    let (k, total) = if len(states) == 0 then (rounds, 0) else states->last
     return total
 }
 

@@ -1,5 +1,5 @@
 func f10(a11: int, a12: bool) => int {
-    return (loop s15 = (-0), c16 = 0 while false do (0, 0)).0
+    return ((loop s15 = (-0), c16 = 0 while false do (0, 0))->last_or<(0, 0)>).0
 }
 
 func q43(a44: int, a45: bool) => bool sync {

@@ -58,7 +58,8 @@ func loss(h0: f64[...], a: float[], b: float[], c: float[], writes: state::Ref<i
 
 func bump(pa: float[], k: int, d: float) => float[] {
     let empty: float[] = []
-    return loop acc = empty for j in range(0, len(pa), 1) do acc->append<(if j == k then pa[j] + d else pa[j])>
+    let rounds = loop acc = empty for j in range(0, len(pa), 1) do acc->append<(if j == k then pa[j] + d else pa[j])>
+    return if len(rounds) == 0 then empty else rounds->last
 }
 
 func check() => int sync {
@@ -76,7 +77,8 @@ func check() => int sync {
     let w2 = state::get(writes)
     let h = 0.000001
     let empty: float[] = []
-    let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(h0, a, b, c) - core<unpack(bump(pa, k, -h))>(h0, a, b, c)) / (2.0 * h)>
+    let fdRounds = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(h0, a, b, c) - core<unpack(bump(pa, k, -h))>(h0, a, b, c)) / (2.0 * h)>
+    let fd = if len(fdRounds) == 0 then empty else fdRounds->last
     println('VALUE', l.0)
     println('ENGINE_VALUE', e.0)
     println('LIB wh', l.1.wh, 'wx', l.1.wx, 'b', l.1.b, 'wo', l.1.wo)

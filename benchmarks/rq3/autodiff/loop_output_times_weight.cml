@@ -23,7 +23,8 @@ type M = { w: f64[...], wo: f64[...] }
 
 with <m: M>
 func readout(h0: f64[...], n: int) => float {
-    let h = loop h = h0 for i in range(0, n, 1) do tanh(h @ m.w)
+    let rounds = loop h = h0 for i in range(0, n, 1) do tanh(h @ m.w)
+    let h = if len(rounds) == 0 then h0 else rounds->last
     return float(sum(h * m.wo))
 }
 
