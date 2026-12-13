@@ -1321,3 +1321,17 @@ expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.err_last_of_an_empty_stream"
+desc = "`last` of a stream with no element is IndexOutOfRange, as `last` of an empty array is: the stream hands out no position to answer, so `last_or` is the reader written where a stream may end at once. The stream's `last` reads the same way an array's does, which is what makes the fault the same one."
+kind = "negative"
+case = "../../../cases/compile/stream/err_last_of_an_empty_stream.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_output_contains = ["Index -1 is out of range for an array of length 0."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
