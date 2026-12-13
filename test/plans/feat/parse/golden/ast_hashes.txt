@@ -3854,7 +3854,7 @@ da5a46c29c0bd7d0 ok test/cases/modules/graph_pass/edits_order.cml
 463268e5c909e43b ok test/cases/modules/graph_pass/entry_body.cml
 e834628718064b4e ok test/cases/modules/graph_pass/entry_target.cml
 24db6726c4ac288e ok test/cases/modules/graph_pass/firstuser.cml
-a2fd5c6f5152f013 ok test/cases/modules/graph_pass/fold_constants.cml
+fa2f7256d9e589d7 ok test/cases/modules/graph_pass/fold_constants.cml
 91dd37f80341446a ok test/cases/modules/graph_pass/fold_target.cml
 6ab6cccf6f2d2be2 ok test/cases/modules/graph_pass/gl.cml
 aecbcf61a27e8eea ok test/cases/modules/graph_pass/identity.cml
@@ -3880,7 +3880,7 @@ e81c6f4703ab1178 ok test/cases/modules/graph_pass/params.cml
 5af18d0f5af45e0b ok test/cases/modules/graph_pass/shared_target.cml
 e0c9341cf4dd6898 ok test/cases/modules/graph_pass/sharedvals.cml
 26038fae07fa12a0 ok test/cases/modules/graph_pass/tiny.cml
-58e0676cac555e54 ok test/cases/modules/graph_pass/typed_constants.cml
+1d355e16cd3dfef0 ok test/cases/modules/graph_pass/typed_constants.cml
 510291ea8993c997 ok test/cases/modules/graph_pass/typed_target.cml
 167f5101502eaaab no test/cases/modules/graph_pass/unparsable_pass.cml
 e6704f3f915eaf57 no test/cases/modules/graph_pass/unparsable_pass_lib.cml
