@@ -3930,3 +3930,8 @@ develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integr
 - **发布闸"新增崩溃为 0"还差 1 条**：全表 `signal` 只剩 `stream.take_short_stream`（`C-1210-1288`）。`new_reds 0 / unowned []`。
 - **覆盖缺口（重要）**：224 只读 `fvm`（5653 例），223 读 `backends all`（8350 例）⇒ `unread_reds = 105`。下一趟要查明 223 是不是带了 `--backends all`，并**默认把副本读回来**——未读的副本不算通过。
 - 环境：`[load] 1m 19.4 > 8` ⇒ 只取 PASS/FAIL 与 class，毫秒数不作基线。
+## 12-13 下午（七）：两个"号"的混淆与一次正确的停手
+
+- **派工号不是卡号**：决策者的 `D-1207-1014` 在派工消息里被写成"1014 里的三件"，我当成卡号 `C-1210-1014` 派下去；现尖上该号 **0 命中**（`git grep`、`backlog.md`、`internal/work` 三处）。内容一字不差的是 `C-1210-1257`（`internal/backlog.md:6101`，`cml.cpp:387 functionNameOf` 的 `isIdentifier` 判空、`:703 printedNameOf` 有第二条来源、`:711 callNameOf` 没有）⇒ 按 `C-1210-1257` 开枝 `lane/C-1210-1257-cml-printer-qualified-call`；决策者随后确认 1014 只是派工号。
+- **同一卡号历史上被用过两次**：`history.md:3626` 里 `C-1210-1257` 记的是另一件事（`lane/C-1210-1257-each-over-stream`，each 的迭代空间可以是流）。⇒ 报"某号是什么"之前先看它今天在 `backlog.md` 里指哪一条，历史页里同号可能是另一件事。
+- **一次正确的停手**：车道查到号不存在后，把"内容逐字吻合的邻近卡"找出来、**同时指出不拿它顶替**，交出三条 0 命中证据与只读侦察（打印器在 `src/stdlib/std/cml/cml.cpp`、调用点 `:4401/:4558/:5333`），未开枝未改文件。⇒ 口径：**名字查不到不自己编靶子**；派工里的纯数字先问"派工号还是卡号"。
