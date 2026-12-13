@@ -69,11 +69,6 @@ class GraphDraft;
 struct LoopLayout {
     size_t stateCount      = 0; // k
     size_t collectionCount = 0; // s
-    /// Whether a round hands out a run rather than one value (`...` where the body's value goes).
-    /// The plan copies the region's exit kind (`GCRegionExit::Spread`) here once, and the driver
-    /// joins the round's run into the collection slot element by element. It says nothing about a
-    /// run that is a stream: the array path is the only one that reads it.
-    bool spreadExit = false;
     /// The collection slots a mask speaks about: the plan fills both masks below only for a loop
     /// with at most this many slots (`collectionReaders`, `ExecPlan`), and a loop with more is not
     /// marked at all -- both masks stay 0, so every round is kept in every slot and the loop is
@@ -94,9 +89,9 @@ struct LoopLayout {
     /// -- the last round's value -- because the only questions left are "is it empty" and "what is
     /// its last element" (`design/release reference repetition/values` 2.1).
     /// A slot read with `OperShape::LengthOnly` is NOT marked: its answer is the number of rounds
-    /// the array holds, and one cell would answer 1. A slot whose round hands out a run
-    /// (`spreadExit`) is not marked either, and a loop with more than `kMarkedCollections` slots is
-    /// not marked at all.
+    /// the array holds, and one cell would answer 1. A slot whose round hands out a run is not
+    /// marked either (the body region's record says which kind of exit the round makes,
+    /// `GCRegionExit`), and a loop with more than `kMarkedCollections` slots is not marked at all.
     uint64_t lastOnlyCollections = 0;
 
     /// k + s: the number of components of a value that wraps its state.
