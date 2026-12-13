@@ -4948,8 +4948,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     //
     // A head that declares state hands the sequence of the states its rounds leave
     // (design/release reference `repetition` 2.1), or the stream those positions make where the
-    // space is one. A body that ends in a branch or a `match` still goes through the fall-back
-    // below and hands out the state tuple; one card moves that fall-back to the same shape.
+    // space is one. A body that ends in a branch or a `match` hands that sequence too: the merge
+    // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
+    // body whose value the collection cannot read as the states -- a call's tuple, or a block that
+    // ends in `return` -- still goes through the fall-back below and hands out the state tuple.
     node_handle_t loopValue = loopNode;
     if (declaredStates == 0) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
@@ -5639,12 +5641,55 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     const size_t portBase = hasIterable ? 1 : 0;
     std::vector<node_handle_t> next(stateCount, nullptr);
+    // The arm each state's next value comes from, when the body ends in a branch or a `match`: one
+    // entry per state, holding that state's component on each arm. Empty when the body hands its
+    // tuple over as one construction, which is the other way a head of several states ends.
+    std::vector<std::vector<node_handle_t>> armComponents;
     if (stateCount == 1) {
         next[0] = returned;
-    } else {
-        if (!isConstruction(returned)) {
+    } else if (!isConstruction(returned)) {
+        // A body that ends in an `if` or a `match` hands on the tuple of one arm, the merge
+        // forwarding the arm that ran. The state's next value is a component of that tuple, read
+        // off the merge; which component an arm grew, and how, is asked of the arm (below).
+        const std::vector<node_handle_t> arms = loopArmResultsOf(returned);
+        if (arms.size() <= 1) {
             return {};
         }
+        armComponents.resize(stateCount);
+        for (node_handle_t arm : arms) {
+            const Type *armType = valueTypeOf(nodeTypeOf(arm));
+            if (armType == nullptr || armType->code() != TypeCode::Tuple) {
+                return {};
+            }
+            const auto armKind = constructionKindOf(arm, const_cast<Type *>(armType));
+            if (!armKind.has_value() || *armKind != runtime::GCFillKind::Tuple) {
+                return {};
+            }
+            std::vector<node_handle_t> bySlot(stateCount, nullptr);
+            for (const auto &[slot, component] : constructionValuesOf(arm)) {
+                if (slot >= stateCount) {
+                    return {};
+                }
+                bySlot[slot] = component;
+            }
+            for (size_t j = 0; j < stateCount; ++j) {
+                armComponents[j].push_back(bySlot[j]);
+            }
+        }
+        for (size_t j = 0; j < stateCount; ++j) {
+            if (stateTypes[j] == nullptr) {
+                return {};
+            }
+            // The read stands in the round, where the merge it reads does.
+            const uint32_t outerRegion = draft.insertRegion();
+            draft.setInsertRegion(body->region);
+            next[j] = memberReadNodeOf(returned, stateTypes[j], static_cast<uint32_t>(j));
+            // The read is a call of `access`, and a call carries its value only once the slot it
+            // sits in says what that value is: a node the round's tuple is built from needs it.
+            retypeValueNode(currGraph_.get(), next[j], stateTypes[j]);
+            draft.setInsertRegion(outerRegion);
+        }
+    } else {
         const Type *returnType = valueTypeOf(nodeTypeOf(returned));
         if (returnType == nullptr || returnType->code() != TypeCode::Tuple) {
             return {};
@@ -5710,9 +5755,84 @@ std::vector<Type *> Builder::collectLoopAppends(
         value = nodeDraftOf(next[j])->ref(withIns.front());
         return true;
     };
+    // Which states an arm grows by an update of the state's own port: such a state is one array
+    // across rounds, so the value a round leaves for it is that array and the position the sequence
+    // keeps is a copy of it (the copy a body that hands the append back itself gets from
+    // `appendedShape`). The question is asked of the arms' components, and it decides the copy
+    // alone: the shape of the value is decided above, in one place. An update is an operator the
+    // table gives a form a loop owns its state with -- the same answer the in-place marking asks
+    // for -- so a component merely computed from the state is not one.
+    const auto &operatorTable = camel::core::OperatorTable::instance();
+    const auto isStateUpdate  = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const camel::core::OperId oper = operIdOf(node);
+        if (oper == camel::core::kNoOper) {
+            return false;
+        }
+        // The form the loop owns the state with, or the form it replaced once the update was
+        // retargeted to it: both are the same update.
+        return operatorTable.inPlaceForm(operatorTable.uri(oper)).has_value() ||
+               operatorTable.plainForm(operatorTable.uri(oper)).has_value();
+    };
+    std::vector<bool> grownInPlace(stateCount, false);
+    if (!armComponents.empty()) {
+        for (size_t j = 0; j < stateCount; ++j) {
+            const size_t portAt = portBase + j;
+            if (portAt >= body->ports.size() || body->ports[portAt] == nullptr ||
+                stateTypes[j] == nullptr || stateTypes[j]->code() != TypeCode::Array) {
+                continue;
+            }
+            node_handle_t port = body->ports[portAt];
+            bool reaches       = !armComponents[j].empty();
+            bool updated       = false;
+            for (node_handle_t component : armComponents[j]) {
+                node_handle_t at = component;
+                if (at == nullptr) {
+                    reaches = false;
+                    break;
+                }
+                while (at != port) {
+                    if (!isStateUpdate(at)) {
+                        reaches = false;
+                        break;
+                    }
+                    const auto normIns = normInputsOf(at);
+                    if (normIns.empty()) {
+                        reaches = false;
+                        break;
+                    }
+                    at      = nodeDraftOf(at)->ref(normIns.front());
+                    updated = true;
+                }
+                if (!reaches) {
+                    break;
+                }
+            }
+            grownInPlace[j] = reaches && updated;
+        }
+    }
     for (size_t j = 0; j < stateCount; ++j) {
         Type *element       = nullptr;
         node_handle_t value = nullptr;
+        if (grownInPlace[j] && next[j] != nullptr) {
+            // The arms grew this state in place, so the round leaves the array it appended to: the
+            // position is a copy of it, taken in the round, once per round -- the same copy
+            // `appendedShape` makes, at the place the append itself is one arm's component.
+            const uint32_t grownRegion = draft.insertRegion();
+            draft.setInsertRegion(body->region);
+            node_handle_t snapshot = variableOperator(camel::core::oper::CopyArray, next[j]);
+            draft.setInsertRegion(grownRegion);
+            if (forceStates > 1 && j < forceStates) {
+                roundValues[j] = snapshot;
+                roundNeedsCopy = true;
+            }
+            collected.push_back(stateTypes[j]);
+            values.push_back(snapshot);
+            sequence.push_back(forceStates > 1 ? false : true);
+            continue;
+        }
         if (appendedShape(j, element, value)) {
             // The append is the collection of the elements, and the state the rounds grew is the
             // array those elements make. The state itself is one array every round writes into, so

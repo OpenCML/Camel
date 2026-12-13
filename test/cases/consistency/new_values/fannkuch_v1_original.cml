@@ -83,8 +83,8 @@ func fannkuch(n: int) => int[] {
                 if count[rr] > 0 then (rr, false) else (rr + 1, true)
             }
         }
-        r = inc.0
-        done = inc.0 >= n
+        r = (inc->last).0
+        done = (inc->last).0 >= n
         nperm = nperm + 1
         tick + 1
     }
