@@ -117,9 +117,19 @@ export CAMEL_HOME="$PWD/out/TAGWORD"
 argv=()
 while IFS= read -r word || [ -n "$word" ]; do argv+=("$word"); done < 'SCRATCH/run-argv.txt'
 rm -f 'SCRATCH/run.stdout' 'SCRATCH/run.stderr' 'SCRATCH/run.exit' 'SCRATCH/run.timeout'
+# A crash leaves a core only when the shell that starts the process allows one, and a core is
+# the only way to a stack: the binary has no backtrace of its own. The limit is raised for this
+# invocation alone, and the stack of a crash is appended to the stream the reader already reads.
+ulimit -S -c unlimited 2>/dev/null
+core_since=$(( $(date +%s) - 1 ))
 SECONDS=0
 timeout -k 5 LIMIT "$camel" "${argv[@]}" </dev/null >'SCRATCH/run.stdout' 2>'SCRATCH/run.stderr'
 rc=$?
+case "$rc" in
+    132|134|135|136|139)
+        bash "$PWD/scripts/host-core-backtrace.sh" "$camel" "$core_since" "$PWD" >>'SCRATCH/run.stderr' 2>&1 </dev/null || true
+        ;;
+esac
 if [ "$rc" -eq 124 ] || { [ "$rc" -eq 137 ] && [ "$SECONDS" -ge LIMIT ]; }; then
     echo LIMIT > 'SCRATCH/run.timeout'
 fi

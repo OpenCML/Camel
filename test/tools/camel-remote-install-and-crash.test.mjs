@@ -1,0 +1,167 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Two readings of `internal/tools/camel-remote.ps1` that no run on a build host announces.
+ *
+ * 1. Which install `-NoBuild` reads. The build host keeps several build seats
+ *    (`.slots/build-0`, `.slots/build-1`, ...), and the install a run wants is the one whose stamp
+ *    matches this checkout. The search section of the generated run script is taken out of the
+ *    here-string, its PowerShell escaping undone, and run with bash against a small tree whose
+ *    `scripts/build-info.js` is a stand-in that compares a stamp with a fingerprint file. It must
+ *    take the matching seat wherever it stands in directory order, refuse only when none matches
+ *    (naming every candidate and why it did not), and let `-AllowStale` vouch for this tree's own
+ *    out/<tag> only.
+ * 2. The stack of a crashed case. The runner's classification of a crash and the helper's one-line
+ *    answers (no gdb, unreadable core pattern) are read without a host.
+ *
+ * Usage: node test/tools/camel-remote-install-and-crash.test.mjs
+ */
+
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import url from 'node:url'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { crashSignalOf, withCoresEnabled } from './crash-backtrace.mjs'
+
+const here = path.dirname(url.fileURLToPath(import.meta.url))
+const root = path.resolve(here, '..', '..')
+const source = fs.readFileSync(path.join(root, 'internal', 'tools', 'camel-remote.ps1'), 'utf8').replace(/\r\n/g, '\n')
+
+const posix = (p) => p.replace(/\\/g, '/')
+
+/** The install search of the run script: its escaping undone, the PowerShell values filled in. */
+function searchSection({ allowStale }) {
+    const open = source.indexOf('# >>> install_search')
+    const close = source.indexOf('# <<< install_search')
+    assert.ok(open !== -1 && close > open, 'the install search markers are not in camel-remote.ps1')
+    return source
+        .slice(source.indexOf('\n', open) + 1, close)
+        // A backtick in the here-string escapes the character after it, whichever it is.
+        .replace(/`([\s\S])/g, '$1')
+        .replaceAll('$verifyTag', 'debug')
+        .replaceAll('$guardConfig', '')
+        .replaceAll('$guardArgs', allowStale ? '--allow-stale' : '')
+        .replaceAll('$AllowStale', allowStale ? 'True' : 'False')
+}
+
+const STAND_IN = `
+const fs = require('fs'), path = require('path')
+const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1] }
+const install = arg('--install'), rootDir = arg('--root')
+const stamp = JSON.parse(fs.readFileSync(path.join(install, 'build-info.json'), 'utf8')).fp
+const want = fs.readFileSync(path.join(rootDir, 'fingerprint'), 'utf8').trim()
+if (stamp === want || process.argv.includes('--allow-stale')) process.exit(0)
+console.log('[camel-remote] changed since the build: src/a.cpp (' + stamp + ' -> ' + want + ')')
+process.exit(4)
+`
+
+function makeWorld({ own, seats }) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-install-'))
+    const tree = path.join(dir, 'tree')
+    const home = path.join(dir, 'home')
+    fs.mkdirSync(path.join(tree, 'scripts'), { recursive: true })
+    fs.writeFileSync(path.join(tree, 'scripts', 'build-info.js'), STAND_IN)
+    fs.writeFileSync(path.join(tree, 'fingerprint'), 'NOW\n')
+    const stamped = (where, fp) => {
+        fs.mkdirSync(where, { recursive: true })
+        if (fp !== null) fs.writeFileSync(path.join(where, 'build-info.json'), JSON.stringify({ fp }))
+    }
+    if (own !== undefined) stamped(path.join(tree, 'out', 'debug'), own)
+    seats.forEach((fp, index) => {
+        if (fp !== undefined) stamped(path.join(home, 'camel-work', '.slots', `build-${index}`, 'out', 'debug'), fp)
+    })
+    fs.mkdirSync(path.join(home, 'camel-work'), { recursive: true })
+    return { dir, tree, home }
+}
+
+function runSearch(world, options) {
+    const script = [
+        'set -u',
+        'wait_notice_begin() { :; }',
+        'wait_notice_end() { :; }',
+        'R=' + JSON.stringify(posix(world.tree)),
+        'HOME=' + JSON.stringify(posix(world.home)),
+        'cd "$R"',
+        searchSection(options),
+        'echo "FOUND=$install_found"',
+        'echo "VERIFY=$verify_dir"',
+        'printf "SEARCHED<<\\n%s>>\\n" "$install_searched"',
+    ].join('\n')
+    const done = spawnSync('bash', ['-s'], { input: script, encoding: 'utf8', timeout: 60000 })
+    assert.equal(done.status, 0, `the search section failed:\n${done.stderr}`)
+    const out = done.stdout
+    return {
+        found: /^FOUND=(.*)$/m.exec(out)[1],
+        searched: /SEARCHED<<\n([\s\S]*)>>/.exec(out)[1],
+    }
+}
+
+// 1a. build-0 is old, build-1 is built from this tree: the second seat is the install.
+{
+    const world = makeWorld({ own: undefined, seats: ['OLD', 'NOW'] })
+    const got = runSearch(world, { allowStale: false })
+    assert.equal(posix(got.found), posix(path.join(world.home, 'camel-work', '.slots', 'build-1', 'out', 'debug')))
+    assert.match(got.searched, /build-0\/out\/debug: built from other sources -- changed since the build/)
+}
+
+// 1b. the tree's own out/debug is old too: still the matching seat, and the older ones are listed.
+{
+    const world = makeWorld({ own: 'OLD', seats: ['OLD', 'NOW'] })
+    const got = runSearch(world, { allowStale: false })
+    assert.match(posix(got.found), /\.slots\/build-1\/out\/debug$/)
+    assert.match(got.searched, /^out\/debug: built from other sources/m)
+}
+
+// 1c. none matches: nothing is found, and every candidate is named with its reason.
+{
+    const world = makeWorld({ own: 'OLD', seats: ['OLD', null, undefined] })
+    const got = runSearch(world, { allowStale: false })
+    assert.equal(got.found, '')
+    assert.match(got.searched, /^out\/debug: built from other sources -- changed since the build/m)
+    assert.match(got.searched, /build-0\/out\/debug: built from other sources -- changed since the build/)
+    assert.match(got.searched, /build-1\/out\/debug: no build-info\.json/)
+}
+
+// 1d. -AllowStale does not turn an old seat into the install: the matching seat still wins ...
+{
+    const world = makeWorld({ own: undefined, seats: ['OLD', 'NOW'] })
+    const got = runSearch(world, { allowStale: true })
+    assert.match(posix(got.found), /\.slots\/build-1\/out\/debug$/)
+}
+
+// 1e. ... and with nothing matching it vouches for this tree's own out/debug and for nothing else.
+{
+    const own = makeWorld({ own: 'OLD', seats: ['OLD'] })
+    assert.equal(runSearch(own, { allowStale: true }).found, 'out/debug')
+    const outside = makeWorld({ own: undefined, seats: ['OLD'] })
+    assert.equal(runSearch(outside, { allowStale: true }).found, '')
+}
+
+// 2. what the runner takes for a crash, and how it starts a case that may crash
+assert.equal(crashSignalOf(null, 'SIGSEGV'), 'SIGSEGV')
+assert.equal(crashSignalOf(139, null), 'SIGSEGV')
+assert.equal(crashSignalOf(134, null), 'SIGABRT')
+assert.equal(crashSignalOf(null, 'SIGKILL'), null)
+assert.equal(crashSignalOf(137, null), null)
+assert.equal(crashSignalOf(1, null), null)
+const launch = withCoresEnabled('/x/camel', ['a', 'b c'])
+assert.equal(launch.command, 'bash')
+assert.deepEqual(launch.args.slice(3), ['/x/camel', 'a', 'b c'])
+assert.match(launch.args[1], /ulimit -S -c unlimited/)
+
+// 2b. the helper never fails the run and says why there is no stack: here, no gdb on the path
+{
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-nogdb-'))
+    const helper = posix(path.join(root, 'scripts', 'host-core-backtrace.sh'))
+    const done = spawnSync('bash', ['-c', 'B=$(command -v bash); PATH="$1" "$B" "$2" /x/camel 0', '_', posix(empty), helper], {
+        encoding: 'utf8',
+        timeout: 30000,
+    })
+    assert.equal(done.status, 0)
+    assert.match(done.stdout, /^\[crash backtrace\] gdb is not installed on this host/)
+}
+
+console.log('camel-remote install choice and crash backtrace: 5 install cases, runner crash rules, helper without gdb')

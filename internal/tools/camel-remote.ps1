@@ -4114,11 +4114,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
             # with the layer named, which is the one form the runner does not have to guess a layer
             # for. No `--changed-files`: the change is what selected nothing, and reading the layer
             # through it would be the widening this fallback is not.
-            "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
+            "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
         } else {
             $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
             $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+            "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
         }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
@@ -4129,7 +4129,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+        "ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
     } else {
         ':'
     }
@@ -6180,6 +6180,7 @@ if [ '$NoBuild' = 'True' ]; then
     # Every path looked at is kept: "no install of this tree" is only useful with the paths that were
     # searched beside it, and a lane that has to build anyway needs to see that the search happened
     # before it gives up an hour.
+    # >>> install_search
     verify_dir="out/$verifyTag"
     install_found=''
     install_searched=''
@@ -6188,6 +6189,10 @@ if [ '$NoBuild' = 'True' ]; then
     # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a third place to look beside this
     # tree's own `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking
     # for the install the last build in its slot wrote would be told there is none.
+    # Every candidate is judged on its own stamp, strictly: --allow-stale is left out of the candidate
+    # check, because a check that passes everything would take the first candidate in directory order
+    # (an old slot) instead of the one built from these sources. The first candidate whose stamp
+    # matches is the install; the others are only listed, with the reason each one was not it.
     wait_notice_begin "the install search for out/$verifyTag" "this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
     for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
@@ -6205,7 +6210,7 @@ if [ '$NoBuild' = 'True' ]; then
 "
             continue
         fi
-        cand_out=`$(node scripts/build-info.js check --install "`$cand" --root "`$R" $guardArgs 2>&1)
+        cand_out=`$(node scripts/build-info.js check --install "`$cand" --root "`$R" $guardConfig 2>&1)
         cand_rc=`$?
         if [ "`$cand_rc" -eq 0 ]; then
             verify_dir="`$cand"
@@ -6228,6 +6233,15 @@ if [ '$NoBuild' = 'True' ]; then
 "
     done
     wait_notice_end
+    # -AllowStale vouches for this tree's own out/<tag> being older than these sources and for nothing
+    # else, so it is consulted only when no candidate matched, and only for that one path.
+    if [ -z "`$install_found" ] && [ '$AllowStale' = 'True' ] && [ -f "out/$verifyTag/build-info.json" ]; then
+        if node scripts/build-info.js check --install "out/$verifyTag" --root "`$R" $guardArgs >/dev/null 2>&1; then
+            verify_dir="out/$verifyTag"
+            install_found="out/$verifyTag"
+        fi
+    fi
+    # <<< install_search
     if [ -z "`$install_found" ]; then
         echo "[camel-remote] -NoBuild refused: no install of these sources was found, so this run has nothing to read. The paths searched, in this order:"
         printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
@@ -6401,7 +6415,7 @@ if [ '$NoBuild' = 'True' ]; then
         # to the plan run: a reading that replayed a refused install has to carry that fact on its
         # own lines (test/tools/provenance.mjs: staleAllowedMark), and the only copy of it is this
         # output.
-        guard_out=`$(node scripts/build-info.js check --tag '$verifyTag' $guardArgs 2>&1)
+        guard_out=`$(node scripts/build-info.js check --install "`$verify_dir" --root "`$R" $guardArgs 2>&1)
         guard=`$?
         printf '%s\n' "`$guard_out"
         stale=`$(printf '%s\n' "`$guard_out" | grep -o '\[STALE-ALLOWED[^]]*\]' | head -1)
@@ -6823,8 +6837,10 @@ $vscodeDeps
 # The plan runs `-Jobs` cases at once and nothing else decides how many: the runner's permits are the
 # width it was given, and the test slot this run already holds is what says the host is not being asked
 # for more runs than it has seats. A case never waits for a ticket, so no case can be "waiting" rather
-# than running. The shell that starts the runner turns core dumps off (ulimit -c 0), which every
-# case inherits: a crashing case is still red, and does not spend time writing a core.
+# than running. The shell that starts the runner sets the soft core limit to 0 and asks the runner
+# for crash backtraces (CAMEL_TEST_CRASH_BACKTRACE): a case the runner starts raises its own soft
+# limit, writes a core if it crashes, and the runner prints that case's stack into its stderr on the
+# host (scripts/host-core-backtrace.sh) and deletes the core. Nothing but a crashing case writes one.
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then
     echo "[camel-remote] no admission tool at `$CAMEL_RUN; refusing to run without one." >&2
