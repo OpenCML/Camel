@@ -1904,9 +1904,10 @@ if (mode === '--write' || mode === '--generate') {
         const entries = catalogEntries(records)
         const tests = loadTests(root)
         const pins = loadExamplePins(root)
-        // A diagnostic with no pin yet is shown from the search this run makes, so the page keeps
-        // that example from then on instead of moving when a test is added later. The pin file is
-        // not written here: `--pin-examples` is its only writer, and this run only reads it.
+        // A diagnostic with no pin yet is shown from the search this run makes, and that example is
+        // not kept: it can move when a test is added later, until `--pin-examples` writes it down.
+        // The pin file is not written here: `--pin-examples` is its only writer, and this run only
+        // reads it.
         //
         // The example of a code is the test that names it, so a code that no plan entry names yet
         // gets no pin: run this before the entry is written and the example the page shows stays
