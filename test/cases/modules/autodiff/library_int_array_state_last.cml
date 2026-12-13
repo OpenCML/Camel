@@ -4,9 +4,13 @@
  * neither the integer nor an array of them has a direction of its own, and design principles 9.9
  * give the array of them the gradient type it already has and no tangent besides. The lift therefore
  * carries the state as it is, and it must not start pairing the array merely because an array is
- * also the shape a collected value has. The program reads the loop's value and multiplies by the
- * weight that does move, so the reading says the discrete state neither stopped the lift nor put a
- * direction of its own into the answer.
+ * also the shape a collected value has.
+ *
+ * The program stops at the cut: `split` refuses this loop by name (`cause=forward`, "split does not
+ * build this function"), on both back ends, with nothing on stdout. That refusal is what the case
+ * pins -- the state is neither lifted with a tangent beside it nor paired, so it stops where a shape
+ * the lift has no answer for always stopped. A lift that started pairing the array would print a
+ * number here instead of refusing, and the case would go red.
  */
 import { grad as engine_grad } from autodiff
 import { abs } from math
