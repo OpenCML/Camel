@@ -45,6 +45,9 @@
 #include "camel/core/index_semantics.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/type/base.h"
+#include "camel/graph/graph.h"
+#include "camel/graph/graph_view.h"
+#include "camel/ops/oper_shape.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/loop.h"
@@ -52,7 +55,9 @@
 
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace camel::runtime::fact {
@@ -156,6 +161,68 @@ nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, 
 /// needs the whole sequence of *its* parameter is that body's fact, asked at its own port.
 bool portNeedsWholeSequence(
     FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
+
+/// Whether the reader `ref` takes no more than the end and the extent of the value `value` names --
+/// Whether the reader `ref` reads no element of the value whose port `port` is -- the rule
+/// `core.portNeedsWholeSequence` is computed from, stated once for both of its callers.
+///
+/// The reading is the operator's shape and nothing else: a read of the last element takes that
+/// element and reads nothing before it, and a read of the length reads no element at all (a length
+/// is not an element). Every other shape reads its operand -- an element read takes one, a
+/// construction takes its fields, a conversion and an entering take the value -- and so does a node
+/// with no shape at all. `port` is not asked: the shape is the operator's, so it answers the same
+/// wherever the operator stands, and an index the program computed is a reader of the sequence like
+/// any other.
+///
+/// It is read off `camel::graph::GraphView`, the face a draft graph and a frozen graph share, so a
+/// reader that has the graph at compile time (the builder deciding whether a loop may own its state
+/// in place) and the fact's own computation at run time ask the same implementation rather than two
+/// that must be kept in step. Neither `Program` nor `FactStore` is needed: the answer is the body's
+/// own reading of the graph it is asked about. The two callers are in different libraries, so the
+/// rule is defined here in the header rather than in one translation unit.
+inline bool readsOnlyTheEndOf(const camel::graph::Graph &graph, camel::graph::NodeRef reader) {
+    const camel::graph::GraphView &view = graph.view();
+    if (!view.contains(reader)) {
+        return false;
+    }
+    switch (view.shapeOf(reader)) {
+    case camel::ops::OperShape::LastElement:
+    case camel::ops::OperShape::LengthOnly:
+        return true;
+    case camel::ops::OperShape::None:
+    case camel::ops::OperShape::Conversion:
+    case camel::ops::OperShape::Clone:
+    case camel::ops::OperShape::Construction:
+    case camel::ops::OperShape::Access:
+    case camel::ops::OperShape::Entering:
+    case camel::ops::OperShape::Refining:
+        return false;
+    }
+    return false;
+}
+
+/// Whether the consumers of the value the port `port` names need the whole sequence: `false` when
+/// every one of them answers `readsOnlyTheEndOf`, `true` when any does not, when the value is
+/// handed to a reader with a shape that reads its operand, and at a node that is not a port at all
+/// (nothing states that a node which is not a parameter of a body leaves the sequence whole).
+inline bool
+portConsumersNeedWholeSequence(const camel::graph::Graph &graph, camel::graph::NodeRef port) {
+    const camel::graph::GraphView &view = graph.view();
+    if (!view.contains(port) || view.kindOf(port) != camel::graph::NodeKind::Port) {
+        return true;
+    }
+    for (camel::graph::NodeRef user : view.users(port, camel::graph::PortGroup::Normal)) {
+        if (!readsOnlyTheEndOf(graph, user)) {
+            return true;
+        }
+    }
+    for (camel::graph::NodeRef user : view.users(port, camel::graph::PortGroup::Context)) {
+        if (!readsOnlyTheEndOf(graph, user)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The effects of the regions a control node runs (`core.regionEffects`): a merge's arms, a LOOP's
 /// body and condition, an EACH's body and condition. Empty for every other node. A region is not an

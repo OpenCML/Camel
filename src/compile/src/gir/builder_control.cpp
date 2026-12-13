@@ -20,7 +20,9 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
@@ -6535,6 +6537,96 @@ void Builder::markLoopStateInPlaceOne(
     }
     for (const Update &update : appends) {
         nodeGraphOf(update.node)->edit().retargetOperNode(nodeIdOf(update.node), update.form);
+    }
+}
+
+void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph) {
+    if (graph == nullptr) {
+        return;
+    }
+    auto &draft       = graph->edit();
+    const auto &table = camel::core::OperatorTable::instance();
+    // Whether `reader` takes no more than the end and the extent of the value `value` names. The
+    // rule is the one the runtime fact is computed from (`fact::readsOnlyTheEndOf`, read off the
+    // graph view the draft and a frozen graph share), so this side does not state the reading
+    // again. A reader that is a call has no shape of its own: what it needs of the value is the
+    // callee body's answer at the port that takes this argument, and that body is asked once, at
+    // its own port (`fact::portConsumersNeedWholeSequence`).
+    const auto readsOnlyTheEnd = [&](node_handle_t value, node_handle_t reader) {
+        if (camel::runtime::fact::readsOnlyTheEndOf(draft, reader.id)) {
+            return true;
+        }
+        if (!graph->hasFuncTarget(reader.id)) {
+            return false;
+        }
+        const auto &target = graph->funcTarget(reader.id);
+        if (target == nullptr) {
+            return false;
+        }
+        const auto inputs = normInputsOf(reader);
+        size_t position   = inputs.size();
+        for (size_t i = 0; i < inputs.size(); ++i) {
+            if (inputs[i] == nodeIdOf(value)) {
+                position = i;
+                break;
+            }
+        }
+        if (position == inputs.size()) {
+            return false;
+        }
+        const camel::graph::Graph *callee = &target->view();
+        const auto ports                  = callee->view().ports(camel::graph::PortGroup::Normal);
+        if (position >= ports.size()) {
+            return false;
+        }
+        return !camel::runtime::fact::portConsumersNeedWholeSequence(*callee, ports[position]);
+    };
+    const auto isMemberRead = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const camel::core::OperId oper = operIdOf(node);
+        return oper != camel::core::kNoOper && table.uri(oper) == camel::core::kAccessOperatorUri;
+    };
+    std::vector<node_handle_t> loops;
+    for (size_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        const auto ref                 = static_cast<runtime::gc_node_ref_t>(id);
+        const runtime::DraftNode *node = draft.node(ref);
+        if (node != nullptr && node->header.kind == runtime::GCNodeKind::Loop) {
+            loops.push_back(graph->view().ref(ref));
+        }
+    }
+    for (node_handle_t loop : loops) {
+        bool readAsSequence = false;
+        // The loop's value is read through the member read the delivery built
+        // (`attachVisibleLoopSequence`), one per state: what the program does with that member is
+        // the reader, and a reader of any other shape keeps the sequence.
+        for (const auto &users : {normUsersOf(loop), withUsersOf(loop)}) {
+            for (runtime::gc_node_ref_t id : users) {
+                const node_handle_t reader = nodeDraftOf(loop)->ref(id);
+                if (isMemberRead(reader)) {
+                    for (const auto &fromMember : {normUsersOf(reader), withUsersOf(reader)}) {
+                        for (runtime::gc_node_ref_t inner : fromMember) {
+                            if (!readsOnlyTheEnd(reader, nodeDraftOf(reader)->ref(inner))) {
+                                readAsSequence = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (!readsOnlyTheEnd(loop, reader)) {
+                    readAsSequence = true;
+                }
+            }
+            if (readAsSequence) {
+                break;
+            }
+        }
+        if (!readAsSequence) {
+            continue;
+        }
+        const uint32_t region = draft.loopRegionOf(nodeIdOf(loop), runtime::GCRegionKind::LoopBody);
+        camel::runtime::fallBackToCopyingUpdates(draft, region);
     }
 }
 

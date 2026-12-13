@@ -270,33 +270,6 @@ std::vector<std::vector<Anchor>> noBulkAnchors(const Program &, const GCGraph &)
 
 // ---- core.portNeedsWholeSequence -------------------------------------------------------------
 
-/// Whether the operation at `ref` reads no element of the value `port` carries: a shape stated
-/// where the operator is registered says so, and that statement is the whole of the reading
-/// (`shapeOfOperation`) -- what a node does, not what its name is. Two shapes say it: a read of the
-/// last element takes that element and reads nothing before it, and a read of the length reads no
-/// element at all (a length is not an element). Every other shape reads its operand -- an element
-/// read takes one, a construction takes its fields, a conversion and an entering take the value --
-/// and so does a node with no shape at all. `port` is not asked: the shape is the operator's, so it
-/// answers the same wherever the operator stands, and an index the program computed is a reader of
-/// the sequence like any other (`x[len(x) - 1]` is an element read, not a statement about the last
-/// element).
-bool nodeReadsOnlyTheLast(const GCGraph &graph, gc_node_ref_t /*port*/, gc_node_ref_t ref) {
-    switch (shapeOfOperation(graph, ref)) {
-    case OperShape::LastElement:
-    case OperShape::LengthOnly:
-        return true;
-    case OperShape::None:
-    case OperShape::Conversion:
-    case OperShape::Clone:
-    case OperShape::Construction:
-    case OperShape::Access:
-    case OperShape::Entering:
-    case OperShape::Refining:
-        return false;
-    }
-    return false;
-}
-
 /// The ports of a body graph are where `core.portNeedsWholeSequence` has an answer: a PORT node is
 /// where the body names one of its parameters, so the reading is asked at the port and stored
 /// there.
@@ -321,18 +294,7 @@ std::optional<bool> computePortNeedsWholeSequence(std::span<const Anchor> anchor
         "core.portNeedsWholeSequence computes graph '{}' port {}",
         graph.name(),
         static_cast<unsigned>(port));
-    // A port nothing reads hands the sequence to nobody, so nothing needs it whole.
-    for (gc_node_ref_t user : graph.uses().norm(port)) {
-        if (!nodeReadsOnlyTheLast(graph, port, user)) {
-            return true;
-        }
-    }
-    for (gc_node_ref_t user : graph.uses().with(port)) {
-        if (!nodeReadsOnlyTheLast(graph, port, user)) {
-            return true;
-        }
-    }
-    return false;
+    return portConsumersNeedWholeSequence(graph, static_cast<camel::graph::NodeRef>(port));
 }
 
 // ---- core.loopDomain -------------------------------------------------------------------------

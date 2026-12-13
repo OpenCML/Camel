@@ -173,6 +173,12 @@ class LoopView {
     /// collects (so a tuple whenever valueIsTuple(); otherwise the state itself when k = 1). It
     /// is the value the result of the body region forwards.
     gc_node_ref_t nextState() const;
+    /// The c-th value the body gives this round for a slot the loop already collects: the value the
+    /// body's result writes at place `bodyCollectionResultIndex(c)`, read the way the state values
+    /// beside it are. It is what a producer that adds slots after the ones a loop has keeps in
+    /// place, so the slots already collected and the new ones follow one order. Invalid for a loop
+    /// that does not collect, and for `c` past the slots it has.
+    gc_node_ref_t collectionSlotValue(size_t c) const;
     /// The node the body (condition) ends in: nextState(), or a GATE in front of it that orders
     /// the value after the statements of the body.
     gc_node_ref_t bodyResult() const;

@@ -16,6 +16,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -230,6 +231,19 @@ gc_node_ref_t LoopView::nextState() const {
         value = with.front();
     }
     return value;
+}
+
+gc_node_ref_t LoopView::collectionSlotValue(size_t c) const {
+    if (c >= collectionCount_) {
+        return kInvalidNodeRef;
+    }
+    // The body's result is the construction whose values the state and the collected values are, in
+    // that order (the state first; `bodyCollectionResultIndex` places a slot after it). One reader
+    // takes those values -- the same one a consumer of the tuple reads.
+    const std::vector<gc_node_ref_t> values =
+        camel::transforms::constructionValuesOf(view_, nextState());
+    const size_t index = layout_.bodyCollectionResultIndex(c);
+    return index < values.size() ? values[index] : kInvalidNodeRef;
 }
 
 Type *LoopView::bodyResultType() const {
