@@ -920,6 +920,18 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
                 // either (design/release streams 2.4).
                 continue;
             }
+            if (loop.cursorSlot != UINT32_MAX) {
+                // A space the rounds pull from has no round count before the first pull: a stream's
+                // elements do not exist until a round asks for one, and a space of several
+                // sequences may hold one beside a counted component (`ExecLoop::cursorSlot`,
+                // exec_plan.h). Blocks are cut from that count and each one is handed the rounds it
+                // owns, so this repetition runs the linear way instead, where the rounds are pulled
+                // one at a time by the same loop events every back end that walks the plan uses
+                // (loop_frame.h, `openStreamConsumption`). This is not a refusal and nothing is
+                // said about it: the shape has no count to split, so there is no other way it could
+                // have run.
+                continue;
+            }
             bool plain = true;
             for (size_t other = 0; other < loops.size() && plain; ++other) {
                 if (other == l) {
