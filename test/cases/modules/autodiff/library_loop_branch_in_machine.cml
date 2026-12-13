@@ -19,7 +19,7 @@ func f(n: int) => float {
 
 func by_hand(w: float, n: int) => float {
     let both = loop s = 1.0, d = 0.0 for i in 0 .. n do (s * w + (if s > 1.5 then 0.5 * s else 1.0), d * w + s + (if s > 1.5 then 0.5 * d else 0.0))
-    return both.1
+    return (both->last).1
 }
 
 func main() sync {
