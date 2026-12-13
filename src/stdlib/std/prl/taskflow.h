@@ -248,6 +248,31 @@ class TaskflowGcGate {
     std::vector<std::unique_ptr<ThreadState>> threads_;
 };
 
+/// One producer's walk over a region's nodes: where it stopped, the loop whose element it has to
+/// hand out, and whether the round it just ran handed one out. A walk is resumed rather than
+/// restarted, so the frames it holds keep what it computed before it stopped. The answer is a
+/// field and not something a caller recomputes from `position`: a loop's rounds are run at the
+/// events of the plan and the node only reads the state they left, so "did this round hand an
+/// element out" is not the same question as "which node comes next".
+class RegionWalk {
+  public:
+    /// The node this walk goes on from.
+    size_t position = 0;
+    /// The loop whose element the next round hands out, or null between two producers.
+    const camel::runtime::ExecLoop *producing = nullptr;
+    /// The element the round just ran handed out; read only while `yielded` is true.
+    slot_t answer{};
+    /// Whether the round just ran handed an element out, as the loop's own pull answered.
+    bool yielded = false;
+
+    /// Goes on from `from`, handing out the elements of `loop` when there is one.
+    void resume(size_t from, const camel::runtime::ExecLoop *loop) {
+        position  = from;
+        producing = loop;
+        yielded   = false;
+    }
+};
+
 // A region of the constructing thread, entered and left any number of times; left on
 // destruction.
 class TaskflowGcRegion {
