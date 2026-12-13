@@ -21,7 +21,7 @@ tier = "slow"
 
 [[tests]]
 name = "print_then_run_agrees_with_the_origin"
-desc = "The `std::cml` round trip measured as behaviour, not as text: each of the seven cases that behave differently after a print is printed, the printed program is run, and its `rc` and `stdout` are compared with the origin's (a diagnostic's file path is normalized to `<PATH>`, because the printed program lives in a scratch directory). One line per case -- `case=<name> rc=<n> stdout=identical` -- so the reading says which cases ran, not just that the whole thing passed. The list is seven and not nine: the reading that a call writes state and the read after it takes that version (`effects/writer_table_through_callee`) lost its subject to the closure-capture the rule (design principles 3.5) and to the `std::cml` subset, which prints neither a `Ref` nor a top-level `var`, so its entry could only ever answer `unmeasurable`; and `linear/runtime/var_read_before_region` lost its program, because its interval loop is a stream walk and its body no longer types, so the compiler refuses it before the printer sees it and its own entries are red with that."
+desc = "The `std::cml` round trip measured as behaviour, not as text: each of the seven cases that behave differently after a print is printed, the printed program is run, and its `rc` and `stdout` are compared with the origin's (a diagnostic's file path is normalized to `<PATH>`, because the printed program lives in a scratch directory). One line per case -- `case=<name> rc=<n> stdout=identical` -- so the reading says which cases ran, not just that the whole thing passed. The list is seven and not nine: the reading that a call writes state and the read after it takes that version (`effects/writer_table_through_callee`) lost its subject to the closure-capture the rule (design principles 3.5) and to the `std::cml` subset, which prints neither a `Ref` nor a top-level `var`, so its entry could only ever answer `unmeasurable`; and `linear/runtime/var_read_before_region` lost its program, because its interval loop is a stream walk and its body does not type, so the compiler refuses it before the printer sees it and its own entries are red with that."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
@@ -69,7 +69,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "never_and_fallible_round_trip_is_the_same_text"
-desc = "The two types a signature can name that the printer used to refuse: `never` (a function that gives no value, `func boom() => never`, which `consistency/fail_never/` writes) and a fallible `int!` (written by the same sentence that writes `T?`, design principles 3.9). The reading is the round trip and not an exit status: `std::cml` prints the program, the printed text names both types, the printed text is fed back in and printed again, and the second text is byte-identical to the first; the printed program also runs with the same stdout and exit status as the original on `std::nvm`. One line per reading (`spelling:`, `text:`, `run:`) so the entry says which spellings it saw. A cell tuple keeps its refusal: it has no source form."
+desc = "The two types a signature can name that the printer writes: `never` (a function that gives no value, `func boom() => never`, which `consistency/fail_never/` writes) and a fallible `int!` (written by the same sentence that writes `T?`, design principles 3.9). The reading is the round trip and not an exit status: `std::cml` prints the program, the printed text names both types, the printed text is fed back in and printed again, and the second text is byte-identical to the first; the printed program also runs with the same stdout and exit status as the original on `std::nvm`. One line per reading (`spelling:`, `text:`, `run:`) so the entry says which spellings it saw. A cell tuple keeps its refusal: it has no source form."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/cml_never_and_fallible_roundtrip.py"
@@ -87,6 +87,18 @@ args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
 # Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
 expect_stdout_contains = ["func picked(c: bool) => int sync", "func main() sync"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "cml.print_open_interval"
+desc = "An interval with an end left out is written back as the marks a program writes -- `xs[0]..`, `..xs[0]`, `..` -- and not as a literal of three fields. The value is the library's `Range` record, whose end field the program leaves empty, so the printer recognises the record by the type the value has and reads which of its ends carries no value from the node: the empty end is the `void` constant a position wraps in its `int?` conversion. The closed interval and the call it is written out as keep their spelling, `1..4`, byte for byte. The printed text of the four open forms is the interval, and the entry's negative assertion fails on `as int?` and on `{ start:`, the two spellings a record literal writes."
+kind = "behavior"
+case = "../../../cases/trans/cml/open_interval.cml"
+args = ["${case}", "std::cml", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["return xs[0]..", "return ..xs[0]", "return ..", "return 1..4"]
+expect_output_not_contains = ["as int?", "{ start:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
