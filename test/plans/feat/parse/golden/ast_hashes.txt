@@ -2132,7 +2132,7 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 a8eb2f9882dfbb37 ok test/cases/compile/stream/fanout_effects.cml
 41bdd148c9f88341 ok test/cases/compile/stream/fanout_tuple.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
-ba120d1013e06a97 ok test/cases/compile/stream/for_loop.cml
+823bf972eab8e5ec ok test/cases/compile/stream/for_loop.cml
 e8b9de100a42bdea ok test/cases/compile/stream/generic_stream.cml
 ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 32065c8eee1d3a05 ok test/cases/compile/stream/interval_loop.cml
@@ -2166,7 +2166,7 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 2160bad239b315db ok test/cases/compile/stream/range_value_from_array.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
-0123099ab232c2a9 ok test/cases/compile/stream/stream_of_sequence.cml
+5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 d04434516b9b3619 ok test/cases/compile/stream/take_short_stream.cml
 e62a71f5e7c4730e ok test/cases/compile/stream/take_terminates.cml
 eea7b295505b8cef ok test/cases/compile/stream/tuple_stream.cml
@@ -2179,9 +2179,9 @@ dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 c6dcf88ed0e5f651 ok test/cases/compile/stream/type_in_collection.cml
 b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
 3cc1c6834f204949 ok test/cases/compile/stream/type_signature.cml
-db0628e6d391ee1f ok test/cases/compile/stream/unfold.cml
+c4fe4f369c5453b7 ok test/cases/compile/stream/unfold.cml
 2909af48077e8270 ok test/cases/compile/stream/unfold_sequence.cml
-2bab0e29c0d34f66 ok test/cases/compile/stream/while_effects.cml
+ab57279ad790366a ok test/cases/compile/stream/while_effects.cml
 71c01ece81b2cf19 ok test/cases/compile/struct_entry/concrete_into_open.cml
 fdb87803a72e8c6b ok test/cases/compile/struct_join/concat_and_equality.cml
 4b9b3b1842b8a691 ok test/cases/compile/struct_join/join_arms.cml
