@@ -3918,3 +3918,15 @@ libraryReds 两边 [] ｜ crashed 两边 1（take_short_stream 既有）｜ time
 - 判据全过：`libraryReds` 仍 `[]`（绑参数顺序没打死库侧）⇒ 两笔同枝（`3322fd3128` 记录图的参数、`d1908465c4` nvm/fvm 绑回）可以进队列。
 - **另一个缺口**（报点写卡）：`pull_order`/`fanout_effects`/`operator_for_*` 仍报 `loop_frame.h` 的 "a construction that delivers a stream holds a value that is not a recipe"，但**不在 `openRegion` 这一步**——是"构造交出的值根本没写成 recipe"（`writeRegionRecipe` 没在该位置被调用 / `deliveringLoopAt` 没认出）。该侧文件是 `builder_control.cpp`，正在 `1291` 手里 ⇒ 排在 `1291` 之后。
 - 读数形状：`map_three_owners` 仍红但**红因换层**（不再是 gap 诊断，而是 stdout 内容不对）——**形态变化要单独列**，不当恶化也不当转绿。
+## 12-13 下午（六）：晋级 224 发布，闸门只差一条
+
+```
+job 20261213-043513-80c534c4  tip 80c534c473ca  verdict: no new red  elapsed 6m44s
+develop ba999e03d5 → 80c534c473ca ｜ tag promotion/224 ｜ records 落 integration 4a5d9b8d60b8
+[s] total 9343, pass 5399, fail 207, skip 3732, back end not selected 3690
+红表：`# 212 failed in this layer; 3 taken in as known; 209 left`｜record readings.fail 209（与 summary 差 2，照抄待查）
+```
+- 与 223 逐名比：**新增 5 条全部落在已有卡上**（223 里那些 `unmeasured` 这次被测出：`unfold_sequence`→`1078`、两条 gpu→`1280`/`1273`、`walk_state.fvm`→`1074`、`stream_library.values.fvm`→`1078`）；**消失 2 条都是"这次没读那个后端"**（`.nvm`/`.prl`）⇒ 记未读，不记修好；**class 变化 1 条且方向正确**：`chunks_shapes` `signal → exit`。
+- **发布闸"新增崩溃为 0"还差 1 条**：全表 `signal` 只剩 `stream.take_short_stream`（`C-1210-1288`）。`new_reds 0 / unowned []`。
+- **覆盖缺口（重要）**：224 只读 `fvm`（5653 例），223 读 `backends all`（8350 例）⇒ `unread_reds = 105`。下一趟要查明 223 是不是带了 `--backends all`，并**默认把副本读回来**——未读的副本不算通过。
+- 环境：`[load] 1m 19.4 > 8` ⇒ 只取 PASS/FAIL 与 class，毫秒数不作基线。
