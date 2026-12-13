@@ -4945,6 +4945,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // 3.10), so it is written where a statement goes and there is no
     // value to bind. The node's own value is still the state the rounds hand on -- the empty tuple,
     // or the `var`s the body wrote -- which is the plan's business and not the program's.
+    //
+    // A head that declares state hands the sequence of the states its rounds leave
+    // (design/release reference `repetition` 2.1), or the stream those positions make where the
+    // space is one. A body that ends in a branch or a `match` still goes through the fall-back
+    // below and hands out the state tuple; one card moves that fall-back to the same shape.
     node_handle_t loopValue = loopNode;
     if (declaredStates == 0) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
@@ -4966,9 +4971,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             visible,
             static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
-    } else if (!collected.empty() || !carried.empty()) {
-        const std::vector<Type *> visible(stateTypes.begin(), stateTypes.begin() + declaredStates);
-        loopValue = attachVisibleLoopState(loopNode, visible, 0, gct);
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's

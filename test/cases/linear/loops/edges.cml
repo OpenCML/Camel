@@ -6,7 +6,7 @@ let none: int[] = []
 let squares = loop acc = none for x in 1 .. 6 do acc->append<x * x>
 
 func fib(n: int) => int {
-    let (a, b, k) = loop a = 0, b = 1, k = 0 while k < n do (b, a + b, k + 1)
+    let (a, b, k) = (loop a = 0, b = 1, k = 0 while k < n do (b, a + b, k + 1))->last
     return a
 }
 
@@ -14,5 +14,5 @@ func main() sync {
     let empty = loop acc = 7 for x in none do acc + x
     let never = loop i = 5 while i < 0 do i + 1
     let long = loop s = 0, i = 0 while i < 1000000 do (s + i % 7, i + 1)
-    println(len(empty), len(never), fib(30), squares, long.0)
+    println(len(empty), len(never), fib(30), squares->last, (long->last).0)
 }

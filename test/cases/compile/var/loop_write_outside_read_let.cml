@@ -10,6 +10,6 @@
  * Run: camel test/cases/compile/var/loop_write_outside_read_let.cml std::nvm
  */
 func main() sync {
-    let (_, totals) = loop i = 0, total = 0 while i < 3 do (i + 1, total + i * 7)
-    println(totals->last)
+    let states = loop i = 0, total = 0 while i < 3 do (i + 1, total + i * 7)
+    println((states->last).1)
 }
