@@ -101,7 +101,9 @@ export func strip_suffix(s: string) => string? {
 // The pieces of s between the occurrences of the non-empty sep.
 func cut(s: string, sep: string) => string[] {
     let n = len(sep)
-    let (parts, start, i) = loop parts = [] as string[], start = 0, i = 0 while i + n <= len(s) do if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1)
+    // The loop's value is one element per round -- the round's three states -- so the states after
+    // the last round are its last element.
+    let (parts, start, i) = (loop parts = [] as string[], start = 0, i = 0 while i + n <= len(s) do if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1))->last
     return concat(parts, [s[start..]])
 }
 
