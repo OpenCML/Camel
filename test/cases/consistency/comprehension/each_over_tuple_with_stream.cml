@@ -1,0 +1,38 @@
+/**
+ * An `each` over a space of several sequences one of which is a stream: every round takes one
+ * element of each sequence -- a counted one at the round's number, a streamed one as it arrives --
+ * and the rounds end when any sequence does (repetition reference, the row of several sequences:
+ * "任一边结束就结束"). The space is the tuple the program wrote, not an interval of positions: the
+ * stream's elements do not exist until a round asks for one, so there is no count to walk.
+ *
+ * The body's value is `void`, so the repetition runs for its effects (`repetition` 5, 9.1): each
+ * round prints one number and nothing has to be collected -- a space with a stream component
+ * delivers a stream, and no collector for one exists in this build yet.
+ *
+ * `x * 100 + y` pairs the two elements of a round in one number: `x` from the stream and `y` from
+ * the array. A round that read an element of another round -- the element of the round before, or a
+ * component read at another position -- prints a number that is not in the set below, so the reading
+ * says which round each element belongs to and not just how many rounds ran. The four groups, told
+ * apart by the thousands they add, are: four rounds (the sequences have the same length), a stream
+ * that ends first, an array that ends first, and a range component of three values read at the
+ * round's number with no array of the range built (design principles 4.2).
+ */
+
+import stream
+
+func main() sync {
+    let counting = stream([1, 2, 3, 4])
+    let xs = [10, 20, 30, 40]
+    each for (x, y) in (counting, xs) do println(x * 100 + y)
+
+    let short = stream([1, 2])
+    let three = [10, 20, 30]
+    each for (x, y) in (short, three) do println(1000 + x * 100 + y)
+
+    let long = stream([1, 2, 3])
+    let two = [10, 20]
+    each for (x, y) in (long, two) do println(2000 + x * 100 + y)
+
+    let counted = stream([1, 2, 3])
+    each for (x, y) in (counted, 0..3) do println(3000 + x * 100 + y)
+}
