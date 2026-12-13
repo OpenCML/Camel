@@ -272,9 +272,8 @@ export func sum::<T>(t: T[...]) => T
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example sum<0>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [4.0, 6.0]
-#op('tensor:sum_axis')
 with <axis: int, keepdims: bool = false>
-export func sum::<T>(t: T[...]) => T[...]
+export native func sum::<T>(t: T[...]) => T[...] from 'tensor:sum_axis'
 
 /// The mean of every element, in the operand's element type, with one rounding: the canonical
 /// form of the element type `T` is `mean::<T>(x: T[...]): T = T(sum(float(x)) / float(numel(x)))`.
@@ -302,9 +301,8 @@ export func mean::<T>(t: T[...]) => T
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis is empty
 /// @example mean<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1.5, 3.5]
-#op('tensor:mean_axis')
 with <axis: int, keepdims: bool = false>
-export func mean::<T>(t: T[...]) => T[...]
+export native func mean::<T>(t: T[...]) => T[...] from 'tensor:mean_axis'
 
 /// IEEE 754-2019 maximum of every element (design principles 7.7): a NaN anywhere gives `nan`, and
 /// -0 is below +0. An extremum has no identity, so a tensor with no element is a fault rather than
@@ -344,9 +342,8 @@ export func argmin::<T>(t: T[...]) => int
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example max<0>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [3.0, 4.0]
-#op('tensor:max_axis')
 with <axis: int, keepdims: bool = false>
-export func max::<T>(t: T[...]) => T[...]
+export native func max::<T>(t: T[...]) => T[...] from 'tensor:max_axis'
 
 /// The smallest element of each lane along one axis. An empty axis is a fault: a minimum over no
 /// element has no identity to return. The axis and the flag are the call's `with` arguments --
@@ -355,9 +352,8 @@ export func max::<T>(t: T[...]) => T[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example min<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1.0, 3.0]
-#op('tensor:min_axis')
 with <axis: int, keepdims: bool = false>
-export func min::<T>(t: T[...]) => T[...]
+export native func min::<T>(t: T[...]) => T[...] from 'tensor:min_axis'
 
 /// The position of the largest element of each lane along one axis, an `int` index along that
 /// axis. A tie keeps the earlier position. An empty axis is a fault. The axis and the flag are the
@@ -367,9 +363,8 @@ export func min::<T>(t: T[...]) => T[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example argmax<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1, 1]
-#op('tensor:argmax_axis')
 with <axis: int, keepdims: bool = false>
-export func argmax(t: float[...]) => int64[...]
+export native func argmax(t: float[...]) => int64[...] from 'tensor:argmax_axis'
 
 /// The position of the smallest element of each lane along one axis; a tie keeps the earlier
 /// position. An empty axis is a fault. The axis and the flag are the call's `with` arguments --
@@ -378,9 +373,8 @@ export func argmax(t: float[...]) => int64[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example argmin<0>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [0, 0]
-#op('tensor:argmin_axis')
 with <axis: int, keepdims: bool = false>
-export func argmin(t: float[...]) => int64[...]
+export native func argmin(t: float[...]) => int64[...] from 'tensor:argmin_axis'
 
 // ---- the reductions with their extents stated ----
 
@@ -411,8 +405,7 @@ export func softmax(t: f32[...], axis?: int) => f32[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example softmax([[1.0, 1.0]] as float[1, 2])    // [[0.5, 0.5]]
-#op('tensor:softmax')
-export func softmax(t: float[...], axis?: int) => float[...]
+export native func softmax(t: float[...], axis?: int) => float[...] from 'tensor:softmax'
 
 /// The log of the softmax over `axis`, a position counted from 0 (left out, the last one,
 /// `len(shape(t)) - 1`), computed as its normative definition in Camel, in `f32`.
@@ -425,8 +418,7 @@ export func log_softmax(t: f32[...], axis?: int) => f32[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example log_softmax([[1.0, 1.0]] as float[1, 2])    // [[-0.6931472, -0.6931472]]
-#op('tensor:log_softmax')
-export func log_softmax(t: float[...], axis?: int) => float[...]
+export native func log_softmax(t: float[...], axis?: int) => float[...] from 'tensor:log_softmax'
 
 /// The gradient of the softmax of y with the incoming gradient dy, over the axis (-1 by default).
 /// @pure
@@ -438,8 +430,7 @@ export func softmax_grad(y: f32[...], dy: f32[...], axis?: int) => f32[...]
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example softmax_grad(y, dy)
-#op('tensor:softmax_grad')
-export func softmax_grad(y: float[...], dy: float[...], axis?: int) => float[...]
+export native func softmax_grad(y: float[...], dy: float[...], axis?: int) => float[...] from 'tensor:softmax_grad'
 
 /// Layer normalization of x with gamma and beta, whose extents are the trailing ones of x, over
 /// the trailing axes; eps is 1e-5 by default. The result is `f32`.
@@ -453,8 +444,7 @@ export func layer_norm(x: f32[...], gamma: f32[...], beta: f32[...], eps?: numbe
 /// @pure
 /// @fails fault `DimensionMismatch` when gamma or beta does not match the trailing extents of x
 /// @example layer_norm(x, gamma, beta)
-#op('tensor:layer_norm')
-export func layer_norm(x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...]
+export native func layer_norm(x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...] from 'tensor:layer_norm'
 
 /// The gradient of the `f32` layer normalization with respect to one of its three operands, chosen
 /// by `which` (0 the input, 1 gamma, 2 beta), from the input x, `gamma` and the incoming gradient
@@ -472,8 +462,7 @@ export func layer_norm_grad(x: f32[...], gamma: f32[...], dy: f32[...], which: i
 /// @fails fault `DimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input
 /// @fails fault `RuntimeError` when `which` is not 0, 1 or 2
 /// @example layer_norm_grad(x, gamma, dy, 0)
-#op('tensor:layer_norm_grad')
-export func layer_norm_grad(x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...]
+export native func layer_norm_grad(x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...] from 'tensor:layer_norm_grad'
 
 // ---- linear algebra ----
 
@@ -496,8 +485,7 @@ export func linear(x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...]
 /// @pure
 /// @fails fault `DimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent
 /// @example linear(x, weight, bias)
-#op('tensor:linear')
-export func linear(x: float[...], weight: float[...], bias?: float[...]) => float[...]
+export native func linear(x: float[...], weight: float[...], bias?: float[...]) => float[...] from 'tensor:linear'
 
 // ---- gradient ----
 
@@ -532,8 +520,7 @@ export func ones_like(t: float[...]) => float[...]
 /// @effect reads a file
 /// @fails fault `RuntimeError` when the file is missing, is not a NumPy file, holds a storage type the module does not read, or holds another element type than `T`
 /// @example load_npy::<f32>('x.npy')
-#op('tensor:load_npy_*')
-export func load_npy::<T>(path: string) => T[...]
+export native func load_npy::<T>(path: string) => T[...] from 'tensor:load_npy_*'
 
 // ---- binary form ----
 
@@ -549,5 +536,4 @@ export func load_npy::<T>(path: string) => T[...]
 /// @pure
 /// @fails fault `DimensionMismatch` when the number of bytes does not fit the shape and the element type
 /// @example from_bytes::<f32>(to_bytes([1.0, 2.0] as float[]), [2])
-#op('tensor:from_bytes_*')
-export func from_bytes::<T>(bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>()
+export native func from_bytes::<T>(bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>() from 'tensor:from_bytes_*'
