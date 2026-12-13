@@ -1,7 +1,7 @@
 {
   "kind": "promotion",
-  "promotion": 230,
-  "tip": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+  "promotion": 233,
+  "tip": "b38d454f5cd05b2aec9437b561d2e5806d295407",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
@@ -485,16 +485,16 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 456,
-    "hash": "68b79c9d1b4ed910cacecddbaac9b274b5c1d78550e9d362da7c39d8dbb3f1d7"
+    "hash": "d7bb2e7b0cf67d6abe6fc96eb39aaffb9ffe932c9450c2f9313c823397c75a3b"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T09:55:26.336Z",
+  "measured_at": "2026-12-13T13:14:11.667Z",
   "readings": {
-    "total": 8363,
-    "pass": 8033,
-    "fail": 249,
-    "red": 251,
-    "not_run": 2,
+    "total": 8365,
+    "pass": 8045,
+    "fail": 241,
+    "red": 241,
+    "not_run": 0,
     "skip": 74,
     "known": 5,
     "host": "tangshan88",
@@ -507,7 +507,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-229-reds.tsv",
+    "against": "2026-12-13-promotion-232-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -515,17 +515,18 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 1,
+    "vanished_reds": 2,
+    "unread_reds": 2,
     "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda"
+      "gpu.block_residency adam_three_rounds_cuda",
+      "gpu.block_residency adam_zero_rounds_cuda"
     ],
-    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
+    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-13-promotion-230-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-13-promotion-233-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -536,19 +537,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-13-promotion-230-reds.tsv",
-  "red_table_rows": 251,
-  "durations_file": "internal/reports/2026-12-13-promotion-230-durations.tsv",
-  "durations_on": "record/promotion-230-39d1e89f824e",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-230-reds.tsv",
-  "cards_read_at": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+  "red_table": "internal/reports/2026-12-13-promotion-233-reds.tsv",
+  "red_table_rows": 241,
+  "durations_file": "internal/reports/2026-12-13-promotion-233-durations.tsv",
+  "durations_on": "record/promotion-233-b38d454f5cd0",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-233-reds.tsv",
+  "cards_read_at": "b38d454f5cd05b2aec9437b561d2e5806d295407",
   "cards_at_publish": {
-    "read_at": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+    "read_at": "b38d454f5cd05b2aec9437b561d2e5806d295407",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "0d2919360f6a50e27d3eda5b18d5eeff6241ab51",
-  "pushed_develop_sha": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+  "develop_before": "89a3918d0fcebe4545a7d51d0384a281a56fb66e",
+  "pushed_develop_sha": "b38d454f5cd05b2aec9437b561d2e5806d295407",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
