@@ -1088,7 +1088,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'Env', 'ApprovedBy') |
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
