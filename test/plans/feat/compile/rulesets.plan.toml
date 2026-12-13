@@ -444,7 +444,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_transform_refuses_a_primitive_of_a_callee"
-desc = "A callee is batched like any function, so what it holds that the family has no rule for refuses by name where it is written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`), with the count `asked=1 found=0 missing=1`, not at the call of `f`. The primitive is the one `jvp` names when no forward rule answers (`jvp has no forward rule for 'math:sin_d'`), so a primitive with no law has one example in both transforms, and it is a primitive no family binds -- not a comparison, which the batching family does batch."
+desc = "A callee is batched like any function, so what it holds that the family has no rule for refuses by name where it is written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`), with the count `asked=1 found=0 missing=1`, not at the call of `f`. The primitive is the one `jvp` refuses by name when no rule answers (`transforms: jvp has no rule for <uri> (<why>)`, `math:sin_d` in both), so a primitive with no law has one example in both transforms, and it is a primitive no family binds -- not a comparison, which the batching family does batch."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
