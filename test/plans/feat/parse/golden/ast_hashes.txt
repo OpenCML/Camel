@@ -1988,8 +1988,8 @@ db556e1b3e4993f9 ok test/cases/compile/slot_encoding/negative_int_argument.cml
 aa32b9da79e7b681 ok test/cases/compile/spread_literal/err_array_spread_element_type.cml
 5fb3db4f36431234 ok test/cases/compile/spread_literal/err_array_spread_not_array.cml
 3ec7712ab0e238e1 ok test/cases/compile/spread_literal/err_array_spread_stream.cml
-a161dc7c554c8877 ok test/cases/compile/spread_literal/err_loop_body_spread_join_not_built.cml
 2b86d000f8c9aeba ok test/cases/compile/spread_literal/err_loop_body_spread_state.cml
+4742db20217c793b ok test/cases/compile/spread_literal/loop_body_spread.cml
 bc9a1a082790281a ok test/cases/compile/ssa_lowering/arm_crossing.cml
 e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
 755689864390c969 ok test/cases/compile/ssa_lowering/arm_loop_dispatch.cml
