@@ -16,7 +16,6 @@
 #include "effect_walk.h"
 
 #include "camel/core/operator_semantics.h"
-#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tags.h"
@@ -271,71 +270,31 @@ std::vector<std::vector<Anchor>> noBulkAnchors(const Program &, const GCGraph &)
 
 // ---- core.portNeedsWholeSequence -------------------------------------------------------------
 
-/// Whether the operation at `ref` states that it takes only the last element of its ordinary
-/// operand. The statement is the operator's shape (`shapeOfOperation`), which is the one reading
-/// that says what a node does rather than what its name is.
-bool operatorTakesOnlyTheLast(const GCGraph &graph, gc_node_ref_t ref) {
-    return shapeOfOperation(graph, ref) == OperShape::LastElement;
-}
-
-/// The operator `ref` names, or `kNoOper` when the node runs none.
-camel::core::OperId operatorOf(const GCGraph &graph, gc_node_ref_t ref) {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Oper || !node->hasPayload()) {
-        return camel::core::kNoOper;
-    }
-    const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
-    return body == nullptr ? camel::core::kNoOper : body->oper;
-}
-
-/// Whether the index `ref` names is computed from the length of the value `port` carries -- the
-/// `len(x) - 1` a reader writes to take a sequence's last element by index. A constant or a number
-/// taken from anywhere else is not a statement that only the last element is read.
-bool indexComesFromTheLength(const GCGraph &graph, gc_node_ref_t port, gc_node_ref_t ref) {
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    bool fromTheLength                      = false;
-    for (gc_node_ref_t operand : graph.normInputsOf(ref)) {
-        const camel::core::OperId oper = operatorOf(graph, operand);
-        if (oper == camel::core::kNoOper) {
-            continue; // a constant: a step, not a read of the value
-        }
-        if (table.uri(oper) != camel::core::uri::StructLenArr) {
-            return false;
-        }
-        const auto of = graph.normInputsOf(operand);
-        if (of.size() != 1 || of[0] != port) {
-            return false;
-        }
-        fromTheLength = true;
-    }
-    return fromTheLength;
-}
-
-/// Whether `ref` reads the value `port` carries only through its last element: the shape that says
-/// so, the length (a length is not an element, and a reader that asks it reads no element at all),
-/// or an element read whose index is computed from that length. Every other reader -- the value
-/// passed on whole, iterated (`for e in x`), compared, returned -- reads the sequence.
-bool nodeReadsOnlyTheLast(const GCGraph &graph, gc_node_ref_t port, gc_node_ref_t ref) {
-    if (operatorTakesOnlyTheLast(graph, ref)) {
+/// Whether the operation at `ref` reads no element of the value `port` carries: a shape stated
+/// where the operator is registered says so, and that statement is the whole of the reading
+/// (`shapeOfOperation`) -- what a node does, not what its name is. Two shapes say it: a read of the
+/// last element takes that element and reads nothing before it, and a read of the length reads no
+/// element at all (a length is not an element). Every other shape reads its operand -- an element
+/// read takes one, a construction takes its fields, a conversion and an entering take the value --
+/// and so does a node with no shape at all. `port` is not asked: the shape is the operator's, so it
+/// answers the same wherever the operator stands, and an index the program computed is a reader of
+/// the sequence like any other (`x[len(x) - 1]` is an element read, not a statement about the last
+/// element).
+bool nodeReadsOnlyTheLast(const GCGraph &graph, gc_node_ref_t /*port*/, gc_node_ref_t ref) {
+    switch (shapeOfOperation(graph, ref)) {
+    case OperShape::LastElement:
+    case OperShape::LengthOnly:
         return true;
-    }
-    const camel::core::OperId oper = operatorOf(graph, ref);
-    if (oper == camel::core::kNoOper) {
+    case OperShape::None:
+    case OperShape::Conversion:
+    case OperShape::Clone:
+    case OperShape::Construction:
+    case OperShape::Access:
+    case OperShape::Entering:
+    case OperShape::Refining:
         return false;
     }
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    const std::string_view uri              = table.uri(oper);
-    if (uri == camel::core::uri::StructLenArr) {
-        return true;
-    }
-    if (uri != camel::core::uri::IndexArr) {
-        return false;
-    }
-    const auto inputs = graph.normInputsOf(ref);
-    if (inputs.size() != 2 || inputs[0] != port) {
-        return false;
-    }
-    return indexComesFromTheLength(graph, port, inputs[1]);
+    return false;
 }
 
 /// The ports of a body graph are where `core.portNeedsWholeSequence` has an answer: a PORT node is
