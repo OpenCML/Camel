@@ -21,6 +21,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
@@ -6535,6 +6536,75 @@ void Builder::markLoopStateInPlaceOne(
     }
     for (const Update &update : appends) {
         nodeGraphOf(update.node)->edit().retargetOperNode(nodeIdOf(update.node), update.form);
+    }
+}
+
+void Builder::fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph) {
+    if (graph == nullptr) {
+        return;
+    }
+    auto &draft       = graph->edit();
+    const auto &table = camel::core::OperatorTable::instance();
+    // A reader that cannot see the sequence as a sequence: `len` asks how many rounds there were
+    // and `last` takes the state the final round left, so neither reads an earlier position.
+    const auto readsOnlyTheEnd = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const camel::core::OperId oper = operIdOf(node);
+        if (oper == camel::core::kNoOper) {
+            return false;
+        }
+        const auto spelled = table.uri(oper);
+        return spelled == camel::core::uri::StructLastArr ||
+               spelled == camel::core::uri::StructLenArr;
+    };
+    const auto isMemberRead = [&](node_handle_t node) {
+        if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+            return false;
+        }
+        const camel::core::OperId oper = operIdOf(node);
+        return oper != camel::core::kNoOper && table.uri(oper) == camel::core::kAccessOperatorUri;
+    };
+    std::vector<node_handle_t> loops;
+    for (size_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        const auto ref                 = static_cast<runtime::gc_node_ref_t>(id);
+        const runtime::DraftNode *node = draft.node(ref);
+        if (node != nullptr && node->header.kind == runtime::GCNodeKind::Loop) {
+            loops.push_back(graph->view().ref(ref));
+        }
+    }
+    for (node_handle_t loop : loops) {
+        bool readAsSequence = false;
+        // The loop's value is read through the member read the delivery built
+        // (`attachVisibleLoopSequence`), one per state: what the program does with that member is
+        // the reader, and a reader of any other shape keeps the sequence.
+        for (const auto &users : {normUsersOf(loop), withUsersOf(loop)}) {
+            for (runtime::gc_node_ref_t id : users) {
+                const node_handle_t reader = nodeDraftOf(loop)->ref(id);
+                if (isMemberRead(reader)) {
+                    for (const auto &fromMember : {normUsersOf(reader), withUsersOf(reader)}) {
+                        for (runtime::gc_node_ref_t inner : fromMember) {
+                            if (!readsOnlyTheEnd(nodeDraftOf(reader)->ref(inner))) {
+                                readAsSequence = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (!readsOnlyTheEnd(reader)) {
+                    readAsSequence = true;
+                }
+            }
+            if (readAsSequence) {
+                break;
+            }
+        }
+        if (!readAsSequence) {
+            continue;
+        }
+        const uint32_t region = draft.loopRegionOf(nodeIdOf(loop), runtime::GCRegionKind::LoopBody);
+        camel::runtime::fallBackToCopyingUpdates(draft, region);
     }
 }
 

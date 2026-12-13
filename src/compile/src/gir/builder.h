@@ -3636,6 +3636,16 @@ class Builder {
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
         const GCT::node_ptr_t &gct);
+    /// A loop's value is the sequence of the states its rounds leave (design/release reference
+    /// `repetition` 2.1), so a round that appends to its state in place puts the *same* array in
+    /// every position: the value would hold one array n times, and a program that prints or
+    /// measures the sequence would see the final array repeated. A loop whose value is read as a
+    /// sequence therefore cannot own that state, and this retargets the updates its body writes to
+    /// the copying form (`runtime::fallBackToCopyingUpdates`) -- once the graph is built, so that
+    /// every reader of the value is in it. A loop read only through its end (`->last`, `len`) keeps
+    /// the in-place form it was built with: there the old state is not read again, and in place is
+    /// the point (design principles 10.5).
+    void fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph);
     /// Rewrites the body of a loop whose state values are handed back as `xs->append<v>`, when
     /// that state's first value is a fresh literal, to the form that may append to the state in
     /// place (design principles 10.5): the state's old value cannot be seen once the next round
