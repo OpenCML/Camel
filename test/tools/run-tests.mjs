@@ -7865,8 +7865,13 @@ async function main() {
     // their own lines instead of failing one by one, so one broken library reads as one red.
     const libraryPreflight = options.selectionEmpty ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
     // The runner's self-test has no broken library to read, so it names the libraries the preflight
-    // reads as red; this is not a user option.
-    for (const library of (process.env.CAMEL_RUNNER_LIBRARY_REDS_FOR_SELFTEST || '').split(',').filter(Boolean)) {
+    // reads as red. A named library files failures under `not run`, so the names are taken only when
+    // every target is one of the self-test's own plans: on any other run they would hide a failure.
+    const selftestRoot = path.join(REPO_ROOT, 'test', 'tools', 'selftest') + path.sep
+    const onlySelftestPlans =
+        options.targets.length > 0 && options.targets.every((target) => path.resolve(target).startsWith(selftestRoot))
+    const selftestReds = onlySelftestPlans ? process.env.CAMEL_RUNNER_LIBRARY_REDS_FOR_SELFTEST || '' : ''
+    for (const library of selftestReds.split(',').filter(Boolean)) {
         libraryPreflight.reds.push({
             library,
             file: path.join(camelInstall(options), 'stdlib', `${library}.cml`),
