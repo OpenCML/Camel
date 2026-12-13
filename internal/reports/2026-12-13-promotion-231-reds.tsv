@@ -1,4 +1,4 @@
-# 256 failed in this layer; 5 taken in as known; 251 left in this table
+# 255 failed in this layer; 5 taken in as known; 250 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -149,8 +149,6 @@ modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, go
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.fusion_group	fusion_group.profile.group	exit	expected exit 0, got exit 1
 modules.fusion_group	fusion_group.profile.none	exit	expected exit 0, got exit 1
-modules.graph	constant_folding_makes_a_value	exit	expected exit 0, got exit 1
-modules.graph	constants_of_every_type	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
@@ -224,6 +222,7 @@ runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 split	split_loop_taped_rounds.nvm	assertion	output does not contain 'type=(float) => (float, (float) => float pure) pure residuals=1 loop=1 tape=2 invariants=0'
 split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contain 'split does not build this function'
+tools.facts	facts.the_kind_list_is_one_set_in_one_order	exit	expected exit 0, got exit 1
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1

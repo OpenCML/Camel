@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 228,
-  "tip": "24f1e831e6be4b5eaeed5963fa1dbb5d2a61c1e9",
+  "promotion": 231,
+  "tip": "05898b395032ff696452df8f258dcf3f21f566b0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/gir/dot/graphviz.cpp (gir), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_driver.h (exec) and 11 more changed)",
-    "note": "1142 entries of the fast layer declare more than one back end (3856 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1142,
-    "copies": 3856,
+    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cxx/opt/generic/screen.cpp (cxx), src/stdlib/std/exec/shaped_operators.cpp (exec), src/kernel/ops/include/camel/ops/oper_shape.h (operators), src/kernel/runtime/core_facts.cpp (shared) changed)",
+    "note": "1143 entries of the fast layer declare more than one back end (3859 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1143,
+    "copies": 3859,
     "names": [
       "fvm",
       "inline_fvm",
@@ -485,15 +485,17 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 456,
-    "hash": "e349998e19372e89301dffde71510bd719a6a09fc4faf7aedc0f23fb6aa0b43b"
+    "hash": "bca75c7a1fb45c6c88042068801dae3236ee08bbbc955b7c36a68bd7e3ee45d8"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T08:13:30.148Z",
+  "measured_at": "2026-12-13T10:56:59.858Z",
   "readings": {
-    "total": 8360,
-    "pass": 8035,
-    "fail": 251,
-    "skip": 69,
+    "total": 8365,
+    "pass": 8040,
+    "fail": 250,
+    "red": 250,
+    "not_run": 0,
+    "skip": 70,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -505,24 +507,25 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-227-reds.tsv",
+    "against": "2026-12-13-promotion-230-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
+    "new_crashes": 0,
+    "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 32,
-    "unread_reds": 2,
-    "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda",
-      "gpu.block_residency adam_zero_rounds_cuda"
+    "unattributed_reds": [
+      "tools.facts facts.the_kind_list_is_one_set_in_one_order"
     ],
-    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 2,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-13-promotion-228-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-13-promotion-231-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -533,22 +536,43 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "compile.spread_literal/loop_body_spread_join_not_built"
+  "red_table": "internal/reports/2026-12-13-promotion-231-reds.tsv",
+  "red_table_rows": 250,
+  "durations_file": "internal/reports/2026-12-13-promotion-231-durations.tsv",
+  "durations_on": "record/promotion-231-05898b395032",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-231-reds.tsv",
+  "new_red_names": [
+    "tools.facts facts.the_kind_list_is_one_set_in_one_order"
   ],
-  "red_table": "internal/reports/2026-12-13-promotion-228-reds.tsv",
-  "red_table_rows": 251,
-  "durations_file": "internal/reports/2026-12-13-promotion-228-durations.tsv",
-  "durations_on": "record/promotion-228-24f1e831e6be",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-228-reds.tsv",
-  "cards_read_at": "24f1e831e6be4b5eaeed5963fa1dbb5d2a61c1e9",
+  "merges_in_range": [
+    "05898b3950 generated files checked and regenerated on the merged tree",
+    "f936f17354 Merge fsh-dev into integration",
+    "3e1c78f5d1 Merge the new card into integration",
+    "adaf5de84d Merge fsh-dev into integration",
+    "aaa06b9ba7 Merge lane/C-1210-1218-port-last-only into integration",
+    "ca7bdf34a1 Merge the batch built at 3dfca69229aa: lane/C-1210-1027-constas-middle-position",
+    "f2f952e500 Merge the corrected premise of one card into integration",
+    "c996dae88e Merge the item's branch list into integration",
+    "6e8cf011bd Merge the batch built at 94d9024117b6: lane/C-1210-1318-modules-graph-libraries",
+    "a28ac5706d Merge the record of the two modules graph cases and the item's branch list into integration",
+    "6496fd913b generated files checked and regenerated on the merged tree",
+    "1f8008d8f2 Merge fsh-dev into integration",
+    "67aaf3dd37 Bring in the new card for the copying append and the evening's records",
+    "28bd64bfe5 Merge record/promotion-230-39d1e89f824e into integration"
+  ],
+  "cards_read_at": "da3b3ee7f5334d697a97cf8149e29098269d410d",
   "cards_at_publish": {
-    "read_at": "24f1e831e6be4b5eaeed5963fa1dbb5d2a61c1e9",
-    "known_by_card": [],
+    "read_at": "da3b3ee7f5334d697a97cf8149e29098269d410d",
+    "known_by_card": [
+      {
+        "case": "tools.facts facts.the_kind_list_is_one_set_in_one_order",
+        "card": "C-1210-1218"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "700cfc918c15fc714a1fc070215681bc840cca80",
-  "pushed_develop_sha": "24f1e831e6be4b5eaeed5963fa1dbb5d2a61c1e9",
+  "develop_before": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+  "pushed_develop_sha": "05898b395032ff696452df8f258dcf3f21f566b0",
   "published_by": "promote.mjs publish, after the measurement"
 }
