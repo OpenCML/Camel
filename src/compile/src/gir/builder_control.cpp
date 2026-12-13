@@ -4867,13 +4867,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // the operand of the `...` (the value-position case `Builder::dispatch` answers), and a run
     // that is not an array is the stream side's -- still refused by name, because this path
     // collects an array and nothing here reads a stream.
-    Type *spreadRunType = nullptr;
+    Type *spreadRunType        = nullptr;
+    Type *spreadValueTupleType = nullptr;
     if (spreadBody) {
         // The run is the value the `...`'s operand was built as (`spreadValue_`, kept while the
         // body was built): the body's own value is the round's result -- the state tuple, which is
-        // empty for a head of no state -- so the run is not part of it. The round hands out the
-        // run: the body's result is that value, the loop's one collected component (k == 0, s ==
-        // 1).
+        // empty for a head of no state -- so the run is not part of it.
         const node_handle_t runValue = spreadValue_;
         spreadValue_                 = enclosingSpreadValue;
         Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
@@ -4883,9 +4882,26 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 .commit();
             throw BuildAbortException();
         }
-        bodyPart->value  = runValue;
-        bodyPart->output = runValue;
-        spreadRunType    = runType;
+        // The round's result is the tuple the plan's layout names -- the loop's one collected
+        // value at the position a loop of states uses for it (`bodyCollectionResultIndex(0) = 0`)
+        // -- and it is filled in the body's region, where the run is built, with the same type the
+        // loop's value gets below. A round's result is a tuple, never the run itself.
+        Type *valueTupleType       = TupleType::create({runType});
+        auto &bodyDraft            = currGraph_->transaction().edit();
+        const uint32_t outerRegion = bodyDraft.insertRegion();
+        bodyDraft.setInsertRegion(bodyPart->region);
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(1, camel::core::mm::autoSpace()));
+        node_handle_t source =
+            bodyDraft.ref(bodyDraft.materializeStaticValue(empty, valueTupleType));
+        std::vector<node_handle_t> components{runValue};
+        node_handle_t filled = fillNodeOf(source, valueTupleType, components);
+        bodyDraft.setInsertRegion(outerRegion);
+        registerNodeOrigin(context_, filled, gct->loopBody(), "gir.loop.value");
+        bodyPart->value      = filled;
+        bodyPart->output     = filled;
+        spreadRunType        = runType;
+        spreadValueTupleType = valueTupleType;
     }
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
@@ -4951,7 +4967,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // array the rounds' runs are joined into (`LoopLayout{0, 1}`). The program reads that slot
         // itself, as the array it is -- `T[]`, not an array of the runs -- so the value type here
         // is the tuple the plan's layout names and the visible value is its one component.
-        loopValueType = TupleType::create({spreadRunType});
+        loopValueType = spreadValueTupleType;
     } else if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
     } else if (!collected.empty()) {
