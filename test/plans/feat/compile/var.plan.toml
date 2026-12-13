@@ -843,3 +843,44 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoopBodyTypeMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+# The copy a loop starts from is a reader whose result is storage of its own
+# (`OperatorTraits::freshResult`), so it does not hold what it read and the append after it is the
+# in-place form. The two entries read the two halves: the values (a second run of the same site
+# starts from the literal again) and the graph (one copy, one in-place append, no copying append).
+[[tests]]
+name = "var.append_after_the_copy"
+desc = "A loop whose array state starts from the literal `[0, 1]` starts from its own copy of it, so two runs of the same site each print `[0, 1, 2, 3]`: the append writes the copy, never the literal."
+kind = "behavior"
+case = "../../../cases/compile/var/append_after_the_copy.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2, 3] [0, 1, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_after_the_copy.gir"
+desc = "The graph side of the same case: the loop's state starts from one `:struct/copy_arr`, and the append is one `:struct/append_arr_owned` with no copying `:struct/append_arr` beside it -- the copy does not hold what it read, so the in-place form is granted."
+kind = "behavior"
+case = "../../../cases/compile/var/append_after_the_copy.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const gir = JSON.parse(input.stdout)
+const graph = gir.graphs.find((g) => g.name === 'collect')
+assert(graph, 'the collect graph is in the dump')
+const only = (label) => graph.nodes.filter((n) => n.label === label)
+assert(only('std:struct/copy_arr').length === 1,
+    `one private copy, got ${only('std:struct/copy_arr').length}`)
+assert(only('std:struct/append_arr_owned').length === 1,
+    `one in-place append, got ${only('std:struct/append_arr_owned').length}`)
+assert(only('std:struct/append_arr').length === 0,
+    `the copying append is beside it: ${only('std:struct/append_arr').length}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
