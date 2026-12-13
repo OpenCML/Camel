@@ -3502,6 +3502,13 @@ class Builder {
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
     /// the condition that keeps a round.
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
+    /// The EACH a value written as a conversion asks for (`x as T[]` over a stream of `T`): the
+    /// space is the stream, the body is the round's element itself, and the value is the array the
+    /// positions make once they are taken -- the one shape a space that is a stream hands to a
+    /// value position, which is what the conversion is for (repetition 2.1, streams 1). It is built
+    /// where every EACH is built, so the node has one construction whatever wrote it.
+    node_handle_t
+    buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType);
     /// A repetition whose rounds are not ordered has no state to leave a value in, so a round
     /// cannot assign to a name the body does not declare. This reports that write, naming the name
     /// and the statement that makes it (docs/design/release/repetition/values.cn.md 3.2); the body
