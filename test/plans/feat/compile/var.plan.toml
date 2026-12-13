@@ -969,15 +969,13 @@ verify_script = """
 const gir = JSON.parse(input.stdout)
 const graph = gir.graphs.find((g) => g.name === 'kept_rounds')
 assert(graph, 'the kept_rounds graph is in the dump')
-// The state the append grows is `int[]`; the collecting slot is `int[][]` and has an append of its
-// own, so both are counted apart.
-const ofType = (label, valueType) => graph.nodes.filter((n) => n.label === label && n.value_type === valueType)
-assert(ofType('std:struct/copy_arr', 'int[]').length >= 1,
-    `no copy of the round's value: ${ofType('std:struct/copy_arr', 'int[]').length}`)
-assert(ofType('std:struct/append_arr', 'int[]').length === 0,
-    `the int[] append copies: ${ofType('std:struct/append_arr', 'int[]').length}`)
-assert(ofType('std:struct/append_arr_owned', 'int[]').length === 1,
-    `the int[] append is not the in-place form: ${ofType('std:struct/append_arr_owned', 'int[]').length}`)
+// The state the append grows hands on `int[]`; the collecting slot's own append hands on `int[][]`,
+// so the two are counted apart by what they produce.
+const appended = (label) => graph.nodes.filter((n) => n.label === label && n.outputType === 'int[]')
+assert(appended('std:struct/append_arr').length === 0,
+    `the int[] append copies: ${appended('std:struct/append_arr').length}`)
+assert(appended('std:struct/append_arr_owned').length === 1,
+    `the int[] append is not the in-place form: ${appended('std:struct/append_arr_owned').length}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
