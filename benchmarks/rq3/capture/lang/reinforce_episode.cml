@@ -45,12 +45,15 @@ func round(
     return (next, if next >= length then 1 else 0, reward + n0, n0, n1, n2, n3)
 }
 
-// The episode: `t`, the reward it collected, and the number of rounds it took.
+// The episode: `t`, the reward it collected, and the number of rounds it took. The loop hands the
+// sequence of the states its rounds leave, so the state the episode ends at is its last one; a
+// condition that stops it before the first round leaves the state it started from.
 func episode(length: int) => (int, int, int) {
-    let out: (int, int, int, int, int, int, int) = loop
+    let states = loop
         t = 0, done = 0, reward = 0, s0 = 1, s1 = 0, s2 = 0, s3 = 0
         while t < 10000 && done == 0 do
         round(t, length, reward, s0, s1, s2, s3)
+    let out = if len(states) == 0 then (0, 0, 0, 1, 0, 0, 0) else states->last
     (out.0, out.2, out.0)
 }
 
@@ -58,8 +61,9 @@ func episode(length: int) => (int, int, int) {
 // episode collected. `gamma` is the source's `0.99`, carried in hundredths so the back ends agree on
 // the bits; the recurrence is the source's, not a reformulation of it.
 func finishEpisode(rewards: int[], count: int) => int {
-    let out: (int, int) = loop r = 0, k = 0 while k < count do
+    let states = loop r = 0, k = 0 while k < count do
         (r * 99 / 100 + rewards[count - 1 - k], k + 1)
+    let out = if len(states) == 0 then (0, 0) else states->last
     out.0
 }
 
@@ -68,6 +72,7 @@ func main() sync {
     println(first.0)
     println(first.1)
     // The rewards of the episode, as `finish_episode` reads them.
-    let rewards: int[] = loop acc = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
+    let rounds = loop acc = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
+    let rewards: int[] = if len(rounds) == 0 then [] else rounds->last
     println(finishEpisode(rewards, first.2))
 }

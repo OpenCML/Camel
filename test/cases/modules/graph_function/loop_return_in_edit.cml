@@ -1,5 +1,6 @@
 // A `return` inside the body of a loop, or of a function written in the block, belongs to that
-// construct and not to the block: it ends the round or the function it is written in.
+// construct and not to the block: it ends the round or the function it is written in. The loop
+// hands the sequence of its rounds' states, so the count the block prints is its last one.
 import { nodes, replace, inputs } from graph
 
 func subject(x: int) => int {
@@ -8,9 +9,9 @@ func subject(x: int) => int {
 
 func main() sync {
     let made = edit d = subject {
-        let count = loop n = 0 for g in [1, 2, 3] do sync {
+        let count = (loop n = 0 for g in [1, 2, 3] do sync {
             return n + g
-        }
+        })->last
         let twice = func (y: int) => int {
             return y * 2
         }
