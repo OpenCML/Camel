@@ -49,3 +49,13 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoopStateTypesPartial"
 expect_diagnostic_line = 7
+
+[[tests]]
+name = "expected_type_loop.state_from_a_return"
+desc = "The state of a loop whose first value is the empty array takes its type from what the body appends, and a body that hands the round's value back with `return` gives it the same way the expression does: the round appends to the state either way, so the loop runs and hands out `[0, 1, 2]` on each back end."
+kind = "behavior"
+case = "../../../cases/compile/expected_type_loop/loop_state_from_a_return.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n"
