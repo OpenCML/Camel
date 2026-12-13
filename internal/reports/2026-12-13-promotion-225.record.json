@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 222,
-  "tip": "29e1b64cf543c2c10be0280a6dbac13c86b299c9",
+  "promotion": 225,
+  "tip": "3880783ad364797596ed4e2b3caec39ddd4cd3e9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/src/gir/builder_control.cpp (shared) changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/exec/include/camel/execute/stream_recipe.h (exec), src/stdlib/std/exec/stream_recipe.cpp (exec) changed)",
     "note": "1140 entries of the fast layer declare more than one back end (3847 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1140,
     "copies": 3847,
@@ -255,6 +255,7 @@
       "test/plans/feat/modules/ddpm_primitives.plan.toml",
       "test/plans/feat/modules/debug_observation.plan.toml",
       "test/plans/feat/modules/definitions.plan.toml",
+      "test/plans/feat/modules/dpack5.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
       "test/plans/feat/modules/graph.plan.toml",
@@ -483,16 +484,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 455,
-    "hash": "69b9e69d52fad83b386d89cea8fde9a764b2b8cacd88cf56c03996990b7f4cca"
+    "count": 456,
+    "hash": "c3dfa0d084cf5d89f1ef8e844e8c5f96335da000d1d1e2f22044edacc658a86d"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T02:41:00.326Z",
+  "measured_at": "2026-12-13T05:04:04.176Z",
   "readings": {
-    "total": 8342,
-    "pass": 7940,
-    "fail": 329,
-    "skip": 68,
+    "total": 8351,
+    "pass": 7975,
+    "fail": 306,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -501,28 +502,102 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ]
+    ],
+    "crashed": 1,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-13-promotion-221-reds.tsv",
-    "baseline_note": null,
-    "new_reds": 3,
+    "against": "2026-12-13-promotion-223-reds.tsv",
+    "baseline_note": "baseline is promotion 223: promotion 224 read fvm, which does not cover this reading's back ends (all)",
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.stream stream.probe_gir",
-      "compile.stream stream.probe_once",
-      "gpu.block_residency adam_three_rounds_cuda"
-    ],
-    "vanished_reds": 12,
+    "unattributed_reds": [],
+    "vanished_reds": 14,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-13-promotion-222-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "compile.stream stream.unfold_sequence",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.fvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.jit",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.nvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.prl",
+        "card": "C-1210-1078"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "compile.stream stream.unfold_sequence",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.fvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.jit",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.nvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.prl",
+        "card": "C-1210-1078"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-13-promotion-225-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -533,48 +608,71 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-13-promotion-222-reds.tsv",
-  "red_table_rows": 329,
-  "durations_file": "internal/reports/2026-12-13-promotion-222-durations.tsv",
-  "durations_on": "record/promotion-222-29e1b64cf543",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-222-reds.tsv",
-  "new_red_names": [
-    "compile.stream stream.probe_gir",
-    "compile.stream stream.probe_once",
-    "gpu.block_residency adam_three_rounds_cuda"
-  ],
-  "merges_in_range": [
-    "29e1b64cf5 generated files checked and regenerated on the merged tree",
-    "0532586227 Merge lane/C-1210-1250-loop-recipe into integration",
-    "0face711ff Take in the dispatch trio, the tree setup a new worktree needs, and what the three entries the new base turns red actually read",
-    "7fd5761532 generated files checked and regenerated on the merged tree",
-    "8b10796434 Merge lane/C-1210-1187-one-definition into integration",
-    "52bb60f209 Merge lane/C-1210-1269-element-not-position into integration",
-    "2770de433e Merge lane/C-1210-1268-stream-loop-past-the-k-gate into integration",
-    "3571e15a3a Merge record/promotion-221-9a015c64caa7 into integration",
-    "c81b0b13c1 Take in the card rows for the three entries the new base turns red, three cards the repetition round opened, the deliveries it closed, and the two branches still carrying work"
-  ],
-  "cards_read_at": "c4540a1285c1c481bfce62e2a753899bf6cfaf4d",
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [
+      {
+        "case": "compile.stream/stream.take_short_stream",
+        "signal": "SIGSEGV"
+      }
+    ],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": []
+  },
+  "red_table": "internal/reports/2026-12-13-promotion-225-reds.tsv",
+  "red_table_rows": 306,
+  "durations_file": "internal/reports/2026-12-13-promotion-225-durations.tsv",
+  "durations_on": "record/promotion-225-3880783ad364",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-225-reds.tsv",
+  "cards_read_at": "3880783ad364797596ed4e2b3caec39ddd4cd3e9",
   "cards_at_publish": {
-    "read_at": "c4540a1285c1c481bfce62e2a753899bf6cfaf4d",
+    "read_at": "3880783ad364797596ed4e2b3caec39ddd4cd3e9",
     "known_by_card": [
       {
-        "case": "compile.stream stream.probe_gir",
-        "card": "C-1210-1279"
-      },
-      {
-        "case": "compile.stream stream.probe_once",
-        "card": "C-1210-1278"
+        "case": "compile.stream stream.unfold_sequence",
+        "card": "C-1210-1078"
       },
       {
         "case": "gpu.block_residency adam_three_rounds_cuda",
         "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.fvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "linear.fvm_nvm_agree walk_state.nvm",
+        "card": "C-1210-1074"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.fvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.jit",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.nvm",
+        "card": "C-1210-1078"
+      },
+      {
+        "case": "modules.stream_library stream_library.values.prl",
+        "card": "C-1210-1078"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9a015c64caa7a39932b264c29b2ae6484d1ec583",
-  "pushed_develop_sha": "29e1b64cf543c2c10be0280a6dbac13c86b299c9",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "80c534c473ca5a95ad0550cdcc3d62cd1b3d3393",
+  "pushed_develop_sha": "3880783ad364797596ed4e2b3caec39ddd4cd3e9",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
