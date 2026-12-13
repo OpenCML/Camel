@@ -19,23 +19,29 @@ namespace camel::standalone {
 
 /// The range as the value of its own type (`:range/to_range` and `:struct/range` -- `a..b` and
 /// `range(a, b, s)`, one value; design principles 4.2, 5.4): the record of the standard library's
-/// `Range`, whose two ends are `int?` and whose step is an `int`. The array of the same integers is
-/// `to_array`'s, which is a walk of the range and not a form of it, so this is the only place the
-/// record's shape is written in C++.
-template <typename Record> Record makeRange(int64_t start, int64_t stop, int64_t step) {
-    return Record{Opt<int64_t>(start), Opt<int64_t>(stop), step};
+/// `Range`, whose two ends are `int?` and whose step is an `int`. An end is null when the program
+/// leaves it out -- `a..`, `..b` and `..` -- so both are taken as the optional they are and put in
+/// the field unchanged. The array of the same integers is `to_array`'s, which is a walk of the
+/// range and not a form of it, so this is the only place the record's shape is written in C++.
+template <typename Record> Record makeRange(Opt<int64_t> start, Opt<int64_t> stop, int64_t step) {
+    return Record{start, stop, step};
 }
 
 /// The step a walk needs: a step of 0 names no sequence at all, whatever its two ends are, so the
 /// record of a range, the array of the integers a step names (`rt::range`, array.h) and the walk
 /// through them refuse it with one judgement and one sentence. The fault is named `range`: that is
-/// the value the three numbers are, and `to_array` only walks it.
-inline void requireMovingStep(int64_t start, int64_t stop, int64_t step, const Site &site) {
+/// the value the three numbers are, and `to_array` only walks it. An end the program left out has
+/// no number, and the sentence names it `?`.
+inline void
+requireMovingStep(Opt<int64_t> start, Opt<int64_t> stop, int64_t step, const Site &site) {
     if (step == 0) [[unlikely]] {
+        const auto bound = [](const Opt<int64_t> &end) {
+            return end.hasValue() ? std::to_string(end.value()) : std::string("?");
+        };
         fault(
             site,
             {"range",
-             "the step is 0 (from " + std::to_string(start) + " to " + std::to_string(stop) +
+             "the step is 0 (from " + bound(start) + " to " + bound(stop) +
                  "); a range needs a step that moves"});
     }
 }
@@ -45,7 +51,7 @@ inline void requireMovingStep(int64_t start, int64_t stop, int64_t step, const S
 /// (values: "range", what is wrong). A range whose step is written has to say this even where the
 /// program only holds the value and never walks it.
 template <typename Record>
-Record makeRange(int64_t start, int64_t stop, int64_t step, const Site &site) {
+Record makeRange(Opt<int64_t> start, Opt<int64_t> stop, int64_t step, const Site &site) {
     requireMovingStep(start, stop, step, site);
     return makeRange<Record>(start, stop, step);
 }

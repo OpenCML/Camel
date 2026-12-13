@@ -278,15 +278,47 @@ namespace {
 /// The step a walk needs: a step of 0 names no sequence at all, whatever its two ends are, so the
 /// value form, the array the compiler builds from a step and the walk that reads an interval's
 /// numbers all refuse it with one judgement and one sentence. `spelled` is the name the program
-/// wrote, which the fault names.
-void requireMovingStep(Int64 start, Int64 stop, Int64 step, std::string_view spelled) {
+/// wrote, which the fault names. An end the program left out has no number, and the sentence
+/// names it `?`: the value it is the end of has one field empty and says so.
+void requireMovingStep(
+    std::optional<int64_t> start, std::optional<int64_t> stop, Int64 step,
+    std::string_view spelled) {
     if (step != 0) {
         return;
     }
+    const auto bound = [](std::optional<int64_t> end) {
+        return end ? std::to_string(*end) : std::string("?");
+    };
     throwRuntimeFault(
         RuntimeDiag::InvalidArgument,
         spelled,
-        std::format("the step is 0 (from {} to {}); a range needs a step that moves", start, stop));
+        std::format(
+            "the step is 0 (from {} to {}); a range needs a step that moves",
+            bound(start),
+            bound(stop)));
+}
+
+/// One end of a range, as the program wrote it: the payload of the `int?` it stood in, or nothing
+/// when the end is left out -- the same reader a slice's bounds have (`sliceBound`,
+/// rtdata/tagged.h), because a left-out end is one fact of the language, not one per construct.
+std::optional<int64_t> rangeEndValue(ArgsView &norm, size_t at) {
+    if (at >= norm.size()) {
+        return std::nullopt;
+    }
+    const slot_t slot = norm.slot(at);
+    Type *type        = norm.type(at);
+    if (type == nullptr || type->code() == TypeCode::Void) {
+        // The word an end the program left out arrives as when nothing has given it a type: no
+        // number, which is the empty field.
+        return std::nullopt;
+    }
+    if (isAbsent(type, slot)) {
+        return std::nullopt;
+    }
+    if (asNullable(type) != nullptr) {
+        return static_cast<int64_t>(fromSlot<Int64>(nullablePayload(slot)));
+    }
+    return static_cast<int64_t>(fromSlot<Int64>(slot));
 }
 
 /// The record `Range`, built from the three numbers it names: the value form that `range(a, b, s)`
@@ -294,23 +326,29 @@ void requireMovingStep(Int64 start, Int64 stop, Int64 step, std::string_view spe
 /// 5.4). The record is the declaration's own type, which the resolver hands the kernel as the
 /// result type (`:op/mem_blocks` reads its four fields the same way), so the fields are written
 /// through it and nothing here copies the shape of `Range`. `spelled` is the name the fault names:
-/// one value, two spellings, and the sentence says which was written.
+/// one value, two spellings, and the sentence says which was written. An end the program left out
+/// is the empty field of the value (`a..`, `..b`, `..`), which is what makes the value open: a
+/// reader that needs both ends says so where it reads one, and this form does not.
 slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
-    Int64 start = norm.get<Int64>(0);
-    Int64 stop  = norm.get<Int64>(1);
-    Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
+    const std::optional<int64_t> start = rangeEndValue(norm, 0);
+    const std::optional<int64_t> stop  = rangeEndValue(norm, 1);
+    const Int64 step                   = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
     requireMovingStep(start, stop, step, spelled);
     const auto *structType = dynamic_cast<const StructType *>(norm.resultType());
     ASSERT(
         structType != nullptr && structType->size() == 3,
         "a range must have the record of `Range` -- three fields -- as its result type");
     // The two ends are `int?`: a value in a nullable field is the box the tag lives in
-    // (rtdata/tagged.h), so both are boxed here. The step is a plain `int`.
+    // (rtdata/tagged.h), so a written end is boxed here and a left-out one is the null slot. The
+    // step is a plain `int`.
     const auto *startType = tt::as_ptr<TupleType>(structType->typeAt(0));
     const auto *stopType  = tt::as_ptr<TupleType>(structType->typeAt(1));
-    Struct *result        = Struct::create(3, mm::autoSpace());
-    result->set<slot_t>(0, makeSome(rtdata::toSlot(start), startType), structType);
-    result->set<slot_t>(1, makeSome(rtdata::toSlot(stop), stopType), structType);
+    const auto endField   = [](std::optional<int64_t> end, const TupleType *type) -> slot_t {
+        return end ? makeSome(rtdata::toSlot(*end), type) : NullSlot;
+    };
+    Struct *result = Struct::create(3, mm::autoSpace());
+    result->set<slot_t>(0, endField(start, startType), structType);
+    result->set<slot_t>(1, endField(stop, stopType), structType);
     result->set<Int64>(2, step, structType);
     return rtdata::toSlot(result);
 }
