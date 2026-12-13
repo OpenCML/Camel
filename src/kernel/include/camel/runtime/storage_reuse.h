@@ -106,4 +106,45 @@ void dumpStorageReuse(
     const Program &program, std::ostream &os,
     const camel::source::SourceContext *sources = nullptr);
 
+/*
+ * `camel inspect --loop-state`, the third reading of the same subject: for every value of a loop's
+ * state, the decision the *plan* computes about it and the one the build wrote into the graph, and
+ * whether the two agree (docs/design/arrays-memory/README.cn.md 4.3.1, the "one place" rule this
+ * reading exists to check while the decision still lives in the build).
+ *
+ * Both answers are read off the graph, which is the only thing the two sides share. The build
+ * writes its decision as the operator each update of the state's chain runs: the in-place form
+ * when it proved the round owns the array, the copying form when it did not. The plan writes
+ * nothing today -- this reading is the computation that would: it walks the same chain from the
+ * state's port to the round's next value and asks of it the questions the build asks (every update
+ * has an in-place form, every value on the chain has one holder, the port feeds nothing but that
+ * chain, and no reader of the loop's value reads the rounds as a sequence). The first value's copy
+ * is a second, independent fact and is compared on its own.
+ *
+ * Each answer is one of two words, and both words are answers:
+ *
+ *   in-place  the side decides the round reuses the storage of the array it is handed;
+ *   copying   the side decides it does not.
+ *
+ * "Not in place" is not a refusal to answer. A state whose value is not an array, whose round
+ * hands it back unchanged, whose chain has an update with no in-place form, or whose round reads
+ * the state beside its update is one both sides answer `copying` for, and that is an agreement.
+ * Only a graph that does not say which value the round hands the state leaves the reading with
+ * nothing to compare; such a value is `not-compared` with the reason and is not counted as one.
+ *
+ *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying>
+ *             builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>
+ *   LOOPSTATE <place> state <j> not-compared: <reason>
+ *   LOOPSTATE observed plans <n> states <n> agree <n> disagree <n> not-compared <n>
+ *
+ * `states` is the number of state values the reading enumerated, and every one of them is in
+ * exactly one of the three counts: `agree + disagree + not-compared == states`. The plan's and the
+ * build's two words are compared for every enumerated value (a value that is not an array is one
+ * both sides answer `copying` for), the first value's copy is compared where the plan answers
+ * in place, and `not-compared` is reserved for a value the reading cannot read off the graph.
+ */
+void dumpLoopStateReuse(
+    const Program &program, std::ostream &os,
+    const camel::source::SourceContext *sources = nullptr);
+
 } // namespace camel::runtime

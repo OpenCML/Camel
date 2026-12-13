@@ -585,7 +585,7 @@ int runCommand(int argc, char *argv[]) {
             if (!Inspect::dumpGCT && !Inspect::dumpGIR && !Inspect::dumpTNS && !Inspect::dumpOps &&
                 !Inspect::dumpInstances && !Inspect::dumpFacts && !Inspect::dumpTags &&
                 !Inspect::dumpAttrs && !Inspect::dumpTies && !Inspect::dumpCopies &&
-                !Inspect::dumpReuse && Inspect::factKind.empty()) {
+                !Inspect::dumpReuse && !Inspect::dumpLoopState && Inspect::factKind.empty()) {
                 // Inspect Command ends here if only
                 // tokens, CST or AST is requested
                 return 0;
@@ -603,7 +603,7 @@ int runCommand(int argc, char *argv[]) {
             if (Inspect::dumpGIR || Inspect::dumpTNS || Inspect::dumpOps ||
                 Inspect::dumpInstances || Inspect::dumpFacts || Inspect::dumpTags ||
                 Inspect::dumpAttrs || Inspect::dumpTies || Inspect::dumpCopies ||
-                Inspect::dumpReuse || !Inspect::factKind.empty()) {
+                Inspect::dumpReuse || Inspect::dumpLoopState || !Inspect::factKind.empty()) {
                 camel::core::module::compileForLoad(mainModule, CompileStage::Done);
             }
             // Every dump below reads something the compile produced, so the question is asked
@@ -835,6 +835,17 @@ int runCommand(int argc, char *argv[]) {
                 // the plan the compile produced; the observed half is the counters, which are the
                 // run's and stay 0 under inspect (nothing executes).
                 camel::runtime::dumpOperatorReuse(
+                    *ctx->runtimeProgram(),
+                    os,
+                    ctx->sourceContext().get());
+            }
+            if (Inspect::dumpLoopState) {
+                // The third reading of the same subject: what the plan computes about a loop's
+                // state, beside the decision the build wrote into the graph by retargeting the
+                // state's updates. Read here, beside the other two, because all three read the
+                // same plan; nothing here decides anything
+                // (camel/runtime/storage_reuse.h#dumpLoopStateReuse).
+                camel::runtime::dumpLoopStateReuse(
                     *ctx->runtimeProgram(),
                     os,
                     ctx->sourceContext().get());
