@@ -1,0 +1,28 @@
+/**
+ * A loop whose state is appended to and whose round value also goes into a collecting slot: the
+ * slot keeps the rounds apart, so it stores a copy of the round's value (`:struct/copy_arr`), and
+ * that copy reads the value the append produced. A copy's result is storage of its own, so the
+ * read does not hold the value it read and the append is the in-place form
+ * (`:struct/append_arr_owned`, which asks the array at run time whether it is the only holder;
+ * design principles 10.5, 11.3; docs/design/arrays-memory/README.cn.md 4.3.1, the loop's collecting
+ * slot among the conflicts).
+ *
+ * The tape is the reading on the value side: the k-th entry is the state after the k-th round, and
+ * the entries do not affect each other -- the first is the array as it was then, not as it ends up.
+ * Read the graph side with `std::jgir`: the in-place append is in the graph, the copy beside it.
+ *
+ * Run: camel test/cases/compile/var/append_after_the_round_is_kept.cml std::nvm
+ *      camel test/cases/compile/var/append_after_the_round_is_kept.cml std::jgir std::nop
+ */
+func kept_rounds(n: int) => int[][] {
+    let states = loop xs = [0], tape = [] as int[][] while len(xs) < n do {
+        let next = xs->append<7>
+        return (next, tape->append<next>)
+    }
+    return (states->last).1
+}
+
+func main() sync {
+    let tape = kept_rounds(4)
+    println(len(tape), len(tape[0]), len(tape->last), tape)
+}
