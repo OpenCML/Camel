@@ -882,10 +882,11 @@ function doStatus(flags, positional) {
             if (job.backends.note) say(`  ${job.backends.note}`)
         }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
+        for (const crash of job.newCrashes || []) say(`  new crash: ${crash}`)
         if ((job.turnedRedWithCard || []).length) {
             say(`${job.turnedRedWithCard.length} red(s) turned red this reading under an existing card: ${job.turnedRedWithCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
         }
-        if ((job.newReds || []).length) {
+        if ((job.newReds || []).length || (job.newCrashes || []).length) {
             say('merges in range (bisect these):')
             for (const merge of job.mergesInRange || []) say(`  ${merge}`)
         }
@@ -1069,6 +1070,22 @@ function parseRedTable(text) {
 }
 
 /**
+ * The names a red table holds under the class `signal` (a signal ended the case). A crash that is
+ * already in the previous table is a known crash; one that is not, whatever else that table said
+ * about the name, is a new one.
+ */
+function parseSignalReds(text) {
+    const names = new Set()
+    for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trimEnd()
+        if (!line || line.startsWith('#')) continue
+        const cells = line.split('\t')
+        if (cells.length >= 3 && cells[2] === 'signal') names.add(KEY(cells[0], cells[1]))
+    }
+    return names
+}
+
+/**
  * The share of its own wall a timed-out case must have spent on CPU to be read as slowed rather than
  * hung. A case making no progress spends its wall waiting on something that is not the host's width
  * -- a lock, a peer, a poll -- and one the host slowed down spends it computing. A quarter of the
@@ -1247,7 +1264,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
                 `write its table first (the newest table is promotion ${n})`,
         )
     }
-    if (n === 0) return { n: 0, latest: 0, names: new Set(), table: null, tip: null, cases: null, baselineNote: null }
+    if (n === 0) return { n: 0, latest: 0, names: new Set(), signals: new Set(), table: null, tip: null, cases: null, baselineNote: null }
     const readRecord = (k) => {
         if (!records.has(k)) return null
         try {
@@ -1278,7 +1295,9 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
     }
     const baseline = chosen
     const table = tables.get(baseline)
-    const names = parseRedTable(git(repo, ['show', `${ref}:${table.file}`]))
+    const tableText = git(repo, ['show', `${ref}:${table.file}`])
+    const names = parseRedTable(tableText)
+    const signals = parseSignalReds(tableText)
     let tip = null
     // The whole record of that promotion, when there is one: the tip, the tier, and the cases it measured.
     let recordDoc = null
@@ -1310,7 +1329,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
             )
         }
     }
-    return { n: baseline, latest, baselineNote, names, table: table.base, tip, cases, tier, record: recordDoc }
+    return { n: baseline, latest, baselineNote, names, signals, table: table.base, tip, cases, tier, record: recordDoc }
 }
 
 function readSummary(file) {
@@ -1995,6 +2014,14 @@ async function runWorker(flags) {
         for (const key of [...loadInduced, ...unmeasuredKeys]) red.delete(key)
         const found = judged.newReds.filter((key) => !loadInduced.has(key) && !unmeasuredKeys.has(key)).sort()
         const { newReds, knownByCard } = knownByCardOf(found, cardOfCase, caseRunner.isBackEndName)
+        // A case a signal ended in this reading that the previous table did not hold under the class
+        // `signal` is a new crash: a red that changed from a failed assertion or exit code to a
+        // crash is a worse red under the same name, and a card that owns the name does not answer for
+        // the crash. A case the previous table already held as a signal stays a known crash.
+        const rowOfKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
+        const newCrashes = [...red]
+            .filter((key) => redClass(rowOfKey.get(key)).cls === 'signal' && !previous.signals.has(key))
+            .sort()
         for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
         const firstRead = judged.firstRead.slice().sort()
         // A red of the previous table this reading did not find gone: measured against every red it
@@ -2087,7 +2114,13 @@ async function runWorker(flags) {
         const readings = {
             total: rows.length,
             pass: count('pass'),
-            fail: red.size,
+            // The runner's own `fail:` of the [SUMMARY] line: the cases whose final verdict is
+            // `fail`. `red` is the rows of the red table, which also holds the verdicts the runner
+            // prints under their own names (`not run`) and leaves out the cases the host ended that
+            // passed alone, so the two numbers differ by those cases and neither stands in for the other.
+            fail: count('fail'),
+            red: red.size,
+            not_run: count('notrun'),
             skip: count('skip'),
             known: count('xfail'),
             // The cases the count above took in, named like the red table names them (plan, then case) and
@@ -2112,7 +2145,14 @@ async function runWorker(flags) {
                   .split('\n').filter(Boolean)
             : []
         const display = (key) => key.replace('\t', ' ')
-        const verdict = newReds.length === 0 ? 'no new red' : 'new red'
+        const verdict =
+            newCrashes.length === 0
+                ? newReds.length === 0
+                    ? 'no new red'
+                    : 'new red'
+                : newReds.length === 0
+                  ? 'new crash'
+                  : 'new red and new crash'
         // The number is develop's, not the reports directory's: the records of a promotion land above
         // the tip they name and reach `integration` after it, so two promotions of one tip read the
         // same table and took the same number. develop moves only when a promotion publishes, so its
@@ -2138,6 +2178,7 @@ async function runWorker(flags) {
             comparedWith: previous.table || 'nothing (no earlier promotion)',
             baselineNote: previous.baselineNote ?? null,
             newReds: newReds.map(display),
+            newCrashes: newCrashes.map(display),
             turnedRedWithCard: knownByCard,
             mergesInRange: merges,
             // Travels to `publish`: a publish that would say nothing about cases excused twice is
@@ -2181,7 +2222,8 @@ async function runWorker(flags) {
         // trade -- publish with the reds recorded -- is made by reading them first: a card in the table
         // says which case a work item owns, and that is what lets the red through.
         const unanswered = newReds
-        const willPublish = config.publish && newReds.length === 0
+        const willPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
+        for (const key of newCrashes) appendLog(dir, `[new-crash] ${display(key)}`)
         for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
         const developBefore = willPublish ? remoteDevelop(config, repo) : null
         const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
@@ -2224,6 +2266,10 @@ async function runWorker(flags) {
                 against: previous.table || 'nothing (no earlier promotion)',
                 baseline_note: previous.baselineNote ?? null,
                 new_reds: newReds.length,
+                // Apart from `new_reds`, because a card does not answer for it: the cases a signal ended
+                // that the baseline did not hold as a signal.
+                new_crashes: newCrashes.length,
+                new_crash_names: newCrashes.map(display),
                 // The cases nobody judged twice: not reds (a window that cannot be found is not a
                 // red), but not silent either. A third exemption has to be said, and this count is
                 // what the next promotion reads first.
@@ -2340,7 +2386,7 @@ async function runWorker(flags) {
             dir,
             unreadNote
                 ? `[records] ${prefix}: unread (${unreadNote}); ${red.size} red, ${newReds.length} new -- no counts written`
-                : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
+                : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${newCrashes.length} new crash` +
                       `${
                           firstRead.length > 0
                               ? `, ${firstRead.length} first read of ${layers.added.join(', ')} layer`
@@ -2387,7 +2433,7 @@ async function runWorker(flags) {
         ended = true
         releaseLock(lockDir, id)
         appendLog(dir, `[done] ${verdict}`)
-        process.exit(publishFailure ? 2 : unanswered.length ? 1 : 0)
+        process.exit(publishFailure ? 2 : unanswered.length || newCrashes.length ? 1 : 0)
     } catch (error) {
         clearInterval(beat)
         appendLog(dir, `[error] ${error.message}`)
@@ -2839,6 +2885,7 @@ async function publishLater(flags) {
             job.published ? `it already published ${job.published.sha.slice(0, 12)}`
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
             : cardsError ? cardsError
+            : (job.newCrashes || []).length > 0 ? `it found ${job.newCrashes.length} new crash(es), which no card answers for: ${job.newCrashes.join(', ')}`
             : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s), and no card on the integration tip it would build on owns ${unaccepted.join(', ')}`
             : previous.error ? previous.error
             : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
