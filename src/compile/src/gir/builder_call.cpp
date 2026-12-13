@@ -55,23 +55,6 @@ namespace camel::compile::gir {
 
 namespace {
 
-/// Whether `expr` is an interval written with an end left out: the `..` link of `a..b`, `a..`,
-/// `..b` or `..`, whose missing end is the null literal the AST put in the tree (`a..`/`..b`/`..`
-/// are values with one end, or both, left out; design principles 4.2). The end is a data node with
-/// no type of its own yet, because the place it stands in gives it `int?`.
-bool isOpenInterval(const GCT::node_ptr_t &expr) {
-    if (expr == nullptr || expr->type() != GCT::NodeKind::LINK || expr->size() != 3 ||
-        expr->at(0)->type() != GCT::NodeKind::DREF ||
-        expr->at(0)->name() != camel::core::kCompositionCall) {
-        return false;
-    }
-    const auto leftOut = [](const GCT::node_ptr_t &operand) {
-        return operand != nullptr && operand->type() == GCT::NodeKind::DATA &&
-               operand->data() != nullptr && operand->data()->type()->code() == TypeCode::Void;
-    };
-    return leftOut(expr->at(1)) || leftOut(expr->at(2));
-}
-
 /// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
 /// or the ordinary one) to a function the operator itself calls: the parameter is declared as a
 /// function type. An argument at a parameter the rule declares as a type variable is a value the
@@ -95,6 +78,24 @@ bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index
 }
 
 } // namespace
+
+// Whether an interval is written with an end left out: the `..` link of `a..b`, `a..`, `..b` or
+// `..`, whose missing end is the word the AST put in the tree with no type of its own (`a..`/`..b`/
+// `..` are values with one end, or both, left out; design principles 4.2). The place the word
+// stands in gives it `int?`, so it arrives as a `void` data node and nothing else marks it.
+bool Builder::isOpenIntervalExpr(const GCT::node_ptr_t &expr) {
+    if (expr == nullptr || expr->type() != GCT::NodeKind::LINK || expr->size() != 3 ||
+        expr->at(0)->type() != GCT::NodeKind::DREF ||
+        expr->at(0)->name() != camel::core::kCompositionCall) {
+        return false;
+    }
+    const auto leftOut = [](const GCT::node_ptr_t &operand) {
+        return operand != nullptr && operand->type() == GCT::NodeKind::DATA &&
+               operand->data() != nullptr && operand->data()->type()->code() == TypeCode::Void;
+    };
+    return leftOut(expr->at(1)) || leftOut(expr->at(2));
+}
+
 // The entering operator (`prelude.cml`, `#op('std:op/enter')`), whose id the compiler resolved once
 // (`camel::core::constructedOperators`). It is asked by id rather than by URI because the question
 // is about a **call the program wrote** against the one `Builder::castNodeTo` writes itself: both
@@ -259,7 +260,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // mistake is named at the call that reads one (design principles 4.2). The value itself is not
     // refused: a subscript fills the missing end in from the array it slices, and counting until a
     // condition holds is a counting `while` loop.
-    if (gct->size() == 2 && isOpenInterval(gct->at(1))) {
+    if (gct->size() == 2 && isOpenIntervalExpr(gct->at(1))) {
         std::string callee =
             gct->at(0)->type() == GCT::NodeKind::DREF ? gct->at(0)->name() : std::string();
         if (callee == "to_array" || callee == "len") {

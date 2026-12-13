@@ -312,7 +312,7 @@ std::optional<int64_t> rangeEndValue(ArgsView &norm, size_t at) {
         // number, which is the empty field.
         return std::nullopt;
     }
-    if (boundIsLeftOut(type, slot)) {
+    if (isAbsent(type, slot)) {
         return std::nullopt;
     }
     if (asNullable(type) != nullptr) {

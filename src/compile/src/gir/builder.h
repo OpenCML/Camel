@@ -3409,6 +3409,15 @@ class Builder {
         std::string_view opText);
     /// Whether `expr` is written `a..b`: the GCT link of `kCompositionCall`.
     static bool isIntervalExpr(const GCT::node_ptr_t &expr);
+    /// Whether `expr` is an interval written with an end left out (`a..`, `..b`, `..`): the link
+    /// of `kCompositionCall` with a `void` operand, the word a left-out end stands in. The value
+    /// is a value all the same (design principles 4.2); the readers that count its ends refuse it
+    /// where they read one, and this is the judgement they make.
+    static bool isOpenIntervalExpr(const GCT::node_ptr_t &expr);
+    /// The number a round counts from, read from one of a range's ends: the payload of the `int?`
+    /// the end is, read the way `??` reads one (`tag_null_value`). A bound that is already an
+    /// integer is itself. Reading the slot as an integer instead would count from the box.
+    node_handle_t rangeBoundNumber(node_handle_t bound, const GCT::node_ptr_t &where);
     /// The composition `f <> g` as the lambda `(x) => g(f(x))`: a graph of one parameter whose body
     /// calls `f` and then `g`, both of them captures of it.
     node_handle_t composeFunctionValue(

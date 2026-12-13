@@ -2927,6 +2927,17 @@ void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
     walk(gct->eachBody());
 }
 
+node_handle_t Builder::rangeBoundNumber(node_handle_t bound, const GCT::node_ptr_t &where) {
+    if (bound == nullptr) {
+        return nullptr;
+    }
+    Type *boundType = valueTypeOf(nodeTypeOf(bound));
+    if (boundType == nullptr || asNullable(boundType) == nullptr) {
+        return bound;
+    }
+    return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(bound), where);
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
     // A round has nowhere to leave a value: what it hands out is the round's own value, by
@@ -2984,6 +2995,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         sequence          = functionValueOf(spaceNode, gct->eachSpace());
     }
     Type *spaceType = valueTypeOf(nodeTypeOf(sequence));
+
+    // An interval written with an end left out names no integers, and a comprehension walks the
+    // integers it names: `each for x in 1..` has no stop to count to, so the mistake is named
+    // here, where the walk is written, and the value `1..` itself is not refused -- what a
+    // subscript does with it is fill the end in from the array it slices (design principles 4.2).
+    if (isOpenIntervalExpr(gct->eachSpace())) {
+        diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+            .atOrigin(gct->eachSpace()->origin())
+            .commit("each for");
+        throw BuildAbortException();
+    }
 
     // The space is an array, or a range. A range is iterated by index -- the element of a round is
     // the integer its two bounds and the round's number give, and no array of it is ever built
@@ -3268,21 +3290,10 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
         intervalTo   = currGraph_->normInputNodeOf(spaceNode, 1);
         // The bounds of a range value are the two ends its declaration takes — `int?` — so the
-        // number a round counts from is the payload of the optional, read the way `??` reads one
-        // (`tag_null_value`). Reading the slot as an integer instead would count from the box:
-        // the same read the scalar form of a loop makes, not a second one.
-        const auto boundNumber = [&](node_handle_t bound) -> node_handle_t {
-            if (bound == nullptr) {
-                return nullptr;
-            }
-            Type *boundType = valueTypeOf(nodeTypeOf(bound));
-            if (boundType == nullptr || asNullable(boundType) == nullptr) {
-                return bound;
-            }
-            return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(bound), gct);
-        };
-        intervalFrom = boundNumber(intervalFrom);
-        intervalTo   = boundNumber(intervalTo);
+        // number a round counts from is the payload of the optional, the read the scalar form of a
+        // loop makes too (`rangeBoundNumber`), not a second one.
+        intervalFrom = rangeBoundNumber(intervalFrom, gct);
+        intervalTo   = rangeBoundNumber(intervalTo, gct);
     }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
@@ -3999,6 +4010,17 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
         Type *spaceDeclaredType = nullptr;
+        // A walk that counts the rounds of an interval written with an end left out has no stop to
+        // count to: `loop s = 0 for x in 1.. do …` is refused where the walk is written, the same
+        // judgement the comprehension makes (visitEachNode). A head that also writes a `while`
+        // counts to a condition of its own, so only the head with none is refused, and the value
+        // `1..` itself is not (design principles 4.2).
+        if (isOpenIntervalExpr(expr) && !camel::core::loopHasCondition(kind)) {
+            diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+                .atOrigin(expr->origin())
+                .commit("for");
+            throw BuildAbortException();
+        }
         {
             // The sequence is not the loop's value, so the position the loop stands in does not
             // reach it (design principles 5.1): its literals have the types they are written with.
@@ -4013,17 +4035,21 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             sequence          = functionValueOf(spaceValue, expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
-        // The interval is the one the builder made a `:range/to_range` call for with the step `1`,
-        // and its two bounds are that call's normal inputs: read from the graph rather than from
-        // the shape of the source, so the same fact has one source here and in the comprehension.
-        // The pair of bounds is a FILL because that is what a reader of the graph asks for them
-        // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes.
+        // The interval is the value the builder made of the `..` link (`intervalValue`,
+        // builder_composition.cpp), and its two bounds are that value's first two inputs: read
+        // from the graph rather than from the shape of the source, so the same fact has one
+        // source here and in the comprehension. The pair of bounds is a FILL because that is what
+        // a reader of the graph asks for them (`GCGraph::intervalBoundsOf`), and the kind is the
+        // type it makes. The ends are the record's `int?` fields, so the number a round counts is
+        // the payload of the optional (`rangeBoundNumber`), not the box.
         if (sequenceType != nullptr && rangeValueType() != nullptr &&
             sequenceType->equals(rangeValueType()) &&
             intervalLiteralNodes_.contains(
                 {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(sequence))})) {
             node_handle_t intervalFrom = currGraph_->normInputNodeOf(sequence, 0);
             node_handle_t intervalTo   = currGraph_->normInputNodeOf(sequence, 1);
+            intervalFrom               = rangeBoundNumber(intervalFrom, expr);
+            intervalTo                 = rangeBoundNumber(intervalTo, expr);
             if (intervalFrom != nullptr && intervalTo != nullptr) {
                 Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
                 const slot_t shape =

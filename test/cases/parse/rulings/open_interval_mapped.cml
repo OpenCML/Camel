@@ -1,15 +1,15 @@
 /**
- * A comprehension over a range iterates the range's integers: `[x * 2 for x in 0..3]` is the
- * three doubled, while `[x * 2 for x in 1..]` stops with the runtime fault `RangeWithoutEnd`,
- * because the stop the comprehension counts to has no value (design principles 4.2). The value
- * `1..` is not refused where it is written; the reader that counts it is what has no answer, and
- * the bounded comprehension beside it keeps its own.
+ * A comprehension counts the rounds its space has, and a range written with an end left out names
+ * no integers: `[x * 2 for x in 1..]` has no stop to count to, so it is refused by name where the
+ * comprehension is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` (design principles 4.2).
+ * The refusal is a compile-time one and not the runtime fault `RangeWithoutEnd`, because the end
+ * is left out where the value is written and the compiler can see it (12-05: what the compiler
+ * knows is a compile error, what only the run knows is a fault). The value `1..` itself is never
+ * refused -- a subscript fills its end in from the array it slices -- and a comprehension over a
+ * range held in a name keeps the runtime fault, which `open_interval_counted.cml` writes.
  */
 
 func main() sync {
-    let doubled = [x * 2 for x in 0..3]
-    print(len(doubled))
-    let open = 1..
-    let unbound = [x * 2 for x in open]
-    print(len(unbound))
+    let unbounded = [x * 2 for x in 1..]
+    print(len(unbounded))
 }
