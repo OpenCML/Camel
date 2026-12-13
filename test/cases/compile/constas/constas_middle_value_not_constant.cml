@@ -1,0 +1,16 @@
+/**
+ * The value a call gives for a `constas` in the middle of the list is a compile-time constant: the
+ * same declaration as `constas_middle_position.cml`, called with a runtime value at that position.
+ */
+
+func take(x0: int, constas n: int, xs: int[n]) => int {
+    return x0 * 100 + n * 10 + xs[n - 1]
+}
+
+func use(m: int) => int {
+    return take(1, m, [1, 2, 3])
+}
+
+func main() sync {
+    println(use(3))
+}
