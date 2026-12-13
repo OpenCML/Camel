@@ -113,3 +113,16 @@ expect_exit = 0
 expect_stdout_contains = ["func through_arm() => int", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "cml.print_qualified_call"
+desc = "A call of a function whose graph name is not a source identifier (`qualified_call.cml`): `Tools::inc` is declared inside a namespace, so its graph carries the qualified name, and the printed file opens that namespace as a block, so the call keeps the name the program wrote. The other call is a prelude name a program writes bare, because the prelude's names are in scope without an import."
+kind = "behavior"
+case = "../../../cases/trans/cml/qualified_call.cml"
+args = ["${case}", "std::cml", "std::nop"]
+expect_exit = 0
+# The call keeps the name a program has: the namespace the program declared, and the prelude's local
+# part rather than its module's.
+expect_stdout_contains = ["Tools::inc(", "len("]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
