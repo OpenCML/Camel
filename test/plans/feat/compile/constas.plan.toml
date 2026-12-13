@@ -133,6 +133,22 @@ assert(input.normalized.stdout.trim() === want, `constas position changed: ${inp
 timeout_ms = 8000
 
 [[tests]]
+name = "constas_middle_position"
+desc = "A `constas` in the middle of the list fixes what comes after it: `n` is the extent of `xs` and is read by the body, so `take(1, 3, ...)` and `take(2, 5, ...)` are two instances of their own."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_middle_position.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["133", "255"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `a middle constas changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
 name = "constas_twice"
 desc = "A declaration takes any number of `constas` parameters, and each value is its own part of the instance key: `mix(1, 3, 2)` and `mix(2, 3, 1)` give different results."
 kind = "behavior"
@@ -315,6 +331,17 @@ name = "constas_value_not_constant"
 desc = "The value given at a call is a compile-time constant."
 kind = "negative"
 case = "../../../cases/compile/constas/constas_value_not_constant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_middle_value_not_constant"
+desc = "The value a call gives for a `constas` in the middle of the list is a compile-time constant."
+kind = "negative"
+case = "../../../cases/compile/constas/constas_middle_value_not_constant.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"

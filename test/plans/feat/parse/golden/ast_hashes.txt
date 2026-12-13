@@ -969,6 +969,8 @@ fe3717733b24f73a ok test/cases/compile/constas/constas_bool_value.cml
 8e1b0886aecd8f30 ok test/cases/compile/constas/constas_forward.cml
 bb91f287cd39c6e6 ok test/cases/compile/constas/constas_forward_field.cml
 e1ea3ec3e9215576 ok test/cases/compile/constas/constas_forward_rest.cml
+72c2835c9ffceb66 ok test/cases/compile/constas/constas_middle_position.cml
+50befaca0f74a7fe ok test/cases/compile/constas/constas_middle_value_not_constant.cml
 e5b3599ed5f896cc ok test/cases/compile/constas/constas_missing_argument.cml
 57be8571e6008ac5 ok test/cases/compile/constas/constas_no_type.cml
 81197360446fac7e ok test/cases/compile/constas/constas_not_first.cml
