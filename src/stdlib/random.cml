@@ -23,6 +23,7 @@
 
 import { argsort } from array
 import { cos, log, sqrt } from math
+import stream
 import { reshape } from tensor
 import { is_float, is_same } from types
 
@@ -128,11 +129,13 @@ func bits62(k: Key, counter: int) => int {
 // 2^62 is thrown away and the next counter is tried.
 func below(k: Key, span: int) => int {
     let limit = 4611686018427387904 / span * span
-    // The loop's value is one element per draw -- the draw's two states -- so the draw it accepted
-    // is the last element's second state. A first draw below `limit` needs no further one: the loop
-    // makes no round and the answer is that first draw, which is where `v` begins. `bits62` is a
-    // pure function, so asking it again costs a draw and not an effect.
-    let steps = loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1))
+    // The head is a `while` form with no space, so the loop hands the stream of its states one round
+    // at a time (design/release reference `repetition` 1) and the array of them is what `collect`
+    // makes of it: one element per draw, the draw's two states. The draw it accepted is the last
+    // element's second state. A first draw below `limit` needs no further one: the loop makes no
+    // round and the answer is that first draw, which is where `v` begins. `bits62` is a pure
+    // function, so asking it again costs a draw and not an effect.
+    let steps = (loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1)))->stream::collect
     let v = if len(steps) == 0 then bits62(k, 0) else (steps->last).1
     return v % span
 }
