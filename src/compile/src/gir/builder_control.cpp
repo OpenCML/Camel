@@ -4950,9 +4950,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // (design/release reference `repetition` 2.1), or the stream those positions make where the
     // space is one. A body that ends in a branch or a `match` hands that sequence too: the merge
     // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
-    // body whose value the collection cannot read as the states -- a call's tuple, or a block that
-    // ends in `return` -- still goes through the fall-back below and hands out the state tuple.
-    node_handle_t loopValue = loopNode;
+    // body the collection cannot read as the states leaves no sequence to hand out, and a loop that
+    // declares states has no other value: the delivery names the loop it happened at instead of
+    // answering the state tuple in silence.
+    node_handle_t loopValue = nullptr;
     if (declaredStates == 0) {
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
@@ -4961,6 +4962,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
         // so nothing here hands a state out of the loop.
+        loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
         // state, the tuple when the head writes several. Which of the collections is that sequence
@@ -4973,6 +4975,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             visible,
             static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
+    } else {
+        // The collection made no sequence for a loop that hands no stream, so no value was made for
+        // it. This is the collection and the delivery disagreeing about the same body: a fault of
+        // the compiler, said with the loop it was found at rather than answered with a value the
+        // design does not describe.
+        throw std::logic_error(
+            "gir.loop: a loop that declares states collected no sequence to hand out, so it has no "
+            "value; the body it was built from is one the collection does not read (node " +
+            std::to_string(nodeIdOf(loopNode)) + ", " + std::to_string(declaredStates) +
+            " declared state(s))");
     }
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the ACCS of the loop's value, which is what the `let` writing's
