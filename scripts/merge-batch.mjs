@@ -642,10 +642,10 @@ function revertRisks(onto, laneSha) {
             const keptLane = mergedBlob === laneBlob
             if (!keptTip && !keptLane) continue
             // Keeping the tip whole is a lane whose writing on this file is already there -- it is
-            // behind, and no other reading is needed. Keeping the lane whole is either a lane ahead
-            // (its version adds to the file, so merging it is right) or one that undoes the tip's
-            // change; the file's own counts tell them apart, the clock does not (see above).
-            if (!keptTip && laneOnlyAdds(onto, laneSha, file)) continue
+            // behind, and no other reading is needed. Keeping the lane whole undoes the tip's change
+            // only when the lane drops a line the tip added since the base; a lane that holds those
+            // lines and rewrites its own is ahead, however many lines it rewrites.
+            if (!keptTip && !tipLinesMissingFromLane(base, onto, laneSha, file)) continue
             risks.push({ file, keptTip })
         }
     } finally {
@@ -683,16 +683,28 @@ function brokenItemFiles(laneSha) {
 
 
 /**
- * Whether a lane's version of one file only adds to the tree's: a lane ahead of the merge, whose
- * content is the newer one. Read from git's own line counts rather than from a clock, because two
- * commits written in the same second have the same `%ct` and the second they are compared at is the
- * host's speed. A binary file, or one git cannot count lines for, is not read as an advance.
+ * Whether the tip added a line since the base that the lane's version of the file does not hold. A
+ * merge that keeps the lane's version whole undoes the tip's change exactly when it drops such a line;
+ * a lane that holds every line the tip added and rewrites or removes lines of the base is its own
+ * change, the same as a file the tip never touched. Counted as a multiset, so a line the tip added twice
+ * must be there twice. Read from git's own diff, not from a clock (two commits written in the same
+ * second have the same `%ct`). A file git cannot diff as text is read as missing, so it stays a risk.
  */
-function laneOnlyAdds(onto, laneSha, file) {
-    const counts = git(['diff', '--numstat', onto, laneSha, '--', file], { allowFailure: true }).out.trim().split('\t')
-    if (counts.length < 2) return false
-    const [added, deleted] = counts
-    return deleted === '0' && added !== '0' && added !== '-'
+function tipLinesMissingFromLane(base, onto, laneSha, file) {
+    const diff = git(['diff', '--no-color', '--unified=0', base, onto, '--', file], { allowFailure: true })
+    if (diff.code !== 0 || /^Binary files /m.test(diff.out)) return true
+    const added = diff.out.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++')).map((line) => line.slice(1))
+    if (added.length === 0) return false
+    const lane = fileBytes(laneSha, file)
+    if (lane === null) return true
+    const held = new Map()
+    for (const line of lane.toString('utf8').split('\n')) held.set(line, (held.get(line) ?? 0) + 1)
+    for (const line of added) {
+        const left = held.get(line) ?? 0
+        if (left === 0) return true
+        held.set(line, left - 1)
+    }
+    return false
 }
 
 /** The per-case times of a reading: a file whose name says it is durations, wherever it sits. */
