@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-362 diagnostics: 340 errors, 22 warnings. 15 carry a machine-applicable edit, 347 say why they carry none.
+363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -309,6 +309,7 @@ prints one entry.
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x0300023F` | [SemanticDiag::LoopBodySpreadNeedsJoin](#loopbodyspreadneedsjoin) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
+| `0x03000241` | [SemanticDiag::LoopSpaceHasNoPullPath](#loopspacehasnopullpath) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10071,6 +10072,41 @@ Every round of a loop with a state hands on the next state, and a state is one v
 // reported by name rather than read as something else.
 func main() sync {
     println(loop acc = 0 for x in [1, 2] do ...[acc + x])
+}
+```
+
+### LoopSpaceHasNoPullPath
+
+`0x03000241` · Error · `SemanticDiag::LoopSpaceHasNoPullPath`
+
+**Fix**
+
+None: runtime: the road is closed today, not the program's mistake
+
+**Message**
+
+```text
+The space of this 'for' is several sequences at once ('{0}'): a round takes one element of every component, and a 'loop' has no path that pulls them together.
+```
+
+**Help**
+
+```text
+The space is legal (design repetition 2.1): 'each for (x, y) in (xs, ys)' and 'loop for (x, y) in (xs, ys)' walk the same space, one element of every component per round, and the rounds end when any component does. An 'each' builds it today -- its rounds are positions every component has, and a component that is a stream is pulled one element per round -- while a 'loop' has no such path in the plan yet, so the shape is reported by name rather than built as something else. Until it is built, write the repetition as an 'each' over the same space, or walk one sequence at a time.
+```
+
+**Example** (`test/cases/linear/loops/err_space_several_sequences.cml`, run as `camel --diag-format short test/cases/linear/loops/err_space_several_sequences.cml`)
+
+```camel
+// A `for` whose space is several sequences at once is one iteration space (design repetition 2.1):
+// a round takes one element of every component, and the rounds end when any component does. An
+// `each` walks that space today; a `loop` has no path that pulls the components together, so the
+// shape is reported by name rather than built as one of its components.
+func main() sync {
+    let xs = [1, 2]
+    let ys = [3, 4]
+    let total = loop acc = 0 for x in (xs, ys) do acc + 1
+    println(total)
 }
 ```
 
