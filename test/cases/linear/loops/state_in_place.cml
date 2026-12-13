@@ -86,7 +86,7 @@ func stepOf(xs: int[], rounds: int) => (int[], int) {
 }
 
 func growThroughCall(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do stepOf(xs, rounds)
+    return (loop xs = [0], rounds = 0 while len(xs) < n do stepOf(xs, rounds))->last_or<([0], 0)>
 }
 
 func main() sync {

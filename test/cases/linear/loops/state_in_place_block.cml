@@ -5,26 +5,26 @@
 // one arm runs, so the arms that append, the arm that leaves the state as it was, an `else if` chain
 // and the arms of a `match` grow the state without an allocation of their own. Their value is not
 // the state but the sequence of the states the rounds leave (design/release reference `repetition`
-// 2.1), and the position a round has in it is a copy of the array that round leaves -- the round's
-// own block, for 200 rounds. `std::mem::blocks()` between the operations shows it: one block for the
-// three bodies that hand the state tuple out, one per round for the four that hand the sequence.
+// 2.1) -- a body that gives the round's value with `return` is one of these too -- and the position a
+// round has in it is a copy of the array that round leaves: the round's own block, for 200 rounds.
+// `std::mem::blocks()` between the operations shows it, whatever form the body is written in.
 func grown(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func grownByReturn(n: int) => int[] {
-    return loop xs = [0] while len(xs) < n do {
+    return (loop xs = [0] while len(xs) < n do {
         let v = 7
         return xs->append<v>
-    }
+    })->last_or<[0]>
 }
 
 func grownWithCounter(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do {
+    return (loop xs = [0], rounds = 0 while len(xs) < n do {
         let next = rounds + 1
         let v = next * 0 + 7
         return (xs->append<v>, next)
-    }
+    })->last_or<([0], 0)>
 }
 
 func grownByIf(n: int) => (int[], int) {
