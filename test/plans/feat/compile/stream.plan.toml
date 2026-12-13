@@ -1284,3 +1284,40 @@ case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 timeout_ms = 30000
+
+[[tests]]
+name = "stream.collect_a_stream.nvm"
+desc = "A stream's positions as a value: `s->collect` is the conversion `s as T[]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
+kind = "behavior"
+case = "../../../cases/compile/stream/collect_a_stream.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.collect_a_stream.fvm"
+desc = "The same two ways of consuming a stream on the fast VM: the conversion that fills an array and the walk that runs a round per element reach the same elements."
+kind = "behavior"
+case = "../../../cases/compile/stream/collect_a_stream.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.collect_a_stream.jit"
+desc = "The same two ways of consuming a stream on the JIT back end: the conversion is the repetition the plan records, so the compiled path fills the array from the same rounds the interpreted one does."
+kind = "behavior"
+case = "../../../cases/compile/stream/collect_a_stream.cml"
+args = ["${case}", "std::jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
