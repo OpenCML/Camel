@@ -54,10 +54,12 @@ export func has_match(text: string) => bool {
 /// @example 'a1b22'->find_all<'[0-9]+'>->map<func (m: Match) => string { m.text }>    // ['1', '22']
 with <pattern: string>
 export func find_all(text: string) => Match[] {
-    let (found, next) = loop found = [] as Match[], next = 0 while next <= len(text) do match text->find<pattern, next> {
+    // The loop's value is one element per round -- the round's two states -- so the states after the
+    // last round are its last element.
+    let (found, next) = (loop found = [] as Match[], next = 0 while next <= len(text) do match text->find<pattern, next> {
         case null => (found, len(text) + 1)
         case m => (found->append<m>, if m.end > m.start then m.end else m.end + 1)
-    }
+    })->last
     return found
 }
 
