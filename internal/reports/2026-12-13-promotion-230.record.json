@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 227,
-  "tip": "700cfc918c15fc714a1fc070215681bc840cca80",
+  "promotion": 230,
+  "tip": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/compile/src/gir/builder_control.cpp (shared) changed)",
-    "note": "1141 entries of the fast layer declare more than one back end (3852 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1141,
-    "copies": 3852,
+    "why": "all (because src/compile/src/gir/builder_control.cpp (shared) changed)",
+    "note": "1143 entries of the fast layer declare more than one back end (3859 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1143,
+    "copies": 3859,
     "names": [
       "fvm",
       "inline_fvm",
@@ -485,15 +485,17 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 456,
-    "hash": "0eae94ce39764e7cc088c469f40fb02350397dc2a4521104667a372286b1db2f"
+    "hash": "68b79c9d1b4ed910cacecddbaac9b274b5c1d78550e9d362da7c39d8dbb3f1d7"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T07:29:31.776Z",
+  "measured_at": "2026-12-13T09:55:26.336Z",
   "readings": {
-    "total": 8357,
-    "pass": 7999,
-    "fail": 285,
-    "skip": 68,
+    "total": 8363,
+    "pass": 8033,
+    "fail": 249,
+    "red": 251,
+    "not_run": 2,
+    "skip": 74,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -505,103 +507,25 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-226-reds.tsv",
+    "against": "2026-12-13-promotion-229-reds.tsv",
     "baseline_note": null,
-    "new_reds": 23,
+    "new_reds": 0,
+    "new_crashes": 0,
+    "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-      "compile.fold_arms fold_arms.after_inline_gate",
-      "compile.fold_arms fold_arms.std_opt_fvm",
-      "feat.capture.lang_column odeint_adaptive.fvm",
-      "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-      "opt.e9 rc05_seed256.opt.fvm",
-      "opt.e9 rc05_seed256.opt.jit",
-      "opt.e9 rc05_seed256.opt.nvm",
-      "opt.e9 rc05_seed256.opt.prl",
-      "opt.e9 rc05_seed256.without_the_pass.fvm",
-      "opt.e9 rc05_seed256.without_the_pass.jit",
-      "opt.e9 rc05_seed256.without_the_pass.nvm",
-      "opt.e9 rc05_seed256.without_the_pass.prl",
-      "opt.e9 rc07_seed140.inline_dce.fvm",
-      "opt.e9 rc07_seed140.inline_dce.jit",
-      "opt.e9 rc07_seed140.inline_dce.nvm",
-      "opt.e9 rc07_seed140.inline_dce.prl",
-      "opt.e9 rc07_seed140.without_the_pass.fvm",
-      "opt.e9 rc07_seed140.without_the_pass.jit",
-      "opt.e9 rc07_seed140.without_the_pass.nvm",
-      "opt.e9 rc07_seed140.without_the_pass.prl",
-      "opt.progen8_arm progen8_arm.inline_then_fold.nvm",
-      "opt.progen8_arm progen8_arm.reference.nvm"
+    "unattributed_reds": [],
+    "vanished_reds": 0,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda"
     ],
-    "vanished_reds": 26,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq1.b1_mandelbrot",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "linear.jit_framed framed.loops.regions.compiled.inline",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.struct_discrete_member.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.struct_discrete_member.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "split split_loop_taped_rounds.nvm",
-        "card": "C-1210-1074"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq1.b1_mandelbrot",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "linear.jit_framed framed.loops.regions.compiled.inline",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.struct_discrete_member.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.struct_discrete_member.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.fvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.nvm",
-        "card": "C-1210-1074"
-      },
-      {
-        "case": "split split_loop_taped_rounds.nvm",
-        "card": "C-1210-1074"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-13-promotion-227-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-13-promotion-230-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -612,171 +536,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-13-promotion-227-reds.tsv",
-  "red_table_rows": 285,
-  "durations_file": "internal/reports/2026-12-13-promotion-227-durations.tsv",
-  "durations_on": "record/promotion-227-700cfc918c15",
-  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-227-reds.tsv",
-  "new_red_names": [
-    "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-    "compile.fold_arms fold_arms.after_inline_gate",
-    "compile.fold_arms fold_arms.std_opt_fvm",
-    "feat.capture.lang_column odeint_adaptive.fvm",
-    "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-    "opt.e9 rc05_seed256.opt.fvm",
-    "opt.e9 rc05_seed256.opt.jit",
-    "opt.e9 rc05_seed256.opt.nvm",
-    "opt.e9 rc05_seed256.opt.prl",
-    "opt.e9 rc05_seed256.without_the_pass.fvm",
-    "opt.e9 rc05_seed256.without_the_pass.jit",
-    "opt.e9 rc05_seed256.without_the_pass.nvm",
-    "opt.e9 rc05_seed256.without_the_pass.prl",
-    "opt.e9 rc07_seed140.inline_dce.fvm",
-    "opt.e9 rc07_seed140.inline_dce.jit",
-    "opt.e9 rc07_seed140.inline_dce.nvm",
-    "opt.e9 rc07_seed140.inline_dce.prl",
-    "opt.e9 rc07_seed140.without_the_pass.fvm",
-    "opt.e9 rc07_seed140.without_the_pass.jit",
-    "opt.e9 rc07_seed140.without_the_pass.nvm",
-    "opt.e9 rc07_seed140.without_the_pass.prl",
-    "opt.progen8_arm progen8_arm.inline_then_fold.nvm",
-    "opt.progen8_arm progen8_arm.reference.nvm"
-  ],
-  "merges_in_range": [
-    "700cfc918c Merge the batch built at 78513a2306e6: lane/C-1210-1305-bodies-that-give-their-value",
-    "cfb1e3c5b5 Open the cards for the formatter round trip and the two checks that still read a returning body",
-    "752e1f1112 Record the walk's first pull and the check that reads one marker for a spread round",
-    "9cd32836f2 Record the walk's first pull and the sequence a loop now hands, and open the card for the differentiation shape that is missing",
-    "2da7381b0d Close the card audit rows whose readings are in, and narrow the one whose target is gone",
-    "5f3af53624 Open the card for the loop bodies whose value the collection refuses",
-    "29d32a2f68 Record the two landed batches and list the branches still in flight",
-    "082edfd5d1 Merge the batch built at 080fc38dec50: lane/C-1210-1270-prl-pull-driven-each",
-    "1c7b104cbf Hold the loop whose discarded value still has effects, and list the two failure forms apart",
-    "8d448cb6c8 Record the walk skeleton, its naming collision, and the loop whose discarded value still has effects",
-    "70b617c199 Merge the batch built at ee748e8a7904: lane/C-1210-1054-last-stated-form",
-    "fe7314630b Record the pull driven repetition decision and split the parallel walk into a skeleton and its wiring",
-    "139887a281 Record that the last read answers its gradient through the read that already states a length",
-    "9e759cf4c2 List the branches the working lanes hold on the item",
-    "dcdf3ffa77 Open the card for the multi-state stream a back end cannot deliver and read a member of",
-    "48a4f61a44 Record where a region exit kind is stored and read, and that a spread has no value position yet",
-    "09f2646552 State that a region exit records whether it hands out one value or a spread sequence",
-    "15d312edc0 Record the landed batch readings and the length that a transpose of the last read cannot see",
-    "d1eaebfa71 Record that the region exit has no place for a spread marker yet",
-    "288e9d6418 Merge the batch built at 6b9ec1d6af61: lane/C-1210-1292-loop-value-from-branch-body",
-    "8ea421939f Correct the spread radius to three layers and record that the first while-only reading is void",
-    "93a1c6470f State that a spread in one round is a marker at the region exit, not a concat",
-    "a762a9be62 Open the card for the two places a growing state is still shared instead of copied",
-    "86799e7e84 Archive the reading order and the two mutually exclusive criteria for the region frame instance",
-    "3746153171 Judge the empty argument slots to the frame instance the region keeps, not to the call site",
-    "0155b7c94e Record the settled shape of the parallel producer and the two hand-backs that settled it",
-    "0f1858bb46 Record the thread-bound region constraint and hand the region producer to the stream loop lane",
-    "9f5296bca0 Open the card for the caller whose argument slots are unwritten before an indirect call",
-    "f48b617b38 Name the frame the empty slot is read from and move the missing write upstream",
-    "d1560d7b85 Say what the promotion measured about the crash and the loop cases",
-    "3fc780b49c Merge record/promotion-226-64052cb84869 into integration",
-    "52669c7c08 Record the batch that turned the crash into an ordinary failure, and drop a parked branch"
-  ],
-  "cards_read_at": "9c0c224af7f99da51e21749408ffec4da4898d25",
+  "red_table": "internal/reports/2026-12-13-promotion-230-reds.tsv",
+  "red_table_rows": 251,
+  "durations_file": "internal/reports/2026-12-13-promotion-230-durations.tsv",
+  "durations_on": "record/promotion-230-39d1e89f824e",
+  "next_promotion_compares_against": "internal/reports/2026-12-13-promotion-230-reds.tsv",
+  "cards_read_at": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
   "cards_at_publish": {
-    "read_at": "9c0c224af7f99da51e21749408ffec4da4898d25",
-    "known_by_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "compile.fold_arms fold_arms.after_inline_gate",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "compile.fold_arms fold_arms.std_opt_fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "feat.capture.lang_column odeint_adaptive.fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-        "card": "C-1210-1310"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.opt.fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.opt.jit",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.opt.nvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.opt.prl",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.without_the_pass.fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.without_the_pass.jit",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.without_the_pass.nvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc05_seed256.without_the_pass.prl",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.inline_dce.fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.inline_dce.jit",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.inline_dce.nvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.inline_dce.prl",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.without_the_pass.fvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.without_the_pass.jit",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.without_the_pass.nvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.e9 rc07_seed140.without_the_pass.prl",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.progen8_arm progen8_arm.inline_then_fold.nvm",
-        "card": "C-1210-1309"
-      },
-      {
-        "case": "opt.progen8_arm progen8_arm.reference.nvm",
-        "card": "C-1210-1309"
-      }
-    ],
+    "read_at": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "64052cb84869be9893aa109e693d6e2bd3bafd04",
-  "pushed_develop_sha": "700cfc918c15fc714a1fc070215681bc840cca80",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "0d2919360f6a50e27d3eda5b18d5eeff6241ab51",
+  "pushed_develop_sha": "39d1e89f824e21c3f3d6cc2975e47f405eb228dd",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
