@@ -306,7 +306,7 @@ func g() => int sync {
   与这次更新之间加顺序边，让读排在更新之前；读若依赖这次更新的结果、不可能排在它之前，这个状态保持复制形式。
 - 循环的状态是数组时，循环入口复制**一次**（除非初值本来就是这张图里刚产出、没人持有的更新结果），之后每轮的
   更新都在循环自己的存储上原地进行，嵌套的行也一样（`a[i][k] = v`，复制是深的）。`loop acc = init for x in xs`
-  里 `acc = acc->append<x>` 因此整个循环只复制一次（`markLoopStateInPlaceOne`，`compile/src/gir/builder_control.cpp`）。
+  里 `acc = acc->append<x>` 因此整个循环只复制一次（`runtime::planLoopStateReuse`）。
 - 运行时数组自己的计数（`Array::canWriteInPlace`）是第二道防线：计划没能证明、又没有别的引用时仍可原地。
 
 - 赋值之外不再有带 `var` 形参的内建或标准库算子：`append`、`extend`、`apply`、`array::sort` 等返回新值，

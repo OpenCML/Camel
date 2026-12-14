@@ -3636,40 +3636,6 @@ class Builder {
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
         const GCT::node_ptr_t &gct);
-    /// No call site: whether a loop may own its state in place is a decision of the plan, which
-    /// reads it off the frozen graph (`runtime::planLoopStateReuse`). A loop's value is the
-    /// sequence of the states its rounds leave (design/release reference `repetition` 2.1), so a
-    /// round that appends to its state in place puts the *same* array in every position; a loop
-    /// whose value is read as a sequence is therefore answered "not in place" by the rule, in the
-    /// condition the reading calls `rounds`. This body states that rule: the walk over the graph
-    /// that finds it, and the retarget to the copying form (`runtime::fallBackToCopyingUpdates`).
-    void fallBackSequencesReadAsSequences(const compile_graph_ptr_t &graph);
-    /// No call site: the plan decides every update's storage (`runtime::planStorageReuse`, and
-    /// `runtime::planLoopStateReuse` for a state's chain), and no node is retargeted while the
-    /// graph is built. This body states the rule the plan applies to a loop state (design
-    /// principles 10.5): a state the round hands back as `xs->append<v>`, whose first value is a
-    /// fresh literal, may append to it in place, because the state's old value cannot be seen once
-    /// the next round begins -- the same criterion as `t = t->relu`. The decision is per state, so
-    /// a loop that appends to one state and counts in another decides for the appended one alone;
-    /// with one state the body hands the append call back directly, with several it returns a tuple
-    /// whose j-th component is state j's next value.
-    void markLoopStateInPlace(
-        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial);
-    /// The per-state half of markLoopStateInPlace: rewrites state `index` when each of its next
-    /// values (`nexts`: one for a body that gives the state directly, one per arm for a body that
-    /// ends in an `if` or `match`) is `state->append<v>` or the state itself, the body uses that
-    /// state's parameter nowhere else, and nothing outside the round's state keeps the value an
-    /// append hands back (`stateValues`: the values the round hands on as the next state; a reader
-    /// that is not one of them, or that assembles one out of the value, is a second holder the
-    /// runtime's reference count cannot see). The first value is copied once before the loop
-    /// unless it is the single-holder result of an earlier update. `portBase`: where state
-    /// `index`'s port sits in the body's ports -- 1 for a `while` head that has an iterable, and 2
-    /// for the stream machine, whose ports are the sequence and the flag that says it is over in
-    /// front of the states.
-    void markLoopStateInPlaceOne(
-        const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
-        size_t index, const std::vector<node_handle_t> &nexts,
-        const std::vector<node_handle_t> &stateValues, size_t portBase);
     /// One part of the state a loop's struct state was split into (design principles 10.5): a leaf
     /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
     /// is one struct. `steps` are the part's indices from the state the loop declared, which is the

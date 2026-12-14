@@ -559,7 +559,7 @@ case = "../../../cases/linear/loops/state_in_place_block.cml"
 
 [[tests]]
 name = "loops.state_in_place_multi"
-desc = "second item: the in-place write of a loop state, proved for several states at once. The decision is per state (Builder::markLoopStateInPlace): a state whose first value is a literal and whose only use in the body is 'state->append<v>' is appended to in place;"
+desc = "second item: the in-place write of a loop state, proved for several states at once. The decision is per state, and the plan answers it (`runtime::planLoopStateReuse`): a state whose first value is a literal and whose only use in the body is 'state->append<v>' is appended to in place;"
 case = "../../../cases/linear/loops/state_in_place_multi.cml"
 
 [[tests]]

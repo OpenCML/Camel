@@ -5090,7 +5090,7 @@ LoopBodyPlan Engine::buildLoopBody(
         makePlanTypes(pullbackPorts, plan.stateValueType, carriesGradient),
         plan.nameComesFromSource);
 
-    // A loop that appends to its array state in place (Builder::markLoopStateInPlace) has one
+    // A loop the plan answers in place for its array state (`runtime::planLoopStateReuse`) has one
     // array that every round writes into, so the tape this body is about to collect would hold
     // the same final array in every entry. The loop needs the tape, so its body copies instead:
     // a fallback, not a refusal — the program is legal either way, and the value and the

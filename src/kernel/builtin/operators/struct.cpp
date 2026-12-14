@@ -909,9 +909,9 @@ slot_t __append_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 // A private copy of an array, made for one state of a loop whose body only appends to it
-// (Builder::markLoopStateInPlace, which decides per state): the rounds then append to the copy
-// in place, and the literal the program wrote stays the constant it is. Not a name a program can
-// reach for.
+// (the plan answers it per state: `runtime::planLoopStateReuse`): the rounds then append to the
+// copy in place, and the literal the program wrote stays the constant it is. Not a name a program
+// can reach for.
 slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -931,9 +931,9 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
 }
 
-// `xs->append<v>` on a value the compiler proved no one else can see (the loop-state rewrite,
-// Builder::markLoopStateInPlace): the same call, but the array may take the element in place
-// when it owns its storage (design principles 10.5). When it cannot - an array of references,
+// `xs->append<v>` on a value no one else can see (the plan answers a loop state's append in
+// place: `runtime::planLoopStateReuse`): the same call, but the array may take the element in
+// place when it owns its storage (design principles 10.5). When it cannot - an array of references,
 // a view, a block someone else holds - it copies exactly like `append`, so the result is the
 // same either way.
 slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {

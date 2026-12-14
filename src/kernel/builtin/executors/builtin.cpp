@@ -897,9 +897,9 @@ void registerBuiltinOperatorTraits() {
     // holds alone and copies when the array has another holder (`__append_owned_arr__`).
     registry.setInPlaceForm("std:struct/append_arr", "std:struct/append_arr_owned");
     registry.declareReusesOperand("std:struct/append_arr_owned");
-    // What a program writes for the loop-state append (Builder::markLoopStateInPlace):
-    // `xs->append<v>`, the same name the plain and in-place forms answer, because that is the call
-    // the program wrote and the form is what the compiler made of it. This one had neither a call
+    // What a program writes for the loop-state append: `xs->append<v>`, the same name the plain
+    // and in-place forms answer, because that is the call the program wrote and the form is what
+    // the plan names for that update (`runtime::planLoopStateReuse`). This one had neither a call
     // shape nor an in-place form of its own, so a reader asking "what does a program write here"
     // had nothing to read and spelled the name out of the URI's tail instead -- which is the second
     // spelling this declaration retires. Written here, beside

@@ -2134,9 +2134,9 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // The rules of `append` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("append", {}),
         // A private copy of an array: one of the states of a loop whose body only appends to it
-        // (Builder::markLoopStateInPlace, which decides per state), so the literal the program
-        // wrote stays a constant and the loop appends to its own array. Not a name a program can
-        // reach for on its own.
+        // (the plan answers it per state: `runtime::planLoopStateReuse`), so the literal the
+        // program wrote stays a constant and the loop appends to its own array. Not a name a
+        // program can reach for on its own.
         OperatorGroup::create(
             "__copy_arr__",
             {
@@ -2152,9 +2152,9 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         }),
                 },
             }),
-        // `xs->append<v>` where the compiler proved the old array invisible: one state of a
-        // loop body, with that state bound only to this call and its first value a fresh
-        // literal (Builder::markLoopStateInPlace, per state). The append may then write into
+        // `xs->append<v>` where the plan proved the old array invisible: one state of a loop body,
+        // with that state bound only to this call and its first value a fresh literal (the answer
+        // is per state: `runtime::planLoopStateReuse`). The append may then write into
         // the state's own storage (Array::writableInPlace) instead of copying the array; when
         // the storage is shared or is not this value's, it behaves exactly as `append`. Not a
         // name a program can reach for on its own.
