@@ -960,6 +960,8 @@ ef83dd7b2611f00b ok test/cases/compile/collections/refuse_onnx.cml
 990036e12f8663cd ok test/cases/compile/collections/user_names.cml
 c2f1e095f7b037bb ok test/cases/compile/comprehension_context/annotated.cml
 a38ce44044e42ad5 ok test/cases/compile/comprehension_context/each_regions.cml
+a31c99ba5f2232d5 ok test/cases/compile/constas/arms_with_one_result_type.cml
+15c22e7e915e7d1a ok test/cases/compile/constas/arms_with_one_result_type_no_match.cml
 f2538f47e52810a4 ok test/cases/compile/constas/constas_argument_shape.cml
 4af39aaaed52fddb ok test/cases/compile/constas/constas_as_value.cml
 ee98b3a9bd3c927c ok test/cases/compile/constas/constas_bool.cml
