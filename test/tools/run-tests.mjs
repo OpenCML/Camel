@@ -5540,10 +5540,18 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
     // refuses instead of starting a test whose verdict is already meaningless.
     const argProblemsOfPlans = []
     const reportedArgs = new Set()
+    // A negative entry whose expected stderr names the option it misuses is testing the CLI's refusal
+    // of that word: the word is its subject, not its mistake, so the domain check leaves it to the CLI.
+    // Every other entry -- a negative test of a program included -- is checked as before.
+    const refusalIsTheSubject = (test, problem) =>
+        test.kind === 'negative' &&
+        []
+            .concat(test.expect_stderr_contains || [])
+            .some((needle) => String(needle).includes(problem.option))
     for (const plan of selectedPlans) {
         for (const test of plan.tests) {
             const found = [
-                ...argProblems(test.args),
+                ...argProblems(test.args).filter((problem) => !refusalIsTheSubject(test, problem)),
                 ...assertionProblems(test),
             ]
             for (const problem of found) {
