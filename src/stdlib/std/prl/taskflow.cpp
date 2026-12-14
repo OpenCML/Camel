@@ -2794,6 +2794,15 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             frame->get<slot_t>(slotIdx),
             frame->typeAt<camel::core::type::Type>(slotIdx));
     }
+    // The repetition's own slot is a hand-out of the same kind: it is this frame's value and every
+    // block copies it in, so marking it in each block would mark one value once per block -- the
+    // same race, on the same word. A block that keeps the read values replaces its copy with an
+    // array of its own below, so the value marked here is the one they all start from.
+    if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
+        markSlotHandedOver(
+            frame->get<slot_t>(loop.stateSlot),
+            frame->typeAt<camel::core::type::Type>(loop.stateSlot));
+    }
 
     const auto runBlock = [&](size_t b) {
         Block &block = blockRecords[b];
@@ -2826,11 +2835,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             {
                 const RegionHeld setupHeld(taskRegion);
                 if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-                    const slot_t state = frame->get<slot_t>(loop.stateSlot);
-                    child->set(loop.stateSlot, state);
-                    markSlotHandedOver(
-                        state,
-                        child->typeAt<camel::core::type::Type>(loop.stateSlot));
+                    // Copied, not marked: the mark is made once above, before the blocks start.
+                    child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
                 }
                 if (keep && !eachGivesNothing) {
                     auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
