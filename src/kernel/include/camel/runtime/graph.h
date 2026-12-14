@@ -42,6 +42,7 @@
 
 #pragma once
 
+#include "camel/core/graph_id.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/oper_id.h"
 #include "camel/core/operator.h"
@@ -54,7 +55,6 @@
 #include "camel/graph/stored_kinds.h"
 #include "camel/runtime/fact_slots.h"
 #include "camel/runtime/frame_layout.h"
-#include "camel/runtime/graph_id.h"
 #include "camel/runtime/node_kind.h"
 #include "camel/utils/assert.h"
 

@@ -492,7 +492,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             camel::core::error::SemanticDiag::RuntimeNotInstalled)
             .commit();
     }
-    context_ptr_t ctx     = std::shared_ptr<Context>(new Context(entryConf, diagConf));
+    context_ptr_t ctx = std::shared_ptr<Context>(new Context(entryConf, diagConf));
     // A process makes a context per program it reads; the count and the address let a reader of
     // the log tell which context a later line is about, and this is the only place one is made.
     EXEC_WHEN_DEBUG({

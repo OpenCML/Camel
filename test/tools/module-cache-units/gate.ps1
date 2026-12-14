@@ -10,7 +10,7 @@
 #      would be a green verdict over a tree nobody measured. Silence is a failure here:
 #      "树里没有这台机器的号，判红".
 #   2. The target's wording: a unit numbers its own graphs from 1, because 0 is GraphId::Invalid
-#      (src/kernel/include/camel/runtime/graph_id.h). prelude/types are the built-in libraries,
+#      (src/kernel/include/camel/core/graph_id.h). prelude/types are the built-in libraries,
 #      numbered by the program's allocator, and J5 holds them steady; the target does not speak of
 #      them.
 #

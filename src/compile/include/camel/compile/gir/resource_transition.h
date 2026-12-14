@@ -28,8 +28,8 @@
 
 #pragma once
 
+#include "camel/core/graph_id.h"
 #include "camel/core/resource_semantics.h"
-#include "camel/runtime/graph_id.h"
 
 namespace camel::compile::gir {
 
@@ -45,7 +45,7 @@ void publishMeasuredReach(camel::runtime::GraphId graph, const sem::ResourceSign
 const sem::ResourceSignature *measuredReachOf(camel::runtime::GraphId graph);
 
 /// TEST-ONLY: forget every published reach. A compile calls this before it measures, because a
-/// GraphId belongs to one program (runtime/graph_id.h) and a later compile in the same process may
+/// GraphId belongs to one program (core/graph_id.h) and a later compile in the same process may
 /// give the same id to another body.
 void clearMeasuredReaches();
 

@@ -9,7 +9,7 @@
 ### 2.1 角色与属性
 
 - 一个 **图**（`GCGraph`，`kernel/include/camel/runtime/graph.h#GCGraph`；改写期是它的草稿 `GraphDraft`）对应一个函数体（或顶层模块的可执行部分）。
-- **`mangledName()` / `name()` / `id()`**：图名与图的身份；`GraphId`（`camel/runtime/graph_id.h`）在程序内稳定，跨改写不变，由 `Context::graphIds()` 分配。
+- **`mangledName()` / `name()` / `id()`**：图名与图的身份；`GraphId`（`camel/core/graph_id.h`）在程序内稳定，跨改写不变，由 `Context::graphIds()` 分配。
 - **`outerGraphId()`**：外层图（闭包/嵌套函数时非空）。
 - **`funcType()` / `closureType()` / `frameSize()`**：签名、闭包元组与帧大小。
 - **`staticSlots()`**：静态数据区（`slot_t`），索引 0 保留为空；负 `dataIndex` 通过它寻址。
