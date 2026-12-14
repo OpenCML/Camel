@@ -1,0 +1,18 @@
+/**
+ * An `each` whose round is two independent calls: `fib(i)` and `fib(i + 1)` have no value between
+ * them, so the plan cuts the round's body into two chains and says the rounds may be arranged
+ * freely -- the fork point the plan now carries (`std::prl plan_print=true`, the record
+ * `ExecPlan::PlanForkPoint`). The number printed below is only the program's own answer; what the
+ * reading is about is the line the plan writes about this repetition.
+ */
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    let results = each for i in 0 .. 8 do fib(i) + fib(i + 1)
+    println(results->fold<func (acc: int, cur: int) => int {
+        acc + cur
+    }, 0>)
+}

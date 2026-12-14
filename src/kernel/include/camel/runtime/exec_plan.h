@@ -443,6 +443,39 @@ class ExecPlan {
     std::string regionRefusal;
     bool regionsBuilt = false;
 
+    /// ---- The fork points of the repetitions ---------------------------------------------------
+    //
+    // A repetition's rounds are a region the plan orders again and again, and the region model
+    // above covers one activation, not a round: what a scheduler reads about the rounds is here
+    // instead (`camel/execute/fork_points.h`). Nothing in a walk of the nodes reads it.
+    struct PlanForkPoint {
+        /// The index into `loops`.
+        uint32_t loopIndex = 0;
+        /// The topo index of the repetition's node.
+        uint32_t position = 0;
+        /// The repetition joins its rounds (an EACH) rather than carrying state.
+        bool each = false;
+        /// The rounds are pulled from a space that does not hold them yet (a stream): no round runs
+        /// before the one before it.
+        bool pulls = false;
+        /// A round's body executes nothing.
+        bool emptyBody = false;
+        /// The executable items of one round's body, in the plan's order.
+        uint32_t bodyItems = 0;
+        /// The chains the body cuts into: one means the body runs inline.
+        uint32_t bodyChains = 1;
+        /// The most items a single chain holds.
+        uint32_t widestChain = 1;
+        /// The body's items are totally ordered.
+        bool sequential = true;
+        /// The rounds may be arranged freely: the answer the design asks for.
+        bool canSplit = false;
+        /// Why the answer is what it is: empty when the rounds may split, otherwise what refuses
+        /// them.
+        std::string why;
+    };
+    std::vector<PlanForkPoint> forkPoints;
+
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
     gc_node_ref_t tailValueRef = kInvalidNodeRef;

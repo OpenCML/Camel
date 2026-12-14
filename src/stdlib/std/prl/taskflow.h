@@ -364,6 +364,11 @@ struct TaskflowOptions {
     /// world; off: the wait holds the region, the collector gives up waiting for it, and the
     /// escalation diagnostic reports the refusals.
     bool blockingLeaves = true;
+    /// One line per repetition of the graph's plan, on stderr, when the plan is built
+    /// (`plan_print=true`): the chains the rounds' body cuts into and whether the rounds may be
+    /// arranged freely (`camel/execute/fork_points.h`). Off: nothing is written, so every other
+    /// run's output stays as it was.
+    bool planPrint = false;
 };
 
 class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {

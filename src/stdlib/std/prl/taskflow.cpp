@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "taskflow.h"
+#include "camel/execute/fork_points.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/loop_frame.h"
 #include "handoff.h"
@@ -813,6 +814,12 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
     plan->graph    = graph;
     plan->execPlan = camel::runtime::execPlanOf(*graph);
     plan->shared   = plan->execPlan.get();
+    // The plan's own print of its fork points, when the run asks for it: what a scheduler would
+    // read about the rounds of every repetition (camel/execute/fork_points.h). Off by default, so
+    // every other run's output stays as it was.
+    if (options_.planPrint) {
+        camel::runtime::printForkPoints(*plan->shared, stderr);
+    }
     plan->topo     = plan->shared->topo;
 
     // Tail position, by the rule every back end shares (ExecPlan::tailCalls).
@@ -4438,6 +4445,7 @@ CAMEL_PASS_KERNEL(
         options.gcStress       = args.getBool("gc_stress");
         options.blockingLeaves = args.getBool("blocking_leaves");
         options.stats          = args.getBool("stats");
+        options.planPrint      = args.getBool("plan_print");
         auto pass              = std::make_unique<TaskflowExecSchedPass>(ctx);
         pass->setOptions(options);
         return pass;
