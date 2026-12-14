@@ -43,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::runtime {
@@ -1801,6 +1802,12 @@ class GraphDraft : public camel::graph::Graph {
     /// The values the edits moved (see `valueMoves`): the rewrite record, kept beside the edit
     /// record because the same operation that makes the change knows both ends of it.
     std::vector<ValueMove> valueMoves_;
+    /// The `from` ends already recorded in `valueMoves_` with a carrier: the erasure of such a
+    /// value is not a second answer, and this set answers that in constant time. A pass that
+    /// rewires a class of writings and then takes the rest out erases once per member, so asking
+    /// the record itself would make that run quadratic (a hundred thousand erasures scan the
+    /// record a hundred thousand times).
+    std::unordered_set<gc_node_ref_t> carriedValues_;
     std::vector<EditListener *> editListeners_;
 
     gc_node_ref_t entry_      = kInvalidNodeRef;
