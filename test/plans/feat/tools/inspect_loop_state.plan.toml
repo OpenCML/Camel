@@ -24,11 +24,6 @@ desc = "`camel inspect --loop-state` answers, for every value of a loop's state,
 # cannot read off the graph at all (the round's result does not say which value it hands the state);
 # a value it can read is compared, and compared values are `agree + disagree`.
 #
-# The observed line is the account of the reading: `states` is every state value it enumerated, and
-# `agree + disagree + not-compared == states`. `not-compared` is reserved for a value the reading
-# cannot read off the graph at all (the round's result does not say which value it hands the state);
-# a value it can read is compared, and compared values are `agree + disagree`.
-#
 # The case is `linear/loops/state_in_place.cml`: `grow` and `gather` bind a literal the loop copies
 # once and then writes in place, `growCounted`/`countAndGrow`/`growBoth` carry an array beside a
 # counter (per-state decision), `growAndPeek` reads the state beside appending to it,
@@ -78,7 +73,7 @@ verify_script = '''
 [[tests]]
 name = "inspect.loop_state.agrees_with_the_build"
 build = ["release"]
-desc = "The plan's computation agrees with the decision the build wrote, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is at most 2, so 'not in place' is being answered and compared rather than skipped; at least 18 of the values agree, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0."
+desc = "The plan's computation agrees with the decision the build wrote, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 21 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--loop-state", "${case}"]
 expect_exit = "script"
@@ -98,10 +93,11 @@ verify_script = '''
   assert(agree + disagree + notCompared === states,
     'every enumerated state is agreed, disagreed or reasoned: ' + line)
   // The case's whole state family, and the reading has to reach it: "not in place" is an answer, so
-  // only a value the graph does not speak for may stay uncompared.
+  // a value the graph speaks for must be compared. A round whose update is in another function's
+  // graph is compared too: the walk passes the hop and answers with the forms the graph holds.
   assert(states === 21, 'the case has 21 values of loop state: ' + line)
-  assert(notCompared <= 2, 'at most two values are left unread: ' + line)
-  assert(agree >= 18, 'at least 18 values agree: ' + line)
+  assert(notCompared === 0, 'every value of the state is compared: ' + line)
+  assert(agree === states, 'every value of the state agrees: ' + line)
   const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== line)
   // The count is the reading's own account of how many values it enumerated, checked against the
   // rows it printed before any of the three counts is trusted.
@@ -209,3 +205,18 @@ verify_script = '''
     'the graph summaries count exactly the update rows: ' + summed + ' vs ' + updates.length + ' ' + said)
 }
 '''
+
+# The other reader of the same decision. The three words above are the plan's answer as the reading
+# prints it; `std::cpp` writes the same answer into the generated code, as the tag the standalone
+# runtime's update entry takes (`rt::Reuse`, camel/standalone/array.h), because the decision is made
+# once and a back end reads it instead of deciding again. This entry is the check that the two uses
+# of the answer are the same word for the same node, in the same order -- the reading's rows against
+# the code's words, run and compared in one test.
+[[tests]]
+name = "inspect.loop_state.word_in_generated_code"
+build = ["release"]
+desc = "The plan's answer for an update is one word, and its two readers agree about it: the rows `camel inspect --copies` prints for this case, in order, are the words `std::cpp` writes into the generated code for the same nodes (`rt::Reuse::`), one for one -- `in-place`, `by-count`, `copied`, with `declared` the block's count in the code as well. The case keeps its updates in one graph, so the reading's rows and the code's words stand in one order and are compared item by item rather than as two sets; the check fails if a back end decides again for itself or if the reading stops reading the plan."
+case = "../../../cases/tools/inspect/reuse_words.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+verify_script_path = "./verify/reuse_words_agree.mjs"

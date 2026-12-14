@@ -5336,6 +5336,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 d815d2e33168dc60 ok test/cases/tools/grammar/modules.cml
 9af59da9400b8cc6 ok test/cases/tools/grammar/operators.cml
 6a82a5d9d54b8500 ok test/cases/tools/grammar/types.cml
+fe15e3f85b4da08b ok test/cases/tools/inspect/reuse_words.cml
 a2055f6045a73147 ok test/cases/tools/lsp/fixtures/fstring.cml
 83140e642ad3fa72 ok test/cases/tools/lsp/fixtures/main.cml
 c11acc98f01aa4aa ok test/cases/tools/lsp/fixtures/shapes.cml

@@ -39,6 +39,28 @@
 
 namespace camel::standalone {
 
+/// The plan's answer for one update, carried into the generated code.
+///
+/// The decision is made once, in the execution plan (`ExecPlan::storageReuseAt`, the rule of
+/// docs/design/arrays-memory/README.cn.md 4.3.1), and the program `std::cpp` writes names it
+/// here instead of deciding again: `camel inspect --copies` prints the same answers for the same
+/// node, so a reader of the generated code and a reader of the reading are reading one table.
+///
+/// The three answers cannot differ in this target's values, and that is a property of the target
+/// rather than a gap: an `Array<T>` is a value (design principles 11.3), so an update never writes
+/// the block another holder sees -- a shared block is copied and a block with one holder is this
+/// value's own (10.5). `ByCount` is therefore what an update here does anyway, `InPlace` says the
+/// plan proved the count will answer one, and `Copy` says the plan proved the storage must not be
+/// reused -- the same elements either way, because the update was never allowed to write the
+/// holder's block. The word is carried so that it can be read against the reading, and so that an
+/// update that *can* act on it (the runtime's own array) is told the decision instead of making it
+/// again.
+enum class Reuse : std::uint8_t {
+    InPlace, // the plan proved the value has no other holder and hands its storage over
+    ByCount, // the plan left it to the block's own count at run time
+    Copy,    // the plan proved the value must be left alone
+};
+
 template <typename T> class Array {
   public:
     using value_type = T;
@@ -629,9 +651,14 @@ Array<T> atAxis(const Array<T> &xs, int64_t index, int64_t axis, const Site &sit
 /// `xs[i] = value` (std:op/set_index_in_place): the array with that element changed, the index
 /// checked as a read checks it (the same fault, at the same site). The array another holder has
 /// is unchanged -- the block is copied when it is shared, so values stay values (design
-/// principles 10.5).
+/// principles 10.5). `reuse` is the plan's answer for this very node and is the same answer
+/// `camel inspect --copies` prints; the store cannot be told apart by it, because a shared block is
+/// copied here whatever the plan said and a block with one holder is this value's own -- so the
+/// three answers give the same values, and the word is here to be read, not to change the work.
 template <typename T>
-Array<T> setAt(Array<T> xs, int64_t index, std::type_identity_t<T> value, const Site &site) {
+Array<T>
+setAt(Array<T> xs, int64_t index, std::type_identity_t<T> value, Reuse reuse, const Site &site) {
+    (void)reuse;
     (void)at(xs, index, site);
     xs.set(static_cast<std::size_t>(index), std::move(value));
     return xs;
@@ -679,8 +706,13 @@ template <typename To, typename From> Array<To> convertArray(const Array<From> &
     return out;
 }
 
-/// `xs->append<x>` (:struct/append_arr): a new array, `xs` followed by `x`.
-template <typename T> Array<T> append(Array<T> xs, std::type_identity_t<T> item) {
+/// `xs->append<x>` (:struct/append_arr): a new array, `xs` followed by `x`. The loop-state form
+/// (:struct/append_arr_owned) is the same call with the plan's answer `Reuse::ByCount` or
+/// `Reuse::InPlace`: the plan decided the storage question once, so this does not decide it again.
+/// The append cannot be told apart by the answer -- a shared block is copied and a block with one
+/// holder is this value's own -- so all three give the same elements; the word is here to be read.
+template <typename T> Array<T> append(Array<T> xs, std::type_identity_t<T> item, Reuse reuse) {
+    (void)reuse;
     xs.push(std::move(item));
     return xs;
 }
@@ -881,8 +913,12 @@ template <typename T> bool numberLess(const T &a, const T &b) {
 /// (design principles 7.7) -- every NaN after every number, -0 below +0, else the usual one -- and
 /// ties in the order they stand, so the result is the one `xs[argsort(xs)]` gives, a stable sort
 /// of the clone the returning form of the store makes. The shape travels with the elements: it is
-/// the value's own, and sorting a run does not change it.
-template <typename T> Array<T> sorted(const Array<T> &xs) {
+/// the value's own, and sorting a run does not change it. `reuse` is the plan's answer for the
+/// node; the returning form builds a block of its own whatever it says, so the answer cannot change
+/// the work here -- it is carried so that the generated code and `camel inspect --copies` name one
+/// table, and the in-place form's reuse is the store's and not this call's.
+template <typename T> Array<T> sorted(const Array<T> &xs, Reuse reuse) {
+    (void)reuse;
     std::vector<T> items(xs.begin(), xs.end());
     std::stable_sort(items.begin(), items.end(), [](const T &a, const T &b) {
         return numberLess(a, b);

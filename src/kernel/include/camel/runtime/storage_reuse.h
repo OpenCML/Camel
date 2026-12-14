@@ -3,7 +3,11 @@
 
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <ostream>
+
+#include "camel/core/tags.h"
 
 namespace camel::source {
 class SourceContext;
@@ -11,6 +15,7 @@ class SourceContext;
 
 namespace camel::runtime {
 
+class ExecPlan;
 class Program;
 
 /*
@@ -47,9 +52,10 @@ class Program;
  * states (`OperatorTable::callFormOf` -- `append` for `:struct/append_arr` from
  * `stdlib/prelude.cml`'s `#op`, `sort_i` for `array:sort_i`), so the copying form of an operator
  * and the plain operator print the same name, and a form a program cannot write prints the name of
- * the operator it stands for (`OperatorTable::plainForm`: the in-place form `:op/set_index_in_place`
- * prints `set_index`). The loop-state append states its own shape for the same reason: a program
- * wrote `xs->append<v>`, so the table answers `append` for `:struct/append_arr_owned` itself
+ * the operator it stands for (`OperatorTable::plainForm`: the in-place form
+ * `:op/set_index_in_place` prints `set_index`). The loop-state append states its own shape for the
+ * same reason: a program wrote `xs->append<v>`, so the table answers `append` for
+ * `:struct/append_arr_owned` itself
  * (`declareCallForm` beside the other two forms) and this reading derives nothing. The three forms
  * are
  * the three ways `v = v->append(x)` reaches the graph, and all three are reported: a call that
@@ -82,7 +88,7 @@ class Program;
  *             indistinguishable in the column the criterion is read with. This is the one word
  *             of the four that no decision of the plan can be: `storageReuseAt` never holds it, so
  *             it is this tool's word and is written here (src/runtime/storage_reuse.cpp,
- *             `CopyVerdict`), not a member of `StorageReuse` (camel/runtime/exec_plan.h);
+ *             `UpdateVerdict`), not a member of `StorageReuse` (camel/runtime/exec_plan.h);
  *   copied    the plan proved the old value has a holder the update must leave alone
  *             (StorageReuse::Copy), or the node is the copying form of an operator that has an
  *             in-place form -- `v = v->append(x)` on an array the compiler did not hand over, where
@@ -106,6 +112,39 @@ void dumpStorageReuse(
     const Program &program, std::ostream &os,
     const camel::source::SourceContext *sources = nullptr);
 
+/// The four words the reading prints, and the one place they are written.
+///
+/// Three of them are the plan's own answers (`StorageReuse`, camel/runtime/exec_plan.h), and the
+/// fourth -- `Declared` -- is not: the plan never writes it into `storageReuseAt`, because a node
+/// whose only claim is its operator's declaration has no decision to record. So it is the reading's
+/// word and is written here, beside the two words that are not the plan's either (an in-place form
+/// the plan decided nothing about, and the copying form a plan decision cannot describe); keeping
+/// it in the core enum made a member nobody could write look like a fourth decision.
+///
+/// It is public because the readers of a decision have to agree on the words: the reading prints
+/// them, and a back end that has to name the same answer in its own output (std::cpp writes the
+/// word into the generated code) takes it from here. A second copy of the classification in a back
+/// end is a second table, and the two would drift.
+enum class UpdateVerdict : uint8_t {
+    InPlace,  // the plan proved it and hands the storage over (StorageReuse::Input)
+    ByCount,  // asks the array's own count at run time (StorageReuse::ByArrayCount, or no decision)
+    Declared, // the operator claims it reuses an operand; no count was taken and none is claimed
+    Copied,   // proven to copy, or the copying form of an operator that has an in-place one
+};
+
+/// The word a verdict prints: `in-place`, `by-count`, `declared`, `copied`.
+const char *updateVerdictWord(UpdateVerdict verdict);
+
+/// The plan's answer for one node of its graph, or nullopt when the node is not an update -- its
+/// operator returns a new value and never had the option of reusing an input's storage, so the plan
+/// has nothing to say about it and the reading prints no row.
+///
+/// The other half of the same question is `ExecPlan::operatorUriFor`: that one answers which
+/// operator the node runs (the form a back end calls), this one answers which of the four words the
+/// reading prints for it. Both read the same `storageReuseAt`, so a back end and the reading cannot
+/// disagree about one node.
+std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t ref);
+
 /*
  * `camel inspect --loop-state`, the third reading of the same subject: for every value of a loop's
  * state, the decision the *plan* computes about it and the one the build wrote into the graph, and
@@ -128,9 +167,16 @@ void dumpStorageReuse(
  *
  * "Not in place" is not a refusal to answer. A state whose value is not an array, whose round
  * hands it back unchanged, whose chain has an update with no in-place form, or whose round reads
- * the state beside its update is one both sides answer `copying` for, and that is an agreement.
- * Only a graph that does not say which value the round hands the state leaves the reading with
- * nothing to compare; such a value is `not-compared` with the reason and is not counted as one.
+ * the state beside its update is one both sides answer `copying` for, and that is an agreement. So
+ * is a hop on the chain that is not an update at all -- a call, an element read: the reading walks
+ * past it, because nothing there writes the state in place, and both sides answer `copying`.
+ *
+ * `not-compared` is reserved for the one thing the reading cannot do: read the hop that hands the
+ * state its value. When that hop cannot be read -- the round's result is not a construction of the
+ * state's values, the state is left to its template and the round hands on a constant, or the
+ * chain does not come back to the state's port -- the value is `not-compared` with the reason and
+ * is not counted as one of the two answers. It is not the word for "the reading did not follow a
+ * node kind it knows", because that would report a limit of this reader as a fact about the graph.
  *
  *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying>
  *             builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>

@@ -38,47 +38,21 @@ namespace camel::runtime {
 
 namespace {
 
-/// The four words the reading prints, and the one place they are written. Three of them are the
-/// plan's own answers (`StorageReuse`, camel/runtime/exec_plan.h), and the fourth -- `Declared` --
-/// is not: the plan never writes it into `storageReuseAt`, because a node whose only claim is its
-/// operator's declaration has no decision to record. So it is the tool's word and lives here, beside
-/// the two words that are not the plan's either (an in-place form the plan decided nothing about,
-/// and the copying form a plan decision cannot describe); keeping it in the core enum made a
-/// member nobody could write look like a fourth decision.
-enum class CopyVerdict : uint8_t {
-    InPlace,  // the plan proved it and hands the storage over (StorageReuse::Input)
-    ByCount,  // asks the array's own count at run time (StorageReuse::ByArrayCount, or no decision)
-    Declared, // the operator claims it reuses an operand; no count was taken and none is claimed
-    Copied,   // proven to copy, or the copying form of an operator that has an in-place one
-};
-
-/// The word the reading prints for a verdict.
-const char *verdictOf(CopyVerdict verdict) {
-    switch (verdict) {
-    case CopyVerdict::InPlace:
-        return "in-place";
-    case CopyVerdict::ByCount:
-        return "by-count";
-    case CopyVerdict::Declared:
-        return "declared";
-    case CopyVerdict::Copied:
-        return "copied";
-    }
-    return "copied";
-}
-
-/// The plan's decision as the reading's word, for the decisions a plan can actually write.
-CopyVerdict verdictOfDecision(StorageReuse decision) {
+/// The plan's decision as the reading's word, for the decisions a plan can actually write. The
+/// words themselves and the enum are public (camel/runtime/storage_reuse.h, `UpdateVerdict`): a
+/// back end that has to name the same answer in its own output reads them there, so this file is
+/// the writer of the classification and not its only holder.
+UpdateVerdict verdictOfDecision(StorageReuse decision) {
     switch (decision) {
     case StorageReuse::Input:
-        return CopyVerdict::InPlace;
+        return UpdateVerdict::InPlace;
     case StorageReuse::ByArrayCount:
-        return CopyVerdict::ByCount;
+        return UpdateVerdict::ByCount;
     case StorageReuse::Copy:
     case StorageReuse::None:
         break;
     }
-    return CopyVerdict::Copied;
+    return UpdateVerdict::Copied;
 }
 
 /// Whether the node is the loop-state append: `xs->append<v>` on a loop state the compiler proved
@@ -86,7 +60,7 @@ CopyVerdict verdictOfDecision(StorageReuse decision) {
 /// it (`camel::core::oper::AppendOwned`, operator_table.h), not by its URI's spelling -- the same
 /// test the builder makes when it resolves the operator (builder_control.cpp).
 ///
-/// It is not an in-place form and the plan decided nothing about it, because there is no cell to take
+/// It is not an in-place form and the plan decided nothing about it, because there is no cell to
 /// the array from: the operator asks the array itself whether its storage can be written
 /// (Array::writableInPlace) and copies when it cannot, which is the `by-count` reading.
 bool isLoopStateAppend(camel::core::OperId oper) noexcept {
@@ -118,6 +92,95 @@ placeOf(const GCGraph &graph, gc_node_ref_t ref, const camel::source::SourceCont
 
 } // namespace
 
+const char *updateVerdictWord(UpdateVerdict verdict) {
+    switch (verdict) {
+    case UpdateVerdict::InPlace:
+        return "in-place";
+    case UpdateVerdict::ByCount:
+        return "by-count";
+    case UpdateVerdict::Declared:
+        return "declared";
+    case UpdateVerdict::Copied:
+        return "copied";
+    }
+    return "copied";
+}
+
+std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t ref) {
+    const GCGraph *const graph = plan.graph;
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    const GCNode *const node = graph->node(ref);
+    if (node == nullptr || node->kind != GCNodeKind::Oper) {
+        return std::nullopt;
+    }
+    const auto *body = graph->nodeBodyAs<GCOperBody>(ref);
+    if (body == nullptr) {
+        return std::nullopt;
+    }
+    const auto &table                           = camel::core::OperatorTable::instance();
+    const std::string_view uri                  = body->uri();
+    const std::optional<std::string_view> plain = table.plainForm(uri);
+    // The shapes an update node has. The in-place form of an operator: it asks the array at run
+    // time. The loop-state append: no decision, recognized by the id the table fixes for it and not
+    // by its URI's spelling. And the *copying* form of an operator that has an in-place form --
+    // `v = v->append(x)` on an array the compiler did not hand over, or one it could not prove
+    // unshared -- which allocates the new storage and hands it back. All three are the update the
+    // program wrote; leaving the third one out would be the silence this reading exists to remove,
+    // and `copied` is the answer it must be able to give. An operator that has neither form and
+    // declares nothing returns a new value and never had the option of reusing its input's
+    // storage; that is not an update.
+    const bool loopStateAppend = isLoopStateAppend(body->oper);
+    const bool copyingForm =
+        !plain.has_value() && !loopStateAppend && table.inPlaceForm(uri).has_value();
+    // The fourth shape: an operator that declares it reuses an operand
+    // (`OperatorTable::declareReusesOperand`). `nn:sgd` is one: `sgd(params, g, lr)` answers a
+    // parameter tree whose storage is the one it was handed, and `nn:adam` answers the tree and the
+    // state it was handed the same way -- and no in-place form can say it: the value is a *tree*
+    // the operator walks leaf by leaf, not the one array `setInPlaceForm` names. The declaration is
+    // the operator's own promise that the write asks the array's count at the leaf (design
+    // principles 10.5), so the node is an update; without it the node was left out and a training
+    // step read `updates 0` -- silence about the one update such a program makes.
+    const bool declaredReuse = table.reusesOperand(uri);
+    // Only a node whose only claim is the declaration reads `declared`. An in-place form that also
+    // declares reuse (the sorts, `:op/set_index_in_place`) keeps the answer its form and the plan
+    // give it: that answer was measured, and a measured answer outranks a claimed one.
+    const bool declaredOnly =
+        declaredReuse && !plain.has_value() && !loopStateAppend && !copyingForm;
+    if (!plain.has_value() && !loopStateAppend && !copyingForm && !declaredReuse) {
+        return std::nullopt;
+    }
+    const StorageReuse decided = plan.storageReuseOf(ref);
+    // An in-place form the plan decided nothing about: the back end still runs the in-place form
+    // the node names, and that form asks the array at run time (Array::canWriteInPlace), which is
+    // the `by-count` reading. The loop-state append asks the array by construction, and so does an
+    // operator that declared it reuses an operand: the plan has no cell to read a decision for a
+    // tree it never sees as one value, so `decided` is `None` for both. The copying form allocates
+    // by construction, which is `copied` -- unless the plan handed it the value it was given (
+    // nothing else reads that value, so the node runs the in-place form the operator declares,
+    // `ExecPlan::operatorUriFor`), and then the answer is the plan's own decision and this row is
+    // where it is read. `declared` is the fourth answer and it is not the third: `by-count` is
+    // measured (the leaf's count answered), `declared` is only claimed (the operator says it
+    // reuses, and whether this run allocated cannot be told from here). Printing one word for both
+    // would put a promise and a measurement in the same column, and the column is the one the
+    // plan's decisions are read with.
+    UpdateVerdict read = verdictOfDecision(decided);
+    if (copyingForm) {
+        read = decided == StorageReuse::Input || decided == StorageReuse::ByArrayCount
+                   ? verdictOfDecision(decided)
+                   : UpdateVerdict::Copied;
+    } else if (!plain.has_value() || decided == StorageReuse::None) {
+        // An in-place form the plan decided nothing about, the loop-state append, and an operator
+        // that only declared reuse: the form asks the array at run time.
+        read = UpdateVerdict::ByCount;
+    }
+    if (declaredOnly) {
+        read = UpdateVerdict::Declared;
+    }
+    return read;
+}
+
 void dumpStorageReuse(
     const Program &program, std::ostream &os, const camel::source::SourceContext *sources) {
     const auto &table = camel::core::OperatorTable::instance();
@@ -139,89 +202,25 @@ void dumpStorageReuse(
         size_t copied        = 0;
         for (size_t index = 0; index < plan.topo.size(); ++index) {
             const gc_node_ref_t ref = plan.topo[index];
-            const GCNode *node      = graph->node(ref);
-            if (node == nullptr || node->kind != GCNodeKind::Oper) {
+            const std::optional<UpdateVerdict> read = updateVerdictOf(plan, ref);
+            if (!read.has_value()) {
                 continue;
             }
             const auto *body = graph->nodeBodyAs<GCOperBody>(ref);
             if (body == nullptr) {
                 continue;
             }
-            const std::string_view uri                  = body->uri();
-            const std::optional<std::string_view> plain = table.plainForm(uri);
-            // The shapes an update node has. The in-place form of an operator: it asks
-            // the array at run time. The loop-state append: no decision, recognized by the id the
-            // table fixes for it and not by its URI's spelling. And the *copying* form of an
-            // operator that has an in-place form -- `v = v->append(x)` on an array the compiler did
-            // not hand over, or one it could not prove unshared -- which allocates the new storage
-            // and hands it back. All three are the update the program wrote; leaving the third one
-            // out would be the silence this command exists to remove, and `copied` is the answer it
-            // must be able to give. An operator that has neither form and declares nothing returns
-            // a new value and never had the option of reusing its input's storage; that is not an
-            // update.
-            const bool loopStateAppend = isLoopStateAppend(body->oper);
-            const bool copyingForm =
-                !plain.has_value() && !loopStateAppend && table.inPlaceForm(uri).has_value();
-            // The fourth shape: an operator that declares it reuses an operand
-            // (`OperatorTable::declareReusesOperand`). `nn:sgd`is one:
-            // `sgd(params, g, lr)` answers a parameter tree whose storage is the one
-            // it was handed, and `nn:adam` answers the tree and the state it was handed the same
-            // way -- and no in-place form can say it: the value is a *tree* the operator walks
-            // leaf by leaf, not the one array `setInPlaceForm` names. The declaration is the
-            // operator's own promise that the write asks the array's count at the leaf (design
-            // principles 10.5), so the node is an update; without it the node was left out and a
-            // training step read `updates 0` -- silence about the one update such a program makes.
-            const bool declaredReuse = table.reusesOperand(uri);
-            // Only a node whose only claim is the declaration reads `declared`. An in-place form
-            // that also declares reuse (the sorts, `:op/set_index_in_place`) keeps the answer its
-            // form and the plan give it: that answer was measured, and a measured answer outranks
-            // a claimed one.
-            const bool declaredOnly =
-                declaredReuse && !plain.has_value() && !loopStateAppend && !copyingForm;
-            if (!plain.has_value() && !loopStateAppend && !copyingForm && !declaredReuse) {
-                continue;
-            }
-            const StorageReuse decided = index < plan.storageReuseAt.size()
-                                             ? plan.storageReuseAt[index]
-                                             : StorageReuse::None;
-            // An in-place form the plan decided nothing about: the back end still runs the in-place
-            // form the node names, and that form asks the array at run time
-            // (Array::canWriteInPlace), which is the `by-count` reading. The loop-state append asks
-            // the array by construction, and so does an operator that declared it reuses an
-            // operand: the plan has no cell to read a decision for a tree it never sees as one
-            // value, so `decided` is `None` for both. The copying form allocates by construction,
-            // which is `copied` -- unless the plan handed it the value it was given ( nothing else
-            // reads that value, so the node runs the in-place form the operator declares,
-            // `ExecPlan::operatorUriFor`), and then the answer is the plan's own decision and this
-            // row is where it is read. `declared` is the fourth answer and it is not the third:
-            // `by-count` is measured (the leaf's count answered), `declared` is only claimed (the
-            // operator says it reuses, and whether this run allocated cannot be told from here).
-            // Printing one word for both would put a promise and a measurement in the same column,
-            // and the column is the one the plan's decisions are read with.
-            CopyVerdict read = verdictOfDecision(decided);
-            if (copyingForm) {
-                read = decided == StorageReuse::Input || decided == StorageReuse::ByArrayCount
-                           ? verdictOfDecision(decided)
-                           : CopyVerdict::Copied;
-            } else if (!plain.has_value() || decided == StorageReuse::None) {
-                // An in-place form the plan decided nothing about, the loop-state append, and an
-                // operator that only declared reuse: the form asks the array at run time.
-                read = CopyVerdict::ByCount;
-            }
-            if (declaredOnly) {
-                read = CopyVerdict::Declared;
-            }
-            switch (read) {
-            case CopyVerdict::InPlace:
+            switch (*read) {
+            case UpdateVerdict::InPlace:
                 ++inPlace;
                 break;
-            case CopyVerdict::ByCount:
+            case UpdateVerdict::ByCount:
                 ++byCount;
                 break;
-            case CopyVerdict::Declared:
+            case UpdateVerdict::Declared:
                 ++declared;
                 break;
-            case CopyVerdict::Copied:
+            case UpdateVerdict::Copied:
                 ++copied;
                 break;
             }
@@ -229,9 +228,9 @@ void dumpStorageReuse(
             // of its own now (`declareCallForm("std:struct/append_arr_owned", ...)` beside the two
             // forms in src/stdlib/std/builtin/executors/builtin.cpp), so there is no shape left
             // whose name has to be spelled out, and no URI constant in this reading.
-            const std::string name = table.writtenName(uri);
+            const std::string name = table.writtenName(body->uri());
             os << "COPIES " << placeOf(*graph, ref, sources) << " " << name << " "
-               << verdictOf(read) << "\n";
+               << updateVerdictWord(*read) << "\n";
         }
         os << "COPIES " << graph->name() << " updates " << (inPlace + byCount + declared + copied)
            << " in-place " << inPlace << " by-count " << byCount << " declared " << declared
@@ -377,9 +376,11 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///   - the chain can be written in place at all: every update on it has an in-place form.
 ///
 /// "Not in place" is an answer, not the absence of one: a state whose value is not an array, whose
-/// round leaves it unchanged, or whose chain has no in-place form is a state both sides answer
-/// "not in place" for, and that agreement is the reading. Only a graph that does not say which
-/// value the round hands the state leaves the reading with nothing to compare.
+/// round leaves it unchanged, whose chain has no in-place form, or whose chain passes through a hop
+/// this graph does not write at (a call's result, a projection) is a state both sides answer "not
+/// in place" for, and that agreement is the reading. Only the hop that hands the state its value
+/// and cannot be read at all leaves the reading with nothing to compare, and that is
+/// `not-compared`.
 StateRead readLoopState(
     const GCGraph &graph, gc_node_ref_t loopRef, size_t j,
     const camel::core::OperatorTable &table) {
@@ -409,6 +410,7 @@ StateRead readLoopState(
     // neither, so no side can write that state in place.
     bool everyUpdateHasInPlaceForm = true;
     std::vector<gc_node_ref_t> chain;
+    size_t hops = 0;
     while (value != port) {
         if (value == kInvalidNodeRef || !view.contains(value)) {
             read.why = "the state's next value does not reach its port";
@@ -419,33 +421,45 @@ StateRead readLoopState(
             read.why = "the state's next value is not a node of this graph";
             return read;
         }
-        if (node->kind != GCNodeKind::Oper) {
-            read.why = "the state's chain passes through a node that is not an update";
-            return read;
-        }
-        const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(value);
-        if (body == nullptr) {
-            read.why = "the state's chain passes through a node with no operator";
-            return read;
-        }
-        // The build's own test for an update (`markLoopStateInPlaceOne`'s `isUpdateOperator`): an
-        // operator the table gives a form to, either side of the pair. The graph holds the build's
-        // answer, so a node the build retargeted is already the in-place form -- asking for the
-        // plain form's in-place form alone would call the build's own answer "not an update".
-        const bool isUpdate =
-            table.inPlaceForm(body->uri()).has_value() || table.plainForm(body->uri()).has_value();
-        everyUpdateHasInPlaceForm = everyUpdateHasInPlaceForm && isUpdate;
-        if (isUpdate) {
-            chain.push_back(value);
-        }
-        if (chain.size() > 64) {
+        if (++hops > 64) {
             read.why = "the state's chain is longer than this reading walks";
             return read;
+        }
+        if (node->kind != GCNodeKind::Oper) {
+            // A hop that is not an operator. Two of them hand a value on and are walked past: a
+            // GATE forwards it, a PICK takes one component out (the projection of a round's tuple).
+            // Any other -- the result of a call, a function value, a constant -- is a point past
+            // which nothing of this graph writes the state in place, because what it hands back was
+            // made inside another graph. The reading stops the walk there and answers from what it
+            // has: "not in place" on both sides when no update was reached, and the graph's own
+            // forms when one was. Reporting it instead would say "the reading cannot follow this
+            // node kind" and print that limit as if it were a fact about the graph.
+            if (node->kind != GCNodeKind::Gate && node->kind != GCNodeKind::Pick) {
+                everyUpdateHasInPlaceForm = false;
+                break;
+            }
+        } else {
+            const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(value);
+            if (body == nullptr) {
+                read.why = "the state's chain passes through a node with no operator";
+                return read;
+            }
+            // The build's own test for an update (`markLoopStateInPlaceOne`'s `isUpdateOperator`):
+            // an operator the table gives a form to, either side of the pair. The graph holds the
+            // build's answer, so a node the build retargeted is already the in-place form -- asking
+            // for the plain form's in-place form alone would call the build's own answer "not an
+            // update".
+            const bool isUpdate       = table.inPlaceForm(body->uri()).has_value() ||
+                                        table.plainForm(body->uri()).has_value();
+            everyUpdateHasInPlaceForm = everyUpdateHasInPlaceForm && isUpdate;
+            if (isUpdate) {
+                chain.push_back(value);
+            }
         }
         const std::span<const gc_node_ref_t> inputs =
             view.inputs(value, camel::graph::PortGroup::Normal);
         if (inputs.empty()) {
-            read.why = "an update on the state's chain consumes no value";
+            read.why = "a node on the state's chain consumes no value";
             return read;
         }
         value = inputs.front();

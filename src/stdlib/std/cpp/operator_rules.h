@@ -68,6 +68,12 @@ class OperatorCall {
     /// (`:op/set_field`): a field index is one the compiler wrote, not a value of the program, so
     /// it is not among the arguments' text. Empty when that argument is not such a constant.
     virtual std::string fieldName(size_t argIndex) = 0;
+    /// The plan's answer for this node in the words `camel inspect --copies` prints -- `in-place`,
+    /// `by-count`, `declared`, `copied` -- or empty when the plan has nothing to say about it (the
+    /// node is not an update). It is `updateVerdictOf` (camel/runtime/storage_reuse.h), the same
+    /// answer the reading prints, so a rule that names the decision in the code it writes takes the
+    /// word from here and does not decide again (docs/design/arrays-memory/README.cn.md 4.3.1).
+    virtual std::string_view reuseWord() const = 0;
 
     /// The C++ text of argument `i` to pass to an overloaded runtime function: a bare literal
     /// is written with its type when every argument is one (camel/standalone/num.h).
