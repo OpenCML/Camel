@@ -7,8 +7,9 @@
  * This is the parse layer's half of pass resolution (design principles 9.3): a body-less function
  * declaration conditioned on `is_function` is a pass, and its `with` list is the parameters the
  * pipeline binds. What it produces -- `camel::execute::detail::DeclarationFile` -- is a value, and
- * that is the whole interface: the pipeline's own files (`src/execute/pass.cpp`,
- * `src/execute/pass_declarations.cpp`) never name the parser, and this file never names a pass.
+ * that is the whole interface: the pipeline's own files (`src/kernel/execute/pass.cpp`,
+ * `src/kernel/execute/pass_declarations.cpp`) never name the parser, and this file never names a
+ * pass.
  *
  * The reader is installed when the program loads.
  */

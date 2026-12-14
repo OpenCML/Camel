@@ -13,7 +13,7 @@
  *
  * This header is the compile side's record of that. The rewrite module reads it through the
  * context, which holds the table opaquely; what a template is stays private to
- * `src/compile/gir/builder.h`.
+ * `src/compile/src/gir/builder.h`.
  */
 
 #pragma once

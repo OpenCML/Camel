@@ -1,4 +1,4 @@
-// test/cases/para/core/merge_sort_blocks_jit.cml: the shape of `merge_sort_blocks.cml` with the
+// A variant of `merge_sort_blocks.cml`: the shape with the
 // leaf swapped for one written in Camel. The leaf is an in-block merge sort, not an insertion sort:
 // a block is 10,000 values, and the insertion sort `merge_sort_pure.cml` uses writes as the square
 // of the block, so at this size it would cost more than the whole run. The recursion is the

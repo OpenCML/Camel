@@ -354,7 +354,7 @@ help: A value of type T! that has failed must be opened before the program ends:
 
 Exit code 1; nothing runs. The refusal is **clause 2 of section 4.2**, "the types on an edge are
 compatible" -- "调用的实参、结果与被调图的形参、结果相容": the commit's check of the edges
-(`src/runtime/graph_edges.cpp`) finds a `Linear` in an argument slot `train` declares as `float`.
+(`src/kernel/runtime/graph_edges.cpp`) finds a `Linear` in an argument slot `train` declares as `float`.
 
 **One refusal, two error shapes, and a reader needs to know which one this is.** Section 4 says a
 failure inside a pass is turned into `RuntimeDiag::PassInternalError` by the pass driver; that is

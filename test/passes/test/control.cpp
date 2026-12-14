@@ -152,7 +152,7 @@ void manyReaders() {
 /// edge the block wrote (docs/design/effects/edges.cn.md 1.5), so a gate whose only wait is
 /// that edge still carries the program's order, and a walk that follows a node's orderings follows
 /// the chain through a node that carries none. Both are what the generic rewrite pass asks before
-/// it replaces a node (src/passes/opt/generic/rewrite.cpp, `carriesOrdering` and `orderedSources`).
+/// it replaces a node (src/stdlib/std/cxx/opt/generic/rewrite.cpp, `carriesOrdering` and `orderedSources`).
 void syncChainOrdering() {
     // A gate whose only wait is the chain's tail: one data port and one sync predecessor (5.3).
     {
@@ -205,7 +205,7 @@ void syncChainOrdering() {
             "the pass dropped the order the chain does not give");
     }
     // The block above is what keeps the reduction from falling back to order edges alone, and the
-    // way back is one line: move `walk(draft.syncUsersOf(from))` in src/runtime/control.cpp back
+    // way back is one line: move `walk(draft.syncUsersOf(from))` in src/kernel/runtime/control.cpp back
     // inside `if (readsEveryKind)` and this check fails with "the pass did not read the sync chain",
     // which turns `control.topology` and `control.test_pass_runs_when_named`
     // (test/plans/feat/opt/control.plan.toml) red -- 4 cases, 2 fail; restore the line and the plan

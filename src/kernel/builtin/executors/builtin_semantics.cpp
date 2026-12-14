@@ -27,7 +27,7 @@
  * The built-in operators that touch resources declare them (docs/design/op-semantics 8,
  * declareBuiltinOperatorResources): the variable operators and the assignments their cell,
  * the console and the profiler their ambient state. The rest declare an empty access list, which
- * is what makes them pure (src/builtin/executors/builtin.cpp#kAccessFree). The higher-order
+ * is what makes them pure (src/kernel/builtin/executors/builtin.cpp#kAccessFree). The higher-order
  * `:mark/` operators run the functions they are given and are left to the conservative reading.
  */
 
@@ -469,9 +469,9 @@ void declareBuiltinOperatorFaults() {
         }
     }
     // `:op/tag_unwrap` is the one operator of the tagged forms that faults: a null where the tag
-    // has already been read (`src/builtin/operators/tagged.cpp`). The fault is of no operand's
-    // value -- it is the absence of one -- and it is the compiler's own error, so it names no
-    // arithmetic kind.
+    // has already been read (`src/kernel/builtin/operators/tagged.cpp`). The fault is of no
+    // operand's value -- it is the absence of one -- and it is the compiler's own error, so it
+    // names no arithmetic kind.
     table.declareFaults("std:op/tag_unwrap", {{FaultKind::Other, 0}});
     // The operators written to see a failure and decide for it: `!!`'s two halves
     // (`:op/tag_is_error` reads which arm a `T!` is, `:op/tag_error_value` the payload of an ok)
@@ -674,7 +674,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     table.declareResources("std:op/mem_blocks", externalAmbient("mm", AccessMode::Read));
     // `:macro/cmp` is pure and declared in the pure list of `registerBuiltinOperatorTraits`: its
     // executor answers the null slot and the compiler makes no node of it
-    // (src/compile/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function
+    // (src/compile/src/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function
     // values it never calls.
     // The marked call a fault boundary makes gives what the callee gave, which may be an object
     // the callee holds: nothing is known about the result, and the accesses are the function's.

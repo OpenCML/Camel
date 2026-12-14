@@ -5,7 +5,7 @@
 // timed out prints exactly what the same run printed before the second-attempt mechanism existed.
 //
 // Method. Both runners are the same commit except for one file: the base is
-// `git show <BASE>:test/tools/run-tests.mjs` written to test/tools/run-tests-base.mjs (that
+// `git show <BASE>:test/tools/run-tests.mjs` written to run-tests-base.mjs beside this file (that
 // directory, because each runner derives its repository root from its own location and imports its
 // siblings relatively), the branch runner is the tracked test/tools/run-tests.mjs. Both are started
 // with the same command line over the same plan (no_timeout.plan.toml, two passing cases), one

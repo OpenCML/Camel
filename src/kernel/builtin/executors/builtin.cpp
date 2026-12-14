@@ -758,18 +758,18 @@ void registerBuiltinOperatorTraits() {
     }
     // `extent_of` is the one operator declared without a kernel of its own: a call it accepts is
     // answered where it is built, so no path makes a node for a run to execute
-    // (`src/builtin/operators/struct.h`). It is still an operator a program writes and a module
-    // declares (`src/builtin/modules/globals.cpp#extentOfResolver`), so it states its purity like
-    // every other one -- the loop above registers the operators that have an implementation, and
-    // this one has none by design rather than by omission. It reads a type and nothing else, so it
-    // is pure, it is not elementwise, and a run never reaches it to fault. The three answers are
-    // one decision and not three defaults: if a kernel is ever written for this operator,
-    // `mayFault` becomes a guard that says nothing about a path that now exists unless all three
-    // are decided again together.
+    // (`src/kernel/builtin/operators/struct.h`). It is still an operator a program writes and a
+    // module declares (`src/kernel/builtin/modules/globals.cpp#extentOfResolver`), so it states its
+    // purity like every other one -- the loop above registers the operators that have an
+    // implementation, and this one has none by design rather than by omission. It reads a type and
+    // nothing else, so it is pure, it is not elementwise, and a run never reaches it to fault. The
+    // three answers are one decision and not three defaults: if a kernel is ever written for this
+    // operator, `mayFault` becomes a guard that says nothing about a path that now exists unless
+    // all three are decided again together.
     registry.set("std:op/extent_of", {.pure = true, .elementwise = false, .mayFault = false});
     // What that answer is, in the record, is the same item stated at the other entrance
     // (design principles 3.9): `:op/extent_of` is one entry of the list in
-    // `src/stdlib/std/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`, which
+    // `src/kernel/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`, which
     // states the fault table and the record's `panic` together.
     // A second name of a mutable value (`operators/copy.cpp`; plan 2.3, step 1): it clones a value
     // the collector traces and hands a scalar on, so it reads and writes nothing outside the
@@ -790,7 +790,7 @@ void registerBuiltinOperatorTraits() {
     // shape.
     registry.set("std:op/stream", {.pure = true, .elementwise = false, .mayFault = false});
     // The record's `panic` for `:op/copy` is one entry of the same list
-    // (`src/stdlib/std/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
+    // (`src/kernel/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
     // where the fault table and the record are stated from one list. The three shapes plan 2.3,
     // step 2 turns into operators (`operators/cast.cpp`, `operators/struct.cpp`). Each reads the
     // values of its own call and writes nothing outside them, so each is pure and none is
@@ -943,9 +943,9 @@ void registerBuiltinOperatorTraits() {
     // What two of those operators answer when the value is not one of their own: the element read
     // hands on the slot the array holds, the field read the slot the variant holds and the member
     // read the slot the tuple or the struct holds, so the plan
-    // counts them as carriers instead of reading a list of their names (src/execute/exec_plan.cpp,
-    // `forwardsItsValue`). Declared here, where the operators are registered, and at no second
-    // place.
+    // counts them as carriers instead of reading a list of their names
+    // (src/stdlib/std/exec/exec_plan.cpp, `forwardsItsValue`). Declared here, where the operators
+    // are registered, and at no second place.
     registry.declareHandsOnOperandValue("std:enum/field");
     registry.declareHandsOnOperandValue("std:op/idx_arr", /*onlyOutsideArrays=*/true);
     registry.declareHandsOnOperandValue("std:op/access");

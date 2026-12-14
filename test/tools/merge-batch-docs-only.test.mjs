@@ -14,9 +14,9 @@
  *                                                     no reading line on the merge, and the push
  *                                                     lands it;
  *   the records lane the reports tree only             -> same;
- *   the mixed lane   a page under docs/ + `src/thing.cpp` -> still an ordinary batch: it builds, so
+ *   the mixed lane   a page under docs/ + a `thing.cpp` under the fixture's `src/` -> still an ordinary batch: it builds, so
  *                                                     the page in it does not hide the code;
- *   the plan lane    `test/plans/feat/x.plan.toml`     -> not the documentation path; a plan is
+ *   the plan lane    a plan (`x.plan.toml`) in the fixture -> not the documentation path; a plan is
  *                                                     nothing a build reads or runs, so it is not
  *                                                     compiled either (its own case in the build
  *                                                     decision's test).

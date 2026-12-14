@@ -782,7 +782,7 @@ function report(result, selection) {
 /**
  * A report-only check with no ratchet is a number nobody has to answer for: it prints the same line
  * on every gate for months, and the day it goes up by ten the ten read like the three hundred that
- * were already there. So the reading is kept in `test/plan-fields-baseline.json`, and the rule is
+ * were already there. So the reading is kept in `test/tools/plan-fields-baseline.json`, and the rule is
  * one-way: **findings may not grow**. More than the baseline is a red, by name and by category; the
  * same count is green; fewer is green *and* says so, because a list coming down is the point and a
  * gate that stayed quiet about it would leave the baseline stale and the next growth unnoticed.

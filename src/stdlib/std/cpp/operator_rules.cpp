@@ -322,7 +322,7 @@ OperatorRule cmath(const char *function, bool toFloat = false) {
     };
 }
 
-/// `println` and `print` (src/builtin/operators/io.cpp): without a format string the texts
+/// `println` and `print` (src/kernel/builtin/operators/io.cpp): without a format string the texts
 /// separated by blanks; with one (the `with` argument) the formatted text.
 OperatorRule printing(const char *plain, const char *formatted) {
     return {
@@ -343,13 +343,13 @@ OperatorRule printing(const char *plain, const char *formatted) {
     };
 }
 
-/// `debug::print` (src/builtin/operators/io.cpp, __op_debug_print__): the observation of a value on
-/// its way through a pipeline. What it writes is what `print` writes -- the arguments' own text, or
-/// the text their format makes of them -- on the standard error, after the place the call was
-/// written, and its first argument is what it gives back (design principles 3.1). The place is the
-/// last ordinary argument, which the compiler fills in (debug.cml, CallSpec::callSiteAtArity); the
-/// runtime writes `[place] text` and a line end, so a program that writes the operator without a
-/// place -- the interpreter's own rule is that more than one ordinary argument makes the last one
+/// `debug::print` (src/kernel/builtin/operators/io.cpp, __op_debug_print__): the observation of a
+/// value on its way through a pipeline. What it writes is what `print` writes -- the arguments' own
+/// text, or the text their format makes of them -- on the standard error, after the place the call
+/// was written, and its first argument is what it gives back (design principles 3.1). The place is
+/// the last ordinary argument, which the compiler fills in (debug.cml, CallSpec::callSiteAtArity);
+/// the runtime writes `[place] text` and a line end, so a program that writes the operator without
+/// a place -- the interpreter's own rule is that more than one ordinary argument makes the last one
 /// the place -- reads as `[] text`, and the two agree.
 OperatorRule debugPrinting() {
     return {
@@ -726,9 +726,9 @@ Rules buildRules() {
         false,
     };
     // The reductions and layouts of a module that name their element type in the operator
-    // (`array:sum_d`, ...; src/builtin/operators/array_reduce.cpp): one line per element type,
-    // because the executor takes exactly one and the name is what picked it. Rank 1 only, as the
-    // arrays of this back end are a flat run: a value of several dimensions keeps its own.
+    // (`array:sum_d`, ...; src/kernel/builtin/operators/array_reduce.cpp): one line per element
+    // type, because the executor takes exactly one and the name is what picked it. Rank 1 only, as
+    // the arrays of this back end are a flat run: a value of several dimensions keeps its own.
     r["array:sum_d"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
@@ -740,9 +740,9 @@ Rules buildRules() {
         },
         false,
     };
-    // `array:elements` (src/builtin/operators/array_axis.cpp): the elements in row-major order as
-    // an array of one dimension. An rt::Array keeps the shape the type stated, so a value of
-    // several dimensions -- or one whose rank the type leaves open -- is flattened here
+    // `array:elements` (src/kernel/builtin/operators/array_axis.cpp): the elements in row-major
+    // order as an array of one dimension. An rt::Array keeps the shape the type stated, so a value
+    // of several dimensions -- or one whose rank the type leaves open -- is flattened here
     // (rt::flatten); a run of one dimension already is the answer. Without that, an operator
     // reading "the length" of the result reads the first dimension of a shaped value: the mean of
     // a 2x2 value divided by 2 instead of by 4, and printed half its answer.
@@ -764,13 +764,13 @@ Rules buildRules() {
     };
     // `array:sort_*` and the rest of the module's kernels are below, one rule per declaration
     // (`array:sort_d` is one of the four the loop writes).
-    // `array:argsort_bf` and `array:argsort_f6` (src/builtin/operators/array.cpp): the positions
-    // of the elements in the order `min` and `max` use, ties where they stand -- the order
-    // `array:sort_d` states, read as positions instead of values (rt::halfArgsort). The element
-    // type of the array decides which of the family is called, and every one of them returns an
-    // index, so this is what a program of a half asks for when it wants `argmax`, `argmin` or a
-    // sort rather than a total: `array::argmax` is a loop over
-    // `precedes(a, b) = argsort([b, a])[0] == 1`, and the array it sorts is as short as two.
+    // `array:argsort_bf` and `array:argsort_f6` (src/kernel/builtin/operators/array.cpp): the
+    // positions of the elements in the order `min` and `max` use, ties where they stand -- the
+    // order `array:sort_d` states, read as positions instead of values (rt::halfArgsort). The
+    // element type of the array decides which of the family is called, and every one of them
+    // returns an index, so this is what a program of a half asks for when it wants `argmax`,
+    // `argmin` or a sort rather than a total: `array::argmax` is a loop over `precedes(a, b) =
+    // argsort([b, a])[0] == 1`, and the array it sorts is as short as two.
     for (const char *t : {"bf", "f6"}) {
         r[std::format("array:argsort_{}", t)] = {
             [](OperatorCall &c) -> std::optional<std::string> {
@@ -786,7 +786,7 @@ Rules buildRules() {
             false,
         };
     }
-    // The rest of the `array` module's kernels (src/builtin/operators/array.cpp and
+    // The rest of the `array` module's kernels (src/kernel/builtin/operators/array.cpp and
     // array_reduce.cpp), each on the element type its declaration names and on a run of one
     // dimension: the sorts and their atoms, the whole-array reductions and `dim`. The order, the
     // summation and the comparison are the interpreter's own statements (rt::numberLess,

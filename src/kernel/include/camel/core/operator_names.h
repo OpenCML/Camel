@@ -146,7 +146,7 @@ inline constexpr std::string_view kComposeCall = "$comp::<>";
 /// The compiler writes this URI and no program does: nothing declares it, `prelude.cml` says
 /// nothing about it, and the builder makes the node directly (`Builder::refineExtentNodeOf`). It
 /// has a kernel and a record like every other built-in operator (`:op/cast`'s kernel,
-/// `src/stdlib/std/builtin/executors/builtin_semantics.cpp` for the fault), so the operator table
+/// `src/kernel/builtin/executors/builtin_semantics.cpp` for the fault), so the operator table
 /// answers `mayFault` for it -- a pass that moves, drops or recomputes a node reads that this check
 /// can stop the program.
 inline constexpr std::string_view kRefineExtentOperatorUri = "std:op/refine_extent";

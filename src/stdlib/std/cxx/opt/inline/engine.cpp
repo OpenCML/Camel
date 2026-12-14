@@ -1633,7 +1633,7 @@ const camel::runtime::Program *applyOptimizeRewritePass(
             break;
         }
         // The boundary check every optimization step ends with, asked here as the other steps ask
-        // it (`rewriteReachableGraphs`, src/passes/opt/generic/rewrite.cpp): without it the
+        // it (`rewriteReachableGraphs`, src/stdlib/std/cxx/opt/generic/rewrite.cpp): without it the
         // engine's own steps -- devirtualize, specialize, inline -- go unchecked, and a splice
         // that drops an effect or moves one past another on the same resource would be found only
         // by comparing the output of the whole pipeline, one step after the one that broke it.

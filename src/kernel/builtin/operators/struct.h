@@ -39,7 +39,7 @@ constexpr const char *kRangeIntsUri = "std:range/ints";
 // is the first one when it names none), `t[idx]` and `last(t)`.
 slot_t __slice_sub__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The array case of a position (`t[i]`), read by the same operator's dispatch when its value is an
-// array (src/builtin/operators/ops.cpp): the string, tuple and struct positions are that
+// array (src/kernel/builtin/operators/ops.cpp): the string, tuple and struct positions are that
 // dispatch's own cases.
 slot_t __index_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __slice_str__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

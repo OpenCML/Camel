@@ -89,9 +89,9 @@ std::string withArgumentsText(
 
 /// Publishes one instance: its two sides and its condition are encoded into a program of the
 /// context that is never released, which is the route an operator's definition graphs take
-/// (`reserveProgram` then `pinRuntimeProgram`, src/runtime/definitions.cpp). A pinned program and
-/// the graphs in it stay where they are, so the engine can read them for as long as the context
-/// lives.
+/// (`reserveProgram` then `pinRuntimeProgram`, src/kernel/runtime/definitions.cpp). A pinned
+/// program and the graphs in it stay where they are, so the engine can read them for as long as the
+/// context lives.
 void publish(
     camel::core::context::Context &context, const compile_graph_ptr_t &lhs,
     const compile_graph_ptr_t &rhs, const compile_graph_ptr_t &when, GenericRuleInstance &instance) {

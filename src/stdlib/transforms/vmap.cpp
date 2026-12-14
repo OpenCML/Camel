@@ -65,8 +65,8 @@ using camel::transforms::rules::ruleElementTypeOf;
 namespace {
 
 /// `RowsOf<T>`: the value with one dimension of unknown length in front of it. The same shape
-/// `stdlib/types.cml` declares and `src/core/type/typecall.cpp` computes -- one element in front of
-/// what the type states, so `T` with no dimension is one row of the batch.
+/// `stdlib/types.cml` declares and `src/kernel/core/type/typecall.cpp` computes -- one element in
+/// front of what the type states, so `T` with no dimension is one row of the batch.
 Type *rowsOfType(Type *type) {
     if (type == nullptr) {
         return nullptr;

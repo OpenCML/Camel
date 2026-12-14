@@ -88,7 +88,7 @@ class Program;
  *             from `by-count` on purpose -- one word for both would make a claim and a measurement
  *             indistinguishable in the column the criterion is read with. This is the one word
  *             of the four that no decision of the plan can be: `storageReuseAt` never holds it, so
- *             it is this tool's word and is written here (src/runtime/storage_reuse.cpp,
+ *             it is this tool's word and is written here (src/kernel/runtime/storage_reuse.cpp,
  *             `UpdateVerdict`), not a member of `StorageReuse` (camel/runtime/exec_plan.h);
  *   copied    the plan proved the old value has a holder the update must leave alone
  *             (StorageReuse::Copy), or the node is the copying form of an operator that has an

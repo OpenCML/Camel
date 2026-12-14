@@ -9,7 +9,7 @@
  * file current before the build, so the build is green and the lane merges, in one commit that is a
  * merge; the step after the build then finds the file current and adds nothing.
  *
- * The fixture's generated file is `src/gen/table.txt`, a listing of `data/`.
+ * The fixture's generated file is `table.txt`, a listing of the fixture's `data` directory.
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */

@@ -56,8 +56,8 @@ using PassParamCheck = std::function<std::optional<ParamRefusal>(const PassArgs 
 /// registration of the same URI is ignored (`registerModulePass`, camel/execute/pass/params.h).
 ///
 /// This is what `PassKernel` calls; it is public because a file that has to decide at run time
-/// which implementation it registers (the Camel pass of a module, `src/execute/camel_pass.cpp`)
-/// cannot use the load-time object.
+/// which implementation it registers (the Camel pass of a module,
+/// `src/kernel/execute/camel_pass.cpp`) cannot use the load-time object.
 void registerPassKernel(const std::string &operatorUri, PassMaker make, bool readsTags = false);
 
 /// Registers a pass whose parameters are a list in C++ and not a declaration: a test-only pass

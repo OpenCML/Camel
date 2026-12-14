@@ -27,8 +27,8 @@
  * trace, and this is the opposite: a reading of a run, wanted by whoever counts coverage.
  *
  * Nothing reads these lines inside the tree yet; the counter is `scripts/vjp-parity.mjs --walk`,
- * which runs the corpus once with the trace on and turns the set into the table
- * `docs/design/program-transforms/law-coverage.tsv`. That is why the line is one per application
+ * which runs the corpus once with the trace on and turns the set into the record
+ * it writes. That is why the line is one per application
  * and not a summary: the caller that cares is the one that keeps a set, and a walk that applied the
  * same law in two members must still say it applied it.
  */

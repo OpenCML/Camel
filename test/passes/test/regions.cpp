@@ -214,7 +214,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     }
     // The two shapes a rewrite leaves behind when it removes the node a region belonged to, in the
     // two directions the commit's region check reads them (`validateRuntimeRegions`,
-    // src/runtime/graph.cpp): a control region whose owner the graph no longer has, and a node
+    // src/kernel/runtime/graph.cpp): a control region whose owner the graph no longer has, and a node
     // whose region the graph no longer has. Neither is reachable through the draft's own writers --
     // erasing a PICK or a LOOP dissolves its regions and hands what they held to the region around
     // them (`dissolveRegionsOf`, on the draft), and erasing any other node takes no region with it
@@ -327,7 +327,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
         os << "\n";
     }
 
-    // The rest of the region table a commit reads (src/runtime/graph.cpp#validateRuntimeRegions).
+    // The rest of the region table a commit reads (src/kernel/runtime/graph.cpp#validateRuntimeRegions).
     // Each rule below is checked on every commit and, before this, none of them had a case that
     // would tell a check that runs from a check that never runs. Five of them cannot be written
     // through the draft at all, and that is why the shapes are built on the frozen record: the

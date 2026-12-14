@@ -101,8 +101,8 @@ bool PythonModule::load() {
     ::camel::registrations::python::installExecutorFactories(context_);
     // The purity of every operator of the module (design principles 3.3), which the declaration
     // loader requires before it accepts a body-less declaration (`Builder::declareNativeOperator`,
-    // src/compile/gir/builder_modules.cpp#declareNativeOperator). All nine are effectful: each one
-    // observes or advances the interpreter, which no argument names. `exec`, `eval`, `run_file`
+    // src/compile/src/gir/builder_modules.cpp#declareNativeOperator). All nine are effectful: each
+    // one observes or advances the interpreter, which no argument names. `exec`, `eval`, `run_file`
     // and `call` execute arbitrary Python; `attr` and `to_string` may run a descriptor, a property
     // or `__str__`; `import_module` runs a module body and writes `sys.modules`; `to_py` creates
     // an object whose identity and reference count are interpreter state and `from_py` reads an

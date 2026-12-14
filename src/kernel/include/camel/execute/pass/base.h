@@ -284,12 +284,13 @@ bool checkPassBoundary(
 /// Whether the two commit checks of the effect analysis (docs/design/effects/analysis.cn.md 4.1)
 /// are asked of a pass whose rewriting interface is the graph module alone -- the exemption of
 /// `GraphIRPass::rewritesThroughTheGraphModuleOnly`, which every pass written in Camel answers with
-/// yes (src/execute/camel_pass.cpp).
+/// yes (src/kernel/execute/camel_pass.cpp).
 ///
 /// Such a pass cannot build the defect the checks look for, so the saving is kept where it is paid
-/// for and the theorem is read everywhere else: **a shipped build (`NDEBUG`) does not ask, a debug build asks, and a test asks
-/// through `setCamelPassCommitChecksEnabled`** -- a theorem nobody reads is a guess, and a suite
-/// that never runs the check cannot say whether the theorem still holds.
+/// for and the theorem is read everywhere else: **a shipped build (`NDEBUG`) does not ask, a debug
+/// build asks, and a test asks through `setCamelPassCommitChecksEnabled`** -- a theorem nobody
+/// reads is a guess, and a suite that never runs the check cannot say whether the theorem still
+/// holds.
 ///
 /// It is a build option and a test's own request, never an environment variable: what a run does is
 /// decided by the program, the command line and the build options, and the same rule is written for

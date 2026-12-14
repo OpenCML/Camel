@@ -1111,15 +1111,15 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
 /// different things.
 ///
 /// `:enum/field` declares it because of what the operator does with the field: `__enum_field__`
-/// returns the slot the variant holds (src/builtin/operators/enum.cpp) and takes no reference for
-/// it. Read as a producer, its result looked like a value born with a reference of its own, so the
-/// plan released the value where it was read and again where the enum died -- one release too many
-/// for a handle read out of a variant and used afterwards (a `Ref` a defunctionalized closure
-/// carried, read after the call through the value).
+/// returns the slot the variant holds (src/kernel/builtin/operators/enum.cpp) and takes no
+/// reference for it. Read as a producer, its result looked like a value born with a reference of
+/// its own, so the plan released the value where it was read and again where the enum died -- one
+/// release too many for a handle read out of a variant and used afterwards (a `Ref` a
+/// defunctionalized closure carried, read after the call through the value).
 ///
 /// `:op/idx_arr`'s element read declares it because what it answers is the slot the array holds
-/// (`Array::getSlot`, src/builtin/operators/struct.cpp#__index_arr__) and not a value of its own:
-/// the *uses* of what it hands on are the array's, so an element read is not where the box's
+/// (`Array::getSlot`, src/kernel/builtin/operators/struct.cpp#__index_arr__) and not a value of its
+/// own: the *uses* of what it hands on are the array's, so an element read is not where the box's
 /// reference from the array comes back. That is all this predicate says. Read as a producer,
 /// `xs[0]` looked like a value born with a reference of its own, and the plan gave that reference
 /// back at the element's last use: the box was released while the array still held it (and while
@@ -1184,11 +1184,11 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
 ///
 /// `:enum/make` belongs on this list for the same reason a construction does, and it was left off
 /// it: the operator stores the fields it is given in the variant (`__enum_make__`,
-/// src/builtin/operators/enum.cpp), so a counted handle among them is held by the enum. Read as an
-/// ordinary use, its reference came back at the node that made the enum, and a handle no other node
-/// read was released while the enum still held it -- the next operator to reach it through the
-/// variant read "the value is not a reference" (a `Ref` captured by a function the defunctionalizer
-/// lowered, read after the closure was made).
+/// src/kernel/builtin/operators/enum.cpp), so a counted handle among them is held by the enum. Read
+/// as an ordinary use, its reference came back at the node that made the enum, and a handle no
+/// other node read was released while the enum still held it -- the next operator to reach it
+/// through the variant read "the value is not a reference" (a `Ref` captured by a function the
+/// defunctionalizer lowered, read after the closure was made).
 ///
 /// A call that answers a stream or a closure belongs here for the reason the construction does: the
 /// callee has not finished with the values it was handed. A generator's body runs on the pull, and

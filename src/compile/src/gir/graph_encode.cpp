@@ -95,7 +95,7 @@ bool canEncodeRuntimeStaticSlotType(Type *type) {
 /// the transform's own program (StaticProgramFunction, compile/gir/static_function.h), already
 /// encoded there, and the call goes through the value's program rather than this program's table --
 /// which is why the Structure tier asks the value's program before it asks the table
-/// (src/runtime/graph.cpp).
+/// (src/kernel/runtime/graph.cpp).
 void collectCompileStaticGraphRefsRecursive(
     std::vector<graph_ptr_t> &refs, slot_t slot, Type *type,
     std::unordered_set<const Object *> &visited) {
@@ -400,7 +400,7 @@ class EncodeSession {
 
         // The front-end freeze dissolves a GATE that waits on nothing and has a value user: it is
         // plain forwarding, and both places a graph is submitted dissolve it.
-        // The runtime commit already does it (src/runtime/draft_session.cpp,
+        // The runtime commit already does it (src/kernel/runtime/draft_session.cpp,
         // dissolveUnorderedGates); this is the freeze's half, so validateRuntimeGraphPayload below
         // never sees such a gate. Whether an effect was dropped beside it is reportDroppedEffects'
         // to say, not this structural check's. A gate that still waits -- on the sync chain's tail
@@ -541,7 +541,7 @@ class EncodeSession {
                 // and what keeps the graph alive (the manager roots a reserved program only until
                 // it settles; this value is what reaches it afterwards). A reference table entry
                 // would name a graph of *this* program, so there is none: the call enters the
-                // value's own program (src/runtime/graph.cpp, validateRuntimeGraphCalls).
+                // value's own program (src/kernel/runtime/graph.cpp, validateRuntimeGraphCalls).
                 auto *programFunc = static_cast<StaticProgramFunction *>(object);
                 auto *runtimeFunc = ::Function::create(
                     programFunc->program(),

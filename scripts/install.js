@@ -11,8 +11,7 @@ import { removeDir, conanInstall, logStep, logWarn, BASEDIR } from './common.js'
 // (`vscode-textmate`, `vscode-oniguruma`; see `editors/vscode/scripts/have-deps.mjs`). Without them
 // the tests SKIP instead of running, so the install step puts them there.
 //
-// `npm install` installs the whole devDependencies of `editors/vscode`, as its own README and
-// `scripts/tokenize.mjs` tell a reader to do. When npm is not there or the registry cannot be
+// `npm install` installs the whole devDependencies of `editors/vscode`, as the extension's own instructions tell a reader to do. When npm is not there or the registry cannot be
 // reached the install is reported and the run goes on: the snapshot tests then skip, which is the
 // state a checkout without them is already in, and nothing else depends on these packages.
 function installEditorDependencies() {

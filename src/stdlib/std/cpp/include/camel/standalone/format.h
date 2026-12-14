@@ -8,12 +8,12 @@
  * (camel/core/rtdata/base.h, printSlot): a float has one text, the shortest that reads back as
  * the same number (camel::utils::floatText, the runtime's own function).
  *
- * `format` follows the runtime (src/builtin/operators/str.cpp, float_format.h), which hands the
- * string to the fmt library: an integer is formatted as an integer, a float as a float (a
+ * `format` follows the runtime (src/kernel/builtin/operators/str.cpp, float_format.h), which hands
+ * the string to the fmt library: an integer is formatted as an integer, a float as a float (a
  * placeholder without a specification writes the float's text), a complex number as the two
- * numbers it is (src/builtin/operators/complex_format.h: the number part of the specification
- * writes each part, the fill, alignment and width lay out the whole text), and every other value
- * as its text. What fmt does with a specification
+ * numbers it is (src/kernel/builtin/operators/complex_format.h: the number part of the
+ * specification writes each part, the fill, alignment and width lay out the whole text), and every
+ * other value as its text. What fmt does with a specification
  * ([[fill]align][sign][#][0][width][.precision][type]) is reproduced here for the forms a Camel
  * program can write; a format string fmt rejects is FormatFailed at the operation's site (values:
  * the format string, what is wrong).
@@ -637,9 +637,9 @@ inline std::string formatOne(const FormatArg &arg, std::string_view specText, bo
 }
 
 /// Whether one specification acts on each element of a `T` on its own, as the interpreter
-/// decides it (`isNumericElementType` in src/builtin/operators/str.cpp): the numbers. An array of
-/// arrays is not one of them -- its element is an array, and the specification lays out the whole
-/// text, exactly as `string[]` does.
+/// decides it (`isNumericElementType` in src/kernel/builtin/operators/str.cpp): the numbers. An
+/// array of arrays is not one of them -- its element is an array, and the specification lays out
+/// the whole text, exactly as `string[]` does.
 template <typename T> struct SpecPerElement : std::false_type {};
 template <> struct SpecPerElement<int32_t> : std::true_type {};
 template <> struct SpecPerElement<int64_t> : std::true_type {};
@@ -799,7 +799,8 @@ static_assert(std::is_void_v<decltype(printFormatted(
 /// (`x->debug::print->f`) and in a pure function without changing the function's type (design
 /// principles 3.1). The place is the last ordinary argument: the compiler fills it with the
 /// position of the call (debug.cml, CallSpec::callSiteAtArity), the write goes to the standard
-/// error and not the console, and both are what src/builtin/operators/io.cpp does for the operator.
+/// error and not the console, and both are what src/kernel/builtin/operators/io.cpp does for the
+/// operator.
 template <typename First, typename... Rest>
 First debugPrint(const Str &place, const First &first, const Rest &...rest) {
     std::string line = "[" + place.str() + "] ";

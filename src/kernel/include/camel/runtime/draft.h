@@ -309,10 +309,10 @@ uint64_t nextDraftEpoch();
 /// The judgement is not read off the graph, it is declared by the caller: the graph has no quantity
 /// that separates the two cases. The draft does hold the region and its owner, so the tempting
 /// predicate is "the tail stands in an arm whose owner is still alive -- refuse". Measured, that is
-/// the wrong question: `src/passes/opt/generic/generic.cpp#pruneBranch` hands the place over while
-/// the branch it is pruning is still alive and its arm is still an arm (the probe reads `tkind=1
-/// owner=15 ownerAlive=1 same=0`), and a predicate read that way refuses the handover that rewrite
-/// must make. Only the caller knows whether the region outlives the rewrite, so it says.
+/// the wrong question: `src/stdlib/std/cxx/opt/generic/generic.cpp#pruneBranch` hands the place
+/// over while the branch it is pruning is still alive and its arm is still an arm (the probe reads
+/// `tkind=1 owner=15 ownerAlive=1 same=0`), and a predicate read that way refuses the handover that
+/// rewrite must make. Only the caller knows whether the region outlives the rewrite, so it says.
 ///
 /// The default is the conservative side: a call site that does not say gets `KeepsItsBlock`, so a
 /// new caller that forgets is stricter than it needs to be, never looser. A guard whose default was
@@ -599,8 +599,8 @@ class GraphDraft : public camel::graph::Graph {
     /// interface -- the last row of the table in `docs/design/graph-editing/README.cn.md` 8.1,
     /// "add an edge, change an operator", which owes **all six** commit checks whatever the draft
     /// made. The other half of the tier is `made` (the nodes the commit made, read off the graph in
-    /// `src/runtime/draft_session.cpp`); this list is what the commit changed in place, and it is
-    /// here because the table makes the tier a fact about *which edit was used* and not about
+    /// `src/kernel/runtime/draft_session.cpp`); this list is what the commit changed in place, and
+    /// it is here because the table makes the tier a fact about *which edit was used* and not about
     /// whether a node was made: a draft that made nothing and re-pointed one operand of one node
     /// can still have dropped an ordering, and a commit that read only `made` would not ask.
     ///
@@ -1161,13 +1161,13 @@ class GraphDraft : public camel::graph::Graph {
     /// refuses (`validateRuntimeRegions`), and a table that dropped the entry instead renames every
     /// state after it. An unread port of such a region is therefore a name and not dead code. The
     /// ports of an annotation region are not in this list: a rewrite may remove one, and the
-    /// published graph then holds that entry as "none" (src/runtime/graph.cpp, the encoder).
+    /// published graph then holds that entry as "none" (src/kernel/runtime/graph.cpp, the encoder).
     bool namesNode(gc_node_ref_t id) const;
     /// The statements written directly after `id` follow what `id` followed: the block's chain
     /// closes over a node the graph loses (docs/design/effects/edges.cn.md 4, removing a node
     /// splices the orderings that pass through it). The control edge names the same pair beside the
     /// sync edge, so a consumer that reads only that kind keeps reading the chain
-    /// (src/runtime/graph_edges.cpp, `checkSyncEdges` is what reads the sync edge back). A
+    /// (src/kernel/runtime/graph_edges.cpp, `checkSyncEdges` is what reads the sync edge back). A
     /// successor whose predecessor belongs to another block heads its own block's chain instead: a
     /// sync edge never leaves the block it joins (docs/design/effects/edges.cn.md 4.6). eraseNode
     /// calls this itself, so no erasure leaves a hole; a rewrite that erases the node through its
@@ -1190,12 +1190,12 @@ class GraphDraft : public camel::graph::Graph {
     ///
     /// `how` says whether that block survives the rewrite. A caller splicing code it keeps -- an
     /// inlined body -- keeps it, and then a statement of *another* block cannot follow `tail`: it
-    /// does not run whenever `tail` runs (src/runtime/branch_arms.cpp refuses exactly that graph,
-    /// docs/technical/17_graph_rewrite_api_contracts.md 4.1), so it heads its own block's chain
-    /// instead -- the same sentence `closeChainOver` applies to a predecessor of another block. A
-    /// caller that dissolves the block in the same rewrite -- a pruned branch, whose arm's code
-    /// becomes the block's code when `eraseNode` re-parents its regions -- hands the place over
-    /// normally, because by the time the graph is committed the two ends are statements of one
+    /// does not run whenever `tail` runs (src/kernel/runtime/branch_arms.cpp refuses exactly that
+    /// graph, docs/technical/17_graph_rewrite_api_contracts.md 4.1), so it heads its own block's
+    /// chain instead -- the same sentence `closeChainOver` applies to a predecessor of another
+    /// block. A caller that dissolves the block in the same rewrite -- a pruned branch, whose arm's
+    /// code becomes the block's code when `eraseNode` re-parents its regions -- hands the place
+    /// over normally, because by the time the graph is committed the two ends are statements of one
     /// block. The distinction is the caller's to make: it is the only place that knows whether the
     /// region outlives the rewrite, and it says so with `PlaceHandover`.
     void handChainPlaceTo(
@@ -1827,9 +1827,10 @@ class GraphDraft : public camel::graph::Graph {
 /// computes with, and the entry of the function type a caller is told about -- and an edit that
 /// adds the first owes the second (`add_param`, the block head that will write it). A commit of a
 /// graph whose port list is one entry longer than its signature refuses it and names the port
-/// (`EdgeChecker::checkPortTypes`, src/runtime/graph_edges.cpp), which is the reading this helper
-/// makes possible; the caller that *does* declare the parameter calls `GraphDraft::setFuncType`
-/// with the widened type and publishes. `origin` is where the edit that makes the port was written.
+/// (`EdgeChecker::checkPortTypes`, src/kernel/runtime/graph_edges.cpp), which is the reading this
+/// helper makes possible; the caller that *does* declare the parameter calls
+/// `GraphDraft::setFuncType` with the widened type and publishes. `origin` is where the edit that
+/// makes the port was written.
 gc_node_ref_t
 addParameterPort(GraphDraft &draft, camel::core::type::Type *type, uint64_t origin = 0);
 

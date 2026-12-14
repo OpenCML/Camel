@@ -211,7 +211,7 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
 namespace {
 
 /// The static function a call's callee slot names, or nullptr. The walk is the one
-/// `tryResolveStaticValue` makes for the same question (src/runtime/draft_inline.cpp): through the
+/// `tryResolveStaticValue` makes for the same question (src/kernel/runtime/draft_inline.cpp): through the
 /// GATE a `let`'s value gets and the COPY/CAST a rewrite leaves between a value and its user, to
 /// the DATA node that stands for a constant of the static area. Only a callee this resolves is one
 /// `std::cxx::devirtualize` can rewrite, which is what makes the retarget below a case about that

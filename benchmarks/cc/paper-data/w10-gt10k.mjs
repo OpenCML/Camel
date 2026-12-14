@@ -22,9 +22,9 @@
  *
  * Run:  node benchmarks/cc/paper-data/w10-gt10k.mjs [--bin <camel>] [--target 10000] [--shape literal|chain]
  *       [--budget 600]
- * Out:  benchmarks/cc/paper-data/gt10k.cml            (the generated program, shape `literal`)
- *       benchmarks/cc/paper-data/gt10k-chain.cml      (the generated program, shape `chain`)
- *       benchmarks/cc/paper-data/w10-gt10k.csv        (three rows, columns of w10-counts.csv)
+ * Out:  <out>/gt10k.cml            (the generated program, shape `literal`)
+ *       <out>/gt10k-chain.cml      (the generated program, shape `chain`)
+ *       <out>/w10-gt10k.csv        (three rows, columns of w10-counts.csv)
  *       benchmarks/cc/paper-data/w10-gt10k-chain.csv  (what the chain shape allowed, with the budget)
  *
  * The `case` column records the path the reading was produced from, which for `w10-gt10k-chain.csv`

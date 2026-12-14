@@ -26,8 +26,8 @@
 | 源的值 | 轮次拿到的元素 | 谁回答的 |
 |---|---|---|
 | 任意秩的数组 | 第一维的元素：秩 1 得元素本身，更高秩得少一维的行 | 核心，`ArrayType::firstDimensionElement()`（`builder_control.cpp#firstDimensionElement`）；不走任何模块 —— `builder_control.cpp#iterableElements` 开头的注释写明：让模块参与会把可遍历位置变成 OPER 节点，把常量数组的行数从 `core.loopDomain` 里藏掉 |
-| `string` | 码点，一字一个 `string` | 全局模块的 `__iter__` 内核 `:struct/iter_str`，答案 `string[]`（`src/stdlib/std/builtin/modules/globals.cpp#iter_str`） |
-| `Map<K, V>` | `(key, value)` 对，**按关键字序** | 集合模块的 `__iter__` 内核 `:coll/map_items`，答案 `(K,V)[]`（`src/stdlib/std/builtin/operators/collection.cpp#map_items`） |
+| `string` | 码点，一字一个 `string` | 全局模块的 `__iter__` 内核 `:struct/iter_str`，答案 `string[]`（`src/kernel/builtin/modules/globals.cpp#iter_str`） |
+| `Map<K, V>` | `(key, value)` 对，**按关键字序** | 集合模块的 `__iter__` 内核 `:coll/map_items`，答案 `(K,V)[]`（`src/kernel/builtin/operators/collection.cpp#map_items`） |
 | 张量（数值数组） | 第一维的行 | 数组本身：张量模块的 `tensor:iter` 已随 P4 删除，「数值数组是核心的」（与字符串同段注释，`globals.cpp#iter_str`） |
 | 具名类型 | 其模块导出的 `__iter__` 重载 / `func operator for(v: V)` 的答案 | 类型声明记录的模块（`builder_control.cpp#iterableElements` 的具名类型分支：`exports_->exportedOperatorOverloads(module, "__iter__")`） |
 | 答案是一段流 `T..` | —— 元素类型返回给调用方，`streamed` 置位 | 同上，取 `StreamType::elemType()`（`builder_control.cpp#iterableElements`） |

@@ -3901,12 +3901,13 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 // A round of a loop over an array whose elements are themselves arrays (a rank-2
                 // or higher numeric array, whose rounds are its slices) cannot be reversed yet:
                 // such an array's tangent is the array of its *elements'* tangents, one rank short
-                // of the value (src/core/derivative.cpp, the Array case of `computeTangent`), so
-                // both the zero tangent the reverse loop starts from and its per-round scatter-add
-                // are typed one rank short of the array they accumulate into. `std::macro
-                // std::jgir` prints them, `tensor:zeros_like` and `:tangent/scatter_add_arr` both
-                // of type `f32[]`, while the array is `f32[2, 3]`; the rounds' slices then landed
-                // in a container nothing filled, and the gradient came back as uninitialized memory
+                // of the value (src/kernel/core/derivative.cpp, the Array case of
+                // `computeTangent`), so both the zero tangent the reverse loop starts from and its
+                // per-round scatter-add are typed one rank short of the array they accumulate into.
+                // `std::macro std::jgir` prints them, `tensor:zeros_like` and
+                // `:tangent/scatter_add_arr` both of type `f32[]`, while the array is `f32[2, 3]`;
+                // the rounds' slices then landed in a container nothing filled, and the gradient
+                // came back as uninitialized memory
                 // -- two garbage floats where the hand adjoint has six ones
                 // (test/cases/modules/autodiff/loop_grad_tensor_iterable.cml, `shape(d) = [2]`).
                 // Refuse the loop by name until an array's tangent is the array itself.

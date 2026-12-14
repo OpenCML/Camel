@@ -69,7 +69,7 @@ function scenario(tag, lanes, { arrivalFile = '' } = {}) {
             `if (argv.includes('--list')) { process.stdout.write('test/plans/feat/x.plan.toml\\n'); process.exit(0); }\n` +
             `process.exit(0);\n`,
     )
-    // The record is made from src/in.txt; src/bad.txt makes the check fail whatever the record holds.
+    // The record is made from the fixture's `in.txt`; `bad.txt` makes the check fail whatever the record holds.
     write(
         maker,
         'gen.mjs',

@@ -64,7 +64,7 @@
 | 要写的 | 为哪几行 | 它做什么 |
 |---|---|---|
 | `benchmarks/cc/paper-data/size-sweep.ps1` | `perf-b1-size`、`perf-e-size` | 把矩阵自己的计时命令行套在尺寸表上循环（`--arg size=<n>` 覆盖 `programs.tsv` 的 `bench_args`） |
-| `benchmarks/cc/paper-data/e3-lines.mjs` | `rewrite-native` | 按记录的口径（非空、非注释行）数一个 stage 的 Lang 与 C++ 源码行数 |
+| （不在树里的一个脚本） | `rewrite-native` | 按记录的口径（非空、非注释行）数一个 stage 的 Lang 与 C++ 源码行数 |
 | `benchmarks/cc/paper-data/bounds-timed.cml`（每程序一份拷贝，只改三处 `<FILL>`） | `perf-bounds` | **已写出**：头注释写明 bound = T₁ ÷ T_serial、叶子段与合并段分开计、`T_serial` 取 `-t 1` 下占比 ≥95% 的那一段，**两段都不足 95% 时两段并列写出、不指名**；每程序 meta 记录取了哪一段与它的份额 |
 | `benchmarks/cc/paper-data/eqsat-timer` | `rewrite-eqsat` | 用程序内的段给饱和路线计时——W8 那个脚本是**故意**不读时间的 |
 

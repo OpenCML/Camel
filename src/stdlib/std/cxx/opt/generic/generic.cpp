@@ -263,15 +263,15 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
 /// statement written after it waits on it (`syncUsersOf`) and it waits on the one before
 /// (`syncInputsOf`). Folding it into a constant takes the node out of the chain, and the wait its
 /// successor had on it may not simply go: a wait does not disappear because what it waited on
-/// became a constant, it only changes what it waits on. `closeChainOver` (src/runtime/draft.cpp,
-/// what `eraseNode` calls) does the splice -- `P --SYNC--> F --SYNC--> S` becomes `P --SYNC--> S`,
-/// and a successor of a chain head heads the chain itself -- but it only does it when it can name a
-/// predecessor that still stands, and *silently keeps nothing* when it cannot. That is how
-/// `test/cases/opt/e9/rc00_seed30.cml` lost the place of its first `:io/println` while the fold
-/// that removed the block between the two prints was considered done: the successor was left with
-/// the source-order edge alone, which carries no place (`docs/design/effects/edges.cn.md` 1.5 and
-/// 5.3), and `std::cxx::dce` then reported an effect node with neither a read of its value nor a
-/// place in its chain.
+/// became a constant, it only changes what it waits on. `closeChainOver`
+/// (src/kernel/runtime/draft.cpp, what `eraseNode` calls) does the splice -- `P --SYNC--> F
+/// --SYNC--> S` becomes `P --SYNC--> S`, and a successor of a chain head heads the chain itself --
+/// but it only does it when it can name a predecessor that still stands, and *silently keeps
+/// nothing* when it cannot. That is how `test/cases/opt/e9/rc00_seed30.cml` lost the place of its
+/// first `:io/println` while the fold that removed the block between the two prints was considered
+/// done: the successor was left with the source-order edge alone, which carries no place
+/// (`docs/design/effects/edges.cn.md` 1.5 and 5.3), and `std::cxx::dce` then reported an effect
+/// node with neither a read of its value nor a place in its chain.
 ///
 /// So after a fold, a statement that had a place and lost it gets one back: the statement written
 /// Replaces `id` by `replacement` (see replaceNode) and leaves the graph's exit, output and
@@ -1464,7 +1464,7 @@ bool foldStaticFill(
 /// statement written after it waits on it (`syncUsersOf`), and it waits on the one written before
 /// (`syncInputsOf`). Folding takes nodes out of the chain by two routes -- `replaceNode` through
 /// `replaceFoldResult`, and `eraseNode` for the arms of a pruned branch -- while the splice that
-/// keeps the order (`closeChainOver`, src/runtime/draft.cpp) only fires when it can name a
+/// keeps the order (`closeChainOver`, src/kernel/runtime/draft.cpp) only fires when it can name a
 /// predecessor that still stands, and silently keeps nothing when it cannot. The fold then reports
 /// that it changed the graph, and the statement it took the place from is left with the
 /// source-order edge alone, which carries no place (docs/design/effects/edges.cn.md 1.5 and 5.3).
@@ -1532,8 +1532,9 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             if (isPureOper(transaction, id) || isPureOper(transaction, next)) {
                 continue;
             }
-            // A chain joins two statements of one block (`sameSyncBlock`, src/runtime/draft.cpp):
-            // an edge that crosses a block boundary is what the edge invariants refuse (`sync edge
+            // A chain joins two statements of one block (`sameSyncBlock`,
+            // src/kernel/runtime/draft.cpp): an edge that crosses a block boundary is what the edge
+            // invariants refuse (`sync edge
             // ... joins two blocks`), and a statement in another block takes its place in that
             // block's chain, not here (docs/design/effects/edges.cn.md 4.6).
             if (!camel::runtime::sameSyncBlock(view, id, next)) {
@@ -2356,9 +2357,9 @@ const camel::runtime::Program *simplifyGraph(
     // a warning and the run continues with the program as it stands -- but a warning on the log
     // channel is invisible at the default log level, which is why it is a diagnostic: the pass
     // driver hands it to the place the compiler's other warnings go (`raisePassWarning`,
-    // src/execute/pass.cpp; the JIT's message is the shape it follows). `stoppedShort` names the
-    // graphs the last round changed, which is the question the user asks ("which function?"), and
-    // the entry wrapper is left out: `__root__` is where the run starts, not a function of the
+    // src/kernel/execute/pass.cpp; the JIT's message is the shape it follows). `stoppedShort` names
+    // the graphs the last round changed, which is the question the user asks ("which function?"),
+    // and the entry wrapper is left out: `__root__` is where the run starts, not a function of the
     // program, so naming it says nothing about what did not settle.
     std::vector<std::string> settled;
     for (const std::string &graph : stoppedShort) {

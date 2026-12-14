@@ -7,8 +7,8 @@
  * A pass written in Camel is one such caller: the pipeline compiles the pass's module and keeps
  * its tool program, and running that program's graphs is the interpreter's work, not the
  * pipeline's. So this is an interface, not a dependency: the reference executor implements it
- * (`src/passes/sched/nodevm/nodevm.cpp`) and installs it while the program loads, and
- * `src/execute/camel_pass.cpp` never names the executor it runs a pass on
+ * (`src/stdlib/std/nvm/nodevm.cpp`) and installs it while the program loads, and
+ * `src/kernel/execute/camel_pass.cpp` never names the executor it runs a pass on
 .
  */
 

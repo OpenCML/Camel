@@ -38,7 +38,7 @@ struct Registry {
     std::shared_mutex mutex;
     // A deque: a registered name is handed out as a view (`FusionGroupRef::name`) that a back end
     // reads while the group runs, so a module that registers after it must not move it. The names
-    // of the attribute keys are kept the same way (src/core/node_attrs.cpp).
+    // of the attribute keys are kept the same way (src/kernel/core/node_attrs.cpp).
     std::deque<Registration> entries;
 };
 

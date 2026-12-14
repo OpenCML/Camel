@@ -64,7 +64,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // operand: its result is the zero its own type states, and the cotangent arriving on it is
     // discarded rather than handed on -- a step like `:tangent/zeros_arr`, whose only operand is
     // read for its shape and element types and never for its values
-    // (`src/stdlib/std/builtin/operators/struct.cpp#__tangent_zeros_arr__`). That is a fact the
+    // (`src/kernel/builtin/operators/struct.cpp#__tangent_zeros_arr__`). That is a fact the
     // derivative registry already states for the operator, per URI, so the walk reads it there
     // instead of asking the rule library for a law no law should have to write.
     const auto operatorId     = camel::core::OperatorTable::instance().lookup(uri);

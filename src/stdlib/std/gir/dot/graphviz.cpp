@@ -796,13 +796,13 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // The graph names the node its result comes from, through the same call the JSON document reads
     // it with (the face names it `exit`; GraphView::exit). The two dumps
     // differ only in what they can say when there is none, and they say the same thing: a document
-    // writes `null` (src/passes/trans/json/gir.cpp#dumpJsonRuntimeGraph, and the canonical document
-    // before it), and this one writes the comment over the EXIT node and draws no edge into it --
-    // the absence is the state, not a missing drawing.
+    // writes `null` (src/stdlib/std/gir/json/gir.cpp#dumpJsonRuntimeGraph, and the canonical
+    // document before it), and this one writes the comment over the EXIT node and draws no edge
+    // into it -- the absence is the state, not a missing drawing.
     //
     // A pass that replaces the node a graph returns hands the name on to the node that stands for
-    // its value (src/passes/opt/generic/rewrite.cpp#replaceNode), so the removal of a node no
-    // longer leaves a graph that runs but cannot be drawn. A graph that names no exit is a
+    // its value (src/stdlib/std/cxx/opt/generic/rewrite.cpp#replaceNode), so the removal of a node
+    // no longer leaves a graph that runs but cannot be drawn. A graph that names no exit is a
     // different thing and does happen: the empty tuple and the field access of a static expansion
     // (test/cases/compile/static_expansion) are two, and they run.
     if (const auto *exitRecord = graph->exitNode()) {

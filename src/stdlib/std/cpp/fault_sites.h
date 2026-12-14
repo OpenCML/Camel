@@ -5,7 +5,7 @@
  * The places of a translated program where a fault can happen (camel/standalone/core.h, Site).
  *
  * For each place and kind of fault, the report is rendered now, when the program is written,
- * by the compiler's own renderer (src/core/error/diagnostics/render.cpp), in both formats
+ * by the compiler's own renderer (src/kernel/core/error/diagnostics/render.cpp), in both formats
  * `camel` has (the rich text and the one-line form). What only the running program knows is
  * left as a mark (the byte 0x1F and the index of the value) that the runtime fills in. A
  * value the compiler did know (the recursion limit the program is translated with) is

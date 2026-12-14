@@ -13,7 +13,7 @@
  * Cost without an observer: std::nvm loads the pointer once per node and once per call.
  * std::fvm loads it once per nested activation and runs the loop it always ran; while an
  * observer is installed its activations run on a second instance of the loop that calls
- * beforeInstruction (src/passes/sched/fastvm/inspectvm.cpp), so the normal loop has no hook.
+ * beforeInstruction (src/stdlib/std/fvm/inspectvm.cpp), so the normal loop has no hook.
  */
 
 #pragma once

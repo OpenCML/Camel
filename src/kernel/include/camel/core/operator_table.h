@@ -292,11 +292,11 @@ struct OperatorTraits {
     bool stateOnly = false;
     /// The operator can raise a fault (design principles 3.9: division by zero, an index out
     /// of range, a conversion whose value does not fit). True unless the module declares
-    /// otherwise. Passes read it: `src/runtime/graph.cpp#nodeMayFault` answers with it (beside
-    /// `elementwise`, for shapes the type states in full), and `core.arrangeable` hands
+    /// otherwise. Passes read it: `src/kernel/runtime/graph.cpp#nodeMayFault` answers with it
+    /// (beside `elementwise`, for shapes the type states in full), and `core.arrangeable` hands
     /// that answer to whoever may drop, move or recompute a node -- a node the program observes
     /// is kept alive by a `GATE` when a removal takes its last read
-    /// (`src/passes/opt/generic/rewrite.cpp#isObservedRun`, `#keepThroughValue`).
+    /// (`src/stdlib/std/cxx/opt/generic/rewrite.cpp#isObservedRun`, `#keepThroughValue`).
     bool mayFault = true;
     /// Running it may not end (design principles 3.4: a node a pass may arrange is pure, cannot
     /// fault and ends; a loop, or a call that may recurse, is the other case). Beside `mayFault`
@@ -676,8 +676,8 @@ class OperatorTable {
     // of that operand's value, as a merge, a GATE and a port are carriers of theirs -- it makes no
     // reference of its own, and the reference of the value it hands on is the holder's. Declared
     // where the operator is registered, beside `declareReusesOperand`, and read by the plan --
-    // `forwardsItsValue` (src/execute/exec_plan.cpp) -- so there is one fact and one place to write
-    // it.
+    // `forwardsItsValue` (src/stdlib/std/exec/exec_plan.cpp) -- so there is one fact and one place
+    // to write it.
 
     /// Declares that `uri` answers a value an operand already holds; `onlyOutsideArrays` restricts
     /// that to the results that are not arrays (a row of a higher-rank value is its own).

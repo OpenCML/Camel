@@ -241,7 +241,7 @@ Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_p
     //     two types are the same type once the extents are read, and the value is the same value.
     //
     // So the operator is its own, and the operator's record says what a reader needs to hear: it
-    // states `panic` (`src/stdlib/std/builtin/executors/builtin_semantics.cpp`), so a pass that
+    // states `panic` (`src/kernel/builtin/executors/builtin_semantics.cpp`), so a pass that
     // moves, drops or recomputes a node reads that running the check can stop the program. A
     // conversion of a pair whose types are `Safe` states the same thing only after asking the two
     // types; this one states it outright, because it exists only where they are not `Safe`.

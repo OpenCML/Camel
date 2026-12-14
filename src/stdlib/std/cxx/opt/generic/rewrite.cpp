@@ -558,9 +558,9 @@ void replaceNode(
     const auto chainWait = draft.waitsToInheritFrom(id);
     // The wait the removed node carried for its successor, when the chain does not hand one on.
     // A branch is not one of them: what waits on a PICK is in one of its arms, and the successor
-    // standing where the removed node stood keeps its own arm (src/runtime/branch_arms.cpp). The
-    // wait is read in either kind: a node of a `sync` block waits through the sync edge as well as
-    // through the control edge beside it, and the successor has to keep that wait whichever kind
+    // standing where the removed node stood keeps its own arm (src/kernel/runtime/branch_arms.cpp).
+    // The wait is read in either kind: a node of a `sync` block waits through the sync edge as well
+    // as through the control edge beside it, and the successor has to keep that wait whichever kind
     // named it (docs/design/effects/edges.cn.md 1, 4.6).
     //
     // The statements the removed node's value was computed from belong to that wait too. Reading a
@@ -601,11 +601,11 @@ void replaceNode(
         // A graph names the node its result comes from, and that name is a value use like any
         // other: when the removed node was the one named, the node that stands for its value takes
         // the name. `eraseNode` clears a name that points at a node it removes
-        // (src/runtime/draft.cpp#eraseNode), so a caller that replaces the node the
+        // (src/kernel/runtime/draft.cpp#eraseNode), so a caller that replaces the node the
         // program returns leaves the graph with no result at all -- which is what a graph that runs
         // but cannot be drawn looked like: `std::nvm` ran it, `std::jgir` named a node the document
         // did not hold, and `std::gir` stopped at "Runtime graph exit node is missing"
-        // (src/passes/trans/dot/graphviz.cpp#dumpGraph).
+        // (src/stdlib/std/gir/dot/graphviz.cpp#dumpGraph).
         if (draft.exitNode() == id) {
             draft.setExitNode(stood);
         }

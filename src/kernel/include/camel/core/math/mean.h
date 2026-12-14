@@ -6,7 +6,7 @@
  * `T(sum(float(x)) / float(numel(x)))`, accumulated and divided in f64, rounded once).
  *
  * It lives here because two implementations ask for it: the `array` module's axis reduction
- * (src/builtin/operators/array_axis.cpp) and the `tensor` module's kernel
+ * (src/kernel/builtin/operators/array_axis.cpp) and the `tensor` module's kernel
  * (modules/tensor/kernels/reduce.cpp). The interpreter has one mean, so the formula is written
  * once and both call it -- a second copy is how the two paths came to disagree about integers
  * (one stored the f32 quotient into a slot typed by the element type, the other refused).

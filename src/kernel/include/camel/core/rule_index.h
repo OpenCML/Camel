@@ -106,7 +106,7 @@ struct RuleObject {
     /// applicability condition belongs to the rule value the transform carries, and the match is
     /// what reads it; this type had a field for it that nothing ever read, so the field is gone
     /// and the signature stays where the transform step will pick it up
-    /// (`src/compile/gir/program.cpp`, `compiledRuleTypes`). Keeping a written-but-unread field
+    /// (`src/compile/src/gir/program.cpp`, `compiledRuleTypes`). Keeping a written-but-unread field
     /// would be a claim that something asks, which nothing does.
     /// The type of each of the rule's parameters, in order, as the compiler compiled it: the
     /// parameter types of the left side's signature (`<rule>__lhs`), which are the types the rule

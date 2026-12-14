@@ -807,7 +807,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         // making, so "the signature" of a rule side is not where the rule's parameters are written:
         // `mul_tensor_t::<T, X, W>` names `T` only on its right side (`(ct: T[..])`), which is the
         // author's line and cannot be written any other way. What the rule writes is carried here
-        // from the rule's own text (`src/parse/ast/builder.cpp`, `visitRuleDecl`), so the check
+        // from the rule's own text (`src/parse/src/ast/builder.cpp`, `visitRuleDecl`), so the check
         // reads the whole declaration and not the one side it happens to be building.
         const auto &acrossTheRule = ast->loadAs<AST::FuncTypeLoad>()->typeParamsWrittenElsewhere();
         pendingUnusedHeadVars_.clear();

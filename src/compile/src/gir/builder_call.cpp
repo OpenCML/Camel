@@ -2828,7 +2828,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // holds that answer. A node keeps the instantiated type of the call but not the
                 // type argument it was written with, so nothing at run time could answer it. That
                 // is also why such an operator carries no kernel
-                // (`src/builtin/operators/struct.cpp`): the answer exists before the node would.
+                // (`src/kernel/builtin/operators/struct.cpp`): the answer exists before the node
+                // would.
                 //
                 // Nothing is invented, and no rule is recognized by its name: a rule that answers
                 // nothing here is an ordinary operator and keeps its node. A type argument the

@@ -7,7 +7,7 @@
  *
  *     ./program --arg n=3 --arg name=hi
  *
- * Each value is read by the parameter's declared type exactly as src/execute/entry_args.cpp
+ * Each value is read by the parameter's declared type exactly as src/kernel/execute/entry_args.cpp
  * reads it (an integer, a number token, a complex number in the language's text (`1+2i`, `-2i`;
  * a real number such as `1.5` is its real part with an imaginary part of zero), `true`/`false`,
  * the text as it is), the arguments are checked in the order they are written

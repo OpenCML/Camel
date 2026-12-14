@@ -1596,7 +1596,8 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:gelu", lowerGelu);
     add("tensor:erf", sameTypeOp("Erf", 1));
     add("tensor:where", lowerWhere);
-    // A type name applied to an array is the core's conversion (src/builtin/operators/array_convert.h).
+    // A type name applied to an array is the core's conversion
+    // (src/kernel/builtin/operators/array_convert.h).
     for (const std::string &uri :
          {camel::core::coreOperatorUri("op/atoi"),
           camel::core::coreOperatorUri("op/atol"),

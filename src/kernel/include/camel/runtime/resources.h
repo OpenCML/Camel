@@ -478,12 +478,12 @@ std::string toString(const GraphFootprint &footprint);
 //
 //   Exit    the value the graph hands on is read at its exit, and the exit must be a node of the
 //           function body (region 0). Asked in the seal (`validateRuntimeGraphPayloadImpl`,
-//           src/runtime/graph.cpp), in every build and of every commit: it is a property of the
-//           graph published, not of what the commit added, so it is not one of the two checks
+//           src/kernel/runtime/graph.cpp), in every build and of every commit: it is a property of
+//           the graph published, not of what the commit added, so it is not one of the two checks
 //           below and does not read the tier.
 //   Cycle   a graph that closes a cycle of inputs has no order any back end can run. Asked by the
-//           same seal (`EdgeChecker::findCycle`, src/runtime/graph_edges.cpp), in every build,
-//           before the two checks below -- one reading, not a second copy of it here.
+//           same seal (`EdgeChecker::findCycle`, src/kernel/runtime/graph_edges.cpp), in every
+//           build, before the two checks below -- one reading, not a second copy of it here.
 //   Tier    the two checks above (effect, order) are asked by the edit the draft used, not by what
 //           the build is. The table
 //           of `docs/design/graph-editing/README.cn.md` 8.1 is the rule, and it is why the tier has
@@ -774,13 +774,13 @@ class GraphCommitRefused : public std::runtime_error {
 /// a commit that did not answer for it) and accepted past its type, which is a defect of the
 /// compiler: no program can write it. So it travels as itself and is reported as the internal error
 /// of the run that asked (`RuntimeDiag::PassInternalError`), by the one receiver that already
-/// reports every other exception a pass gives up with (src/execute/pass.cpp, `reportPassFailure`).
-/// `what()` names the graph, the node that makes the uncovered access and the clause the
-/// declaration does not cover, and says the front end is where the defect is -- a report about the
-/// program would send its writer looking for a mistake they cannot make.
+/// reports every other exception a pass gives up with (src/kernel/execute/pass.cpp,
+/// `reportPassFailure`). `what()` names the graph, the node that makes the uncovered access and the
+/// clause the declaration does not cover, and says the front end is where the defect is -- a report
+/// about the program would send its writer looking for a mistake they cannot make.
 ///
-/// Thrown by `commitViolation` (src/runtime/resources.cpp), where the commit still holds the graph
-/// as it started from; nothing has been published at that point, so the throw is the stop.
+/// Thrown by `commitViolation` (src/kernel/runtime/resources.cpp), where the commit still holds the
+/// graph as it started from; nothing has been published at that point, so the throw is the stop.
 class GraphBeforeEditBeyondType : public std::runtime_error {
   public:
     explicit GraphBeforeEditBeyondType(std::string what) : std::runtime_error(std::move(what)) {}
@@ -824,7 +824,7 @@ void reportCommitViolation(
     const CommitViolation &violation);
 
 /// Whether a pass written in Camel is asked the call-site containment check of the pass boundary
-/// (`camel::execute::passBoundaryViolation`, src/execute/pass.cpp). It is not asked
+/// (`camel::execute::passBoundaryViolation`, src/kernel/execute/pass.cpp). It is not asked
 /// of a pass whose only rewriting interface is the graph module, because such a pass cannot make
 /// a node that carries an access; that theorem is read where a build can afford it -- a shipped
 /// build (`NDEBUG`) does not ask, a debug build asks, and a test asks through
