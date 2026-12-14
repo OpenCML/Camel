@@ -3800,7 +3800,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             if (payload.size() >= sizeof(rt::GCOperBody)) {
                 const std::string uri(
                     reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri());
-                if (uri == "tensor:where" || uri == camel::core::coreOperatorUri("op/where")) {
+                if (uri == "tensor:where") {
                     const auto norm = forward.normInputsOf(node);
                     return !norm.empty() && input == norm.front();
                 }
@@ -3824,8 +3824,8 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         }
         const std::string_view uri =
             reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri();
-        return uri == "tensor:shape" || uri == camel::core::coreOperatorUri("op/len_arr") ||
-               uri == camel::core::coreOperatorUri("op/len_str") || uri == "tensor:rank" ||
+        return uri == "tensor:shape" || uri == camel::core::uri::StructLenArr ||
+               uri == camel::core::uri::StructLenStr || uri == "tensor:rank" ||
                uri == "tensor:numel";
     };
     // A discrete value: an integer or a boolean. Its derivative is zero by definition (design
