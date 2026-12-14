@@ -4466,3 +4466,20 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **由此第 9 次构建加三个计数**：`getrusage` 的 `ru_nvcsw`（主动让出 ⇒ 在等锁/睡眠/退避）、`ru_nivcsw`（被抢占）、`ru_majflt`（页回收/换页），与 `ru_utime/ru_stime/ru_minflt/ru_maxrss` 同一趟；判据表：`nvcsw` 高 ⇒ 去找自旋/退避那一处；`majflt` 明显 ⇒ 靶子是工作集与分配形状；三者都低且 CPU≈墙钟 ⇒ 才回"真在算"。
 
 **一个我记下的对齐问题**：决策者说的"`n=10` 就回到 32 s"与我手上的网格对不上（10k 实读 2.8 s、P241 记录 10k 3.0 s）；**最可能指 100k**——`P241` 的 `alloc_elder_mb=1466.5` 对今天的 `3115.3`（2.1×），时间 32 s 对 236 s（7.4×），与"对象头撑大 ⇒ 工作集/缺页非线性放大"这一支是一致的。已让车道先核这句指哪个 n、哪台宿主，核不出来就按 100k 理解并在交回写明——**不拿自己的网格去反驳它**（可能是另一台机器量的）。
+### 12-15 01:30 前后：晋级 `244` 发布、`1157` 结项、V5 留枝、`1403` 的真因不是段遍历
+
+**晋级 `244` 已发布（发布闸满足）**：`develop` `c1e64b77f7` → `a05850db5be0`；`record.comparison` 字面值 `new_reds 0 / new_crashes 0 / attributed_reds 0 / vanished_reds 0 / unread_reds 0（unread_note 就是 null）/ unjudgeable_reds 0`；读数 `total 8419 / pass 8104 / fail 235 / red 234 / not_run 0 / skip 75`；`host_fate` 的 `crashed`、`hung`、`load_induced` 三组全空，`unmeasured` 一条（`benchmarks.rq3.rnn_residual`，runner 没拿到 CPU 报表，不是崩溃）；`tip 形状 = 合并提交`（`b03200da4d + f33cdc6156`，无生成步）。⇒ 尖上刚落的两笔（`2c` 对象头、`2d` 块空间长度核对）**没有带来新崩溃、没有带来新红**。`publish` 之后 integration 又进一笔晋级记录提交，我的文档批（`backlog.md`、`item.toml`）在晋级出账后推上去，钩子读数 `0 traces`、`moved-entries 8270 → 8270`。
+
+**`1157` 结项：修法不该以"让 `2d` 那句响"为目标**。尖 `a05850db5b`、同形状 `-t 8`：主读数 10 趟 **1 崩**（裸 SIGSEGV、stderr 25 行、无任何 Camel 诊断）；附加读数 `--gc-check verify=both` 2 趟 **1 崩**（glibc `malloc_consolidate(): unaligned fastbin chunk detected`）。`2d` 新加的长度核对 **0/10 与 0/2 次命中**、`a value of kind 0 states no allocated size` 同样 0 次。⇒ **Camel 校验器一次都没报、glibc 先死**：越权写落在块空间自管 arena 之外或两次校验之间。两种形状、两个负载档只并列不相减。另记一条**能力边界**：那句比的是 `headerOf(payload)->size() == total_size`，它抓"长度说错"、不抓"头部被写坏"，两个坏值相等时它不响。
+
+**`1403` 的真因换到免费链表本身**：逐窗口读数（8 号构建）已把 GC 与延迟释放两条假设都杀掉；退出前的 `ELDERSEG` 分裂给出 `space_alloc 18 029 ns` 占 99.4%（`counters_and_header 27`、`objectTypes_erase 27`、`budget_and_request 38`）⇒ 那 18 µs 是 **`free_list.h:51-77` 的线性 first-fit 扫描**为一次 256 B 请求跳过数千个 ≤64 B 空洞，与段遍历（`growable.cpp:170-188`）无关，per-allocation 互斥是开销但不是主因。立卡 `C-1210-1407`。
+
+**`1406` 立卡：`Block::grow` 的唯一性守卫只在 Debug**。守卫是 `block.cpp:218-221` 的 `ASSERT(unique() || appendOnlyShared())`，**Release 里编译掉**；两个任务同时 grow 同一块 ⇒ 两侧各 `blockSpace().free(block_, blockBytes())` 释放**同一段旧 payload**（`block.cpp:239-241`）⇒ 块空间出现重复或长度不齐的块，正是 `free_list.h:69 Unaligned free block` 与 `tcache`/`fastbin` 的来路之一。属"只在不出货的构型里报缺陷"的同一族。
+
+**V5（`C-1210-1382`）留枝、不进队列**：B 面（尖 `a05850db5b`、不含本笔、同形状 `-t 8`）**8 趟崩 4**（2 `tcache_thread_shutdown`、2 `malloc_consolidate`）⇒ 该崩族**不由本笔引入**；A 面 12 趟 9 崩，但 A/B 交错因池位被接管未完成（`out/latest: no such directory` 两次、A 侧 8 趟全 `tool_exit=4`），**"本笔是否增加崩率"判不出来**；卡面"基上 Release 2/24"是另一个基、另一个形状的数，前提已过期。本笔在 `sizeof(Block)` 96→96、三条真二进制 exit 0、`plan_refs` 1/1、`consistency` 6 条全在 243 红表里 ⇒ 是**独立于该崩溃的真改进，但今天没有能判它的读数**，所以不进队列、也不改 `evidence/`。
+
+**`task-144`（announce 等待原语）的前提不成立，停下待裁**：第一步要坐实的短形式（`json.gc`、`block_mb=32`）实读 `pending_polls=0 collections=0 gave_up=0 max_wait_ms=0.0 heap_requested=0`，把 `block_mb` 压到 4 与 1 后**七个计数逐字相同**（`rss_mb=38` 也一样）⇒ **块空间上限在这条程序上不是约束**，压小也压不出 `gave_up>0`。原语本身不必新造（`mm::BlockingWaitScope` 已在 `blocking.h:35-40`，`taskflow.cpp:1426/1434` 已注册钩子）；缺的是"一条能观测到饥饿的读数"。
+
+**两处被上游挡**：`task-596` 的 needle 已被 `9cf010cf93`/`ce536f9ce9` 改掉（卡的前提 3 过期），`--drop rulesets.jvp` 仍跑不到的堵点是 `C-1210-773` 的计划条目在尖上还不存在，且它要改的 `vjp.cml:52` 落在 `C-1210-777` 的 `46-53` 里 ⇒ **777 先、596 等**，不越写范围。
+
+**一条车道的自证**：`s1b-3` 的新守卫在 `free_list.h(249)` 响了，暴露的是**它自己改动里的真缺陷**——`BytesObject::finalize()` 先 `releaseFromFinalizer()` 把 `block_` 置空、sweep 之后才推导尺寸，于是用 `heldBlock()` 判"块支撑"对所有块支撑的 bytes 判反、多算 `size()`（现场是 `fs::read_text` 的 400 KB 一块）。改用 `length_` 最高位标记块支撑（与 Tuple/Struct 的 `kViewFlag` 同手法），`sizeof(BytesObject)` 仍 32。**判据④要的"独立对照物会响"在这一趟自然成立**，比人为造一个错值更有说服力。
