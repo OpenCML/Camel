@@ -1,0 +1,5 @@
+/// The tag before xport: #probe export type T = int -- the same declaration as
+/// xport #probe type T = int, written the other way round.
+export tag probe on type, func
+
+#probe export type T = int

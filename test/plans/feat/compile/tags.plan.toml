@@ -634,3 +634,57 @@ case = "../../../cases/compile/tags/imported_same_name.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_output_contains = ["1 2"]
+
+[[tests]]
+name = "tag_export_order_type_tags_first"
+desc = "/// `export #probe type T = int`: the tag stands between `export` and the type it is written on."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_type_tags_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_type_export_first"
+desc = "/// `#probe export type T = int`: the same declaration as `export #probe type T = int`, written the other way round -- the two orders have to mean one thing."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_type_export_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_func_tags_first"
+desc = "/// `export #probe func f() => int`: `export` carries a function as it carries a type, so a tag written between the word and the declaration belongs to it."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_func_tags_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_func_export_first"
+desc = "/// `#probe export func f() => int`: the other order of `export #probe func f() => int`."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_func_export_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_let_tags_first"
+desc = "/// `#probe let x: int = 1`: whether a tag can stand on a data declaration at all. The entry expects the refusal, and the reading records which layer makes it and what it says."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_let_tags_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 1
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_let_export_first"
+desc = "/// `#probe export let x: int = 1`: whether a tag can stand on an exported data declaration."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_let_export_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 1
+timeout_ms = 60000

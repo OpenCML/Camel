@@ -1,0 +1,7 @@
+/// The tag between xport and a function declaration: xport #probe func f() => int.
+/// xport carries a function as it carries a type, so the tags stand in the same place.
+export tag probe on type, func
+
+export #probe func f() => int {
+    return 1
+}
