@@ -757,7 +757,7 @@ f97c1a5a935366eb ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 3a2038fc50bd40bd ok src/stdlib/types.cml
-38f4e2aa7f71b98d ok src/stdlib/vjp.cml
+2275ad8f67a258c5 ok src/stdlib/vjp.cml
 82d62444f29559fe ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
@@ -2348,7 +2348,7 @@ be3ee53b78c4a49a ok test/cases/compile/transforms/grad_array_fixed_shape.cml
 c5193a9d8a7c1f44 ok test/cases/compile/transforms/grad_array_two_elements_first.cml
 282f60c8bf537ffa ok test/cases/compile/transforms/grad_array_with_int.cml
 3e71f2dee108ffa4 ok test/cases/compile/transforms/grad_constant_beside_a_value.cml
-b2152cef5c40e476 ok test/cases/compile/transforms/grad_has_aux.cml
+ac44701759ee8008 ok test/cases/compile/transforms/grad_has_aux.cml
 b4c5e5642dac66fa ok test/cases/compile/transforms/grad_loop_escape_reads_outer.cml
 2792a72d5c93923a ok test/cases/compile/transforms/grad_of_a_division.cml
 7339aca9cfd155c7 ok test/cases/compile/transforms/grad_of_an_array_parameter.cml
