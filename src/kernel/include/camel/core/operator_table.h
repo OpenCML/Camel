@@ -242,6 +242,9 @@ inline constexpr std::string_view SliceSub                   = "std:op/slice_sub
 inline constexpr std::string_view IndexTake                  = "std:op/idx_take";
 inline constexpr std::string_view TagIsNull                  = "std:op/tag_is_null";
 inline constexpr std::string_view MarkIsolate                = "std:mark/isolate";
+/// `:mark/reduce_arr`: the mark a loop's reduction writes. The split pass reads it as a fold that
+/// hands a function on, so what is effectful is that function and not this operator.
+inline constexpr std::string_view ReduceArr                  = "std:mark/reduce_arr";
 inline constexpr std::string_view Yield                      = "std:op/yield";
 inline constexpr std::string_view RangeInts                  = "std:range/ints";
 inline constexpr std::string_view ToRange                    = "std:range/to_range";
