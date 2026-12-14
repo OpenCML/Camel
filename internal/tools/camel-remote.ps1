@@ -7618,11 +7618,13 @@ exit `$code
             # The per-checker footer: the name and the exit code of one checker, kept for the run's
             # own summary. The line itself is printed, because that is what a lane reads.
             if ($cleanLine -match '^\[camel-remote\] --- ([A-Za-z0-9._-]+): exit (\d+) ---$') {
-                $name = $Matches[1]
+                # Its own name: `$name` is the checkout's, which the run's verdict line prints, and a
+                # checker's name written there reads as that checker's exit.
+                $footerName = $Matches[1]
                 # The tail line the block printed is the row's reading; the console capture is the
                 # fallback for a run whose tail line never arrived, not a second source of it.
-                $checkResults += Get-CamelCheckResult -Name $name -Exit ([int]$Matches[2]) `
-                    -Captured @($checkCaptured) -CapturedTotal $checkCaptureTotal -Tail $checkTails[$name]
+                $checkResults += Get-CamelCheckResult -Name $footerName -Exit ([int]$Matches[2]) `
+                    -Captured @($checkCaptured) -CapturedTotal $checkCaptureTotal -Tail $checkTails[$footerName]
                 $checkCapturing = $null
                 $checkCaptured.Clear()
                 $run.lastLine = $cleanLine
