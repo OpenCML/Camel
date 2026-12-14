@@ -1,4 +1,4 @@
-# 235 failed in this layer; 5 taken in as known; 230 left in this table
+# 242 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 0 read as the window's, 1 unmeasured); 236 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -56,6 +56,8 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
@@ -198,6 +200,8 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
+runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
@@ -227,6 +231,8 @@ transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit
 transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.two_states_before_the_escape.nvm	exit	expected exit 0, got exit 1
+transforms	transpose_refuses_a_nonlinear_operator	assertion	stderr does not contain 'operator `tensor:abs`'
+transforms	transpose_refuses_maximum	assertion	stderr does not contain 'operator `tensor:maximum`'
 transforms	transpose_runs_a_loop_rounds_backwards.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_unread_state_answers_zero.fvm	exit	expected exit 0, got exit 1
 transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exit 1

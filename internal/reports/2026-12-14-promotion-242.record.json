@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 239,
-  "tip": "06eb8bbf2f541cf064113d85b0fb4d99ee5dc3bc",
+  "promotion": 242,
+  "tip": "d1f3b04b217810830fcac8f2804228337a3577c9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/src/gir/builder_control.cpp (shared) changed)",
-    "note": "1145 entries of the fast layer declare more than one back end (3865 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1145,
-    "copies": 3865,
+    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/gir/dot/graphviz.cpp (gir), src/stdlib/std/gir/json/gir.cpp (gir), src/stdlib/std/cpp/fault_sites.cpp (cpp), src/stdlib/std/cpp/fault_sites.h (cpp) and 54 more changed)",
+    "note": "1153 entries of the fast layer declare more than one back end (3888 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1153,
+    "copies": 3888,
     "names": [
       "fvm",
       "inline_fvm",
@@ -405,6 +405,7 @@
       "test/plans/feat/para/plan_counts.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
       "test/plans/feat/para/prl_stats.plan.toml",
+      "test/plans/feat/para/work_pool.plan.toml",
       "test/plans/feat/parse/constructs.plan.toml",
       "test/plans/feat/parse/core.plan.toml",
       "test/plans/feat/parse/frontend.plan.toml",
@@ -450,6 +451,7 @@
       "test/plans/feat/tools/facts_compare.plan.toml",
       "test/plans/feat/tools/grammar.plan.toml",
       "test/plans/feat/tools/inspect_copies.plan.toml",
+      "test/plans/feat/tools/inspect_loop_state.plan.toml",
       "test/plans/feat/tools/inspect_reuse.plan.toml",
       "test/plans/feat/tools/lsp.plan.toml",
       "test/plans/feat/tools/portability.plan.toml",
@@ -484,18 +486,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 456,
-    "hash": "14214bb97c31579928720b3022fbd1afac83f8376812ce84cde8ab7cbd719aa1"
+    "count": 458,
+    "hash": "cd290d71d7768f6691f12f1ac8412c696ecf2dbe9cb06293a697d10826c3888f"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T17:33:49.572Z",
+  "measured_at": "2026-12-14T11:34:20.636Z",
   "readings": {
-    "total": 8375,
-    "pass": 8065,
-    "fail": 230,
-    "red": 230,
+    "total": 8412,
+    "pass": 8105,
+    "fail": 237,
+    "red": 236,
     "not_run": 0,
-    "skip": 75,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -504,49 +506,100 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ]
+    ],
+    "crashed": 0,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 1
   },
   "comparison": {
-    "against": "2026-12-14-promotion-238-reds.tsv",
-    "baseline_note": null,
+    "against": "2026-12-14-promotion-240-reds.tsv",
+    "baseline_note": "baseline is promotion 240: promotion 241 read fvm, which does not cover this reading's back ends (all)",
     "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 1,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-14-promotion-239-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "transforms transpose_refuses_a_nonlinear_operator",
+        "card": "C-1210-1376"
+      },
+      {
+        "case": "transforms transpose_refuses_maximum",
+        "card": "C-1210-1376"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "transforms transpose_refuses_a_nonlinear_operator",
+        "card": "C-1210-1376"
+      },
+      {
+        "case": "transforms transpose_refuses_maximum",
+        "card": "C-1210-1376"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-14-promotion-242-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": []
+    "still_red_not_timeout": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "timed out again at the doubled limit"
+      }
+    ]
   },
-  "red_table": "internal/reports/2026-12-14-promotion-239-reds.tsv",
-  "red_table_rows": 230,
-  "durations_file": "internal/reports/2026-12-14-promotion-239-durations.tsv",
-  "durations_on": "record/promotion-239-06eb8bbf2f54",
-  "next_promotion_compares_against": "internal/reports/2026-12-14-promotion-239-reds.tsv",
-  "cards_read_at": "06eb8bbf2f541cf064113d85b0fb4d99ee5dc3bc",
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      }
+    ]
+  },
+  "red_table": "internal/reports/2026-12-14-promotion-242-reds.tsv",
+  "red_table_rows": 236,
+  "durations_file": "internal/reports/2026-12-14-promotion-242-durations.tsv",
+  "durations_on": "record/promotion-242-d1f3b04b2178",
+  "next_promotion_compares_against": "internal/reports/2026-12-14-promotion-242-reds.tsv",
+  "cards_read_at": "d1f3b04b217810830fcac8f2804228337a3577c9",
   "cards_at_publish": {
-    "read_at": "06eb8bbf2f541cf064113d85b0fb4d99ee5dc3bc",
-    "known_by_card": [],
+    "read_at": "d1f3b04b217810830fcac8f2804228337a3577c9",
+    "known_by_card": [
+      {
+        "case": "transforms transpose_refuses_a_nonlinear_operator",
+        "card": "C-1210-1376"
+      },
+      {
+        "case": "transforms transpose_refuses_maximum",
+        "card": "C-1210-1376"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "690a98e4c195faf614f72f1d2398624a70fd5d5b",
-  "pushed_develop_sha": "06eb8bbf2f541cf064113d85b0fb4d99ee5dc3bc",
+  "develop_before": "48e377e32b26637e4a9141745084902911451ab5",
+  "pushed_develop_sha": "d1f3b04b217810830fcac8f2804228337a3577c9",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
