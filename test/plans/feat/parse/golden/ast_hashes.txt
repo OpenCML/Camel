@@ -1387,6 +1387,7 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 0b439f5903c00cdf ok test/cases/compile/match_type_guard/guard_dispatch.cml
 4bc0ca366c19e1a7 ok test/cases/compile/match_type_guard/guard_same_text.cml
 10dc998303450578 ok test/cases/compile/match_type_guard/shape_of_before.cml
+8199a237d0425a2e ok test/cases/compile/match_type_guard/value_argument_guard.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
