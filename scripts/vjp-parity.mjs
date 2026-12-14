@@ -125,6 +125,10 @@ import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 const SELF = url.fileURLToPath(import.meta.url)
 const REPO_ROOT = path.resolve(path.dirname(SELF), '..')
 
+// The namespace the protocol puts an operator in, named once: a conversion's key is built with it
+// and a URI is taken back apart with it, so the two sides of the lookup cannot spell it differently.
+const OPERATOR_NAMESPACE = 'std:'
+
 // ---- the key the compiler asks for (`camel/core/forward.cpp#ruleKeyOf`) -----------------------
 //
 // The mirror of the C++ side, and the reason it has to be a mirror rather than a guess: the key
@@ -790,7 +794,7 @@ function conversionTargets() {
     for (const match of text.matchAll(
         /\{\s*"(op\/[a-z0-9_]+)"\s*,[^,]*,\s*TypeCode::([A-Za-z0-9_]+)\s*,\s*TypeCode::([A-Za-z0-9_]+)\s*\}/g
     )) {
-        targets.set(`:${match[1]}`, match[3])
+        targets.set(OPERATOR_NAMESPACE + match[1], match[3])
     }
     if (targets.size === 0) {
         fail('src/kernel/builtin/executors/builtin.cpp names no conversion: the reader stopped matching')
@@ -809,11 +813,11 @@ function keyOfUri(uri, library, conversions) {
             return { head: exception.head, arity: exception.arity }
         }
     }
-    if (uri.startsWith('std:op/')) {
+    if (uri.startsWith(OPERATOR_NAMESPACE + 'op/')) {
         // The name *inside* the namespace: `:op/add_d` gives `add_d`. The type suffix is whatever
         // follows the first `_`, so the operation is `add`; the prefix's own colon is not the
         // separator `nameOf` cuts at, which is why the namespace is stripped first.
-        const inside = uri.slice('std:op/'.length)
+        const inside = uri.slice((OPERATOR_NAMESPACE + 'op/').length)
         const underscore = inside.indexOf('_')
         const operation = underscore === -1 ? inside : inside.slice(0, underscore)
         const written = WRITTEN_OPERATIONS.find((entry) => entry.name === operation)
@@ -1919,3 +1923,4 @@ console.log(
         `a law up, 0 new, stale=${stale.length}`
 )
 process.exitCode = 0
+
