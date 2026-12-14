@@ -18,7 +18,6 @@
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
-#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
@@ -55,14 +54,6 @@ using namespace camel::core::type;
 namespace camel::compile::gir {
 
 namespace {
-
-/// Whether the declaration `declaration` counts the ends of the range it is written over: `len`
-/// asks how many integers a range holds, so a range with an end left out names no integers it could
-/// count. The declaration is recognised by what it resolved to, not by the name it was called with,
-/// so a function of the program that happens to be called `len` is not read in its place.
-bool readsRangeEnds(const OperatorIndex &declaration) {
-    return declaration.uri() == camel::core::uri::StructLenArr;
-}
 
 /// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
 /// or the ordinary one) to a function the operator itself calls: the parameter is declared as a
@@ -268,14 +259,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // ends are `to_array` and `len`: each of them is written over the value it reads, so the
     // mistake is named at the call that reads one (design principles 4.2). The value itself is not
     // refused: a subscript fills the missing end in from the array it slices, and counting until a
-    // condition holds is a counting `while` loop. `len` is recognised after its resolution, by the
-    // declaration it resolved to (see `readsRangeEnds`); `to_array` is read by the name it is
-    // called with here, and a call that reaches it through another name is refused by its own body
-    // while the program runs.
+    // condition holds is a counting `while` loop.
     if (gct->size() == 2 && isOpenIntervalExpr(gct->at(1))) {
         std::string callee =
             gct->at(0)->type() == GCT::NodeKind::DREF ? gct->at(0)->name() : std::string();
-        if (callee == "to_array") {
+        if (callee == "to_array" || callee == "len") {
             diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
                 .atOrigin(gct->origin())
                 .commit(callee);
@@ -2077,17 +2065,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 &ambiguousConditions,
                 &withInputs);
             if (res.has_value()) {
-                // `len` counts the ends of the range it is written over, so a range with an end
-                // left out names no integers it could count. The declaration is resolved by now,
-                // so the reader is recognised by what it resolved to and not by the name written:
-                // a function of the program that happens to be called `len` is not read in its
-                // place (design principles 4.2).
-                if (gct->size() == 2 && isOpenIntervalExpr(gct->at(1)) && readsRangeEnds(**res)) {
-                    diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
-                        .atOrigin(gct->origin())
-                        .commit((*res)->name());
-                    throw BuildAbortException();
-                }
                 checkIndexAxis();
                 // A call that resolves in an `#impl` function's kernel group reaches the
                 // implementation: what its declaration grants is used here, so it is asked here
