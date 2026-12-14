@@ -465,10 +465,10 @@ camel --input main.cml --passes std::gir,other
 camel -P main.cml
 
 # 只测量 std::jit，从全新的图执行 10 次
-camel --input test/cases/perf/fib_recursive.cml --timeit std::jit/10
+camel --input test/cases/linear/fib_recursive.cml --timeit std::jit/10
 
 # 以 JSON 输出 timeit 的汇总
-camel --input test/cases/perf/fib_recursive.cml --timeit std::jit/10 --output-format json
+camel --input test/cases/linear/fib_recursive.cml --timeit std::jit/10 --output-format json
 
 # 转译为 C++ 并编成可执行文件（一步完成）
 camel-cpp test/cases/linear/nvm/fib.cml -o fib

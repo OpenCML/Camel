@@ -64,8 +64,8 @@ import time
 from math import prod
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent          # test/cases/perf
-REPO = HERE.parents[2]
+HERE = Path(__file__).resolve().parent          # test/cases/tools/perf
+REPO = HERE.parents[3]
 
 sys.path.insert(0, str(REPO / "test" / "tools"))
 from camel_arg import camel_from_argv  # noqa: E402

@@ -465,8 +465,8 @@ export function loadDirectoryRules() {
         // recorded there is a file that changed and no plan read.
         also: (rule.also || []).map((entry) => selectionPlan(entry)),
         // `except` on a directory rule is the same exclusion a file rule can carry: those paths are
-        // kept out of `--changed` on purpose (`test/cases/perf/` is the manual perf layer), so a
-        // change there must select nothing -- not the mirrored plan, not an `also` plan.
+        // kept out of `--changed` on purpose, so a change there takes no `also` plan and no `self`
+        // reading.
         except: (rule.except || []).map((entry) => String(entry).replace(/\\/g, '/')),
     }))
     return directoryRulesCache

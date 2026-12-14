@@ -1068,13 +1068,10 @@ if (!hasTarget(ownPlan, planFile)) {
 if (plansForChanges(['no/such/directory/file.txt']) !== null) {
     problems.push('--changed: an unmatched path selected plans instead of falling back')
 }
-// The forbidden layers stay unselectable: the perf and the GC-stress plans. A change there falls
-// back to the fast layer rather than running a plan the project keeps for a quiet machine. The progen
+// The forbidden layers stay unselectable: perf and the GC-stress plans. A change there falls back
+// to the fast layer rather than running a plan the project keeps for a quiet machine. The progen
 // plan is here for a different reason: editing the plan file itself must fall back too, and only
-// the rule for its own harness may name it (checked below). A case is not in this list: the cases
-// tree has no directory named for a kind of test any more, so an edit to a measurement program
-// selects what its feature directory mirrors, and the two count guards that read two of the
-// generators are named by ownership (checked with every other rule below).
+// the rule for its own harness may name it (checked below).
 for (const file of [
     'benchmarks/train.py',
     'test/plans/perf/fib.plan.toml',

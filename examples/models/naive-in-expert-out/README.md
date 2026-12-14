@@ -259,7 +259,7 @@ and the instrument that produced it is the profiler's allocation column.
 
 **Where one d=256 step goes.** The paragraph above says the d=256 gap is not the allocator. This one
 says which rows it is, with each row measured rather than attributed by subtraction:
-[`test/cases/perf/step_budget.py`](../../../test/cases/perf/step_budget.py), `measure` mode, results
+[`test/cases/tools/perf/step_budget.py`](../../../test/cases/tools/perf/step_budget.py), `measure` mode, results
 in `results/2026-10-23-d256-step-budget.json`.
 
 The host makes the naive method fail first. `std::profile` times operators with `steady_clock`, and
