@@ -45,6 +45,18 @@ void stateKindSize(rtdata::ValueKind kind, uint32_t size) noexcept {
     }
 }
 
+uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
+    (void)kind;
+    if (object == nullptr || object->allocatedBytes() == 0) {
+        std::fprintf(
+            stderr,
+            "[camel] a value of kind %d states no allocated size: the release would ask for zero\n",
+            static_cast<int>(kind));
+        std::abort();
+    }
+    return object->allocatedBytes();
+}
+
 uint32_t sizeForKind(rtdata::ValueKind kind) {
     const size_t index = static_cast<size_t>(kind);
     if (index >= kValueKindCount || index == 0) {

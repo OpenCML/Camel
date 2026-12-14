@@ -30,7 +30,8 @@ size_t walkedSize(ObjectHeader *header, bool holdsValues) {
     if (!holdsValues) {
         return header->size();
     }
-    const auto size = static_cast<size_t>(sizeForKind(payloadOf<rtdata::Object>(header)->kind()));
+    const auto *object = payloadOf<rtdata::Object>(header);
+    const auto size    = static_cast<size_t>(sizeForFree(object->kind(), object));
 #ifndef NDEBUG
     // Two independent answers to "how big is this block": the kind's table and the allocator's
     // field. They must agree; a disagreement means the table is wrong, and the sweep would free
@@ -153,7 +154,7 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
     size_t objectBytes = 0;
     size_t objectCount = 0;
     alloc.iterateObjects([&](rtdata::Object *object) {
-        const size_t size = static_cast<size_t>(sizeForKind(object->kind()));
+        const size_t size = static_cast<size_t>(sizeForFree(object->kind(), object));
         objectBytes += size;
         ++objectCount;
         if (detailed)

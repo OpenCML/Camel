@@ -221,7 +221,7 @@ bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
             reinterpret_cast<uintptr_t>(object)));
         return true;
     }
-    if (sizeForKind(object->kind()) % alignof(slot_t) != 0) {
+    if (sizeForFree(object->kind(), object) % alignof(slot_t) != 0) {
         issues.push_back(makeIssue(
             "The size a large object kind states is not slot-aligned",
             std::string(path),
@@ -296,7 +296,7 @@ void GenerationalAllocatorWithGC::validateAllocatedHeaders(
                 reinterpret_cast<uintptr_t>(object)));
             return;
         }
-        if (sizeForKind(object->kind()) % alignof(slot_t) != 0) {
+        if (sizeForFree(object->kind(), object) % alignof(slot_t) != 0) {
             issues.push_back(makeIssue(
                 "The size a large object kind states is not slot-aligned",
                 {},

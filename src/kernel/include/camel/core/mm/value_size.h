@@ -26,6 +26,13 @@ inline constexpr size_t kValueKindCount =
 /// Declared here so the table and the function that fills it live in one translation unit.
 void stateKindSize(rtdata::ValueKind kind, uint32_t size) noexcept;
 
+/// The payload bytes to state when a value is released: the size the object records having been
+/// allocated with. A fixed-size class records its `sizeof`; a class whose payload varies records
+/// the total it asked the allocator for, so this is a fact the object carries rather than one the
+/// allocator's header is asked for -- the two answers stay independent, and the release's check
+/// that they agree keeps catching a wrong size.
+uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object);
+
 /// The size a value of `kind` is allocated with: what the sweep hands its free request. The
 /// allocator's own size field is not the answer a reader here consults, and a kind nobody stated
 /// is an error rather than a guess.

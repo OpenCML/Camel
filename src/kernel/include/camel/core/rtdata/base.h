@@ -115,7 +115,7 @@ class Object {
     /// from the constructor that makes the value keeps the table exact -- no registry that could
     /// lag behind a class or run in the wrong order.
     explicit Object(ValueKind kind, uint32_t allocatedSize) noexcept
-        : kind_(static_cast<uint8_t>(kind)) {
+        : kind_(static_cast<uint8_t>(kind)), allocatedBytes_(allocatedSize) {
         noteKindSize(kind, allocatedSize);
     }
 
@@ -180,6 +180,13 @@ class Object {
     /// Whether the collector marked this object in the cycle under way. Every object a collection
     /// marks answers here -- a value, a `Program`, a `GCGraph` -- so one bit in the object covers
     /// all of them.
+    /// The bytes this object was allocated with, written by the allocation site: a fixed-size class
+    /// states its `sizeof`, a class whose payload varies (an array's extents, a bytes object's
+    /// content, a table's slots) states the total it asked the allocator for. A release states this
+    /// number, so the allocator's own header and this field are two independent answers.
+    uint32_t allocatedBytes() const noexcept { return allocatedBytes_; }
+    void noteAllocatedBytes(uint32_t bytes) noexcept { allocatedBytes_ = bytes; }
+
     bool marked() const noexcept { return (flags_ & kFlagMarked) != 0; }
     void mark() noexcept { flags_ = static_cast<uint8_t>(flags_ | kFlagMarked); }
     void unmark() noexcept { flags_ = static_cast<uint8_t>(flags_ & ~kFlagMarked); }
@@ -227,6 +234,7 @@ class Object {
     uint8_t kind_  = 0;
     uint8_t flags_ = 0;
     uint16_t aux_  = 0;
+    uint32_t allocatedBytes_ = 0;
 #ifndef NDEBUG
     // The allocation site (a number the check mode names a report by) and the thread that made the
     // value (a count changed from another thread is a defect the prl tests assert against: design

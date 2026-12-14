@@ -865,7 +865,7 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
     for (ObjectHeader *header : unreachable) {
         objectTypes_.erase(header);
         auto *object = payloadOf<rtdata::Object>(header);
-        release.push_back(FreeRequest{object, sizeForKind(object->kind())});
+        release.push_back(FreeRequest{object, sizeForFree(object->kind(), object)});
     }
     elderGenSpace_.freeBulk(release);
     // The next budget: the floor, or the growth percentage of what is left alive (the rule
@@ -918,7 +918,7 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     std::vector<FreeRequest> release;
     release.reserve(unreachable.size());
     for (rtdata::Object *object : unreachable) {
-        release.push_back(FreeRequest{object, sizeForKind(object->kind())});
+        release.push_back(FreeRequest{object, sizeForFree(object->kind(), object)});
     }
     largeObjSpace_.freeBulk(release);
 
@@ -929,7 +929,7 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     size_t liveBytes   = 0;
     size_t liveObjects = 0;
     largeObjSpace_.iterateObjects([&](rtdata::Object *object) {
-        liveBytes += sizeForKind(object->kind());
+        liveBytes += sizeForFree(object->kind(), object);
         ++liveObjects;
     });
     const size_t heldBefore   = largeLiveBytes_ + largeBytesSinceSweep_;
