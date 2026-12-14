@@ -4427,3 +4427,42 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **`S1b-2b` 的三条裁定**（均为读码定音，0 构建）：① **尺寸权威用 `sizeForFree`，不是 `sizeForKind`**——后者是**定长类的 `sizeof` 表**（`value_size.cpp:60-78` 读 `g_kindSize`、`:86-95` 全按 `sizeof` 登记），且**在 `2738df44` 上零调用点**；`sizeForFree` 才是"这个对象记的载荷字节"（`:48-58` 读 `allocatedBytes()`），清扫侧传的正是它（`gen.cpp:871/924`）。`value_size.h:29-34` 原文即"the payload bytes to state when a value is released … the two answers stay independent"。② **A1/A3 不只服务值空间**：`gen.cpp:64`（elder，载荷是值）与 `mm.cpp:313`（`blockSpace`，载荷是裸内存）**都置 `sizesFromHeaders = true`**，后者读 `sizeForFree` 会读野内存 ⇒ 加一位 `payloadIsValue`（配置期常量，默认 false，只在 `gen.cpp:64` 置 true）；**块空间保持 false，只留既有的"传进来的尺寸与自己算的一致"自洽检查**，不把核对挪回 `Block::releaseNow`（那里同源、形同虚设）。否掉两条备选：把块空间翻回旁表（每次块释放一次哈希，且与"收掉按对象的旁表"方向相反）、只撤那一路核对（没有这一位就实现不了）。③ `age_`/`state_`/`flags`/`isValid()`/对象头字长**本笔不动**，转发位的落脚点随 V7。
 
 **同源那句的定稿**：改完之后 A1/A3 读的是**对象自记的字节数**、释放点传的是**调用者声称的尺寸**——在"调用者自己就用 `sizeForFree` 算"的释放点上两者同源、这一处退化为同源自检；只有在 `graph.cpp:2475`、`program.cpp:147/153` 这类**自己另算一个数**的释放点上才仍是互核。另：这一位的核对**有两种失败形态**——尺寸不等（可读判词）与 `sizeForFree` 直接 `std::abort`（kind 为 0/未登记、或对象没记字节），后者是**本守卫的失败形态**，不是别处的崩溃。
+### 12-14 夜后（二）：`1403` 的"运行时退回复制形"被探针推翻——二次方仍在尖上，位置改判到延迟释放的 drain（待判）
+
+**探针读数**（7 号构建，`BUILD_EXIT=0`、`build 37.7 s`，在 `lane/C-1210-1403-second-holder` @ 尖 `2738df44` 上插点、跑完撤回）：`APND n=2 refs=2 views=1 uniq=0 cap=1 size=1 branch=in-place`、`n=250 refs=250 views=249 cap=314`、`n=1000 refs=1000 views=999 cap=1064`、`APND total=124352 copies=0`，共 501 行，**每一行 `refs == views + 1`**。⇒ 124 352 次 append **全部**走就地分支，一次都没退回复制形；`cap` 按几何级数增长（314→709→1064）、`off` 恒 0 ⇒ 追加路径就是摊还 O(1)，**能力上产生不出二次方**。车道据此**自己撤回了"复制分支每 append 都在走"那条判断**，我上一轮报给决策者的"计划答 in-place、运行时退回复制形 ⇒ 缺陷在运行时"也一并作废（错在把一条自洽的推断当成读数，本轮按"哪条读数在两个解释下会不同"重排）。
+
+**尖上的标度（0 构建，用 build-0 那份干净尖安装）**：`1 000 → 1.1 s`、`10 000 → 2.1 s`、`100 000 → 229.8 s`；`t(100k)/t(10k) = 109`（线性 10、二次 100）⇒ **二次方在尖上仍在**，`1379`/`S1b-2b` 没有带走它，且与旧树那次（1.5 / 3.0 / 234.6 s）几乎一样 ⇒ 不是某一笔把常数抬上去的。
+
+**已带读数排除三处**：① append 路径（上段）；② GC 停顿——尖上 100k 那次 `major_pause_ms=4267.09`、`major_pause_max_ms=64.479`，4.3 s 对 229.8 s；③ 计划/决定层——`LOOPSTATE prelude.cml:914:12 plan=in-place form=in-place agree=yes`、`COPIES prelude::to_array append in-place`。
+
+**唯一未解释的 225 s 指向延迟释放队列（假设，不是读数）**：`blocks-deferred queued=11904485 ran=11904485 pending=0`（同形另一次读数），`queued ≈ 12M ≈ append 次数` ⇒ **每次 append 恰好产生一个延迟释放条目**；`alloc_elder_mb=3115.3 / 12M ≈ 260 B/次`，与 n 无关（1k 那边 286 MB / 1.2M ≈ 238 B/次）；12M 条目吃掉 225 s ⇒ 约 **19 µs/条**，而停顿只有 4.3 s ⇒ 时间不在停顿里。三个待判点：① `queued`/`ran` 是**累计计数**还是**当前长度**（这一字之差决定"19 µs/条"是否成立）；② drain 的**调用点**（每次 minor GC 一次、每次集合解锁一次、还是循环结束一次）——调用次数 × 每次代价才是那 225 s 的形状；③ 队列条目释放时**是否回查 elder 空间的表**（若是，二次方在这里，与 append 无关）。
+
+**本轮的派工**：先做 0 构建的静态读（上段三点），够用就不花构建；要花 8 号构建时**必须先交可证伪的预测表**（如"drain 每条 <1 µs ⇒ 假设作废"），并在**同一趟**里并进一条判别读数：那 229.8 s 里**累计 GC 时间**（所有 collection，不只 pause）占多少——"停在 pause 之外"与"不在 GC 里"是两件事，若累计 GC 时间只占几十秒，这条假设当场作废。**8 号不再预留给"修法验证"**（此刻没有修法）；再要第 9 次构建必须先报协调者，全队余额不宽（1157 崩溃车道另占 2 次）。红线：本阶段**只测量与定位**，不许因"队列大"去改 `Block` 的释放路径、不许删视图、不许动 `appendableInPlace()` 的判据——那些是语义/形状改动，读数出来另派。
+
+**一条无效读数备案**：同一份安装上跑的 `--reuse` 打 `REUSE observed plans 32 reuse-input 2 by-array-count 0 copy 1 counts in-place 0 copied 0`，而同跑 stderr 原话是 `profile not recorded: the session's counts and timings … are kept only by a profile build …, and this build is not one` ⇒ **`counts in-place 0 copied 0` 不是读数**，是两个 0，不得当证据。
+
+**一条现场教训**：**跟踪文件处于修改状态时 `-NoBuild` 也会被拒**（原话 `built from other sources -- changed since the build: 1 source file`），不只是"未跟踪文件"。探针撤掉后它自动回落到 build-0 那份干净尖安装，两轮扩规模跑就是这样跑通的。被 `-NoBuild` 拒时按"看建立日志与槽状态"处理，先别怀疑树。
+
+**收工时点的两件事**：晋级 `244` 判 `new red + new crash`（新增崩溃 1 类），按插件与发布闸口径**不为发布重跑碰运气**，`245` 等 1157 那条崩溃修完再起；收工那一条（在合并后的 `develop` 上跑一轮 GitHub Actions）前提未满足——`develop` 仍停 `c1e64b77f7`，不拿 integration 尖代替。
+
+### 12-15 凌晨：`2b` 的收场不是"生成步坏了"，是它把整棵树的 `camel` 弄崩了；作者认不出来，改派新枝修
+
+**原文面（0 构建，槽 `build-0`，HEAD `10d1ef7a9c`，install `revision=10d1ef7a9c`）**：`camel inspect --ops` 的 `spawnSync` 拿到 `exit null`（被信号杀掉），gdb 逐帧是 `sizeForFree (kind=0)` → `value_size.cpp:55` `std::abort()` ← `FreeListAllocator::free(payload, 8)`（`free_list.h:172`）← `GrowableFreeListAllocator::free`（`growable.cpp:253`）← `GenerationalAllocatorWithGC::GenerationalAllocatorWithGC`（`gen.cpp:76`）← `autoSpace()`（`mm.cpp:201`）。⇒ **任何命令都在 `autoSpace()` 构造时崩一次**，所以批的 `exit=2` 判得对，重起只会同样失败（"宿主 node 20 不兼容"那条解释当场作废：ESM 栈只是顶层模块执行时抛错的形状，不是加载失败；宿主本来也有一份 `~/.nvm/versions/node/v24.21.0`，没用到）。
+
+**根因**：`gen.cpp:76` 是构造期保留 —— `elderGenSpace_.free(elderGenSpace_.alloc(sizeof(slot_t)), sizeof(slot_t))`，那 8 字节是**裸预留、没有值头**（kind 0、`allocatedBytes()==0`）；而 `2b` 在 `gen.cpp:65` 给 elder 置了 `.payloadIsValue = true`，`free_list.h:172` 于是拿它当 `rtdata::Object` 去问 size。**那笔提交的说明自己就写着 "the elder space is the one space that sets it"** ⇒ 不是合并撞出来的，是改动自带的。
+
+**适用面（只读清扫，`git grep` 于 `bde7b6f267`：`payloadIsValue` 8 行 / 4 文件，`sizeForFree` 11 行 = 9 调用点 + 定义 + 声明）**：`payloadIsValue` 只有 `gen.cpp:65` 一处置 `true`（其余空间默认 `false`，`growable.cpp:212` 逐段透传）；`sizeForFree` 的 9 个调用点里，**与 `gen.cpp:76` 共用"把 payload 当值"这个前提的还有** `gc_debug.cpp:224`/`:299`（debug 核对）、`profiler.cpp:34`/`:157`（统计）、`gen.cpp:872`/`:925`/`:936`（释放清单与计量）——它们都不判"这个 payload 是不是值"。今天 `alloc(sizeof(slot_t))` 的裸预留全树只有 `gen.cpp:76` 一处 ⇒ **修一处就够**，但那五处要在卡面留一行"下一处同类长什么样"。
+
+**归属与改派**：两条车道各自核过 `bde7b6f267` 不是自己的交回（提交作者是统一身份，git 分不出来），**不再追作者**；`task-900` 改派 `lane-editview`，新枝 `lane/C-1210-1379-s1b-2c-a-reserved-slot-is-not-a-value` 从 `bde7b6f267` 起，**`2b` 那条枝一字节不动留作物证**。修法优先序：先读 `gen.cpp:76` 的注释判"这次 alloc/free 有没有可观察效果"——**没有就删掉这一对**（不新增 API、不改检查）；**有就走一条明确的裸释放旁路**，不许靠"构造期间临时把 `payloadIsValue` 改成 false"掩盖。验收必须真跑二进制（`camel --version` / `camel inspect --ops …/registry_all.cml` / 一条最小运行，同一次构建），1 次构建。
+
+**一条过程账**：这条枝的读数缺口不是"没验"，是**验的层级不对**——编译、`[SUMMARY]` 全绿都不能替代"跑一次 `camel` 的任何命令"；`2b` 的 `payloadIsValue` 只在**进程启动阶段**就炸，所以任何一条真跑都会抓住它，而构建不会。这条进卡面：**碰分配器配置的枝，验收里必须有一条"真跑二进制的一条命令"**。
+
+### 12-15 凌晨：`1403` 的靶子换形状，`D-1215-1` 定了方向（不许改判成量具/调度）
+
+**第 8 次构建的读数（逐窗口 5000 次 append、只在两端读时钟；`tip` 2738df44、build-0 干净安装、1m load 12.9–19.9）**：快窗口 **0.77–0.88 µs/append 且与 n 无关**（1k 到 100k 同值）⇒ 单次 append 的基准代价是 **O(1)**；慢窗口**双峰、随机散布、各 size 桶都有**（100k 那跑 793/2400 窗口 >3 µs、平均 30–85 µs、最慢 226 µs/append）⇒ 网格上的"10k–30k 台阶"是平均效果，**没有台阶**；`Σ窗口 235.1 s ≈ 全跑 236.6 s ⇒ 99.4% 在 append 流水线内`；`gc_ms 4.71 s (1.99%)`、`drain_ms 58.3 ms`（12M 条）、分配 **2.00 次/append（线性）**、`safepoints 124 / majors 120 ⇒ minor 只有 4 次`。两条假设（GC、延迟释放）**都已死**；我派工里"每 append 走一遍视图链"的猜想被静态读否掉——`viewCount_` 只是一个原子计数（`block.h:168`，一处 `+1` 一处 `−1`，读者只有两次 load）。
+
+**`D-1215-1`（决策者）**：同一台宿主上**把两笔一起回退，`n=10` 就回到 P241 的 32 s** ⇒ **原因在那两笔改动里**（`fcf07811e5` 加对象头 `count_/kind_/flags_/aux_`、`33ffbaf5a7` 加 `allocatedBytes_`），**不能改判成纯量具/调度问题**；若 CPU≪墙钟，要找的是那两笔让程序**"在等什么"**（锁、睡眠、页回收、自旋退避），仍是代码缺陷、仍占优先级，切窗口方向换成"看等待"。**另一条设计口径**：**前缀视图本该零分配地共享块**——"每次 append 一个 view 对象 + 一条延迟释放条目 → `alloc_elder` 3.1 GB"这个形状本身就是 `1403` 要修的目标，不是必然代价。
+
+**由此第 9 次构建加三个计数**：`getrusage` 的 `ru_nvcsw`（主动让出 ⇒ 在等锁/睡眠/退避）、`ru_nivcsw`（被抢占）、`ru_majflt`（页回收/换页），与 `ru_utime/ru_stime/ru_minflt/ru_maxrss` 同一趟；判据表：`nvcsw` 高 ⇒ 去找自旋/退避那一处；`majflt` 明显 ⇒ 靶子是工作集与分配形状；三者都低且 CPU≈墙钟 ⇒ 才回"真在算"。
+
+**一个我记下的对齐问题**：决策者说的"`n=10` 就回到 32 s"与我手上的网格对不上（10k 实读 2.8 s、P241 记录 10k 3.0 s）；**最可能指 100k**——`P241` 的 `alloc_elder_mb=1466.5` 对今天的 `3115.3`（2.1×），时间 32 s 对 236 s（7.4×），与"对象头撑大 ⇒ 工作集/缺页非线性放大"这一支是一致的。已让车道先核这句指哪个 n、哪台宿主，核不出来就按 100k 理解并在交回写明——**不拿自己的网格去反驳它**（可能是另一台机器量的）。
