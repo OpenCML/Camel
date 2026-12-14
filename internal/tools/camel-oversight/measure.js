@@ -224,9 +224,9 @@ async function branchesOf(git) {
 /// Branches already merged into develop and not deleted, local and on origin.
 async function mergedOf(git) {
     // One walk for all of them: `--merged` lists the references whose tip develop contains, the same
-    // question `merge-base --is-ancestor` asks of one reference. Asked once per branch it was one git
-    // process per branch, in a row, and on a checkout with hundreds of remote branches that was most
-    // of a beat.
+    // question `merge-base --is-ancestor` asks of one reference. Asked once per branch it would be one
+    // git process per branch, in a row, and on a checkout with hundreds of remote branches that is
+    // most of a beat.
     const mergedInto = async (pattern) =>
         (await git(['for-each-ref', '--merged=origin/develop', '--format=%(refname:short)', pattern]))
             .split('\n')

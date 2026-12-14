@@ -1758,7 +1758,7 @@ export function approvalNeeds(options, plans = []) {
 export function approvalRefusal(options, plans = []) {
     const needs = approvalNeeds(options, plans)
     if (needs.length === 0 || options.approvedBy) return null
-    return `${needs.join('、')}需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`
+    return `${needs.join('、')}需要负责人批准：--approved-by 只填转达负责人这一次批准的那条派工号；没有负责人的批准，决策者或协调者自己的派工号不能顶`
 }
 
 /**
@@ -1823,7 +1823,7 @@ const KNOWN_ARGV = [
     '--selection-cases[=<file>]',
     '--selection-empty',
     '--relevance-order  (start plans in the order the targets are given: the plans a change names first; the test-time cap then cuts the least relevant)',
-    '--approved-by <dispatch id>  (D-1202-340; required for any layer that includes slow or milestone when the run reads the whole plan tree (no target, or test/plans), and for any stress plan; --changed, a named plan file and a named directory need none at any layer, and the run says so in its header)',
+    '--approved-by <dispatch id>  (the dispatch that relays the owner approval of this run -- a dispatch id without that approval does not stand in for it; required for any layer that includes slow or milestone when the run reads the whole plan tree (no target, or test/plans), and for any stress plan; --changed, a named plan file and a named directory need none at any layer, and the run says so in its header)',
 ]
 
 /**
@@ -5540,10 +5540,18 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
     // refuses instead of starting a test whose verdict is already meaningless.
     const argProblemsOfPlans = []
     const reportedArgs = new Set()
+    // A negative entry whose expected stderr names the option it misuses is testing the CLI's refusal
+    // of that word: the word is its subject, not its mistake, so the domain check leaves it to the CLI.
+    // Every other entry -- a negative test of a program included -- is checked as before.
+    const refusalIsTheSubject = (test, problem) =>
+        test.kind === 'negative' &&
+        []
+            .concat(test.expect_stderr_contains || [])
+            .some((needle) => String(needle).includes(problem.option))
     for (const plan of selectedPlans) {
         for (const test of plan.tests) {
             const found = [
-                ...argProblems(test.args),
+                ...argProblems(test.args).filter((problem) => !refusalIsTheSubject(test, problem)),
                 ...assertionProblems(test),
             ]
             for (const problem of found) {

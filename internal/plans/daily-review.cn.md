@@ -300,3 +300,38 @@
 
 - 存储种类 `switch` 棘轮：本机仍没有编译命令表，读不到；交协调者在构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，把 `guard-count` 那一行原样记在这里作为基线，之后每天比。
 - 认领红已合成一处：卡只从按日期的卡表（`internal/reports/*-promotion-reds-cards.tsv`）读，读者是 `scripts/lib/known-reds.mjs` 与 `scripts/lib/promotion-cards.mjs`；`promote` 的 `--reds` 注册已不存在（`test/tools/promote.test.mjs` 断言它被拒为未知参数）。
+
+## 每日代码审查（integration 尖 `f23f782cda`，过去 24 小时非合并提交：内核与编译器 59 笔，`src/stdlib` 19 笔，工具 27 笔）
+
+三个只读子代理按领域审，只给标准；下面每条标"已核"（我读到了代码行）或"车道先核"。
+
+### 交协调者：代码
+
+1. **已核 —— 工作池会漏唤醒。** `src/stdlib/std/exec/work_pool.cpp:385-393`：工作线程扫队列落空后才加锁读 `epoch_`，推送方是"加锁、`++epoch_`、通知"。推送落在"最后一次扫"与"加锁"之间时，`seen` 已含这次推送，线程带着排队的任务睡下；原来的 500 微秒超时掩盖了它，现在的无条件 `wait` 可以让池停住。注释"a wakeup cannot be missed"不成立。改法：在最后一次扫之前取 `seen`（或加锁后再扫一次队列）。这条可能影响并行读数里的超时与停顿，先修。
+2. **已核 —— 一处评审修正被改回了按名字判。** `src/compile/src/gir/builder_call.cpp:263-266`：`callee == "to_array" || callee == "len"`。上一轮评审指出过它（用户自己的 `len` 被拒、别名的 `to_array` 放过），`cd72140b0c` 已改成按解析到的声明判，`8aa7821f6d` 又改回按名字。请车道说明改回的理由；若没有新理由，恢复按声明判。
+3. **已核 —— 分配器缺陷报成了可恢复的内存耗尽。** `src/kernel/core/mm/growable.cpp:217-221`：为这次请求定尺寸的段装不下这个块，注释自己说"定尺寸的数错了"，却调 `throwHostExhausted`。这是故障，不是错误值（原则 3.9）：应以内部不变量失败终止，并报出两个尺寸。
+4. **已核 —— 链切法与传递约简抄成了两份。** `src/stdlib/std/exec/fork_points.cpp:120-140` 与 `src/stdlib/std/exec/plan_regions.cpp:540-556`：同一段"判全序、做传递约简、切链"逐行两份。提成一个函数，两处都调它。
+5. **已核 —— 求导里按名字豁免。** `src/stdlib/autodiff/pullback.cpp:3798`、`:3822-3824`：`uri == "tensor:where"`、`"tensor:shape"`、`"tensor:rank"`、`"tensor:numel"`。改成算子记录上的性质（不可导／只读形状），两处读它。
+6. **车道先核 —— 块上的"共享"有两种表示。** `src/kernel/include/camel/core/mm/block.h`：`refCount_` 的符号已是"跨线程共享"（注释引值表示 1.2），`sharedAcrossTasks_` 又是一个独立的布尔，`unique()`/`appendOnlyShared()` 两样都读。请车道核两者能否不一致；若交接处能直接把块置成符号共享态，就删掉布尔。V2 换头时一并定。
+7. **车道先核 —— 视图在 `const` 读里改写缓存指针。** `src/kernel/include/camel/core/rtdata/array.h:474-489`：`dataAt() const` 每次都写 `mutable dataPtr_`，多个任务经同一视图读时是对同一字段的并发写；块被移动时还可能读到另一份地址。这与 1157 的形状（视图、`offset=640`、跨任务）相邻，转给 1157 那条车道作候选。
+8. **车道先核 —— 计数判定建计划与运行各算一次。** `src/stdlib/std/exec/exec_plan.cpp:2210`（运行时按帧类型 `isCountedType`）与 `:1823`（建计划按节点类型 `valueIsCounted`）。核两者能否不一致；能则以一处为准。
+9. **车道先核 —— C++ 翻译规则有名字、形状两条查法。** `src/stdlib/std/cpp/operator_rules.cpp:2109-2119`：先按 URI 查表，查不到再按算子形状查。方向是形状为主、名字表收缩；核同一算子两条路是否给出不同规则。
+10. **车道先核 —— 其余：** `2198a057b0` 的 C++ 后端按打印出的 `"in-place"`/`"copied"`/`"undecided"` 分支，应读 `UpdateVerdict` 枚举；`83a288943a` 在 `sizeForFree` 重述各种类的尺寸公式（`sizeForKind` 才是唯一来源）；`062386aa01` 给 `BytesObject` 加的标志位重复了 `block_ != nullptr`；`45a3b17281` 循环驱动每轮从图上查出口种类，计划建表时已推过同一事实；`--loop-state` 的帮助文字（`src/tools/camel-cli/config.cpp:870`、`:978`，`src/tools/camel-cli/main.cpp:844`）还在说已删的机制；注释里的历史叙述：`src/kernel/include/camel/core/rtdata/base.h:40`、`:43`，`src/kernel/include/camel/core/mm/alloc/free_list.h:166`，`test/tools/work_pool/tsan_stress.cpp:6`（卡号）。
+
+与既有裁定一致、不算缺陷：`storage_reuse.cpp:889`、`exec_plan.cpp:2384` 在没有计划条目时 Debug 抛、Release 退回复制——这是"没有条目"与"没有决定"分开、复制是安全答案的裁定本身。
+
+### 交协调者：工具与脚本
+
+- **已核 —— `scripts/vjp-parity.mjs:466-478` 会抛 TypeError。** `headOfLeft` 对空左边返回 null，新加的 `RULE_KEY_EXCEPTIONS.find(... written.head ...)` 在 `:479` 的 `key === null` 守卫之前就读了 `written.head`。把守卫挪到查表之前。
+- **车道先核 —— 用例重组后测量程序可被 `--changed` 选中。** `6dcd886521` 删了 `except: test/cases/perf/`，原来那些测量程序搬进了各特性目录；`smoke` 也从目录规则换成了手写的三个文件名。测量程序该按计划种类排除，不按目录；手写名单要有检查钉住。
+
+### 工具（我自己改）
+
+- 三处注释里的历史叙述已改：`internal/tools/camel-remote.ps1:1053-1056`、`internal/tools/camel-oversight/measure.js:225-228`、`internal/tools/camel-remote-check-entries.test.ps1:185-187`。
+- `internal/tools/camel-remote-run.test.ps1` 把 `$RunCamel` 出现次数上限从 6 调到 7：这是拒绝 `-Tier debug` 那句提示多提了它一次，是结构计数、不是闸，照实记。
+- 待做：晋级被拒的一趟不入档（`scripts/promote.mjs` 只在发布时推 `record/` 枝、写 `internal/reports`），挡发布的那趟读数恰恰该留下；先写规格再改。
+
+### 两样每日读数
+
+- 存储种类 `switch` 棘轮：本机没有编译命令表，读不到；交协调者在构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，把 `guard-count` 那一行原样记进本页，与前一次比，涨了按涨的那几处派。
+- 认领红仍在一处：`scripts/promote.mjs` 不收 `--reds`（`test/tools/promote.test.mjs:696-699` 断言它被拒为未知参数），认领只在按日期的卡表。
