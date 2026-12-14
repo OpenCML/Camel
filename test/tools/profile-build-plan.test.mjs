@@ -42,8 +42,8 @@ function planFile(name, extra) {
     const file = path.join(work, name);
     fs.writeFileSync(
         file,
-        `${extra}\n[[tests]]\nname = "one"\nkind = "behavior"\ncase = "test/cases/smoke/hello.cml"\n` +
-            `\n[[tests]]\nname = "two"\nkind = "behavior"\ncase = "test/cases/smoke/hello.cml"\n`,
+        `${extra}\n[[tests]]\nname = "one"\nkind = "behavior"\ncase = "test/cases/parse/hello.cml"\n` +
+            `\n[[tests]]\nname = "two"\nkind = "behavior"\ncase = "test/cases/parse/hello.cml"\n`,
     );
     return file;
 }

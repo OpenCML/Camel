@@ -814,7 +814,7 @@ if (args.includes('--self-test')) {
 // line, and rewriting one would falsify the transcript it is quoted in. Two transcripts made this
 // narrow -- a debugger session stepping through `test/cases/tools/debugger/fixtures/folded.cml` and printing its
 // own positions, and a timing line from docs/cli.md that names a case file of
-// `test/cases/perf` with a position after it. (Written this way because the citation check reads
+// `test/cases/modules/autodiff` with a position after it. (Written this way because the citation check reads
 // comments too: a comment that spells either out with a line number is itself an unpaid citation.)
 const SOURCE_LINE_CITATION = /(?<![\w/])(?:src|include|modules|stdlib|scripts|test)\/[A-Za-z0-9_./-]*\.(?:cpp|h|hpp|cc|ts|mjs|js|toml|py):\d+/
 function checkSourceLineCitations() {
