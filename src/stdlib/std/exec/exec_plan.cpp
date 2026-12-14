@@ -11,6 +11,8 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/storage_reuse.h"
 
+#include "camel/execute/fork_points.h"
+
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
@@ -2649,6 +2651,11 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     // which piece of the graph one activation runs, which of its nodes are the items of that piece
     // and how they are ordered against each other (exec_plan.h, `planRegions`).
     planRegions(graph, *plan, calleeOf);
+    // The fork points of the repetitions: a round is a region the plan orders again and again, and
+    // the region model above covers one activation, so what a scheduler reads about the rounds --
+    // the chains of a body and whether the rounds may be arranged freely -- is worked out here, once
+    // (exec_plan.h, `PlanForkPoint`; camel/execute/fork_points.h).
+    planForkPoints(graph, *plan);
     // The graph's LOOP nodes, as one fact of the plan: the bytecode hand-off asks the plan instead
     // of walking the nodes (handoff.cpp). `loops` is not that fact -- it holds the repetitions the
     // region model covers, and a guard record is a LOOP node it leaves out -- so this asks the
