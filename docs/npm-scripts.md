@@ -80,7 +80,7 @@ fingerprints, the source files that changed and every build option that moved. `
 stamp. `camel-remote.ps1` runs `check` before a `-NoBuild` plan, passing `--config Debug` for the
 debug tag (out/debug holds the Debug build by construction, so an install collected as another
 configuration is refused there too; out/latest holds Release *and* RelWithDebInfo and gets no
-`--config`, which keeps `-Tier debug -NoBuild` — verifying out/debug without building — working):
+`--config`, so a `-NoBuild` run that names no build reuses whichever of the two is there):
 an install is reused only while its fingerprint *and* its option set still match, and `-AllowStale`
 is the explicit override. Changes under `docs/`, `test/`,
 `scripts/`, `agents/`, `editors/`, `pypi/`, `assets/`, `examples/` and `benchmarks/` do not move the
