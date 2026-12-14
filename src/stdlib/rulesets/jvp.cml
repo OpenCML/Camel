@@ -41,7 +41,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 import { ruleset } from rewrite
@@ -410,6 +410,13 @@ func reshape_jvp::<T>(dx: T[...], dims: int[]) => T[...] when is_float::<T>() {
 
 export rule jvp_reshape::<T>(x: T[...], dims: int[]) when is_float::<T>() { reshape<dims>(x) => func (dx: T[...]) {
     reshape_stated(dx, dims, shape(x))
+} }
+
+/// `d(unsqueeze(x, axis)) = unsqueeze(dx, axis)`: the operator inserts an extent of one and moves no
+/// element, so the tangent takes the same step. The reverse half (`rulesets/transpose.cml#unsqueeze_t`)
+/// is the reshape back, and both halves read the axis the call names.
+export rule jvp_unsqueeze::<T>(x: T[...], axis: int) when is_float::<T>() { unsqueeze<axis>(x) => func (dx: T[...]) {
+    unsqueeze<axis>(dx)
 } }
 
 /// `d(reshape_stated(t, shape, extents)) = reshape_stated(dt, shape, extents)`: the stated reshape is linear in
