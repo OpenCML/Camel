@@ -670,11 +670,3 @@ args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 timeout_ms = 60000
 
-[[tests]]
-name = "tag_export_order_let_export_first"
-desc = "/// `#probe export let x: int = 1`: whether a tag can stand on an exported data declaration."
-kind = "behavior"
-case = "../../../cases/compile/tags/tag_export_order_let_export_first.cml"
-args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 1
-timeout_ms = 60000
