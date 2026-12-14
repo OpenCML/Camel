@@ -812,6 +812,11 @@ void ParserImpl::parseAnnotatedStmt() {
         // `#tag export type X = ...`: the tags read above are written on the type declaration the
         // `export` carries, so they close into that declaration rather than standing beside it --
         // the same declaration `export #tag type X = ...` writes, which `parseExportDecl` reads.
+        //
+        // This arm does not take the `export` that stands before a function: `#tag export func ...`
+        // reaches `parseFuncDeclRest` below, whose grammar reads that `export` itself
+        // (`eat(TK::KwExport)`) and marks the declaration it opens. Swallowing it here would leave
+        // the function unmarked, which is why the word after the tags decides which arm reads it.
         bump();
         parseTypeDeclRest(m);
         return close(m, NK::ExportDecl);

@@ -634,6 +634,14 @@ args = ["${case}"]
 expect_exit = 0
 expect_output_contains = ["1 2"]
 
+# The matrix is the two orders on the declarations a tag can be written on and `export` can carry:
+# a type and a function. A data declaration is not in it, and the reason is in the parser rather
+# than in what is worth measuring: the tags are read in front of the declaration, and the word after
+# them is read as a rule, a type, a fact or a block -- everything else falls to the function
+# declaration, so `#tag let ...` and `#tag export let ...` are refused where they are read. A cell
+# for it would be a refused program, and a refused program says nothing about which of the two
+# orders is read.
+
 [[tests]]
 name = "tag_export_order_type_tags_first"
 desc = "/// `export #probe type T = int`: the tag stands between `export` and the type it is written on."
