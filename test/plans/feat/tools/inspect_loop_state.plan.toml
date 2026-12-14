@@ -162,8 +162,8 @@ verify_script = '''
     'every in-place state hands its first value over as its own name: ' + notHandedOver.join(' | ') + ' ' + said)
   // A graph name may hold a space (`prelude::last_or<(int[], int)>`), so the shapes are matched as
   // whole lines rather than as columns split on spaces.
-  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied)$/
-  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+)$/
+  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied|undecided)$/
+  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+) undecided (\d+)$/
   const noPlan = /^COPIES .+ no-plan$/
   const copies = out.filter(l => l.startsWith('COPIES '))
   const updates = copies.filter(l => update.test(l))
@@ -194,8 +194,8 @@ verify_script = '''
   assert(leaked.length === 0, 'no LOOPSTATE line in --copies output: ' + leaked.join(' | '))
   const out = input.normalized.stdout.split('\n').filter(l => l.startsWith('COPIES '))
   assert(out.length > 0, 'the old reading still prints: ' + said)
-  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied)$/
-  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+)$/
+  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied|undecided)$/
+  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+) undecided (\d+)$/
   const noPlan = /^COPIES .+ no-plan$/
   const updates = out.filter(l => update.test(l))
   const summaries = out.filter(l => summary.test(l))

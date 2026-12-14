@@ -174,7 +174,7 @@ verify_script = '''
   assert(uriNames.length === 0,
     'a name is the call shape the declaration states, never the URI: ' + uriNames.map(f => f.join(' ')).join(' | '))
   const updates = out.split('\n').filter(l => l.startsWith('COPIES ')).map(l => l.split(' '))
-    .filter(f => f.length === 4 && ['in-place', 'by-count', 'copied', 'declared'].includes(f[3]))
+    .filter(f => f.length === 4 && ['in-place', 'by-count', 'copied', 'declared', 'undecided'].includes(f[3]))
   assert(updates.length === 1, 'the program has one update and the copies reading lists it: ' + said)
   const place = updates[0][1]
   // The word is the call shape of the operator table's declaration for the form the plan decided the node runs: `set_index` when the update copies (the array is the call's result, which the callee may hold), `set_index_in_place` when it reuses the storage.

@@ -343,15 +343,15 @@ verify_script = """
   // where it has one: both counts are non-zero, which is what this entry reads. The per-row list
   // belongs to a graph and a row line does not carry its graph's name, so the counts are read off
   // the three summaries below rather than by walking the rows.
-  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5'
-  assert(lines.includes(main), 'main counts four in place and five copied: ' + lines.join(' | '))
+  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 0 undecided 5'
+  assert(lines.includes(main), 'main counts four in place and five not decided: ' + lines.join(' | '))
   // The `var` parameter is a value handed in and handed back: the callee cannot prove that the
   // caller holds no other name of the array (a name of a value is not counted), so the sort copies.
-  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
   assert(lines.includes(param), 'the var parameter copies: ' + lines.join(' | '))
   // The closure `fs` is read after the sort, so it copies: nothing about capturing is in place.
   // The closure is a generated graph whose number moves with the number of graphs built before it.
-  const closure = /^COPIES __g_[0-9]+__ updates 1 in-place 0 by-count 0 declared 0 copied 1$/
+  const closure = /^COPIES __g_[0-9]+__ updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1$/
   assert(lines.some((line) => closure.test(line)), 'the closure copies: ' + lines.join(' | '))
 }
 """
@@ -376,10 +376,10 @@ verify_script = """
         const f = line.split(' ')
         if (f.length === 4) { rows.set(f[1], { name: f[2], verdict: f[3] }) }
     }
-    const tally = lines.find((l) => /^COPIES main updates \d+ in-place \d+ by-count \d+ declared \d+ copied \d+$/.test(l))
+    const tally = lines.find((l) => /^COPIES main updates \d+ in-place \d+ by-count \d+ declared \d+ copied \d+ undecided \d+$/.test(l))
     assert(tally, `main's tally is not in the reading: ${JSON.stringify(lines)}`)
     const reading = `${rows.size} row(s), ${tally}`
-    const verdicts = ['in-place', 'by-count', 'declared', 'copied']
+    const verdicts = ['in-place', 'by-count', 'declared', 'copied', 'undecided']
     // The four rebindings, at the place the case writes each of them, with the verdict each one
     // earns. `sort_rebinding.cml:34:14` is deliberately absent: `before` still holds that value
     // there, so the update must copy.
@@ -394,10 +394,10 @@ verify_script = """
     // declaration), so the sort may only copy it -- `initialValueMadeHere` answers false for a
     // `Data` node with `dataIndex < 0`, and the plan's one copy takes the constant's storage.
     const rebindings = [
-        ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied']],
+        ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied', 'undecided']],
         ['sort_rebinding.cml:37:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
         ['sort_rebinding.cml:40:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
-        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied']]]
+        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied', 'undecided']]]
     for (const [place, what, allowed] of rebindings) {
         const row = rows.get(place)
         assert(row, `the rebinding at ${place} (${what}) has a row: ${reading}`)
@@ -508,12 +508,12 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const tally = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 2'
+  const tally = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 0 undecided 2'
   assert(lines.includes(tally), 'both updates of main copy: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\s(set_index|append)\s/.test(l))
   assert(rows.length === 2, 'main lays two update rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ copied$/.test(row), 'a container-held value is copied, never in place: ' + row)
+    assert(/ (copied|undecided)$/.test(row), 'a container-held value is copied (the plan decided nothing), never in place: ' + row)
   }
 }
 """
@@ -532,12 +532,12 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const tally = 'COPIES main updates 3 in-place 0 by-count 0 declared 0 copied 3'
+  const tally = 'COPIES main updates 3 in-place 0 by-count 0 declared 0 copied 0 undecided 3'
   assert(lines.includes(tally), 'all three writes of main copy: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\sset_index\s/.test(l))
   assert(rows.length === 3, 'main lays three set_index rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ copied$/.test(row), 'a write through a struct name copies, never in place: ' + row)
+    assert(/ (copied|undecided)$/.test(row), 'a write through a struct name copies (the plan decided nothing), never in place: ' + row)
   }
 }
 """
@@ -556,15 +556,15 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const main = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 2'
+  const main = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 0 undecided 2'
   assert(lines.includes(main), 'both appends of main copy: ' + lines.join(' | '))
   // The parameter is a value the caller made: the callee's update copies rather than take it over.
-  const callee = 'COPIES plus_two updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  const callee = 'COPIES plus_two updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
   assert(lines.includes(callee), 'the callee copies the array its caller made: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\sappend\s/.test(l))
   assert(rows.length === 3, 'three append rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ copied$/.test(row), 'an element of a container is copied, never in place: ' + row)
+    assert(/ (copied|undecided)$/.test(row), 'an element of a container is copied (the plan decided nothing), never in place: ' + row)
   }
 }
 """
