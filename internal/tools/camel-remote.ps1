@@ -1052,8 +1052,8 @@ $FetchFile = $FetchFileArg
 $FromThisRun = [bool]$FromThisRunArg
 # The runner has no debug layer (`docs/test-plans.md`): handed `--tier debug` it stops before a single
 # case with exit 1 and no summary, which a caller reads as a run that measured nothing. The build a run
-# reads is `-Build`, so the old spelling is refused here, before anything is sent, with the one that
-# does what it meant.
+# reads is `-Build`, so `-Tier debug` is refused here, before anything is sent, with the one that does
+# what it means.
 if ($Tier -eq 'debug') {
     Write-Host '[camel-remote] -Tier debug: there is no debug layer; the build a run reads is -Build. Use -Build debug (add -NoBuild to reuse out/debug) and keep -Tier for the layer (fast, slow, milestone, all).'
     exit 2
