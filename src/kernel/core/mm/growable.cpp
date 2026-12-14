@@ -214,12 +214,18 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
         throwHostExhausted(blockBytes);
     }
     void *ptr = segment->alloc(size, align);
-    if (UNLIKELY(ptr == nullptr)) {
-        // The segment was sized for this request, so a block it cannot hold says the size that
-        // sized it is wrong. Report it the way an exhausted host is reported and stop here: the
-        // lines below read the block's header, and there is no block.
-        throwHostExhausted(blockBytes);
-    }
+    // The segment was sized for this request, and the space's own limit was checked before it was
+    // made, so a block it cannot hold means the arithmetic that sized it is wrong. That is a fault
+    // in this allocator, not an allocation a caller can answer: stop here, naming the block and
+    // what the segment can give. The lines below read the block's header, and there is no block.
+    GUARD(
+        ptr != nullptr,
+        std::format(
+            "{} was sized with a segment of {} bytes for a block of {} bytes, and the segment "
+            "cannot give the block it was sized for",
+            config_.name,
+            segment->available(),
+            blockBytes));
     // Publish the entry before the count: a reader that sees the count sees the segment.
     segments_[count].store(segment, std::memory_order_release);
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
@@ -373,11 +379,17 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
         throwHostExhausted(blockBytes);
     }
     void *ptr = segment->alloc(size, align);
-    if (UNLIKELY(ptr == nullptr)) {
-        // The same answer as the free-list space's: a segment sized for this request that cannot
-        // hold it is a wrong size, not an allocation to read through.
-        throwHostExhausted(blockBytes);
-    }
+    // The same answer as the free-list space's: the segment was sized for this request, so a block
+    // it cannot hold is a wrong size -- a fault in this allocator, not an allocation to read
+    // through, and not something a caller can answer by allocating again.
+    GUARD(
+        ptr != nullptr,
+        std::format(
+            "{} was sized with a segment of {} bytes for a block of {} bytes, and the segment "
+            "cannot give the block it was sized for",
+            config_.name,
+            segment->available(),
+            blockBytes));
     segments_[count].store(segment, std::memory_order_release);
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
     segmentCount_.store(count + 1, std::memory_order_release);
