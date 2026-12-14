@@ -112,6 +112,10 @@ struct GrowableSpaceConfig {
     // Free-list spaces only: read the size of a freed block from its header and keep no table
     // of sizes (see FreeListAllocator). For spaces that only a collector frees.
     bool sizesFromHeaders = false;
+    // Free-list spaces only: whether the payloads are `rtdata::Object` values, so a release can
+    // ask a value how many bytes it was allocated with. Default false means the payloads are raw
+    // memory (data blocks): there is no object at the payload to ask.
+    bool payloadIsValue = false;
 };
 
 /// Occupancy of a growable space. `usedBytes` counts object headers.

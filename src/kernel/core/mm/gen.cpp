@@ -62,6 +62,7 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
               .limitBytes       = static_cast<size_t>(1) << 46,
               .limitEnv         = "",
               .sizesFromHeaders = true,
+              .payloadIsValue   = true,
           }),
       largeObjSpace_("auto.large"), largeObjThreshold_(config.largeObjThreshold),
       largeObjMinBudget_(config.largeObjCollectionBudget),
