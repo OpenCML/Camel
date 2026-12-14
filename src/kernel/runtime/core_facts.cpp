@@ -30,6 +30,11 @@
 #include <stdexcept>
 #include <string>
 
+/// This file logs without the `_S` forms, so the scope the macros read comes from here
+/// (`camel/utils/log.h`, `CAMEL_LOG_SCOPE`): a debug build expands `CAMEL_LOG_DEBUG` and needs the
+/// name to exist, and a release build compiles the line out.
+CAMEL_LOG_SCOPE("core")
+
 namespace camel::runtime::fact {
 
 namespace sem = camel::core::sem;
