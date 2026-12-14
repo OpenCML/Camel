@@ -26,16 +26,18 @@ inline constexpr size_t kValueKindCount =
 /// Declared here so the table and the function that fills it live in one translation unit.
 void stateKindSize(rtdata::ValueKind kind, uint32_t size) noexcept;
 
-/// The payload bytes to state when a value is released: the size the object records having been
-/// allocated with. A fixed-size class records its `sizeof`; a class whose payload varies records
-/// the total it asked the allocator for, so this is a fact the object carries rather than one the
-/// allocator's header is asked for -- the two answers stay independent, and the release's check
-/// that they agree keeps catching a wrong size.
+/// The payload bytes to state when a value is released: the size derived for it, from its kind and
+/// its own fields. The kind's entry is the class's `sizeof`; the kinds whose payload varies add
+/// what that value's fields say (a string's length, an array's rank and the inline bytes it was
+/// created with, a table's slot count). No value records its own size, and the block header the
+/// allocator wrote is the second, independent answer the release compares this one against
+/// (mm/alloc/free_list.h).
 uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object);
 
-/// The size a value of `kind` is allocated with: what the sweep hands its free request. The
-/// allocator's own size field is not the answer a reader here consults, and a kind nobody stated
-/// is an error rather than a guess.
+/// The size a value of `kind` is allocated with: the class's `sizeof`, which is the fixed part of
+/// every answer above and the whole answer for a kind that does not vary. A kind nobody stated is
+/// an error rather than a guess -- kind 0 included, so an object that is not a value (a `Program`,
+/// a frame) is refused loudly instead of being sized.
 uint32_t sizeForKind(rtdata::ValueKind kind);
 
 /// Whether the kernel's own kinds all have a size. Called before the first sweep: a missing

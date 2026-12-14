@@ -3,9 +3,12 @@
 
 /*
  * The size of a value, by its kind (design section 1.5): the sweep, the profiler and everything
- * else asks here, and the allocator's own header is no longer what they consult. That header
- * still records the size today -- it is what the walk steps by -- so a debug build compares the
- * two answers at every read taken from a space that holds values.
+ * else asks here, and no value records its own size. The kind names the class, and the class's
+ * `sizeof` is the fixed part of the answer; the rest is what that value's payload is made of,
+ * read from the value's own fields (a string's length, an array's rank and the bytes it was born
+ * with, a table's slot count). The allocator's own header still records the total today, so a
+ * debug build compares the two answers at every read taken from a space that holds values, and
+ * the release paths compare them in every build (mm/alloc/free_list.h).
  */
 
 #include "camel/core/mm/value_size.h"
@@ -46,15 +49,69 @@ void stateKindSize(rtdata::ValueKind kind, uint32_t size) noexcept {
 }
 
 uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
-    (void)kind;
-    if (object == nullptr || object->allocatedBytes() == 0) {
+    if (object == nullptr) {
         std::fprintf(
             stderr,
-            "[camel] a value of kind %d states no allocated size: the release would ask for zero\n",
+            "[camel] a value of kind %d was released with no object at the payload: the size it "
+            "was allocated with cannot be derived\n",
             static_cast<int>(kind));
         std::abort();
     }
-    return object->allocatedBytes();
+    // The kind's entry is the class's `sizeof`; what the class's payload adds is the value's own
+    // fields. Each line below is the total the one allocation site for that kind asked for, so a
+    // release takes back exactly the block it was given.
+    const uint32_t fixed = sizeForKind(kind);
+    switch (kind) {
+    case rtdata::ValueKind::String:
+        // String::create: sizeof(String) + length + the terminator.
+        return static_cast<uint32_t>(fixed + static_cast<const String *>(object)->size() + 1);
+    case rtdata::ValueKind::Bytes: {
+        // BytesObject::from: bytes under kInlineBlockBytes live in the object, and the object is
+        // the `sizeof` alone once a longer one was given a block (BytesObject::adopt). The bit that
+        // says which, not `heldBlock()`: the finalizer has run by the time a sweep asks, and it
+        // clears the block pointer of exactly the values whose bytes were not inline.
+        const auto *bytes = static_cast<const rtdata::BytesObject *>(object);
+        return bytes->isBlockBacked() ? fixed : static_cast<uint32_t>(fixed + bytes->size());
+    }
+    case rtdata::ValueKind::ArrayData: {
+        // Array::createCompact: sizeof(Array) + the extent and stride tables (two words a rank)
+        // + the inline bytes the array was created with. Those bytes stay in the allocation after
+        // the array grows into a block (`growCompact` keeps the object), so they stay in the
+        // answer as well.
+        const auto *array = static_cast<const Array *>(object);
+        return static_cast<uint32_t>(
+            fixed + array->rank() * 2 * sizeof(int64_t) + array->inlineBytes());
+    }
+    case rtdata::ValueKind::ArraySlots:
+        // Array::createSlotsRank: sizeof(Array) + the extent and stride tables.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const Array *>(object)->rank() * 2 * sizeof(int64_t));
+    case rtdata::ValueKind::SlotStore:
+        // FixedArray::create: sizeof(FixedArray) + one slot an element.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const FixedArray *>(object)->size() * sizeof(slot_t));
+    case rtdata::ValueKind::Tuple:
+        // Tuple::create: sizeof(Tuple) + one slot a field.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const Tuple *>(object)->size() * sizeof(slot_t));
+    case rtdata::ValueKind::Struct:
+        // Struct::create: sizeof(Struct) + one slot a field.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const Struct *>(object)->size() * sizeof(slot_t));
+    case rtdata::ValueKind::Enum:
+        // Variant::create: sizeof(Variant) + one slot a field.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const rtdata::Variant *>(object)->fieldCount() * sizeof(slot_t));
+    case rtdata::ValueKind::Table:
+        // Table::create and Table::createBranch: sizeof(Table) + the slots the node was allocated
+        // with, which a padded leaf states with its shape rather than with its entry count.
+        return static_cast<uint32_t>(
+            fixed + static_cast<const rtdata::Table *>(object)->slotCount() * sizeof(slot_t));
+    default:
+        // A kind whose value is its class's `sizeof`: every other kind in the table, fixed by
+        // construction and checked at the allocation site.
+        return fixed;
+    }
 }
 
 uint32_t sizeForKind(rtdata::ValueKind kind) {

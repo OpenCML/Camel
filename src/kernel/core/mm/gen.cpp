@@ -865,8 +865,9 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
 #endif
     stats_.freedElderObjects += unreachable.size();
     finalizeObjects(unreachable);
-    // The sweep states each object's payload size while the header that recorded it is still
-    // there, so the release carries the same fact a single release does.
+    // The sweep states each object's payload size, derived from its kind and its own fields; the
+    // release compares that statement with the header the allocation wrote, so a derivation that no
+    // longer matches the allocation never takes the wrong number of bytes out of the space.
     std::vector<FreeRequest> release;
     release.reserve(unreachable.size());
     for (ObjectHeader *header : unreachable) {
@@ -900,8 +901,9 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     largeObjSpace_.iterateObjects([&unreachable, &survived, &valuesWalked](rtdata::Object *object) {
         ++valuesWalked;
 #ifndef NDEBUG
-        // Every object this space holds is a value, so its kind states its size: a kind nobody
-        // stated would make the release below read zero.
+        // Every object this space holds is a value, so its kind names the class whose `sizeof`
+        // its size is derived from: kind 0 has no class and the release below would abort on it,
+        // here rather than after the mark phase has already decided what to free.
         GUARD(
             object->kind() != rtdata::ValueKind::Unknown,
             "a value in the large-object space states no kind");
@@ -920,8 +922,8 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
 #endif
     stats_.freedLargeObjects += unreachable.size();
     finalizeObjects(unreachable);
-    // Same shape as the elder sweep: the size is the one the object's kind states, which is the
-    // number its block was allocated with.
+    // Same shape as the elder sweep: the size is derived from the object's kind and its own fields,
+    // and the release checks it against the header the allocation wrote.
     std::vector<FreeRequest> release;
     release.reserve(unreachable.size());
     for (rtdata::Object *object : unreachable) {

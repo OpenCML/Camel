@@ -99,7 +99,6 @@ class Tuple : public rtdata::Object {
             throw std::bad_alloc();
 
         Tuple *t = new (memory) Tuple(slotCount);
-        t->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         std::fill(t->data_, t->data_ + slotCount, NullSlot);
         return t;
     }

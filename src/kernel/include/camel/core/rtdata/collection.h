@@ -73,6 +73,11 @@ class Table final : public Object {
 
     /// The number of entries of the collection rooted here.
     size_t size() const { return size_; }
+    /// The slots this node was allocated with. A leaf below a branch and every branch are
+    /// allocated at a full width (`leafSlots`, `createBranch`) and a leaf that is a whole
+    /// collection at the slots of its entries, so this is neither the entry count nor a function
+    /// of the shape: a release reads it from here (mm/value_size.cpp, `sizeForFree`).
+    size_t slotCount() const { return slotCount_; }
     bool isLeaf() const { return height_ == 0; }
     size_t height() const { return height_; }
 
@@ -100,12 +105,13 @@ class Table final : public Object {
     void updateRefs(const RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    Table(size_t size, size_t height, size_t count)
+    Table(size_t size, size_t slotCount, size_t height, size_t count)
         : Object(camel::core::rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(Table))),
-          size_(static_cast<uint32_t>(size)), height_(static_cast<uint16_t>(height)),
-          count_(static_cast<uint16_t>(count)) {}
+          size_(static_cast<uint32_t>(size)), slotCount_(static_cast<uint32_t>(slotCount)),
+          height_(static_cast<uint16_t>(height)), count_(static_cast<uint16_t>(count)) {}
 
     uint32_t size_;
+    uint32_t slotCount_;
     uint16_t height_;
     uint16_t count_;
     slot_t data_[];

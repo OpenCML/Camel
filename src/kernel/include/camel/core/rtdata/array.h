@@ -80,7 +80,6 @@ class FixedArray : public rtdata::Object {
             throw std::bad_alloc();
 
         FixedArray *array = new (memory) FixedArray(size);
-        array->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         std::fill(array->data_, array->data_ + size, NullSlot);
         return array;
     }
@@ -371,6 +370,12 @@ class Array : public rtdata::Object {
     size_t size() const { return static_cast<size_t>(size_); }
     uint64_t numel() const { return numel_; }
     size_t rank() const { return rank_; }
+    /// The bytes of compact data this array was created with inline, right after its extent and
+    /// stride tables; zero for a slot array and for a compact array created over a block. They are
+    /// part of the allocation for good: `growCompact` moves the data into a block but keeps the
+    /// object, so the trailing area stays and a release has to count it (mm/value_size.cpp,
+    /// `sizeForFree`).
+    uint32_t inlineBytes() const { return inlineBytes_; }
     int64_t dim(size_t index) const {
         GUARD(
             index < rank_,
@@ -865,6 +870,8 @@ class Array : public rtdata::Object {
     const camel::core::type::Type *elemType_ = nullptr;
     uint32_t rank_      = 1;
     uint32_t elementSize_ = sizeof(slot_t);
+    /// The inline compact bytes the allocation ends with (see `inlineBytes`).
+    uint32_t inlineBytes_ = 0;
     Storage storage_    = Storage::Slots;
     bool view_          = false;
     /// The compact element is a slot-shaped aggregate (see DataLayout): a real Struct/Tuple can

@@ -161,18 +161,26 @@ class FreeListAllocator : public IAllocator {
         // bytes another value still holds. A debug-only check would report the defect only in the
         // build that does not ship.
         if (sizesFromHeaders_) {
-            // A payload in a value space is the value itself: the bytes it records having been
-            // allocated with are the second answer to the stated size, so a drifted statement
-            // shows up here instead of taking the wrong number of bytes out of the space. A
-            // payload of a space that holds raw memory has no object to ask, but its block's
-            // header records the length it was allocated with, so a drifted statement is caught
-            // there.
+            // The block's header is the length the allocation recorded, and the stated size is
+            // what the releasing site derived: for a value, from its kind and its own fields (no
+            // value records its size any more, mm/value_size.cpp). The two answers are independent
+            // -- neither is computed from the other -- so both a drifted derivation (the sweep
+            // states the wrong number) and a drifted statement show up here. A payload of a space
+            // that holds raw memory has no object at all, and the same comparison is what catches
+            // its stated size.
             if (payloadIsValue_) {
                 const auto *object = static_cast<const rtdata::Object *>(payload);
                 GUARD(
-                    static_cast<size_t>(sizeForFree(object->kind(), object)) == payloadSize,
-                    "The payload size stated at release does not match the size the value "
-                    "records");
+                    headerOf(payload)->size() == total_size,
+                    std::format(
+                        "The size derived for the released value of kind {} is {} bytes, and the "
+                        "block it is released from was allocated for {}: {} bytes with the "
+                        "header, against the {} this derivation needs",
+                        static_cast<int>(object->kind()),
+                        payloadSize,
+                        headerOf(payload)->objSize(),
+                        headerOf(payload)->size(),
+                        total_size));
             } else {
                 GUARD(
                     headerOf(payload)->size() == total_size,
@@ -195,10 +203,10 @@ class FreeListAllocator : public IAllocator {
 
     /// The release of a slot that is not a value: the space hands one out and takes it straight
     /// back, so that it has a segment from construction on, and there is no `rtdata::Object` at
-    /// that payload to ask for its size. The stated size is checked against the block's own header
-    /// -- which every allocated payload has -- and the block goes back into the free list by the
-    /// same steps as `free`. A release of a value goes through `free`, where the value is asked
-    /// how many bytes it was allocated with; this entry never stands in for that one.
+    /// that payload whose kind would give a size. The stated size is checked against the block's
+    /// own header -- which every allocated payload has -- and the block goes back into the free
+    /// list by the same steps as `free`. A release of a value goes through `free`, which derives
+    /// the size from the value's kind; this entry never stands in for that one.
     void releaseReservation(void *payload, size_t payloadSize) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (UNLIKELY(!payload))
@@ -238,14 +246,23 @@ class FreeListAllocator : public IAllocator {
             // The same check as `free`, and in every build for the same reason: the stated size is
             // the length this block takes back out of the space.
             if (sizesFromHeaders_) {
-                // The same check as in `free`: a value records the bytes it was allocated with.
+                // The same check as in `free`: the block's header against the size the sweep
+                // derived for the value. This is the bulk path every collection releases values
+                // by, so it is where a derivation that no longer adds up (a kind whose formula
+                // and whose allocation site have parted) shows up.
                 if (payloadIsValue_) {
                     const auto *object = static_cast<const rtdata::Object *>(request.payload);
                     GUARD(
-                        static_cast<size_t>(sizeForFree(object->kind(), object)) ==
+                        headerOf(request.payload)->size() == obj_size,
+                        std::format(
+                            "The size derived for the released value of kind {} is {} bytes, and "
+                            "the block it is released from was allocated for {}: {} bytes with "
+                            "the header, against the {} this derivation needs",
+                            static_cast<int>(object->kind()),
                             request.payloadSize,
-                        "The payload size stated at release does not match the size the value "
-                        "records");
+                            headerOf(request.payload)->objSize(),
+                            headerOf(request.payload)->size(),
+                            obj_size));
                 }
             } else {
                 auto allocIt = allocatedSizes_.find(request.payload);
@@ -537,9 +554,12 @@ class FreeListAllocator : public IAllocator {
     // are freed only by a collector that walks the headers anyway (the elder space). The
     // manually freed spaces keep the table, which also catches a pointer freed twice.
     bool sizesFromHeaders_ = false;
-    // Whether a payload here is an `rtdata::Object`, so a release can ask the value how many bytes
-    // it was allocated with. A space that holds raw memory (data blocks) keeps this false: there
-    // is no object at the payload to ask, and the stated size is the only one.
+    // Whether a payload here is an `rtdata::Object`. A value space states this: its releases derive
+    // a size from the value's kind and its own fields, and the release names a disagreement that
+    // way. A space that holds raw memory (data blocks) keeps it false: there is no object at the
+    // payload, and the stated size is the only one. Both arms compare the statement against the
+    // block's header in every build -- the record the allocation wrote -- so the flag says what the
+    // payload is, not where the check comes from.
     bool payloadIsValue_ = false;
 
     // Helper: get the object header from a user pointer.
