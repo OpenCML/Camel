@@ -80,6 +80,7 @@ class FixedArray : public rtdata::Object {
             throw std::bad_alloc();
 
         FixedArray *array = new (memory) FixedArray(size);
+        array->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         std::fill(array->data_, array->data_ + size, NullSlot);
         return array;
     }
