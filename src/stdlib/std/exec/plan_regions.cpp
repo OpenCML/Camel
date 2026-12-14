@@ -275,7 +275,21 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
                 item.leaveAfter = body != nullptr && !table.isBuiltin(body->oper);
                 break;
             }
-            default:
+            // Every other kind is a step of the region the plan records as one: it names no callee,
+            // marks nothing, calls no graph and owns no branch. They are listed one by one rather
+            // than taken by a `default:` so that a kind the enum gains later is a question the
+            // compiler asks here, as it asks it of the facts table in the header. Three of them do
+            // not reach this switch at all -- a value and a port are elided before it, and a PICK
+            // is read as the branch it heads -- and they are listed all the same: what this listing
+            // says is that the enum has no other kind, not that every listed kind arrives.
+            case GCNodeKind::Data:
+            case GCNodeKind::Port:
+            case GCNodeKind::Pick:
+            case GCNodeKind::Bind:
+            case GCNodeKind::Gate:
+            case GCNodeKind::Loop:
+            case GCNodeKind::Each:
+            case GCNodeKind::Dead:
                 item.kind = ExecPlan::ExecItemKind::Leaf;
                 break;
             }
