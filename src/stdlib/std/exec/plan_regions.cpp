@@ -91,7 +91,7 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
 
     auto &topo          = plan.topo;
     const size_t blocks = mutableGraph.nodeCount();
-    const auto &table   = OperatorTable::instance();
+    const auto &table   = camel::core::OperatorTable::instance();
 
     // The rounds of a loop run in the frame, in the order of the plan: a graph with one is
     // evaluated node by node (and, when it is serial, as bytecode).
