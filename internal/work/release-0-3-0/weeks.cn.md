@@ -41,7 +41,7 @@
 | 环境变量台账 | `test/tools/check-env-switches.mjs:22` "A `CAMEL_*` site is allowed only by a line of `LEDGER`" ⇒ **台账已在**（旧表"未开"是错的） |
 | 秩零规则收进一处 | `type/composite/array.h:270` `inline bool isRankZeroEdge(Type *target, Type *source)`；`rtdata/array.cpp:121` `Array::createRankZero` |
 | 资源纳入类型（区③） | `type/composite/struct.h:148` "The declaration is written `#resource` … a value of the type is a handle"；`func.h:64` `setResources(const sem::ResourceSignature &)` |
-| SSA 尾巴（结构在，行为未验） | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**探针只核到"文件在"，四块尾巴的读数仍缺** |
+| SSA 尾巴（结构在，目标集已定） | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**目标集不是"四块"（旧说法），是 `scripts/home-ownership.json` 的 `knownOutside` 里 `migration` 为 "moves into the home with the SSA tail" 的 6 行（卡 `C-1210-988` 原文）：六行逐行退休、每批 `guard-count-changed` 只减不增；"home 外 0 处"降为历史口径、不进批** |
 | 只留 `#kernel`（决策者 `D-1207-320` 撤回原条目） | **源码侧已完成、无需改动**：`@kernel` 全仓 7 处、**`src/` 与 `scripts/` 各 0**；两处测试是**负例**（`test/cases/compile/tags/err_old_annotation.cml:2` 配 `old_annotation_form`，`expect_exit=1` + `SemanticDiag::InvalidAnnotation` 定到 2:1）；机制也已不在（`attr_decorator.*` 文件已删、`attr_decorator` 在 `src` 0 处、`NodeTagSpec` 只剩 `kind/combine/merge`、`declareGrant` 只剩 `node_attrs.h:39` 的说明），`#kernel` 仍由 `tags.cpp:131` 的 `impl.params = {{"kernel","string"}}` 登记生效。**`#op` 与它无关、照旧**（`prelude.cml` 236 处 `#op` 一行不动） |
 
 ### 部分（7 项）
