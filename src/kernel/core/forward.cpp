@@ -23,7 +23,7 @@ namespace {
 /// law's left side could be written with, so their law is written with a function of the ruleset
 /// instead, and this table is where a reader of the key finds which function.
 const std::array<RuleKeyException, 1> kRuleKeyExceptions{{
-    {"std:op/idx_arr",
+    {camel::core::coreOperatorUri("op/idx_arr"),
      "index_into",
      2,
      "`xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so the "

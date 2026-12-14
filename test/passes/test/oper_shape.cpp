@@ -33,6 +33,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include "camel/core/operator_names.h"
 
 namespace {
 
@@ -107,7 +108,7 @@ void checkShapeRegistry(std::ostream &os) {
         os << "[SHAPE_REGISTRY] " << what << ' ' << (ok ? "ok" : "not ok") << "\n";
     };
 
-    constexpr std::string_view uri = "std:test/shape_registry";
+    const std::string uri = camel::core::coreOperatorUri("test/shape_registry");
     const OperId oper              = table.intern(uri);
     // A record nobody stated a shape at answers None, and so does an operator that is no operator:
     // the four are stated where they are registered, and the default is the statement's absence.
@@ -169,7 +170,7 @@ void checkShapeRegistry(std::ostream &os) {
     // stated them publishes the records: the reader that would have been handed an answer still
     // open to change is handed a fixed one. `:op/fill` is the one this asserted above as a
     // construction, so the answer below is that shape read off a published record.
-    const std::optional<OperId> fill = Registry::instance().lookup("std:op/fill");
+    const std::optional<OperId> fill = Registry::instance().lookup(camel::core::coreOperatorUri("op/fill"));
     report(
         "a_stated_shape_is_published",
         fill.has_value() && Registry::instance().isCompleted(*fill) &&

@@ -23,6 +23,7 @@
 #include <span>
 #include <utility>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 namespace {
 
@@ -169,7 +170,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                                         ? addOper(
                                               transaction,
                                               Type::Int64(),
-                                              "std:op/add_l",
+                                              camel::core::coreOperatorUri("op/add_l"),
                                               std::array<gc_node_ref_t, 2>{
                                                   slot0, addInt(transaction, 1)})
                                         : slot0;
@@ -229,12 +230,12 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
             const gc_node_ref_t len0 = addOper(
                 transaction,
                 Type::Int64(),
-                "std:struct/len_arr",
+                camel::core::coreOperatorUri("struct/len_arr"),
                 std::span<const gc_node_ref_t>(&tape0, 1));
             const gc_node_ref_t len1 = addOper(
                 transaction,
                 Type::Int64(),
-                "std:struct/len_arr",
+                camel::core::coreOperatorUri("struct/len_arr"),
                 std::span<const gc_node_ref_t>(&tape1, 1));
             std::vector<Type *> summaryTypes{stateTypes.front(), Type::Int64(), Type::Int64()};
             auto *const summaryType           = TupleType::create(std::move(summaryTypes));

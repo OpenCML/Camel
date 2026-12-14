@@ -143,7 +143,7 @@ node_handle_t Builder::enterNodeOf(
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                "std:op/enter",
+                camel::core::coreOperatorUri("op/enter"),
                 source == nullptr ? std::string("the type of the value it enters")
                                   : std::string("the type it enters"));
         throw BuildAbortException();
@@ -209,7 +209,7 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                "std:op/cast",
+                camel::core::coreOperatorUri("op/cast"),
                 source == nullptr ? std::string("the type of the value it reads")
                                   : std::string("the type it produces"));
         throw BuildAbortException();

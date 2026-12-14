@@ -79,6 +79,18 @@ inline std::string_view coreOperatorPath(std::string_view uri) {
     return uri.substr(uri.find(':') + 1);
 }
 
+/// The URI of the core operator at `path`: `coreOperatorUri("op/add_i")` is `std:op/add_i`. A
+/// reader that names an operator the core implements builds the URI here rather than spelling the
+/// protocol beside it, so the protocol stays stated once (`kCoreOperatorProtocol`) and a reader
+/// depends on the operator's path -- the part the declarations in the kernel fill -- instead of on
+/// the protocol in front of it.
+inline std::string coreOperatorUri(std::string_view path) {
+    std::string uri(kCoreOperatorProtocol);
+    uri += ':';
+    uri += path;
+    return uri;
+}
+
 /// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i` and the compound
 /// families. The table's `kFamilyAssignment` bit is set from this one answer
 /// (`OperatorTable::internLocked`), so "is this operator a write" is asked one way, and the

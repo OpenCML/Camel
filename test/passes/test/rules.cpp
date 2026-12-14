@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 using namespace camel::runtime;
 
@@ -197,9 +198,9 @@ const camel::runtime::Program *run(
                 continue;
             }
             const auto uri = graph->nodeBodyAs<GCOperBody>(ref)->uri();
-            adds += uri.starts_with("std:op/add_");
-            muls += uri.starts_with("std:op/mul_");
-            divs += uri.starts_with("std:op/div_");
+            adds += uri.starts_with(camel::core::coreOperatorUri("op/add_"));
+            muls += uri.starts_with(camel::core::coreOperatorUri("op/mul_"));
+            divs += uri.starts_with(camel::core::coreOperatorUri("op/div_"));
         }
         os << "RULES " << name << " add=" << adds << " mul=" << muls << " div=" << divs << "\n";
     }

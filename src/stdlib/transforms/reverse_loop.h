@@ -19,6 +19,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 
+#include "camel/core/operator_names.h"
 #include <array>
 #include <cstdint>
 #include <span>
@@ -73,13 +74,17 @@ reverseFirstRound(camel::runtime::GraphTransaction &transaction, const ReverseRo
         count = reverse_loop_detail::addOperNode(
             transaction,
             Type::Int64(),
-            "std:struct/len_arr",
+            camel::core::coreOperatorUri("struct/len_arr"),
             tape);
     }
     const std::array<camel::runtime::gc_node_ref_t, 2> begin{
         count,
         reverse_loop_detail::addInt(transaction, 1)};
-    return reverse_loop_detail::addOperNode(transaction, Type::Int64(), "std:op/sub_l", begin);
+    return reverse_loop_detail::addOperNode(
+        transaction,
+        Type::Int64(),
+        camel::core::coreOperatorUri("op/sub_l"),
+        begin);
 }
 
 /// The condition region of a reverse counting loop: one more round while the round index -- the
@@ -102,7 +107,11 @@ inline void buildReverseCondRegion(
         reverse_loop_detail::addInt(transaction, 0)};
     draft.setRegionResult(
         region,
-        reverse_loop_detail::addOperNode(transaction, Type::Bool(), "std:op/ge_l", compare));
+        reverse_loop_detail::addOperNode(
+            transaction,
+            Type::Bool(),
+            camel::core::coreOperatorUri("op/ge_l"),
+            compare));
     draft.setInsertRegion(0);
 }
 

@@ -40,6 +40,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/utils/type.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <array>
 #include <numeric>
@@ -155,7 +156,8 @@ inline bool holdsAStatement(const rt::GCGraph &graph) {
         // A fold is as effectful as the function it folds, which is asked of that function
         // (`reduceLoopOf`) and not of the operator that hands the function on.
         if (node->kind == rt::GCNodeKind::Oper &&
-            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() == "std:mark/reduce_arr") {
+            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() ==
+                camel::core::coreOperatorUri("mark/reduce_arr")) {
             continue;
         }
         if (camel::facts::nodeIsStatement(graph.view(), ref)) {
