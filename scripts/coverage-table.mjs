@@ -308,8 +308,8 @@ function main() {
             // Both shapes cost the same alone: `plansForChanges` answers null for a file no rule
             // names and for a file a rule excludes, and `--changed` reads null as "nothing matched"
             // and widens to the whole layer. The `excluded` flag says the silence was intended; it
-            // does not make the run smaller. (Measured: a list holding only
-            // `benchmarks/train.py`, which no rule names, prints "falling back to the whole fast layer".)
+            // does not make the run smaller. (The self-test pins a list holding only
+            // `benchmarks/train.py`, which no rule names: it selects no plan.)
             rows.push({
                 kind: 'none',
                 pattern: file,
