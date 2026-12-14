@@ -80,7 +80,11 @@ bool WorkDeque::pop(WorkToken &out) {
                     top + 1,
                     std::memory_order_seq_cst,
                     std::memory_order_relaxed)) {
-                bottom_.store(top + 1, std::memory_order_relaxed);
+                // A thief took the last token: the top is now one past the index the owner took,
+                // and the bottom goes back to where the token was, so the two readings agree that
+                // the ring is empty. Restoring anything other than that leaves a slot the ring
+                // does not hold -- which a thief would then take as if it were a token.
+                bottom_.store(bottom + 1, std::memory_order_relaxed);
                 return popOverflow(out);
             }
             bottom_.store(bottom + 1, std::memory_order_relaxed);
