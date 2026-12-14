@@ -20,7 +20,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.collect.in_place"
-desc = "A loop that both needs the tape and writes its array state in place: the two cannot hold (an in-place loop appends into one array, so every tape entry would be the same final array), so the collector falls back to the copying append instead of refusing a legal program as an internal error. The value the loop hands out then holds one array per round, each of them the copy that round left, which the printed value shows: the states grow round by round instead of the final array repeating."
+desc = "A loop that both needs the tape and writes its array state in place: an in-place loop appends into one array, so a tape entry cannot be the array itself -- every entry would be the final array. Each entry is a view of the array at the length its round left it, a prefix of the array the later rounds grow, so the tape keeps the rounds' prefixes of one storage and the printed value shows the states growing round by round, not the final array repeating."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection_in_place.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]

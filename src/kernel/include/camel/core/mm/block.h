@@ -100,12 +100,33 @@ class Block final {
     bool unique() const noexcept { return refCount_.load(std::memory_order_acquire) == 1; }
     bool camelOwned() const noexcept { return owner_ == BlockOwner::Camel; }
     size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }
+
+    /// A view over this block says so, so that the block can tell the two kinds of sharing apart:
+    /// another value that may write (an array with a name of its own) against a value that only
+    /// reads. A view reads the bytes that were there when it was made -- a view of an array is
+    /// always within the array's range, and an array only ever appends past its own end -- so a
+    /// write that adds to the end of the array is invisible to every view of it.
+    void retainView() noexcept { viewCount_.fetch_add(1, std::memory_order_acq_rel); }
+    void releaseView() noexcept { viewCount_.fetch_sub(1, std::memory_order_acq_rel); }
+    size_t viewCount() const noexcept { return viewCount_.load(std::memory_order_acquire); }
+
+    /// True when the only references to this block are the array that grows it and the views of
+    /// it: every other holder reads, and reads only bytes an append does not write. That is the
+    /// question an append asks -- not `unique`, because a view of a growing array is exactly what
+    /// a collected sequence keeps.
+    bool appendOnlyShared() const noexcept {
+        const size_t refs = refCount();
+        return refs > 0 && refs == viewCount() + 1;
+    }
     /// Device the data lives on. A view shares the block and its device identity.
     array::DLDevice device() const noexcept { return device_; }
 
-    /// Grows the logical length to `newBytes` (at least the current one). Only a Camel-owned,
-    /// unique block can grow: a shared one must be replaced, because another value sees the
-    /// old length. Contents are preserved. The data may move; callers re-read data().
+    /// Grows the logical length to `newBytes` (at least the current one). Only a Camel-owned
+    /// block can grow, and only when no other value can write what it holds: alone, or shared
+    /// with the views of the array that grows it (`appendOnlyShared`). A block another array
+    /// holds must be replaced, because that other value sees the old length. Contents are
+    /// preserved. The data may move; callers re-read data(), and a view re-resolves its pointer
+    /// on every read for the same reason.
     void grow(size_t newBytes);
 
     /// Claims this block's bytes for the collector's promoted-block budget and returns the
@@ -132,6 +153,9 @@ class Block final {
     static void releaseFromFinalizerThunk(void *context) noexcept;
 
     std::atomic<size_t> refCount_{1};
+    /// References that are views (array.h, `Array::view`): they read the bytes and never write
+    /// them, so a block shared only with them can still grow (`appendOnlyShared`).
+    std::atomic<size_t> viewCount_{0};
     BlockOwner owner_ = BlockOwner::Camel;
     std::byte *data_  = nullptr;
     /// For a Camel-owned block, the block as returned by the space (data_ is aligned inside

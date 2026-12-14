@@ -340,6 +340,14 @@ class Array : public rtdata::Object {
     /// The answers are also what `std::profile` reports as "the array's own count answered".
     bool writableInPlace() const;
 
+    /// Whether an append of one element can be written here without copying the value: the
+    /// storage is this value's alone (`writableInPlace`), or it is shared only with views of this
+    /// value. A view reads what was there when it was made, and an append writes past the end of
+    /// this value, so no view can observe the write (mm/block.h, `appendOnlyShared`). This is the
+    /// append question alone: a write into the middle of a value -- an element update, a sort, a
+    /// fill -- still asks `writableInPlace`, because a view does read those bytes.
+    bool appendableInPlace() const;
+
     /// A second name for this array's storage, so that the references to it count the names that
     /// can still observe it and "the only reference" (writableInPlace) means "no other name".
     /// Handed out where a value gains such a name: a read that lets the value out of a variable,
@@ -435,7 +443,7 @@ class Array : public rtdata::Object {
                 std::to_string(elementSize_) + " bytes per element of type code " +
                 std::to_string(static_cast<int>(elemTypeCode_)) +
                 ", so the bytes are not a slot_t[]");
-        return reinterpret_cast<slot_t *>(dataPtr_);
+        return reinterpret_cast<slot_t *>(dataAt());
     }
     const slot_t *data() const {
         GUARD(
@@ -446,23 +454,43 @@ class Array : public rtdata::Object {
                 std::to_string(elementSize_) + " bytes per element of type code " +
                 std::to_string(static_cast<int>(elemTypeCode_)) +
                 ", so the bytes are not a slot_t[]");
-        return reinterpret_cast<const slot_t *>(dataPtr_);
+        return reinterpret_cast<const slot_t *>(dataAt());
     }
-    std::byte *rawData() { return dataPtr_; }
-    const std::byte *rawData() const { return dataPtr_; }
+    std::byte *rawData() { return dataAt(); }
+    const std::byte *rawData() const { return dataAt(); }
+    /// The bytes this value reads. A view resolves through its block on every use: the block
+    /// belongs to the array the view is of, and that array grows -- `Block::grow` may move the
+    /// payload -- so the bytes a view was made over are found again from the block each time,
+    /// never from a pointer kept in the view.
+    std::byte *dataAt() noexcept {
+        if (view_ && block_ != nullptr) {
+            dataPtr_ = block_->device().device_type != camel::core::array::kDLCPU
+                           ? nullptr
+                           : (offset_ != 0 ? block_->data() + offset_ : block_->data());
+        }
+        return dataPtr_;
+    }
+    const std::byte *dataAt() const noexcept {
+        if (view_ && block_ != nullptr) {
+            dataPtr_ = block_->device().device_type != camel::core::array::kDLCPU
+                           ? nullptr
+                           : (offset_ != 0 ? block_->data() + offset_ : block_->data());
+        }
+        return dataPtr_;
+    }
     std::byte *elementPtr(uint64_t flatIndex) {
         GUARD(
             flatIndex < numel_,
             std::string("Array flat index out of range: element ") + std::to_string(flatIndex) +
                 " of an array that holds " + std::to_string(numel_));
-        return dataPtr_ + flatIndex * elementSize_;
+        return dataAt() + flatIndex * elementSize_;
     }
     const std::byte *elementPtr(uint64_t flatIndex) const {
         GUARD(
             flatIndex < numel_,
             std::string("Array flat index out of range: element ") + std::to_string(flatIndex) +
                 " of an array that holds " + std::to_string(numel_));
-        return dataPtr_ + flatIndex * elementSize_;
+        return dataAt() + flatIndex * elementSize_;
     }
 
     template <typename T> T *dataAs() {
@@ -472,7 +500,7 @@ class Array : public rtdata::Object {
                 "-byte values, but this array is not compact: its elements are stored as " +
                 std::to_string(static_cast<int>(storage_)) +
                 " (0 compact, 1 slots, 2 view), so they are not a plain T[]");
-        return reinterpret_cast<T *>(dataPtr_);
+        return reinterpret_cast<T *>(dataAt());
     }
     template <typename T> const T *dataAs() const {
         GUARD(
@@ -481,7 +509,7 @@ class Array : public rtdata::Object {
                 "-byte values, but this array is not compact: its elements are stored as " +
                 std::to_string(static_cast<int>(storage_)) +
                 " (0 compact, 1 slots, 2 view), so they are not a plain T[]");
-        return reinterpret_cast<const T *>(dataPtr_);
+        return reinterpret_cast<const T *>(dataAt());
     }
 
     /// One element as a slot. For a compact array the slot carries the element's own bytes
@@ -492,11 +520,11 @@ class Array : public rtdata::Object {
             std::string("Array flat index out of range: element ") + std::to_string(flatIndex) +
                 " of an array that holds " + std::to_string(numel_));
         if (isSlots()) {
-            return reinterpret_cast<const slot_t *>(dataPtr_)[flatIndex];
+            return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];
         }
         if (!isAggregateElement() && isSlotResidentElement() &&
             elementSize_ == sizeof(slot_t)) {
-            return reinterpret_cast<const slot_t *>(dataPtr_)[flatIndex];
+            return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];
         }
         return getSlotSlow(flatIndex);
     }
@@ -549,8 +577,9 @@ class Array : public rtdata::Object {
                     std::to_string(numel_) +
                     "; an append stores at the end and nowhere past it");
             std::memcpy(
-                dataPtr_ + flatIndex * elementSize_,
-                camel::core::rtdata::aggregateSlots(value), elementSize_);
+                dataAt() + flatIndex * elementSize_,
+                camel::core::rtdata::aggregateSlots(value),
+                elementSize_);
             return;
         }
         if (isCompact() && isSlotResidentElement() && elementSize_ == sizeof(slot_t)) {
@@ -560,7 +589,7 @@ class Array : public rtdata::Object {
                     std::to_string(flatIndex) + " of an array that holds " +
                     std::to_string(numel_) +
                     "; an append stores at the end and nowhere past it");
-            reinterpret_cast<slot_t *>(dataPtr_)[flatIndex] = value;
+            reinterpret_cast<slot_t *>(dataAt())[flatIndex] = value;
             return;
         }
         setSlotSlow(flatIndex, value, arrayType);
@@ -617,7 +646,7 @@ class Array : public rtdata::Object {
                 std::to_string(flatIndex) + " of an array that holds " +
                 std::to_string(numel_));
         if constexpr (R == ElementRead::Direct) {
-            return reinterpret_cast<const slot_t *>(dataPtr_)[flatIndex];
+            return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];
         } else if constexpr (R == ElementRead::View) {
             GUARD(
                 block_ != nullptr,
@@ -626,7 +655,8 @@ class Array : public rtdata::Object {
                     std::to_string(numel_) + " elements of type code " +
                     std::to_string(static_cast<int>(elemTypeCode_)) + " has no block");
             return camel::core::rtdata::pureViewOf(
-                dataPtr_ + flatIndex * elementSize_, elemType_,
+                dataAt() + flatIndex * elementSize_,
+                elemType_,
                 layout != nullptr ? layout : camel::core::type::pureDataLayout(elemType_),
                 elementSize_);
         } else {
@@ -807,7 +837,7 @@ class Array : public rtdata::Object {
     Block *block_                         = nullptr;
     FixedArray *fixedArray_                 = nullptr; // Slots that did not fit inline
     slot_t inlineData_[kInlineSlots]        = {};
-    std::byte *dataPtr_                     = nullptr; // Active element data
+    mutable std::byte *dataPtr_ = nullptr; // Active element data; a view re-resolves it (dataAt)
     int64_t *extents_                       = nullptr; // rank_ extents (trailing)
     int64_t *strides_                       = nullptr; // rank_ strides in elements (trailing)
 

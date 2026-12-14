@@ -201,6 +201,27 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
     return ::Array::create(camel::core::mm::autoSpace(), arrayType, 0);
 }
 
+/// The value one round's tape entry holds. A round's array is the array the next round grows, and
+/// the round's value is a prefix of it: the tape keeps a view over the same block, sized to the
+/// array as this round left it, so an entry costs a view and not a copy of every element the array
+/// has grown so far. The view reads its bytes through the block (`Array::dataAt`), so it keeps
+/// reading the round's elements when a later round grows the array past them. An array of
+/// references is not pure data and cannot be viewed (`Array::view`); such a round's entry is the
+/// value, and its append copies as before.
+inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType) {
+    // A slot carries no type of its own (`slot_t` is the same width for a number and a pointer), so
+    // the type is what says whether the value is an array: a number read as a pointer is not one.
+    if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
+        return value;
+    }
+    ::Array *array = camel::core::rtdata::fromSlot<::Array *>(value);
+    if (array == nullptr || !array->isCompact()) {
+        return value;
+    }
+    const std::span<const int64_t> extents(array->shape(), array->rank());
+    return camel::core::rtdata::toSlot(::Array::view(array, extents));
+}
+
 /// The first value of a state, handed over as the loop's own name for it: a value another name
 /// already holds is a share of its storage (`Array::shareForSecondName`), the same hand-off a `var`
 /// store makes (`src/kernel/builtin/operators/ops.cpp`). A value in the static area always has
@@ -372,7 +393,10 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                     array->append(run->get<slot_t>(i), arrayType);
                 }
             } else {
-                array->append(roundValue, arrayType);
+                // The round's value is the array as this round left it -- the array the next round
+                // grows -- so the entry is a prefix view of it (`tapeEntryOf`), not the value: the
+                // tape holds the rounds' prefixes of one storage instead of one copy per round.
+                array->append(detail::tapeEntryOf(roundValue, arrayType->elemType()), arrayType);
             }
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {

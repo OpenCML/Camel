@@ -115,6 +115,49 @@ bool debugRunBlockSelfTest() {
         big->set<rtdata::Int64>(i, static_cast<rtdata::Int64>(i));
     }
 
+    // A prefix view reads the elements it was made over, and keeps reading them when the array it
+    // views grows: a view holds the block, the offset and the size, and resolves its bytes through
+    // the block on every read, so an append that moves the payload does not leave it behind.
+    {
+        Array *growing = Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), 100);
+        for (size_t i = 0; i < 100; ++i) {
+            growing->set<rtdata::Int64>(i, static_cast<rtdata::Int64>(i + 1));
+        }
+        mm::Block *shared = growing->block();
+        const auto take   = [&](size_t upto) {
+            const int64_t extents[] = {static_cast<int64_t>(upto)};
+            return Array::view(growing, std::span<const int64_t>(extents, 1));
+        };
+        Array *first  = take(3);
+        Array *second = take(5);
+        Array *third  = take(7);
+        if (!growing->appendableInPlace()) {
+            throw std::runtime_error(
+                "block self-test: an array shared only with its own views cannot append in place");
+        }
+        growing->append<rtdata::Int64>(static_cast<rtdata::Int64>(101));
+        growing->append<rtdata::Int64>(static_cast<rtdata::Int64>(102));
+        if (growing->block() != shared || growing->size() != 102) {
+            throw std::runtime_error(
+                "block self-test: appending to an array its views share copied the array");
+        }
+        const auto holds = [](const Array *view, size_t expected) {
+            if (view->size() != expected) {
+                return false;
+            }
+            for (size_t i = 0; i < expected; ++i) {
+                if (view->get<rtdata::Int64>(i) != static_cast<rtdata::Int64>(i + 1)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!holds(first, 3) || !holds(second, 5) || !holds(third, 7)) {
+            throw std::runtime_error(
+                "block self-test: a prefix view lost the elements it was made over");
+        }
+    }
+
     // DLPack export is zero-copy: same data address, block retained by the managed tensor.
     DLManagedTensor *managed = toDLPack(big);
     if (managed->dl_tensor.data != big->rawData() || managed->dl_tensor.ndim != 1 ||

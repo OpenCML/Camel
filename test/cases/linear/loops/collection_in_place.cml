@@ -1,12 +1,13 @@
 // A legal program that needs the tape *and* writes its array state in place (design principles
-// 10.5): the loop appends to a state that starts from a literal, so the compiler would write it
-// in place, and `test::loop_collect` gives it two collection slots, so every round's next state
-// lands in a tape. Both cannot hold: an in-place loop appends into one array, and every tape
-// entry would be the same final array. The collector falls back to the copying append instead of
-// refusing the program as an internal error, so the tape holds one array per round — the printed
-// tape shows entries that grow round by round, not the final array repeated.
+// 10.5): the loop appends to a state that starts from a literal, so the compiler writes it in
+// place, and `test::loop_collect` gives it two collection slots, so every round's next state
+// lands in a tape. An in-place loop appends into one array, so an entry cannot be the array
+// itself: every entry would be the final array. Each entry is a view of the array at the length
+// the round left it -- a prefix of the array the later rounds grow (`Array::view`) -- so the
+// printed tape shows entries that grow round by round, not the final array repeated, and the
+// array the rounds share is still grown in place.
 func main() sync {
     println(loop ys = [0] while len(ys) < 5 do ys->append<7>)
-    // The `for` shape of the same fallback.
+    // The `for` shape of the same view.
     println(loop acc = [0] for x in [7, 7, 7, 7] do acc->append<x>)
 }
