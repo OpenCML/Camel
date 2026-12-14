@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 
+#include <algorithm>
 #include <format>
 #include <span>
 #include <utility>
@@ -20,6 +21,15 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     if (construct.join == camel::runtime::ExecLoop::Join::Loop) {
         for (size_t j = 0; j < construct.stateCount; ++j) {
             slots.push_back(construct.slots[j]);
+        }
+        // The space of a loop whose space is a stream: the loop reads it where it stands, once, at
+        // its start, so a run of the construct alone reads a slot nothing of that run computed. It
+        // is one value, and a slot the construct already lists is not listed twice -- two places
+        // for one value is a frame laid out one cell wider than the construct reads.
+        if (construct.iterableSlot != 0) {
+            if (std::find(slots.begin(), slots.end(), construct.iterableSlot) == slots.end()) {
+                slots.push_back(construct.iterableSlot);
+            }
         }
         return slots;
     }
