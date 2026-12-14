@@ -470,7 +470,9 @@ class Array : public rtdata::Object {
     /// The bytes this value reads. A view resolves through its block on every use: the block
     /// belongs to the array the view is of, and that array grows -- `Block::grow` may move the
     /// payload -- so the bytes a view was made over are found again from the block each time,
-    /// never from a pointer kept in the view.
+    /// never from a pointer kept in the view. The const side caches nothing: two tasks may hold
+    /// this value at once (a hand-out is a slot copy, and a copy does not retain), so a const read
+    /// that wrote the cached pointer would be two tasks writing one field.
     std::byte *dataAt() noexcept {
         if (view_ && block_ != nullptr) {
             dataPtr_ = block_->device().device_type != camel::core::array::kDLCPU
@@ -481,9 +483,9 @@ class Array : public rtdata::Object {
     }
     const std::byte *dataAt() const noexcept {
         if (view_ && block_ != nullptr) {
-            dataPtr_ = block_->device().device_type != camel::core::array::kDLCPU
-                           ? nullptr
-                           : (offset_ != 0 ? block_->data() + offset_ : block_->data());
+            return block_->device().device_type != camel::core::array::kDLCPU
+                       ? nullptr
+                       : (offset_ != 0 ? block_->data() + offset_ : block_->data());
         }
         return dataPtr_;
     }

@@ -3819,9 +3819,10 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         }
         const std::string_view uri =
             reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri();
+        // A shape fact belongs to the operator a name stands for: the two struct lengths answer
+        // through their own entries, and `shape`/`numel` are the tensor module's.
         return uri == "tensor:shape" || uri == camel::core::uri::StructLenArr ||
-               uri == camel::core::uri::StructLenStr || uri == "tensor:rank" ||
-               uri == "tensor:numel";
+               uri == camel::core::uri::StructLenStr || uri == "tensor:numel";
     };
     // A discrete value: an integer or a boolean. Its derivative is zero by definition (design
     // principles 9.9), so it is never tainted and never refused, whatever it was computed from.
