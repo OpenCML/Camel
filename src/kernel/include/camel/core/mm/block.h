@@ -102,6 +102,11 @@ class Block final {
     /// change atomic, `0` freed. A block is made with one holder, so a block is never "not counted"
     /// while it lives; only the sign says how the changes travel.
     bool unique() const noexcept {
+        // A block that travelled to another task is never alone, whatever the count says: the
+        // hand-out copies the slot and does not retain, so the count cannot show the other holder.
+        if (sharedAcrossTasks()) {
+            return false;
+        }
         const int32_t count = refCount_.load(std::memory_order_acquire);
         return (count < 0 ? -count : count) == 1;
     }
@@ -125,8 +130,25 @@ class Block final {
     /// question an append asks -- not `unique`, because a view of a growing array is exactly what
     /// a collected sequence keeps.
     bool appendOnlyShared() const noexcept {
+        if (sharedAcrossTasks()) {
+            return false;
+        }
         const size_t refs = refCount();
         return refs > 0 && refs == viewCount() + 1;
+    }
+
+    /// The block travelled to another task. prl hands a value over by copying the slot it sits in,
+    /// and a copy does not retain: the block under the value would still say one holder while two
+    /// tasks hold it, and both would read `unique` (or `appendOnlyShared`) as yes and write in
+    /// place over the other's data. The mark is one store at the hand-out and is never cleared --
+    /// a block that went to another task is not this thread's private storage again. It says
+    /// nothing about how many holders there are, only that the count is no longer the whole answer:
+    /// both questions above answer no, which is the conservative side they already had.
+    void markSharedAcrossTasks() noexcept {
+        sharedAcrossTasks_.store(true, std::memory_order_release);
+    }
+    bool sharedAcrossTasks() const noexcept {
+        return sharedAcrossTasks_.load(std::memory_order_acquire);
     }
     /// Device the data lives on. A view shares the block and its device identity.
     array::DLDevice device() const noexcept { return device_; }
@@ -163,6 +185,10 @@ class Block final {
     static void releaseFromFinalizerThunk(void *context) noexcept;
 
     std::atomic<int32_t> refCount_{1};
+    /// Set when a hand-out carried this block to another task (`markSharedAcrossTasks`): the count
+    /// above cannot show a holder a slot copy did not add. One byte in the padding the two atomics
+    /// already leave, so the object header stays the size it was.
+    std::atomic<bool> sharedAcrossTasks_{false};
     /// References that are views (array.h, `Array::view`): they read the bytes and never write
     /// them, so a block shared only with them can still grow (`appendOnlyShared`).
     std::atomic<size_t> viewCount_{0};

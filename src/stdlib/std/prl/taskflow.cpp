@@ -2460,6 +2460,42 @@ void TaskflowExecSchedPass::runLinearBody(
     }
 }
 
+namespace {
+
+/// Marks what a value handed to another task holds: the value's own count goes shared (design:
+/// value representation, section 2.3, `Object::markSharedCount`) and every block the value reaches
+/// keeps the bit `Block::unique` and `Block::appendOnlyShared` read. A hand-out here is a slot
+/// copy, and a copy does not retain: the counts stay at one while two tasks hold the same array, so
+/// both tasks answer "alone" and both write in place -- one appends past the end the other just
+/// wrote, and the value's own length disagrees with its storage. The walk stops at a value already
+/// shared and at one that is not counted at all (a static value, an object of the graph or of a
+/// type), so a value handed over twice is marked once and data that points at itself cannot run the
+/// walk away.
+camel::core::rtdata::Object *markHandedOver(
+    camel::core::rtdata::Object *object, const camel::core::type::Type *type,
+    const camel::core::rtdata::RefTraceInfo & /*info*/) {
+    if (object == nullptr || object->countIsZero() || object->countIsShared()) {
+        return object;
+    }
+    object->markSharedCount();
+    if (camel::core::mm::Block *block = object->heldBlock()) {
+        block->markSharedAcrossTasks();
+    }
+    object->updateRefs(markHandedOver, type);
+    return object;
+}
+
+/// The walk for one handed-over slot. A slot of a type that is not traced holds a number: read as a
+/// pointer it is not a value to mark. Index 0 is the null slot, which `Frame::typeAt` refuses.
+void markSlotHandedOver(slot_t value, const camel::core::type::Type *type) {
+    if (type == nullptr || !type->isGCTraced() || value == NullSlot) {
+        return;
+    }
+    markHandedOver(camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value), type, {});
+}
+
+} // namespace
+
 // ---------------------------------------------------------------------------------------------
 // An EACH run in blocks
 // ---------------------------------------------------------------------------------------------
@@ -2736,7 +2772,11 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     return;
                 }
                 carried.push_back(slotIdx);
-                child->set(slotIdx, frame->get<slot_t>(slotIdx));
+                const slot_t carriedValue = frame->get<slot_t>(slotIdx);
+                child->set(slotIdx, carriedValue);
+                // The block runs on a worker: what this copy carries was this thread's until now,
+                // and the copy is the hand-out.
+                markSlotHandedOver(carriedValue, child->typeAt<camel::core::type::Type>(slotIdx));
             };
             for (size_t i = loop.begin; i < loopEnd; ++i) {
                 const gc_node_ref_t nodeRef = plan.topo[i];
@@ -2766,7 +2806,11 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             {
                 const RegionHeld setupHeld(taskRegion);
                 if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-                    child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
+                    const slot_t state = frame->get<slot_t>(loop.stateSlot);
+                    child->set(loop.stateSlot, state);
+                    markSlotHandedOver(
+                        state,
+                        child->typeAt<camel::core::type::Type>(loop.stateSlot));
                 }
                 if (keep && !eachGivesNothing) {
                     auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
@@ -2939,7 +2983,13 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         GUARD(
             won != nullptr,
             "Taskflow one-round join kept a value in a block whose frame is already given back.");
-        frame->set(loop.stateSlot, won->get<slot_t>(loop.stateSlot));
+        const slot_t state = won->get<slot_t>(loop.stateSlot);
+        frame->set(loop.stateSlot, state);
+        // The value was a worker's until this copy: the block's frame is given back below, and the
+        // mark is what tells every later write that it is not alone with the value.
+        if (loop.stateSlot > 0) {
+            markSlotHandedOver(state, won->typeAt<camel::core::type::Type>(loop.stateSlot));
+        }
         releaseFrames();
         return true;
     }
@@ -3425,6 +3475,11 @@ void TaskflowExecSchedPass::joinPendingCall(
     (void)camel::execute::runNode(camel::execute::siteOfNode(plan.graph, *frame, item.node), [&] {
         region.enter();
         frame->set(pending.slot, value);
+        // The activation ran on a worker: the value it returned is another task's until this copy,
+        // and the caller goes on with it here.
+        if (pending.slot > 0) {
+            markSlotHandedOver(value, frame->typeAt<camel::core::type::Type>(pending.slot));
+        }
         if (callee != nullptr) {
             framePool_.release(callee);
         }
