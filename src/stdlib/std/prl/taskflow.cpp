@@ -1113,535 +1113,150 @@ void TaskflowExecSchedPass::printSegments(const GraphPlan &plan) const {
     }
 }
 
+// The plan's regions, read into the scheduler's own plan: which piece of a graph one activation
+// runs, which of its nodes are the items of that piece in the linear order, how those items are
+// ordered against each other, and which runs of them nothing can run beside. That cut is the
+// plan's answer (camel/runtime/exec_plan.h, "The regions of the graph, and the chains inside
+// them", worked out by `planRegions`) and is one answer for every back end; what is built here is
+// what this scheduler reads while it runs, and nothing is cut here.
+//
+// The two readings of an item list -- "the item after this one waits for it" and "the place this
+// item's value is first read at" -- are the scheduler's own (design principles 3.6, `runScope`
+// and `runItems`), and they are read off the plan's edges: the graph before the transitive
+// reduction for a region's list, the reduced graph for the copies a chain holds, which is the pair
+// the cut itself is cut from.
 void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
-    auto *graph            = plan.graph;
-    const auto &topo       = plan.topo;
-    const size_t blocks    = graph->nodeCount();
-    constexpr uint32_t kNo = std::numeric_limits<uint32_t>::max();
+    using camel::runtime::ExecBranch;
+    using camel::runtime::ExecPlan;
+    const ExecPlan &shared = *plan.shared;
+    if (!shared.regionsBuilt) {
+        throw PlanMismatch{
+            shared.regionRefusal.empty() ? std::string("the plan holds no regions")
+                                         : shared.regionRefusal};
+    }
 
-    // The rounds of a loop run in the frame, in the order of the plan: a graph with one is
-    // evaluated node by node (and, when it is serial, as bytecode).
-    if (!plan.shared->loops.empty()) {
-        throw PlanMismatch{"it has a loop"};
-    }
-    // An atomic block takes its locks around the nodes of its region, which one activation runs on
-    // one thread: the node-by-node evaluator does that (runLinearBody), the scopes do not.
-    if (graphHasAtomicRegion(graph)) {
-        throw PlanMismatch{"it has an atomic block"};
-    }
-    // A node whose result arrives later (a wait: `time:until` today) is complete only when the
-    // runtime's table takes the arrival, and a scope runs each node through to its value in place:
-    // this path cannot end a node and finish it later, so the graph is evaluated node by node,
-    // where the walk can stop at it (design principles 3.3). Which node it is comes from what the
-    // operator declares, not from its name, so the next operator with the fact refuses its own
-    // graph by the same sentence.
-    for (size_t i = 0; i < topo.size(); ++i) {
-        const gc_node_ref_t ref = topo[i];
-        if (ref >= blocks || !plan.opers[ref].arrivesLater) {
-            continue;
+    const auto itemOf = [](const ExecPlan::ExecItem &from) {
+        PlanItem item;
+        item.node   = from.node;
+        item.branch = from.branch;
+        switch (from.kind) {
+        case ExecPlan::ExecItemKind::Call:
+            item.kind = ItemKind::Call;
+            break;
+        case ExecPlan::ExecItemKind::Mark:
+            item.kind = ItemKind::Mark;
+            break;
+        case ExecPlan::ExecItemKind::NativeCall:
+            item.kind = ItemKind::NativeCall;
+            break;
+        case ExecPlan::ExecItemKind::Branch:
+            item.kind = ItemKind::Branch;
+            break;
+        case ExecPlan::ExecItemKind::Leaf:
+            item.kind = ItemKind::Leaf;
+            break;
         }
-        throw PlanMismatch{std::format(
-            "it has a wait (`{}`), and the structured path cannot end a node and finish it later",
-            OperatorTable::instance().uri(graph->nodeBodyAs<GCOperBody>(ref)->oper))};
-    }
-    std::vector<uint32_t> pos(blocks, kNo);
-    for (size_t i = 0; i < topo.size(); ++i) {
-        if (topo[i] >= blocks) {
-            throw PlanMismatch{"a node ref lies outside the node table"};
-        }
-        pos[topo[i]] = static_cast<uint32_t>(i);
-    }
-    const uint32_t anchorPos = plan.anchorOk && plan.lastNode < blocks ? pos[plan.lastNode] : kNo;
-
-    const auto isElided = [](GCNodeKind kind) {
-        return kind == GCNodeKind::Data || kind == GCNodeKind::Port;
+        item.tailCall   = from.tailCall;
+        item.afterTail  = from.afterTail;
+        item.leaveAfter = from.leaveAfter;
+        return item;
     };
 
-    // Where each executable node lives: its scope and its item there. PICK and its merge map to the
-    // item of their region.
-    struct Loc {
-        int32_t scope = -1;
-        uint32_t item = 0;
-    };
-    std::vector<Loc> loc(blocks);
-
-    const auto newScope = [&](int32_t parent, uint32_t parentItem) {
+    plan.scopes.clear();
+    plan.branches.clear();
+    plan.scopes.reserve(shared.regions.size());
+    for (const ExecPlan::ExecRegion &region : shared.regions) {
         auto scope         = std::make_unique<PlanScope>();
-        scope->parentScope = parent;
-        scope->parentItem  = parentItem;
-        scope->depth       = parent < 0 ? 0 : plan.scopes[static_cast<size_t>(parent)]->depth + 1;
-        plan.scopes.push_back(std::move(scope));
-        return static_cast<int32_t>(plan.scopes.size() - 1);
-    };
-    const auto place = [&](gc_node_ref_t ref, int32_t scope, uint32_t item) {
-        if (loc[ref].scope >= 0) {
-            throw PlanMismatch{"a node belongs to two branch arms"};
+        scope->parentScope = region.parent;
+        scope->parentItem  = region.parentItem;
+        scope->depth       = region.depth;
+        scope->sequential  = region.sequential;
+        scope->items.reserve(region.itemCount);
+        for (uint32_t k = 0; k < region.itemCount; ++k) {
+            scope->items.push_back(itemOf(shared.items[shared.regionItems[region.itemBegin + k]]));
         }
-        loc[ref] = Loc{scope, item};
-    };
-
-    // The scope tree, read off the linear order exactly as the node-by-node evaluator walks
-    // it: an arm is the range from its entry to its tail, the merge follows the arms, and what
-    // lies between a PICK and its merge outside every arm range never runs.
-    std::function<void(int32_t, size_t, size_t)> parse = [&](int32_t scopeIdx,
-                                                             size_t lo,
-                                                             size_t hi) {
-        for (size_t i = lo; i < hi;) {
-            const gc_node_ref_t ref = topo[i];
-            const auto *node        = requireNode(graph, ref);
-            if (isElided(node->kind)) {
-                ++i;
-                continue;
-            }
-            PlanItem item;
-            item.node          = ref;
-            auto &items        = plan.scopes[static_cast<size_t>(scopeIdx)]->items;
-            const auto itemIdx = static_cast<uint32_t>(items.size());
-
-            if (graph->execPlan().step[i] == camel::runtime::ExecStep::BranchMerge) {
-                throw PlanMismatch{"the merge of a branch is reached outside its branch region"};
-            }
-            if (node->kind == GCNodeKind::Pick) {
-                const camel::runtime::ExecBranch *branch =
-                    camel::execute::runtimeBranchOf(*graph, ref);
-                const gc_node_ref_t join = branch ? branch->value : kInvalidNodeRef;
-                if (join >= blocks || pos[join] == kNo) {
-                    throw PlanMismatch{"a PICK has no reachable merge"};
-                }
-                const size_t joinPos = pos[join];
-                if (joinPos <= i || joinPos >= hi) {
-                    throw PlanMismatch{"a merge lies outside the range of its PICK"};
-                }
-                const auto branchIdx = static_cast<uint32_t>(plan.branches.size());
-                plan.branches.push_back(PlanBranch{.pick = ref, .join = join, .armScopes = {}});
-                item.kind      = ItemKind::Branch;
-                item.branch    = branchIdx;
-                item.afterTail = plan.anchorOk && join == plan.lastNode;
-                items.push_back(item);
-                place(ref, scopeIdx, itemIdx);
-
-                const size_t armCount = graph->armCountOf(ref);
-                std::vector<int32_t> armScopes;
-                armScopes.reserve(armCount);
-                for (size_t arm = 0; arm < armCount; ++arm) {
-                    const gc_node_ref_t entry = topo[graph->execPlan().armEntriesOf(*branch)[arm]];
-                    if (entry == join) {
-                        armScopes.push_back(-1);
-                        continue;
-                    }
-                    const gc_node_ref_t tail = topo[graph->execPlan().armTailsOf(*branch)[arm]];
-                    if (entry >= blocks || tail >= blocks || pos[entry] == kNo ||
-                        pos[tail] == kNo) {
-                        throw PlanMismatch{"a branch arm is not in the linear order"};
-                    }
-                    const size_t entryPos = pos[entry];
-                    const size_t tailPos  = pos[tail];
-                    if (!(i < entryPos && entryPos <= tailPos && tailPos < joinPos)) {
-                        throw PlanMismatch{
-                            "a branch arm is not a range between the head and merge of a PICK"};
-                    }
-                    const int32_t armScope = newScope(scopeIdx, itemIdx);
-                    parse(armScope, entryPos, tailPos + 1);
-                    armScopes.push_back(armScope);
-                }
-                plan.branches[branchIdx].armScopes = std::move(armScopes);
-                i                                  = joinPos + 1;
-                continue;
-            }
-
-            switch (node->kind) {
-            case GCNodeKind::Func:
-                item.kind     = ItemKind::Call;
-                item.tailCall = plan.isTailCall(ref);
-                break;
-            case GCNodeKind::Call:
-                item.kind = ItemKind::Call;
-                break;
-            case GCNodeKind::Oper: {
-                const auto *body  = graph->nodeBodyAs<GCOperBody>(ref);
-                const auto &table = OperatorTable::instance();
-                item.kind         = table.isMarked(body->oper)      ? ItemKind::Mark
-                                    : table.callsGraphs(body->oper) ? ItemKind::NativeCall
-                                                                    : ItemKind::Leaf;
-                item.leaveAfter   = !table.isBuiltin(body->oper);
-                break;
-            }
-            default:
-                item.kind = ItemKind::Leaf;
-                break;
-            }
-            item.afterTail = anchorPos != kNo && i > anchorPos;
-            items.push_back(item);
-            place(ref, scopeIdx, itemIdx);
-            ++i;
+        const size_t n = scope->items.size();
+        std::vector<std::vector<uint32_t>> next(n);
+        for (uint32_t edge = region.edgeBegin; edge < region.edgeBegin + region.edgeCount; ++edge) {
+            next[shared.regionEdgeFrom[edge]].push_back(shared.regionEdgeTo[edge]);
         }
-    };
-    (void)newScope(-1, 0);
-    parse(0, 0, topo.size());
-
-    // What lies behind a tail call (the GATEs that forward its value, the JOINs of the nested
-    // branches it sits in) is skipped once that call has been taken: the frame is refilled for
-    // the callee and there is no value to forward or join.
-    {
-        std::vector<gc_node_ref_t> work(plan.tailCalls.begin(), plan.tailCalls.end());
-        std::vector<uint8_t> seen(blocks, 0);
-        while (!work.empty()) {
-            const gc_node_ref_t ref = work.back();
-            work.pop_back();
-            for (auto outputs :
-                 {graph->view().users(ref, camel::graph::PortGroup::Normal),
-                  graph->view().users(ref, camel::graph::PortGroup::Context),
-                  graph->uses().sync(ref)}) {
-                for (gc_node_ref_t out : outputs) {
-                    if (out >= blocks || seen[out] != 0) {
-                        continue;
-                    }
-                    seen[out] = 1;
-                    work.push_back(out);
-                    if (loc[out].scope >= 0) {
-                        plan.scopes[static_cast<size_t>(loc[out].scope)]
-                            ->items[loc[out].item]
-                            .afterTail = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // The executable nodes a node waits for, seen through the nodes that execute nothing.
-    std::vector<std::vector<gc_node_ref_t>> waitsFor(blocks);
-    std::vector<uint8_t> waitsForDone(blocks, 0);
-    std::function<const std::vector<gc_node_ref_t> &(gc_node_ref_t)> collectWaits =
-        [&](gc_node_ref_t ref) -> const std::vector<gc_node_ref_t> & {
-        if (waitsForDone[ref] != 0) {
-            return waitsFor[ref];
-        }
-        waitsForDone[ref] = 1;
-        std::vector<gc_node_ref_t> out;
-        const auto addWait = [&](gc_node_ref_t input) {
-            if (input >= blocks) {
-                return;
-            }
-            if (loc[input].scope >= 0) {
-                out.push_back(input);
-            } else if (graph->node(input) != nullptr) {
-                // A node that executes nothing: one of the elided kinds, or a node in the
-                // range of a branch that no arm covers. The second kind matters: an arm
-                // reads a value of the enclosing scope through a GATE placed there (the
-                // GATE never runs; its reader resolves the forwarded value), so the
-                // reader waits for whatever the GATE waits for.
-                const auto &inner = collectWaits(input);
-                out.insert(out.end(), inner.begin(), inner.end());
-            }
-        };
-        // What the node waits for is read from the one function that says it
-        // (camel::execute::executionPredecessorsOf), every kind of edge included: the order edge
-        // orders two nodes that both run, and a plan that ignored it would run them at once.
-        for (const camel::execute::ExecutionPredecessor &predecessor :
-             camel::execute::executionPredecessorsOf(*graph, ref)) {
-            addWait(predecessor.node);
-        }
-        std::sort(out.begin(), out.end());
-        out.erase(std::unique(out.begin(), out.end()), out.end());
-        waitsFor[ref] = std::move(out);
-        return waitsFor[ref];
-    };
-
-    // The halves of a divide-and-conquer recursion are siblings whose values do not feed each
-    // other, and a graph with no heavy body is otherwise light: the language says such halves
-    // run concurrently (design 3.6, the `reduce` tree), so two self calls of this graph that
-    // feed neither each other and receive a piece of a value are worth a task each. Granularity
-    // above that split is the depth ceiling's business, not this test's: a recursion with one
-    // call, or a chain where one call feeds the next, still feeds the other call and stays light,
-    // and so does a recursion that passes scalars (`fib`), whose per-call work does not shrink
-    // with anything.
-    //
-    // "Feed" means a value or a control input. The statement order (`Sync`) and an edge that only
-    // orders (`Order`) say which of two items runs first, not which reads whose result: the two
-    // calls of `let lhs = ... ; let rhs = ...` are halves even though the block writes them in
-    // sequence, and the order edge between them must not then chain them either.
-    std::unordered_map<gc_node_ref_t, std::unordered_set<gc_node_ref_t>> feeds;
-    for (gc_node_ref_t ref : topo) {
-        for (const camel::execute::ExecutionPredecessor &predecessor :
-             camel::execute::executionPredecessorsOf(*graph, ref)) {
-            if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Sync ||
-                predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Order) {
-                continue;
-            }
-            feeds[predecessor.node].insert(ref);
-        }
-    }
-    // The pairs of calls this rule split (both directions), so that the order edge between them
-    // can be left out of the item graph below.
-    std::unordered_set<uint64_t> halvedPairs;
-    const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
-        return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
-    };
-    // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
-    // each half receives a piece of it -- that is what this reads, and it reads it for the item
-    // graph's edges only: which items are ordered against each other is structure, and it does not
-    // change with the machine. How much work an activation holds is not decided here and not by any
-    // judgement of this kind: the run decides it, with the free-worker reservation
-    // (taskflow.cpp, `reserveFreeWorker`), one task per call never.
-    const auto takesAPiece = [&](gc_node_ref_t callRef) {
-        for (const camel::execute::ExecutionPredecessor &predecessor :
-             camel::execute::executionPredecessorsOf(*graph, callRef)) {
-            if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
-                continue;
-            }
-            if (predecessor.node >= graph->nodeCount()) {
-                continue;
-            }
-            const camel::graph::NodeRef piece = predecessor.node;
-            if (graph->view().kindOf(piece) != camel::graph::NodeKind::Oper ||
-                !graph->view().isOperRecord(piece)) {
-                continue;
-            }
-            const camel::core::OperId oper = graph->view().operatorOf(piece);
-            // The core's slice node, asked as the fact it is: a call that receives a slice of a
-            // value receives a piece of it, and the piece is what makes a divide worth two tasks
-            // (see above). Which form the operator is, is stated where it is registered.
-            if (OperatorTable::instance().subscriptFormOf(oper) ==
-                camel::ops::SubscriptForm::Slice) {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (size_t s = 0; s < plan.scopes.size(); ++s) {
-        const PlanScope &scope = *plan.scopes[s];
-        const size_t n         = scope.items.size();
-        std::vector<uint32_t> selfCalls;
         for (size_t i = 0; i < n; ++i) {
-            const PlanItem &item = scope.items[i];
-            if (item.kind != ItemKind::Call) {
-                continue;
-            }
-            if (requireNode(graph, item.node)->kind != GCNodeKind::Func) {
-                continue; // an indirect call is worth a task whether or not it recurses
-            }
-            if (programs_.of(graph).calleeOf(*graph, item.node) == graph) {
-                selfCalls.push_back(static_cast<uint32_t>(i));
+            scope->items[i].valueReadAt =
+                next[i].empty() ? static_cast<uint32_t>(n) : next[i].front();
+            if (i + 1 < n) {
+                scope->items[i].nextWaits = std::binary_search(
+                    next[i].begin(),
+                    next[i].end(),
+                    static_cast<uint32_t>(i + 1));
             }
         }
-        if (selfCalls.size() < 2) {
-            continue;
-        }
-        // Which self calls feed which: two that feed neither way are halves that can run at the
-        // same time.
-        std::unordered_set<gc_node_ref_t> reached;
-        std::vector<gc_node_ref_t> stack;
-        for (const uint32_t from : selfCalls) {
-            reached.clear();
-            const gc_node_ref_t fromNode = scope.items[from].node;
-            reached.insert(fromNode);
-            stack.assign(1, fromNode);
-            while (!stack.empty()) {
-                const gc_node_ref_t at = stack.back();
-                stack.pop_back();
-                if (auto it = feeds.find(at); it != feeds.end()) {
-                    for (const gc_node_ref_t next : it->second) {
-                        if (reached.insert(next).second) {
-                            stack.push_back(next);
+        if (!region.sequential) {
+            std::vector<std::vector<uint32_t>> reduced(n);
+            for (uint32_t edge = region.reducedBegin;
+                 edge < region.reducedBegin + region.reducedCount;
+                 ++edge) {
+                reduced[shared.regionReducedFrom[edge]].push_back(shared.regionReducedTo[edge]);
+            }
+            constexpr uint32_t kNoPlace = std::numeric_limits<uint32_t>::max();
+            std::vector<uint32_t> placeInChain(n, kNoPlace);
+            scope->chains.reserve(region.chainCount);
+            for (uint32_t c = 0; c < region.chainCount; ++c) {
+                const uint32_t begin = shared.regionChainStarts[region.chainBegin + c];
+                const uint32_t end   = shared.regionChainStarts[region.chainBegin + c + 1];
+                std::vector<uint32_t> places;
+                places.reserve(end - begin);
+                for (uint32_t k = begin; k < end; ++k) {
+                    places.push_back(shared.regionChains[k]);
+                }
+                std::vector<PlanItem> items;
+                items.reserve(places.size());
+                for (const uint32_t place : places) {
+                    items.push_back(scope->items[place]);
+                    placeInChain[place] = static_cast<uint32_t>(items.size() - 1);
+                }
+                for (size_t p = 0; p < places.size(); ++p) {
+                    if (p + 1 < places.size()) {
+                        items[p].nextWaits = std::binary_search(
+                            reduced[places[p]].begin(),
+                            reduced[places[p]].end(),
+                            places[p + 1]);
+                    }
+                    // The chain's own list: the first item of this chain that reads the value, or
+                    // the end of the chain when the reader is in another one (it runs after this
+                    // chain's last item, so the join goes at the end of this list).
+                    uint32_t readAt = static_cast<uint32_t>(places.size());
+                    for (const uint32_t succ : reduced[places[p]]) {
+                        const uint32_t at = placeInChain[succ];
+                        if (at != kNoPlace && at > p && at < readAt) {
+                            readAt = at;
                         }
                     }
+                    items[p].valueReadAt = readAt;
                 }
+                scope->chains.push_back(std::move(items));
             }
-            for (const uint32_t other : selfCalls) {
-                if (other == from) {
-                    continue;
-                }
-                const gc_node_ref_t otherNode = scope.items[other].node;
-                if (reached.contains(otherNode)) {
-                    continue;
-                }
-                if (!takesAPiece(fromNode) || !takesAPiece(otherNode)) {
-                    continue; // a scalar recursion: nothing is divided, the calls are ordered
-                }
-                halvedPairs.insert(pairKey(fromNode, otherNode));
-                halvedPairs.insert(pairKey(otherNode, fromNode));
+            for (uint32_t edge = region.chainEdgeBegin;
+                 edge < region.chainEdgeBegin + region.chainEdgeCount;
+                 ++edge) {
+                scope->chainEdges.emplace_back(
+                    shared.regionChainEdgeFrom[edge],
+                    shared.regionChainEdgeTo[edge]);
             }
         }
+        plan.scopes.push_back(std::move(scope));
     }
-
-    // Every edge orders two items of the innermost scope that contains both of its ends.
-    std::vector<std::vector<std::vector<uint32_t>>> succs(plan.scopes.size());
-    for (size_t s = 0; s < plan.scopes.size(); ++s) {
-        succs[s].resize(plan.scopes[s]->items.size());
-    }
-    const auto parentOf = [&](Loc at) {
-        const auto &scope = *plan.scopes[static_cast<size_t>(at.scope)];
-        return Loc{scope.parentScope, scope.parentItem};
-    };
-    const auto depthOf = [&](Loc at) { return plan.scopes[static_cast<size_t>(at.scope)]->depth; };
-    for (gc_node_ref_t ref : topo) {
-        if (loc[ref].scope < 0) {
-            continue;
+    plan.branches.reserve(shared.branches.size());
+    for (const ExecBranch &branch : shared.branches) {
+        PlanBranch projected;
+        projected.pick = branch.pick;
+        projected.join = branch.value;
+        projected.armScopes.reserve(branch.armCount);
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t armRegion = shared.branchArmRegion[branch.armBegin + arm];
+            projected.armScopes.push_back(
+                armRegion == ExecPlan::kNoRegion ? -1 : static_cast<int32_t>(armRegion));
         }
-        for (gc_node_ref_t input : collectWaits(ref)) {
-            // Two halves of a recursion are independent by value, so the record of the block's
-            // statement order between them must not chain them: it says which is written first,
-            // not which reads whose result. A value or a control input between them is kept.
-            if (halvedPairs.contains(pairKey(input, ref))) {
-                bool fed = false;
-                if (auto it = feeds.find(input); it != feeds.end()) {
-                    fed = it->second.contains(ref);
-                }
-                if (!fed) {
-                    continue;
-                }
-            }
-            Loc from = loc[input];
-            Loc to   = loc[ref];
-            while (depthOf(from) > depthOf(to)) {
-                from = parentOf(from);
-            }
-            while (depthOf(to) > depthOf(from)) {
-                to = parentOf(to);
-            }
-            while (from.scope != to.scope) {
-                from = parentOf(from);
-                to   = parentOf(to);
-            }
-            if (from.item == to.item) {
-                continue; // inside one item: PICK -> arm, arm -> merge, or two arms of one branch
-            }
-            if (from.item > to.item) {
-                throw PlanMismatch{"an edge runs against the linear order"};
-            }
-            succs[static_cast<size_t>(from.scope)][from.item].push_back(to.item);
-        }
-    }
-
-    // Nothing here decides which items are worth a task: that question is the run's (a worker is
-    // free or it is not), asked at every scope by `reserveFreeWorker`. What the plan states, and
-    // all it states, is the shape: which items are ordered against which (`next`, below), and
-    // whether that order is total.
-
-    for (size_t s = 0; s < plan.scopes.size(); ++s) {
-        PlanScope &scope = *plan.scopes[s];
-        auto &next       = succs[s];
-        const size_t n   = scope.items.size();
-        for (auto &list : next) {
-            std::sort(list.begin(), list.end());
-            list.erase(std::unique(list.begin(), list.end()), list.end());
-        }
-        // Totally ordered: each item is ordered before the one that follows it.
-        scope.sequential = true;
-        for (size_t i = 0; i + 1 < n; ++i) {
-            if (!std::binary_search(next[i].begin(), next[i].end(), static_cast<uint32_t>(i + 1))) {
-                scope.sequential = false;
-                break;
-            }
-        }
-        // The steps a thread runs in this scope are the item list it is in, in the order below, so
-        // "the step after this one waits for it" is the edge between a pair that is consecutive in
-        // that list. It is the plan's own dependency -- the same `next` the order above came from
-        // -- and it is what `runScope` reads to decide whether the thread doing this item has
-        // anything else to run (design principles 3.6). Filled for `items` here and for each chain
-        // below, because a chain's next item is not the scope's next item; a totally ordered scope
-        // fills its list before returning, since that is the list its calls are made from.
-        for (size_t i = 0; i + 1 < n; ++i) {
-            scope.items[i].nextWaits =
-                std::binary_search(next[i].begin(), next[i].end(), static_cast<uint32_t>(i + 1));
-        }
-        // Where each item's value is first read: the first item that waits on it, and the list's
-        // size when none does. A call the walk hands to a worker is joined there (`runItems`), so
-        // the join goes where the value is needed and not at the item that happens to follow.
-        for (size_t i = 0; i < n; ++i) {
-            scope.items[i].valueReadAt =
-                next[i].empty() ? static_cast<uint32_t>(n) : next[i].front();
-        }
-        if (scope.sequential) {
-            continue;
-        }
-
-        // Transitive reduction, so that a chain is recognised as one even when the graph also
-        // carries the edges its path implies.
-        if (n <= 4096) {
-            const size_t words = (n + 63) / 64;
-            std::vector<uint64_t> reach(n * words, 0);
-            for (size_t i = n; i-- > 0;) {
-                uint64_t *mine = reach.data() + i * words;
-                std::vector<uint32_t> kept;
-                for (uint32_t succ : next[i]) {
-                    if ((mine[succ / 64] >> (succ % 64)) & 1U) {
-                        continue;
-                    }
-                    kept.push_back(succ);
-                    mine[succ / 64] |= uint64_t{1} << (succ % 64);
-                    const uint64_t *theirs = reach.data() + static_cast<size_t>(succ) * words;
-                    for (size_t w = 0; w < words; ++w) {
-                        mine[w] |= theirs[w];
-                    }
-                }
-                next[i] = std::move(kept);
-            }
-        }
-        // Whether anything here can run beside anything else is what the chains below say: one
-        // chain means the order is total, and the run reads that answer (`scope.chains.size() <=
-        // 1`) before it asks the pool anything.
-        //
-        // The chains below are what a thread can run beside another; `PlanItem::nextWaits` above is
-        // what a thread runs instead of waiting.
-        std::vector<uint32_t> predCount(n, 0);
-        std::vector<uint32_t> onlyPred(n, kNo);
-        for (size_t i = 0; i < n; ++i) {
-            for (uint32_t succ : next[i]) {
-                ++predCount[succ];
-                onlyPred[succ] = static_cast<uint32_t>(i);
-            }
-        }
-        std::vector<uint32_t> chainOf(n, kNo);
-        std::vector<std::vector<uint32_t>> chainIndex;
-        for (size_t i = 0; i < n; ++i) {
-            if (predCount[i] == 1 && next[onlyPred[i]].size() == 1) {
-                chainOf[i] = chainOf[onlyPred[i]];
-            } else {
-                chainOf[i] = static_cast<uint32_t>(scope.chains.size());
-                scope.chains.emplace_back();
-                chainIndex.emplace_back();
-            }
-            scope.chains[chainOf[i]].push_back(scope.items[i]);
-            chainIndex[chainOf[i]].push_back(static_cast<uint32_t>(i));
-        }
-        for (const std::vector<uint32_t> &chain : chainIndex) {
-            for (size_t p = 0; p + 1 < chain.size(); ++p) {
-                const uint32_t at     = chain[p];
-                const uint32_t nextAt = chain[p + 1];
-                scope.chains[chainOf[at]][p].nextWaits =
-                    std::binary_search(next[at].begin(), next[at].end(), nextAt);
-            }
-            // The same answer for a chain's own list: the first item of this chain that reads the
-            // value, or the end of the chain when the reader is in another one (it runs after this
-            // chain's last item, so the join goes at the end of this list).
-            std::vector<uint32_t> posInChain(n, kNo);
-            for (size_t p = 0; p < chain.size(); ++p) {
-                posInChain[chain[p]] = static_cast<uint32_t>(p);
-            }
-            for (size_t p = 0; p < chain.size(); ++p) {
-                const uint32_t at = chain[p];
-                uint32_t readAt   = static_cast<uint32_t>(chain.size());
-                for (const uint32_t succ : next[at]) {
-                    const uint32_t q = posInChain[succ];
-                    if (q != kNo && q > p && q < readAt) {
-                        readAt = q;
-                    }
-                }
-                scope.chains[chainOf[at]][p].valueReadAt = readAt;
-            }
-        }
-        for (size_t i = 0; i < n; ++i) {
-            for (uint32_t succ : next[i]) {
-                if (chainOf[i] != chainOf[succ]) {
-                    scope.chainEdges.emplace_back(chainOf[i], chainOf[succ]);
-                }
-            }
-        }
-        std::sort(scope.chainEdges.begin(), scope.chainEdges.end());
-        scope.chainEdges.erase(
-            std::unique(scope.chainEdges.begin(), scope.chainEdges.end()),
-            scope.chainEdges.end());
+        plan.branches.push_back(std::move(projected));
     }
 }
 
