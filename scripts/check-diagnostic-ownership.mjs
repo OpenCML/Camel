@@ -203,9 +203,14 @@ function mentions() {
             const code = codeLines[i]
             if (!code) continue
             for (const match of code.matchAll(pattern)) {
-                const list = byName.get(match[2]) ?? []
+                // A name is a name in one enum: the runtime's `DimensionMismatch` is not the
+                // semantic rule of the same spelling, and pooling the two would judge one row by
+                // the other section's raises -- a `RuntimeDiag` in src/stdlib counted as the
+                // semantic row's off-stage raise.
+                const key = `${match[1]}::${match[2]}`
+                const list = byName.get(key) ?? []
                 list.push({ file: rel, line: i + 1, stage: stageOfFile(rel) })
-                byName.set(match[2], list)
+                byName.set(key, list)
             }
         }
     }
@@ -245,7 +250,13 @@ function readRegistry() {
 function main() {
     const { rows, problems } = readRegistry()
     const byName = mentions()
-    const sites = (row) => byName.get(row.name) ?? []
+    // A row states a rule of one enum (`ENUM_OF_SECTION`): its sites are that enum's mentions of
+    // the name, and only those. A section that names no enum here -- `internal` -- is not judged
+    // by position, so it has no sites to collect.
+    const sites = (row) => {
+        const enumName = ENUM_OF_SECTION.get(row.section)
+        return enumName ? (byName.get(`${enumName}::${row.name}`) ?? []) : []
+    }
 
     // Whether one mention is off the rule its row states.
     const off = (row, site) => {
