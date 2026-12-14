@@ -150,6 +150,10 @@ Array::view(Array *source, std::span<const int64_t> extents, uint64_t elementOff
     Array *view =
         createCompact(*source->allocator_, source->elemType_, extents, block, byteOffset,
                       false, true);
+    // The block counts its views: a view only reads what was there when it was made, so an
+    // append to the array it views -- which writes past that array's end -- may still happen in
+    // place over a block views hold (mm/block.h, `appendOnlyShared`).
+    view->block_->retainView();
     return view;
 }
 
@@ -634,9 +638,9 @@ slot_t Array::getSlotSlow(uint64_t flatIndex) const {
             "reading element {} of an array that holds {} (rank {}), so the read is past its end",
             flatIndex, numel_, rank_));
     if (isSlots()) {
-        return reinterpret_cast<const slot_t *>(dataPtr_)[flatIndex];
+        return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];
     }
-    const std::byte *at = dataPtr_ + flatIndex * elementSize_;
+    const std::byte *at = dataAt() + flatIndex * elementSize_;
     if (isAggregateElement()) {
         // Copy the element out before allocating: materializing a Struct/Tuple allocates, and
         // that may move this array (and its data) if it lives in the young generation.
@@ -651,7 +655,7 @@ slot_t Array::getSlotSlow(uint64_t flatIndex) const {
         return rtdata::readPureComplex(at, elemTypeCode_);
     }
     if (elementSize_ == sizeof(slot_t)) {
-        return reinterpret_cast<const slot_t *>(dataPtr_)[flatIndex];
+        return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];
     }
     switch (elementSize_) {
     case 4: {
@@ -688,10 +692,10 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
     if (isSlots()) {
         CAMEL_ASSERT_NOT_VIEW(value, elemType_, "an array element");
 
-        reinterpret_cast<slot_t *>(dataPtr_)[flatIndex] = value;
+        reinterpret_cast<slot_t *>(dataAt())[flatIndex] = value;
         return;
     }
-    std::byte *at = dataPtr_ + flatIndex * elementSize_;
+    std::byte *at = dataAt() + flatIndex * elementSize_;
     if (isAggregateElement()) {
         if (slotShaped_ && value != NullSlot) {
             const slot_t *slots = nullptr;
@@ -722,7 +726,7 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
         return;
     }
     if (elementSize_ == sizeof(slot_t)) {
-        reinterpret_cast<slot_t *>(dataPtr_)[flatIndex] = value;
+        reinterpret_cast<slot_t *>(dataAt())[flatIndex] = value;
         return;
     }
     switch (elementSize_) {
@@ -942,8 +946,8 @@ void Array::resize(size_t newSize, const type::ArrayType *arrayType) {
         reserve(newSize, arrayType);
         if (newSize > size_) {
             std::fill(
-                reinterpret_cast<slot_t *>(dataPtr_) + size_,
-                reinterpret_cast<slot_t *>(dataPtr_) + newSize,
+                reinterpret_cast<slot_t *>(dataAt()) + size_,
+                reinterpret_cast<slot_t *>(dataAt()) + newSize,
                 NullSlot);
         }
         size_        = newSize;
@@ -955,7 +959,7 @@ void Array::resize(size_t newSize, const type::ArrayType *arrayType) {
         growCompact(newSize);
     }
     if (newSize > size_) {
-        std::memset(dataPtr_ + size_ * elementSize_, 0, (newSize - size_) * elementSize_);
+        std::memset(dataAt() + size_ * elementSize_, 0, (newSize - size_) * elementSize_);
     }
     size_       = newSize;
     numel_      = newSize;
@@ -965,7 +969,7 @@ void Array::resize(size_t newSize, const type::ArrayType *arrayType) {
 void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType) {
     if (newCapacity <= kInlineSlots) {
         if (fixedArray_ != nullptr && size_ > 0) {
-            std::memcpy(inlineData_, dataPtr_, size_ * sizeof(slot_t));
+            std::memcpy(inlineData_, dataAt(), size_ * sizeof(slot_t));
             camel::profile::arrayCopy(
                 camel::profile::ArrayCopySite::GrowSlots,
                 size_,
@@ -978,7 +982,7 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
     }
     FixedArray *newArray = FixedArray::create(newCapacity, *allocator_);
     if (size_ > 0) {
-        std::memcpy(newArray->data(), dataPtr_, size_ * sizeof(slot_t));
+        std::memcpy(newArray->data(), dataAt(), size_ * sizeof(slot_t));
         camel::profile::arrayCopy(
             camel::profile::ArrayCopySite::GrowSlots,
             size_,
@@ -999,7 +1003,7 @@ void Array::growCompact(uint64_t newCapacity) {
         Block *block = camel::core::mm::Block::create(newBytes);
         const size_t used = byteSize();
         if (used > 0) {
-            std::memcpy(block->data(), dataPtr_, used);
+            std::memcpy(block->data(), dataAt(), used);
             camel::profile::arrayCopy(camel::profile::ArrayCopySite::GrowBlock, numel_, used);
         }
         block_   = block;
@@ -1010,10 +1014,11 @@ void Array::growCompact(uint64_t newCapacity) {
         noteBlockHeld(block);
         return;
     }
-    if (block_->unique() && offset_ == 0 && !view_) {
-        // `Block::grow` reallocates and moves the payload when the new size does not fit, which is
-        // the growth copy a collecting loop pays for; the element count here is this array's,
-        // because the block does not know it.
+    if (block_->camelOwned() && !view_ && offset_ == 0 && block_->appendOnlyShared()) {
+        // This array's own block, shared with nothing but views of this array: an append writes
+        // past every element those views were made over, so the growth can move the payload in
+        // place -- and `Block::grow` reallocates and moves it, which is the copy a collecting
+        // loop pays for once (the block grows geometrically, not once a round).
         const size_t before = block_->capacity();
         block_->grow(newBytes);
         if (newBytes > before) {
@@ -1029,7 +1034,7 @@ void Array::growCompact(uint64_t newCapacity) {
     Block *block = camel::core::mm::Block::create(newBytes);
     const size_t used = byteSize();
     if (used > 0) {
-        std::memcpy(block->data(), dataPtr_, used);
+        std::memcpy(block->data(), dataAt(), used);
         camel::profile::arrayCopy(camel::profile::ArrayCopySite::GrowBlock, numel_, used);
     }
     Block *old = block_;
@@ -1051,7 +1056,7 @@ void Array::appendSlot(slot_t value, const type::ArrayType *arrayType) {
             reallocateSlots(capacity_ * 3 / 2 + 1, arrayType);
         }
 
-        reinterpret_cast<slot_t *>(dataPtr_)[size_++] = value;
+        reinterpret_cast<slot_t *>(dataAt())[size_++] = value;
         ++numel_;
         extents_[0] = static_cast<int64_t>(size_);
         return;
@@ -1087,8 +1092,8 @@ Array::Block *Array::reusableBlock(size_t newBytes) {
     }
     Block *block = camel::core::mm::Block::create(newBytes);
     const size_t used = std::min(byteSize(), newBytes);
-    if (used > 0 && dataPtr_ != nullptr) {
-        std::memcpy(block->data(), dataPtr_, used);
+    if (used > 0 && dataAt() != nullptr) {
+        std::memcpy(block->data(), dataAt(), used);
         camel::profile::arrayCopy(
             camel::profile::ArrayCopySite::ReuseBlock,
             elementSize_ == 0 ? 0 : used / elementSize_,
@@ -1138,6 +1143,19 @@ bool Array::writableInPlace() const {
     return alone;
 }
 
+bool Array::appendableInPlace() const {
+    // An append adds at the end and writes nowhere before it, so the block may be shared with
+    // views of this value: a view's range ends within the value as it was when the view was
+    // made, and every append after that lands beyond it.
+    if (writableInPlace()) {
+        return true;
+    }
+    if (view_ || offset_ != 0 || block_ == nullptr || !isCompact()) {
+        return false;
+    }
+    return block_->camelOwned() && block_->appendOnlyShared();
+}
+
 void Array::ensureBlock() {
     if (!isCompact() || block_ != nullptr) {
         return;
@@ -1182,7 +1200,7 @@ Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
         // so no block is made and each name is the storage of its own value again.
         Array *second = createCompact(allocator, elemType_, extents, nullptr, 0, false, false);
         if (numel_ > 0) {
-            std::memcpy(second->dataPtr_, dataPtr_, byteSize());
+            std::memcpy(second->dataAt(), dataAt(), byteSize());
             camel::profile::arrayCopy(
                 camel::profile::ArrayCopySite::SecondName,
                 numel_,
@@ -1213,6 +1231,9 @@ void Array::finalize() noexcept {
     if (block_ != nullptr) {
         Block *block = block_;
         block_        = nullptr;
+        if (view_) {
+            block->releaseView();
+        }
         block->releaseFromFinalizer();
     }
 }
@@ -1241,8 +1262,8 @@ bool Array::compactEqualsElements(const Array *other, bool deep) const {
         // equality (the same rules as the scalar == operator), while a memcmp would compare
         // the bit patterns.
         for (uint64_t i = 0; i < numel_; ++i) {
-            const std::byte *a = dataPtr_ + i * elementSize_;
-            const std::byte *b = other->dataPtr_ + i * elementSize_;
+            const std::byte *a = dataAt() + i * elementSize_;
+            const std::byte *b = other->dataAt() + i * elementSize_;
             if (elemTypeCode_ == TypeCode::Complex64) {
                 float ar = 0.0f, ai = 0.0f, br = 0.0f, bi = 0.0f;
                 std::memcpy(&ar, a, sizeof(ar));
@@ -1281,7 +1302,7 @@ bool Array::compactEqualsElements(const Array *other, bool deep) const {
         }
         return true;
     }
-    return byteSize() == 0 || std::memcmp(dataPtr_, other->dataPtr_, byteSize()) == 0;
+    return byteSize() == 0 || std::memcmp(dataAt(), other->dataAt(), byteSize()) == 0;
 }
 
 bool Array::equals(
@@ -1370,7 +1391,7 @@ rtdata::Object *Array::clone(
             const size_t byteCount = byteSize();
             std::vector<std::byte> bytes(byteCount);
             if (byteCount > 0) {
-                std::memcpy(bytes.data(), dataPtr_, byteCount);
+                std::memcpy(bytes.data(), dataAt(), byteCount);
             }
             std::vector<int64_t> extents(extents_, extents_ + rank_);
             Array *copy = createCompact(
@@ -1386,7 +1407,7 @@ rtdata::Object *Array::clone(
             allocator, elemType_, std::span<const int64_t>(extents_, rank_), nullptr, 0, false,
             false);
         if (byteSize() > 0) {
-            std::memcpy(copy->dataPtr_, dataPtr_, byteSize());
+            std::memcpy(copy->dataAt(), dataAt(), byteSize());
             camel::profile::arrayCopy(camel::profile::ArrayCopySite::Clone, numel_, byteSize());
         }
         return copy;
@@ -1405,8 +1426,7 @@ rtdata::Object *Array::clone(
     Array *copy = createSlotsRank(allocator, std::span<const int64_t>(extents_, rank_), capacity_);
     copy->elemTypeCode_ = elemTypeCode;
     copy->elemType_     = arrayType->elemType();
-    const rtdata::Object *const *srcArr =
-        reinterpret_cast<const rtdata::Object *const *>(dataPtr_);
+    const rtdata::Object *const *srcArr = reinterpret_cast<const rtdata::Object *const *>(dataAt());
 
     if (type::isGCTraced(elemTypeCode) && fixedArray_ == nullptr) {
         for (size_t i = 0; i < numel_; ++i) {
@@ -1432,7 +1452,7 @@ rtdata::Object *Array::clone(
             fixedArray_->clone(allocator, typeInfo, deep));
         copy->dataPtr_ = reinterpret_cast<std::byte *>(copy->fixedArray_->data());
     } else {
-        std::memcpy(copy->inlineData_, dataPtr_, numel_ * sizeof(slot_t));
+        std::memcpy(copy->inlineData_, dataAt(), numel_ * sizeof(slot_t));
     }
     camel::profile::arrayCopy(
         camel::profile::ArrayCopySite::Clone,
@@ -1456,7 +1476,7 @@ void Array::print(std::ostream &os, const type::Type *typeInfo) const {
         if (isCompact() && isAggregateElement()) {
             std::vector<std::byte> bytes(byteSize());
             if (byteSize() > 0) {
-                std::memcpy(bytes.data(), dataPtr_, byteSize());
+                std::memcpy(bytes.data(), dataAt(), byteSize());
             }
             std::vector<int64_t> extents(extents_, extents_ + rank_);
             const size_t elementSize = elementSize_;
