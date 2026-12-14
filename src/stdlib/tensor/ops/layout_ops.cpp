@@ -18,6 +18,7 @@
 #include "catalog.h"
 #include "support.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <array>
 #include <format>
@@ -567,9 +568,11 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
     // tensor, and the container's length (an int the container answers with) when it is one.
     const std::array<vjp_node_t, 1> containerOnly{lhs};
     const std::array<vjp_node_t, 2> lhsAxis{lhs, axis};
-    const vjp_node_t split = lhsTensor
-                                 ? b.addOper(Type::Int64(), "tensor:dim", lhsAxis)
-                                 : b.addOper(Type::Int64(), "std:struct/len_arr", containerOnly);
+    const vjp_node_t split = lhsTensor ? b.addOper(Type::Int64(), "tensor:dim", lhsAxis)
+                                       : b.addOper(
+                                             Type::Int64(),
+                                             camel::core::coreOperatorUri("struct/len_arr"),
+                                             containerOnly);
     // The core's own slice node, five words: the value, the axis, the two bounds and the step. Both
     // bounds are written here, so neither is null, and the step is the constant 1. The adjoint
     // slices dy out with
@@ -580,7 +583,7 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
             lhs,
             addTensorOper(
                 b,
-                "std:op/slice_sub",
+                camel::core::coreOperatorUri("op/slice_sub"),
                 {*dy, axis, staticInt(b, 0), split, staticInt(b, 1)}));
     }
     if (rhsTensor) {
@@ -590,7 +593,7 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
             rhs,
             addTensorOper(
                 b,
-                "std:op/slice_sub",
+                camel::core::coreOperatorUri("op/slice_sub"),
                 {*dy, axis, split, total, staticInt(b, 1), staticInt(b, 3)}));
     }
 }
@@ -624,11 +627,12 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
             return; // an array whose elements have no tangent: the take has none either
         }
         const std::array<vjp_node_t, 1> zeroInputs{call.inputs[0]};
-        const vjp_node_t zero = b.addOper(tangent, "std:tangent/zeros_arr", zeroInputs);
+        const vjp_node_t zero =
+            b.addOper(tangent, camel::core::coreOperatorUri("tangent/zeros_arr"), zeroInputs);
         const std::array<vjp_node_t, 4> scatter{zero, call.inputs[1], *dy, call.inputs[2]};
         b.accumulateGradient(
             call.inputs[0],
-            b.addOper(tangent, "std:tangent/scatter_take_arr", scatter));
+            b.addOper(tangent, camel::core::coreOperatorUri("tangent/scatter_take_arr"), scatter));
         return;
     }
     b.accumulateGradient(
@@ -667,11 +671,12 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
         return; // an array whose elements have no tangent: the read has none either
     }
     const std::array<vjp_node_t, 1> zeroInputs{call.inputs[0]};
-    const vjp_node_t zero = b.addOper(tangent, "std:tangent/zeros_arr", zeroInputs);
+    const vjp_node_t zero =
+        b.addOper(tangent, camel::core::coreOperatorUri("tangent/zeros_arr"), zeroInputs);
     const std::array<vjp_node_t, 3> scatter{zero, call.inputs[1], *dy};
     b.accumulateGradient(
         call.inputs[0],
-        b.addOper(tangent, "std:tangent/scatter_add_arr", scatter));
+        b.addOper(tangent, camel::core::coreOperatorUri("tangent/scatter_add_arr"), scatter));
 }
 
 // pick_at(t, position, length): the element at `position` of a rank-1 tensor whose length `length`

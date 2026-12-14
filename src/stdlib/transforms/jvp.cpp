@@ -44,6 +44,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/utils/type.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <array>
 #include <format>
@@ -987,7 +988,8 @@ std::optional<GraphId> reverseStubOf(
                 "`{}` declares only a reverse rule (`#vjp`), which has no forward: its derivative "
                 "can be taken in reverse mode, and a forward-mode use of it has no answer",
                 callee.name()))};
-    const gc_node_ref_t fault = draft.addOperNode(Type::Never(), nullptr, "std:op/fail");
+    const gc_node_ref_t fault =
+        draft.addOperNode(Type::Never(), nullptr, camel::core::coreOperatorUri("op/fail"));
     draft.setNormInputs(fault, said);
     draft.setExitNode(fault);
     draft.setOutputNode(fault);
@@ -5267,8 +5269,10 @@ bool JvpLift::run() {
                     Type *elementType      = const_cast<Type *>(arrayType->elemType());
                     TupleType *elementPair = pairOf(elementType);
                     Type *zippedType       = ArrayType::create(elementPair);
-                    const gc_node_ref_t zipped =
-                        transaction.edit().addOperNode(zippedType, nullptr, "std:struct/zip");
+                    const gc_node_ref_t zipped = transaction.edit().addOperNode(
+                        zippedType,
+                        nullptr,
+                        camel::core::coreOperatorUri("struct/zip"));
                     const std::array<gc_node_ref_t, 2> zipArguments{valueArray, iterableTangent};
                     transaction.edit().setNormInputs(zipped, zipArguments);
                     loopInputs.push_back(zipped);

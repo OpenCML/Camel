@@ -43,6 +43,7 @@
 // call the front end writes says it in its operands.
 #include "camel/runtime/node_operator_view.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -2283,12 +2284,17 @@ void buildReverseBody(
     std::vector<gc_node_ref_t> args{dy};
     for (size_t c = 0; c < loop.residualTypes.size(); ++c) {
         const std::array<gc_node_ref_t, 2> at{tapePorts[c], ports.front()};
-        args.push_back(addOper(transaction, loop.residualTypes[c], "std:op/idx_arr", at));
+        args.push_back(addOper(
+            transaction,
+            loop.residualTypes[c],
+            camel::core::coreOperatorUri("op/idx_arr"),
+            at));
     }
     const gc_node_ref_t pullback = draft.addFuncNode(loop.bodyPullback, loop.bodyTangentsType);
     draft.setNormInputs(pullback, args);
     const std::array<gc_node_ref_t, 2> step{ports.front(), addLoopInt(transaction, 1)};
-    std::vector<gc_node_ref_t> next{addOper(transaction, Type::Int64(), "std:op/sub_l", step)};
+    std::vector<gc_node_ref_t> next{
+        addOper(transaction, Type::Int64(), camel::core::coreOperatorUri("op/sub_l"), step)};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
@@ -2335,11 +2341,12 @@ void buildReverseBody(
         // here, where the iterated value's own type is in hand.
         const TangentSpace *const space =
             DerivativeRegistry::instance().findTangentSpace(loop.iterableType);
-        const std::string_view scatterUri = (isNumericArrayType(loop.iterableType) &&
-                                             machineryTangentTypeOf(loop.iterableType) != nullptr &&
-                                             space != nullptr && !space->scatterUri.empty())
-                                                ? std::string_view(space->scatterUri)
-                                                : std::string_view("std:tangent/scatter_add_arr");
+        const std::string scatterUri =
+            (isNumericArrayType(loop.iterableType) &&
+             machineryTangentTypeOf(loop.iterableType) != nullptr && space != nullptr &&
+             !space->scatterUri.empty())
+                ? std::string(space->scatterUri)
+                : camel::core::coreOperatorUri("tangent/scatter_add_arr");
         next.push_back(addOper(
             transaction,
             loop.tangentsType->typeAt(*loop.arrayTangent),
@@ -3793,7 +3800,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             if (payload.size() >= sizeof(rt::GCOperBody)) {
                 const std::string uri(
                     reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri());
-                if (uri == "tensor:where" || uri == "std:op/where") {
+                if (uri == "tensor:where" || uri == camel::core::coreOperatorUri("op/where")) {
                     const auto norm = forward.normInputsOf(node);
                     return !norm.empty() && input == norm.front();
                 }
@@ -3817,8 +3824,9 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         }
         const std::string_view uri =
             reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri();
-        return uri == "tensor:shape" || uri == "std:op/len_arr" || uri == "std:op/len_str" ||
-               uri == "tensor:rank" || uri == "tensor:numel";
+        return uri == "tensor:shape" || uri == camel::core::coreOperatorUri("op/len_arr") ||
+               uri == camel::core::coreOperatorUri("op/len_str") || uri == "tensor:rank" ||
+               uri == "tensor:numel";
     };
     // A discrete value: an integer or a boolean. Its derivative is zero by definition (design
     // principles 9.9), so it is never tainted and never refused, whatever it was computed from.
@@ -4636,7 +4644,11 @@ void Backward::visitFill(gc_node_ref_t node) {
             const std::array<gc_node_ref_t, 2> at{moved.value, index};
             accumulate(
                 values[i],
-                autodiff::addOper(targetTransaction_, elementTangent, "std:op/idx_arr", at));
+                autodiff::addOper(
+                    targetTransaction_,
+                    elementTangent,
+                    camel::core::coreOperatorUri("op/idx_arr"),
+                    at));
         }
         return;
     }
@@ -4674,7 +4686,8 @@ void Backward::visitForward(gc_node_ref_t node, bool convert) {
     gc_node_ref_t g = gradient(node);
     if (convert &&
         !sourceTangent->equals(machineryTangentTypeOf(typeOf(forwardTransaction_, node)))) {
-        const gc_node_ref_t cast = target().addOperNode(sourceTangent, nullptr, "std:op/cast");
+        const gc_node_ref_t cast =
+            target().addOperNode(sourceTangent, nullptr, camel::core::coreOperatorUri("op/cast"));
         target().setNormInputs(cast, std::span<const gc_node_ref_t>(&g, 1));
         g = cast;
     }

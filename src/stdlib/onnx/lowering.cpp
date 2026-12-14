@@ -26,6 +26,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -1596,13 +1597,13 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:erf", sameTypeOp("Erf", 1));
     add("tensor:where", lowerWhere);
     // A type name applied to an array is the core's conversion (src/builtin/operators/array_convert.h).
-    for (const char *uri :
-         {"std:op/atoi",
-          "std:op/atol",
-          "std:op/atof",
-          "std:op/atod",
-          "std:op/atobf",
-          "std:op/atof6"}) {
+    for (const std::string &uri :
+         {camel::core::coreOperatorUri("op/atoi"),
+          camel::core::coreOperatorUri("op/atol"),
+          camel::core::coreOperatorUri("op/atof"),
+          camel::core::coreOperatorUri("op/atod"),
+          camel::core::coreOperatorUri("op/atobf"),
+          camel::core::coreOperatorUri("op/atof6")}) {
         add(uri, lowerCast);
     }
 
@@ -1648,45 +1649,46 @@ LoweringRegistry::LoweringRegistry() {
     // Builtin scalar operators (only reached when an operand depends on the model input).
     for (const char *suffix : {"i", "l", "f", "d"}) {
         const std::string t(suffix);
-        add("std:op/add_" + t, scalarOp("Add", 2));
-        add("std:op/sub_" + t, scalarOp("Sub", 2));
-        add("std:op/mul_" + t, scalarOp("Mul", 2));
-        add("std:op/div_" + t, scalarOp("Div", 2));
-        add("std:op/neg_" + t, scalarOp("Neg", 1));
-        add("std:op/lt_" + t, scalarCompare("Less", false));
-        add("std:op/le_" + t, scalarCompare("LessOrEqual", false));
-        add("std:op/gt_" + t, scalarCompare("Greater", false));
-        add("std:op/ge_" + t, scalarCompare("GreaterOrEqual", false));
-        add("std:op/eq_" + t, scalarCompare("Equal", false));
+        add(camel::core::coreOperatorUri("op/add_") + t, scalarOp("Add", 2));
+        add(camel::core::coreOperatorUri("op/sub_") + t, scalarOp("Sub", 2));
+        add(camel::core::coreOperatorUri("op/mul_") + t, scalarOp("Mul", 2));
+        add(camel::core::coreOperatorUri("op/div_") + t, scalarOp("Div", 2));
+        add(camel::core::coreOperatorUri("op/neg_") + t, scalarOp("Neg", 1));
+        add(camel::core::coreOperatorUri("op/lt_") + t, scalarCompare("Less", false));
+        add(camel::core::coreOperatorUri("op/le_") + t, scalarCompare("LessOrEqual", false));
+        add(camel::core::coreOperatorUri("op/gt_") + t, scalarCompare("Greater", false));
+        add(camel::core::coreOperatorUri("op/ge_") + t, scalarCompare("GreaterOrEqual", false));
+        add(camel::core::coreOperatorUri("op/eq_") + t, scalarCompare("Equal", false));
         // `!=` is `!(==)`: a scalar comparison's negation exports as `Equal` followed by `Not`,
         // so the table has one row for the equality and one for the negation, and none for a
         // not-equal node.
     }
-    add("std:op/and", scalarOp("And", 2));
-    add("std:op/or", scalarOp("Or", 2));
-    add("std:op/not", scalarOp("Not", 1));
+    add(camel::core::coreOperatorUri("op/and"), scalarOp("And", 2));
+    add(camel::core::coreOperatorUri("op/or"), scalarOp("Or", 2));
+    add(camel::core::coreOperatorUri("op/not"), scalarOp("Not", 1));
     for (const char *from : {"i", "l", "f", "d"}) {
         for (const char *to : {"i", "l", "f", "d"}) {
-            add(std::format("std:op/{}to{}", from, to), lowerScalarCast);
+            add(std::format("{}:op/{}to{}", camel::core::kCoreOperatorProtocol, from, to),
+                lowerScalarCast);
         }
     }
-    add("std:op/idx_arr", lowerArrayIndex);
+    add(camel::core::coreOperatorUri("op/idx_arr"), lowerArrayIndex);
     // The take of an integer array, the second index form a subscript writes (design principles
     // 5.4): `t[idx]` is the take along the first dimension, `m[:, idx]` the same take along the
     // dimension it names, both one Gather.
-    add("std:op/idx_take", lowerArrayTake);
+    add(camel::core::coreOperatorUri("op/idx_take"), lowerArrayTake);
     // The core's own slice: the node `t[a:b:s]` and `slice(t, axis, a, b, s)` both build, for
     // any rank, any axis and any element type. It is the only slice the language has, so every
     // slice in a program reaches this lowering.
-    add("std:op/slice_sub", lowerSliceSub, 10);
+    add(camel::core::coreOperatorUri("op/slice_sub"), lowerSliceSub, 10);
     // The same operator's adjoint, which a training step's backward pass builds (the scatter is
     // the reverse of the forward slice, not a gradient operator of ONNX). It writes the positions
     // with `ScatterND` and computes them with `Range`, opset 11 operators, whose columns are
     // broadcast with an `Unsqueeze` that takes its axes as an input (opset 13).
-    add("std:tangent/scatter_slice_arr", lowerScatterSliceArr, 13);
+    add(camel::core::coreOperatorUri("tangent/scatter_slice_arr"), lowerScatterSliceArr, 13);
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
-    add("std:tangent/zeros_arr", tangentZerosArrOp(), 9);
+    add(camel::core::coreOperatorUri("tangent/zeros_arr"), tangentZerosArrOp(), 9);
     // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
     // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
     // registration below names 16 rather than the 13 the other scatters take.

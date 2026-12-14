@@ -90,6 +90,7 @@
 #include "camel/runtime/resources.h"
 #include "camel/runtime/retype.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -579,7 +580,8 @@ gc_node_ref_t emitCallThroughValue(
             if (types != nullptr) {
                 taken = types->apply(taken);
             }
-            const gc_node_ref_t take = draft.addOperNode(taken, nullptr, "std:enum/field");
+            const gc_node_ref_t take =
+                draft.addOperNode(taken, nullptr, camel::core::coreOperatorUri("enum/field"));
             const std::vector<gc_node_ref_t> operands{variantTag, fieldIndex, value};
             draft.setNormInputs(take, operands);
             norm.push_back(take);
@@ -615,7 +617,8 @@ gc_node_ref_t emitCallThroughValue(
     // arm count together. When the caller already has the node, it is the pair's `Join` (`place`),
     // so the branch is the same branch and the node keeps its identity.
     camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
-    const gc_node_ref_t tag = draft.addOperNode(ty::Type::Int64(), nullptr, "std:enum/tag");
+    const gc_node_ref_t tag =
+        draft.addOperNode(ty::Type::Int64(), nullptr, camel::core::coreOperatorUri("enum/tag"));
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
     std::vector<gc_node_ref_t> cases;
     for (size_t k = 0; k + 1 < family.variants.size(); ++k) {
@@ -1672,7 +1675,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
                 GCOperBody body;
                 body.op            = nullptr;
-                body.oper          = camel::core::OperatorTable::instance().intern("std:enum/make");
+                body.oper          = camel::core::OperatorTable::instance().intern(
+                    camel::core::coreOperatorUri("enum/make"));
                 DraftNodeInit init = snapshotOf(draft, id);
                 init.kind          = GCNodeKind::Oper;
                 // The node's type and the slot's type are one answer, and the value being written
@@ -1738,8 +1742,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 if (region != insertAt) {
                     draft.setInsertRegion(region);
                 }
-                const gc_node_ref_t made =
-                    draft.addOperNode(intoEnum->second, nullptr, "std:enum/make");
+                const gc_node_ref_t made = draft.addOperNode(
+                    intoEnum->second,
+                    nullptr,
+                    camel::core::coreOperatorUri("enum/make"));
                 const std::vector<gc_node_ref_t> operands{tagNode, value};
                 draft.setNormInputs(made, operands);
                 if (region != insertAt) {
