@@ -112,6 +112,10 @@ struct GrowableSpaceConfig {
     // Free-list spaces only: read the size of a freed block from its header and keep no table
     // of sizes (see FreeListAllocator). For spaces that only a collector frees.
     bool sizesFromHeaders = false;
+    // Free-list spaces only: whether the payloads are `rtdata::Object` values, so a release can
+    // ask a value how many bytes it was allocated with. Default false means the payloads are raw
+    // memory (data blocks): there is no object at the payload to ask.
+    bool payloadIsValue = false;
 };
 
 /// Occupancy of a growable space. `usedBytes` counts object headers.
@@ -176,6 +180,11 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     /// Never returns null: throws MemoryExhausted.
     void *alloc(size_t size, size_t align = alignof(slot_t)) override;
     void free(void *payload, size_t payloadSize) override;
+    /// The release of a slot the space hands out and takes straight back, so that it has a segment
+    /// from construction on: there is no `rtdata::Object` at that payload, so the stated size is
+    /// checked against the block's header instead of being asked of a value. A value is released
+    /// through `free`; see `FreeListAllocator::releaseReservation`.
+    void releaseReservation(void *payload, size_t payloadSize);
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
     void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;

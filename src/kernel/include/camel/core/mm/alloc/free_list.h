@@ -5,6 +5,7 @@
 
 #include "allocator.h"
 #include "asan_region.h"
+#include "camel/core/mm/value_size.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 #include "header.h"
@@ -29,8 +30,10 @@ namespace camel::core::mm {
 class FreeListAllocator : public IAllocator {
   public:
     explicit FreeListAllocator(
-        size_t capacity, const char *debugRegion = nullptr, bool sizesFromHeaders = false)
-        : capacity_(capacity), debugRegion_(debugRegion), sizesFromHeaders_(sizesFromHeaders) {
+        size_t capacity, const char *debugRegion = nullptr, bool sizesFromHeaders = false,
+        bool payloadIsValue = false)
+        : capacity_(capacity), debugRegion_(debugRegion), sizesFromHeaders_(sizesFromHeaders),
+          payloadIsValue_(payloadIsValue) {
         size_t aligned_capacity = alignUp(capacity, alignof(slot_t));
         size_t num_units        = aligned_capacity / sizeof(slot_t);
 
@@ -158,6 +161,46 @@ class FreeListAllocator : public IAllocator {
         // bytes another value still holds. A debug-only check would report the defect only in the
         // build that does not ship.
         if (sizesFromHeaders_) {
+            // A payload in a value space is the value itself: the bytes it records having been
+            // allocated with are the second answer to the stated size, so a drifted statement
+            // shows up here instead of taking the wrong number of bytes out of the space. A
+            // payload of a space that holds raw memory has no object to ask; the stated size is
+            // the only one there, and `totalFor` above is the length the free list links with.
+            if (payloadIsValue_) {
+                const auto *object = static_cast<const rtdata::Object *>(payload);
+                GUARD(
+                    static_cast<size_t>(sizeForFree(object->kind(), object)) == payloadSize,
+                    "The payload size stated at release does not match the size the value "
+                    "records");
+            }
+        } else {
+            auto allocIt = allocatedSizes_.find(payload);
+            GUARD(
+                allocIt != allocatedSizes_.end(),
+                "Free pointer was not allocated by this allocator.");
+            GUARD(
+                allocIt->second == total_size,
+                "The payload size stated at release does not match the size the allocation "
+                "recorded");
+            allocatedSizes_.erase(allocIt);
+        }
+
+        releaseBlockLocked(payload, total_size);
+    }
+
+    /// The release of a slot that is not a value: the space hands one out and takes it straight
+    /// back, so that it has a segment from construction on, and there is no `rtdata::Object` at
+    /// that payload to ask for its size. The stated size is checked against the block's own header
+    /// -- which every allocated payload has -- and the block goes back into the free list by the
+    /// same steps as `free`. A release of a value goes through `free`, where the value is asked
+    /// how many bytes it was allocated with; this entry never stands in for that one.
+    void releaseReservation(void *payload, size_t payloadSize) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (UNLIKELY(!payload))
+            return;
+
+        const size_t total_size = totalFor(payloadSize);
+        if (sizesFromHeaders_) {
             GUARD(
                 headerOf(payload)->size() == total_size,
                 "The payload size stated at release does not match the block's header");
@@ -173,37 +216,7 @@ class FreeListAllocator : public IAllocator {
             allocatedSizes_.erase(allocIt);
         }
 
-        GUARD(total_size % alignof(slot_t) == 0, "Object size not aligned");
-        GUARD(total_size >= sizeof(ObjectHeader), "Invalid object size");
-
-        std::byte *blockData = static_cast<std::byte *>(payload) - sizeof(ObjectHeader);
-        GUARD(blockData >= start_ && blockData < end_, "Free pointer is out of allocator range.");
-        GUARD(blockData + total_size <= end_, "Free block exceeds allocator range.");
-
-        // Detect double frees by checking overlap with any free block.
-        EXEC_WHEN_DEBUG({
-            FreeBlock *fb = freeList_;
-            while (fb) {
-                std::byte *fb_addr = reinterpret_cast<std::byte *>(fb);
-                GUARD(
-                    fb_addr >= start_ && fb_addr < end_,
-                    "Free list pointer is out of allocator range.");
-                GUARD(fb->size >= sizeof(FreeBlock), "Free list block size is invalid.");
-                GUARD(fb_addr + fb->size <= end_, "Free list block exceeds allocator range.");
-                std::byte *fb_start  = reinterpret_cast<std::byte *>(fb);
-                std::byte *fb_end    = fb_start + fb->size;
-                std::byte *block_end = blockData + total_size;
-
-                // Check for overlap, excluding adjacency.
-                GUARD(!(blockData < fb_end && block_end > fb_start), "Double free detected");
-
-                fb = fb->next;
-            }
-        });
-
-        // ASAN: what the space has just taken back becomes unreadable again, so the next write
-        // through a pointer that still names it is reported there (`asan_region.h`).
-        poisonFreePayload(insertAndCoalesce(blockData, total_size));
+        releaseBlockLocked(payload, total_size);
     }
 
     void freeBulk(const std::vector<FreeRequest> &requests) override {
@@ -220,9 +233,15 @@ class FreeListAllocator : public IAllocator {
             // The same check as `free`, and in every build for the same reason: the stated size is
             // the length this block takes back out of the space.
             if (sizesFromHeaders_) {
-                GUARD(
-                    reinterpret_cast<ObjectHeader *>(hdr)->size() == obj_size,
-                    "The payload size stated at release does not match the block's header");
+                // The same check as in `free`: a value records the bytes it was allocated with.
+                if (payloadIsValue_) {
+                    const auto *object = static_cast<const rtdata::Object *>(request.payload);
+                    GUARD(
+                        static_cast<size_t>(sizeForFree(object->kind(), object)) ==
+                            request.payloadSize,
+                        "The payload size stated at release does not match the size the value "
+                        "records");
+                }
             } else {
                 auto allocIt = allocatedSizes_.find(request.payload);
                 GUARD(
@@ -513,11 +532,53 @@ class FreeListAllocator : public IAllocator {
     // are freed only by a collector that walks the headers anyway (the elder space). The
     // manually freed spaces keep the table, which also catches a pointer freed twice.
     bool sizesFromHeaders_ = false;
+    // Whether a payload here is an `rtdata::Object`, so a release can ask the value how many bytes
+    // it was allocated with. A space that holds raw memory (data blocks) keeps this false: there
+    // is no object at the payload to ask, and the stated size is the only one.
+    bool payloadIsValue_ = false;
 
     // Helper: get the object header from a user pointer.
     ObjectHeader *headerOf(void *ptr) const {
         return reinterpret_cast<ObjectHeader *>(
             static_cast<std::byte *>(ptr) - sizeof(ObjectHeader));
+    }
+
+    // The steps that put an allocated block back into the free list, shared by both release
+    // entries above: the alignment and range checks, the double-free check, and the insert with its
+    // coalescing. Assumes the mutex is held and that the block's stated length has already been
+    // checked against the second answer the space keeps for it.
+    void releaseBlockLocked(void *payload, size_t total_size) {
+        GUARD(total_size % alignof(slot_t) == 0, "Object size not aligned");
+        GUARD(total_size >= sizeof(ObjectHeader), "Invalid object size");
+
+        std::byte *blockData = static_cast<std::byte *>(payload) - sizeof(ObjectHeader);
+        GUARD(blockData >= start_ && blockData < end_, "Free pointer is out of allocator range.");
+        GUARD(blockData + total_size <= end_, "Free block exceeds allocator range.");
+
+        // Detect double frees by checking overlap with any free block.
+        EXEC_WHEN_DEBUG({
+            FreeBlock *fb = freeList_;
+            while (fb) {
+                std::byte *fb_addr = reinterpret_cast<std::byte *>(fb);
+                GUARD(
+                    fb_addr >= start_ && fb_addr < end_,
+                    "Free list pointer is out of allocator range.");
+                GUARD(fb->size >= sizeof(FreeBlock), "Free list block size is invalid.");
+                GUARD(fb_addr + fb->size <= end_, "Free list block exceeds allocator range.");
+                std::byte *fb_start  = reinterpret_cast<std::byte *>(fb);
+                std::byte *fb_end    = fb_start + fb->size;
+                std::byte *block_end = blockData + total_size;
+
+                // Check for overlap, excluding adjacency.
+                GUARD(!(blockData < fb_end && block_end > fb_start), "Double free detected");
+
+                fb = fb->next;
+            }
+        });
+
+        // ASAN: what the space has just taken back becomes unreadable again, so the next write
+        // through a pointer that still names it is reported there (`asan_region.h`).
+        poisonFreePayload(insertAndCoalesce(blockData, total_size));
     }
 
     // ASAN: a block's free-list link (size and next, at its start) has to stay readable -- the

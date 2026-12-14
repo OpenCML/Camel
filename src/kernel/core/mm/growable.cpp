@@ -205,7 +205,11 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     const size_t segmentBytes  = nextSegmentBytes(blockBytes, count);
     FreeListAllocator *segment = nullptr;
     try {
-        segment = new FreeListAllocator(segmentBytes, config_.name, config_.sizesFromHeaders);
+        segment = new FreeListAllocator(
+            segmentBytes,
+            config_.name,
+            config_.sizesFromHeaders,
+            config_.payloadIsValue);
     } catch (const std::bad_alloc &) {
         throwHostExhausted(blockBytes);
     }
@@ -247,6 +251,20 @@ void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
     }
     const size_t blockBytes = totalFor(payloadSize);
     segment->free(payload, payloadSize);
+    noteFreed(blockBytes);
+}
+
+void GrowableFreeListAllocator::releaseReservation(void *payload, size_t payloadSize) {
+    if (UNLIKELY(!payload)) {
+        return;
+    }
+    FreeListAllocator *segment = segmentOf(payload);
+    ASSERT(segment != nullptr, "Release pointer was not handed out by this space.");
+    if (UNLIKELY(!segment)) {
+        return;
+    }
+    const size_t blockBytes = totalFor(payloadSize);
+    segment->releaseReservation(payload, payloadSize);
     noteFreed(blockBytes);
 }
 
