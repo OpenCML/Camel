@@ -35,7 +35,7 @@
  *   borrow-or-foreign-type  a view or a reference used only while the caller's program is
  *                           alive, or a `Program` of `camel::tiles` and not the runtime's
  *
- * `docs/technical/36_gc_handle_rules.md` states the four as the exceptions of rule 7. A holder
+ * The four are the exceptions of rule 7. A holder
  * with no such comment, a label outside the four, or a comment with no reason after `--` is
  * *unexplained*, and that is the only thing the hard gate reports.
  *
@@ -79,7 +79,7 @@ const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
 /** The two names the rule exempts outright: the handle, and the owner that pins. */
 const EXEMPT_CLASSES = new Set(['ProgramHold', 'GCGraphManager'])
 
-/** The four reasons a holder may give for not pinning. See docs/technical/36_gc_handle_rules.md. */
+/** The four reasons a holder may give for not pinning. */
 const EXEMPT_LABELS = new Set([
     'heap-self-tracking',
     'kept-by-another-root',
@@ -434,7 +434,7 @@ if (enforce && unexplained.length > 0) {
     console.error(
         'check-program-holders: a class member names a Program it does not root and does not ' +
             'explain: hold it through ProgramHold, or say at the declaration which of the four ' +
-            'reasons lets it stay (docs/technical/36_gc_handle_rules.md, rule 7)',
+            'reasons lets it stay',
     )
     process.exit(1)
 }

@@ -23,7 +23,7 @@
  * relocates the payload with its type, and from there arrays and maps trace their Json
  * elements, which trace themselves. Nothing about a Json is an untyped slot. A JsonValue is
  * built in one operator call and never changed afterwards (rule 6 of
- * docs/technical/36_gc_handle_rules.md holds trivially; create() still passes the payload
+ * the rule holds trivially; create() still passes the payload
  * through the write barrier, as every module object does).
  *
  * This is not a general dynamic type: the language has no run-time type discrimination

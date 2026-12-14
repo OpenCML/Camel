@@ -32,7 +32,7 @@ namespace detail {
 /// and nothing compared them, so a value and a type that disagree were traced by a loop that read
 /// `codes[i]` past the end of the type's array: a garbage code that happens to be a traced kind
 /// crashed at `typeAt(i)`, and one that is not a traced kind was skipped in silence and its
-/// reference was never relocated (the stale pointer `docs/technical/36_gc_handle_rules.md` is
+/// reference was never relocated (the stale pointer is
 /// about). The trace stops here rather than reading on: a disagreeing
 /// value is a memory-safety bug, and a guard that reports one and then reads anyway is worse than
 /// no guard, because it turns "I know this is wrong" into a read that may be taken as data.
@@ -40,8 +40,7 @@ inline std::string membersBeyondTypeReading(
     const void *value, const type::TupleType *tupleType, size_t members) {
     return std::format(
         "Tuple trace: a tuple value ({}) has {} member(s) but its type declares {}; the collector "
-        "trusts a value's static type, so this is a memory-safety bug and not a diagnostic question "
-        "(docs/technical/36_gc_handle_rules.md)",
+        "trusts a value's static type, so this is a memory-safety bug and not a diagnostic question ",
         value,
         members,
         tupleType->size());

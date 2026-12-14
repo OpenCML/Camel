@@ -1679,7 +1679,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Everything else this kernel reads lives on the GC heap, and every call below can collect -- a
     // generic rule's instance is made here and a rule's `when` condition runs here -- so each is
     // read again from where the collector keeps it, which is rule 2 of
-    // docs/technical/36_gc_handle_rules.md. The rule is the address most exposed to this: under
+    // The rule is the address most exposed to this: under
     // `--gc-check poison` the collector writes its poison word where the rule had been, and
     // `rule->name()` in the answer at the end of this function would read that word -- SIGSEGV with
     // `nameId` 0xf3900000. The rule is rooted for the length of the kernel and read from the

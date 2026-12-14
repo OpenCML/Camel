@@ -68,7 +68,7 @@ struct FrameLayout {
     /// it is the one a call site reads. The record is the version's own -- made with the graph
     /// (`graph.cpp`), freed in `~GCGraph`, never moved by a collection -- so the share is taken
     /// once per version, on the first ask, and every frame of that version borrows it
-    /// (docs/technical/23_gc_runtime_lifetime.md: the layout is "freed with the graph";
+    /// (the layout is "freed with the graph";
     /// docs/technical/22_gcgraph_native_layout.md: "released with the graph", and "only the graph's
     /// frames refer to it").
     ///
