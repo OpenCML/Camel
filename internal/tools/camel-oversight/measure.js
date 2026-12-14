@@ -223,20 +223,22 @@ async function branchesOf(git) {
 
 /// Branches already merged into develop and not deleted, local and on origin.
 async function mergedOf(git) {
-    const merged = (ref) => git(['merge-base', '--is-ancestor', ref, 'origin/develop']).then(() => true, () => false)
+    // One walk for all of them: `--merged` lists the references whose tip develop contains, the same
+    // question `merge-base --is-ancestor` asks of one reference. Asked once per branch it was one git
+    // process per branch, in a row, and on a checkout with hundreds of remote branches that was most
+    // of a beat.
+    const mergedInto = async (pattern) =>
+        (await git(['for-each-ref', '--merged=origin/develop', '--format=%(refname:short)', pattern]))
+            .split('\n')
+            .filter(Boolean)
     // Only the work branches a lane leaves behind (lane/, and the b/ copies a batch merge rehangs);
     // probes, records and baselines are kept on purpose (agents/branching.md) and are not leftovers.
-    const local = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
-        .split('\n')
-        .filter((name) => name && !PROTECTED.includes(name) && /^(lane|b)\//.test(name))
-    const remote = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin']))
-        .split('\n')
+    const mergedLocal = (await mergedInto('refs/heads')).filter(
+        (name) => !PROTECTED.includes(name) && /^(lane|b)\//.test(name),
+    )
+    const mergedRemote = (await mergedInto('refs/remotes/origin'))
         .map((name) => name.replace(/^origin\//, ''))
-        .filter((name) => name && name !== 'HEAD' && !PROTECTED.includes(name))
-    const mergedLocal = []
-    for (const name of local) if (await merged(name)) mergedLocal.push(name)
-    const mergedRemote = []
-    for (const name of remote) if (await merged(`origin/${name}`)) mergedRemote.push(name)
+        .filter((name) => name && name !== 'HEAD' && name !== 'origin' && !PROTECTED.includes(name))
     return { mergedLocal, mergedRemote }
 }
 
@@ -470,8 +472,21 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
     // say "has not moved" about a branch that may well have, so those readings are not taken at all.
     const stale = fetched !== 'ok' && fetched !== 'skipped' ? { unreadable: 'fetch failed; remote references not refreshed' } : null
     const remote = (read) => (stale ? Promise.resolve(stale) : attempt(read))
-    return {
-        at: Date.now(),
+    // How long each slow part of the reading took, in milliseconds. A beat that outlasts the watch
+    // interval skips the beats behind it, and the reading the panel serves grows old; this names the
+    // part that took the time instead of leaving "the reading is stale" as the whole answer.
+    const took = {}
+    const timed = async (name, read) => {
+        const begun = Date.now()
+        try {
+            return await read()
+        } finally {
+            took[name] = Date.now() - begun
+        }
+    }
+    const started = Date.now()
+    const reading = {
+        at: started,
         repo,
         fetched,
         develop: await remote(async () => ({
@@ -497,7 +512,7 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         }),
         // The newest commit on integration that changed the owner's rules, and whether it names the rule
         // it changes: those two files are the owner's constraints, and the line is where that is said.
-        ownerRuleChange: await remote(async () => {
+        ownerRuleChange: await timed('ownerRuleChange', () => remote(async () => {
             const paths = ['internal/collab/owner-rules.md', 'test/tools/owner-rules.test.mjs']
             const log = await git(['log', '-1', '--format=%H%x1f%ct%x1f%B', 'origin/integration', '--', ...paths])
             if (!log) return { none: true }
@@ -522,13 +537,13 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 marked: /^Owner-Rule-Change:[ \t]*\S/m.test(body),
                 subject: body.split('\n')[0],
             }
-        }),
+        })),
         // The new reds of the newest promotion that no card answers for, and how long they have stood.
         // A new red is fixed by the lane that owns it, or registered as a known red with evidence (a
         // row of the card table); until one of the two happens the age is the clock the rule watches.
         // Read from the pushed line, like everything else here: a workspace on another branch cannot
         // answer for it.
-        newReds: await remote(async () => {
+        newReds: await timed('newReds', () => remote(async () => {
             const dir = 'internal/reports'
             // The tables reach integration with the record that names them, so they are read from the
             // references this beat refreshed once, above (`fetched`, or the caller's `refsRefreshed`):
@@ -605,14 +620,14 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 // result names the one commit yet.
                 mergesSince: Number(await git(['rev-list', '--count', '--merges', `--since=${at}`, 'origin/integration'])),
             }
-        }),
+        })),
         // The newest whole-tree reading (every layer, the slow one included), by the commit that
         // published its record on integration: the fast layer has the promotion's table, and a case
         // in the slow layer is watched by nothing else.
-        dailyAll: await remote(async () => {
+        dailyAll: await timed('dailyAll', () => remote(async () => {
             const at = await git(['log', '-1', '--format=%ct', 'origin/integration', '--', 'internal/reports/*-daily-all.record.json'])
             return at === '' ? { none: true } : { ageMinutes: Math.round((Date.now() / 1000 - Number(at)) / 60) }
-        }),
+        })),
         // What the other side pushed that has not reached the line the lanes build on: `integration`,
         // the tree a lane rebases onto and a merge seat merges into. `develop` is the promotion point,
         // not the build tree -- it lags integration by design (promotions are about two hours apart),
@@ -649,15 +664,18 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             (info) => ({ ageSeconds: Math.round((Date.now() - info.mtimeMs) / 1000) }),
             (error) => (error && error.code === 'ENOENT' ? null : { unreadable: firstLine(error) }),
         ),
-        branches: await attempt(() => branchesOf(git)),
-        merged: await attempt(() => mergedOf(git)),
-        backlog: await attempt(() => backlogOf(git)),
-        items: itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true },
-        panel: await attempt(() => buildPanelOf(repo, stateDir)),
-        host: buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true },
+        branches: await timed('branches', async () => await attempt(() => branchesOf(git))),
+        merged: await timed('merged', async () => await attempt(() => mergedOf(git))),
+        backlog: await timed('backlog', async () => await attempt(() => backlogOf(git))),
+        items: await timed('items', async () => itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true }),
+        panel: await timed('panel', async () => await attempt(() => buildPanelOf(repo, stateDir))),
+        host: await timed('host', async () => buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true }),
         // The pool and the tool digest: two readings whose mismatch made the pool look idle
         // while every build waited. Both come from the host and neither decides anything -- the
         // plugin only tells the coordinator what it sees.
-            toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
+        toolVersion: await timed('toolVersion', async () => buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true }),
     }
+    reading.took = took
+    reading.tookMs = Date.now() - started
+    return reading
 }
