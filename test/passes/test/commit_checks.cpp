@@ -490,7 +490,7 @@ LoopBodyRead findLoopBodyRead(const Program &program) {
                         continue;
                     }
                     const auto *oper = graph->nodeBodyAs<GCOperBody>(input);
-                    if (oper != nullptr && std::string_view(oper->uri()).rfind(camel::core::coreOperatorUri("op/"), 0) == 0) {
+                    if (oper != nullptr && std::string_view(oper->uri()).rfind(camel::core::kCoreOperatorOpNamespace, 0) == 0) {
                         found.place      = ref;
                         found.outerValue = input;
                         break;

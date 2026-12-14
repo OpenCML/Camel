@@ -91,6 +91,24 @@ inline std::string coreOperatorUri(std::string_view path) {
     return uri;
 }
 
+/// The beginning of the names the core writes for its own operators: `std:op/` is added to the path
+/// of every operator the core implements, so a reader that asks whether a URI is one of them, or
+/// that walks the family an operator belongs to, compares this beginning instead of pasting it
+/// together from `coreOperatorUri` and a literal of its own.
+inline constexpr std::string_view kCoreOperatorOpNamespace = "std:op/";
+
+/// The beginning of the names of the operators whose running is observed (`std:io/println`): the
+/// family of effects, as the beginning of a name rather than a name.
+inline constexpr std::string_view kCoreOperatorIoNamespace = "std:io/";
+
+/// The stems of the families a reader walks by the operand type's letter: the operators of
+/// `kAddFamilyStem` are `std:op/add_` and `_f`, `_i`, `_l`, `_d`, one of which `operator_table.h`'s
+/// `uri::AddFloat` states in full. A reader that counts a family names the stem here rather than
+/// pasting it together with the namespace.
+inline constexpr std::string_view kAddFamilyStem      = "std:op/add_";
+inline constexpr std::string_view kMultiplyFamilyStem = "std:op/mul_";
+inline constexpr std::string_view kDivideFamilyStem   = "std:op/div_";
+
 /// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i` and the compound
 /// families. The table's `kFamilyAssignment` bit is set from this one answer
 /// (`OperatorTable::internLocked`), so "is this operator a write" is asked one way, and the

@@ -198,9 +198,9 @@ const camel::runtime::Program *run(
                 continue;
             }
             const auto uri = graph->nodeBodyAs<GCOperBody>(ref)->uri();
-            adds += uri.starts_with(camel::core::coreOperatorUri("op/add_"));
-            muls += uri.starts_with(camel::core::coreOperatorUri("op/mul_"));
-            divs += uri.starts_with(camel::core::coreOperatorUri("op/div_"));
+            adds += uri.starts_with(camel::core::kAddFamilyStem);
+            muls += uri.starts_with(camel::core::kMultiplyFamilyStem);
+            divs += uri.starts_with(camel::core::kDivideFamilyStem);
         }
         os << "RULES " << name << " add=" << adds << " mul=" << muls << " div=" << divs << "\n";
     }

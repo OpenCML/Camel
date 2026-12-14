@@ -108,7 +108,10 @@ void checkShapeRegistry(std::ostream &os) {
         os << "[SHAPE_REGISTRY] " << what << ' ' << (ok ? "ok" : "not ok") << "\n";
     };
 
-    const std::string uri = camel::core::coreOperatorUri("test/shape_registry");
+    // This test's own record name: a test may state a shape only where nothing a program can call is
+    // affected, and no operator of the table holds this name.
+    constexpr std::string_view kShapeRegistryPath = "test/shape_registry";
+    const std::string uri = camel::core::coreOperatorUri(kShapeRegistryPath);
     const OperId oper              = table.intern(uri);
     // A record nobody stated a shape at answers None, and so does an operator that is no operator:
     // the four are stated where they are registered, and the default is the statement's absence.
