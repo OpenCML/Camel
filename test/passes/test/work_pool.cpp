@@ -201,12 +201,21 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             sink += static_cast<std::uintptr_t>(index) & 7u;
         }
         const std::uint64_t emptyLoopNs = nanosSince(start) / kRounds;
+        // A zero here is not a small ratio: it is the empty loop falling below what the clock
+        // resolves per round, and a number would be read as "pushing and popping is nearly free".
+        const std::string ratio =
+            emptyLoopNs == 0 ? std::string("n/a")
+                             : std::format("{}", pushPopNs / emptyLoopNs);
         os << std::format(
             "WORKPOOL bench pushPopNs={} emptyLoopNs={} ratio={} sink={}\n",
             pushPopNs,
             emptyLoopNs,
-            emptyLoopNs == 0 ? 0 : pushPopNs / emptyLoopNs,
+            ratio,
             sink);
+        if (emptyLoopNs == 0) {
+            os << "WORKPOOL bench the empty loop is below the clock's resolution per round, so "
+                  "there is no ratio to report\n";
+        }
     }
 
     // 5. A pool idling: sixteen threads stopped for one second use no CPU (the reading the
