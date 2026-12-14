@@ -1,34 +1,75 @@
 /**
  * `#impl` keeps two answers for one function (design principles 10.4): the kernel declared beside
  * it runs the program, and its body is the meaning the passes that look inside expand. The two have
- * to answer the same thing, so one program asks both about the same edge cases -- an empty subject,
- * and a subject shorter than the separator, where the body reads a last element of a sequence no
- * round wrote.
+ * to answer the same thing, so one program asks both about the subjects the body of `split` has more
+ * than one branch for: an empty separator, where the body cuts with its comprehension and `cut`
+ * never sees the subject; a subject with no round of `cut`, where the body reads the state of a
+ * sequence no round wrote; a subject with one round; a separator at both ends of a one code point
+ * subject; and an empty subject, which is one empty piece. Each answer is printed as the pieces it
+ * has and, packed, as the number both sides carry.
  *
  * The kernel answers through the ordinary call, which is one operator. The body answers through
  * `grad`, whose lift has to look inside `split` to differentiate it; the derivative carries the
- * count of pieces and the length of the first one, so a body that raised the fault of reading that
- * absent element fails the run, and a body that answered anything else prints another number.
+ * packed answer, so a body that raised the fault of reading that absent state fails the run, and a
+ * body that answered anything else prints another number.
  */
 import { split } from str
 import { grad } from vjp
 
-// One count per reading: the pieces and the length of the first piece, for each subject.
-func count_of(empty: string[], short: string[]) => int {
-    return len(empty) * 1000000 + len(empty[0]) * 10000 + len(short) * 100 + len(short[0])
-}
-
-func through_the_kernel() => float {
-    return float(count_of(''->split<','>, 'a'->split<'::'>))
+// One answer as a number: how many pieces it has, then the lengths of the first and of the last.
+// Two answers with the same number agree on all three, so the two sides are compared whole.
+func coded(answer: string[]) => int {
+    return if len(answer) == 0 then 0 else len(answer) * 10000 + len(answer[0]) * 100 + len(answer[len(answer) - 1])
 }
 
 with <x: float>
-func through_the_body() => float {
-    return x * float(count_of(''->split<','>, 'a'->split<'::'>))
+func body_empty_subject() => float {
+    return x * float(coded(''->split<','>))
+}
+
+with <x: float>
+func body_short_subject() => float {
+    return x * float(coded('a'->split<'::'>))
+}
+
+with <x: float>
+func body_one_round() => float {
+    return x * float(coded('a,b'->split<','>))
+}
+
+with <x: float>
+func body_one_cut() => float {
+    return x * float(coded('a'->split<'a'>))
+}
+
+with <x: float>
+func body_empty_sep() => float {
+    return x * float(coded(''->split<''>))
 }
 
 func main() sync {
-    let kernel = through_the_kernel()
-    let body = grad(through_the_body)<2.0>()
-    println(`impl_body_agrees_with_kernel kernel={} body={} agrees={}`->format<kernel, body, kernel == body>)
+    let empty_subject = ''->split<','>
+    let k1 = float(coded(empty_subject))
+    let b1 = grad(body_empty_subject)<2.0>()
+    println(`impl_body_agrees_with_kernel empty-subject pieces={} joined=[{}] kernel={} body={} agree={}`->format<len(empty_subject), empty_subject->join<','>, coded(empty_subject), b1, k1 == b1>)
+
+    let short_subject = 'a'->split<'::'>
+    let k2 = float(coded(short_subject))
+    let b2 = grad(body_short_subject)<2.0>()
+    println(`impl_body_agrees_with_kernel short-subject pieces={} joined=[{}] kernel={} body={} agree={}`->format<len(short_subject), short_subject->join<','>, coded(short_subject), b2, k2 == b2>)
+
+    let one_round = 'a,b'->split<','>
+    let k3 = float(coded(one_round))
+    let b3 = grad(body_one_round)<2.0>()
+    println(`impl_body_agrees_with_kernel one-round pieces={} joined=[{}] kernel={} body={} agree={}`->format<len(one_round), one_round->join<','>, coded(one_round), b3, k3 == b3>)
+
+    let one_cut = 'a'->split<'a'>
+    let k4 = float(coded(one_cut))
+    let b4 = grad(body_one_cut)<2.0>()
+    println(`impl_body_agrees_with_kernel one-cut pieces={} joined=[{}] kernel={} body={} agree={}`->format<len(one_cut), one_cut->join<','>, coded(one_cut), b4, k4 == b4>)
+
+    let empty_sep = ''->split<''>
+    let k5 = float(coded(empty_sep))
+    let b5 = grad(body_empty_sep)<2.0>()
+    println(`impl_body_agrees_with_kernel empty-sep pieces={} joined=[{}] kernel={} body={} agree={}`->format<len(empty_sep), empty_sep->join<','>, coded(empty_sep), b5, k5 == b5>)
 }
