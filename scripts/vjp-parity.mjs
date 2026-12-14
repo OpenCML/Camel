@@ -534,6 +534,24 @@ function* cppFiles(dir) {
         }
     }
 }
+/// The signature files of the modules (`src/stdlib/<module>/signatures/*.cml`): a declaration of an
+/// operator a program can call, with the type of its answer written as `=> <type>`.
+function* signaturesFiles(dir) {
+    let entries
+    try {
+        entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+        return
+    }
+    for (const entry of entries) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+            yield* signaturesFiles(full)
+        } else if (entry.isFile() && entry.name.endsWith('.cml') && dir.split(path.sep).includes('signatures')) {
+            yield full
+        }
+    }
+}
 
 /// The protocol each module publishes its operators under, read from every
 /// `OpRegistry::instance().add("<protocol>", ...)` under `src/stdlib` and grouped two ways: by the
@@ -1382,7 +1400,7 @@ rows.engineOnly.sort(byKey)
 // `StaticFuncTypeResolver::create(...)` for a `:op/` one, and the `#op(...)` declaration line for a
 // library operator. A key whose type cannot be read stays in `engineOnly` and says why, because
 // "unread" is not "covered".
-const DISCRETE = new Set(['Int32', 'Int64', 'Bool', 'i32', 'int', 'i64', 'bool'])
+const DISCRETE = new Set(['Int32', 'Int64', 'Bool', 'i32', 'int', 'int32', 'int64', 'i64', 'bool'])
 // The type argument that decides a family's answer: the last one. `i32([1.0, 2.0])` is declared
 // `=> WithElement<A, i32>` (`stdlib/prelude.cml`), and the engine's own `answerOf` decides an
 // array by its element ("the element decides", `src/kernel/core/tangent_space.cpp`), so a
@@ -1442,6 +1460,26 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
         }
     }
     const published = moduleProtocols()
+    // A template-built operator writes the type of its answer as an argument
+    // (`reduceAxisDef<...>("argmax_axis", "argmax", "int[...]")`), not as a field of an `OpDef{}` a
+    // reader can find; the module's signature file declares it the way a program sees it.
+    for (const file of signaturesFiles(path.join(ROOT, 'src', 'stdlib'))) {
+        const relative = path.relative(ROOT, file).split(path.sep).join('/')
+        const module = relative.split('/')[2]
+        for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+            const declaration = line.match(/^\s*export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)/)
+            const answer = line.match(/=>\s*([A-Za-z0-9_][A-Za-z0-9_]*(?:\[[^\]]*\])?)/)
+            if (declaration === null || answer === null) {
+                continue
+            }
+            note(`${module}:${declaration[1]}`, answer[1])
+            // A `native` declaration names the operator it stands for (`from 'tensor:argmax_axis'`).
+            const native = line.match(/from\s+'([A-Za-z0-9_]+:[A-Za-z0-9_]+)'/)
+            if (native !== null) {
+                note(native[1], answer[1])
+            }
+        }
+    }
     for (const file of cppFiles(ROOT)) {
         const text = fs.readFileSync(file, 'utf8')
         const relative = path.relative(ROOT, file).split(path.sep).join('/')
@@ -1675,6 +1713,26 @@ const unreadTypes = []
     }).sort(byKey)
     rows.transformHandled = handled.sort(byKey)
     rows.coveredByRule.sort(byKey)
+
+    // A key both tables name, whose library laws are the batching half only, still needs no
+    // derivative law when the answer has no tangent space: `argmax`, `argmin` and `dim` answer an
+    // integer, so the compiler's copy-then-look-up order never asks either half. Counted with the
+    // keys the answer leaves without a tangent space rather than as a key answered in one
+    // direction, because the missing half is the answer's, not the library's.
+    const noLawNeeded = rows.neitherHalf.filter((row) => {
+        const declared = row.registrations.map((registration) => resultTypes.get(registration.uri))
+        return declared.every((one) => one !== undefined && discreteOf(one) !== null)
+    })
+    if (noLawNeeded.length > 0) {
+        rows.neitherHalf = rows.neitherHalf.filter((row) => !noLawNeeded.includes(row))
+        for (const row of noLawNeeded) {
+            rows.coveredByRule.push({
+                ...row,
+                results: row.registrations.map((registration) => resultTypes.get(registration.uri)),
+            })
+        }
+        rows.coveredByRule.sort(byKey)
+    }
 }
 
 // Which differences the list does not hold, and which rows of the list no longer describe one.
