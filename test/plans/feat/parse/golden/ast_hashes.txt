@@ -1387,6 +1387,7 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 0b439f5903c00cdf ok test/cases/compile/match_type_guard/guard_dispatch.cml
 4bc0ca366c19e1a7 ok test/cases/compile/match_type_guard/guard_same_text.cml
 10dc998303450578 ok test/cases/compile/match_type_guard/shape_of_before.cml
+8199a237d0425a2e ok test/cases/compile/match_type_guard/value_argument_guard.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
@@ -2041,7 +2042,7 @@ a468a728b41dc2b5 ok test/cases/compile/static_expansion/literal_head_type_variab
 0e2ccbbda7d1b8a3 ok test/cases/compile/static_expansion/match_type_case_locals.cml
 0ce51b62ddc35002 ok test/cases/compile/static_expansion/match_type_exhaustive.cml
 d94b304e49990f9b ok test/cases/compile/static_expansion/match_type_shapes.cml
-544bbb7e59a72873 ok test/cases/compile/static_expansion/match_type_tag.cml
+c4940a3d63286230 ok test/cases/compile/static_expansion/match_type_tag.cml
 8ed320fc11ee7065 ok test/cases/compile/static_expansion/match_type_tag_undeclared.cml
 7f4d2665b46e8b74 ok test/cases/compile/static_expansion/match_type_too_deep.cml
 d3c29af0e7b8ffda ok test/cases/compile/static_expansion/match_type_unreachable.cml
@@ -2291,7 +2292,7 @@ a054316f3df77a1a no test/cases/compile/tags/tag_argument_named.cml
 082cc83ac7797b73 ok test/cases/compile/tags/tag_export_order_func_export_first.cml
 347196638f5f8e81 ok test/cases/compile/tags/tag_export_order_func_tags_first.cml
 0f98fbacbe0db5ab ok test/cases/compile/tags/tag_export_order_type_export_first.cml
-f01dd4778065fb16 ok test/cases/compile/tags/tag_export_order_type_tags_first.cml
+059175116537e029 ok test/cases/compile/tags/tag_export_order_type_tags_first.cml
 a52972a6e411eca9 ok test/cases/compile/tags/tag_on_unnamed_field.cml
 87017a02d5f4f994 ok test/cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml
 6ae33073bbca1d59 ok test/cases/compile/transforms/abs_gradient_both_legs.cml

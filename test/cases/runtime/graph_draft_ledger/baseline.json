@@ -5,7 +5,7 @@
       "src/compile/include/camel/compile/gir/draft_graph_builder.h",
       "src/compile/src/gir/builder_support.h",
       "src/compile/src/gir/draft_graph_builder.cpp",
-      "src/kernel/core/tags.cpp",
+      "src/kernel/runtime/tags.cpp",
       "src/kernel/graph/draft_view.cpp",
       "src/kernel/graph/include/camel/graph/draft_view.h",
       "src/kernel/include/camel/core/tags.h",

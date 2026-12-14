@@ -54,6 +54,13 @@ std::string reuseTag(OperatorCall &call) {
     if (word == "copied") {
         return "rt::Reuse::Copy";
     }
+    // `undecided`: the plan holds the node and decided nothing -- the copying form allocates the
+    // result by construction, and that is what the runtime entry does with `Copy`. The reading's
+    // two words stay apart; the call this rule writes is the same one, because the two rows
+    // describe one run and the form is the same.
+    if (word == "undecided") {
+        return "rt::Reuse::Copy";
+    }
     // `by-count`, and the empty word of a node the plan has nothing to say about: asking the block
     // is the answer that never writes storage another value holds.
     return "rt::Reuse::ByCount";

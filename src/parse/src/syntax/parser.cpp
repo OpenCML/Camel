@@ -432,7 +432,11 @@ void ParserImpl::parseDecl() {
             bump();
             parseFrontMatter();
             if (cur_ == TK::KwType) {
-                parseTypeDecl();
+                // The tags close into the type declaration, the way they do when they are written
+                // in front of the `export` (`#tag export type X`, `parseAnnotatedStmt`): a tag
+                // belongs to the declaration it selects, so the two orders produce one declaration
+                // and a `match type` pattern reads the same tag either way.
+                parseTypeDeclRest(m);
                 return close(m, NK::ExportDecl);
             }
             return parseFuncDeclRest(m);

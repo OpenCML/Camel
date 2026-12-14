@@ -82,3 +82,16 @@ expect_exit = 0
 expect_stdout_contains = ["ORDER same=yes"]
 expect_output_not_contains = ["ORDER same=no"]
 timeout_ms = 120000
+
+# ---- a value the use gives, read by the guard of a case ----
+
+[[tests]]
+name = "match_type.value_argument_guard"
+desc = "A `constas` value the use gives is what a case's guard reads: `Bag<f32, const 4>` and `Bag<f32, const 7>` differ only in that value and each takes the arm its own guard selects (`f32[4]`, `f32[7]`), a value that selects neither falls to the unguarded case (`f32[1]`), and the same value on another subject takes the catch-all. The value takes part in the instance key too: the two calls of `width` are two instances of one declaration, told apart by the value alone."
+kind = "behavior"
+case = "../../../cases/compile/match_type_guard/value_argument_guard.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\ntrue\n4 7\n"

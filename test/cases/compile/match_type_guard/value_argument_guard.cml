@@ -1,0 +1,28 @@
+/// A `constas` value the use gives is what a case's guard reads: `Bag<f32, const 4>` and
+/// `Bag<f32, const 7>` differ only in that value, and each takes the arm its own guard selects.
+/// The predicate is folded where the use gives the value, so a type function divides by the value
+/// the program writes and nothing about the two instances is decided later (design principles 5.6).
+///
+/// The two calls of `width` are two instances of one declaration, told apart by the value alone:
+/// the value is part of the instance key (design principles 5.4), so `n = 4` and `n = 7` have one
+/// body each rather than one body asked twice.
+import { is_same } from types
+
+type Bag<T, constas n: int> = match type T {
+    case f32 when n == 4 => f32[4]
+    case f32 when n == 7 => f32[7]
+    case f32 => f32[1]
+    case _ => T
+}
+
+func width(constas n: int) => int {
+    return n
+}
+
+func main() sync {
+    println(is_same::<Bag<f32, const 4>, f32[4]>())
+    println(is_same::<Bag<f32, const 7>, f32[7]>())
+    println(is_same::<Bag<f32, const 5>, f32[1]>())
+    println(is_same::<Bag<int, const 4>, int>())
+    println(width(4), width(7))
+}

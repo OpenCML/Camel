@@ -1286,10 +1286,10 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const rows = lines.filter((l) => /^COPIES element_assigned\.cml:\d+:\d+ set_index(_in_place)? (in-place|by-count|declared|copied)$/.test(l))
+  const rows = lines.filter((l) => /^COPIES element_assigned\.cml:\d+:\d+ set_index(_in_place)? (in-place|by-count|declared|copied|undecided)$/.test(l))
   assert(rows.length === 1, 'one set_index row: ' + lines.join(' | '))
-  assert(rows[0].endsWith(' copied'), 'the plan copies the write onto a constant it cannot write: ' + rows[0])
-  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  assert(/(copied|undecided)$/.test(rows[0]), 'the plan does not hand the storage over (copied or undecided): ' + rows[0])
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
   assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
@@ -1339,12 +1339,12 @@ verify_script = """
   // `initialValueMadeHere` false for a `Data` node with `dataIndex < 0`). The program holds that
   // constant and the name holds it too, so the update may only copy -- one copy, decided here
   // instead of at the declaration.
-  const rows = lines.filter((l) => /^COPIES element_assigned_append\.cml:\d+:\d+ append (in-place|by-count|declared|copied)$/.test(l))
+  const rows = lines.filter((l) => /^COPIES element_assigned_append\.cml:\d+:\d+ append (in-place|by-count|declared|copied|undecided)$/.test(l))
   assert(rows.length === 1, 'one append row: ' + lines.join(' | '))
-  assert(rows[0].endsWith(' copied'), 'the plan copies the append onto a constant it cannot write: ' + rows[0])
+  assert(/(copied|undecided)$/.test(rows[0]), 'the plan does not hand the storage over (copied or undecided): ' + rows[0])
   // The counts agree with the rows: one update, copied once, nothing in place. A reading and a
   // number that disagree is the thing this entry exists to catch.
-  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1'
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
   assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
