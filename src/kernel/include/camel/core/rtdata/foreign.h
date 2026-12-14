@@ -166,7 +166,10 @@ class ForeignResourceObject final : public Object {
 
   private:
     explicit ForeignResourceObject(ForeignResourceControlBlock *control)
-        : Object(camel::core::rtdata::ValueKind::Foreign), control_(control) {}
+        : Object(
+              camel::core::rtdata::ValueKind::Foreign,
+              static_cast<uint32_t>(sizeof(ForeignResourceObject))),
+          control_(control) {}
 
     ForeignResourceControlBlock *control_ = nullptr;
 };

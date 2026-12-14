@@ -171,8 +171,8 @@ class String : public rtdata::Object {
 
   private:
     explicit String(size_t length)
-        : Object(camel::core::rtdata::ValueKind::String), size_(static_cast<uint32_t>(length)),
-          cachedHash_(0) {}
+        : Object(camel::core::rtdata::ValueKind::String, static_cast<uint32_t>(sizeof(String))),
+          size_(static_cast<uint32_t>(length)), cachedHash_(0) {}
 
     static uint32_t computeHash(const char *s, size_t len) {
         uint32_t h = 2166136261u;

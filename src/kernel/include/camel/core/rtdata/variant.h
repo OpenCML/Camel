@@ -74,8 +74,8 @@ class Variant : public Object {
 
   private:
     Variant(uint32_t tag, size_t fieldCount)
-        : Object(camel::core::rtdata::ValueKind::Enum), tag_(tag),
-          fieldCount_(static_cast<uint32_t>(fieldCount)) {}
+        : Object(camel::core::rtdata::ValueKind::Enum, static_cast<uint32_t>(sizeof(Variant))),
+          tag_(tag), fieldCount_(static_cast<uint32_t>(fieldCount)) {}
 
     uint32_t tag_;
     uint32_t fieldCount_;

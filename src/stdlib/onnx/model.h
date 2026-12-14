@@ -91,7 +91,8 @@ class ModelValue : public rtdata::Object {
 
   private:
     explicit ModelValue(std::span<const std::byte> bytes)
-        : Object(camel::core::rtdata::ValueKind::Model), bytes_(bytes.begin(), bytes.end()) {}
+        : Object(camel::core::rtdata::ValueKind::Model, static_cast<uint32_t>(sizeof(ModelValue))),
+          bytes_(bytes.begin(), bytes.end()) {}
 
     std::vector<std::byte> bytes_;
 };

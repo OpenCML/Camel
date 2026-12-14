@@ -7,6 +7,7 @@
 #include "camel/core/mm/deferred.h"
 #include "camel/core/mm/poison.h"
 #include "camel/core/mm/root_handle.h"
+#include "camel/core/mm/value_size.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/string.h"
@@ -664,6 +665,12 @@ void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<ObjectHeader
 }
 
 void GenerationalAllocatorWithGC::markPhase() {
+    // The sizes the sweep and the profiler read come from the kind table, and a kind that was
+    // never stated would make the sweep read zero. Stateful check, once, before the first sweep:
+    // the kernel's own kinds are stated here, and a module's kind is stated by the first value
+    // that class makes.
+    static const bool kindsSized = (requireKernelKindsSized(), true);
+    (void)kindsSized;
     clearMarks();
 
     if (!objectRootSets_.empty()) {
@@ -831,7 +838,8 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
     release.reserve(unreachable.size());
     for (ObjectHeader *header : unreachable) {
         objectTypes_.erase(header);
-        release.push_back(FreeRequest{payloadOf(header), header->objSize()});
+        auto *object = payloadOf<rtdata::Object>(header);
+        release.push_back(FreeRequest{object, sizeForKind(object->kind())});
     }
     elderGenSpace_.freeBulk(release);
     // The next budget: the floor, or the growth percentage of what is left alive (the rule
@@ -867,7 +875,8 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     release.reserve(unreachable.size());
     for (ObjectHeader *header : unreachable) {
         objectTypes_.erase(header);
-        release.push_back(FreeRequest{payloadOf(header), header->objSize()});
+        auto *object = payloadOf<rtdata::Object>(header);
+        release.push_back(FreeRequest{object, sizeForKind(object->kind())});
     }
     largeObjSpace_.freeBulk(release);
 
@@ -878,7 +887,7 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     size_t liveBytes   = 0;
     size_t liveObjects = 0;
     largeObjSpace_.iterateAllocated([&](ObjectHeader *header) {
-        liveBytes += header->size();
+        liveBytes += sizeForKind(payloadOf<rtdata::Object>(header)->kind());
         ++liveObjects;
     });
     const size_t heldBefore   = largeLiveBytes_ + largeBytesSinceSweep_;

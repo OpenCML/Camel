@@ -135,8 +135,8 @@ class ProofObject final : public rtdata::Object {
 
   public:
     ProofObject(RewriteRecord *record, const camel::runtime::RewriteStats &stats)
-        : Object(camel::core::rtdata::ValueKind::Proof), record_(record), stats_(stats),
-          input_(record != nullptr ? record->input : nullptr) {}
+        : Object(camel::core::rtdata::ValueKind::Proof, static_cast<uint32_t>(sizeof(ProofObject))),
+          record_(record), stats_(stats), input_(record != nullptr ? record->input : nullptr) {}
 
   private:
     RewriteRecord *record_;

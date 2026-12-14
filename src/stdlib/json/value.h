@@ -110,7 +110,8 @@ class JsonValue : public rtdata::Object {
 
   private:
     JsonValue(Kind kind, slot_t payload)
-        : Object(camel::core::rtdata::ValueKind::Json), kind_(kind), payload_(payload) {}
+        : Object(camel::core::rtdata::ValueKind::Json, static_cast<uint32_t>(sizeof(JsonValue))),
+          kind_(kind), payload_(payload) {}
 
     Kind kind_;
     slot_t payload_;

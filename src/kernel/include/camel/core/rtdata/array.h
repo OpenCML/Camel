@@ -256,7 +256,9 @@ class FixedArray : public rtdata::Object {
 
   private:
     explicit FixedArray(size_t size)
-        : Object(camel::core::rtdata::ValueKind::SlotStore), size_(size) {}
+        : Object(
+              camel::core::rtdata::ValueKind::SlotStore, static_cast<uint32_t>(sizeof(FixedArray))),
+          size_(size) {}
 
     size_t size_;
     // Flexible array member: must be last.
@@ -806,7 +808,9 @@ class Array : public rtdata::Object {
   private:
     static constexpr size_t kInlineSlots = 10;
 
-    Array() : Object(camel::core::rtdata::ValueKind::ArraySlots) {}
+    Array()
+        : Object(camel::core::rtdata::ValueKind::ArraySlots, static_cast<uint32_t>(sizeof(Array))) {
+    }
 
     /// Builds a rank-1 slot array of `initSize` null slots.
     static Array *

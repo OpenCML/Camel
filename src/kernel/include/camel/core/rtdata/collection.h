@@ -101,8 +101,9 @@ class Table final : public Object {
 
   private:
     Table(size_t size, size_t height, size_t count)
-        : Object(camel::core::rtdata::ValueKind::Table), size_(static_cast<uint32_t>(size)),
-          height_(static_cast<uint16_t>(height)), count_(static_cast<uint16_t>(count)) {}
+        : Object(camel::core::rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(Table))),
+          size_(static_cast<uint32_t>(size)), height_(static_cast<uint16_t>(height)),
+          count_(static_cast<uint16_t>(count)) {}
 
     uint32_t size_;
     uint16_t height_;

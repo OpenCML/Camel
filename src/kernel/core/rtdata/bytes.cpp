@@ -14,7 +14,8 @@
 #include <string>
 namespace camel::core::rtdata {
 BytesObject::BytesObject(size_t length, mm::Block *block)
-    : Object(camel::core::rtdata::ValueKind::Bytes), length_(length), block_(block) {}
+    : Object(camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject))),
+      length_(length), block_(block) {}
 BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator) {
     // Snapshot first: the source may be a GC value, and both the allocation below and the
     // block creation can move it at a safepoint.

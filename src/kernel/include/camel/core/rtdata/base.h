@@ -57,6 +57,10 @@ enum class ValueKind : uint8_t {
     StaticProgramFunction, ///< a function value naming a published program's graph
 };
 
+/// State the size a value of `kind` is allocated with (defined in mm/value_size.cpp together with
+/// the table the sweep reads). Called from the constructor that makes a value.
+void noteKindSize(ValueKind kind, uint32_t size) noexcept;
+
 class Object;
 
 struct RefTraceInfo {
@@ -106,9 +110,14 @@ class Object {
     virtual ~Object() = default;
 
     Object() = default;
-    /// A value names its kind where it is made: the byte is what a release, a copy and a size
-    /// lookup read instead of a virtual call (design section 1.5).
-    explicit Object(ValueKind kind) noexcept : kind_(static_cast<uint8_t>(kind)) {}
+    /// A value names its kind and its allocated size where it is made: the kind's size is what the
+    /// sweep reads instead of the allocator's own size field (design section 1.5), and stating it
+    /// from the constructor that makes the value keeps the table exact -- no registry that could
+    /// lag behind a class or run in the wrong order.
+    explicit Object(ValueKind kind, uint32_t allocatedSize) noexcept
+        : kind_(static_cast<uint8_t>(kind)) {
+        noteKindSize(kind, allocatedSize);
+    }
 
     /// The kind this value was made with.
     ValueKind kind() const noexcept { return static_cast<ValueKind>(kind_); }
