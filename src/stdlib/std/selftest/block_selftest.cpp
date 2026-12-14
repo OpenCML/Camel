@@ -11,6 +11,7 @@
 #include "camel/core/type/composite/array.h"
 
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -156,6 +157,34 @@ bool debugRunBlockSelfTest() {
             throw std::runtime_error(
                 "block self-test: a prefix view lost the elements it was made over");
         }
+        // The other question about the same block: a write into an element a view reads. The three
+        // views read bytes this array holds, so the storage is not this array's alone and the write
+        // must copy -- an append may pass a view, a write into one may not (array.h).
+        if (growing->writableInPlace()) {
+            throw std::runtime_error(
+                "block self-test: a write to an existing element was allowed over a block a view "
+                "reads");
+        }
+        Array *written = static_cast<Array *>(
+            growing->clone(mm::autoSpace(), ArrayType::create(Type::Int64()), false));
+        written->set<rtdata::Int64>(1, static_cast<rtdata::Int64>(999));
+        const bool wroteACopy =
+            written != growing && growing->size() == 102 && growing->get<rtdata::Int64>(1) == 2;
+        if (!wroteACopy || !holds(first, 3) || !holds(second, 5) || !holds(third, 7)) {
+            throw std::runtime_error(
+                "block self-test: a write to an existing element changed what a prefix view reads");
+        }
+        std::printf(
+            "BLOCK_SELFTEST existing-element write copied=%s array=%lld views=%zu,%zu,%zu "
+            "view-values=%lld,%lld,%lld\n",
+            wroteACopy ? "yes" : "no",
+            static_cast<long long>(growing->get<rtdata::Int64>(1)),
+            first->size(),
+            second->size(),
+            third->size(),
+            static_cast<long long>(first->get<rtdata::Int64>(2)),
+            static_cast<long long>(second->get<rtdata::Int64>(4)),
+            static_cast<long long>(third->get<rtdata::Int64>(6)));
     }
 
     // DLPack export is zero-copy: same data address, block retained by the managed tensor.

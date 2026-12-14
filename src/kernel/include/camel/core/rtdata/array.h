@@ -561,6 +561,12 @@ class Array : public rtdata::Object {
     /// (an array of references with more than one dimension) is copied rather than viewed: an
     /// array is an immutable value, so the copy is the same value.
     slot_t firstDimensionElement(uint64_t index);
+    /// The answer both write questions ask: `appending` selects which write this is -- an append
+    /// past the end, or a write into an element the value already has (array.h, `writableInPlace`
+    /// and `appendableInPlace`). It is one place so that the profile counter records the answer the
+    /// write asked for, and the two questions cannot drift apart.
+    bool writeAnswer(bool appending) const;
+
     /// Stores one element from a slot. `arrayType` supplies the element type for the reference
     /// write barrier (slot arrays only; a compact write never needs one) and may be null for a
     /// compact array, whose own element type is enough.
