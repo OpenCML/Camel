@@ -23,6 +23,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/array.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <bit>
 #include <cfloat>
@@ -1255,19 +1256,19 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_unknown_extent",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(0), Arg::integerArg(2)});
     query(
         os,
         "slice_unknown_extent_negative",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(-1), Arg::integerArg(2)});
     query(
         os,
         "show_slice",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(1),
@@ -1277,7 +1278,7 @@ void queries(std::ostream &os) {
     query(
         os,
         "show_slice_written",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(1),
@@ -1287,13 +1288,13 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_out_of_range",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{5}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(2), Arg::integerArg(6)});
     query(
         os,
         "slice_backward",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{5}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(0),
@@ -1303,7 +1304,7 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_step_zero",
-        "std:op/slice_sub",
+        camel::core::coreOperatorUri("op/slice_sub"),
         {T(StaticShape{5}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(0),

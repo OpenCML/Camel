@@ -13,6 +13,7 @@
 
 #include "transpose/walk_member.h"
 
+#include "camel/core/operator_names.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -145,20 +146,25 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             const gc_node_ref_t upper = draft.addMemberReadNode(Type::Int64(), 1);
             draft.setNormInputs(upper, std::span<const gc_node_ref_t>(pair.data(), pair.size()));
             const std::array<gc_node_ref_t, 2> span{upper, intervalLower};
-            roundCount = draft.addOperNode(Type::Int64(), nullptr, "std:op/sub_l");
+            roundCount =
+                draft.addOperNode(Type::Int64(), nullptr, camel::core::coreOperatorUri("op/sub_l"));
             draft.setNormInputs(
                 roundCount,
                 std::span<const gc_node_ref_t>(span.data(), span.size()));
         } else {
             const std::array<gc_node_ref_t, 1> only{sequence};
-            roundCount = draft.addOperNode(Type::Int64(), nullptr, "std:struct/len_arr");
+            roundCount = draft.addOperNode(
+                Type::Int64(),
+                nullptr,
+                camel::core::coreOperatorUri("struct/len_arr"));
             draft.setNormInputs(
                 roundCount,
                 std::span<const gc_node_ref_t>(only.data(), only.size()));
         }
         roundsOfLoop = roundCount;
         const std::array<gc_node_ref_t, 2> lastRound{roundCount, intConstant(1)};
-        const gc_node_ref_t lastIndex = draft.addOperNode(Type::Int64(), nullptr, "std:op/sub_l");
+        const gc_node_ref_t lastIndex =
+            draft.addOperNode(Type::Int64(), nullptr, camel::core::coreOperatorUri("op/sub_l"));
         draft.setNormInputs(
             lastIndex,
             std::span<const gc_node_ref_t>(lastRound.data(), lastRound.size()));
@@ -167,7 +173,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // form of a step (`:range/ints`), because `range(a, b, s)` is the range *value* since
         // release 0.3.0 (design principles 5.4) and the array is `to_array`'s.
         Type *const rangeType = ArrayType::create(Type::Int64());
-        backwardsRange        = draft.addOperNode(rangeType, nullptr, "std:range/ints");
+        backwardsRange =
+            draft.addOperNode(rangeType, nullptr, camel::core::coreOperatorUri("range/ints"));
         draft.setNormInputs(
             backwardsRange,
             std::span<const gc_node_ref_t>(steps.data(), steps.size()));
@@ -290,7 +297,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         }
         draft.setRegionPorts(countCondRegion, countPorts);
         const std::array<gc_node_ref_t, 2> stillRunning{countPorts[1], notOver};
-        const gc_node_ref_t condition = draft.addOperNode(Type::Bool(), nullptr, "std:op/eq_b");
+        const gc_node_ref_t condition =
+            draft.addOperNode(Type::Bool(), nullptr, camel::core::coreOperatorUri("op/eq_b"));
         draft.setNormInputs(
             condition,
             std::span<const gc_node_ref_t>(stillRunning.data(), stillRunning.size()));
@@ -346,12 +354,16 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         pullInit.payload      = std::span<const std::byte>(pullBytes);
         pullInit.withInputs   = std::span<const gc_node_ref_t>(&countBodyPorts[0], 1);
         draft.rewriteNode(pull, pullInit);
-        const gc_node_ref_t over = draft.addOperNode(Type::Bool(), nullptr, "std:op/tag_is_null");
+        const gc_node_ref_t over = draft.addOperNode(
+            Type::Bool(),
+            nullptr,
+            camel::core::coreOperatorUri("op/tag_is_null"));
         draft.setNormInputs(over, std::span<const gc_node_ref_t>(&pull, 1));
         const std::array<gc_node_ref_t, 2> oneMorePull{
             countBodyPorts[2],
             intConstantNode(walkCtx, 1)};
-        const gc_node_ref_t nextCount = draft.addOperNode(Type::Int64(), nullptr, "std:op/add_l");
+        const gc_node_ref_t nextCount =
+            draft.addOperNode(Type::Int64(), nullptr, camel::core::coreOperatorUri("op/add_l"));
         draft.setNormInputs(
             nextCount,
             std::span<const gc_node_ref_t>(oneMorePull.data(), oneMorePull.size()));
@@ -371,7 +383,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // next round pulls from.
         const uint32_t movingArm = countBranch.addArm(countBodyRegion);
         draft.setInsertRegion(movingArm);
-        const gc_node_ref_t answered = draft.addOperNode(pairType, nullptr, "std:op/tag_unwrap");
+        const gc_node_ref_t answered =
+            draft.addOperNode(pairType, nullptr, camel::core::coreOperatorUri("op/tag_unwrap"));
         draft.setNormInputs(answered, std::span<const gc_node_ref_t>(&pull, 1));
         const gc_node_ref_t restOfStream = draft.addMemberReadNode(streamStateType, 1);
         draft.setNormInputs(restOfStream, std::span<const gc_node_ref_t>(&answered, 1));
@@ -401,7 +414,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const gc_node_ref_t counted = draft.addMemberReadNode(Type::Int64(), 2);
         draft.setNormInputs(counted, std::span<const gc_node_ref_t>(&countLoop, 1));
         const std::array<gc_node_ref_t, 2> withoutNull{counted, intConstantNode(walkCtx, 1)};
-        const gc_node_ref_t rounds = draft.addOperNode(Type::Int64(), nullptr, "std:op/sub_l");
+        const gc_node_ref_t rounds =
+            draft.addOperNode(Type::Int64(), nullptr, camel::core::coreOperatorUri("op/sub_l"));
         draft.setNormInputs(
             rounds,
             std::span<const gc_node_ref_t>(withoutNull.data(), withoutNull.size()));
@@ -434,7 +448,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const gc_node_ref_t elementOfRound = [&]() -> gc_node_ref_t {
             if (intervalForm) {
                 const std::array<gc_node_ref_t, 2> at{intervalLower, roundPort};
-                const gc_node_ref_t sum = draft.addOperNode(Type::Int64(), nullptr, "std:op/add_l");
+                const gc_node_ref_t sum = draft.addOperNode(
+                    Type::Int64(),
+                    nullptr,
+                    camel::core::coreOperatorUri("op/add_l"));
                 draft.setNormInputs(sum, std::span<const gc_node_ref_t>(at.data(), at.size()));
                 return sum;
             }
@@ -442,7 +459,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             const gc_node_ref_t read = draft.addOperNode(
                 function->node(regionPorts.front())->dataType(),
                 nullptr,
-                "std:op/idx_arr");
+                camel::core::coreOperatorUri("op/idx_arr"));
             draft.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
             return read;
         }();
@@ -547,8 +564,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 cotangentTypeOf(member) == nullptr) {
                 continue;
             }
-            const gc_node_ref_t element =
-                draft.addOperNode(cotangentTypeOf(member), nullptr, "std:op/idx_arr");
+            const gc_node_ref_t element = draft.addOperNode(
+                cotangentTypeOf(member),
+                nullptr,
+                camel::core::coreOperatorUri("op/idx_arr"));
             const std::array<gc_node_ref_t, 2> at{array, roundPort};
             draft.setNormInputs(element, std::span<const gc_node_ref_t>(at.data(), at.size()));
             seeds.push_back(ArmSeed{member, element});
@@ -579,8 +598,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 if (member == nullptr || isConstant(members[i])) {
                     continue;
                 }
-                const gc_node_ref_t slot =
-                    draft.addOperNode(cotangentTypeOf(members[i]), nullptr, "std:op/idx_arr");
+                const gc_node_ref_t slot = draft.addOperNode(
+                    cotangentTypeOf(members[i]),
+                    nullptr,
+                    camel::core::coreOperatorUri("op/idx_arr"));
                 const std::array<gc_node_ref_t, 2> at{
                     ctPorts.front(),
                     draft.materializeStaticValue(
@@ -970,7 +991,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     const size_t roundComponent = iterates ? 0 : 1;
     if (!iterates) {
         const std::array<gc_node_ref_t, 2> step{roundPort, intConstantNode(walkCtx, 1)};
-        const gc_node_ref_t previous = draft.addOperNode(Type::Int64(), nullptr, "std:op/sub_l");
+        const gc_node_ref_t previous =
+            draft.addOperNode(Type::Int64(), nullptr, camel::core::coreOperatorUri("op/sub_l"));
         draft.setNormInputs(previous, std::span<const gc_node_ref_t>(step.data(), step.size()));
         regionParts.insert(regionParts.begin(), previous);
         componentTypes.insert(componentTypes.begin(), Type::Int64());
@@ -1119,8 +1141,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             if (element != nullptr && element->zero.has_value()) {
                 // `full([rounds], 0)`: the shape is the one-element list `[rounds]`,
                 // which is `range(rounds, rounds + 1, 1)`.
-                const gc_node_ref_t next =
-                    draft.addOperNode(Type::Int64(), nullptr, "std:op/add_l");
+                const gc_node_ref_t next = draft.addOperNode(
+                    Type::Int64(),
+                    nullptr,
+                    camel::core::coreOperatorUri("op/add_l"));
                 const std::array<gc_node_ref_t, 2> plusOne{
                     roundsOfLoop,
                     intConstantNode(walkCtx, 1)};
@@ -1131,8 +1155,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     intConstantNode(walkCtx, 1)};
                 // The shape is an `int[]` (`tensor:full` reads one), so it is the compiler's array
                 // form of a step, not the range value `range(a, b, s)` is (design principles 5.4).
-                const gc_node_ref_t shape =
-                    draft.addOperNode(ArrayType::create(Type::Int64()), nullptr, "std:range/ints");
+                const gc_node_ref_t shape = draft.addOperNode(
+                    ArrayType::create(Type::Int64()),
+                    nullptr,
+                    camel::core::coreOperatorUri("range/ints"));
                 draft.setNormInputs(shape, countUp);
                 const gc_node_ref_t zeroElement = draft.materializeStaticValue(
                     *element->zero,
@@ -1188,7 +1214,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 zeroElement != rt::kInvalidNodeRef &&
                 elementOfSum->code() != camel::core::type::TypeCode::Float64 &&
                 elementOfSum->code() != camel::core::type::TypeCode::Float32) {
-                componentZero = draft.addOperNode(componentType, nullptr, "std:tangent/zeros_n");
+                componentZero = draft.addOperNode(
+                    componentType,
+                    nullptr,
+                    camel::core::coreOperatorUri("tangent/zeros_n"));
                 const std::array<gc_node_ref_t, 2> zerosOf{zeroElement, roundsOfLoop};
                 draft.setNormInputs(componentZero, zerosOf);
             }

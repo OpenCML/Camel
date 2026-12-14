@@ -30,6 +30,7 @@
 #include <memory>
 #include <string_view>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 using namespace camel::compile::gir;
 
@@ -58,7 +59,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
 
     // A builder, and a handle taken out of it: node 0 of its draft, a Copy.
     compile_graph_ptr_t builderA = make();
-    const node_handle_t stale     = builderA->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+    const node_handle_t stale     = builderA->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
     const void *staleDraft        = static_cast<const void *>(stale.draft);
     const int kindWhenMade        = static_cast<int>(nodeKindOf(stale));
     // The builder goes: nothing owns that address any more, and the handle is all that is left.

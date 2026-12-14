@@ -52,7 +52,7 @@ timeout_ms = 20000
 name = "cotangent_enter.the_numbers"
 desc = "`lane_mean(t: float[4]) = mean<0, false>(t)` at `t = [1, 2, 3, 4]` is `10/4 = 2.5`, and its transposed call at cotangent 1 spreads `1/4` over the four lanes: `[0.25, 0.25, 0.25, 0.25]`. The entering is not a no-op: it is what reads the rank-zero cotangent as the open-rank array the law's `numel` and `extent_product` then divide by. Measured A/B on this entry's own program -- with the entering's condition forced false the run is killed by SIGSEGV (rc=139) before it prints anything, so a walk that stops making the step is a red here rather than a wrong number. The `entrance=` line is the operator itself: `:op/cast` in its place answers these same four numbers and only this line changes, which is what the positive control reads."
 kind = "behavior"
-case = "../../../cases/transforms/transpose/cotangent_enters_the_array_port.cml"
+case = "../../../cases/trans/transpose/cotangent_enters_the_array_port.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0

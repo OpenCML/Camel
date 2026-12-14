@@ -18,12 +18,13 @@
 #include <ostream>
 #include <string>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 namespace {
 
 using namespace camel::runtime;
 
-constexpr std::string_view kPrintUri = "std:io/println";
+const std::string kPrintUri = camel::core::coreOperatorUri("io/println");
 
 /// Every standard ambient use of the program, as `name (way)`, counted.
 std::map<std::string, size_t> ambientUses(const camel::runtime::Program *program) {

@@ -19,7 +19,7 @@
 name = "compositions.vjp_single"
 desc = "`vjp` itself on a single-parameter `f(x) = x*x*x` at x = 3 and cotangent 1: the pair's value is 27.0 and the pullback is 3*x*x = 27.0. This is the one M6 reading that runs today -- `vjp = transpose . split . reinterp<jvp>` builds the cut (`residuals=2`) and transposes `mul_tangent` -- so it is pinned, and the four combinations above stay skipped for the reasons their entries name (a batch axis, a call through a function value, or a pair-typed result)."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/vjp_single.cml"
+case = "../../../cases/trans/compositions/vjp_single.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -46,7 +46,7 @@ known_fail_msg = "cannot differentiate through this call of a function value"
 known_fail_ends_when = { prints = "2.0" }
 known_fail_note = "Three serial runs on 37f1c4acad (2026-11-29, `-Jobs 1`) failed this entry every time with one sentence, byte-identical between nvm and fvm (cmp, 780 B each, `cannot differentiate through this call of a function value` at `grad_vmap_f.cml:24:20`); a minimal reproduction is `vmap(sq)(batch)` inside the differentiated function, and the same call written as `let h = sq; h(batch[0])` differentiates and prints 2.0."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/grad_vmap_f.cml"
+case = "../../../cases/trans/compositions/grad_vmap_f.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -71,7 +71,7 @@ known_fail_reason = "the batch walk meets `transforms:first_with_as_param`, an o
 known_fail_msg = "vmap has no rule for `transforms:first_with_as_param`"
 known_fail_ends_when = { passes = "compositions.vmap_grad_f" }
 kind = "behavior"
-case = "../../../cases/transforms/compositions/vmap_grad_f.cml"
+case = "../../../cases/trans/compositions/vmap_grad_f.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -91,7 +91,7 @@ name = "compositions.jvp_vjp_f"
 tier = "slow"
 desc = "jvp(vjp(f)) with f(x) = x*x, cotangent 1 and direction [0.5, 1.0, 1.5]: the pullback is 2vx, its derivative in x is 2v, so the directional derivative is [1, 2, 3]."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/jvp_vjp_f.cml"
+case = "../../../cases/trans/compositions/jvp_vjp_f.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -111,7 +111,7 @@ name = "compositions.grad_vjp_g_zero"
 tier = "slow"
 desc = "grad(vjp(g)) with g(v) = sum(v*v) at v = [1, 2, 3, 4]: the zeros the page states (design/program-transforms/m6-combination-numbers.cn.md 2.4) are a second derivative, because the pullback is linear in v and the derivative of a constant is 0. The program this case writes is first order -- `sum(vjp(g)(w).1(1.0).0)` is `2w` summed, whose gradient is 2 per entry -- and it is stopped before any number by the same refusal `second_order_refused_vjp_func` pins: reading the pullback out of the pair and calling it inside the differentiated function is a call of a function value whose callee is not evident. This entry records that refusal, not the numbers: it expects the second half of the wall the case's own header names (`the function is read from a tuple, a struct or an array`), and today's reading is the first half."
 kind = "negative"
-case = "../../../cases/transforms/compositions/grad_vjp_g_zero.cml"
+case = "../../../cases/trans/compositions/grad_vjp_g_zero.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -140,7 +140,7 @@ known_fail_note = "The mark records that this refusal is already pinned elsewher
 name = "compositions.pullback_read_at_a_cotangent"
 desc = "The pullback read at a cotangent -- `vjp(f)(x).1(ct).0` -- for `f(x) = x*x` in `f32` and in `float`, in one program: 2*ct*x, so 6, 6, 12, 12, -1.5, -1.5 for (x, ct) = (3, 1), (3, 2), (-1.5, 0.5). This is the reading the two `f32` entries in this plan cannot reach today (they hand the cotangent to the forward call), and it is the one that proves the walk carries an `f32` cotangent as an `f32`: both widths print the same numbers, and the answer's type is `(f32) => (f32,)` for the `f32` function."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/pullback_read_at_a_cotangent.cml"
+case = "../../../cases/trans/compositions/pullback_read_at_a_cotangent.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -152,7 +152,7 @@ timeout_ms = 30000
 name = "compositions.pullback_of_a_sum_of_squares"
 desc = "The pullback of a function whose result is one number and whose parameter is an array -- `g(v) = sum(v*v)` at `v = [1, 2, 3, 4]` -- read at cotangent 1 and at 0.5, in `f32` and in `float`, in one program: 2*ct*v, so a sum of 20 and 10. The element-wise sum is printed beside `sum(...)` because a sum is blind to a permutation: this pins that an array cotangent crosses the walk as an array of the parameter's own width."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/pullback_of_a_sum_of_squares.cml"
+case = "../../../cases/trans/compositions/pullback_of_a_sum_of_squares.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -168,7 +168,7 @@ known_fail_owner = "(nested-b)"
 known_fail_reason = "the nest builds and both layers lift; what refuses today is one step past them -- `transforms: transpose has no transpose for this function`, with the cause `the callee's transpose was built, but the parameter at position 3 reads a value this call does not carry`, `modules/transforms/transpose_operator.cpp#refusalSentence`. Read as the wall it is: the mark is on the number, so this sentence moving again does not touch this entry"
 known_fail_ends_when = { passes = "compositions.nested_grad_min" }
 kind = "behavior"
-case = "../../../cases/transforms/compositions/nested_grad_min.cml"
+case = "../../../cases/trans/compositions/nested_grad_min.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -185,7 +185,7 @@ known_fail_owner = "(nested-b)"
 known_fail_reason = "as `compositions.nested_grad_min`: the nest builds and both layers lift, and what refuses today is one step past them -- `transforms: transpose has no transpose for this function`, raised with the cause `the callee's transpose was built, but the parameter at position 3 reads a value this call does not carry` from `modules/transforms/transpose_operator.cpp#refusalSentence`. The mark is on the number, so that sentence moving again does not touch this entry"
 known_fail_ends_when = { passes = "compositions.nested_grad_through_a_binding" }
 kind = "behavior"
-case = "../../../cases/transforms/compositions/nested_grad_through_a_binding.cml"
+case = "../../../cases/trans/compositions/nested_grad_through_a_binding.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -202,7 +202,7 @@ known_fail_owner = "(nested-b)"
 known_fail_reason = "every reading here is a nest of the library's `grad`, so each one dies one step past the lift: `transforms: transpose has no transpose for this function`, with the cause `the callee's transpose was built, but the parameter at position 3 reads a value this call does not carry`, `modules/transforms/transpose_operator.cpp#refusalSentence`. Nothing in this entry is blocked by the declaration or by the writing: with `grad(square)<2.0>()` first-order readings on the same build are green. The mark is on the five numbers, not on that sentence"
 known_fail_ends_when = { passes = "compositions.hessian_of_a_quadratic" }
 kind = "behavior"
-case = "../../../cases/transforms/compositions/hessian_of_a_quadratic.cml"
+case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -214,7 +214,7 @@ timeout_ms = 30000
 name = "compositions.grad_of_grad_quartic"
 desc = "grad(grad(f)) with f(x) = x^4 at x = 2: the first derivative 4x^3 = 32 and the second 12x^2 = 48, the number a central difference of the analytic first derivative gives (48.00000004 at h = 1e-4)."
 kind = "behavior"
-case = "../../../cases/transforms/compositions/grad_of_grad_quartic.cml"
+case = "../../../cases/trans/compositions/grad_of_grad_quartic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]

@@ -13,6 +13,7 @@
 
 #include <utility>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
@@ -137,7 +138,7 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             const auto uri = camel::passes::generic::operUriOf(transaction, id);
             // Not an effect: the strip is about what an effect stands on. `:io/` is the family of
             // operators whose running is observed (a print, a save); the others compute values.
-            if (!uri.starts_with("std:io/")) {
+            if (!uri.starts_with(camel::core::coreOperatorUri("io/"))) {
                 continue;
             }
             // Identify the effect before stripping its credentials.
@@ -246,7 +247,7 @@ template <typename Draft>
                 payload.size() >= sizeof(camel::runtime::GCOperBody)
                     ? reinterpret_cast<const camel::runtime::GCOperBody *>(payload.data())->uri()
                     : std::string_view{};
-            if (uri == "std:op/copy" || uri == "std:op/cast") {
+            if (uri == camel::core::coreOperatorUri("op/copy") || uri == camel::core::coreOperatorUri("op/cast")) {
                 const auto in = draft.normInputsOf(ref);
                 if (in.empty()) {
                     return nullptr;

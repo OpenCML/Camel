@@ -16,6 +16,7 @@
 #include "op_def.h"
 #include "registry.h"
 
+#include "camel/core/operator_names.h"
 #include <array>
 #include <stdexcept>
 #include <string>
@@ -260,11 +261,17 @@ vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_
     // f32 -> float64 (result float64). Both are differentiable themselves.
     if (valueCode == type::TypeCode::Float32 && gradientCode == type::TypeCode::Float64) {
         const std::array<vjp_node_t, 1> inputs{gradient};
-        return builder.addOper(type::Type::Float32(), "std:op/dtof", inputs);
+        return builder.addOper(
+            type::Type::Float32(),
+            camel::core::coreOperatorUri("op/dtof"),
+            inputs);
     }
     if (valueCode == type::TypeCode::Float64 && gradientCode == type::TypeCode::Float32) {
         const std::array<vjp_node_t, 1> inputs{gradient};
-        return builder.addOper(type::Type::Float64(), "std:op/ftod", inputs);
+        return builder.addOper(
+            type::Type::Float64(),
+            camel::core::coreOperatorUri("op/ftod"),
+            inputs);
     }
     return gradient;
 }

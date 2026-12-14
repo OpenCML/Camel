@@ -31,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "camel/core/operator_names.h"
 
 const camel::runtime::Program *
 RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
@@ -251,7 +252,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     } else {
         RuntimeGraphDraftSession orphanOwner(context_, program);
         auto &wrongOwner          = orphanOwner.edit(const_cast<GCGraph *>(lostRegionGraph)).edit();
-        const gc_node_ref_t owner = wrongOwner.addOperNode(camel::core::type::Type::Int32(), nullptr, "std:op/copy");
+        const gc_node_ref_t owner = wrongOwner.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::coreOperatorUri("op/copy"));
         std::string refusal;
         bool refused = false;
         if (owner != kInvalidNodeRef) {
@@ -300,7 +301,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
         const uint32_t goneRegion = wrongRegion.addRegion(GCRegionKind::Block, 0);
         wrongRegion.retireRegion(goneRegion, false);
         const gc_node_ref_t strandedNode =
-            wrongRegion.addOperNode(camel::core::type::Type::Int32(), nullptr, "std:op/copy");
+            wrongRegion.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::coreOperatorUri("op/copy"));
         std::string refusal;
         bool refused = false;
         if (strandedNode != kInvalidNodeRef) {

@@ -22,6 +22,7 @@
 #include <format>
 #include <stdexcept>
 #include <string>
+#include "camel/core/operator_names.h"
 
 using namespace camel::runtime;
 
@@ -34,7 +35,7 @@ DraftNodeInit castWriting(camel::core::type::Type *type) {
     static const camel::runtime::GCOperBody body = [] {
         camel::runtime::GCOperBody made;
         made.op   = nullptr;
-        made.oper = camel::core::OperatorTable::instance().intern("std:op/cast");
+        made.oper = camel::core::OperatorTable::instance().intern(camel::core::coreOperatorUri("op/cast"));
         return made;
     }();
     return DraftNodeInit{

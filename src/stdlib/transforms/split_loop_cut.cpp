@@ -18,6 +18,7 @@
 #include "split_internal.h"
 #include "transpose/signature.h"
 
+#include "camel/core/operator_names.h"
 #include <format>
 #include <functional>
 
@@ -228,7 +229,9 @@ bool readLoopStates(
                                             ? function->nodeBodyAs<rt::GCOperBody>(zipped)
                                             : nullptr;
             const std::span<const gc_node_ref_t> zipInputs = function->normInputsOf(zipped);
-            if (zipOper == nullptr || zipOper->uri() != "std:struct/zip" || zipInputs.size() != 2) {
+            if (zipOper == nullptr ||
+                zipOper->uri() != camel::core::coreOperatorUri("struct/zip") ||
+                zipInputs.size() != 2) {
                 why = "the loop's element is a pair and its array is not the zip of the values and "
                       "their tangents";
                 return false;
@@ -1890,8 +1893,10 @@ SplitGraph cutLoopGraph(
                 // and not the operand the cotangent comes back through. The loop is a plain `for`,
                 // so its rounds are the array's length, and the tape has one element for each.
                 draft.setInsertRegion(0);
-                const gc_node_ref_t rounds =
-                    draft.addOperNode(Type::Int64(), nullptr, "std:struct/len_arr");
+                const gc_node_ref_t rounds = draft.addOperNode(
+                    Type::Int64(),
+                    nullptr,
+                    camel::core::coreOperatorUri("struct/len_arr"));
                 draft.setNormInputs(rounds, std::span<const gc_node_ref_t>(&tapePort, 1));
                 draft.setInsertRegion(region);
                 const gc_node_ref_t tangentRead =

@@ -50,6 +50,7 @@
 #include "camel/core/rtdata/axis.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
@@ -695,16 +696,17 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
         // mean does not divide an f32 gradient by an f64 count as if it were f64.
         const vjp_node_t count = addFloatOper(
             b,
-            "std:op/ltod",
+            camel::core::coreOperatorUri("op/ltod"),
             {b.addOper(Type::Int64(), "tensor:numel", std::array{x})});
         const vjp_node_t atWidth = floatGradientAtWidth(b, *dy, count);
         const type::Type *dyType = b.nodeType(*dy);
         const bool narrow        = dyType != nullptr && dyType->code() == type::TypeCode::Float32;
-        const vjp_node_t share   = narrow ? b.addOper(
-                                                type::Type::Float32(),
-                                                "std:op/div_f",
-                                                std::array<vjp_node_t, 2>{*dy, atWidth})
-                                          : addFloatOper(b, "std:op/div_d", {*dy, atWidth});
+        const vjp_node_t share =
+            narrow ? b.addOper(
+                         type::Type::Float32(),
+                         camel::core::coreOperatorUri("op/div_f"),
+                         std::array<vjp_node_t, 2>{*dy, atWidth})
+                   : addFloatOper(b, camel::core::coreOperatorUri("op/div_d"), {*dy, atWidth});
         b.accumulateGradient(x, addTensorOperFor(b, x, "tensor:broadcast_like", {share, x}));
     }
 }
@@ -731,7 +733,7 @@ void meanAxisVjp(VjpBuilder &b, const VjpCall &call) {
     if (auto dy = b.gradientOf(call.output)) {
         const vjp_node_t extent = addFloatOper(
             b,
-            "std:op/ltod",
+            camel::core::coreOperatorUri("op/ltod"),
             {b.addOper(Type::Int64(), "tensor:dim", std::array{call.inputs[0], call.inputs[1]})});
         b.accumulateGradient(
             call.inputs[0],
@@ -765,8 +767,10 @@ void meanAxisStatedVjp(VjpBuilder &b, const VjpCall &call) {
     const vjp_node_t expanded =
         addTensorOperFor(b, x, "tensor:expand_axis", {*dy, x, axis, keepDims});
     const std::array<vjp_node_t, 2> dimInputs{x, axis};
-    const vjp_node_t extent =
-        addFloatOper(b, "std:op/ltod", {b.addOper(Type::Int64(), "tensor:dim", dimInputs)});
+    const vjp_node_t extent = addFloatOper(
+        b,
+        camel::core::coreOperatorUri("op/ltod"),
+        {b.addOper(Type::Int64(), "tensor:dim", dimInputs)});
     b.accumulateGradient(x, addTensorOper(b, "tensor:divide", {expanded, extent}));
 }
 
