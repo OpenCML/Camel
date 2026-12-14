@@ -683,10 +683,24 @@ void TaskflowExecSchedPass::dropFreedGraphs() {
     // Under the plans' lock, so a thread that meets the notice while another drops what it names
     // waits for the drop instead of reading a plan that is about to go.
     std::unique_lock lock(plansMutex_);
+    // An arena is dropped only while no frame of it is active. The graphs that were still busy
+    // when they were freed wait here and are asked again on this entry.
+    std::erase_if(pendingArenaRetire_, [this](camel::runtime::GCGraph *graph) {
+        return framePool_.retireArena(graph);
+    });
     const std::vector<const GCGraph *> freed = freedGraphs_->take();
     if (!freed.empty()) {
         for (const GCGraph *graph : freed) {
             plans_.erase(const_cast<GCGraph *>(graph));
+        }
+        // Everything keyed by the graph's address goes with the graph: its plan, its weight, and
+        // its frame arena -- an arena is made for one graph's layout, and a graph that comes to
+        // hold the same address later would otherwise be handed the frames of the one before it.
+        for (const GCGraph *graph : freed) {
+            auto *runtimeGraph = const_cast<camel::runtime::GCGraph *>(graph);
+            if (!framePool_.retireArena(runtimeGraph)) {
+                pendingArenaRetire_.push_back(runtimeGraph);
+            }
         }
         // The plans the threads remember are by address too: a new epoch puts them all aside.
         planEpoch_ = nextPlanEpoch();

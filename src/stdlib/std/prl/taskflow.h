@@ -55,10 +55,18 @@ class TaskflowFramePool {
     Frame *acquire(const camel::runtime::FrameLayout *layout);
     void release(Frame *frame);
     void warmup(camel::runtime::GCGraph *graph, size_t count);
+    /// Drops the arena of `graph` once none of its frames is active, so a graph that is gone keeps
+    /// nothing here and a graph that takes its address later gets an arena of its own. Returns
+    /// false when a frame of the arena is still active: the caller keeps the graph and asks again
+    /// later. Never false for a graph that has no arena. The arena's memory outlives the drop (a
+    /// thread's list may still name its frames) and is freed with the pool.
+    bool retireArena(camel::runtime::GCGraph *graph);
 
   private:
     struct GraphArena {
         camel::runtime::GCGraph *runtimeGraph{nullptr};
+        /// Tells this arena apart from one that took its graph's address later.
+        uint64_t arenaId{0};
         /// The graph's record (camel/runtime/frame_layout.h): what a frame of this arena is made
         /// with, and what keeps a frame from needing the graph's definition.
         const camel::runtime::FrameLayout *runtimeLayout{nullptr};
@@ -85,9 +93,12 @@ class TaskflowFramePool {
     static void giveBack(LocalArena &local);
     static bool isActive(Frame *frame);
     static void setActive(Frame *frame, bool active);
-    LocalArena &localArena(camel::runtime::GCGraph *graph);
-    GraphArena &getOrCreateArena(camel::runtime::GCGraph *graph);
+    LocalArena &
+    localArena(camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout);
+    GraphArena &
+    getOrCreateArena(camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout);
     void allocateChunk(GraphArena &arena, size_t minFrameCount);
+    static void freeChunks(GraphArena &arena);
     void clearGcSlots(Frame *frame) const;
     void
     traceActiveFrames(const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate);
@@ -101,6 +112,12 @@ class TaskflowFramePool {
     uint64_t poolId_;
     std::mutex arenasMutex_;
     std::unordered_map<uintptr_t, std::unique_ptr<GraphArena>> arenas_;
+    /// Arenas of graphs that are gone. Kept until the pool is: a thread's own list of a dropped
+    /// arena may still name frames of it, and that thread may never come back to give them up.
+    std::vector<std::unique_ptr<GraphArena>> retiredArenas_;
+    /// Bumped when an arena is dropped, so a thread's own entry (keyed by the graph's address)
+    /// stops being used and the graph's address is looked up again.
+    std::atomic<uint64_t> arenaGeneration_{0};
 };
 
 } // namespace camel::core::context
@@ -634,6 +651,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// The graphs the context freed since the plans and the heavy answers were kept: both are keyed
     /// by the graph's address, which the space hands to the next graph it builds.
     std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
+    /// Graphs whose frame arena could not be dropped when they were freed (a frame of it was still
+    /// active). Asked again on the next entry into the drop; a pointer here is only a key.
+    std::vector<camel::runtime::GCGraph *> pendingArenaRetire_;
     /// Drops what the plans and the heavy answers hold for the graphs freed since the last call.
     void dropFreedGraphs();
     static uint64_t nextPlanEpoch();
