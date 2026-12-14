@@ -2040,7 +2040,7 @@ a468a728b41dc2b5 ok test/cases/compile/static_expansion/literal_head_type_variab
 0e2ccbbda7d1b8a3 ok test/cases/compile/static_expansion/match_type_case_locals.cml
 0ce51b62ddc35002 ok test/cases/compile/static_expansion/match_type_exhaustive.cml
 d94b304e49990f9b ok test/cases/compile/static_expansion/match_type_shapes.cml
-9e7e19f09adb40ca ok test/cases/compile/static_expansion/match_type_tag.cml
+2b9df7e08966d0b5 ok test/cases/compile/static_expansion/match_type_tag.cml
 8ed320fc11ee7065 ok test/cases/compile/static_expansion/match_type_tag_undeclared.cml
 7f4d2665b46e8b74 ok test/cases/compile/static_expansion/match_type_too_deep.cml
 d3c29af0e7b8ffda ok test/cases/compile/static_expansion/match_type_unreachable.cml

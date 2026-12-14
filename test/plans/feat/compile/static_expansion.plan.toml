@@ -1177,12 +1177,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "match_type_tag_selects_marked_types"
-desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the same question of the type layer and gets the same answer."
+desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the same question of the type layer and gets the same answer. An exported type declaration carries a tag written before the `export` and one written after it alike."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_tag.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "leaf struct other\nleaf other\ntrue true\n"
+expect_stdout_exact = "leaf struct other\nleaf other\ntrue true\nmine leaf\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
