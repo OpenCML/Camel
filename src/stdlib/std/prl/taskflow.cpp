@@ -2871,7 +2871,23 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // The condition's ports name the first round of this block; the rounds after it are
             // bound by the `loopEnd` that ended the round before (the same call the linear run
             // makes).
-            camel::execute::detail::bindEachRound(*child, loop, block.begin, 0, loop.condPortCount);
+            //
+            // Bound with the region held: binding writes the round's ports into frame slots and
+            // reads the round's element out of the sequence's, and the pool's tracer relocates the
+            // pointers in every active frame while a thread outside every region is a thread the
+            // stop-the-world handshake need not wait for. `runNodesInRange` below is deliberately
+            // not covered: it enters and leaves the region around each node's own work, and that
+            // per-node boundary is the scheduler's contract with the collector, not something to
+            // hoist away.
+            {
+                const RegionHeld bound(taskRegion);
+                camel::execute::detail::bindEachRound(
+                    *child,
+                    loop,
+                    block.begin,
+                    0,
+                    loop.condPortCount);
+            }
             for (size_t r = block.begin; r < block.end; ++r) {
                 block.round = r;
                 if (oneRound) {
@@ -2884,9 +2900,17 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 }
                 ++block.ran;
                 runNodesInRange(plan, child, taskRegion, loop.begin, loop.condEnd);
-                const bool skipped = camel::execute::loopTest(*child, loop);
-                if (fromSlot<int64_t>(child->get<slot_t>(loop.roundSlot)) < 0) {
-                    break; // the space ran out: this block had rounds the loop does not have
+                // The test reads the round's sequence out of a frame slot and binds the round's
+                // element and number into three more, so it holds the region while it does: the
+                // walk above restores the region only around each node's own work, and between two
+                // of those a collection may walk this frame.
+                bool skipped = false;
+                {
+                    const RegionHeld roundTest(taskRegion);
+                    skipped = camel::execute::loopTest(*child, loop);
+                    if (fromSlot<int64_t>(child->get<slot_t>(loop.roundSlot)) < 0) {
+                        break; // the space ran out: this block had rounds the loop does not have
+                    }
                 }
                 if (!skipped) {
                     runNodesInRange(plan, child, taskRegion, loop.condEnd, loop.position);
@@ -2913,9 +2937,10 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                                 taskRegion.enter();
                             }
                         }));
-                }
-                if (!more) {
-                    if (oneRound) {
+                    // The round's answer is read out of the frame with the region still held: it is
+                    // the slot the join has just written, and it is this read that reports the
+                    // round the block kept.
+                    if (!more && oneRound) {
                         const slot_t value = child->get<slot_t>(loop.stateSlot);
                         if (value != NullSlot) {
                             block.foundRound = true;
@@ -2923,10 +2948,13 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                             publishHit(b, r);
                         }
                     }
+                }
+                if (!more) {
                     break; // the one-round joins stop here
                 }
             }
             if (keep && !eachGivesNothing) {
+                const RegionHeld kept(taskRegion);
                 block.kept = child->get<::Array *>(loop.stateSlot);
             }
         } catch (...) {
