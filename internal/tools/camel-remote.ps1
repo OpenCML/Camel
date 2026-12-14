@@ -4151,6 +4151,9 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
     } else {
         ':'
     }
+    # Whether this run asked the host for a plan at all. A run that did and got no summary back is not
+    # a run that "read no plan": the end of the run says which of the two it was.
+    $planStageAsked = $runPlan -ne ':'
     # The run name belongs to the plan step and to nothing else in this run: the runner names its run
     # directory after it, the fetch after the plan (-FromThisRun) reads that directory, and a second
     # runner in the same script (the gpu observation, a checker) given the same name would be refused
@@ -8586,8 +8589,10 @@ if ($FromThisRun -and $FetchFile -ne '') {
         if (-not $summarySentBack) {
             $checkSeconds = if ($null -ne $checksStartedAt) { [math]::Round(((Get-Date) - $checksStartedAt).TotalSeconds) } else { 0 }
             $summaryTarget = New-CamelCheckOnlySummary -Path $Path -RunName $runName -ApprovedBy $ApprovedBy -Seconds $checkSeconds
-            if ($summaryTarget) {
+            if ($summaryTarget -and -not $planStageAsked) {
                 Write-Host "[camel-remote] readings: this run read no plan, so its summary.json is written at $summaryTarget -- the check readings are in it, and nothing a plan would have measured"
+            } elseif ($summaryTarget) {
+                Write-Host "[camel-remote] readings: the plan this run asked for sent no summary back, so the summary.json written at $summaryTarget holds the check readings only -- it is not a plan reading"
             }
         }
         # The one place a check result becomes a reading. It writes the entries and their reds into
@@ -8595,6 +8600,15 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # console, and the sentence says that instead of pretending a file was written.
         $checkReadingNote = Add-CamelCheckEntries -SummaryPath $summaryTarget -Entries $checkEntries
         Write-Host "[camel-remote] readings: $checkReadingNote"
+    }
+    # A plan was asked for and the host never named a summary file: the runner stopped before it wrote
+    # one (a refusal, a selection it could not make, a crash of the runner itself). Its own words are in
+    # the plan stage's lines above. Such a run measured nothing, so it does not end with the exit of a
+    # build that went through.
+    if ($planStageAsked -and -not $summarySentBack -and $null -eq $summaryHostFile -and -not $cancelRequested) {
+        Write-Host ("[camel-remote] plan: the plan stage was asked for ({0}) and the host sent no summary back, so this run has no plan reading; the runner's own lines in the plan stage above say why it stopped" -f `
+            $(if ($Plan.Count -gt 0) { $Plan -join ', ' } elseif ($AsMerge) { '-AsMerge' } elseif ($Changed) { '-Changed' } else { 'the plan stage' }))
+        if ($code -eq 0) { $code = 2 }
     }
     if ($checkResults.Count -gt 0) {
         $checksSeconds = if ($null -ne $checksStartedAt) { [math]::Round(($finishedAt - $checksStartedAt).TotalSeconds) } else { 0 }
