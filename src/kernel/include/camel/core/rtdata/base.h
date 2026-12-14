@@ -177,6 +177,13 @@ class Object {
     /// The count reached zero at some point: the check mode's "released too early" side.
     bool countZeroRecorded() const noexcept { return (flags_ & kFlagCountZero) != 0; }
 
+    /// Whether the collector marked this object in the cycle under way. Every object a collection
+    /// marks answers here -- a value, a `Program`, a `GCGraph` -- so one bit in the object covers
+    /// all of them.
+    bool marked() const noexcept { return (flags_ & kFlagMarked) != 0; }
+    void mark() noexcept { flags_ = static_cast<uint8_t>(flags_ | kFlagMarked); }
+    void unmark() noexcept { flags_ = static_cast<uint8_t>(flags_ & ~kFlagMarked); }
+
     virtual bool
     equals(const Object *other, const camel::core::type::Type *type, bool deep = false) const = 0;
     virtual Object *clone(
@@ -208,6 +215,8 @@ class Object {
         /// still
         /// reached after its count had gone to zero).
         kFlagCountZero = 0x01,
+        /// The collector's mark (see `marked()`).
+        kFlagMarked = 0x02,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes, the size the

@@ -152,16 +152,20 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        const size_t size = walkedSize(hdr, true);
+    alloc.iterateObjects([&](rtdata::Object *object) {
+        const size_t size = static_cast<size_t>(sizeForKind(object->kind()));
         objectBytes += size;
         ++objectCount;
         if (detailed)
             objects.push_back({
-                {"addr", reinterpret_cast<uintptr_t>(hdr)},
+                {"addr", reinterpret_cast<uintptr_t>(object)},
                 {"size", size},
-                {"age", static_cast<int>(hdr->age())},
-                {"region", static_cast<int>(hdr->region())},
+                // A block with no header records neither an age nor a region tag, so both read -1
+                // rather than a number that would claim one; the object's kind is what a reader of
+                // this snapshot can know.
+                {"age", -1},
+                {"region", -1},
+                {"kind", static_cast<int>(object->kind())},
             });
     });
 

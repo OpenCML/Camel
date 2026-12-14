@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/mm/gen.h"
+#include "camel/core/mm/value_size.h"
 
 #include "camel/core/mm/root_handle.h"
 
@@ -206,26 +207,28 @@ bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
         return false;
     }
 
-    ObjectHeader *header = headerOf(object);
-    if (!header->isValid()) {
+    // A large object's block has no allocator header, so what is verified here is what the sweep
+    // will read: the kind the object states, and the size that kind gives. A kind nobody stated, or
+    // a size that is not slot-aligned, would make the release free the wrong number of bytes.
+    if (object->kind() == camel::core::rtdata::ValueKind::Unknown) {
         issues.push_back(makeIssue(
-            "Invalid large-object header",
+            "Large object states no kind",
             std::string(path),
             {},
             {},
             "auto.large",
-            reinterpret_cast<uintptr_t>(header),
+            reinterpret_cast<uintptr_t>(object),
             reinterpret_cast<uintptr_t>(object)));
         return true;
     }
-    if (header->region() != AllocRegion::LargeObj) {
+    if (sizeForKind(object->kind()) % alignof(slot_t) != 0) {
         issues.push_back(makeIssue(
-            "Large-object region tag does not match owning allocator",
+            "The size a large object kind states is not slot-aligned",
             std::string(path),
             {},
             {},
             "auto.large",
-            reinterpret_cast<uintptr_t>(header),
+            reinterpret_cast<uintptr_t>(object),
             reinterpret_cast<uintptr_t>(object)));
     }
     return true;
@@ -282,25 +285,25 @@ void GenerationalAllocatorWithGC::validateAllocatedHeaders(
 
 void GenerationalAllocatorWithGC::validateAllocatedHeaders(
     std::vector<HeapVerificationIssue> &issues, const LargeObjectAllocator &allocator) const {
-    allocator.iterateAllocated([&](ObjectHeader *header) {
-        if (!header->isValid()) {
+    allocator.iterateObjects([&](rtdata::Object *object) {
+        if (object->kind() == camel::core::rtdata::ValueKind::Unknown) {
             issues.push_back(makeIssue(
-                "Invalid object header during large-object scan",
+                "Large object states no kind during large-object scan",
                 {},
                 {},
                 {},
                 "auto.large",
-                reinterpret_cast<uintptr_t>(header)));
+                reinterpret_cast<uintptr_t>(object)));
             return;
         }
-        if (header->region() != AllocRegion::LargeObj) {
+        if (sizeForKind(object->kind()) % alignof(slot_t) != 0) {
             issues.push_back(makeIssue(
-                "Large-object region tag does not match owning allocator",
+                "The size a large object kind states is not slot-aligned",
                 {},
                 {},
                 {},
                 "auto.large",
-                reinterpret_cast<uintptr_t>(header)));
+                reinterpret_cast<uintptr_t>(object)));
         }
     });
 }
