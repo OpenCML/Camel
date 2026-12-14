@@ -3488,6 +3488,7 @@ d806abe5462468f6 ok test/cases/linear/operators/compound_assign.cml
 f1103e4cb925bd09 ok test/cases/linear/runtime/effects_model_edges.cml
 73916a40212c3d5d ok test/cases/linear/runtime/effects_outside_sync.cml
 0d0a1ec4ca99eeb4 ok test/cases/linear/runtime/float_compare_branch.cml
+6ee52394542c0f91 ok test/cases/linear/runtime/integer_wraparound.cml
 3eb837e864dd03a9 ok test/cases/linear/runtime/order_edges.cml
 07a65ec9ac7f4c5e ok test/cases/linear/runtime/order_edges_regions.cml
 19c549bd86177cd6 ok test/cases/linear/runtime/partial_application_written_var.cml
