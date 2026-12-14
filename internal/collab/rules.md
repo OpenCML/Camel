@@ -1253,3 +1253,74 @@ $t[$i] = $newLine
 [System.IO.File]::WriteAllText($f, ($t -join "`n"), (New-Object System.Text.UTF8Encoding($false)))
 ```
 **读完核两条**：`CR` 计数应为 **0**（原来是 LF 的文件），`LF` 行数应等于你预期的行数。只在末尾追加时仍用 `AppendAllText`（六十七），那里不存在这个问题。
+### 不按负载开停（12-15，`D-1215-11` 转述负责人 12-09 的裁定）
+
+**不按负载开停、不等负载回落、不避让**——避让只会饿死自己；要加任何"负载闸"都要**负责人**点头，决策者的派工号不算。被负载顶成假红的超时由**晋级工具**处理：被杀的超时会**单独重跑**（record 里的 `re-run timeouts` 那一项）、`host_fate` 有 `load_induced` 一类、判不了的进 **`unjudgeable` 而不是 `new_reds`**。⇒ 读晋级照原节奏起、照原节奏读；**真有一条被负载顶成新红而工具没认出来 ⇒ 拿那条原文报决策者（他修工具），不停跑、不自己重跑、不为它开卡。** 12-15 我自己加过一道"1m load 高于 8 不起晋级"，当轮被这条撤掉：**闸的方向错了，且越了授权**。
+### 一百一十三、`camel inspect` 不跑 pass；探针标签用 `std::source_location` 默认实参（12-15，`lane-witness` 实测）
+
+① **`inspect` 不跑 pass**——一百一十二 里"真跑一条命令"举的 `camel inspect --ops …` 只回答"进程起不起得来、表对不对"，**不执行任何遍**；改动落在"遍 / 执行计划"那一层时，验收命令要能真的走一遍流水（`camel <文件> std::fvm` 这类），否则"进程起来了"会被当成"那条路跑过了"。
+② **探针标签用 `std::source_location` 的默认实参**（C++20，在**调用点**求值）打 `文件:行`，比手贴标签硬，且**一个调用点都不用改**：D 那趟就是靠它把 `isActive` 的 `owns=0` 直接指到 `gotovm.cpp:1193`。一处 `fprintf` 加一个默认实参，一次构建拿到调用位置。
+### 一百一十四、`camel-remote` 的输出是 `Write-Host`：赋值抓不到，要存原文只能 `*>`；构型只用 `-Build` 表达（12-15，一次误读 + 一次开关错换来）
+
+**一、`$out = & $tool … 2>&1` 只得到最后一行 `result:`。** 工具的过程行与判定行走 `Write-Host`，**不进管道**；于是 `$out.Count` 是 1，而屏幕上明明滚了几百行。今晚我据此把一次完整的运行读成"只跑了一趟"，并差点按那个形状下结论。**要存原文：`& $tool … *> '<绝对路径>.txt'`**（工具自己的收尾提示就写着 "the console above is Write-Host text, captured by `*>` and not by `>`"）。
+
+**二、构型只由 `-Build` 表达，`-Tier` 是层不是构型。** 今晚我为了"读 Debug 的崩溃"用的是 `-Tier debug`——它只改 tag、不带配置声明，于是 `-NoBuild` 按**源码指纹**匹配到一份 `RelWithDebInfo`/Release 安装（运行头写着 `found by fingerprint` 与 `build: release from …`），**4 趟读数作废**。对照实测（同一棵树、同一条 entry）：
+```text
+-Build debug -NoBuild  ⇒ build configuration: Debug (-Build debug)
+                         switches: -Build debug -Config Debug … -NoBuild
+                         -NoBuild refused: no install of these sources …  state=build-not-requested (exit 4)
+（不带 -Build）-NoBuild ⇒ -NoBuild: install=…/build-1/out/latest (found by fingerprint …)
+                         [reading] … build: release from …/bin/camel   → 跑完 exit 0
+```
+**判据：跑之前核两行——`switches:` 里有没有 `-Config <想要的构型>`，以及 `[reading]`/`[provenance]` 里 `build:` 后面那个词。** `found by fingerprint` **本身是设计**（跨检出按源码指纹找安装，是对的），**错的是"我要的构型没被声明"**。
+
+**三、`-NoBuild` 的收尾会删掉本树 `out/latest` 的符号链接**（`the symlink … is removed with this run`）⇒ **"我只探一下、不建"也会让下一次读数必须重新构建**。探针要么与读数同一趟跑完，要么明确记下"这棵树的 `out/latest` 现在不存在"（**它不是"安装过期"**）。
+
+**四、结论的写法**：一份读数作废时，**先说清"我在哪一步用错了开关"，再说"工具该不该改"**。今晚正确的收场是"① 结案为协调者用错了开关、不新增改动"，而不是给 `-NoBuild` 加一层护栏。
+### 一百一十五、批还在飞时，座位树的 `HEAD` 只是中间态——落点只认批的结果块，并用 `ls-remote` 核公开位置（12-15，我误读一次）
+
+`merge-batch` 落一条枝的顺序是：合并提交 → **生成步提交** → **生成步空合并**（`= 生成步空合并`，两个父、树相同）。我在批走到一半时读了座位树的 `HEAD = 78012c21a3`，就向车道宣布"**落点 `78012c21a3`、`tip 形状 = 合并提交`**"；随后批又叠了 `9732d38e37` 与 `426532c05e` 两笔，**真正的落点 tip 是 `426532c05e`**。合并位按工具真值订正了我。
+
+**口径**：
+1. **不要从座位的 `HEAD` 读落点**——它是"到目前为止"，不是"结果"。落点只认批的**结果块**（`tip 形状` + tip sha + `pushed yes`/`exit=0`），或批结束后再读一次 `HEAD`；
+2. **公开位置用 `git ls-remote https://github.com/OpenCML/Camel.git refs/heads/integration` 核**：推送是镜像两步（scratch ref + `update-ref`），本地 `origin/*` 与插件快照都可能落后于它，而 `ls-remote` 是唯一的"外面看到什么"；
+3. **宣布落点前两个条件都要满足**：结果块给了 `pushed yes`，且 `ls-remote` 的尖 == 那个 tip sha。**只有其一，按"未定"报**；
+4. 一旦报错落点，**当轮订正记录**（`history.md` 里那句"已随合并提交 X 进尖"要改成"批内合并提交 X、落点 tip Y"），别让错的 sha 留在档里。
+### 一百一十六、规格页里的数字是**目标**，代码里的 `static_assert` 才是**现状**；规格写的"依赖 X"是硬前置，不做超前项（12-15，S1b-2 两条一起换来）
+
+派 `S1b-2` 时我读了规格页，见 §1.2 的对象头注释里"共 16 字节"，就判成"今天 16、错在第二格的内容"；一条车道按同一段文字也这么判过一次。**两次都错**。真读数是代码里钉着的：
+
+```text
+base.h:247  static_assert(sizeof(Object) == 24, "the value header is 16 bytes plus the check mode's 8");  (Debug)
+base.h:249  static_assert(sizeof(Object) == 16, "the value header is 16 bytes");                           (Release)
+header.h:113/115  static_assert(sizeof(ObjectHeader) == 16/8)     ← 这是**另加在前面**的分配器前置头
+⇒ 今天真实占用 Release = 8（虚表）+ 8（rc/kind/flags/aux）= 16（对象自己的头，**已是规格的 16**）
+   + 8（ObjectHeader 前置头）= 24；Debug 再加 8 = 32
+```
+
+**口径**：
+1. **判"今天是多少"，先去代码里找 `static_assert` / `sizeof` 钉子**，再看规格页；规格页写的是目标形状，注释里的数字常常是**目标值**，不是现状。
+2. 规格页里一句"**依赖：V1**"就是硬前置：`S1b-2` 写在 `value-repr.cn.md:368` 的"依赖 V1"，而 V1（删年轻代/转发/年龄/写屏障/记忆集，`:350-355`）没落 ⇒ **提前删前置头 = 绕过规格写的依赖**，不做；改做"把现状钉住"的那一笔，让真正做它的人判据现成。
+3. **"钉住现状"也是交付**，但要**钉在还没被钉的那一格**：这次 `sizeof(Object)==16/24` 已被 `base.h` 钉住，重复钉它是白费；该钉的是"**前置头是额外的那 8 字节**"（`sizeof(Object)+sizeof(ObjectHeader)==24`），并写一句"删它后回到 16、依赖 V1"。
+4. 派这种活时**别在派工里写"总量是 N"**——写"以 `static_assert` 真值为准，先报它"（与规则五十五"派工里的数一律当推算"同一条根）。
+### 一百一十七、`-NoBuild` 的 `build configuration` 行只复述开关，不代表"跑的是那个构型的安装"——它按**指纹**找安装，而 Release 与 RelWithDebInfo **源相同 ⇒ 指纹相同**（12-15，`prl P1` 车道实测）
+
+同一份日志里三行必须一起读：
+
+```text
+[camel-remote] build configuration: RelWithDebInfo (-Build profile)      ← 只复述命令行开关
+[camel-remote] -NoBuild: out/latest in this tree holds no install of these sources;
+               found this tree's build by fingerprint at .slots/build-0/out/latest
+[camel-remote] out/latest artifacts: camel mtime=…03:30:55 sha256=941130ff6262   ← 这是当天的 Release 构建产物
+```
+
+**链条**：上一次跑完把**这棵树的 `out/latest` 符号链接删掉**（日志原话 "the symlink … is removed with this run"，规则一百一十四记过这条副作用）⇒ 下一次 `-NoBuild` 只能**按指纹**去别处找安装；而**同源的两份构建指纹相同**，于是它找到了同一棵树的 **Release** 安装并跑了它。屏幕上那行 `build configuration` 是**开关的复述**，不是**实际安装的构型**。
+
+**口径**：
+1. **`-NoBuild` 的 `build configuration` 行不许当构型证据**；要证明构型，看 `out/latest artifacts: … mtime/sha256` 是不是**你刚建的那一次**的产物（时间与 sha 对得上才算）。
+2. **要 profile 读数就"构建与运行放同一次调用"**（规则四十六、一百零九同族）：中间隔一趟，链接可能已被删、安装可能已被换。
+3. 见到 `grain counts not recorded … this build is not one` 一类原话时，**先核"这次跑的安装是哪一次构建的产物"**，再谈闸或计数器；**闸本身（`if constexpr (camel::profile::kProfile)` + `RelWithDebInfo ⇒ CAMEL_PROFILE_BUILD=1`）没有错**。
+4. **构型读不到时，找一条"不依赖构型"的等效证据**，而不是拿预算去绕工具：本次用"**被怀疑的文件根本没改**（`git status --porcelain` 无它、`git diff` 为空）"替代一次 profile 对照——**它比一次可能读错安装的读数更硬**。
+5. 交回里要**明写"这条读数没拿到、原因是什么、用什么替代"**，不许静默跳过（静默跳过会被下一个人读成"没测"）。
+**12-15 工具已修（`fsh-dev 337a5f94bd`），本条据此改写读法**：`-NoBuild` 且没指名构建时，运行头印 **`build configuration: not named`**（读 `out/latest` 里现有的那份）；**每趟 `-NoBuild` 找到安装后都多印一行 `the install read is a <config> build`**，取自**安装自己的 `build-info.json`**——不管是本树找到的，还是按指纹别处找到的。要量 profile 就**显式写 `-Build profile`**：那时选安装按 `--config RelWithDebInfo` 核，**Release 的安装会被拒**。
+⇒ 口径改成：**判构型只看 `the install read is a … build` 那一行**；`build configuration: not named` 的含义是"没指名"，`… (-Build profile)` 只说明**你指了名**，两者都要与 `the install read is …` 对齐才算数。仍保留两条：① 要 profile 读数就把**构建与运行放同一次调用**；② 构型真读不到时**找不依赖构型的等效证据**，别拿预算绕工具，并在交回里明写"没拿到、原因、替代"。
