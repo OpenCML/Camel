@@ -411,6 +411,7 @@ cont:
   - 四后端快层、全层无新红；另把 `para` 一组与 `perf` 计划在 `std::prl` 上以 `-t 1` 加跑一遍，无新红。
   - 运行中新建的图：运行时造图并调用的用例（如运行时求导）在 `prl -t1` 上由解释器执行（profile 构建计数）。
   - `std::fvm` 的 `perf` 计划计时与基线相差不超过 2%。
+  - **须保持的不变式（`1275` 的读数定的，P3 重写这条路径时不能丢）**：交付流的构造，值的**持有期起于写进 `construct.stateSlot` 那一刻、止于同一处把它交还**；循环出口 `applyRefEntriesForLoopExit` 对 delivering 构造**不回交**。今天由 `writeRegionRecipe`（`stream_recipe.cpp:139-160`）与 `applyRefEntriesForDeliveredValue`（`exec_plan.cpp:2260-2271`）实现，出口的跳过在 `exec_plan.cpp:2244-2257`。**这两半必须成对**：只补空间槽而不动出口，`giveBackCountNow` 会读到这一轮的整数状态（`fault address: 0x1`，三条具名拒绝变 SIGSEGV）。
 - **依赖**：P1；V4（`std/fvm` 文件组）；与 S8 不同时开。
 
 ### P4　分叉在多线程上被拿走（第 3 周 12-21 至 12-22，区②的 `std/prl` 文件组，少量 `std/fvm`）

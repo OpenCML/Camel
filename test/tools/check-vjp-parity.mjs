@@ -229,6 +229,34 @@ report(
         : `exit ${engineListed.code}: ${engineListed.output.trim().split('\n').slice(-3).join(' | ')}`
 )
 
+// ---- a left side the reader cannot name --------------------------------------------------------
+//
+// `headOfLeft` answers `null` for a left side it cannot reduce to a head and an arity, and the
+// reader's own guard is what turns that into a named failure. The guard has to run before the
+// rename lookup, which takes the head out of that answer: reading the head of `null` is a
+// `TypeError`, and a crash is not a report -- the rule it stopped on is the one thing the message
+// has to name. This reading is the one that says a left side a reader cannot name is reported
+// rather than thrown.
+const UNNAMEABLE = 'left_side_no_reader_names'
+fs.appendFileSync(
+    path.join(scratch, 'src', 'stdlib', 'rulesets', 'jvp.cml'),
+    `\nexport rule ${UNNAMEABLE} {\n    => (ct: f64) => ct\n}\n`
+)
+const unnameable = runGate(['--root', scratch, '--exempt', EXEMPTIONS])
+const unnameableLines = unnameable.output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+report(
+    'a left side no key can be read from is named and fails, not thrown',
+    unnameable.code === 2 &&
+        unnameable.output.includes(`the left side of '${UNNAMEABLE}' is not a shape this reader names`) &&
+        !unnameable.output.includes('TypeError'),
+    unnameable.code === 2
+        ? 'exit 2 and the report names the rule'
+        : `exit ${unnameable.code}: ${unnameableLines.find((line) => line.startsWith('TypeError:')) ?? unnameableLines.slice(-2).join(' | ')}`
+)
+
 if (!KEEP) {
     fs.rmSync(scratch, { recursive: true, force: true })
 } else {
