@@ -133,7 +133,7 @@ func below(k: Key, span: int) => int {
     // makes no round and the answer is that first draw, which is where `v` begins. `bits62` is a
     // pure function, so asking it again costs a draw and not an effect.
     let steps = loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1))
-    let v = if len(steps) == 0 then bits62(k, 0) else (steps->last).1
+    let v = (steps->last_or<(0, bits62(k, 0))>).1
     return v % span
 }
 
