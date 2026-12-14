@@ -448,7 +448,7 @@ node_handle_t Builder::visitAccsNode(const GCT::node_ptr_t &gct) {
         // whose members are parameters, not elements (`(float, float) => float`). A `runtime_error`
         // would be reported by the driver as a defect of the compiler; a program that
         // asks a function for its element is a program with a mistake in it, and it is told which
-        // type it asked (the split ABI in test/cases/transforms reaches
+        // type it asked (the split ABI in test/cases/trans/split reaches
         // it).
         if (firstAnswer) {
             diags_->of(SemanticDiag::TypeNotIndexable)
