@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 237,
-  "tip": "7c9001bc843c6a84d36a41619d35427b66204874",
+  "promotion": 240,
+  "tip": "0ff7e3916f47d8bba2deff9ff42bccf20e5b0443",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/compile.h (fvm), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cxx/opt/generic/screen.cpp (cxx), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_driver.h (exec) and 3 more changed)",
-    "note": "1145 entries of the fast layer declare more than one back end (3865 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1145,
-    "copies": 3865,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp) and 16 more changed)",
+    "note": "1151 entries of the fast layer declare more than one back end (3882 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1151,
+    "copies": 3882,
     "names": [
       "fvm",
       "inline_fvm",
@@ -450,6 +450,7 @@
       "test/plans/feat/tools/facts_compare.plan.toml",
       "test/plans/feat/tools/grammar.plan.toml",
       "test/plans/feat/tools/inspect_copies.plan.toml",
+      "test/plans/feat/tools/inspect_loop_state.plan.toml",
       "test/plans/feat/tools/inspect_reuse.plan.toml",
       "test/plans/feat/tools/lsp.plan.toml",
       "test/plans/feat/tools/portability.plan.toml",
@@ -484,18 +485,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 456,
-    "hash": "e21fa116cae666dfed2b6109ca8fe288f2a2468391986b93d6c87fca62a40106"
+    "count": 457,
+    "hash": "2ea51154ba4cb3aa765b8c15ed5b3a2562e8c8b9c0577f6189a5b256377b4f54"
   },
   "jobs": 8,
-  "measured_at": "2026-12-13T16:58:40.581Z",
+  "measured_at": "2026-12-14T06:05:26.608Z",
   "readings": {
-    "total": 8371,
-    "pass": 8065,
-    "fail": 232,
-    "red": 232,
+    "total": 8400,
+    "pass": 8095,
+    "fail": 235,
+    "red": 235,
     "not_run": 0,
-    "skip": 69,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -507,23 +508,59 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-13-promotion-236-reds.tsv",
+    "against": "2026-12-14-promotion-239-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "consistency.comprehension comprehension.graph_comprehension.nvm"
+    ],
     "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-14-promotion-237-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_commit_retracts_no_body_the_program_holds",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_four_bodies_the_program_holds",
+        "card": "C-1210-1080"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_commit_retracts_no_body_the_program_holds",
+        "card": "C-1210-1080"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_four_bodies_the_program_holds",
+        "card": "C-1210-1080"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-14-promotion-240-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -534,19 +571,103 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-14-promotion-237-reds.tsv",
-  "red_table_rows": 232,
-  "durations_file": "internal/reports/2026-12-14-promotion-237-durations.tsv",
-  "durations_on": "record/promotion-237-7c9001bc843c",
-  "next_promotion_compares_against": "internal/reports/2026-12-14-promotion-237-reds.tsv",
-  "cards_read_at": "7c9001bc843c6a84d36a41619d35427b66204874",
+  "red_table": "internal/reports/2026-12-14-promotion-240-reds.tsv",
+  "red_table_rows": 235,
+  "durations_file": "internal/reports/2026-12-14-promotion-240-durations.tsv",
+  "durations_on": "record/promotion-240-0ff7e3916f47",
+  "next_promotion_compares_against": "internal/reports/2026-12-14-promotion-240-reds.tsv",
+  "new_red_names": [
+    "consistency.comprehension comprehension.graph_comprehension.nvm"
+  ],
+  "merges_in_range": [
+    "0ff7e3916f Bring the release item's branch list up to the branches its work holds",
+    "685a1921f5 Bring the release item's branch list up to the branches that exist",
+    "ffe73094d6 Bring in the evidence-branch naming rule and one card's closing grounds",
+    "b90e839fbd the tree the batch pushes is checked and regenerated",
+    "eeac82bd48 Merge fsh-dev into integration",
+    "74d8cccf8e Bring the loop-state storage records and the queue's shape notes into integration",
+    "940f26fccb the guards the batch lowered are lowered in the baseline it pushes",
+    "a8d1a6c031 generated files checked and regenerated on the merged tree",
+    "8a5a534325 Merge lane/release-0-3-0-retire-the-loop-state-dead-bodies into integration",
+    "07fe4d1150 generated files checked and regenerated on the merged tree",
+    "822e0da47b Merge lane/release-0-3-0-retire-the-builder-time-decision into integration",
+    "ac44f7f9cd generated files checked and regenerated on the merged tree",
+    "f1139a394c Merge lane/release-0-3-0-loop-state-in-plan into integration",
+    "073f5c025b docs: the collaboration note on a failed checkout leaving its tree half applied",
+    "632327b9e5 docs: the loop-state storage record, its two follow-on items, the storage rule in the arrays page, and the collaboration notes on readings",
+    "84b9234f95 Merge lane/C-1210-1351-restore-the-name-check into integration",
+    "3b2de49755 Merge lane/C-1210-1351-range-rejection-at-the-operator into integration",
+    "de5e91d8fa Merge lane/C-1210-1353-prose-names-what-each-question-asks into integration",
+    "d75df07c54 generated files checked and regenerated on the merged tree",
+    "9e2db2f01a Merge lane/C-1210-1347-impl-diff into integration",
+    "a7bc8693b6 Record the storage-reuse hand-back and the backend rule lookup",
+    "4321d15871 generated files checked and regenerated on the merged tree",
+    "87070f9261 Merge lane/C-1210-1335-cpp-is-empty-arr into integration",
+    "ea6addf99d generated files checked and regenerated on the merged tree",
+    "03ef3ec3c4 Merge lane/release-0-3-0-in-place-decision-in-memory-planning into integration",
+    "9637e43646 generated files checked and regenerated on the merged tree",
+    "f70206b631 Merge lane/release-0-3-0-in-place-decision-in-memory-planning into integration",
+    "a8f0417438 Keep the release work item's branch list to branches that exist",
+    "932b0802be Publish the four card notes: the environment gate verification, the function fact gap, the region exit kind landing, and the first readings of the in-place decision move",
+    "1a16a22228 Merge lane/release-0-3-0-region-exit-kind-via-loop-view into integration",
+    "f48211632f Record that the activation reading was never taken and what the failed attempts cost",
+    "010710ebbe Record the second face the crash probe excluded and the lead it left",
+    "4520c4c177 Merge fsh-dev into integration",
+    "e1a7647dba Close the card whose per-call guard was withdrawn, with the readings that closed it",
+    "977516194d Record what the three probe builds found and the answer the delivery question got",
+    "91b8131cc4 Record the premise the while-only delivery lost and the branch the boundary probe works on",
+    "566f8fecc0 Merge the reading of the two new cases and the evidence branch's name",
+    "53c39a0bca Merge the readings of the two landed batches and the host tool's env shape",
+    "81e0e012da generated files checked and regenerated on the merged tree",
+    "c5da48f123 Merge lane/C-1210-1320-append-owned-case into integration",
+    "91227d06fc Merge lane/C-1210-1362-conversion-shape-peel into integration",
+    "e04d74e750 Merge fsh-dev into integration",
+    "e586a7f13b Merge lane/C-1210-1364-internal-tree-cleanup into integration",
+    "36b58ffb28 Merge the night's readings: the crash probe faces, the retired internal pages, and the host tool's env shapes",
+    "9cbbd11325 Merge lane/C-1210-1355-r12-comment-history into integration",
+    "07844e1da7 Merge fsh-dev into integration",
+    "3b79ce11a8 generated files checked and regenerated on the merged tree",
+    "9f34840548 Merge fsh-dev into integration",
+    "23a4553ce6 generated files checked and regenerated on the merged tree",
+    "440ca9f9d2 Merge lane/C-1210-1358-registry-prose-says-what-holds into integration",
+    "47fa1c77e5 generated files checked and regenerated on the merged tree",
+    "61f4c0403a Merge lane/C-1210-1359-withdraw-the-incomplete-stream-delivery into integration",
+    "0a328c2cbe Merge fsh-dev into integration",
+    "34e3e086cc Record the batch that ended in a build failure, the card it opened, and the two branches the queue holds",
+    "187f639864 Merge lane/C-1210-1356-comments-say-what-holds-now into integration",
+    "44a581db4d Merge lane/C-1210-1355-mask-comment-says-the-opposite into integration",
+    "f94ed28868 Correct the account of the batch that was refused: it built once, and a buffered log dates its lines by the write not by the event",
+    "fdd01f8ff9 Merge the batch built at 2a8978662add: lane/C-1210-1354-iteration-count-bound",
+    "f2e671ffa3 Write down how a batch hand-off names its landing, what a cancel with nothing to cancel does, and where the three landed cards sit",
+    "8f2bce762d Merge the batch built at 67d18e78240e: lane/C-1210-1348-name-and-text-judgements",
+    "11051f01d4 Open the two review cards that asked a shape question again, and drop a branch name whose work is a reading",
+    "fad2f91493 Merge lane/C-1210-1349-capture-putback-one-place into integration",
+    "772818bfe6 Merge lane/C-1210-1350-one-bound-reader into integration",
+    "07129160db Open the review cards that judge a name or a printed text, and record what the loop, split and fold cards read",
+    "af55eeaafe generated files checked and regenerated on the merged tree",
+    "8246807027 Merge lane/C-1210-1347-impl-body-kernel-differential into integration",
+    "1a5d87ad7f Merge lane/C-1210-1346-fold-constraint-and-switch-return into integration",
+    "fb63d5f6de Merge lane/C-1210-1344-spread-exit-not-last-only into integration",
+    "3e12d3aac7 generated files checked and regenerated on the merged tree",
+    "ccd1bd1a68 Merge lane/C-1210-1345-split-empty-piece into integration",
+    "34de471444 Merge lane/C-1210-1301-direct-call-slot-coverage into integration",
+    "c1946566d7 Merge lane/C-1210-1290-while-delivers-alone into integration",
+    "333a39e1bf Merge fsh-dev into integration",
+    "56f1a9ee18 Merge record/promotion-239-06eb8bbf2f54 into integration"
+  ],
+  "cards_read_at": "c14f1ea7810a4e21ab5386823ec74c02276101bc",
   "cards_at_publish": {
-    "read_at": "7c9001bc843c6a84d36a41619d35427b66204874",
-    "known_by_card": [],
+    "read_at": "c14f1ea7810a4e21ab5386823ec74c02276101bc",
+    "known_by_card": [
+      {
+        "case": "consistency.comprehension comprehension.graph_comprehension.nvm",
+        "card": "C-1210-1369"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "522bc63c1a0f138bb2178ecdf65276a4e7064dfe",
-  "pushed_develop_sha": "7c9001bc843c6a84d36a41619d35427b66204874",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "06eb8bbf2f541cf064113d85b0fb4d99ee5dc3bc",
+  "pushed_develop_sha": "0ff7e3916f47d8bba2deff9ff42bccf20e5b0443",
+  "published_by": "promote.mjs publish, after the measurement"
 }
