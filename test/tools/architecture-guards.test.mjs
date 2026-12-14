@@ -41,12 +41,15 @@ test('operator URIs: a built-in literal is found, an include and a comment are n
         'auto a = table.find("std:op/add_l");',
         'auto b = "tensor:matmul";',
         'auto c = "std:io/println"; // trailing',
+        'auto d = camel::core::coreOperatorUri("op/enter");',
+        'auto e = coreOperatorUri(path); // a name read from elsewhere is not spelled here',
     ].join('\n')
     assert.deepEqual(
         findUris(text).map((u) => [u.line, u.uri]),
         [
             [5, '"std:op/add_l"'],
             [7, '"std:io/println"'],
+            [8, 'coreOperatorUri("op/enter")'],
         ],
     )
 })

@@ -77,6 +77,14 @@ const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
  */
 const URI_LITERAL = /"((?:std)?:[A-Za-z_][A-Za-z0-9_]*\/[^"\n]*)"/g
 
+/**
+ * The same name spelled without the protocol and handed to the function that adds it:
+ * `coreOperatorUri("op/add_l")` names `std:op/add_l` as surely as the full literal does, and a file
+ * that writes it is a second place that knows the operator by name. It is read as the literal it
+ * builds, so moving the protocol out of the string does not move the name out of the file.
+ */
+const BUILT_URI = /\bcoreOperatorUri\s*\(\s*"([A-Za-z_][A-Za-z0-9_]*\/[^"\n]*)"\s*\)/g
+
 /** The files the rule names outright, relative to the tree. */
 const HOME_FILES = new Set([
     'src/kernel/core/operator_table.cpp',
@@ -134,10 +142,11 @@ export function stripComments(text) {
 /** The operator URI literals of one file's text, outside comments and `#include` lines. */
 export function findUris(text) {
     const code = stripComments(stripIncludes(text))
-    return [...code.matchAll(URI_LITERAL)].map((match) => ({
-        line: code.slice(0, match.index).split('\n').length,
-        uri: `"${match[1]}"`,
-    }))
+    const at = (match) => code.slice(0, match.index).split('\n').length
+    return [
+        ...[...code.matchAll(URI_LITERAL)].map((match) => ({ line: at(match), uri: `"${match[1]}"` })),
+        ...[...code.matchAll(BUILT_URI)].map((match) => ({ line: at(match), uri: `coreOperatorUri("${match[1]}")` })),
+    ].sort((x, y) => x.line - y.line)
 }
 
 function sourceFilesUnder(target) {
