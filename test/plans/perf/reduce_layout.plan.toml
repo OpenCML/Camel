@@ -10,7 +10,7 @@ tags = ["perf", "training", "reduction", "layout"]
 #
 # One operator of the d=256 step, measured on its own.  The step budget
 # (perf.step_budget) cannot resolve a two-millisecond row on the reference host, so a change to a
-# reduction or a layout kernel is priced here instead: `test/cases/perf/reduce_layout.py` generates
+# reduction or a layout kernel is priced here instead: `test/cases/tools/perf/reduce_layout.py` generates
 # one program per shape the step issues (sum_to leading, sum_to trailing, sum_to identity,
 # expand_axis, permute/permute_inverse, transpose, sum_axis), each running a single expression's
 # forward and backward, and reads the operator's own row of `std::profile`.
@@ -30,7 +30,7 @@ name = "reduce_layout.ops"
 desc = "Per-operator cost of those kernels at the step's shapes: each shape profiled until a least-contended round gives every row of it its time, each row also read against a reference kernel of the same shape in the same run, and the whole procedure repeated at another round count as the null control; the table is printed and no duration is asserted."
 kind = "behavior"
 tool = "python"
-case = "../../cases/perf/reduce_layout.py"
+case = "../../cases/tools/perf/reduce_layout.py"
 args = ["${case}", "ops"]
 expect_exit = 0
 expect_stdout_contains = ["reduce layout ops: PASS", "sum_to", "ns/call"]

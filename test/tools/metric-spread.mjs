@@ -59,7 +59,7 @@ const sum = (list) => list.reduce((a, b) => a + b, 0)
 
 /** The programs: how to run one, and how to read its own counters out of what it printed. */
 function programs(root, scratch) {
-    const cases = path.join(root, 'test', 'cases', 'perf')
+    const cases = path.join(root, 'test', 'cases')
     const statsFile = path.join(scratch, 'fvm-stats.json')
     const gcCounters = (text) => {
         const out = {}
@@ -85,19 +85,19 @@ function programs(root, scratch) {
     return {
         fib: {
             what: 'interpreter-bound: recursive fib(30) on the bytecode interpreter',
-            argv: [path.join(cases, 'fib_recursive.cml'), `std::fvm stats=${statsFile}`],
+            argv: [path.join(cases, 'linear', 'fib_recursive.cml'), `std::fvm stats=${statsFile}`],
             before: () => fs.rmSync(statsFile, { force: true }),
             counters: () => executed(),
         },
         gc: {
             what: 'collector-bound: a 2^10-leaf tree built 200 times, collected by the one mark-sweep heap',
-            argv: [path.join(cases, 'gc', 'build_tree.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'depth=10', '--arg', 'reps=200', `std::fvm stats=${statsFile}`],
+            argv: [path.join(cases, 'mm', 'gc', 'build_tree.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'depth=10', '--arg', 'reps=200', `std::fvm stats=${statsFile}`],
             before: () => fs.rmSync(statsFile, { force: true }),
             counters: (text) => ({ ...gcCounters(text), ...executed() }),
         },
         alloc: {
             what: 'allocator-bound: many small blocks, mark-sweep collector',
-            argv: ['--gc', 'kind=mark-sweep', path.join(cases, 'gc', 'alloc_small.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'reps=300000', `std::fvm stats=${statsFile}`],
+            argv: ['--gc', 'kind=mark-sweep', path.join(cases, 'mm', 'gc', 'alloc_small.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'reps=300000', `std::fvm stats=${statsFile}`],
             before: () => fs.rmSync(statsFile, { force: true }),
             counters: (text) => ({ ...gcCounters(text), ...executed() }),
         },

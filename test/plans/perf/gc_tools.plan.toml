@@ -6,7 +6,7 @@ desc = """
 The two instruments the collector and the performance work are measured with, run once each so the
 milestone layer can name them.
 
-`gcbench.py` compares the two collectors over five workloads -- the four under `test/cases/perf/gc`
+`gcbench.py` compares the two collectors over five workloads -- the four under `test/cases/mm/gc`
 (`build_tree.cml`, `fib.cml`, `jit_const.cml`, `map_chain.cml`) and `para/core/block_sort_merge.cml`
 -- one round each, on the four schedulers it knows. `perfbaseline/baseline.py` reports the compile,
 optimize and execute time and the peak working set of three of those programs.

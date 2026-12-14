@@ -77,26 +77,26 @@ MLP_ENV = {
 # The MLP artifacts are generated locally and gitignored, so a fresh clone (and CI) skips that
 # row instead of failing.
 PROGRAMS = [
-    ("fib.deep", [os.path.join(CASES, "perf", "fib_recursive.cml")], {}, []),
+    ("fib.deep", [os.path.join(CASES, "linear", "fib_recursive.cml")], {}, []),
     (
         "alloc_small",
-        [os.path.join(CASES, "perf", "gc", "alloc_small.cml"), "--arg", "reps=200000"],
+        [os.path.join(CASES, "mm", "gc", "alloc_small.cml"), "--arg", "reps=200000"],
         {},
         [],
     ),
     (
         "map_chain",
-        [os.path.join(CASES, "perf", "gc", "map_chain.cml"), "--arg", "n=2000", "--arg", "reps=20"],
+        [os.path.join(CASES, "mm", "gc", "map_chain.cml"), "--arg", "n=2000", "--arg", "reps=20"],
         {},
         [],
     ),
     (
         "build_tree",
-        [os.path.join(CASES, "perf", "gc", "build_tree.cml"), "--arg", "depth=12", "--arg", "reps=5"],
+        [os.path.join(CASES, "mm", "gc", "build_tree.cml"), "--arg", "depth=12", "--arg", "reps=5"],
         {},
         [],
     ),
-    ("jit_const", [os.path.join(CASES, "perf", "gc", "jit_const.cml"), "--arg", "n=24"], {}, []),
+    ("jit_const", [os.path.join(CASES, "mm", "gc", "jit_const.cml"), "--arg", "n=24"], {}, []),
     (
         "train.mlp",
         [os.path.join(ROOT, "benchmarks", "mlp", "model.cml")],

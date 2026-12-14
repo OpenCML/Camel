@@ -56,7 +56,7 @@ import { defaultCamel, takeCamel } from './camel-arg.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REGISTRY_ALL = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
-const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'perf', 'startup', 'imports_nothing.cml')
+const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'runtime', 'imports_nothing.cml')
 
 // The modules of the table, in the order the standard-library registry imports them: the 30
 // `.cmo` modules this tree builds plus `array` and `statistics`, two Camel modules with no `.cmo`.

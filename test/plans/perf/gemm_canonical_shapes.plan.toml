@@ -25,7 +25,7 @@ tags = ["perf", "tensor", "gemm"]
 name = "shapes"
 desc = "One process measures the canonical GEMM at six shapes and the unblocked broadcast formulation at 128x128x128: every shape prints a finite rate, and the canonical kernel is at least 5x the reference."
 kind = "behavior"
-case = "../../cases/perf/gemm_canonical_shapes.cml"
+case = "../../cases/modules/tensor/gemm_canonical_shapes.cml"
 args = ["${case}", "--arg", "rounds=3", "--arg", "reps=1", "tensor::fuse", "std::jit"]
 expect_exit = 0
 timeout_ms = 300000

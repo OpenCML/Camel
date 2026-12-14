@@ -16,7 +16,7 @@ desc = "The EACH node's first three steps (the each-node cut): the node kind, it
 # keeps 6 and 8 -- the round's *result*, not the element it stood for.
 [defaults]
 kind = "behavior"
-case = "../../../cases/smoke/core/prl_scheduler.cml"
+case = "../../../cases/para/prl_scheduler.cml"
 timeout_ms = 20000
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

@@ -19,7 +19,7 @@
 //               old-build   the same Camel program on a fixed older build (--old-camel)
 //   condition   idle        the machine as it is
 //               loaded      one busy-loop process per logical core for the whole condition
-//   target      fib, mixsum, jit, compile   test/tools/perf-ratio/ and the cases of test/cases/perf
+//   target      fib, mixsum, jit, compile   test/tools/perf-ratio/ and the cases of test/cases/linear and test/cases/tools/perf
 //
 //   node test/tools/perf-ratio/ratio-experiment.mjs --camel <install>/bin/camel --anchor <anchor binary>
 //        --old-camel <older install>/bin/camel [--root <tree the camel was built from>] [--runs 9]
@@ -62,10 +62,10 @@ function parseArgs(argv) {
 const homeOf = (camel) => path.resolve(path.dirname(camel), '..')
 
 function targets(root) {
-    const cases = path.join(root, 'test', 'cases', 'perf')
+    const cases = path.join(root, 'test', 'cases')
     const d4 = [path.join(root, 'showcase', 'd4-mcts', 'search.cml'), '--arg', 'seed=42', '--arg', 'playouts=10', '--arg', 'position=XX.OO....']
     return {
-        fib: [path.join(cases, 'fib_recursive.cml'), 'std::fvm'],
+        fib: [path.join(cases, 'linear', 'fib_recursive.cml'), 'std::fvm'],
         mixsum: [path.join(HERE, 'mixsum.cml'), 'std::fvm'],
         jit: [path.join(HERE, 'mixsum.cml'), 'std::jit'],
         compile: ['--timeit', 'std::opt/2', ...d4],

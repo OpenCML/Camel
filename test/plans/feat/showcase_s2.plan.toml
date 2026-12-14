@@ -319,7 +319,7 @@ timeout_ms = 60000
 name = "train.twelve_rounds_library_curve_is_the_engine_curve"
 desc = "S2 trained for twelve rounds by the library's reverse transform, `vjp` -- `transpose(split(reinterp<jvp>(f)))`, the composition `grad` is a reading of -- against the engine's `with_grad` on the same tensor model (`x @ w`, `0.5 * sum(e * e)`, `x = [[1, 2], [3, 4]]`, `t = [[0, 0], [1, 1]]`, `w0 = [[0.5, 0.25], [0.125, 1]]`) with the same update rule `w = w - 0.03125 * dw`. The step size is a power of two and every literal is exact in binary, so the two legs are compared for equality and not against a tolerance: the case prints both curves and their largest difference, and this row pins all twelve values of both. It is the row that decides whether S2 can train on the library layer at all, and the reason it cannot say `grad`: that name is declared for `(x: float) => float` and its general form (the first `with` parameter, design principles 9.9) is blocked on a lifted body calling a function value."
 kind = "behavior"
-case = "../../cases/showcase_s2/train_curve.cml"
+case = "../../cases/modules/autodiff/train_curve.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0

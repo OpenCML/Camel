@@ -32,7 +32,7 @@ const home = process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest')
 const camel = path.join(home, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 const program = process.argv[2]
     ? path.resolve(process.argv[2])
-    : path.join(ROOT, 'test', 'cases', 'cpp', 'timed_standalone.cml')
+    : path.join(ROOT, 'test', 'cases', 'trans', 'cpp', 'timed_standalone.cml')
 
 if (!fs.existsSync(camel)) {
     console.log(`cpp-timed-standalone: no camel at ${camel}`)

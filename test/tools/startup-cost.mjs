@@ -89,7 +89,7 @@ import { takeCamel } from './camel-arg.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REGISTRY_ALL = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
-const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'perf', 'startup', 'imports_nothing.cml')
+const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'runtime', 'imports_nothing.cml')
 
 // The phases whose rows price the declaration work, and the population of the structural assertion:
 // a (phase, module) pair is a phase from this list and the module its `detail` names.

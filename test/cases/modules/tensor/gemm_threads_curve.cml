@@ -20,7 +20,7 @@
  * `sum` of each product is inside the timed region, exactly as in the shape table recorded in
  * gemm.cpp: it forces the product to run and costs the same at every thread count.
  *
- *   camel -t 16 --arg rounds=5 --arg reps=1 test/cases/perf/gemm_threads_curve.cml tensor::fuse std::jit
+ *   camel -t 16 --arg rounds=5 --arg reps=1 test/cases/modules/tensor/gemm_threads_curve.cml tensor::fuse std::jit
  */
 
 import { num_threads, set_num_threads, sum, zeros } from tensor
