@@ -464,6 +464,15 @@ function readLibrary() {
             }
             const left = leftSideOf(braced.body)
             const written = headOfLeft(left)
+            if (written === null) {
+                // A rule whose left side this reader cannot name is a rule whose key the
+                // comparison cannot state: reporting it as nothing would hide a law. Read before
+                // the lookup below, which takes the head out of this answer.
+                fail(
+                    `${relative}:${lineOf(raw, match.index)}: the left side of '${symbol}' is not ` +
+                        `a shape this reader names: ${JSON.stringify(left.trim().slice(0, 80))}`
+                )
+            }
             // `RULE_KEY_EXCEPTIONS` is the table the engine's registrations are filed through: a URI
             // the compiler files under another head (`tensor:multiply` is `mul_tensor`) is written by
             // a law under the name a program writes, so the law side reads the same table. Without
@@ -476,14 +485,6 @@ function readLibrary() {
                     row.head !== written.head
             )
             const key = renamed ? { head: renamed.head, arity: renamed.arity } : written
-            if (key === null) {
-                // A rule whose left side this reader cannot name is a rule whose key the
-                // comparison cannot state: reporting it as nothing would hide a law.
-                fail(
-                    `${relative}:${lineOf(raw, match.index)}: the left side of '${symbol}' is not ` +
-                        `a shape this reader names: ${JSON.stringify(left.trim().slice(0, 80))}`
-                )
-            }
             rules.push({
                 symbol,
                 file: relative,
