@@ -35,6 +35,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_reuse.h"
 #include "camel/runtime/program.h"
 
@@ -449,6 +450,21 @@ StateRead readLoopState(
         if (++hops > 64) {
             read.why = "the state's chain is longer than this reading walks";
             return read;
+        }
+        // A member read of a construction takes one of the values it writes. A loop that collects
+        // hands the round's state back inside such a construction -- the state first, the collected
+        // values after it -- so the chain leaves the body through a read of one of those values.
+        // The walk goes on from the value the read takes: the construction's template is a constant
+        // and belongs to no round, and walking into it would end the chain before any update it
+        // wrote.
+        if (const std::optional<MemberRead> member = memberReadOf(graph, value);
+            member.has_value() && member->kind == MemberKind::TupleIndex) {
+            const std::vector<gc_node_ref_t> written =
+                camel::transforms::constructionValuesOf(view, member->value);
+            if (member->place < written.size()) {
+                value = written[member->place];
+                continue;
+            }
         }
         if (node->kind != GCNodeKind::Oper) {
             // A hop that is not an operator. Two of them hand a value on and are walked past: a
