@@ -5400,6 +5400,7 @@ e48aa7e0ad4be787 ok test/cases/trans/cpp/float_reduce.cml
 2bca088e6799cb49 ok test/cases/trans/cpp/format_array.cml
 80d626fab922ec9d ok test/cases/trans/cpp/fstring.cml
 51ba695c5b43e842 ok test/cases/trans/cpp/index_rank.cml
+cfa62445a38815bb ok test/cases/trans/cpp/is_empty_and_last_or.cml
 ccbfcd09fc387748 ok test/cases/trans/cpp/iterate_rows.cml
 1caad96cc8357608 ok test/cases/trans/cpp/last_element.cml
 c116db4becea79be ok test/cases/trans/cpp/literal_open_shape.cml
