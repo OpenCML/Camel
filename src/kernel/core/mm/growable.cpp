@@ -210,7 +210,12 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
         throwHostExhausted(blockBytes);
     }
     void *ptr = segment->alloc(size, align);
-    ASSERT(ptr != nullptr, "A segment reserved for an allocation must hold it.");
+    if (UNLIKELY(ptr == nullptr)) {
+        // The segment was sized for this request, so a block it cannot hold says the size that
+        // sized it is wrong. Report it the way an exhausted host is reported and stop here: the
+        // lines below read the block's header, and there is no block.
+        throwHostExhausted(blockBytes);
+    }
     // Publish the entry before the count: a reader that sees the count sees the segment.
     segments_[count].store(segment, std::memory_order_release);
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
@@ -350,7 +355,11 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
         throwHostExhausted(blockBytes);
     }
     void *ptr = segment->alloc(size, align);
-    ASSERT(ptr != nullptr, "A segment reserved for an allocation must hold it.");
+    if (UNLIKELY(ptr == nullptr)) {
+        // The same answer as the free-list space's: a segment sized for this request that cannot
+        // hold it is a wrong size, not an allocation to read through.
+        throwHostExhausted(blockBytes);
+    }
     segments_[count].store(segment, std::memory_order_release);
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
     segmentCount_.store(count + 1, std::memory_order_release);

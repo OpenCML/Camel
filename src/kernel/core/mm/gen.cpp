@@ -330,7 +330,10 @@ void GenerationalAllocatorWithGC::majorGC() {
 }
 
 void *GenerationalAllocatorWithGC::allocUnlocked(size_t payloadSize, size_t align) {
-    ASSERT(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
+    // The same check the two segment allocators make in every build: a slot is written at the
+    // alignment of a `slot_t` throughout the collected heap, so a caller asking for another one
+    // would get a store that is not a single store.
+    GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
     ++stats_.allocations;
     if (debugConfig_.stressEveryNAllocations != 0 &&
         stats_.allocations % debugConfig_.stressEveryNAllocations == 0) {
