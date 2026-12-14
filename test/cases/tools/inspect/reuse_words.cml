@@ -1,0 +1,19 @@
+/**
+ * The update nodes `camel inspect --copies` and the code `std::cpp` writes are read against each
+ * other on this case: an append that must copy and a sort rebinding the build retargets to the
+ * store's in-place form, so the reading's two answers stand in one order, in one graph, and the two
+ * lists can be compared item by item rather than as two sets.
+ *
+ * The case is the subject of the reading, not a program with a result of its own: `main` prints the
+ * array so that the program is a program, and the words are what the plan (test/plans/feat/tools/
+ * inspect_loop_state.plan.toml) compares.
+ */
+
+import { sort } from array
+
+func main() sync {
+    var xs: int[] = [3, 1, 2]
+    xs = xs->append<4>
+    xs = xs->sort
+    println(xs)
+}

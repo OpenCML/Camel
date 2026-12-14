@@ -37,6 +37,26 @@ std::string OperatorCall::operand(size_t i) const {
 
 namespace {
 
+/// The plan's answer for an update, as the tag the standalone runtime takes (`rt::Reuse`,
+/// camel/standalone/array.h). The words are the reading's (`updateVerdictOf`,
+/// camel/runtime/storage_reuse.h), and this is the only place they are spelled for the generated
+/// code, so a row of `camel inspect --copies` and the argument of the call it describes cannot
+/// drift. `declared` -- an operator that only claims it reuses its operand -- is the block's count
+/// here too: the claim *is* that the leaf asks the array, which is what such a declaration promises
+/// (design principles 10.5).
+std::string reuseTag(OperatorCall &call) {
+    const std::string_view word = call.reuseWord();
+    if (word == "in-place") {
+        return "rt::Reuse::InPlace";
+    }
+    if (word == "copied") {
+        return "rt::Reuse::Copy";
+    }
+    // `by-count`, and the empty word of a node the plan has nothing to say about: asking the block
+    // is the answer that never writes storage another value holds.
+    return "rt::Reuse::ByCount";
+}
+
 using Rules = std::unordered_map<std::string, OperatorRule, std::hash<std::string>>;
 
 /// The marks of the first `n` values a runtime function passes to fault().
@@ -613,16 +633,18 @@ Rules buildRules() {
                 return std::nullopt;
             }
             return std::format(
-                "rt::setAt({}, {}, {}, {})",
+                "rt::setAt({}, {}, {}, {}, {})",
                 c.operand(0),
                 c.operand(1),
                 c.operand(2),
+                reuseTag(c),
                 c.site(RuntimeDiag::IndexOutOfRange, marks(3)));
         },
         false,
     };
     // The in-place form (OperatorTable::setInPlaceForm) is the same change: an array here is a
-    // value, so the form that may reuse its array has nothing to do in C++ but the store.
+    // value, so the form that may reuse its array has nothing to do in C++ but the store, and the
+    // plan's answer for the node travels with the call as `rt::Reuse`.
     r["std:op/set_index_in_place"] = r["std:op/set_index"];
     // The field a store writes is an index, so the record's C++ member name is the type's: the
     // member pointer the runtime takes is that field's (camel/standalone/record.h).
@@ -793,14 +815,16 @@ Rules buildRules() {
     for (const auto &[suffix, code] : numberTypes) {
         // `sort_<t>` and `sort_<t>_in_place`: the same elements in the order `min` and `max` use,
         // ties where they stand. The in-place form is the store's (`xs = xs->sort`), and a value is
-        // a copy either way, so the returning form says the same thing.
+        // a copy either way, so the returning form says the same thing; the plan's answer for the
+        // node travels with the call as `rt::Reuse`, which is what makes a row of
+        // `camel inspect --copies` findable in the code it describes.
         for (const char *form : {"", "_in_place"}) {
             r[std::string("array:sort_") + suffix + form] = {
                 [code, runOf](OperatorCall &c) -> std::optional<std::string> {
                     if (!runOf(c, code, 1)) {
                         return std::nullopt;
                     }
-                    return std::format("rt::sorted({})", c.operand(0));
+                    return std::format("rt::sorted({}, {})", c.operand(0), reuseTag(c));
                 },
                 false,
             };
@@ -1629,21 +1653,39 @@ Rules buildRules() {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
             if (!empty.empty()) {
-                return std::format("rt::append(rt::Array<{}>{{}}, {})", empty, c.with(0).text);
+                return std::format(
+                    "rt::append(rt::Array<{}>{{}}, {}, {})",
+                    empty,
+                    c.with(0).text,
+                    reuseTag(c));
             }
-            return std::format("rt::append({}, {})", c.norm(0).text, c.with(0).text);
+            return std::format(
+                "rt::append({}, {}, {})",
+                c.norm(0).text,
+                c.with(0).text,
+                reuseTag(c));
         },
         false,
     };
     // The loop-state form (Builder::markLoopStateInPlace): writing in place is an optimisation of
-    // `append`, and this back end has only the copying form, which gives the same values.
+    // `append`, and this back end has only the copying form, which gives the same values. The
+    // plan's answer for the node travels with the call as `rt::Reuse`: the decision was made once,
+    // in the plan, and a row of `camel inspect --copies` names the same word.
     r["std:struct/append_arr_owned"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
             if (!empty.empty()) {
-                return std::format("rt::append(rt::Array<{}>{{}}, {})", empty, c.with(0).text);
+                return std::format(
+                    "rt::append(rt::Array<{}>{{}}, {}, {})",
+                    empty,
+                    c.with(0).text,
+                    reuseTag(c));
             }
-            return std::format("rt::append({}, {})", c.norm(0).text, c.with(0).text);
+            return std::format(
+                "rt::append({}, {}, {})",
+                c.norm(0).text,
+                c.with(0).text,
+                reuseTag(c));
         },
         false,
     };

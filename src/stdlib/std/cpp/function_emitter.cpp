@@ -18,6 +18,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/storage_reuse.h"
 
 #include <algorithm>
 #include <cctype>
@@ -958,18 +959,19 @@ namespace {
 class NodeCall final : public OperatorCall {
   public:
     NodeCall(
-        std::string uri, std::vector<CppValue> norm, std::vector<CppValue> with,
+        std::string uri, std::string reuse, std::vector<CppValue> norm, std::vector<CppValue> with,
         std::vector<const Type *> normTypes, std::vector<const Type *> withTypes,
         std::vector<bool> withConstant, const Type *result,
         std::function<std::string(RuntimeDiag, const std::vector<std::string> &)> site,
         std::function<std::string()> place, std::function<std::string()> bridgeOperator,
         std::function<std::string(const Type *)> cppType,
         std::function<std::string(size_t)> fieldName)
-        : uri_(std::move(uri)), norm_(std::move(norm)), with_(std::move(with)),
-          normTypes_(std::move(normTypes)), withTypes_(std::move(withTypes)),
-          withConstant_(std::move(withConstant)), result_(result), site_(std::move(site)),
-          place_(std::move(place)), bridgeOperator_(std::move(bridgeOperator)),
-          cppType_(std::move(cppType)), fieldName_(std::move(fieldName)) {}
+        : uri_(std::move(uri)), reuse_(std::move(reuse)), norm_(std::move(norm)),
+          with_(std::move(with)), normTypes_(std::move(normTypes)),
+          withTypes_(std::move(withTypes)), withConstant_(std::move(withConstant)), result_(result),
+          site_(std::move(site)), place_(std::move(place)),
+          bridgeOperator_(std::move(bridgeOperator)), cppType_(std::move(cppType)),
+          fieldName_(std::move(fieldName)) {}
 
     std::string_view uri() const override { return uri_; }
     size_t normCount() const override { return norm_.size(); }
@@ -987,9 +989,11 @@ class NodeCall final : public OperatorCall {
     std::string bridgeOperator() override { return bridgeOperator_(); }
     std::string cppType(const Type *type) const override { return cppType_(type); }
     std::string fieldName(size_t argIndex) override { return fieldName_(argIndex); }
+    std::string_view reuseWord() const override { return reuse_; }
 
   private:
     std::string uri_;
+    std::string reuse_;
     std::vector<CppValue> norm_, with_;
     std::vector<const Type *> normTypes_, withTypes_;
     std::vector<bool> withConstant_;
@@ -1068,7 +1072,26 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     if (lowerHigherOrder(frame, ref, uri, out) || lowerFail(frame, ref, uri, out)) {
         return;
     }
-    const OperatorRule *rule = findOperatorRule(uri);
+    // The operator this node runs, as the plan names it, and the plan's answer for the node in the
+    // words `camel inspect --copies` prints. The decision was made once, in the plan
+    // (`planStorageReuse`, docs/design/arrays-memory/README.cn.md 4.3.1); a back end that decided
+    // again would be a second place, so this emitter asks for both answers instead: the form to
+    // call (`ExecPlan::operatorUriFor`) and the word to hand the runtime entry (the reading's
+    // `UpdateVerdict`). They read the same `storageReuseAt`, so the call and the reading cannot
+    // name different answers for one node.
+    const auto *operatorBody = g->nodeBodyAs<GCOperBody>(ref);
+    const bool namesAnOperator =
+        operatorBody != nullptr && operatorBody->oper != camel::core::kNoOper &&
+        operatorBody->oper < camel::core::OperatorTable::instance().size() &&
+        operatorBody->uri().data() != nullptr;
+    const std::string running =
+        namesAnOperator ? g->execPlan().operatorUriFor(ref) : std::string(uri);
+    const std::optional<camel::runtime::UpdateVerdict> reuse =
+        namesAnOperator ? updateVerdictOf(g->execPlan(), ref) : std::nullopt;
+    const std::string_view reuseWord =
+        reuse.has_value() ? std::string_view(camel::runtime::updateVerdictWord(*reuse))
+                          : std::string_view();
+    const OperatorRule *rule = findOperatorRule(running);
     // `std::mem::blocks()` reads the runtime's own block space, which is an introspection of this
     // runtime: a program std::cpp writes has no block space of the runtime at all, so on this
     // target the counters are not available. That is a boundary of the target, not a translation
@@ -1228,6 +1251,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     }
     NodeCall call(
         uri,
+        std::string(reuseWord),
         std::move(norm),
         std::move(with),
         std::move(normTypes),
