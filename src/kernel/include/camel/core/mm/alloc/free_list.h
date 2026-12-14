@@ -164,14 +164,19 @@ class FreeListAllocator : public IAllocator {
             // A payload in a value space is the value itself: the bytes it records having been
             // allocated with are the second answer to the stated size, so a drifted statement
             // shows up here instead of taking the wrong number of bytes out of the space. A
-            // payload of a space that holds raw memory has no object to ask; the stated size is
-            // the only one there, and `totalFor` above is the length the free list links with.
+            // payload of a space that holds raw memory has no object to ask, but its block's
+            // header records the length it was allocated with, so a drifted statement is caught
+            // there.
             if (payloadIsValue_) {
                 const auto *object = static_cast<const rtdata::Object *>(payload);
                 GUARD(
                     static_cast<size_t>(sizeForFree(object->kind(), object)) == payloadSize,
                     "The payload size stated at release does not match the size the value "
                     "records");
+            } else {
+                GUARD(
+                    headerOf(payload)->size() == total_size,
+                    "The payload size stated at release does not match the block's header");
             }
         } else {
             auto allocIt = allocatedSizes_.find(payload);
