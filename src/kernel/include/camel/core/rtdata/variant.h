@@ -37,6 +37,7 @@ class Variant : public Object {
             throw std::bad_alloc();
         }
         Variant *variant = new (memory) Variant(tag, fieldCount);
+        variant->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         return variant;
     }
 

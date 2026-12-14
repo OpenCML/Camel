@@ -43,6 +43,7 @@ class Struct : public rtdata::Object {
             throw std::bad_alloc();
 
         Struct *s = new (memory) Struct(fieldCount);
+        s->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
 
         // Standard slot container: initialize everything to NullSlot (references are null;
         // value types are overwritten by set).
