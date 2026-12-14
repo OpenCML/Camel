@@ -182,8 +182,8 @@ try {
 # A checker's footer is read into a row under the checker's own name, and the run's verdict line,
 # `[camel-remote] <name> exit <code> (...)`, names the checkout with the run's code. That name is
 # `$name`, set once from `-Path`; the console handler runs in the script's scope, so any other
-# assignment to `$name` outside a function rewrites what the verdict line prints -- a footer once did,
-# and the line read `check-doc-links exit 1` for a run whose doc-links checker passed and whose cases
+# assignment to `$name` outside a function rewrites what the verdict line prints -- a footer that did
+# would make the line read `check-doc-links exit 1` for a run whose doc-links checker passed and whose cases
 # failed. Every assignment to `$name` outside a function is counted from the syntax tree; there is one.
 $toolPath = Join-Path $here 'camel-remote.ps1'
 $parseErrors = $null

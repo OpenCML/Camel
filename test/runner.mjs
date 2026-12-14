@@ -969,7 +969,7 @@ export function main(argv = process.argv.slice(2)) {
     // the dispatch id that carries it. The run-tests runner enforces the same rule for `--tier all`
     // and stress plans; this is the one entry point that spells the whole tree as a flag.
     if (argv.includes('--all') && !options.runnerArgs.some((arg) => arg === '--approved-by' || arg.startsWith('--approved-by='))) {
-        console.error('[拒绝] --all（整棵计划树）需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑')
+        console.error('[拒绝] --all（整棵计划树）需要负责人批准：--approved-by 只填转达负责人这一次批准的那条派工号；没有负责人的批准，决策者或协调者自己的派工号不能顶')
         process.exit(2)
     }
     if (options.changedFilesList && !options.changed && !options.asMerge) {

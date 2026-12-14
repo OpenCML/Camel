@@ -231,6 +231,30 @@ check(
     `exit ${r.status}: ${r.out.slice(-600)}`,
 )
 
+// A word the CLI does not take is a plan error in an entry that expects the CLI to accept it, and the
+// subject of a negative entry whose expected stderr names that option: the first is refused before
+// anything starts, the second runs and is judged by what it expects.
+const MISUSED_GC = ['-e', "console.error('Invalid --gc key: kind'); process.exit(1)", '--', '--gc', 'kind=generational']
+r = run([
+    '[[tests]]', 'name = "gc_kind_by_mistake"', 'kind = "behavior"', 'tool = "node"',
+    `args = ${JSON.stringify(MISUSED_GC)}`, 'expect_exit = 1', 'timeout_ms = 30000', '',
+])
+check(
+    'an entry that writes a --gc word the CLI does not take, expecting it accepted, is a plan error',
+    r.status === 2 && /\[PLAN ERROR\].*'kind' is not one of the words --gc takes/.test(r.out) && !/\[PASS\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+r = run([
+    '[[tests]]', 'name = "gc_kind_refused"', 'kind = "negative"', 'tool = "node"',
+    `args = ${JSON.stringify(MISUSED_GC)}`, 'expect_exit = 1', 'expect_stderr_contains = ["Invalid --gc key"]',
+    'timeout_ms = 30000', '',
+])
+check(
+    'a negative entry whose expected stderr names --gc runs, and is judged by its expectation',
+    r.status === 0 && !/\[PLAN ERROR\]/.test(r.out) && /\[PASS\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+
 fs.rmSync(WORK, { recursive: true, force: true })
 console.log(`plan-launch: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
