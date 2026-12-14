@@ -40,7 +40,7 @@ inline std::string membersBeyondTypeReading(
     const void *value, const type::TupleType *tupleType, size_t members) {
     return std::format(
         "Tuple trace: a tuple value ({}) has {} member(s) but its type declares {}; the collector "
-        "trusts a value's static type, so this is a memory-safety bug and not a diagnostic question ",
+        "trusts a value's static type, so this is a memory-safety bug and not a diagnostic question",
         value,
         members,
         tupleType->size());
