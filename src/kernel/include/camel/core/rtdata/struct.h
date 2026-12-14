@@ -385,7 +385,8 @@ class Struct : public rtdata::Object {
 
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
     explicit Struct(size_t fieldCount, uint32_t flags = 0)
-        : size_(static_cast<uint32_t>(fieldCount) | flags) {}
+        : Object(camel::core::rtdata::ValueKind::Struct),
+          size_(static_cast<uint32_t>(fieldCount) | flags) {}
 
   private:
     uint32_t size_;

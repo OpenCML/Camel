@@ -28,6 +28,35 @@ class Block;
 
 namespace camel::core::rtdata {
 
+/// The kinds of value the design names (section 1.3), one byte in the object header: what a
+/// release, a copy and a size lookup read instead of a virtual call, and what the check mode's
+/// report names a value by until the allocator's own size field goes.
+enum class ValueKind : uint8_t {
+    Unknown = 0,           ///< nothing set it yet
+    String,                ///< immutable UTF-8, inline or pointing at a data block
+    Bytes,                 ///< a byte string, inline under 256 bytes
+    ArrayData,             ///< an array of pure-data elements: inline bytes or one block
+    ArraySlots,            ///< an array whose elements are slots holding counted values
+    SlotStore,             ///< the store a slot array's elements live in (today's FixedArray)
+    Tuple,                 ///< type pointer, field count, slots
+    Struct,                ///< the tuple layout with named fields
+    Enum,                  ///< a tagged union (today's Variant)
+    Function,              ///< a function value: target, capture types, captures inline
+    Ref,                   ///< the box a `Ref<T>` handle points at
+    Table,                 ///< a map or a set: a persistent B-tree of node objects
+    Complex,               ///< a boxed complex number
+    Foreign,               ///< an external object: a descriptor and a payload
+    Stream,                ///< a stream value (the stream core's own)
+    Json,                  ///< a module's own value: `JsonValue`
+    OptimizerState,        ///< a module's own value: `OptimizerStateObject`
+    Model,                 ///< a module's own value: `ModelValue`
+    Rule,                  ///< a module's own value: `RuleObject`
+    Proof,                 ///< a module's own value: `ProofObject`
+    GraphHandle,           ///< a module's own value: the graph module's `Handle`
+    StaticFunction,        ///< a compile-time function value over a draft graph
+    StaticProgramFunction, ///< a function value naming a published program's graph
+};
+
 class Object;
 
 struct RefTraceInfo {
@@ -75,6 +104,17 @@ class Object {
         std::function<Object *(Object *, const camel::core::type::Type *, const RefTraceInfo &)>;
 
     virtual ~Object() = default;
+
+    Object() = default;
+    /// A value names its kind where it is made: the byte is what a release, a copy and a size
+    /// lookup read instead of a virtual call (design section 1.5).
+    explicit Object(ValueKind kind) noexcept : kind_(static_cast<uint8_t>(kind)) {}
+
+    /// The kind this value was made with.
+    ValueKind kind() const noexcept { return static_cast<ValueKind>(kind_); }
+    /// For a kind whose layout is decided after construction (an array that may hold slots or
+    /// bytes), the one place that knows which sets it.
+    void setKind(ValueKind kind) noexcept { kind_ = static_cast<uint8_t>(kind); }
 
     /// The value's count, in the three states of the object header (design: value representation,
     /// section 1.2, the encoding Lean 4 uses). A value is made with one holder, the thread that

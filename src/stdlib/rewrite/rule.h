@@ -100,12 +100,12 @@ class RuleObject final : public rtdata::Object {
 
   private:
     RuleObject(
-        camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs, uint64_t constParams,
-        ::Function *lhs, ::Function *rhs, ::Function *when, uint64_t ruleId = 0,
-        std::vector<data::data_ptr_t> withValues = {})
-        : name_(name), twoWay_(twoWay), needs_(needs), constParams_(constParams), lhs_(lhs),
-          rhs_(rhs), when_(when), ruleId_(ruleId), withValues_(std::move(withValues)),
-          serial_(nextSerial()) {}
+        camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs,
+        uint64_t constParams, ::Function *lhs, ::Function *rhs, ::Function *when,
+        uint64_t ruleId = 0, std::vector<data::data_ptr_t> withValues = {})
+        : Object(camel::core::rtdata::ValueKind::Rule), name_(name), twoWay_(twoWay), needs_(needs),
+          constParams_(constParams), lhs_(lhs), rhs_(rhs), when_(when), ruleId_(ruleId),
+          withValues_(std::move(withValues)), serial_(nextSerial()) {}
 
     static uint32_t nextSerial();
 

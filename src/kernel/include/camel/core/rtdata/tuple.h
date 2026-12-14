@@ -419,7 +419,8 @@ class Tuple : public rtdata::Object {
 
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
     explicit Tuple(size_t slotCount, uint32_t flags = 0)
-        : size_(static_cast<uint32_t>(slotCount) | flags) {}
+        : Object(camel::core::rtdata::ValueKind::Tuple),
+          size_(static_cast<uint32_t>(slotCount) | flags) {}
 
   private:
     uint32_t size_;

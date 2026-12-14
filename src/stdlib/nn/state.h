@@ -70,7 +70,8 @@ class OptimizerStateObject : public rtdata::Object {
 
   private:
     OptimizerStateObject(::Tuple *trees, type::TupleType *treesType, int64_t step, Array *clock)
-        : trees_(trees), treesType_(treesType), step_(step), clock_(clock) {}
+        : Object(camel::core::rtdata::ValueKind::OptimizerState), trees_(trees),
+          treesType_(treesType), step_(step), clock_(clock) {}
 
     ::Tuple *trees_;
     type::TupleType *treesType_;
