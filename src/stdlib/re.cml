@@ -74,7 +74,7 @@ export func replace_with(text: string) => string {
     // The loop's value is one element per round -- the round's two states -- so the states after the
     // last round are its last element. A text with no match makes no round: the rewritten text stays
     // as it is and the read starts at its first position, which is the pair the loop started from.
-    let (out, at) = if len(steps) == 0 then ('', 0) else steps->last
+    let (out, at) = steps->last_or<('', 0)>
     return out + text[at..]
 }
 
@@ -97,6 +97,6 @@ export func split(text: string) => string[] {
     let steps = loop parts = [] as string[], at = 0 for m in text->find_all<pattern> do (concat(parts, [text[at..m.start]]), m.end)
     // The value is one element per match, so the pieces and the read after the last match are the
     // last element; no match makes no round, and the pair the loop started from is the answer.
-    let (parts, at) = if len(steps) == 0 then ([] as string[], 0) else steps->last
+    let (parts, at) = steps->last_or<([] as string[], 0)>
     return concat(parts, [text[at..]])
 }
