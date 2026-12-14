@@ -9082,8 +9082,11 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # PowerShell session (`> file`, `| Out-File`) does not carry: that file stays at 0 bytes. This one
     # line is on the output stream, so such a redirect holds the run's verdict and where its lists are;
     # the full console is what `*> file` (or a `powershell -File ... > file` process) captures.
-    Write-Output ("[camel-remote] result: run {0} exit {1}; {2}; the console above is Write-Host text, captured by '*> file' and not by '> file' or '| Out-File'" -f
-        $runName, $code, $(if ($redListLine -ne '') { $redListLine } else { 'reds: not listed (no plan summary came back)' }))
+    # The host is named here as well, as the host named itself (`HOST_NAME=` at the start of the run),
+    # so a record kept from this line alone still says which machine the reading came from.
+    Write-Output ("[camel-remote] result: run {0} exit {1}; host {2}; {3}; the console above is Write-Host text, captured by '*> file' and not by '> file' or '| Out-File'" -f
+        $runName, $code, $(if ($run.hostName) { $run.hostName } else { 'not reported' }),
+        $(if ($redListLine -ne '') { $redListLine } else { 'reds: not listed (no plan summary came back)' }))
     exit $code
 } finally {
     # The scratch ref this run staged under goes with the run. It names no branch, nothing reads it
