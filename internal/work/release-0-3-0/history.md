@@ -4483,3 +4483,17 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **两处被上游挡**：`task-596` 的 needle 已被 `9cf010cf93`/`ce536f9ce9` 改掉（卡的前提 3 过期），`--drop rulesets.jvp` 仍跑不到的堵点是 `C-1210-773` 的计划条目在尖上还不存在，且它要改的 `vjp.cml:52` 落在 `C-1210-777` 的 `46-53` 里 ⇒ **777 先、596 等**，不越写范围。
 
 **一条车道的自证**：`s1b-3` 的新守卫在 `free_list.h(249)` 响了，暴露的是**它自己改动里的真缺陷**——`BytesObject::finalize()` 先 `releaseFromFinalizer()` 把 `block_` 置空、sweep 之后才推导尺寸，于是用 `heldBlock()` 判"块支撑"对所有块支撑的 bytes 判反、多算 `size()`（现场是 `fs::read_text` 的 400 KB 一块）。改用 `length_` 最高位标记块支撑（与 Tuple/Struct 的 `kViewFlag` 同手法），`sizeof(BytesObject)` 仍 32。**判据④要的"独立对照物会响"在这一趟自然成立**，比人为造一个错值更有说服力。
+
+## `1379` 的 `s1b-3` 交回：一个值的大小来自它的种类（12-15 凌晨）
+
+枝 `lane/C-1210-1379-s1b-3-the-size-comes-from-the-kind @ 7ab5db5c95`（基 `a05850db5be0`），三笔、18 文件 +196/−91、`porcelain 0`；构建 4/4 用尽。已排进合并队列。
+
+- **① 布局是读出来的，不是算的**：`clang++ -Xclang -fdump-record-layouts` 的 Release 记录 —— `Object` 字段在 0/8/12/13/14、`[sizeof=16, align=8]`，同文件 `base.h:249` 有 `static_assert(sizeof(Object) == 16)`；class `sizeof` 旧→新：`Object` 24→16、`Variant`/`String`/`FixedArray`/`Tuple`/`Struct` 32→24、`BytesObject` 40→32、`Array` 216→208、`Table` 32→32、`Complex`/`Function`/`Stream` 48/56/96→40/48/88。旧值是把基线那 8 个被改头文件铺到临时 include 树后编出来的，不是算术。
+- **② 尺寸不再来自值上的字段**：`sizeForFree` 的 8 个调用点签名未变；`allocatedBytes_` 与 `noteAllocatedBytes` 全树 0 命中（只剩 `tiles/src/schedule.cpp` 报表里的局部计数器与 JSON 字段名）。
+- **③ 两个入口、一条公式表**：13 个内核 kind 在 `value_size.cpp:143-157` 预置 `sizeof(类)`（`g_kindSize` 先到先得），7 个模块 kind 在自己的构造点声明；9 个变长 kind 在 `value_size.cpp:64-114` 一行一条，`ArrayData` 含内联字节。未声明的 kind 直接 abort 报号，不读 0。
+- **④ 独立对照物两层都响**：**真事故**——守卫在 `free_list.h(249)` 抓住 `BytesObject::finalize()` 先 `releaseFromFinalizer()` 并把 `block_` 置空、而 sweep 在 `finalizeObjects()` 之后才推导尺寸 ⇒ "块支撑"判反、多算 `size()`，两条 `prl` 用例 SIGABRT；修法是把这个事实记进 finalizer 擦不掉的地方（`length_` 最高位，`size()` 掩码，与 Tuple/Struct 的 `kViewFlag` 同一手法）。**故意错值**——`+8` 后 SIGABRT rc=134、565 ms，文案两端都给真数字（kind 7 推导 56、块只为 48 分配、这条推导要 64）；第三笔提交就是把上一版"两个真数字却看不出矛盾"的文案改成同时给两侧。
+- **⑤ 真二进制三条命令全绿**：`--version` / `inspect --ops` / 一条最小运行，各自 `expect_exit = 0` 并钉输出串，跑在同一个 release 二进制上。
+- **⑥ 两处绝对读数重钉**：`para.handoff frame.bytes` `56 + 8*slots` → **`48 + 8*slots`**（`FRAME_BYTES … size=64`）、`mm.writings rules.from_functions` `publishes=544 declares=688` → **`publishes=536 declares=680`**；两条都**不在 244 红表里**（尖上是绿的）⇒ 是被这一笔影响的绝对读数，不是"已知红维持原状"。判据未放宽，只改数值。
+- **⑦ 全快层 161 红，逐条对 244 表只有 1 条不在表内**：`benchmarks.rq3.rnn_residual` 的 `got timeout after 120000 ms`，当趟 1m load **51.05**（该趟自带"读数不可与安静主机比较"的警告），而它钉的是块数/块字节、本笔只动值对象头部 ⇒ 按 load 驱动超时记。
+- **交回顺带看见、没花构建的两件**（各一张卡，不属本笔）：`Array` 只回收 8 字节（把 `enum Storage` 收窄到 `uint8_t` 可到 200，未做）、`value_size.cpp:141` 的老注释描述的是已被替换的行为。
+- **已知边界（不是缺读数）**：全快层那一趟读的是父提交 `062386aa01`，交回尖多出的第三笔只改一条守卫的报错文案（绿跑里永不触发，触发即 abort），而它在**交回尖本身**上被"故意传错值"那趟真跑验证过 ⇒ 差额由下一趟晋级的快层兜住。
