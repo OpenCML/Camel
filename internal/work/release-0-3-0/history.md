@@ -4135,3 +4135,119 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **最后一笔不新开卡**——`std:struct/last_arr` 缺规则的这件事，账本里已经有六处：`C-1210-1054`（`transpose` 报"holds no rule"）、`C-1210-1072`（`transpose` 规则族缺它）、`C-1210-1092`（库侧 `transpose` 缺，从崩溃变具名拒绝）、`C-1210-1105`（变换层不可微：`transpose` 没规则、`jvp` 只认 `float[]`）、`C-1210-1184`（`skip=rule uri=std:struct/last_arr reason=unbound`）、`C-1210-1220`（缺"元素是张量的数组"的转置规则）；设备侧另有 `C-1210-1064`、`C-1210-1073`。⇒ **尺子上的这一条不是新债，是那六张卡共同的表现**；再开一张只会让"谁在做 `last_arr`"多一个入口。
 
 **读法**：尺子的 `FAIL` 计数降到底，不等于"债清完了"——**它只数"引擎答了、库没登记、且例外表没说不管"的那一类**。`last_arr` 之所以还亮着，是因为它属于"库确实还没登记"，而不是尺子读错。**"尺子读到 1"与"库里 1 处缺口"是同一件事的两个说法**，别把它读成"还剩 1 个工作项"。
+
+## `constas` 的两个前置，今天都是 0（12-14 车道读数，零交付物）
+
+`has_aux` 要的形状是 `grad::<F>(f: F, constas has_aux: bool = false)`，它的第一小步曾被排成"普通参数上的 `constas` 带默认值"。在现尖上量了两条基线，**两条都已经成立**，所以那一小步结案，不建枝：
+
+- **任意位置**：`constas` 只由参数自己是否写 `constas` 决定，**位置不参与判定**。树上已有 `test/cases/compile/constas/constas_with_any_position.cml`——两个 `constas` 分别在第 1、第 3 位、中间夹普通参数，结果类型用的是**非首位**那个；计划钉了四后端一致与 `expect_stdout_exact`，在尖上 `-Backends all` 跑一趟 **4/4 PASS、reds 0**。
+- **带默认值**：`func f(x: int, constas n: int = 3) => int { return x + n }`，调用 `f(1)` 得 `4`、`f(1, 10)` 得 `11`——省略取默认、显式覆盖默认，**无语法错、无类型错**。
+
+⇒ 因此 `has_aux` 下一步的立项按**"类型函数收编译期值参数、按值分臂"**那个缺口开，**不按"默认值"开**。预留给它的一格读数（默认值若是**运行期表达式**会被拒还是被接受）开成卡 `C-1210-1380`，因为"编译期值参数"这一位的默认值边界今天没有被任何用例钉住。
+预留给 `C-1210-1380` 的那一格也已量到（1 次构建、未建枝）：`constas n: int = x + 1` 在**语义层**被既有诊断 `SemanticDiag::ParamDefaultNotConstant` 拒，原话是 "A default is evaluated where the declaration is, not at each call, so it can only be a constant expression."；同一尖上字面常量默认值仍绿（`f(1)` 得 `4`、`f(1, 10)` 得 `11`）。⇒ 这一格早就有守卫，**码是既有的、不是在这次活里新造的**，因此 `constas` 的三个前置全部"已经是 0"，`has_aux` 只剩"类型函数收编译期值参数、按值分臂"这一件（`C-1210-1381`）。
+
+## 层目录那一步落了：`tags.cpp` 从 `core` 挪到 `runtime`，连同两条读数口径
+
+一次只改"标签事实的实现放在哪一层"的批落了尖（`src/kernel/{core => runtime}/tags.cpp`，rename 100%、内容 0 行变化；配套 `test/cases/runtime/graph_draft_ledger/baseline.json` 一行路径）。落批读数里有两件值得写下来：
+
+- **`compile: 1 of 2`**：批的两个文件里只有改名后的 `tags.cpp` 是构建输入，那行 `baseline.json` 不是。⇒ `N of M` 的 `M` 只数构成构建输入的文件；"改了 2 个文件"与"2 个都进构建"是两件事。
+- **`ast_hashes` 没动是对的**：`test/cases/**` 下的 `.json` 数据**不在摘要范围内**（摘的是用例源码）。⇒ 判"`ast_hashes` 该不该动"的分法再补一格：用例源码动就动，用例旁的数据文件动就不动。
+
+这批还叠了两层派生提交：生成步的空合并在下，**守卫基线的空合并**在上——`scripts/guards-baseline.json` 的 `check-layer-includes` 由 31 降到 29，是这一批自己把降下的计数写进基线再推的。它降的近因**不是删行**，而是文件换了层之后同一批 include 的跨层关系变了（路径级效应）；工具推送前自证过一句 "judged against the tip the batch started from, every count is at or below it"，落点零构建复量也是 29。⇒ 规则一百那条"降的近因能数出来"应读作"**近因能在枝面里指认出来**"：删掉的行，或改变层关系的 rename/移动；后者要贴工具自证原文并在落点复量。
+
+## 三件事的读数：判定读法分开落了、跨线程计数的嫌疑被源码否掉、值计数的射程按规格扩大
+
+**一、判定读法分开那一批落了尖**（`7cd3c28883`）。它的枝面是 **14 文件 149+/99−**：`storage_reuse.h/.cpp`、`operator_rules.cpp/.h`、`docs/cli.md`、八份计划文件的期望值、一条 verify 脚本。
+记录这条是因为我派工里写错过它：我把"amend 前后之差（2 文件、两个注释句）"当成了"枝的改动面"报给合并位。**两者不是一回事**——amend 差只回答"这一笔比上一版改了什么"，枝面要按 `git diff <尖>...<枝>` 读（规则七十八）。
+批的生成步另改了 `test/selection/coverage-table.json`（1/1）：这批改了八份计划文件，覆盖面表按计划内容重算，**它本来就该动**，不是杂散改动。
+
+**二、"跨线程的值计数坏掉"这条嫌疑被源码否掉一半。** 计数字段是 `std::atomic<size_t> refCount_{1}`（`block.h:155`），`unique()` 是 acquire 读（`:100`）、`retainView/releaseView` 走 `fetch_add/fetch_sub`（`:109-111`）、`appendOnlyShared()` 也按原子读（`:117-120`）。
+⇒ "非原子计数可能被两个线程同时读成 1"不成立；仍然成立的是**共享所有权下的 TOCTOU**：`appendableInPlace()`（`array.cpp:1146-1157`）回答完到真正写之间没有占位。决定来源链：`storage_reuse.cpp:850-853`（规则答不出 ⇒ `StorageReuse::ByArrayCount`）→ `exec_plan.h:302-305` → `array.cpp:1017`。
+同一趟探针还有一条：12 条同形状（`-t 8`、alloc=2×6 + alloc=5×6）3 条崩（SIGSEGV 1.07 s、两次 SIGABRT 1.14/1.13 s），而"往 3 元素数组写第 4 个"的越界探针**一次都没打出来**，块区间互不重叠、each 的值数组容量与轮数同口径（96/96、80/80、72/72、64/64、48/48、12/12）。
+⇒ **"越界写是根、free_list 是果"这个排序尚未被证实**；能确定的仍只有"宽度是必要条件"（`-t 4` 阴性 0/31、Release `-t 8` 2/24、debug `-t 8` 4/12 与 3/12）。
+
+**三、值计数的射程按规格扩大**（枝 `6bf7f1ea71`）：`valueIsCounted`/`takesTheReferenceForItsValue`/`applyRefEntriesAtPosition` 三处改问类型（`type->isGCTraced()`），`countedHandleCode()`/`isCountedHandle()` 删净（`src` 下 0 命中）。
+枚举出 **27 个带 `GC_Traced` 的 TypeCode**（内置 8 + 注册 19），旧谓词只认 `state::Ref` 一个；`isGCTraced` 的约 95 个读者没有一个以"只有 handle 是 traced"为前提 ⇒ 计划与帧布局从此问同一个问题。
+两条钉值随射程扩大而变（`counted_box` 的 `main` 由 `6/0/6/0/0` 到 `7/6/11/0/2`、`last_use_column` 的 `at 10` 到 `at 21`），变化全落在数组与 comprehension 循环值这些非 Ref 的 traced 值上；`__root__` 与 closure 例逐字未变，作为射程外的对照。
+
+### `1377` 落尖的读数（`ffd620ec12`）
+
+合并提交 `4d0f252441`（19:01:01），生成步两笔（19:03:18 / 19:03:21）。生成步只动 `test/plans/feat/parse/golden/ast_hashes.txt` **2/2**，且正是这笔该动的两条：
+`match_type_tag.cml`（`544bbb7e59` → `c4940a3d63`）与 `tag_export_order_type_tags_first.cml`（`f01dd47780` → `0591751165`）。
+射程与修复对得上：`export #tag type` 那一臂改走 `parseTypeDeclRest` 之后，只有"带 export 标签的类型声明"那条用例的 AST 变，别的一条没动。
+
+### `1157` 的定位从"计数非原子"改到"交出处裸槽拷贝不计数"（两条独立读数）
+
+**静态读数**：`git grep 'retain\|retainView\|releaseBlock\|->release()\|Block::create\|adoptBlock' -- src/stdlib/std/prl` ⇒ **0 命中**——整条并行调度路径从未碰过块计数。
+`taskflow.cpp:3124`（外层值拷进块帧）、`:3154`（结果数组指针拷进块帧）、`:3327`（汇合写回父帧）、`:3342-3348`（合并 append）都是 `set(slot, frame->get<slot_t>(slot))` 的裸字拷贝；
+`slot.h:8` 的 `slot_t` 是 `uint64_t`；帧是 GC 的根（`taskflow_frame_pool.cpp:312 traceActiveFrames`）⇒ 值靠追踪活着、不靠计数，所以同一值进两个帧时计数仍是 1。
+⇒ 两个任务各持同一 `::Array*` 而 `refCount() == 1`，两边 `unique()` 都答真。**"非原子计数"那条不成立**（`block.h:155` 是 `std::atomic<size_t>`，`block.cpp:159/162` 是 `fetch_add/fetch_sub`）。
+
+**现象读数**（强制复制探针，`appendableInPlace()` 恒 false，同形状 12 条 `-t 8`）：4/12、3/12 → **2/12**，签名换族（free-list `iterateAllocated` 越界 + 一条"无维度"运行期诊断），
+且 `appendableInPlace asked=96 wouldBeTrue=96`。该探针只关一个入口，未覆盖 `array.cpp:1017`（append 增长）与 `loop_frame.h:697/701`（轮内直写）⇒ 它证明"**原地追加不是唯一根因**"，不证明"标共享无效"。
+
+**修法**：`Block` 加"已共享"位，`unique()` 与 `appendOnlyShared()` 都读它，prl 四处交出处对 traced 值设位（`type->isGCTraced()`，与 V3 桥同一谓词）。
+不选"加 retain"的理由：帧放下时只写空槽、不计数（`frame.h:558-567`、`taskflow_frame_pool.cpp:300-310`）⇒ 加了 retain 没有配对释放点，会漏块。
+计划侧那条（把 `RefEntryKind::Retain/GiveBack` 行扩到数组）**今天落不下**：行表按节点位置索引（`exec_plan.h:522/810`），而交出点是调度器动作、没有节点；
+计划也不知道任务边界（`crossTask` 一族 0 命中，分块由 `freeWorkerSlots()` 运行期定）；`valueIsCounted` 只有 `state::Ref` 一个判定源；且守恒式 `produced + retains == giveBacks + kept` 要求成对。
+
+### 三批落尖的读数（`7cd3c28883` / `ffd620ec12` / `46a5e89917`）与两条口径更正
+
+`1374`：`compile: 4 of 14`（两个 `.h` 也算构建输入）、`ast_hashes` 0 文件、生成步只动 `coverage-table.json`（1/1）、`builds 1`、`moved-entries` 8265→8265、`tip 形状 = 生成步空合并`。
+`1377`：`compile: 1 of 1`（`parser.cpp`）、生成步只动 `ast_hashes` 2/2（正是 `match_type_tag.cml` 与 `tag_export_order_type_tags_first.cml`）、`builds 1 / 45.712 s`。
+`1381`：`compile: 0 of 2`（用例与计划都不是构建输入）、`ast_hashes` +1 行（新用例）、`builds 0`。
+
+**更正一：`moved-entries` 计的是"选择条目"，不是用例文件数。** 我说过"新增用例不该动 `moved-entries`"——错。`1381` 新增计划条目 `compile.match_type_guard/match_type.value_argument_guard`，
+`moved-entries` 出现 `added 1`（8265 → 8266）；同一晚另一批里一个 case 带出 2 条 added。⇒ 判据应当分两条：新增用例 ⇒ `ast_hashes` +1 行；新增计划条目 ⇒ `moved-entries` added N（按条目数）。
+
+**更正二：`COPIES` 的 14 字形状在落点的"计划钉值"里成立，但运行时要另取一次读数。** 合并位在落点树上零构建跑 `inspect_copies` 时，
+`[provenance]` 显示用的是 **11-27 19:47 的旧二进制**（`binary built 2026-11-27T19:47:48`），旧形状是 12 字、没有 `undecided` 列，于是 3 条全红——**这不是落点坏了，是尺子的版本不对**。
+处置记一条：**"落点上的运行时读数"与"落点上的计划钉值"是两条不同的读数**，前者要求那一趟的二进制是落点编出来的；旧二进制打出的东西不能冒充。
+为此单独批 1 次构建在现尖上跑那一份计划，要一行真实的 14 词 `COPIES …` 汇总行。
+### 批二落尖（`c566c0221b`）：四条枝，与一条我自己推算的更正
+
+`1370`（43 文件，名字来自表）+ `1383`（`constas has_aux`）+ `1381`（值实参）+ `1325`（视图持有）同批。
+落点父 = `ebf8bfe790`（推前撞上的晋级记录批）+ `9827210cff`（批自编树）；`9827210cff` 是"普通提交 `36c2a80143` + 两父空合并"⇒ `tip 形状 = 生成步空合并`，推前重合一次、**没有重编**。
+`guards-baseline.json` 未变（`check-operator-uri-literals 133/133`、`layer-includes 29/29`、`internal-lines 79468/85000`）；`ast_hashes` **+4/−3**，逐条对得上四条的预期（`1383` 的 `autodiff.cml` 改 1 行 + 新用例 +1；`1381` 的 `vjp.cml` 改 1 行 + 用例内容改 1 行）。
+
+**更正一（合并位日志原文优先）：`moved-entries` 不是 0/0/0，是 `1 added`**——`8266 → 8267`，条目 `modules.jax_alignment/refused.has_aux_not_constant_with_grad`，正是 `1383` 那条新负例带出的选择条目（按条目计、不按文件计）。批的 `compile: 48 of the batch's 54 file(s) reach the build`（54 = 实际落地面 57 − 3 个重生成的生成物），`builds 1`、`buildSeconds 111.208`，主机那一趟 `BUILD_SECONDS=437.8`（两个尺子分开写）。
+
+**更正二：我预判 `1370` 会降 `check-operator-uri-literals`、可能出现"守卫基线提交空合并"这一层——错。** 前后都是 133。原因读到了守卫自己的模式：`URI_LITERAL = /"((?:std)?:[A-Za-z_][A-Za-z0-9_]*\/[^"\n]*)"/g` 只认**带协议冒号的字符串字面量**；`coreOperatorUri("op/add_")` 的实参没有冒号 ⇒ 那道守卫**看不见**这次改掉的写法。同一落点里 `operator_table.h` 的 `std:` 字面量从 55 行涨到 117 行、`coreOperatorUri(` 调用点少 208 处，守卫计数不动，正是这条模式的结果。
+
+### P1 slice 1（`1384`，换底后 `01e8c9d9e8`）四条判据的读数
+
+搬到 `plan_regions.cpp` 的 region/chain 计算**不改行为**，读数是同一形状跑两遍再逐字节比：
+① 基座 `d1f3b04b21` 与枝尖各一趟同一条 `RunCamel`：`run.exit`、99 B `run.stdout`（sha256 `11CD6F4B…`）、去掉 `wall_ns`/`join_wait_ns` 后的 29 行 `run.stderr`（sha256 `77765CE8…`）三件相同；`grain: asked=7 taken=0 in_place=7 forced=0 workers=4 mask=32` 同值。
+② `-Plan feat/para -Backends all`：`total 89 / pass 85 / fail 0 / skip 4`，四条跳过都带原因（两条要 `release`、两条要 `debug`，这趟是 Profile）；`crashed 0`、`libraryReds []`、`reds.txt` 0 行、`backendsRead` 六项。
+③ 新增红 0：按最新红表（242，241 行）逐名对，`feat.para` 命中 0。
+④ 结构：`moved-entries` 8267/8267（0/0/0）、`diff --stat` 4 文件（`880+/511−`，新文件 669 行）、`check-process-traces-commits` 0 traces。
+落批真值：`compile: 4 of 4`（四个文件全是构建输入）、`builds 1`、`buildSeconds 111.208`，主机那一趟 `BUILD_SECONDS=75.5`；`ast_hashes` 0 文件、`moved-entries` 8267/8267（0/0/0）、`tip 形状 = 生成步空合并`（生成步只动 `test/selection/coverage-table.json` 3/3，因新文件 `plan_regions.cpp`）、守卫 `internal-lines 79527/85000`、`none above the tip it merged onto, none to lower`。
+换底后 `patch-id --stable` 三值同值（主提交 / 修复提交 / 范围），所以判据不重取；构建账 4 次（基座 1 + 编译错 1 + 主体 1 + 只为取判② 1，第 4 次四个产物 sha256 与第 3 次全同）。
+
+**一条读数纪律的实例**：这条车道先报"`-NoBuild` 在这台机器上只能靠运气"，随后自己撤回——把基座树导出算指纹得 `daf5c7f93b8a`，与某个槽位 install 记录的指纹一字不差，逐文件 map 相减只差它这颗提交的 4 个文件 ⇒ 拒得对，槽位没毛病。**"看起来像工具性质"的现象，先按"哪个读数在两个解释下会不同"验一次。**
+
+### 晋级 242 的读数（`develop 48e377e32b → d1f3b04b21`）
+
+`verdict: no new red`；`new_crashes 0`、`new_reds 0`、`vanished_reds 1`、`unread_reds 0`、`unjudgeable_reds 0`、`red_table_rows 236`；读数 `total 8412 / pass 8105 / fail 237 / red 236 / skip 65 / known 5 / crashed 0`；`build=release`、`build_seconds 30.2`、`test_seconds 498.5`。
+那 1 条 `vanished_reds` 是 `para.core concurrent_alloc.prl_rounds` 的崩溃副本，**不记为"已修"**：同一个形状当晚在 `-t 4` 上量到 1/6、在 `-t 8` 上量到 3/12 ⇒ 门禁的 `crashed 0` 与"崩溃不存在"不是同一句话。
+### `1370-continued`（10 处 `coreOperatorUri` 字面量）落尖 `b565030dd9`
+
+枝 `6b10a0302f`（8 文件 +35/−11）：`operator_names.h` 加两个命名空间前缀与三个族干、`operator_table.h` 加 `uri::ReduceArr`、`split_internal.h` 补 include、六个 `test/passes` 文件改用表项。批读数：`compile: 8 of 8`、`builds 1`、`buildSeconds 591.717`（主机那一趟 `BUILD_SECONDS=560.3`）、`ast_hashes` 0 文件、`guards-baseline.json` 0 文件、`moved-entries` 8267→8267（0/0/0）、`tip 形状 = 合并提交`（`b565030dd9` 两父 `8790af5712` + `6b10a0302f`、生成步无产物）、`check-operator-uri-literals 133/133`、`check-layer-includes 29/29`、`check-internal-lines 79527/85000`。
+
+**守卫计数为什么不动**：那条守卫的正则只认**带协议冒号的字符串字面量**；这批把 `coreOperatorUri("op/add_")` 形态换成表项，`operator_table.h` 的 `std:` 字面量从 55 行涨到 117、`coreOperatorUri(` 调用点少 208 处，而**被它数的那种写法没变** ⇒ 133 前后同值。同一机制在 `1370` 第一批也成立（当时我预判"会降"，是错的）。
+
+**范围收紧（协调者批）**：族干只写**有读者的三个**（`add_`/`mul_`/`div_`），不加 `familyOperatorUri`、不加另外 7 个族干——没有读者的名字进 public 头是**造机制**，留给 onnx 那张卡与它的读者一起写。`onnx/lowering.cpp` 的 10 处前缀族字面量不在本卡范围（"降级表算不算登记表"是那张卡的事）。
+
+### 路线 A（`1384-loop-node-as-a-plan-fact`）落尖 `89c3aac2d8`
+
+枝 `60abb636ca`：`exec_plan.h` +5（`ExecPlan::shared` 加 `bool bodyHasLoop`）、`exec_plan.cpp` +11（`planRegions` 之后扫一遍填它）、`handoff.cpp` +3/−18（删 `hasLoopNode`，改读 `planFor(graphs[i])->shared->bodyHasLoop`）。批读数：`compile: 3 of 3`、`builds 1`、`buildSeconds 106.732`（主机 75.5）、`ast_hashes` 0 文件、`moved-entries` 0/0/0、`tip 形状 = 合并提交`（两父 `b565030dd9` + `60abb636ca`）、守卫三项全不变。
+
+**一次落点错报（协调者本人的）**：我把 `b565030dd9`（那是上一批 `1370-continued` 的落点）当成路线 A 的落点发给了 `1388` 车道。车道按规矩**先停后报**，给三条独立证据：`merge-base --is-ancestor 60abb636ca b565030dd9` → rc=1；`b565030dd9` 树里 `hasLoopNode` 还在、`bodyHasLoop` 全树空；`git branch --contains 60abb636ca` 只有本地那条枝、没推过。⇒ 已删提前起的空枝、等真落点 `89c3aac2d8` 重建。**错法是"形状验过了"被当成"归属也验过了"**：形状是通用判据（两父、tree 差等于某枝），任何一批都能通过；归属只能靠祖先关系验。记成裁定第 106 条。
+
+### `1388` 派工与两处口径改写（零构建复核换来）
+
+`1388`（交还行要有位置可放）派给 `ssa-tail` 时，我先按"那一点存在且已命名"写判据；它零构建复核后改了两处：① **那一点今天已经在 `RefGiveBack::at` 里当过值**——`loopRepeatingOver`（`exec_plan.cpp:1583-1606`）给区间事实、`planRefRows`（`:1850-1862`）取 `.at = plan.topo[at]`、运行入口 `applyRefEntriesForLoopExit`（`exec_plan.h:899-909`，`loopEnd` 调）一个、四后端都到 ⇒ 本卡定性从"造点"改为"把已用在 A 情形的位置扩到 B 情形"；② 判据 ② 改成**两条区间事实**（体的每个条目都在 `[condEnd, position)`；组内并发读完前那一行不提前跑），**不是**"每个读者到 `position` 都有边"——行的运行时机由 `rowsRunAtRegionExit`（`exec_plan.h:886-893`）明写"跑在重复结束处、不跑在节点处"，问边等于给一行加它不需要的前置。否定式必带：区间写成 `[condEnd, position-1]`（漏最后一个体节点）时必须立刻红。
+
+**并写清一处冲突**：判据 ①（1.10#1 对 B 情形重新成立）**本卡不可验**——B 情形的成组循环体今天不存在（`plan_regions.cpp:98-101` 对 `!plan.loops.empty()` 直接 refuse），留给路线 B 落地后验，卡面写明"未验及原因"。
+
+**A 情形的基线不需要新用例**：`test/plans/feat/probe/refleak.plan.toml:172-193` 的 `probe.call_box_loop_outer.released` 四后端、期望 `created=1 / released=1 / live=0 / missing=0`，它的 `desc` 原文就写着"那一行等在 LOOP 节点的 position 上、循环离开时跑"——条目本身是基线，改完码仍绿即逐字不变。
