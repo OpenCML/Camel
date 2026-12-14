@@ -223,20 +223,22 @@ async function branchesOf(git) {
 
 /// Branches already merged into develop and not deleted, local and on origin.
 async function mergedOf(git) {
-    const merged = (ref) => git(['merge-base', '--is-ancestor', ref, 'origin/develop']).then(() => true, () => false)
+    // One walk for all of them: `--merged` lists the references whose tip develop contains, the same
+    // question `merge-base --is-ancestor` asks of one reference. Asked once per branch it was one git
+    // process per branch, in a row, and on a checkout with hundreds of remote branches that was most
+    // of a beat.
+    const mergedInto = async (pattern) =>
+        (await git(['for-each-ref', '--merged=origin/develop', '--format=%(refname:short)', pattern]))
+            .split('\n')
+            .filter(Boolean)
     // Only the work branches a lane leaves behind (lane/, and the b/ copies a batch merge rehangs);
     // probes, records and baselines are kept on purpose (agents/branching.md) and are not leftovers.
-    const local = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
-        .split('\n')
-        .filter((name) => name && !PROTECTED.includes(name) && /^(lane|b)\//.test(name))
-    const remote = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin']))
-        .split('\n')
+    const mergedLocal = (await mergedInto('refs/heads')).filter(
+        (name) => !PROTECTED.includes(name) && /^(lane|b)\//.test(name),
+    )
+    const mergedRemote = (await mergedInto('refs/remotes/origin'))
         .map((name) => name.replace(/^origin\//, ''))
-        .filter((name) => name && name !== 'HEAD' && !PROTECTED.includes(name))
-    const mergedLocal = []
-    for (const name of local) if (await merged(name)) mergedLocal.push(name)
-    const mergedRemote = []
-    for (const name of remote) if (await merged(`origin/${name}`)) mergedRemote.push(name)
+        .filter((name) => name && name !== 'HEAD' && name !== 'origin' && !PROTECTED.includes(name))
     return { mergedLocal, mergedRemote }
 }
 
