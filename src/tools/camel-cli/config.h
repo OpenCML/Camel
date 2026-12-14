@@ -133,6 +133,8 @@ extern bool
     dumpReuse; // Whether to dump each operator node's uses, last use and the run's reuse counts
 extern bool
     dumpLoopState;      // Whether to dump, per loop state, the plan's decision beside the build's
+extern bool dumpLoopStateWhy; // With --loop-state, whether to name the condition that answered "not
+                              // in place"
 extern bool geneCode;   // Whether to dump generate code from GIR
 extern int passUntil;   // Pass until the given pass
 } // namespace Inspect

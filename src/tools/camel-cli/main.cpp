@@ -844,11 +844,14 @@ int runCommand(int argc, char *argv[]) {
                 // state, beside the decision the build wrote into the graph by retargeting the
                 // state's updates. Read here, beside the other two, because all three read the
                 // same plan; nothing here decides anything
-                // (camel/runtime/storage_reuse.h#dumpLoopStateReuse).
+                // (camel/runtime/storage_reuse.h#dumpLoopStateReuse). `--loop-state-why` asks the
+                // same reading to name the condition that answered "not in place" on a row; the row
+                // is the row without it.
                 camel::runtime::dumpLoopStateReuse(
                     *ctx->runtimeProgram(),
                     os,
-                    ctx->sourceContext().get());
+                    ctx->sourceContext().get(),
+                    Inspect::dumpLoopStateWhy);
             }
             if (Inspect::dumpAttrs) {
                 // The imports are loaded first, as for --ops: a module registers its attribute
