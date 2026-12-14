@@ -553,8 +553,8 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
 /// one URI that has no compile-time id is spelled in this one place, at the table that gives it
 /// its id, and nowhere else.
 camel::core::OperId concatArrOper() {
-    static const camel::core::OperId id = camel::core::OperatorTable::instance().intern(
-        camel::core::coreOperatorUri("struct/concat_arr"));
+    static const camel::core::OperId id =
+        camel::core::OperatorTable::instance().intern(camel::core::kConcatArrOperatorUri);
     return id;
 }
 

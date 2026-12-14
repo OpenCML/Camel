@@ -43,14 +43,12 @@ void sqrtVjp(camel::core::VjpBuilder &builder, const camel::core::VjpCall &call)
         const std::array<vjp_node_t, 2> scaleInputs{*dy, half};
         const auto scaled = builder.addOper(
             type,
-            narrow ? camel::core::coreOperatorUri("op/mul_f")
-                   : camel::core::coreOperatorUri("op/mul_d"),
+            narrow ? camel::core::uri::MultiplyFloat : camel::core::uri::MultiplyDouble,
             scaleInputs);
         const std::array<vjp_node_t, 2> divideInputs{scaled, call.output};
         const auto dx = builder.addOper(
             type,
-            narrow ? camel::core::coreOperatorUri("op/div_f")
-                   : camel::core::coreOperatorUri("op/div_d"),
+            narrow ? camel::core::uri::DivideFloat : camel::core::uri::DivideDouble,
             divideInputs);
         builder.accumulateGradient(call.inputs[0], dx);
     }
@@ -68,8 +66,8 @@ void erfVjp(camel::core::VjpBuilder &builder, const camel::core::VjpCall &call) 
     if (auto dy = builder.gradientOf(call.output)) {
         Type *type              = builder.nodeType(call.output);
         const bool narrow       = type->code() == TypeCode::Float32;
-        const std::string mul   = narrow ? camel::core::coreOperatorUri("op/mul_f")
-                                         : camel::core::coreOperatorUri("op/mul_d");
+        const std::string mul   = std::string(
+            narrow ? camel::core::uri::MultiplyFloat : camel::core::uri::MultiplyDouble);
         constexpr double kScale = 1.1283791670955126 * (Complement ? -1.0 : 1.0);
         const auto x            = call.inputs[0];
         const std::array<vjp_node_t, 2> squareInputs{x, x};
@@ -77,8 +75,7 @@ void erfVjp(camel::core::VjpBuilder &builder, const camel::core::VjpCall &call) 
         const std::array<vjp_node_t, 1> negInputs{square};
         const auto negated = builder.addOper(
             type,
-            narrow ? camel::core::coreOperatorUri("op/neg_f")
-                   : camel::core::coreOperatorUri("op/neg_d"),
+            narrow ? camel::core::uri::NegateFloat : camel::core::uri::NegateDouble,
             negInputs);
         const auto bell    = builder.addOper(
             type,
@@ -106,10 +103,10 @@ void tanhVjp(camel::core::VjpBuilder &builder, const camel::core::VjpCall &call)
     if (auto dy = builder.gradientOf(call.output)) {
         Type *type         = builder.nodeType(call.output);
         const bool narrow  = type->code() == TypeCode::Float32;
-        const std::string mul = narrow ? camel::core::coreOperatorUri("op/mul_f")
-                                       : camel::core::coreOperatorUri("op/mul_d");
-        const std::string sub = narrow ? camel::core::coreOperatorUri("op/sub_f")
-                                       : camel::core::coreOperatorUri("op/sub_d");
+        const std::string mul = std::string(
+            narrow ? camel::core::uri::MultiplyFloat : camel::core::uri::MultiplyDouble);
+        const std::string sub = std::string(
+            narrow ? camel::core::uri::SubtractFloat : camel::core::uri::SubtractDouble);
         const vjp_node_t y = call.output;
         const std::array<vjp_node_t, 2> squareInputs{y, y};
         const auto square = builder.addOper(type, mul, squareInputs);
@@ -132,8 +129,8 @@ void expScalarVjp(camel::core::VjpBuilder &builder, const camel::core::VjpCall &
     if (auto dy = builder.gradientOf(call.output)) {
         Type *type         = builder.nodeType(call.output);
         const bool narrow  = type->code() == TypeCode::Float32;
-        const std::string mul = narrow ? camel::core::coreOperatorUri("op/mul_f")
-                                       : camel::core::coreOperatorUri("op/mul_d");
+        const std::string mul = std::string(
+            narrow ? camel::core::uri::MultiplyFloat : camel::core::uri::MultiplyDouble);
         const vjp_node_t y = call.output;
         const std::array<vjp_node_t, 2> product{*dy, y};
         builder.accumulateGradient(call.inputs[0], builder.addOper(type, mul, product));
@@ -161,20 +158,20 @@ void extremumScalarVjp(camel::core::VjpBuilder &builder, const camel::core::VjpC
     std::string narrow;
     switch (type->code()) {
     case TypeCode::Float32:
-        narrow =
-            Max ? camel::core::coreOperatorUri("op/ge_f") : camel::core::coreOperatorUri("op/le_f");
+        narrow = Max ? camel::core::uri::GreaterThanOrEqualFloat
+                     : camel::core::uri::LessThanOrEqualFloat;
         break;
     case TypeCode::BFloat16:
-        narrow = Max ? camel::core::coreOperatorUri("op/ge_bf")
-                     : camel::core::coreOperatorUri("op/le_bf");
+        narrow = Max ? camel::core::uri::GreaterThanOrEqualBFloat16
+                     : camel::core::uri::LessThanOrEqualBFloat16;
         break;
     case TypeCode::Float16:
-        narrow = Max ? camel::core::coreOperatorUri("op/ge_f6")
-                     : camel::core::coreOperatorUri("op/le_f6");
+        narrow = Max ? camel::core::uri::GreaterThanOrEqualFloat16
+                     : camel::core::uri::LessThanOrEqualFloat16;
         break;
     default:
-        narrow =
-            Max ? camel::core::coreOperatorUri("op/ge_d") : camel::core::coreOperatorUri("op/le_d");
+        narrow = Max ? camel::core::uri::GreaterThanOrEqualDouble
+                     : camel::core::uri::LessThanOrEqualDouble;
         break;
     }
     const std::array<vjp_node_t, 2> compared{call.inputs[0], call.inputs[1]};

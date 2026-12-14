@@ -247,7 +247,7 @@ template <typename Draft>
                 payload.size() >= sizeof(camel::runtime::GCOperBody)
                     ? reinterpret_cast<const camel::runtime::GCOperBody *>(payload.data())->uri()
                     : std::string_view{};
-            if (uri == camel::core::coreOperatorUri("op/copy") || uri == camel::core::coreOperatorUri("op/cast")) {
+            if (uri == camel::core::kCopyOperatorUri || uri == camel::core::kCastOperatorUri) {
                 const auto in = draft.normInputsOf(ref);
                 if (in.empty()) {
                     return nullptr;

@@ -23,6 +23,7 @@
 #include "camel/graph/graph_view.h"
 #include "runtime/graph_build.h"
 
+#include "camel/core/operator_table.h"
 #include <algorithm>
 #include <array>
 #include <exception>
@@ -61,7 +62,7 @@ const Program *commitEdit(
             camel::core::rtdata::toSlot<float>(1.0f),
             camel::core::type::Type::Float32());
         const gc_node_ref_t copy =
-            draft.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::coreOperatorUri("op/copy"));
+            draft.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::kCopyOperatorUri);
         draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&value, 1));
         break;
     }
@@ -335,7 +336,7 @@ gc_node_ref_t chainAnchorNode(camel::runtime::GraphTransaction &transaction) {
         camel::core::rtdata::toSlot<float>(1.0f),
         camel::core::type::Type::Float32());
     const camel::runtime::gc_node_ref_t node =
-        draft.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::coreOperatorUri("io/println"));
+        draft.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::uri::Println);
     draft.setNormInputs(node, std::span<const camel::runtime::gc_node_ref_t>(&value, 1));
     // The anchor is a statement of the block it lands in, and it is written after what that block
     // already holds: it runs after them. A statement a draft appends without giving it that place
@@ -719,7 +720,7 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
             camel::core::rtdata::toSlot<float>(7.0f),
             camel::core::type::Type::Float32());
         const gc_node_ref_t plainReader =
-            chain.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::coreOperatorUri("op/copy"));
+            chain.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::kCopyOperatorUri);
         chain.setNormInputs(plainReader, std::span<const gc_node_ref_t>(&shared, 1));
         chain.takeStatementPlace(middle, shared);
         chain.eraseNode(middle);
@@ -1189,7 +1190,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     const gc_node_ref_t source = chainAnchorNode(transaction);
     for (size_t i = 0; i < 2; ++i) {
         const gc_node_ref_t reader =
-            draft.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::coreOperatorUri("op/copy"));
+            draft.addOperNode(camel::core::type::Type::Float32(), nullptr, camel::core::kCopyOperatorUri);
         draft.setNormInputs(reader, std::span<const gc_node_ref_t>(&source, 1));
     }
     const gc_node_ref_t wait     = source;

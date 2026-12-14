@@ -170,7 +170,7 @@ void checkShapeRegistry(std::ostream &os) {
     // stated them publishes the records: the reader that would have been handed an answer still
     // open to change is handed a fixed one. `:op/fill` is the one this asserted above as a
     // construction, so the answer below is that shape read off a published record.
-    const std::optional<OperId> fill = Registry::instance().lookup(camel::core::coreOperatorUri("op/fill"));
+    const std::optional<OperId> fill = Registry::instance().lookup(camel::core::kFillOperatorUri);
     report(
         "a_stated_shape_is_published",
         fill.has_value() && Registry::instance().isCompleted(*fill) &&

@@ -13,6 +13,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/resources.h"
 
+#include "camel/core/operator_table.h"
 #include <algorithm>
 #include <map>
 #include <ostream>
@@ -24,7 +25,7 @@ namespace {
 
 using namespace camel::runtime;
 
-const std::string kPrintUri = camel::core::coreOperatorUri("io/println");
+const std::string kPrintUri = std::string(camel::core::uri::Println);
 
 /// Every standard ambient use of the program, as `name (way)`, counted.
 std::map<std::string, size_t> ambientUses(const camel::runtime::Program *program) {

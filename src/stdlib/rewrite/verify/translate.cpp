@@ -16,6 +16,7 @@
 #include "camel/runtime/oper_shape.h"
 #include "graph/node_kind_table.h"
 
+#include "camel/core/operator_table.h"
 #include <format>
 #include <optional>
 #include <string_view>
@@ -122,18 +123,18 @@ struct IntegerOperator {
 std::optional<IntegerOperator> integerOperator(std::string_view uri) {
     using Kind = Term::Kind;
     static const std::unordered_map<std::string, IntegerOperator> table{
-        {camel::core::coreOperatorUri("op/add_l"), {Kind::Add, 2}},
-        {camel::core::coreOperatorUri("op/add_i"), {Kind::Add, 2}},
-        {camel::core::coreOperatorUri("op/sub_l"), {Kind::Sub, 2}},
-        {camel::core::coreOperatorUri("op/sub_i"), {Kind::Sub, 2}},
-        {camel::core::coreOperatorUri("op/mul_l"), {Kind::Multiply, 2}},
-        {camel::core::coreOperatorUri("op/mul_i"), {Kind::Multiply, 2}},
-        {camel::core::coreOperatorUri("op/div_l"), {Kind::Divide, 2}},
-        {camel::core::coreOperatorUri("op/div_i"), {Kind::Divide, 2}},
-        {camel::core::coreOperatorUri("op/mod_l"), {Kind::Remainder, 2}},
-        {camel::core::coreOperatorUri("op/mod_i"), {Kind::Remainder, 2}},
-        {camel::core::coreOperatorUri("op/neg_l"), {Kind::Negate, 1}},
-        {camel::core::coreOperatorUri("op/neg_i"), {Kind::Negate, 1}},
+        {std::string(camel::core::uri::AddInt64), {Kind::Add, 2}},
+        {std::string(camel::core::uri::AddInt32), {Kind::Add, 2}},
+        {std::string(camel::core::uri::SubInt64), {Kind::Sub, 2}},
+        {std::string(camel::core::uri::SubInt32), {Kind::Sub, 2}},
+        {std::string(camel::core::uri::MultiplyInt64), {Kind::Multiply, 2}},
+        {std::string(camel::core::uri::MultiplyInt32), {Kind::Multiply, 2}},
+        {std::string(camel::core::uri::DivideInt64), {Kind::Divide, 2}},
+        {std::string(camel::core::uri::DivideInt32), {Kind::Divide, 2}},
+        {std::string(camel::core::uri::ModuloInt64), {Kind::Remainder, 2}},
+        {std::string(camel::core::uri::ModuloInt32), {Kind::Remainder, 2}},
+        {std::string(camel::core::uri::NegateInt64), {Kind::Negate, 1}},
+        {std::string(camel::core::uri::NegateInt32), {Kind::Negate, 1}},
         {"math:abs_l", {Kind::Abs, 1}},
         {"math:abs_i", {Kind::Abs, 1}},
     };
@@ -491,9 +492,9 @@ const std::string &coverageTable() {
         "widths translated: int i32\n"
         "widths declared and not translated yet: float f32 bf16 f16 (the floating theory is S3)\n"
         "operators translated: std:op/add_l std:op/add_i std:op/sub_l std:op/sub_i std:op/mul_l std:op/mul_i "
-        + camel::core::coreOperatorUri("op/div_l") + " " + camel::core::coreOperatorUri("op/div_i") + " " +
-        camel::core::coreOperatorUri("op/mod_l") + " " + camel::core::coreOperatorUri("op/mod_i") + " " +
-        camel::core::coreOperatorUri("op/neg_l") + " " + camel::core::coreOperatorUri("op/neg_i") + "\n"
+        + std::string(camel::core::uri::DivideInt64) + " " + std::string(camel::core::uri::DivideInt32) + " " +
+        std::string(camel::core::uri::ModuloInt64) + " " + std::string(camel::core::uri::ModuloInt32) + " " +
+        std::string(camel::core::uri::NegateInt64) + " " + std::string(camel::core::uri::NegateInt32) + "\n"
         "division and remainder: translated, and the fault at a zero divisor is part of the term "
         "(the decision carries it)\n"
         "beyond translation coverage: a whole tensor, a width or an operator or a node kind not "
