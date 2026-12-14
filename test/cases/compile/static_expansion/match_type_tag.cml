@@ -7,6 +7,9 @@
  * The same question is asked from both sides a `match type` is decided on: a value position, which
  * the build decides, and a type function body, which the type layer decides. The two must answer
  * the same way.
+ *
+ * A tag may be written on an exported type declaration, in either order of the `export` and the
+ * tag: the declaration is one declaration, and the tag is read from it either way.
  */
 import { is_same } from types
 
@@ -17,6 +20,13 @@ tag mine on type
 type Marked = { value: int }
 
 type Plain = { value: int }
+
+#mine
+export type Mined = { value: int }
+
+export
+#leaf
+type Exported = { value: int }
 
 // A tag pattern first: a tagged structure is a leaf, an untagged one is a structure.
 func kind::<T>() => string {
@@ -47,4 +57,5 @@ func main() sync {
     println(kind::<Marked>(), kind::<Plain>(), kind::<int>())
     println(both::<Marked>(), both::<Plain>())
     println(is_same::<Leafy<Marked>, int>(), is_same::<Leafy<Plain>, f32>())
+    println(both::<Mined>(), kind::<Exported>())
 }

@@ -421,6 +421,15 @@ void ParserImpl::parseDecl() {
         if (next == TK::KwLet || next == TK::KwVar || next == TK::KwType || next == TK::LBrace) {
             return parseExportDecl();
         }
+        if (next == TK::Hash) {
+            // `export #tag type X = ...`: the tags stand between the `export` and the declaration
+            // they are written on, so they are read as part of it (the other order, `#tag export
+            // type X = ...`, is read by `parseAnnotatedStmt`).
+            const size_t m = mark();
+            bump();
+            parseTypeDecl();
+            return close(m, NK::ExportDecl);
+        }
         return parseFuncDecl();
     }
     default:
@@ -791,6 +800,14 @@ void ParserImpl::parseAnnotatedStmt() {
     }
     if (atRuleDecl(0)) {
         return parseRuleDeclRest(m);
+    }
+    if (cur_ == TK::KwExport && peek(1) == TK::KwType) {
+        // `#tag export type X = ...`: the tags read above are written on the type declaration the
+        // `export` carries, so they close into that declaration rather than standing beside it --
+        // the same declaration `export #tag type X = ...` writes, which `parseExportDecl` reads.
+        bump();
+        parseTypeDeclRest(m);
+        return close(m, NK::ExportDecl);
     }
     if (atFactDecl(0)) {
         return parseFactDeclRest(m);
