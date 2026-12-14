@@ -745,7 +745,7 @@ d3324a17cf2cad7b ok src/stdlib/prelude.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-6c77276caf1fb363 ok src/stdlib/std.cml
+52ee02f8a8b85c42 ok src/stdlib/std.cml
 3aad091d2f4ea494 ok src/stdlib/str.cml
 4174728e5c74f4b7 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
@@ -5230,6 +5230,7 @@ de76b4c84aef5029 ok test/cases/para/core/concurrent_alloc.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 62821e4f68166bc9 ok test/cases/para/core/console_file_whole_writes.cml
 3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
+3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
 8c71c0f79fe684d2 ok test/cases/para/core/file_chunk_hash.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
