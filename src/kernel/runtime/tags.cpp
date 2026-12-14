@@ -17,7 +17,6 @@
 
 #include "camel/core/tags.h"
 
-
 #include <algorithm>
 #include <deque>
 #include <map>
@@ -167,9 +166,9 @@ void declareStandardTags() {
         // the label has no reader (design principles 9.4) rather than pretending the code was
         // compiled.
         Decl jit;
-        jit.name   = "jit";
-        jit.ident  = "jit";
-        jit.on     = Func;
+        jit.name  = "jit";
+        jit.ident = "jit";
+        jit.on    = Func;
         standard.push_back(declare(std::move(jit)));
 
         // `#recompute` on a function (design principles 9.9): a call of it stores no residual
@@ -214,38 +213,37 @@ void declareStandardTags() {
                 attr::rules::inner(),
                 attr::rules::equalOnly(),
             });
-        const auto placementValue =
-            [](std::string_view text) {
-                return [text](std::span<const data::data_ptr_t> args)
-                           -> std::optional<attr::AttrValueId> {
+        const auto placementValue = [](std::string_view text) {
+            return
+                [text](std::span<const data::data_ptr_t> args) -> std::optional<attr::AttrValueId> {
                     return args.empty() ? std::optional<attr::AttrValueId>(attr::symbol(text))
                                         : std::nullopt;
                 };
-            };
-        // `#gpu` (design principles 13.4): the function, block or module it marks is asked to run on
-        // the device. It is a standard tag, so the placement label needs no import; the fact
-        // is on the declaration and on every node written in the scope. Written before `module`
-        // it is the whole module's placement and reaches each of its top-level functions, which
-        // a fact written on the function itself overrides (the inner value wins). The pass that
-        // reads it is `tiles::compile`, which also registers itself as its reader; a pipeline
-        // without that pass warns that the label has no reader (9.4).
+        };
+        // `#gpu` (design principles 13.4): the function, block or module it marks is asked to run
+        // on the device. It is a standard tag, so the placement label needs no import; the fact is
+        // on the declaration and on every node written in the scope. Written before `module` it is
+        // the whole module's placement and reaches each of its top-level functions, which a fact
+        // written on the function itself overrides (the inner value wins). The pass that reads it
+        // is `tiles::compile`, which also registers itself as its reader; a pipeline without that
+        // pass warns that the label has no reader (9.4).
         Decl gpu;
-        gpu.name   = "gpu";
-        gpu.ident  = "gpu";
-        gpu.on     = static_cast<Positions>(Func | Nodes | Module);
-        gpu.key    = placement;
-        gpu.value  = placementValue("gpu");
+        gpu.name  = "gpu";
+        gpu.ident = "gpu";
+        gpu.on    = static_cast<Positions>(Func | Nodes | Module);
+        gpu.key   = placement;
+        gpu.value = placementValue("gpu");
         standard.push_back(declare(std::move(gpu)));
 
         // `#cpu`: the same placement fact with the other value. It says where the code is to
         // run, not that it must not use a device; no pass decides by it yet. Written as a
         // nested block it overrides an enclosing `#gpu` (the inner value wins).
         Decl cpu;
-        cpu.name   = "cpu";
-        cpu.ident  = "cpu";
-        cpu.on     = static_cast<Positions>(Func | Nodes | Module);
-        cpu.key    = placement;
-        cpu.value  = placementValue("cpu");
+        cpu.name  = "cpu";
+        cpu.ident = "cpu";
+        cpu.on    = static_cast<Positions>(Func | Nodes | Module);
+        cpu.key   = placement;
+        cpu.value = placementValue("cpu");
         standard.push_back(declare(std::move(cpu)));
     });
 }
@@ -274,8 +272,8 @@ TagId declare(Decl decl) {
         r.decls[it->second] = std::move(decl);
         return it->second;
     }
-    const auto id                     = static_cast<TagId>(r.decls.size());
-    const std::string name            = decl.name;
+    const auto id          = static_cast<TagId>(r.decls.size());
+    const std::string name = decl.name;
     r.decls.push_back(std::move(decl));
     r.ids.emplace(name, id);
     return id;
@@ -326,9 +324,6 @@ sem::PermissionMask permissionOfName(std::string_view name) {
     return mask;
 }
 
-
-
-
 std::string_view positionName(Position position) {
     switch (position) {
     case Func:
@@ -377,7 +372,7 @@ TagId declareNodeTag(std::string_view qualifiedName, Positions positions, NodeTa
         qualifiedName,
         {.kind = spec.kind, .combine = std::move(spec.combine), .merge = std::move(spec.merge)});
     Decl decl;
-    decl.name = std::string(qualifiedName);
+    decl.name        = std::string(qualifiedName);
     const size_t sep = decl.name.rfind("::");
     if (sep != std::string::npos) {
         decl.module = decl.name.substr(0, sep);
@@ -393,8 +388,8 @@ attr::AttrSetId ofDeclaration(const module::Module &module, const Reference &nam
     return module.declarationTags(name);
 }
 
-attr::AttrSetId ofDeclaration(
-    const module::Module &module, const Reference &name, std::string_view signature) {
+attr::AttrSetId
+ofDeclaration(const module::Module &module, const Reference &name, std::string_view signature) {
     return module.declarationTags(name, signature);
 }
 
@@ -410,9 +405,7 @@ void attachToDeclaration(module::Module &module, const Reference &name, attr::At
 }
 
 void attachToDeclaration(
-    module::Module &module,
-    const Reference &name,
-    std::string_view signature,
+    module::Module &module, const Reference &name, std::string_view signature,
     attr::AttrSetId tags) {
     if (tags == attr::kNoAttrs) {
         return;
@@ -421,9 +414,7 @@ void attachToDeclaration(
 }
 
 void attachPermissionsToDeclaration(
-    module::Module &module,
-    const Reference &name,
-    std::string_view signature,
+    module::Module &module, const Reference &name, std::string_view signature,
     sem::PermissionMask permissions) {
     if (permissions == 0) {
         return;
@@ -607,8 +598,7 @@ void markIndependentElements(camel::runtime::GraphDraft &draft, attr::AttrSetId 
         attr::valueOf(declaration, key) == attr::kNoValue) {
         return;
     }
-    draft.setNodeAttrs(
-        exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
+    draft.setNodeAttrs(exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
 }
 
 bool declaresMacro(attr::AttrSetId declaration) {
@@ -648,8 +638,7 @@ void markMacro(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
         attr::valueOf(declaration, key) == attr::kNoValue) {
         return;
     }
-    draft.setNodeAttrs(
-        exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
+    draft.setNodeAttrs(exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
 }
 
 bool declaresJit(const camel::runtime::GraphDraft &draft) {
@@ -681,7 +670,7 @@ void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
 }
 
 bool declaresRecompute(const camel::runtime::GraphDraft &draft) {
-    const attr::AttrKey key = recomputeKey();
+    const attr::AttrKey key     = recomputeKey();
     const attr::AttrSetId facts = draft.declarationFacts();
     if (key == attr::kNoKey || facts == attr::kNoAttrs) {
         return false;
@@ -690,7 +679,7 @@ bool declaresRecompute(const camel::runtime::GraphDraft &draft) {
 }
 
 bool declaresRecompute(const camel::runtime::GCGraph &graph) {
-    const attr::AttrKey key = recomputeKey();
+    const attr::AttrKey key     = recomputeKey();
     const attr::AttrSetId facts = graph.declarationFacts();
     if (key == attr::kNoKey || facts == attr::kNoAttrs) {
         return false;
