@@ -173,11 +173,14 @@ class FreeListAllocator : public IAllocator {
                 GUARD(
                     headerOf(payload)->size() == total_size,
                     std::format(
-                        "The size derived for the released value of kind {} does not match the "
-                        "size the block was allocated with: a payload of {} bytes, a block of {}",
+                        "The size derived for the released value of kind {} is {} bytes, and the "
+                        "block it is released from was allocated for {}: {} bytes with the "
+                        "header, against the {} this derivation needs",
                         static_cast<int>(object->kind()),
                         payloadSize,
-                        headerOf(payload)->size()));
+                        headerOf(payload)->objSize(),
+                        headerOf(payload)->size(),
+                        total_size));
             } else {
                 GUARD(
                     headerOf(payload)->size() == total_size,
@@ -252,12 +255,14 @@ class FreeListAllocator : public IAllocator {
                     GUARD(
                         headerOf(request.payload)->size() == obj_size,
                         std::format(
-                            "The size derived for the released value of kind {} does not match "
-                            "the size the block was allocated with: a payload of {} bytes, a "
-                            "block of {}",
+                            "The size derived for the released value of kind {} is {} bytes, and "
+                            "the block it is released from was allocated for {}: {} bytes with "
+                            "the header, against the {} this derivation needs",
                             static_cast<int>(object->kind()),
                             request.payloadSize,
-                            headerOf(request.payload)->size()));
+                            headerOf(request.payload)->objSize(),
+                            headerOf(request.payload)->size(),
+                            obj_size));
                 }
             } else {
                 auto allocIt = allocatedSizes_.find(request.payload);
