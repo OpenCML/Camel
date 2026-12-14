@@ -1988,11 +1988,6 @@ void Builder::buildFuncBody(
         }
         bodyStates_[graph.get()] = BodyState::Built;
         registerBuiltBody(graph);
-        // A loop's value is the sequence of the states its rounds leave, so a round that owns its
-        // state in place would put the same array in every position. The body is built and every
-        // reader of the value is in the graph here, which is what says whether the sequence is
-        // read as one (see `fallBackSequencesReadAsSequences`).
-        fallBackSequencesReadAsSequences(graph);
         // A function that wrote no clause about resources promises what its body reaches
         // (design principles 3.3, effects plan 5). What it reaches is measured here, while the
         // body is in hand, and written onto its own signature -- the open one, which no other

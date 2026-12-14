@@ -22,7 +22,7 @@ expect_stdout = "[[0], [0, 1], [0, 1, 2]]\n[[0], [0, 1], [0, 1, 2]]\n"
 
 [[tests]]
 name = "snapshot_state.in_place_kept"
-desc = "The two states of `snapshots` are decided apart, read off the plan's decisions: the state whose value goes into `seen` is answered not in place and its append row says `copied`, and the state nothing else holds is answered in place and its append row says `in-place`, with the hand-off its first value needs (`initial=reused`) and the two answers agreeing with what the build wrote. The decision is the plan's, and the graph does not name it by retargeting a node: the copying form and the in-place form are two words of the reading, and a form name in the graph states the operator, not the form. The numbers count rows: the summary counts the graph's update rows (`updates 2`) and partitions them by form (`in-place 1`, `copied 1`), and a `LOOPSTATE` row is one value of the loop's state."
+desc = "The two states of `snapshots` are decided apart, read off the plan's decisions: the state whose value goes into `seen` is answered not in place and its append row says `copied`, and the state nothing else holds is answered in place and its append row says `in-place`, with the hand-off its first value needs (`initial=reused`) and the two answers agreeing with each other. The decision is the plan's, and the graph does not name it by retargeting a node: the copying form and the in-place form are two words of the reading, and a form name in the graph states the operator, not the form. The numbers count rows: the summary counts the graph's update rows (`updates 2`) and partitions them by form (`in-place 1`, `copied 1`), and a `LOOPSTATE` row is one value of the loop's state."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/snapshot_state.cml"
 args = ["inspect", "--loop-state", "--copies", "${case}"]
@@ -44,6 +44,6 @@ assert(inPlace.length === 1, 'one state is answered in place: ' + rows.join(' | 
 assert(inPlace[0].includes(' initial=reused'),
   'the in-place state hands its first value over as its own name: ' + inPlace[0])
 assert(rows.every((l) => l.endsWith('agree=yes')),
-  'every state value the reading compares agrees with what the build wrote: ' + rows.join(' | '))
+  'every state value the reading compares has both answers agreeing: ' + rows.join(' | '))
 }
 """

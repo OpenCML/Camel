@@ -299,8 +299,8 @@ void dumpObservedReuse(std::ostream &os) {
 
 namespace {
 
-/// The answer the plan's computation and the build's rule give one value of a loop's state: the
-/// round reuses the storage of the array it is handed (`InPlace`) or it does not (`Copy`).
+/// One answer about one value of a loop's state: the round reuses the storage of the array it is
+/// handed (`InPlace`) or it does not (`Copy`).
 /// `Unknown` is the third answer, and it is never counted as either of the two.
 enum class StateAnswer : uint8_t {
     InPlace,
@@ -324,8 +324,12 @@ const char *answerWord(StateAnswer answer) {
 /// One state's two answers, the two facts about its first value, and the reason the reading could
 /// not ask (nullptr when it could).
 struct StateRead {
-    StateAnswer plan    = StateAnswer::Unknown;
-    StateAnswer builder = StateAnswer::Unknown;
+    StateAnswer plan = StateAnswer::Unknown;
+    /// The form the back end runs the chain's updates with, read back from the plan's decision the
+    /// way a back end reads it (`ExecPlan::operatorUriFor`): `InPlace` when the decision names the
+    /// in-place form, `Copy` when it names the plain one, `Unknown` when a node on the chain has no
+    /// decision or its decision names a form the operator it runs does not answer back with.
+    StateAnswer form    = StateAnswer::Unknown;
     bool initialCopied  = false;
     bool initialNeeded  = false;
     const char *why     = nullptr;
@@ -340,12 +344,13 @@ struct StateRead {
     std::vector<gc_node_ref_t> chain;
 };
 
-/// The value the round hands this state, read off the body's result the way the build reads it
-/// (`markLoopStateInPlace`): a loop that carries several values or collects ends its body in a FILL
+/// The value the round hands this state, read off the body's result: a loop that carries several
+/// values or collects ends its body in a FILL
 /// whose components are the state values first, and `fillNodeOf` links the template as the first
 /// Norm input and the values after it, so the j-th state sits at `1 + j`. A loop with one value and
 /// nothing beside it hands that value itself. `LoopView::nextState` is the body's result with the
-/// forwarders the body's statements left over it looked through, which is the node the build marks.
+/// forwarders the body's statements left over it looked through -- the node the decision is written
+/// at.
 std::optional<gc_node_ref_t> stateValueOf(
     const camel::graph::GraphView &view, const LoopView &loop, size_t j, const char *&why) {
     const gc_node_ref_t value = loop.nextState();
@@ -369,16 +374,16 @@ std::optional<gc_node_ref_t> stateValueOf(
 /// The plan's own computation of the decision it writes at a loop state's chain, for one value of
 /// one loop's state (docs/design/arrays-memory/README.cn.md 4.3.1). Everything it reads is the
 /// frozen graph the plan is built on; nothing it reads is the decision `planLoopStateReuse` wrote,
-/// which is the answer it is compared against. The rule, in the build's own terms:
+/// which is the answer it is compared against. The rule:
 ///
 ///   - the state's round value is one chain of updates -- an operator that has an in-place form --
 ///     whose last link is the state's next value and whose first is the state's port;
 ///   - every value on the chain has one reader, so no earlier value of the state is held anywhere
 ///     else in the round;
-///   - the port feeds nothing but that chain. A round that reads the state beside its update is a
-///     round the build lets through only where it orders that read before the write; the plan does
-///     not have that order rule, so it answers "not in place" for such a state. That is a decision,
-///     not a refusal to answer, and it is the conservative one;
+///   - the port feeds nothing but that chain. A round that reads the state beside its update
+///     answers "not in place": the update would write an array that read still sees, so the round
+///     does not own it. That is a decision, not a refusal to answer, and it is the conservative
+///     one;
 ///   - no reader of the loop's value reads the rounds as a sequence: the loop's value is the
 ///     sequence of its states, so a round that wrote in place would put the same array in every
 ///     position. A member read of the loop's value answers for one component of it -- for a state,
@@ -403,10 +408,10 @@ StateRead readLoopState(
     const LoopView loop(graph, loopRef);
     const camel::core::type::Type *type = loop.stateType(j);
     if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
-        // No array, no storage to reuse and no bytes to write over: the build retargets nothing and
-        // the plan asks for nothing. Both sides answer "not in place", and they agree.
+        // No array, no storage to reuse and no bytes to write over: nothing on the state's chain is
+        // an update and the plan asks for nothing. Both answers are "not in place", and they agree.
         read.plan    = StateAnswer::Copy;
-        read.builder = StateAnswer::Copy;
+        read.form    = StateAnswer::Copy;
         return read;
     }
     const gc_node_ref_t port = loop.bodyStateParam(j);
@@ -419,9 +424,9 @@ StateRead readLoopState(
         value = *next;
     }
     // Whether every update on the chain can be written in place at all -- a fact about the operator
-    // table, not about the build's choice: a plain update that has an in-place form can be, and an
-    // update the build already retargeted is the in-place form itself. A call on the chain is
-    // neither, so no side can write that state in place.
+    // table, not about a choice anyone made: a plain update that has an in-place form can be, and a
+    // node already named by its in-place form decides at run time from the array's own count. A
+    // call on the chain is neither, so no side can write that state in place.
     bool everyUpdateHasInPlaceForm = true;
     // The updates the round writes the state through. Kept in the answer because the plan writes
     // its decision at each of them (`planLoopStateReuse`): the chain is the only place that says
@@ -461,11 +466,10 @@ StateRead readLoopState(
                 read.why = "the state's chain passes through a node with no operator";
                 return read;
             }
-            // The build's own test for an update (`markLoopStateInPlaceOne`'s `isUpdateOperator`):
-            // an operator the table gives a form to, either side of the pair. The graph holds the
-            // build's answer, so a node the build retargeted is already the in-place form -- asking
-            // for the plain form's in-place form alone would call the build's own answer "not an
-            // update".
+            // An update is an operator the table gives a form to, either side of the pair: the node
+            // a program writes names the plain form, and a node already carried over names the
+            // in-place one. Asking for the plain form's in-place form alone would miss the second
+            // kind.
             const bool isUpdate       = table.inPlaceForm(body->uri()).has_value() ||
                                         table.plainForm(body->uri()).has_value();
             everyUpdateHasInPlaceForm = everyUpdateHasInPlaceForm && isUpdate;
@@ -486,12 +490,12 @@ StateRead readLoopState(
         // write in place with (a call's result, say): nothing here writes the state, on either
         // side.
         read.plan    = StateAnswer::Copy;
-        read.builder = StateAnswer::Copy;
+        read.form    = StateAnswer::Copy;
         read.copyWhy = "chain";
         return read;
     }
     const GCUseIndex &users = graph.uses();
-    // Whether some reader of a value on the chain keeps it -- the build's question, asked upwards
+    // Whether some reader of a value on the chain keeps it -- the rule's question, asked upwards
     // from the value the update hands back. A reader that assembles the state's value (the
     // construction of a round with several values, a GATE that forwards it, a member read that
     // takes one out) is walked past, and a read that cannot keep what it reads (a length, the
@@ -562,8 +566,8 @@ StateRead readLoopState(
         held = held || keepsIt(chain[i]);
     }
     // A round that reads the state beside its update: the plan answers "not in place" (the
-    // comment on the rule above says why), and the reading keeps walking so the build's own
-    // answer -- what the graph holds -- can be read off the chain. Both groups count. A reader of
+    // comment on the rule above says why), and the reading keeps walking so the form the plan's
+    // decision names can be read off the chain. Both groups count. A reader of
     // the Normal group works on the value; a reader of the With group takes the array as a
     // parameter it keeps -- the value an append appends (`std:struct/append_arr` takes the array
     // in Normal and the appended value in With), the element a construction is filled with. A
@@ -617,16 +621,16 @@ StateRead readLoopState(
                 everyHandsOver = false;
             }
         }
-        read.builder = !answered        ? StateAnswer::Unknown
-                       : everyHandsOver ? StateAnswer::InPlace
-                       : everyCopies    ? StateAnswer::Copy
-                                        : StateAnswer::Unknown;
+        read.form = !answered        ? StateAnswer::Unknown
+                    : everyHandsOver ? StateAnswer::InPlace
+                    : everyCopies    ? StateAnswer::Copy
+                                     : StateAnswer::Unknown;
     }
     // The rule's own answer is computed below in either case: `planLoopStateReuse` asks this
     // function for it with no plan to read back, and that answer is what the plan writes.
-    // The first value, printed beside the two answers as information and not compared: the build no
-    // longer puts a copy in front of the loop, so the graph holds a copy node only where one was
-    // written; what is printed is whether a copy stands between the first value and the loop
+    // The first value, printed beside the two answers as information and not compared: nothing puts
+    // a copy in front of the loop, so the graph holds a copy node only where one was written; what
+    // is printed is whether a copy stands between the first value and the loop
     // (`initial=copied`) or not (`initial=reused`). The first value's own copy is the array's at
     // run time -- an array another name holds is copied by the in-place update that would write it
     // (`Array::writableInPlace`). Beside the copy question the reading also takes whether the value
@@ -701,7 +705,7 @@ StateRead readLoopState(
         // value it ended with, for a collecting slot, the rounds. What decides whether the rounds
         // are read is what reads that component: a length or the last element of it looks no
         // further back, and a position that is not the last one reads the rounds as a sequence. The
-        // member read of a state's own component is the one the build has for the last round, and
+        // member read of a state's own component is the one that ends the last round, and
         // it is not a reader of the sequence either.
         if (view.shapeOf(reader) == camel::ops::OperShape::Access) {
             bool looksBack = false;
@@ -782,8 +786,8 @@ StateRead readLoopState(
     // earlier value of the state is kept, the round reads nothing else off the state, and no reader
     // of the loop's value reads the rounds as a sequence. The first value's copy is a different
     // fact
-    // -- the build copies a value the loop does not own even when the rounds then write in place --
-    // so it is compared on its own by the caller and never turns this answer.
+    // -- an array another name holds is copied by the update that would write it, not before the
+    // loop -- so it is compared on its own by the caller and never turns this answer.
     const bool writesInPlace =
         everyUpdateHasInPlaceForm && !held && !readsStateBesideItsUpdate && !readsRounds;
     read.plan = writesInPlace ? StateAnswer::InPlace : StateAnswer::Copy;
@@ -889,13 +893,13 @@ void dumpLoopStateReuse(
                 // comparison is the rule against what the plan wrote -- not against a form the
                 // build chose: the writer and the rule are one mechanism now, and what the reading
                 // checks is that the writer's decisions reach the operators the back ends run.
-                const bool agrees = read.plan == read.builder;
+                const bool agrees = read.plan == read.form;
                 if (agrees) {
                     ++agree;
                 } else {
                     ++disagree;
                 }
-                os << " plan=" << answerWord(read.plan) << " builder=" << answerWord(read.builder)
+                os << " plan=" << answerWord(read.plan) << " form=" << answerWord(read.form)
                    << " initial=" << (read.initialCopied ? "copied" : "reused")
                    << " agree=" << (agrees ? "yes" : "no");
                 if (withWhy && read.plan == StateAnswer::Copy && read.copyWhy != nullptr) {

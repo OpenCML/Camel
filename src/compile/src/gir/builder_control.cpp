@@ -4949,7 +4949,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         emptyInitial.assign(stateTypes.size(), false);
     }
 
-    markLoopStateInPlace(bodyPart, gct, initial);
     // A delivering loop collects nothing: its positions are handed out one at a time, and the
     // construct the outer walk skips has no array to fill (design/release streams 2.4).
     //
