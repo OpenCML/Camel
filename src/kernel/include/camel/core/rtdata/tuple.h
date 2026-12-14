@@ -99,6 +99,7 @@ class Tuple : public rtdata::Object {
             throw std::bad_alloc();
 
         Tuple *t = new (memory) Tuple(slotCount);
+        t->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         std::fill(t->data_, t->data_ + slotCount, NullSlot);
         return t;
     }
@@ -419,7 +420,8 @@ class Tuple : public rtdata::Object {
 
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
     explicit Tuple(size_t slotCount, uint32_t flags = 0)
-        : size_(static_cast<uint32_t>(slotCount) | flags) {}
+        : Object(camel::core::rtdata::ValueKind::Tuple, static_cast<uint32_t>(sizeof(Tuple))),
+          size_(static_cast<uint32_t>(slotCount) | flags) {}
 
   private:
     uint32_t size_;

@@ -165,7 +165,11 @@ class ForeignResourceObject final : public Object {
     void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) override;
 
   private:
-    explicit ForeignResourceObject(ForeignResourceControlBlock *control) : control_(control) {}
+    explicit ForeignResourceObject(ForeignResourceControlBlock *control)
+        : Object(
+              camel::core::rtdata::ValueKind::Foreign,
+              static_cast<uint32_t>(sizeof(ForeignResourceObject))),
+          control_(control) {}
 
     ForeignResourceControlBlock *control_ = nullptr;
 };

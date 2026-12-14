@@ -109,7 +109,9 @@ class JsonValue : public rtdata::Object {
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    JsonValue(Kind kind, slot_t payload) : kind_(kind), payload_(payload) {}
+    JsonValue(Kind kind, slot_t payload)
+        : Object(camel::core::rtdata::ValueKind::Json, static_cast<uint32_t>(sizeof(JsonValue))),
+          kind_(kind), payload_(payload) {}
 
     Kind kind_;
     slot_t payload_;

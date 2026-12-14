@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/mm.h"
-#include "camel/core/mm/block.h"
 #include "camel/core/mm/alloc/header.h"
+#include "camel/core/mm/block.h"
+#include "camel/core/mm/value_size.h"
 #include "camel/core/rtdata/foreign.h"
 #include "nlohmann/json.hpp"
 
@@ -17,6 +18,30 @@ namespace camel::core::mm {
 namespace profiler {
 
 using json = nlohmann::json;
+
+namespace {
+
+/// The size a walked block occupies, from the source its space declares. A space that holds values
+/// reads the kind table (the design's replacement for the allocator's own size field); a space
+/// whose payloads are not values -- the meta space's arena blocks, the perm space's types -- reads
+/// the allocator's field, because those payloads have no kind. Which one a walk takes is the
+/// caller's statement about the space, not a guess from the bytes at the block's start.
+size_t walkedSize(ObjectHeader *header, bool holdsValues) {
+    if (!holdsValues) {
+        return header->size();
+    }
+    const auto *object = payloadOf<rtdata::Object>(header);
+    const auto size    = static_cast<size_t>(sizeForFree(object->kind(), object));
+#ifndef NDEBUG
+    // Two independent answers to "how big is this block": the kind's table and the allocator's
+    // field. They must agree; a disagreement means the table is wrong, and the sweep would free
+    // the wrong number of bytes.
+    GUARD(size == header->size(), "kind size and allocator size disagree");
+#endif
+    return size;
+}
+
+} // namespace
 
 // BumpPointer region snapshot.
 static json bumpRegionToJson(const char *name, const BumpPointerAllocator &alloc, bool detailed) {
@@ -60,7 +85,8 @@ static json bumpRegionToJson(const char *name, const BumpPointerAllocator &alloc
 }
 
 // FreeList region snapshot (distinguish allocated blocks and free blocks).
-static json freeListRegionToJson(const char *name, const FreeListAllocator &alloc, bool detailed) {
+static json freeListRegionToJson(
+    const char *name, const FreeListAllocator &alloc, bool detailed, bool holdsValues) {
     auto *start      = alloc.start();
     auto *end        = alloc.end();
     size_t capacity  = (end && start) ? static_cast<size_t>(end - start) : 0;
@@ -71,12 +97,13 @@ static json freeListRegionToJson(const char *name, const FreeListAllocator &allo
     size_t objectBytes = 0;
     size_t objectCount = 0;
     alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        objectBytes += hdr->size();
+        const size_t size = walkedSize(hdr, holdsValues);
+        objectBytes += size;
         ++objectCount;
         if (detailed)
             objects.push_back({
                 {"addr", reinterpret_cast<uintptr_t>(hdr)},
-                {"size", hdr->size()},
+                {"size", size},
                 {"age", static_cast<int>(hdr->age())},
                 {"region", static_cast<int>(hdr->region())},
             });
@@ -126,15 +153,20 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        objectBytes += hdr->size();
+    alloc.iterateObjects([&](rtdata::Object *object) {
+        const size_t size = static_cast<size_t>(sizeForFree(object->kind(), object));
+        objectBytes += size;
         ++objectCount;
         if (detailed)
             objects.push_back({
-                {"addr", reinterpret_cast<uintptr_t>(hdr)},
-                {"size", hdr->size()},
-                {"age", static_cast<int>(hdr->age())},
-                {"region", static_cast<int>(hdr->region())},
+                {"addr", reinterpret_cast<uintptr_t>(object)},
+                {"size", size},
+                // A block with no header records neither an age nor a region tag, so both read -1
+                // rather than a number that would claim one; the object's kind is what a reader of
+                // this snapshot can know.
+                {"age", -1},
+                {"region", -1},
+                {"kind", static_cast<int>(object->kind())},
             });
     });
 
@@ -187,7 +219,7 @@ std::string snapshotToJson(bool detailed) {
     for (size_t i = 0; i < autoSp.elderGenSpace().segmentCount(); ++i) {
         const std::string name = segmentRegionName("elderGenSpace", i);
         regions.push_back(
-            freeListRegionToJson(name.c_str(), autoSp.elderGenSpace().segment(i), detailed));
+            freeListRegionToJson(name.c_str(), autoSp.elderGenSpace().segment(i), detailed, true));
     }
 
     // Large Object.
@@ -196,7 +228,7 @@ std::string snapshotToJson(bool detailed) {
     // Meta Space.
     for (size_t i = 0; i < metaSp.segmentCount(); ++i) {
         const std::string name = segmentRegionName("metaSpace", i);
-        regions.push_back(freeListRegionToJson(name.c_str(), metaSp.segment(i), detailed));
+        regions.push_back(freeListRegionToJson(name.c_str(), metaSp.segment(i), detailed, false));
     }
 
     // Perm Space.

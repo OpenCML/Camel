@@ -80,6 +80,7 @@ class FixedArray : public rtdata::Object {
             throw std::bad_alloc();
 
         FixedArray *array = new (memory) FixedArray(size);
+        array->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         std::fill(array->data_, array->data_ + size, NullSlot);
         return array;
     }
@@ -255,7 +256,10 @@ class FixedArray : public rtdata::Object {
     }
 
   private:
-    explicit FixedArray(size_t size) : size_(size) {}
+    explicit FixedArray(size_t size)
+        : Object(
+              camel::core::rtdata::ValueKind::SlotStore, static_cast<uint32_t>(sizeof(FixedArray))),
+          size_(size) {}
 
     size_t size_;
     // Flexible array member: must be last.
@@ -805,7 +809,9 @@ class Array : public rtdata::Object {
   private:
     static constexpr size_t kInlineSlots = 10;
 
-    Array() = default;
+    Array()
+        : Object(camel::core::rtdata::ValueKind::ArraySlots, static_cast<uint32_t>(sizeof(Array))) {
+    }
 
     /// Builds a rank-1 slot array of `initSize` null slots.
     static Array *

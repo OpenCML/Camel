@@ -10,7 +10,9 @@
 #include "camel/core/type.h"
 #include "camel/utils/brpred.h"
 
+#include <atomic>
 #include <bit>
+#include <cstdint>
 #include <cstring> // for std::memcpy
 #include <format>
 #include <functional>
@@ -25,6 +27,39 @@ class Block;
 }
 
 namespace camel::core::rtdata {
+
+/// The kinds of value the design names (section 1.3), one byte in the object header: what a
+/// release, a copy and a size lookup read instead of a virtual call, and what the check mode's
+/// report names a value by until the allocator's own size field goes.
+enum class ValueKind : uint8_t {
+    Unknown = 0,           ///< nothing set it yet
+    String,                ///< immutable UTF-8, inline or pointing at a data block
+    Bytes,                 ///< a byte string, inline under 256 bytes
+    ArrayData,             ///< an array of pure-data elements: inline bytes or one block
+    ArraySlots,            ///< an array whose elements are slots holding counted values
+    SlotStore,             ///< the store a slot array's elements live in (today's FixedArray)
+    Tuple,                 ///< type pointer, field count, slots
+    Struct,                ///< the tuple layout with named fields
+    Enum,                  ///< a tagged union (today's Variant)
+    Function,              ///< a function value: target, capture types, captures inline
+    Ref,                   ///< the box a `Ref<T>` handle points at
+    Table,                 ///< a map or a set: a persistent B-tree of node objects
+    Complex,               ///< a boxed complex number
+    Foreign,               ///< an external object: a descriptor and a payload
+    Stream,                ///< a stream value (the stream core's own)
+    Json,                  ///< a module's own value: `JsonValue`
+    OptimizerState,        ///< a module's own value: `OptimizerStateObject`
+    Model,                 ///< a module's own value: `ModelValue`
+    Rule,                  ///< a module's own value: `RuleObject`
+    Proof,                 ///< a module's own value: `ProofObject`
+    GraphHandle,           ///< a module's own value: the graph module's `Handle`
+    StaticFunction,        ///< a compile-time function value over a draft graph
+    StaticProgramFunction, ///< a function value naming a published program's graph
+};
+
+/// State the size a value of `kind` is allocated with (defined in mm/value_size.cpp together with
+/// the table the sweep reads). Called from the constructor that makes a value.
+void noteKindSize(ValueKind kind, uint32_t size) noexcept;
 
 class Object;
 
@@ -73,6 +108,89 @@ class Object {
         std::function<Object *(Object *, const camel::core::type::Type *, const RefTraceInfo &)>;
 
     virtual ~Object() = default;
+
+    Object() = default;
+    /// A value names its kind and its allocated size where it is made: the kind's size is what the
+    /// sweep reads instead of the allocator's own size field (design section 1.5), and stating it
+    /// from the constructor that makes the value keeps the table exact -- no registry that could
+    /// lag behind a class or run in the wrong order.
+    explicit Object(ValueKind kind, uint32_t allocatedSize) noexcept
+        : kind_(static_cast<uint8_t>(kind)), allocatedBytes_(allocatedSize) {
+        noteKindSize(kind, allocatedSize);
+    }
+
+    /// The kind this value was made with.
+    ValueKind kind() const noexcept { return static_cast<ValueKind>(kind_); }
+    /// For a kind whose layout is decided after construction (an array that may hold slots or
+    /// bytes), the one place that knows which sets it.
+    void setKind(ValueKind kind) noexcept { kind_ = static_cast<uint8_t>(kind); }
+
+    /// The value's count, in the three states of the object header (design: value representation,
+    /// section 1.2, the encoding Lean 4 uses). A value is made with one holder, the thread that
+    /// made it: `count_ > 0` is that thread's holders, and adding or dropping one is a plain add on
+    /// a plain field. `count_ < 0` means the value was marked shared before another thread could
+    /// get it, `|count_|` is the number of holders, and every change is atomic. `count_ == 0` means
+    /// the value is not counted at all (a static value, a type, an object of the graph or the meta
+    /// space), and the operations do nothing.
+    int32_t count() const noexcept { return count_; }
+    bool countIsZero() const noexcept { return count_ == 0; }
+    bool countIsShared() const noexcept { return count_ < 0; }
+
+    /// One holder more.
+    void retainCount() noexcept {
+        const int32_t now = count_;
+        if (now > 0) {
+            count_ = now + 1;
+        } else if (now < 0) {
+            std::atomic_ref<int32_t>(count_).fetch_sub(1, std::memory_order_relaxed);
+        }
+    }
+
+    /// One holder less. A count that reaches zero is written into the header and the value is left
+    /// alone: while the collector still traces values it owns their lifetime (design section 5,
+    /// V2), and only `CollectorMode::Count` frees on the spot. `flags` records the zero, which is
+    /// what the check mode reports on (design section 2.5).
+    void releaseCount() noexcept {
+        const int32_t now = count_;
+        if (now > 1) {
+            count_ = now - 1;
+        } else if (now == 1) {
+            count_ = 0;
+            flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
+        } else if (now < 0) {
+            if (std::atomic_ref<int32_t>(count_).fetch_add(1, std::memory_order_acq_rel) == -1) {
+                flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
+            }
+        }
+    }
+
+    /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
+    /// one holds travel with it is the kind's answer (design section 2.3, `markShared` beside the
+    /// kind).
+    void markSharedCount() noexcept {
+        const int32_t now = count_;
+        if (now > 0) {
+            count_ = -now;
+        }
+    }
+
+    /// The count reached zero at some point: the check mode's "released too early" side.
+    bool countZeroRecorded() const noexcept { return (flags_ & kFlagCountZero) != 0; }
+
+    /// Whether the collector marked this object in the cycle under way. Every object a collection
+    /// marks answers here -- a value, a `Program`, a `GCGraph` -- so one bit in the object covers
+    /// all of them.
+    /// The bytes this object was allocated with, written by the allocation site: a fixed-size class
+    /// states its `sizeof`, a class whose payload varies (an array's extents, a bytes object's
+    /// content, a table's slots) states the total it asked the allocator for. A release states this
+    /// number, so the allocator's own header and this field are two independent answers.
+    uint32_t allocatedBytes() const noexcept { return allocatedBytes_; }
+    void noteAllocatedBytes(uint32_t bytes) noexcept { allocatedBytes_ = bytes; }
+
+    bool marked() const noexcept { return (flags_ & kFlagMarked) != 0; }
+    void mark() noexcept { flags_ = static_cast<uint8_t>(flags_ | kFlagMarked); }
+    void unmark() noexcept { flags_ = static_cast<uint8_t>(flags_ & ~kFlagMarked); }
+
     virtual bool
     equals(const Object *other, const camel::core::type::Type *type, bool deep = false) const = 0;
     virtual Object *clone(
@@ -97,6 +215,33 @@ class Object {
         }
         return static_cast<T *>(obj->clone(allocator, type, deep));
     }
+
+  private:
+    enum : uint8_t {
+        /// The count reached zero (design section 2.5: the check mode reports a value the tracer
+        /// still
+        /// reached after its count had gone to zero).
+        kFlagCountZero = 0x01,
+        /// The collector's mark (see `marked()`).
+        kFlagMarked = 0x02,
+    };
+
+    // The object's own header (design section 1.2), after the vtable pointer: 8 bytes, the size the
+    // allocator's own header takes today. `kind` is how a release, a copy and a comparison can find
+    // what the value holds without a virtual call (design section 1.5); `aux` is each kind's own
+    // small field (a rank, a tag).
+    int32_t count_           = 1;
+    uint8_t kind_            = 0;
+    uint8_t flags_           = 0;
+    uint16_t aux_            = 0;
+    uint32_t allocatedBytes_ = 0;
+#ifndef NDEBUG
+    // The allocation site (a number the check mode names a report by) and the thread that made the
+    // value (a count changed from another thread is a defect the prl tests assert against: design
+    // section 2.3). Filled by the value factory; zero until something sets them.
+    uint32_t debugSite_   = 0;
+    uint32_t debugThread_ = 0;
+#endif
 };
 
 template <typename T, typename U> inline bool isOfSameCls(const T *a, const U *b) noexcept {

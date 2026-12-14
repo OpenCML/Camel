@@ -98,7 +98,8 @@ class Complex : public Object {
 
   private:
     Complex(double real, double imaginary, camel::core::type::TypeCode code)
-        : real_(real), imaginary_(imaginary), code_(code) {}
+        : Object(camel::core::rtdata::ValueKind::Complex, static_cast<uint32_t>(sizeof(Complex))),
+          real_(real), imaginary_(imaginary), code_(code) {}
 
     double real_;
     double imaginary_;

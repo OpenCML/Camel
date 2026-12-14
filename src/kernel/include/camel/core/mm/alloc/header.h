@@ -103,8 +103,7 @@ struct ObjectHeader {
         oss << "ObjectHeader{"
             << "state=" << (state_ ? "Forwarded" : "Normal") << ", payload=0x" << std::hex << total_
             << std::dec << ", age=" << static_cast<int>(age_)
-            << ", marked=" << static_cast<int>(marked_) << ", region=" << static_cast<int>(region_)
-            << "}";
+            << ", region=" << static_cast<int>(region_) << "}";
         return oss.str();
     }
 };

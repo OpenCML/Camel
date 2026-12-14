@@ -100,7 +100,8 @@ class Function : public rtdata::Object {
     Function(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
         const type::TupleType *tupleType)
-        : program_(program), graphId_(graph), closure_(nullptr), tupleType_(tupleType) {}
+        : Object(camel::core::rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function))),
+          program_(program), graphId_(graph), closure_(nullptr), tupleType_(tupleType) {}
 
     // program-holder-exempt: heap-self-tracking -- Function is a heap object, and its updateRefs
     // relocates program_ like the rest of what the value keeps (func.cpp).

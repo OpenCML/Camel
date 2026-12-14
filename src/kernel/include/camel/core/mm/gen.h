@@ -418,9 +418,6 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     ObjectHeader *autoHeaderForPayload(rtdata::Object *object) const;
 
-    bool inElderGenSpace(ObjectHeader *header) const;
-    bool inLargeObjSpace(ObjectHeader *header) const;
-
     static bool isPreciseGCType(const type::Type *objectType);
 
     void recordObjectTypeUnlocked(rtdata::Object *object, const type::Type *objectType);
@@ -428,6 +425,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
     const type::Type *knownObjectTypeUnlocked(ObjectHeader *header) const;
 
     void finalizeObjects(const std::vector<ObjectHeader *> &objects);
+    void finalizeObjects(const std::vector<rtdata::Object *> &objects);
 
     size_t rootSourceCountUnlocked() const;
 

@@ -176,7 +176,9 @@ class Handle final : public rtdata::Object {
         HandleKind kind, const camel::runtime::Program *program,
         const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
         camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef)
-        : kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
+        : Object(
+              camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
+          kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
           index_(index), typeRef_(typeRef) {}
 
     HandleKind kind_;

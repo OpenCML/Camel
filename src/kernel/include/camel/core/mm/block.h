@@ -97,9 +97,19 @@ class Block final {
     size_t blockBytes() const noexcept {
         return (capacity_ == 0 ? 1 : capacity_) + kBlockAlignment;
     }
-    bool unique() const noexcept { return refCount_.load(std::memory_order_acquire) == 1; }
+    /// `refCount_` carries the three states of the object header (design: value representation,
+    /// section 1.2): `> 0` this thread's holders, `< 0` shared with `|refCount_|` holders and every
+    /// change atomic, `0` freed. A block is made with one holder, so a block is never "not counted"
+    /// while it lives; only the sign says how the changes travel.
+    bool unique() const noexcept {
+        const int32_t count = refCount_.load(std::memory_order_acquire);
+        return (count < 0 ? -count : count) == 1;
+    }
     bool camelOwned() const noexcept { return owner_ == BlockOwner::Camel; }
-    size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }
+    size_t refCount() const noexcept {
+        const int32_t count = refCount_.load(std::memory_order_acquire);
+        return static_cast<size_t>(count < 0 ? -count : count);
+    }
 
     /// A view over this block says so, so that the block can tell the two kinds of sharing apart:
     /// another value that may write (an array with a name of its own) against a value that only
@@ -152,7 +162,7 @@ class Block final {
     void releaseNow() noexcept;
     static void releaseFromFinalizerThunk(void *context) noexcept;
 
-    std::atomic<size_t> refCount_{1};
+    std::atomic<int32_t> refCount_{1};
     /// References that are views (array.h, `Array::view`): they read the bytes and never write
     /// them, so a block shared only with them can still grow (`appendOnlyShared`).
     std::atomic<size_t> viewCount_{0};

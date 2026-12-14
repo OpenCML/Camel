@@ -125,7 +125,9 @@ class Stream : public rtdata::Object {
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    explicit Stream(Form form) : form_(form) {}
+    explicit Stream(Form form)
+        : Object(camel::core::rtdata::ValueKind::Stream, static_cast<uint32_t>(sizeof(Stream))),
+          form_(form) {}
 
     Form form_;
     // `Sequence`: the sequence and its layout. The stream does not own a copy of it; it holds it.

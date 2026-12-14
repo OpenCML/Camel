@@ -90,7 +90,9 @@ class ModelValue : public rtdata::Object {
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    explicit ModelValue(std::span<const std::byte> bytes) : bytes_(bytes.begin(), bytes.end()) {}
+    explicit ModelValue(std::span<const std::byte> bytes)
+        : Object(camel::core::rtdata::ValueKind::Model, static_cast<uint32_t>(sizeof(ModelValue))),
+          bytes_(bytes.begin(), bytes.end()) {}
 
     std::vector<std::byte> bytes_;
 };

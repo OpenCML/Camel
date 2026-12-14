@@ -224,8 +224,10 @@ Array *Array::createSlotsRank(
         throw std::bad_alloc();
     }
     Array *array        = new (memory) Array();
+    array->noteAllocatedBytes(static_cast<uint32_t>(total));
     array->allocator_   = &allocator;
     array->storage_     = Storage::Slots;
+    array->setKind(camel::core::rtdata::ValueKind::ArraySlots);
     array->rank_        = static_cast<uint32_t>(rank);
     array->elementSize_ = sizeof(slot_t);
     array->extents_     = reinterpret_cast<int64_t *>(array + 1);
@@ -292,8 +294,10 @@ Array *Array::createCompact(
         throw std::bad_alloc();
     }
     Array *array         = new (memory) Array();
+    array->noteAllocatedBytes(static_cast<uint32_t>(total));
     array->allocator_    = &allocator;
     array->storage_      = Storage::Compact;
+    array->setKind(camel::core::rtdata::ValueKind::ArrayData);
     array->elemTypeCode_ = elemType->code();
     array->elemType_     = elemType;
     array->elementSize_  = static_cast<uint32_t>(elemSize);

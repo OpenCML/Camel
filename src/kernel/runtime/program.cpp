@@ -562,7 +562,7 @@ void GCGraphManager::collect() {
 
 void GCGraphManager::reportLiveVersionHolders() const {
     const auto marked = [](const void *object) {
-        return reinterpret_cast<const mm::ObjectHeader *>(object)[-1].marked();
+        return reinterpret_cast<const rtdata::Object *>(object)->marked();
     };
     const auto graphsOf = [](std::span<const Program *const> programs) {
         std::unordered_set<const GCGraph *> graphs;
@@ -619,7 +619,7 @@ void GCGraphManager::sweepMarked() {
     const auto started = std::chrono::steady_clock::now();
     std::lock_guard lock(mutex_);
     const auto marked = [](const void *object) {
-        return reinterpret_cast<const mm::ObjectHeader *>(object)[-1].marked();
+        return reinterpret_cast<const rtdata::Object *>(object)->marked();
     };
     struct Swept {
         GCGraphManager &manager;

@@ -21,6 +21,7 @@ class String : public rtdata::Object {
         if (!memory)
             throw std::bad_alloc();
         auto *str          = new (memory) String(length);
+        str->noteAllocatedBytes(static_cast<uint32_t>(totalSize));
         str->data_[length] = '\0';
         str->size_         = static_cast<uint32_t>(length);
         return str;
@@ -170,7 +171,9 @@ class String : public rtdata::Object {
     static constexpr size_t npos = static_cast<size_t>(-1);
 
   private:
-    explicit String(size_t length) : size_(static_cast<uint32_t>(length)), cachedHash_(0) {}
+    explicit String(size_t length)
+        : Object(camel::core::rtdata::ValueKind::String, static_cast<uint32_t>(sizeof(String))),
+          size_(static_cast<uint32_t>(length)), cachedHash_(0) {}
 
     static uint32_t computeHash(const char *s, size_t len) {
         uint32_t h = 2166136261u;
