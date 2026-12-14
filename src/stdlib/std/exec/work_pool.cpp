@@ -292,6 +292,15 @@ bool WorkPool::trySteal(WorkToken &out) {
     }
     if (outsideQueue_->steal(out)) {
         stolen_.fetch_add(1, std::memory_order_relaxed);
+        if (me != kNotAWorker) {
+            // The same stamp as the ring's path: the count of taken-to-started is only a reading
+            // when every token that was taken has one.
+            workers_[me]->claimedAtNanos.store(
+                static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                               Clock::now().time_since_epoch())
+                                               .count()),
+                std::memory_order_relaxed);
+        }
         return true;
     }
     return false;
@@ -373,22 +382,16 @@ void WorkPool::runWorker(Worker &worker) {
         if (found) {
             continue;
         }
-        std::uint64_t seen = 0;
-        {
-            std::lock_guard<std::mutex> lock(wakeMutex_);
-            seen = epoch_;
-        }
+        std::unique_lock<std::mutex> lock(wakeMutex_);
+        const std::uint64_t seen = epoch_;
         const auto idleStart = Clock::now();
-        {
-            std::unique_lock<std::mutex> lock(wakeMutex_);
-            wakeCv_.wait_for(lock, std::chrono::microseconds(500), [&] {
-                return epoch_ != seen || stopping_.load(std::memory_order_acquire);
-            });
-        }
+        // A worker with nothing to do blocks here and costs nothing. The count says a push or a
+        // finished task was seen while this thread held the lock, so a wakeup cannot be missed: a
+        // push takes the same lock before it adds to the count.
+        wakeCv_.wait(lock, [&] {
+            return epoch_ != seen || stopping_.load(std::memory_order_acquire);
+        });
         worker.idleNanos.fetch_add(sinceNanos(idleStart), std::memory_order_relaxed);
-        if (stopping_.load(std::memory_order_acquire)) {
-            return;
-        }
     }
 }
 
