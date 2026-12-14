@@ -2736,6 +2736,10 @@ void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     plan.loopEventOffsets.clear();
     plan.elidedAt.clear();
     buildLoopTables(graph, plan);
+    // The order a test pass hands over is not one the plan builder made, so the body's range is
+    // asked again here: a node of the body left outside [condEnd, position) is refused where the
+    // plan is made, and this entry is the one path that makes a plan after the fact.
+    checkLoopBodyRanges(graph, plan);
 }
 
 void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t boxes) noexcept {
