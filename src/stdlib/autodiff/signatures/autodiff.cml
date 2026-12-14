@@ -81,11 +81,11 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>()
 /// `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
 /// @example let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: true)
 ///     step<3.0>(2.0)    // ((6.0, 3.0), 2.0): the pair, then the derivative
-export native func with_grad::<F>(f: F, has_aux: bool) => ValueAndGradientAndAux<F>
+export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradientAndAux<F>
     when is_function::<F>() from 'autodiff:with_grad_aux'
 
 /// The plain transform of the pair above, written with its value: `has_aux: false` is the same
 /// transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x }, has_aux: false)
 ///     step<3.0>(2.0)    // (6.0, 2.0): the value, then the derivative, as the one-parameter call
-export native func with_grad::<F>(f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>() from 'autodiff:with_grad_noaux'
+export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>() from 'autodiff:with_grad_noaux'

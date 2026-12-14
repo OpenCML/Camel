@@ -216,7 +216,7 @@ const Program *foldTypeOf(
 /// (stdlib/prelude.cml), so a node with this uri is the program's own write of `stdout` and a node
 /// this file adds with the same uri writes it too: one resource, two writers, which is what the
 /// order check is about.
-const std::string kPrintUri = camel::core::coreOperatorUri("io/println");
+const std::string kPrintUri = std::string(camel::core::uri::Println);
 
 /// Where the program prints, and the graph the question belongs in: the check is per graph, so the
 /// splice goes where the write it conflicts with is. The search is the program's and not the root's
@@ -410,7 +410,7 @@ gc_node_ref_t spliceCopyBetweenArms(
     auto &draft                  = transaction.edit();
     const GCNode *replaced       = arms.graph->node(arms.firstResult);
     camel::core::type::Type *type = replaced != nullptr ? replaced->dataType() : nullptr;
-    const gc_node_ref_t copy     = draft.addOperNode(type, nullptr, camel::core::coreOperatorUri("op/copy"));
+    const gc_node_ref_t copy     = draft.addOperNode(type, nullptr, camel::core::kCopyOperatorUri);
     draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&from, 1));
     draft.setNodeRegion(copy, arms.firstArm);
     // The branch reads the result of each arm after its selector.
@@ -518,7 +518,7 @@ gc_node_ref_t spliceRead(
     if (read == nullptr || read->dataType() == nullptr) {
         return kInvalidNodeRef;
     }
-    const gc_node_ref_t copy = draft.addOperNode(read->dataType(), nullptr, camel::core::coreOperatorUri("op/copy"));
+    const gc_node_ref_t copy = draft.addOperNode(read->dataType(), nullptr, camel::core::kCopyOperatorUri);
     draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&from, 1));
     draft.setNodeRegion(copy, region);
     std::vector<gc_node_ref_t> inputs(
@@ -1609,7 +1609,7 @@ void buildSumGraph(GraphDraftGroup &group, const char *name, bool hole) {
     const gc_node_ref_t port = draft.addPortNode(camel::core::type::Type::Int32(), 0);
     draft.appendNormPort(port);
     const gc_node_ref_t sum =
-        draft.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::coreOperatorUri("op/add_i"));
+        draft.addOperNode(camel::core::type::Type::Int32(), nullptr, camel::core::uri::AddInt32);
     const std::array<gc_node_ref_t, 2> inputs{port, hole ? kInvalidNodeRef : port};
     draft.setNormInputs(sum, std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
     draft.setExitNode(sum);
@@ -2155,7 +2155,7 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
             session.edit(owner).edit().retargetOperNodeForTest(
                 chosen,
                 group,
-                camel::core::OperatorTable::instance().intern(camel::core::coreOperatorUri("op/add_l")));
+                camel::core::OperatorTable::instance().intern(camel::core::uri::AddInt64));
             out << "oper_selection: wrong: the write published it (no refusal)\n" << std::flush;
         } catch (const std::runtime_error &refused) {
             out << "oper_selection: wrong: refused: " << refused.what() << '\n' << std::flush;

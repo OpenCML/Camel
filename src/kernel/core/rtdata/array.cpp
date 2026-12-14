@@ -1120,10 +1120,15 @@ void Array::adoptBlock(Block *block, size_t newBytes) {
     noteBlockHeld(block);
 }
 
-bool Array::writableInPlace() const {
-    // One answer for every in-place update, and the one `std::profile` reports: the storage is
-    // this value's alone, so a write through it changes no other name (array.h).
-    const bool alone = [this] {
+bool Array::writableInPlace() const { return writeAnswer(false); }
+
+bool Array::appendableInPlace() const { return writeAnswer(true); }
+
+bool Array::writeAnswer(bool appending) const {
+    // One answer for the writes a value is asked about, and the one `std::profile` reports as "the
+    // array's own count answered" -- recorded for the write that asked, so the count speaks about
+    // the updates it was asked about and not about a stricter question asked on their behalf.
+    const bool alone = [this, appending] {
         if (view_ || offset_ != 0) {
             return false; // reads someone else's block, or starts inside one
         }
@@ -1135,25 +1140,20 @@ bool Array::writableInPlace() const {
         if (block_ == nullptr) {
             return true; // inline: this array object is the storage, and the second name copied it
         }
-        return block_->unique() && block_->camelOwned();
+        if (!block_->camelOwned()) {
+            return false; // an imported block: another framework must not see the change
+        }
+        // An append adds at the end and writes nowhere before it, so the block may be shared with
+        // views of this value: a view reads what was there when it was made, and every append
+        // after that lands past all of it (`appendOnlyShared`). A write into an element a view
+        // reads is the other question, and there the storage has to be this value's alone
+        // (array.h; docs/design/arrays-memory/README.cn.md 4.3).
+        return appending ? block_->appendOnlyShared() : block_->unique();
     }();
     if (camel::profile::enabledInline()) {
         camel::profile::arrayCountAnswer(alone);
     }
     return alone;
-}
-
-bool Array::appendableInPlace() const {
-    // An append adds at the end and writes nowhere before it, so the block may be shared with
-    // views of this value: a view's range ends within the value as it was when the view was
-    // made, and every append after that lands beyond it.
-    if (writableInPlace()) {
-        return true;
-    }
-    if (view_ || offset_ != 0 || block_ == nullptr || !isCompact()) {
-        return false;
-    }
-    return block_->camelOwned() && block_->appendOnlyShared();
 }
 
 void Array::ensureBlock() {

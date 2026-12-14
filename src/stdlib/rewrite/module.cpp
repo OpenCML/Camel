@@ -3065,34 +3065,24 @@ class RefEvaluator {
         // reduced-precision types have stems of their own -- `_bf` for bfloat16, `_f6` for float16
         // (src/kernel/builtin/modules/globals.cpp) -- so a rule instantiated at bf16 or f16 is read
         // exactly as one at f32 or f64 is. `_f` is f32's stem and `_d` is f64's.
-        if (uri == camel::core::coreOperatorUri("op/add_f") ||
-            uri == camel::core::coreOperatorUri("op/add_d") ||
-            uri == camel::core::coreOperatorUri("op/add_bf") ||
-            uri == camel::core::coreOperatorUri("op/add_f6")) {
+        if (uri == camel::core::uri::AddFloat || uri == camel::core::uri::AddDouble ||
+            uri == camel::core::uri::AddBFloat16 || uri == camel::core::uri::AddFloat16) {
             return binary([](WideReal a, WideReal b) { return a + b; });
         }
-        if (uri == camel::core::coreOperatorUri("op/sub_f") ||
-            uri == camel::core::coreOperatorUri("op/sub_d") ||
-            uri == camel::core::coreOperatorUri("op/sub_bf") ||
-            uri == camel::core::coreOperatorUri("op/sub_f6")) {
+        if (uri == camel::core::uri::SubtractFloat || uri == camel::core::uri::SubtractDouble ||
+            uri == camel::core::uri::SubtractBFloat16 || uri == camel::core::uri::SubtractFloat16) {
             return binary([](WideReal a, WideReal b) { return a - b; });
         }
-        if (uri == camel::core::coreOperatorUri("op/mul_f") ||
-            uri == camel::core::coreOperatorUri("op/mul_d") ||
-            uri == camel::core::coreOperatorUri("op/mul_bf") ||
-            uri == camel::core::coreOperatorUri("op/mul_f6")) {
+        if (uri == camel::core::uri::MultiplyFloat || uri == camel::core::uri::MultiplyDouble ||
+            uri == camel::core::uri::MultiplyBFloat16 || uri == camel::core::uri::MultiplyFloat16) {
             return binary([](WideReal a, WideReal b) { return a * b; });
         }
-        if (uri == camel::core::coreOperatorUri("op/div_f") ||
-            uri == camel::core::coreOperatorUri("op/div_d") ||
-            uri == camel::core::coreOperatorUri("op/div_bf") ||
-            uri == camel::core::coreOperatorUri("op/div_f6")) {
+        if (uri == camel::core::uri::DivideFloat || uri == camel::core::uri::DivideDouble ||
+            uri == camel::core::uri::DivideBFloat16 || uri == camel::core::uri::DivideFloat16) {
             return binary([](WideReal a, WideReal b) { return a / b; });
         }
-        if (uri == camel::core::coreOperatorUri("op/neg_f") ||
-            uri == camel::core::coreOperatorUri("op/neg_d") ||
-            uri == camel::core::coreOperatorUri("op/neg_bf") ||
-            uri == camel::core::coreOperatorUri("op/neg_f6")) {
+        if (uri == camel::core::uri::NegateFloat || uri == camel::core::uri::NegateDouble ||
+            uri == camel::core::uri::NegateBFloat16 || uri == camel::core::uri::NegateFloat16) {
             return unary([](WideReal a) { return -a; });
         }
         if (uri == "math:sqrt") {

@@ -4931,7 +4931,7 @@ class CmlPrinter {
         // told apart from this one by its record (`Record::subscript`), which is the fact a reader
         // wants there. Everything else this printer asks about a node is read from its operator's
         // record.
-        if (uri == camel::core::coreOperatorUri("range/to_range")) {
+        if (uri == camel::core::uri::ToRange) {
             // The interval `a..b` is this call with its step of 1 written out (design principles
             // 4.2, 5.4), so a step of one is written back as the interval it is: that keeps the
             // round trip a round trip. Any other step stays the call it is, under the name its

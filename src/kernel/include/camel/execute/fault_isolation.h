@@ -27,6 +27,7 @@
 #include "camel/utils/assert.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -39,7 +40,7 @@ namespace camel::execute {
 
 /// The URI of the marked call a fault boundary's callee is called through. It is a node and not a
 /// transform: the call it makes is what a scheduler runs, so a scheduler reads this URI.
-inline const std::string kFaultIsolationUriText = camel::core::coreOperatorUri("mark/isolate");
+inline const std::string kFaultIsolationUriText{camel::core::uri::MarkIsolate};
 inline const std::string_view kFaultIsolationUri{kFaultIsolationUriText};
 
 /// The name the marked call's operator is registered under. No program writes it: no declaration

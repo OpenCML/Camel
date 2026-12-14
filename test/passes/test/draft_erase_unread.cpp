@@ -75,9 +75,9 @@ DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ost
     auto &draft                 = builder->edit();
 
     // copy <- middle <- outside: the set {copy, middle} is read from outside it, by `outside`.
-    const node_handle_t copyNode    = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
-    const node_handle_t middleNode  = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
-    const node_handle_t outsideNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
+    const node_handle_t copyNode    = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const node_handle_t middleNode  = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const node_handle_t outsideNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const camel::runtime::gc_node_ref_t copyId    = nodeIdOf(copyNode);
     const camel::runtime::gc_node_ref_t middleId  = nodeIdOf(middleNode);
     const camel::runtime::gc_node_ref_t outsideId = nodeIdOf(outsideNode);
@@ -113,8 +113,8 @@ DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ost
 
     // And the set form's own point: a node of the set that reads another node of it is not the
     // "reader outside" the permission refuses, so the pair goes together.
-    const node_handle_t headNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
-    const node_handle_t tailNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::coreOperatorUri("op/copy"));
+    const node_handle_t headNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
+    const node_handle_t tailNode = builder->addOperNode(camel::core::type::Type::Float32(), camel::core::kCopyOperatorUri);
     const camel::runtime::gc_node_ref_t headId = nodeIdOf(headNode);
     const camel::runtime::gc_node_ref_t tailId = nodeIdOf(tailNode);
     {

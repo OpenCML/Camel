@@ -152,6 +152,20 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "refused.has_aux_not_constant_with_grad"
+desc = "`with_grad`'s `has_aux` is the same compile-time parameter `grad`'s is: the value a call gives it selects the implementation the call reaches (`autodiff:with_grad_aux` or `autodiff:with_grad_noaux`), so a value the program computes names neither, and the call is refused by the same sentence every `constas` parameter gets. The declaration writes it that way (`autodiff/signatures/autodiff.cml`), so the refusal is not the transform's: it is the parameter's."
+kind = "negative"
+case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant_with_grad.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_diagnostic_code = "0x03000195"
+expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
+expect_output_not_contains = ["UnknownInternalError", "never printed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "batching.vmap"
 desc = "`vmap(f)` is the batched function as a value: `vmap((x) => x * x)([0.0, 1.0, 2.0])` is `[0.0, 1.0, 4.0]` (JAX's own first `vmap` example), the value can be applied to a second array, and a lambda batches as a named function does. One parameter, axis 0 -- the half of J7 Camel has, now as a transform rather than a call form."
 kind = "behavior"

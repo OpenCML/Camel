@@ -1256,19 +1256,19 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_unknown_extent",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(0), Arg::integerArg(2)});
     query(
         os,
         "slice_unknown_extent_negative",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(-1), Arg::integerArg(2)});
     query(
         os,
         "show_slice",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(1),
@@ -1278,7 +1278,7 @@ void queries(std::ostream &os) {
     query(
         os,
         "show_slice_written",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(1),
@@ -1288,13 +1288,13 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_out_of_range",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{5}), integer, integer, integer},
         {std::nullopt, Arg::integerArg(0), Arg::integerArg(2), Arg::integerArg(6)});
     query(
         os,
         "slice_backward",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{5}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(0),
@@ -1304,7 +1304,7 @@ void queries(std::ostream &os) {
     query(
         os,
         "slice_step_zero",
-        camel::core::coreOperatorUri("op/slice_sub"),
+        camel::core::uri::SliceSub,
         {T(StaticShape{5}), integer, integer, integer, integer},
         {std::nullopt,
          Arg::integerArg(0),

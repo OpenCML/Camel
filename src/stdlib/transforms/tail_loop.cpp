@@ -12,6 +12,7 @@
 #include "camel/graph/graph_view.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "split_internal.h"
 
 namespace camel::transforms {
@@ -195,7 +196,7 @@ TailLoop tailLoopOf(
         // The `if` takes the first arm when its condition holds, so a function that recurses in the
         // second arm keeps going while the condition does not.
         const gc_node_ref_t negated =
-            draft.addOperNode(Type::Bool(), nullptr, camel::core::coreOperatorUri("op/not"));
+            draft.addOperNode(Type::Bool(), nullptr, camel::core::uri::Not);
         draft.setNormInputs(negated, std::span<const gc_node_ref_t>(&keepGoing, 1));
         keepGoing = negated;
     }

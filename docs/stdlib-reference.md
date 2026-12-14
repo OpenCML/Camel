@@ -2202,27 +2202,6 @@ let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
 ```
 - Gives: `((6.0, 3.0), 2.0)`
 
-#### `grad`
-
-```camel
-grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
-```
-
-The gradient and the auxiliary value of a function whose result is the pair `(value, aux)`:
-`grad(f, has_aux: true)` answers `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`, and the
-engine's `grad(f, has_aux: true)`. It is `has_aux(f)` with the value member dropped, so the cut
-and the seed are that one's: the value member is seeded with 1 and the auxiliary member with its
-own zero. `has_aux` is the constant `true`; the plain form is `grad(f)`.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example:
-
-```camel
-let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
-    loss_grad<3.0>(2.0)
-```
-- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
-
 <a id="tensor"></a>
 
 ## `tensor`: multi-dimensional numeric arrays
@@ -9365,7 +9344,7 @@ let step = with_grad(func <w: float>(x: float) { w * x })
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
@@ -9383,7 +9362,7 @@ let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: tr
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
 ```
 
 The plain transform of the pair above, written with its value: `has_aux: false` is the same

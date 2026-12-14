@@ -10,6 +10,7 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
@@ -146,48 +147,29 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         // The core view declaration takes the source, axis, start, end and step, and a bound the
         // source left out is null: the four words after the source are the view's parameters,
         // read at run time as values and never as the data the view cuts.
-        add(camel::core::coreOperatorUri("op/slice_sub"),
-            Kind::CoreSlice,
-            "reindex",
-            DType::F32,
-            0b11110);
-        add(camel::core::coreOperatorUri("op/atof"), Kind::ArrayConversion);
-        for (const std::string &uri :
-             {camel::core::coreOperatorUri("op/atoi"),
-              camel::core::coreOperatorUri("op/atol"),
-              camel::core::coreOperatorUri("op/atod"),
-              camel::core::coreOperatorUri("op/atobf"),
-              camel::core::coreOperatorUri("op/atof6")})
+        add(camel::core::uri::SliceSub, Kind::CoreSlice, "reindex", DType::F32, 0b11110);
+        add(camel::core::uri::ArrayToFloat, Kind::ArrayConversion);
+        for (const std::string_view &uri :
+             {camel::core::uri::ArrayToInt32,
+              camel::core::uri::ArrayToInt64,
+              camel::core::uri::ArrayToDouble,
+              camel::core::uri::ArrayToBFloat16,
+              camel::core::uri::ArrayToFloat16})
             add(uri, Kind::UnsupportedArrayConversion);
-        add(camel::core::coreOperatorUri("op/ltod"), Kind::IntegerToDouble, "cast_i64_f64");
-        add(camel::core::coreOperatorUri("op/ftod"), Kind::FloatToDouble);
-        add(camel::core::coreOperatorUri("op/dtof"), Kind::DoubleToFloat);
-        add(camel::core::coreOperatorUri("op/add_d"),
-            Kind::ScalarArithmetic,
-            "scalar_add",
-            DType::F64);
-        add(camel::core::coreOperatorUri("op/sub_d"),
-            Kind::ScalarArithmetic,
-            "scalar_sub",
-            DType::F64);
-        add(camel::core::coreOperatorUri("op/mul_d"),
-            Kind::ScalarArithmetic,
-            "scalar_mul",
-            DType::F64);
-        add(camel::core::coreOperatorUri("op/div_d"),
-            Kind::ScalarArithmetic,
-            "scalar_div",
-            DType::F64);
-        add(camel::core::coreOperatorUri("op/neg_d"),
-            Kind::ScalarArithmetic,
-            "scalar_neg",
-            DType::F64);
+        add(camel::core::uri::IntToFloat, Kind::IntegerToDouble, "cast_i64_f64");
+        add(camel::core::uri::FloatToDouble, Kind::FloatToDouble);
+        add(camel::core::uri::DoubleToFloat, Kind::DoubleToFloat);
+        add(camel::core::uri::AddDouble, Kind::ScalarArithmetic, "scalar_add", DType::F64);
+        add(camel::core::uri::SubtractDouble, Kind::ScalarArithmetic, "scalar_sub", DType::F64);
+        add(camel::core::uri::MultiplyDouble, Kind::ScalarArithmetic, "scalar_mul", DType::F64);
+        add(camel::core::uri::DivideDouble, Kind::ScalarArithmetic, "scalar_div", DType::F64);
+        add(camel::core::uri::NegateDouble, Kind::ScalarArithmetic, "scalar_neg", DType::F64);
         add("math:sqrt_d", Kind::ScalarArithmetic, "scalar_sqrt", DType::F64);
-        add(camel::core::coreOperatorUri("op/add_f"), Kind::ScalarArithmetic, "scalar_add");
-        add(camel::core::coreOperatorUri("op/sub_f"), Kind::ScalarArithmetic, "scalar_sub");
-        add(camel::core::coreOperatorUri("op/mul_f"), Kind::ScalarArithmetic, "scalar_mul");
-        add(camel::core::coreOperatorUri("op/div_f"), Kind::ScalarArithmetic, "scalar_div");
-        add(camel::core::coreOperatorUri("op/neg_f"), Kind::ScalarArithmetic, "scalar_neg");
+        add(camel::core::uri::AddFloat, Kind::ScalarArithmetic, "scalar_add");
+        add(camel::core::uri::SubtractFloat, Kind::ScalarArithmetic, "scalar_sub");
+        add(camel::core::uri::MultiplyFloat, Kind::ScalarArithmetic, "scalar_mul");
+        add(camel::core::uri::DivideFloat, Kind::ScalarArithmetic, "scalar_div");
+        add(camel::core::uri::NegateFloat, Kind::ScalarArithmetic, "scalar_neg");
         return table;
     }();
     const auto found = lowerings.find(oper);
@@ -1373,7 +1355,7 @@ class Compiler {
                             throw std::runtime_error(
                                 "a member read's member has to be known when specializing");
                         size_t index = 0;
-                        if (uri == camel::core::coreOperatorUri("op/access_key")) {
+                        if (uri == camel::core::kAccessKeyOperatorUri) {
                             const auto *key = std::get_if<std::string>(&*member.constant);
                             if (key == nullptr)
                                 throw std::runtime_error(

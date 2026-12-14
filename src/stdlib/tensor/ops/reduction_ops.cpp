@@ -696,7 +696,7 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
         // mean does not divide an f32 gradient by an f64 count as if it were f64.
         const vjp_node_t count = addFloatOper(
             b,
-            camel::core::coreOperatorUri("op/ltod"),
+            camel::core::uri::IntToFloat,
             {b.addOper(Type::Int64(), "tensor:numel", std::array{x})});
         const vjp_node_t atWidth = floatGradientAtWidth(b, *dy, count);
         const type::Type *dyType = b.nodeType(*dy);
@@ -704,9 +704,9 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
         const vjp_node_t share =
             narrow ? b.addOper(
                          type::Type::Float32(),
-                         camel::core::coreOperatorUri("op/div_f"),
+                         camel::core::uri::DivideFloat,
                          std::array<vjp_node_t, 2>{*dy, atWidth})
-                   : addFloatOper(b, camel::core::coreOperatorUri("op/div_d"), {*dy, atWidth});
+                   : addFloatOper(b, camel::core::uri::DivideDouble, {*dy, atWidth});
         b.accumulateGradient(x, addTensorOperFor(b, x, "tensor:broadcast_like", {share, x}));
     }
 }
@@ -733,7 +733,7 @@ void meanAxisVjp(VjpBuilder &b, const VjpCall &call) {
     if (auto dy = b.gradientOf(call.output)) {
         const vjp_node_t extent = addFloatOper(
             b,
-            camel::core::coreOperatorUri("op/ltod"),
+            camel::core::uri::IntToFloat,
             {b.addOper(Type::Int64(), "tensor:dim", std::array{call.inputs[0], call.inputs[1]})});
         b.accumulateGradient(
             call.inputs[0],
@@ -769,7 +769,7 @@ void meanAxisStatedVjp(VjpBuilder &b, const VjpCall &call) {
     const std::array<vjp_node_t, 2> dimInputs{x, axis};
     const vjp_node_t extent = addFloatOper(
         b,
-        camel::core::coreOperatorUri("op/ltod"),
+        camel::core::uri::IntToFloat,
         {b.addOper(Type::Int64(), "tensor:dim", dimInputs)});
     b.accumulateGradient(x, addTensorOper(b, "tensor:divide", {expanded, extent}));
 }

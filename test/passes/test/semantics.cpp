@@ -181,8 +181,8 @@ OperatorSemanticsTestPass::apply(const camel::runtime::Program *program, std::os
     attempt(os, "rejected_keeps_epoch", "semtest:ok", valid("semtest:ok", 1, 0));
     os << "SEMANTICS epoch_unchanged_on_reject "
        << (table.declarationEpoch() == afterAccepted ? "yes" : "no") << "\n";
-    os << "SEMANTICS builtin_key " << OperatorKey::of(camel::core::coreOperatorUri("op/add_d")).toString() << " protocol='"
-       << camel::core::symbolText(OperatorKey::of(camel::core::coreOperatorUri("op/add_d")).protocol) << "'\n";
+    os << "SEMANTICS builtin_key " << OperatorKey::of(camel::core::uri::AddDouble).toString() << " protocol='"
+       << camel::core::symbolText(OperatorKey::of(camel::core::uri::AddDouble).protocol) << "'\n";
 
     // ---- Permission names. ----
     for (const char *name :

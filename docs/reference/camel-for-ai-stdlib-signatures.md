@@ -244,14 +244,13 @@ vmap: (f: F) => Vmap<F> when is_function::<F>()
 transpose: (f: F) => Transpose<F> when is_function::<F>()
 ```
 
-**`vjp`** — import { ... } from vjp — 5 name(s)
+**`vjp`** — import { ... } from vjp — 4 name(s)
 
 ```text
 vjp: (f: F) => Vjp<F> when is_function::<F>()
 grad: (f: F) => Gradient<F> when is_function::<F>()
 with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
-grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 ```
 
 **`tensor`** — import { ... } from tensor — 100 name(s)
@@ -937,8 +936,8 @@ grad: (f: F) => Gradient<F> when is_function::<F>()
 grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
 with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
-with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
-with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
 ```
 
 **`laws`** — import { ... } from laws — 24 name(s)

@@ -2284,17 +2284,13 @@ void buildReverseBody(
     std::vector<gc_node_ref_t> args{dy};
     for (size_t c = 0; c < loop.residualTypes.size(); ++c) {
         const std::array<gc_node_ref_t, 2> at{tapePorts[c], ports.front()};
-        args.push_back(addOper(
-            transaction,
-            loop.residualTypes[c],
-            camel::core::coreOperatorUri("op/idx_arr"),
-            at));
+        args.push_back(addOper(transaction, loop.residualTypes[c], camel::core::uri::IndexArr, at));
     }
     const gc_node_ref_t pullback = draft.addFuncNode(loop.bodyPullback, loop.bodyTangentsType);
     draft.setNormInputs(pullback, args);
     const std::array<gc_node_ref_t, 2> step{ports.front(), addLoopInt(transaction, 1)};
     std::vector<gc_node_ref_t> next{
-        addOper(transaction, Type::Int64(), camel::core::coreOperatorUri("op/sub_l"), step)};
+        addOper(transaction, Type::Int64(), camel::core::uri::SubInt64, step)};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
@@ -2341,12 +2337,11 @@ void buildReverseBody(
         // here, where the iterated value's own type is in hand.
         const TangentSpace *const space =
             DerivativeRegistry::instance().findTangentSpace(loop.iterableType);
-        const std::string scatterUri =
-            (isNumericArrayType(loop.iterableType) &&
-             machineryTangentTypeOf(loop.iterableType) != nullptr && space != nullptr &&
-             !space->scatterUri.empty())
-                ? std::string(space->scatterUri)
-                : camel::core::coreOperatorUri("tangent/scatter_add_arr");
+        const std::string scatterUri = (isNumericArrayType(loop.iterableType) &&
+                                        machineryTangentTypeOf(loop.iterableType) != nullptr &&
+                                        space != nullptr && !space->scatterUri.empty())
+                                           ? std::string(space->scatterUri)
+                                           : std::string(camel::core::uri::TangentScatterAddArr);
         next.push_back(addOper(
             transaction,
             loop.tangentsType->typeAt(*loop.arrayTangent),
@@ -4648,7 +4643,7 @@ void Backward::visitFill(gc_node_ref_t node) {
                 autodiff::addOper(
                     targetTransaction_,
                     elementTangent,
-                    camel::core::coreOperatorUri("op/idx_arr"),
+                    camel::core::uri::IndexArr,
                     at));
         }
         return;
@@ -4688,7 +4683,7 @@ void Backward::visitForward(gc_node_ref_t node, bool convert) {
     if (convert &&
         !sourceTangent->equals(machineryTangentTypeOf(typeOf(forwardTransaction_, node)))) {
         const gc_node_ref_t cast =
-            target().addOperNode(sourceTangent, nullptr, camel::core::coreOperatorUri("op/cast"));
+            target().addOperNode(sourceTangent, nullptr, camel::core::kCastOperatorUri);
         target().setNormInputs(cast, std::span<const gc_node_ref_t>(&g, 1));
         g = cast;
     }
