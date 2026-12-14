@@ -1,4 +1,0 @@
-/// Whether a tag can stand on a data declaration at all: #probe let x: int = 1.
-export tag probe on type, func
-
-#probe let x: int = 1

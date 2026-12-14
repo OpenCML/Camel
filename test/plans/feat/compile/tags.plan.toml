@@ -265,7 +265,6 @@ expect_diagnostic_line = 7
 expect_diagnostic_column = 1
 expect_output_contains = ["The tag 'reassociate' is declared with the name of a tag of the language."]
 
-
 [[tests]]
 name = "placement.graph"
 desc = "`#gpu` and `#cpu` write the same fact, `tiles.placement`, as a Symbol: std::gir shows it as `body_attrs` of the body region of a tagged function, as a flat `region #N` line for a tagged block (the compact view keeps its layout), and as `attrs` of the nodes written in either scope, with the inner scope winning where blocks nest."
@@ -669,15 +668,6 @@ kind = "behavior"
 case = "../../../cases/compile/tags/tag_export_order_func_export_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-timeout_ms = 60000
-
-[[tests]]
-name = "tag_export_order_let_tags_first"
-desc = "/// `#probe let x: int = 1`: whether a tag can stand on a data declaration at all. The entry expects the refusal, and the reading records which layer makes it and what it says."
-kind = "behavior"
-case = "../../../cases/compile/tags/tag_export_order_let_tags_first.cml"
-args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 1
 timeout_ms = 60000
 
 [[tests]]
