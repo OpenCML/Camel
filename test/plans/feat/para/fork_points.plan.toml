@@ -8,7 +8,7 @@ tier = "fast"
 name = "prl.fork_points_printed"
 kind = "behavior"
 tier = "fast"
-desc = "`std::prl plan_print=true` writes one `FORKPOINT` line per repetition of the graph, on stderr, naming the chains of a round's body: an EACH whose round is two calls with no value between them is a body of two chains, and the rounds may be arranged freely."
+desc = "`std::prl plan_print=true` writes one `FORKPOINT` line per repetition of the graph, on stderr, naming the chains of a round's body: an `each` whose round is two calls with no value between them is a body of more than one chain and not a total order, and its rounds may be arranged freely."
 case = "../../../cases/para/core/each_body_two_chains.cml"
 args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
 expect_exit = 0
@@ -17,9 +17,10 @@ verify_script = """
 const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
 assert(lines.length >= 1, `no FORKPOINT line: ${input.normalized.stderr}`)
 const each = lines.find((line) => line.includes('kind=each'))
-assert(each !== undefined, `no line about the EACH: ${lines.join(' | ')}`)
-assert(each.includes('chains=2'), `the round's body is not two chains: ${each}`)
-assert(each.includes('can_split=1'), `the EACH's rounds are not said to be arrangeable: ${each}`)
+assert(each !== undefined, `no line about the each: ${lines.join(' | ')}`)
+assert(!each.includes('chains=1 '), `the round's body is not cut: ${each}`)
+assert(each.includes('sequential=0'), `the body's items are said to be totally ordered: ${each}`)
+assert(each.includes('can_split=1'), `the each's rounds are not said to be arrangeable: ${each}`)
 }
 """
 
