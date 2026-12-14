@@ -2675,124 +2675,137 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         }
     };
 
+    // What a block carries in from this frame, and the mark that makes the copy a hand-out. A carry
+    // is a slot a round reads and does not bind (the walk below says why); the set is read from the
+    // loop's slot table and the graph's edges, not from a round, so it is the same for every block.
+    // It is gathered once here, and the values in it are marked once here before a block starts: a
+    // block that marked its own copy would mark the value every other block copies too, and the
+    // count it writes is not atomic -- two blocks marking one value is a race on the word the write
+    // rules read, and the block that loses it can be told the value is alone when it is not.
+    const size_t loopEnd = std::min<size_t>(static_cast<size_t>(loop.position) + 1, plan.topo.size());
+    const auto loopSlot = [&](size_t i) {
+        const auto *node = requireNode(graph, plan.topo[i]);
+        return static_cast<camel::runtime::gc_data_idx_t>(node->dataIndex);
+    };
+    // What the round writes: the condition's and the body's nodes. The loop node's own slot is not
+    // one of them -- its value is carried in from before the loop.
+    //
+    // A port node is not one of them either, and that is not a detail: a port declares what the
+    // round is given; it neither runs nor belongs to a round's work (exec_plan.cpp says this where
+    // it measures a loop's ranges). The slot standing for a port's own value is the value the round
+    // reads from outside, so it is always carried: counting it as a slot written in the round left
+    // the block's frame holding the null slot there, and the round then read no reference where the
+    // graph said a reference was.
+    const auto writtenInRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
+        for (size_t i = loop.begin; i < loop.position; ++i) {
+            if (requireNode(graph, plan.topo[i])->kind == GCNodeKind::Port) {
+                continue;
+            }
+            if (loopSlot(i) == slotIdx) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // The frame a block is made from is this one, so the slots this frame has are the slots the
+    // block's frame has: the layout is the graph's and the block asks the pool for that layout.
+    const auto slotCount =
+        static_cast<camel::runtime::gc_data_idx_t>(frame->runtimeDataLayout()->size());
+    std::vector<camel::runtime::gc_data_idx_t> carriedSlots;
+    // What a carry is: a slot a round of this block *reads* and this round does not *bind*. The
+    // slots a round binds are the repetition's own ports, and the plan's slot table names them by
+    // segment (`ExecLoop::loopSlots`, exec_plan.cpp): the condition's ports first -- the round's
+    // element and, when the condition declares it, the round's number, both bound by
+    // `bindEachRound` -- and then the body's ports, written by `loopTest` once the round is kept
+    // (loop_frame.h).
+    //
+    // `slots[0]` is the condition's first port, not the segment's first slot: the two readers of
+    // these ports index them the same way from 0 (`bindEachRound` is called with `first = 0` by the
+    // linear walk and by this one), so a segment that held anything before the condition's ports
+    // would make both wrong together. It holds nothing: an EACH's state count is 0 by construction
+    // (exec_plan.cpp, the `each ? 0 : ...` it sets `stateCount` with), and a repetition that
+    // carries state never reaches a block at all (a LOOP carries state, so its rounds have an order
+    // and it runs linearly). The bound below is therefore not dead: it is the range
+    // `bindEachRound` writes.
+    const auto boundByRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
+        if (slotIdx <= 0) {
+            return false;
+        }
+        const auto tableSize =
+            static_cast<size_t>(plan.execPlan->loopSlots.size() - loop.slotsOffset);
+        for (uint32_t i = 0; i < loop.condPortCount; ++i) {
+            const auto at = static_cast<size_t>(i);
+            if (at < tableSize && loop.slots[at] == slotIdx) {
+                return true;
+            }
+        }
+        if (!loop.iterates) {
+            return false;
+        }
+        // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port, when the
+        // body declares one, is named by the plan beside the table. A space written as several
+        // sequences one of which is a stream binds one port per stream component after the round's
+        // number and its index, and the plan says how many ports the body has
+        // (`ExecLoop::bodyPortCount`): a round binds every one of them, so none of them is carried
+        // from the frame the block was made from -- a carried stream port would hand the block the
+        // element of the round before it.
+        if (loop.bodyPortCount > 0) {
+            for (uint32_t port = 0; port < loop.bodyPortCount; ++port) {
+                const auto at = static_cast<size_t>(loop.bodyPortsOffset + port);
+                if (at < tableSize && loop.slots[at] == slotIdx) {
+                    return true;
+                }
+            }
+        } else if (
+            loop.bodyPortsOffset < tableSize && loop.slots[loop.bodyPortsOffset] == slotIdx) {
+            return true;
+        }
+        return loop.indexPortSlot == slotIdx;
+    };
+    const auto collectCarried = [&](const gc_node_ref_t inputRef) {
+        const auto slotIdx = dataIndexOf(graph, inputRef);
+        if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx) ||
+            boundByRound(slotIdx)) {
+            return;
+        }
+        if (std::find(carriedSlots.begin(), carriedSlots.end(), slotIdx) != carriedSlots.end()) {
+            return;
+        }
+        carriedSlots.push_back(slotIdx);
+    };
+    // Not the whole dynamic area: a slot of a node inside the loop has no value when a block starts
+    // -- nothing has run it -- and copying every slot read it as one. A Debug pool fills a frame
+    // with the marker of a slot never written, so that read was the guarantee's error
+    // (`camel/core/context/frame.h#Frame::get`, "Accessing uninitialized slot"), and a Release build
+    // read whatever the frame held before instead.
+    for (size_t i = loop.begin; i < loopEnd; ++i) {
+        const gc_node_ref_t nodeRef = plan.topo[i];
+        for (const gc_node_ref_t inputRef : graph->normInputsOf(nodeRef)) {
+            collectCarried(inputRef);
+        }
+        for (const gc_node_ref_t inputRef : graph->withInputsOf(nodeRef)) {
+            collectCarried(inputRef);
+        }
+    }
+    // The mark is the hand-out: what a block copies in was this thread's until a block was made,
+    // and the copy does not retain.
+    for (const auto slotIdx : carriedSlots) {
+        markSlotHandedOver(
+            frame->get<slot_t>(slotIdx),
+            frame->typeAt<camel::core::type::Type>(slotIdx));
+    }
+
     const auto runBlock = [&](size_t b) {
         Block &block = blockRecords[b];
         try {
             Frame *child = framePool_.acquire(graph->frameLayout());
             block.frame  = child;
-            // The values the rounds read from outside the repetition: the slots the loop's own
-            // nodes read and that no node of the loop writes in the round, copied before the block
-            // starts. The static area is the graph's and is shared, not copied.
-            //
-            // Not the whole dynamic area: a slot of a node inside the loop has no value when a
-            // block starts -- nothing has run it -- and copying every slot read it as one. A Debug
-            // pool fills a frame with the marker of a slot never written, so that read was the
-            // guarantee's error (`camel/core/context/frame.h#Frame::get`, "Accessing uninitialized
-            // slot"), and a Release build read whatever the frame held before instead.
-            const size_t loopEnd =
-                std::min<size_t>(static_cast<size_t>(loop.position) + 1, plan.topo.size());
-            const auto loopSlot = [&](size_t i) {
-                const auto *node = requireNode(graph, plan.topo[i]);
-                return static_cast<camel::runtime::gc_data_idx_t>(node->dataIndex);
-            };
-            // What the round writes: the condition's and the body's nodes. The loop node's own
-            // slot is not one of them -- its value is carried in from before the loop.
-            //
-            // A port node is not one of them either, and that is not a detail: a port declares what
-            // the round is given; it neither runs nor belongs to a round's work (exec_plan.cpp says
-            // this where it measures a loop's ranges). The slot standing for a port's own value is
-            // the value the round reads from outside, so it is always carried: counting it as a
-            // slot written in the round left the block's frame holding the null slot there, and the
-            // round then read no reference where the graph said a reference was.
-            const auto writtenInRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
-                for (size_t i = loop.begin; i < loop.position; ++i) {
-                    if (requireNode(graph, plan.topo[i])->kind == GCNodeKind::Port) {
-                        continue;
-                    }
-                    if (loopSlot(i) == slotIdx) {
-                        return true;
-                    }
-                }
-                return false;
-            };
-            const auto slotCount =
-                static_cast<camel::runtime::gc_data_idx_t>(child->runtimeDataLayout()->size());
-            std::vector<camel::runtime::gc_data_idx_t> carried;
-            // What a carry is: a slot a round of this block *reads* and this round does not *bind*.
-            // The slots a round binds are the repetition's own ports, and the plan's slot table
-            // names them by segment (`ExecLoop::loopSlots`, exec_plan.cpp): the condition's ports
-            // first -- the round's element and, when the condition declares it, the round's number,
-            // both bound by `bindEachRound` -- and then the body's ports, written by `loopTest`
-            // once the round is kept (loop_frame.h).
-            //
-            // `slots[0]` is the condition's first port, not the segment's first slot: the two
-            // readers of these ports index them the same way from 0 (`bindEachRound` is called with
-            // `first = 0` by the linear walk and by this one), so a segment that held anything
-            // before the condition's ports would make both wrong together. It holds nothing: an
-            // EACH's state count is 0 by construction (exec_plan.cpp, the `each ? 0 : ...` it sets
-            // `stateCount` with), and a repetition that carries state never reaches a block at all
-            // (a LOOP carries state, so its rounds have an order and it runs linearly). The bound
-            // below is therefore not dead: it is the range `bindEachRound` writes.
-            const auto boundByRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
-                if (slotIdx <= 0) {
-                    return false;
-                }
-                const auto tableSize =
-                    static_cast<size_t>(plan.execPlan->loopSlots.size() - loop.slotsOffset);
-                for (uint32_t i = 0; i < loop.condPortCount; ++i) {
-                    const auto at = static_cast<size_t>(i);
-                    if (at < tableSize && loop.slots[at] == slotIdx) {
-                        return true;
-                    }
-                }
-                if (!loop.iterates) {
-                    return false;
-                }
-                // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port,
-                // when the body declares one, is named by the plan beside the table. A space
-                // written as several sequences one of which is a stream binds one port per stream
-                // component after the round's number and its index, and the plan says how many
-                // ports the body has (`ExecLoop::bodyPortCount`): a round binds every one of them,
-                // so none of them is carried from the frame the block was made from -- a carried
-                // stream port would hand the block the element of the round before it.
-                if (loop.bodyPortCount > 0) {
-                    for (uint32_t port = 0; port < loop.bodyPortCount; ++port) {
-                        const auto at = static_cast<size_t>(loop.bodyPortsOffset + port);
-                        if (at < tableSize && loop.slots[at] == slotIdx) {
-                            return true;
-                        }
-                    }
-                } else if (
-                    loop.bodyPortsOffset < tableSize &&
-                    loop.slots[loop.bodyPortsOffset] == slotIdx) {
-                    return true;
-                }
-                return loop.indexPortSlot == slotIdx;
-            };
-            const auto carryInput = [&](const gc_node_ref_t inputRef) {
-                const auto slotIdx = dataIndexOf(graph, inputRef);
-                if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx) ||
-                    boundByRound(slotIdx)) {
-                    return;
-                }
-                if (std::find(carried.begin(), carried.end(), slotIdx) != carried.end()) {
-                    return;
-                }
-                carried.push_back(slotIdx);
-                const slot_t carriedValue = frame->get<slot_t>(slotIdx);
-                child->set(slotIdx, carriedValue);
-                // The block runs on a worker: what this copy carries was this thread's until now,
-                // and the copy is the hand-out.
-                markSlotHandedOver(carriedValue, child->typeAt<camel::core::type::Type>(slotIdx));
-            };
-            for (size_t i = loop.begin; i < loopEnd; ++i) {
-                const gc_node_ref_t nodeRef = plan.topo[i];
-                for (const gc_node_ref_t inputRef : graph->normInputsOf(nodeRef)) {
-                    carryInput(inputRef);
-                }
-                for (const gc_node_ref_t inputRef : graph->withInputsOf(nodeRef)) {
-                    carryInput(inputRef);
-                }
+            // The values the rounds read from outside the repetition: gathered and marked once
+            // before the blocks start (the walk above). A block copies them in and marks nothing --
+            // the mark is not the block's to make, and two blocks making it on one value is the race
+            // the walk above is written to keep out of the blocks.
+            for (const auto slotIdx : carriedSlots) {
+                child->set(slotIdx, frame->get<slot_t>(slotIdx));
             }
             // The repetition's own slot: the value it carries across rounds. No node of the loop
             // reads it as an input -- it is the plan's field (`ExecLoop::stateSlot`), not an edge
