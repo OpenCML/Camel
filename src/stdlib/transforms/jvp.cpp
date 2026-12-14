@@ -989,7 +989,7 @@ std::optional<GraphId> reverseStubOf(
                 "can be taken in reverse mode, and a forward-mode use of it has no answer",
                 callee.name()))};
     const gc_node_ref_t fault =
-        draft.addOperNode(Type::Never(), nullptr, camel::core::coreOperatorUri("op/fail"));
+        draft.addOperNode(Type::Never(), nullptr, camel::core::kFailOperatorUri);
     draft.setNormInputs(fault, said);
     draft.setExitNode(fault);
     draft.setOutputNode(fault);
@@ -5272,7 +5272,7 @@ bool JvpLift::run() {
                     const gc_node_ref_t zipped = transaction.edit().addOperNode(
                         zippedType,
                         nullptr,
-                        camel::core::coreOperatorUri("struct/zip"));
+                        camel::core::uri::StructZip);
                     const std::array<gc_node_ref_t, 2> zipArguments{valueArray, iterableTangent};
                     transaction.edit().setNormInputs(zipped, zipArguments);
                     loopInputs.push_back(zipped);

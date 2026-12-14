@@ -35,7 +35,7 @@ DraftNodeInit castWriting(camel::core::type::Type *type) {
     static const camel::runtime::GCOperBody body = [] {
         camel::runtime::GCOperBody made;
         made.op   = nullptr;
-        made.oper = camel::core::OperatorTable::instance().intern(camel::core::coreOperatorUri("op/cast"));
+        made.oper = camel::core::OperatorTable::instance().intern(camel::core::kCastOperatorUri);
         return made;
     }();
     return DraftNodeInit{

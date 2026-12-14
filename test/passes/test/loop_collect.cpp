@@ -18,6 +18,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
+#include "camel/core/operator_table.h"
 #include <array>
 #include <format>
 #include <span>
@@ -186,7 +187,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                                         ? addOper(
                                               transaction,
                                               Type::Int64(),
-                                              camel::core::coreOperatorUri("op/add_l"),
+                                              camel::core::uri::AddInt64,
                                               std::array<gc_node_ref_t, 2>{
                                                   slot0, addInt(transaction, 1)})
                                         : slot0;
@@ -246,12 +247,12 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
             const gc_node_ref_t len0 = addOper(
                 transaction,
                 Type::Int64(),
-                camel::core::coreOperatorUri("struct/len_arr"),
+                camel::core::uri::StructLenArr,
                 std::span<const gc_node_ref_t>(&tape0, 1));
             const gc_node_ref_t len1 = addOper(
                 transaction,
                 Type::Int64(),
-                camel::core::coreOperatorUri("struct/len_arr"),
+                camel::core::uri::StructLenArr,
                 std::span<const gc_node_ref_t>(&tape1, 1));
             std::vector<Type *> summaryTypes{stateTypes.front(), Type::Int64(), Type::Int64()};
             auto *const summaryType           = TupleType::create(std::move(summaryTypes));

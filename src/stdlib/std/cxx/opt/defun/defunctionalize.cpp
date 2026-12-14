@@ -581,7 +581,7 @@ gc_node_ref_t emitCallThroughValue(
                 taken = types->apply(taken);
             }
             const gc_node_ref_t take =
-                draft.addOperNode(taken, nullptr, camel::core::coreOperatorUri("enum/field"));
+                draft.addOperNode(taken, nullptr, camel::core::uri::EnumField);
             const std::vector<gc_node_ref_t> operands{variantTag, fieldIndex, value};
             draft.setNormInputs(take, operands);
             norm.push_back(take);
@@ -618,7 +618,7 @@ gc_node_ref_t emitCallThroughValue(
     // so the branch is the same branch and the node keeps its identity.
     camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
     const gc_node_ref_t tag =
-        draft.addOperNode(ty::Type::Int64(), nullptr, camel::core::coreOperatorUri("enum/tag"));
+        draft.addOperNode(ty::Type::Int64(), nullptr, camel::core::uri::EnumTag);
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
     std::vector<gc_node_ref_t> cases;
     for (size_t k = 0; k + 1 < family.variants.size(); ++k) {
@@ -1675,8 +1675,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
                 GCOperBody body;
                 body.op            = nullptr;
-                body.oper          = camel::core::OperatorTable::instance().intern(
-                    camel::core::coreOperatorUri("enum/make"));
+                body.oper =
+                    camel::core::OperatorTable::instance().intern(camel::core::uri::EnumMake);
                 DraftNodeInit init = snapshotOf(draft, id);
                 init.kind          = GCNodeKind::Oper;
                 // The node's type and the slot's type are one answer, and the value being written
@@ -1742,10 +1742,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 if (region != insertAt) {
                     draft.setInsertRegion(region);
                 }
-                const gc_node_ref_t made = draft.addOperNode(
-                    intoEnum->second,
-                    nullptr,
-                    camel::core::coreOperatorUri("enum/make"));
+                const gc_node_ref_t made =
+                    draft.addOperNode(intoEnum->second, nullptr, camel::core::uri::EnumMake);
                 const std::vector<gc_node_ref_t> operands{tagNode, value};
                 draft.setNormInputs(made, operands);
                 if (region != insertAt) {

@@ -34,6 +34,7 @@
 #include "camel/core/type/collection.h"
 #include "camel/core/type/other.h"
 
+#include "camel/core/operator_table.h"
 #include <atomic>
 #include <cctype>
 #include <functional>
@@ -143,7 +144,7 @@ node_handle_t Builder::enterNodeOf(
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                camel::core::coreOperatorUri("op/enter"),
+                camel::core::kEnterOperatorUri,
                 source == nullptr ? std::string("the type of the value it enters")
                                   : std::string("the type it enters"));
         throw BuildAbortException();
@@ -209,7 +210,7 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                camel::core::coreOperatorUri("op/cast"),
+                camel::core::kCastOperatorUri,
                 source == nullptr ? std::string("the type of the value it reads")
                                   : std::string("the type it produces"));
         throw BuildAbortException();

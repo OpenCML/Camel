@@ -54,6 +54,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/utils/path.h"
 
+#include "camel/core/operator_table.h"
 #include <exception>
 #include <memory>
 #include <ostream>
@@ -71,7 +72,7 @@ using camel::core::type::Type;
 
 /// The URI the prelude's declaration of `to_range` gives the rule, and the operator's own name:
 /// asked in both spellings so the reading does not depend on which one a group publishes under.
-const std::string kToRangeUris[] = {"to_range", camel::core::coreOperatorUri("range/to_range")};
+const std::string kToRangeUris[] = {"to_range", std::string(camel::core::uri::ToRange)};
 
 /// The rule a context answers for `to_range`, or null.
 std::shared_ptr<FuncTypeResolver> ruleOf(const context_ptr_t &context) {

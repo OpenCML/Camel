@@ -14,6 +14,7 @@
 #include "transpose/walk_member.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -177,10 +178,7 @@ bool MemberWalk::nodeFill(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     Type::Int64(),
                     rt::kGCNodeFlagConstant);
                 const std::array<gc_node_ref_t, 2> indexed{whole, at};
-                member = draft.addOperNode(
-                    indexedElement,
-                    nullptr,
-                    camel::core::coreOperatorUri("op/idx_arr"));
+                member = draft.addOperNode(indexedElement, nullptr, camel::core::uri::IndexArr);
                 draft.setNormInputs(
                     member,
                     std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));

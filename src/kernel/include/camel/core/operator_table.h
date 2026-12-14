@@ -183,6 +183,73 @@ inline constexpr std::string_view LessThanInt64  = "std:op/lt_l";
 inline constexpr std::string_view TagUnwrap = "std:op/tag_unwrap";
 /// `:io/println`: the print an effect-carrying test graph writes.
 inline constexpr std::string_view Println = "std:io/println";
+/// The operators a pass, a module or a backend names by the type it is lowering or by the family
+/// it walks: the letter after the underscore is the operand type (`_i` int32, `_l` int64, `_f`
+/// float, `_f6` float16, `_bf` bfloat16, `_d` double, `_b` bool), so a reader picks the entry it
+/// means here instead of assembling `:op/add_` and a letter -- the letters are the table's, not
+/// each reader's (architecture, section 7).
+inline constexpr std::string_view AddDouble                  = "std:op/add_d";
+inline constexpr std::string_view AddFloat                   = "std:op/add_f";
+inline constexpr std::string_view AddFloat16                 = "std:op/add_f6";
+inline constexpr std::string_view AddBFloat16                = "std:op/add_bf";
+inline constexpr std::string_view SubtractFloat              = "std:op/sub_f";
+inline constexpr std::string_view SubtractFloat16            = "std:op/sub_f6";
+inline constexpr std::string_view SubtractBFloat16           = "std:op/sub_bf";
+inline constexpr std::string_view SubInt32                   = "std:op/sub_i";
+inline constexpr std::string_view MultiplyFloat              = "std:op/mul_f";
+inline constexpr std::string_view MultiplyFloat16            = "std:op/mul_f6";
+inline constexpr std::string_view MultiplyBFloat16           = "std:op/mul_bf";
+inline constexpr std::string_view MultiplyInt32              = "std:op/mul_i";
+inline constexpr std::string_view MultiplyInt64              = "std:op/mul_l";
+inline constexpr std::string_view DivideDouble               = "std:op/div_d";
+inline constexpr std::string_view DivideFloat                = "std:op/div_f";
+inline constexpr std::string_view DivideFloat16              = "std:op/div_f6";
+inline constexpr std::string_view DivideBFloat16             = "std:op/div_bf";
+inline constexpr std::string_view DivideInt32                = "std:op/div_i";
+inline constexpr std::string_view DivideInt64                = "std:op/div_l";
+inline constexpr std::string_view NegateDouble               = "std:op/neg_d";
+inline constexpr std::string_view NegateFloat                = "std:op/neg_f";
+inline constexpr std::string_view NegateFloat16              = "std:op/neg_f6";
+inline constexpr std::string_view NegateBFloat16             = "std:op/neg_bf";
+inline constexpr std::string_view NegateInt32                = "std:op/neg_i";
+inline constexpr std::string_view NegateInt64                = "std:op/neg_l";
+inline constexpr std::string_view ModuloInt32                = "std:op/mod_i";
+inline constexpr std::string_view ModuloInt64                = "std:op/mod_l";
+inline constexpr std::string_view EqualsBool                 = "std:op/eq_b";
+inline constexpr std::string_view GreaterThanInt32           = "std:op/gt_i";
+inline constexpr std::string_view GreaterThanOrEqualDouble   = "std:op/ge_d";
+inline constexpr std::string_view GreaterThanOrEqualFloat    = "std:op/ge_f";
+inline constexpr std::string_view GreaterThanOrEqualFloat16  = "std:op/ge_f6";
+inline constexpr std::string_view GreaterThanOrEqualBFloat16 = "std:op/ge_bf";
+inline constexpr std::string_view GreaterThanOrEqualInt64    = "std:op/ge_l";
+inline constexpr std::string_view LessThanOrEqualDouble      = "std:op/le_d";
+inline constexpr std::string_view LessThanOrEqualFloat       = "std:op/le_f";
+inline constexpr std::string_view LessThanOrEqualFloat16     = "std:op/le_f6";
+inline constexpr std::string_view LessThanOrEqualBFloat16    = "std:op/le_bf";
+inline constexpr std::string_view And                        = "std:op/and";
+inline constexpr std::string_view Or                         = "std:op/or";
+inline constexpr std::string_view Not                        = "std:op/not";
+inline constexpr std::string_view ArrayToFloat               = "std:op/atof";
+inline constexpr std::string_view ArrayToDouble              = "std:op/atod";
+inline constexpr std::string_view ArrayToFloat16             = "std:op/atof6";
+inline constexpr std::string_view ArrayToBFloat16            = "std:op/atobf";
+inline constexpr std::string_view ArrayToInt32               = "std:op/atoi";
+inline constexpr std::string_view ArrayToInt64               = "std:op/atol";
+inline constexpr std::string_view EnumMake                   = "std:enum/make";
+inline constexpr std::string_view EnumTag                    = "std:enum/tag";
+inline constexpr std::string_view EnumField                  = "std:enum/field";
+inline constexpr std::string_view SliceSub                   = "std:op/slice_sub";
+inline constexpr std::string_view IndexTake                  = "std:op/idx_take";
+inline constexpr std::string_view TagIsNull                  = "std:op/tag_is_null";
+inline constexpr std::string_view MarkIsolate                = "std:mark/isolate";
+inline constexpr std::string_view Yield                      = "std:op/yield";
+inline constexpr std::string_view RangeInts                  = "std:range/ints";
+inline constexpr std::string_view ToRange                    = "std:range/to_range";
+inline constexpr std::string_view StructZip                  = "std:struct/zip";
+inline constexpr std::string_view TangentZerosArr            = "std:tangent/zeros_arr";
+inline constexpr std::string_view TangentZerosN              = "std:tangent/zeros_n";
+inline constexpr std::string_view TangentScatterSliceArr     = "std:tangent/scatter_slice_arr";
+inline constexpr std::string_view TangentScatterTakeArr      = "std:tangent/scatter_take_arr";
 } // namespace uri
 
 /**

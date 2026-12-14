@@ -59,6 +59,7 @@
 #include "camel/utils/assert.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -299,7 +300,7 @@ static_assert(std::is_trivially_copyable_v<WritingUnion>);
 /// checks that read it hold vacuously. One spelling, here, because three places answer for it: the
 /// seal's rules that read a local port's readers, the interpreter that hands an element out where
 /// it meets one, and the front end that builds one.
-inline const std::string kYieldOperatorUriText = camel::core::coreOperatorUri("op/yield");
+inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
 inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 

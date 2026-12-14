@@ -1560,8 +1560,8 @@ Value lowerArrayTake(const LowerContext &ctx) {
 // ---------------------------------------------------------------- registry
 
 LoweringRegistry::LoweringRegistry() {
-    auto add = [this](std::string uri, LowerFn fn, int64_t minOpset = 1) {
-        entries_.emplace_back(std::move(uri), Lowering{std::move(fn), minOpset});
+    auto add = [this](std::string_view uri, LowerFn fn, int64_t minOpset = 1) {
+        entries_.emplace_back(std::string(uri), Lowering{std::move(fn), minOpset});
     };
 
     // Elementwise arithmetic and comparisons.
@@ -1598,13 +1598,13 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:where", lowerWhere);
     // A type name applied to an array is the core's conversion
     // (src/kernel/builtin/operators/array_convert.h).
-    for (const std::string &uri :
-         {camel::core::coreOperatorUri("op/atoi"),
-          camel::core::coreOperatorUri("op/atol"),
-          camel::core::coreOperatorUri("op/atof"),
-          camel::core::coreOperatorUri("op/atod"),
-          camel::core::coreOperatorUri("op/atobf"),
-          camel::core::coreOperatorUri("op/atof6")}) {
+    for (const std::string_view &uri :
+         {camel::core::uri::ArrayToInt32,
+          camel::core::uri::ArrayToInt64,
+          camel::core::uri::ArrayToFloat,
+          camel::core::uri::ArrayToDouble,
+          camel::core::uri::ArrayToBFloat16,
+          camel::core::uri::ArrayToFloat16}) {
         add(uri, lowerCast);
     }
 
@@ -1664,32 +1664,32 @@ LoweringRegistry::LoweringRegistry() {
         // so the table has one row for the equality and one for the negation, and none for a
         // not-equal node.
     }
-    add(camel::core::coreOperatorUri("op/and"), scalarOp("And", 2));
-    add(camel::core::coreOperatorUri("op/or"), scalarOp("Or", 2));
-    add(camel::core::coreOperatorUri("op/not"), scalarOp("Not", 1));
+    add(camel::core::uri::And, scalarOp("And", 2));
+    add(camel::core::uri::Or, scalarOp("Or", 2));
+    add(camel::core::uri::Not, scalarOp("Not", 1));
     for (const char *from : {"i", "l", "f", "d"}) {
         for (const char *to : {"i", "l", "f", "d"}) {
             add(std::format("{}:op/{}to{}", camel::core::kCoreOperatorProtocol, from, to),
                 lowerScalarCast);
         }
     }
-    add(camel::core::coreOperatorUri("op/idx_arr"), lowerArrayIndex);
+    add(camel::core::uri::IndexArr, lowerArrayIndex);
     // The take of an integer array, the second index form a subscript writes (design principles
     // 5.4): `t[idx]` is the take along the first dimension, `m[:, idx]` the same take along the
     // dimension it names, both one Gather.
-    add(camel::core::coreOperatorUri("op/idx_take"), lowerArrayTake);
+    add(camel::core::uri::IndexTake, lowerArrayTake);
     // The core's own slice: the node `t[a:b:s]` and `slice(t, axis, a, b, s)` both build, for
     // any rank, any axis and any element type. It is the only slice the language has, so every
     // slice in a program reaches this lowering.
-    add(camel::core::coreOperatorUri("op/slice_sub"), lowerSliceSub, 10);
+    add(camel::core::uri::SliceSub, lowerSliceSub, 10);
     // The same operator's adjoint, which a training step's backward pass builds (the scatter is
     // the reverse of the forward slice, not a gradient operator of ONNX). It writes the positions
     // with `ScatterND` and computes them with `Range`, opset 11 operators, whose columns are
     // broadcast with an `Unsqueeze` that takes its axes as an input (opset 13).
-    add(camel::core::coreOperatorUri("tangent/scatter_slice_arr"), lowerScatterSliceArr, 13);
+    add(camel::core::uri::TangentScatterSliceArr, lowerScatterSliceArr, 13);
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
-    add(camel::core::coreOperatorUri("tangent/zeros_arr"), tangentZerosArrOp(), 9);
+    add(camel::core::uri::TangentZerosArr, tangentZerosArrOp(), 9);
     // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
     // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
     // registration below names 16 rather than the 13 the other scatters take.
