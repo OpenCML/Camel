@@ -382,12 +382,22 @@ void WorkPool::runWorker(Worker &worker) {
         if (found) {
             continue;
         }
+        // The count is read before the last look, not after it. A push puts its token in a queue
+        // and then takes the lock to move the count: one that moves the count before this reading
+        // left its token where the look below finds it, and one that moves it afterwards moves it
+        // past this reading, so the wait does not sleep on it. Read after the look, a push landing
+        // in between is part of what the thread remembers, and the thread blocks over a full queue:
+        // a wakeup lost between "nothing there" and "block".
+        std::uint64_t seen = 0;
+        {
+            std::lock_guard<std::mutex> lock(wakeMutex_);
+            seen = epoch_;
+        }
+        if (runOne()) {
+            continue;
+        }
         std::unique_lock<std::mutex> lock(wakeMutex_);
-        const std::uint64_t seen = epoch_;
-        const auto idleStart     = Clock::now();
-        // A worker with nothing to do blocks here and costs nothing. The count says a push or a
-        // finished task was seen while this thread held the lock, so a wakeup cannot be missed: a
-        // push takes the same lock before it adds to the count.
+        const auto idleStart = Clock::now();
         wakeCv_.wait(lock, [&] {
             return epoch_ != seen || stopping_.load(std::memory_order_acquire);
         });
