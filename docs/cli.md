@@ -466,7 +466,7 @@ A run of a training step, short:
       allocations          5432 calls (2311 block payloads), 44.31 MiB requested, 1.93 ms inside the allocators
                            inside operator calls: 5401 calls (2311 block payloads, 44.31 MiB), 1.91 ms; the rows below
 
-    steps - the loop at test/cases/perf/mlp_step.cml:51:33: 50 rounds (49 measured)
+    steps - the loop at test/cases/modules/autodiff/mlp_step.cml:51:33: 50 rounds (49 measured)
       operators per step   21 (min 21, max 21)
       allocations per step 108.2 calls (46.2 block payloads, 908.0 KiB payload, 39.0 µs in the allocators)
       wall per step        median 16.22 ms, mean 16.25 ms, min 5.30 ms, max 56.16 ms
@@ -748,10 +748,10 @@ camel --input main.cml --passes std::gir,other
 camel -P main.cml
 
 # Measure only std::jit across 10 fresh executions
-camel --input test/cases/perf/fib_recursive.cml --timeit std::jit/10
+camel --input test/cases/linear/fib_recursive.cml --timeit std::jit/10
 
 # Emit the timeit summary as JSON
-camel --input test/cases/perf/fib_recursive.cml --timeit std::jit/10 --output-format json
+camel --input test/cases/linear/fib_recursive.cml --timeit std::jit/10 --output-format json
 
 # Translate to C++ and build an executable (one step)
 camel-cpp test/cases/linear/nvm/fib.cml -o fib

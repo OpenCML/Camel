@@ -240,7 +240,7 @@ and the empty name resolves to `feat`: `.` is `test/plans/feat`, feat only, neve
 
 | Script | Description |
 |------|------|
-| `npm run perf:samply` | Record `test/cases/perf/fib_recursive.cml` with `samply` |
+| `npm run perf:samply` | Record `test/cases/linear/fib_recursive.cml` with `samply` |
 | `npm run perf:record` | Record the same case with `perf` |
 | `npm run perf:report` | Open the latest `perf` report |
 | `npm run perf:render` | Record and open the profile with `hotspot` |

@@ -30,10 +30,10 @@ Modes
 
 Usage
 
-  python test/cases/perf/instruction_counts.py probe
-  python test/cases/perf/instruction_counts.py measure --sizes 64,256 --lengths 64,256,512 \
+  python test/cases/tools/perf/instruction_counts.py probe
+  python test/cases/tools/perf/instruction_counts.py measure --sizes 64,256 --lengths 64,256,512 \
       --repeats 3 --json ${test_tmp}/instruction-counts.json --work ${test_tmp}/work
-  python test/cases/perf/instruction_counts.py measure --sizes 64 --lengths 64,512 \
+  python test/cases/tools/perf/instruction_counts.py measure --sizes 64 --lengths 64,512 \
       --repeats 1 --induce-load 32 --label loaded
 """
 
@@ -51,8 +51,8 @@ import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent          # test/cases/perf
-REPO = HERE.parents[2]
+HERE = Path(__file__).resolve().parent          # test/cases/tools/perf
+REPO = HERE.parents[3]
 EXAMPLE = REPO / "examples/models/naive-in-expert-out"
 TRAIN_STEP = EXAMPLE / "train_step.cml"
 
