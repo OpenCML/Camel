@@ -4303,3 +4303,11 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 ### `1388` 换底到 `441cdcc7e4`
 
 `rebase --onto 168318ef06 8ac9240960` 无冲突，枝面仍 1 文件 +64（`exec_plan.cpp`），`porcelain 0`。判据读数仍绑定祖父尖 `89c3aac2d8`——**换底后不重跑整趟**，批的编译验编得过、用例由晋级整层读。
+
+### 清枝第 3 轮：删 4 条已合枝、撤 3 棵树
+
+删枝（都已合进 integration、都用 `merge-base --is-ancestor` 单独核过、并核了点名合并提交）：`1389`（`97f2845626`，合并 `c1e64b77f7`）、`1180`（`e5121f27ff`，合并 `b69def1614`）、`1377`（`bb13349be3`，合并 `4d0f252441`）、`1383`（`77b4579c1b`，批合并 `c566c0221b`）。撤树三棵：`layer-includes-b2`、`plan-coverage`、`lane-1337`（前两棵一次撤净；`lane-1337` 的注册已撤、目录清空，但**目录句柄被某个进程占着**，`Remove-Item` 报 `being used by another process` ⇒ 留一个空目录，下次进程退出后再删）。`lane/*` 从 10 条降到 **6 条**，`item.toml` 的 `branches` 里同步去掉这 4 个名字（现剩 6 条在办：`1370`、`1157`、`value-repr-v3`、`1385`、`1379`、`1388`）。
+
+**两处要记的**：① 我先前记的"`1389` 的枝与 `fix-debug-scope` 树互相占着"**是错的**——实测 `1389` 没有任何树，占 `fix-debug-scope` 的是 `1385`，车道按实测纠正了我；② 改 backlog 卡行时用了 `[System.IO.File]::WriteAllLines`，它**按平台默认写成 CRLF**（`CR` 计到 6110），已用 `-replace "`r`n","`n"` 修回、`CR 0`、`numstat 2/2`——**改卡行只能用 `ReadAllLines` 加 LF join 或 `WriteAllText`，不能用 `WriteAllLines`**。
+
+**清枝表的判据补了一条**（已写进 `internal/collab/rules.md` 第一百零七条）：树的占用有两种——（a）树 checkout 在这条枝上（`worktree list` 能看见）；（b）树被这条车道的活动占着而 HEAD 是另一个提交（A/B 对照就是这样，`worktree list` 看不见）。只按 (a) 判，会把一条**正在跑的车道**判成"未合、无树"。
