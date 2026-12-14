@@ -123,17 +123,33 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         }
         const uint64_t origin = owner->nodeOrigin(id);
         const size_t k        = view.stateCount();
-        // A tape holds one value per round. A loop the plan answers in place for its state
-        // (`runtime::planLoopStateReuse`) has a single array that every round appends to, so
-        // every tape entry would show the final array: the tape needs the copying form, and the
-        // body falls back to it. The program is legal either way, so this is a fallback and not
-        // a refusal (design principles: an optimization never makes a legal program fail).
+        // A tape holds one value per round. A round of a loop the plan answers in place for its
+        // state (`runtime::planLoopStateReuse`) writes the array the next round grows, so an entry
+        // that carried that array would show the final state in every position. An entry that
+        // carries a prefix view of the array (`camel::execute::detail::tapeEntryOf`) shows the
+        // prefix its own round ended with, so the copying form is what the tape needs only when a
+        // value it holds cannot be viewed -- an array whose elements are not pure data
+        // (`arrayStorageFor`). The program is legal either way, so this is a fallback and not a
+        // refusal (design principles: an optimization never makes a legal program fail).
+        const auto holdsViews = [](const Type *held) {
+            return held != nullptr &&
+                   held->code() == camel::core::type::TypeCode::Array &&
+                   camel::core::type::arrayStorageFor(
+                       static_cast<const ArrayType *>(held)->elemType()) ==
+                       camel::core::type::ArrayStorage::Compact;
+        };
+        bool entriesAreViews = holdsViews(view.stateType(0));
+        for (size_t c = 0; c < s && entriesAreViews; ++c) {
+            entriesAreViews = holdsViews(view.collectionElemType(c));
+        }
         auto &transaction = session.edit(owner);
         auto &body        = transaction.edit();
         const gc_node_ref_t loopId = body.draftIdOfSourceRef(id);
         ASSERT(loopId != kInvalidNodeRef, "A LOOP node is not in its graph's draft.");
         const uint32_t bodyRegion = body.loopRegionOf(loopId, camel::runtime::GCRegionKind::LoopBody);
-        camel::runtime::fallBackToCopyingUpdates(body, bodyRegion);
+        if (!entriesAreViews) {
+            camel::runtime::fallBackToCopyingUpdates(body, bodyRegion);
+        }
         // What the body gets is written in its region.
         body.setInsertRegion(bodyRegion);
         std::vector<Type *> stateTypes;
