@@ -1205,3 +1205,29 @@ R2  B -> C2 -> C1 -> A      （反序）
 3. 报读数时写明**脚本来自哪棵树**（路径 + `git log -1 -- <脚本路径>` 的 sha），与"读数绑树"同级；
 4. **手动 `update-ref` 前移镜像不再需要做**（决策者原话"手动那步今晚做得对，以后不必补"）；再见到 `exit 2 (the staging is not the integration tip)`，**第一个问题是"脚本是哪一份"**，不是怀疑镜像或钩子；
 5. 本条与规则三十六（过时树不重基就不该前移镜像）、规则七十二（读工具行为先读它的版本戳）同族：**那两条讲被测树与二进制，这条讲工具本身**。
+### 一百一十一、`merge-batch` / `promote` 也一律从**尖上那份**取，并写**绝对路径**——相对路径会把主检出那份旧工具跑起来（12-14 夜，同一条病第三次）
+
+`D-1214-56` 说的是"车道跑 `camel-remote` 用尖上那份"。同一夜又栽两次，两次都不是"引用了旧副本"，而是**引用了对的副本却跑错了文件**：
+
+```powershell
+node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …    # 相对路径
+# pwsh 会话进程的 cwd 默认是会话工作区 D:\Projects\Camel（主检出）⇒ 执行的是主检出那份 12-11 的工具
+```
+
+**读数是"三个 blob 一比"**（全部 0 构建）：
+
+```text
+座位树 HEAD:scripts/merge-batch.mjs                 = 2cfc9f7dcf   ← 与尖上同一 blob，副本是对的
+尖上 refs/remotes/origin/integration:scripts/merge-batch.mjs = 2cfc9f7dcf
+主检出 HEAD:scripts/merge-batch.mjs                 = f5cde4f7b6   ← 12-11 的旧形状：'camel-mirror' 0 处、'refs/heads/integration' 3 处
+主检出 HEAD:scripts/promote.mjs                     = 5d6dfe166e   ← 尖上是 6b371cd51f
+```
+
+**症状**：批报了 `exit=8` 与 `remote: this is the staging mirror: integration and develop follow GitHub, push to origin`——而尖上的工具早就是"scratch ref + `update-ref` 两步"，钩子只拒 `refs/heads/integration` 与 `refs/heads/develop`。⇒ **看到那句 `remote:` 一律先问"跑的是哪一份工具"，不是怀疑镜像或钩子**；`exit=8` 本身仍按"**批成功、镜像落后**"读。
+
+**口径（四条）**：
+1. **所有协作工具（`camel-remote`、`merge-batch`、`promote`、`guards` 一族）一律写绝对路径**，从**自己的树**或**尖的工作树**里取；**不许**写 `scripts/…` 这种相对路径——`node` 的 cwd 不是你以为的那棵树（铁律三十七那条坑的第三个实例，前两次是"脚本把相对路径交给 `node`"）。
+2. **起跑前核一次 blob**：`git -C <树> rev-parse 'HEAD:scripts/<tool>'` 与 `git -C <树> rev-parse 'refs/remotes/origin/integration:scripts/<tool>'` 必须相同；不同就先 `fetch`、让树滚到新尖，再核。
+3. **交回里多写一行**："本轮工具来自 `<绝对路径>`，blob `<前 10 位>`，与尖上那份相同/不同"——写在构建账旁边。今晚就是因为缺这一行，才先去怀疑镜像。
+5. **会话的默认目录不许是主检出**（决策者 12-14 定）：协调者与各座位的会话进程 cwd 一旦落在 `D:\Projects\Camel`，任何相对路径都会指到负责人的树上；**`Set-Location` 改不了进程 cwd**（它只改 PowerShell 的当前位置，`node` 继承的是进程 cwd），所以"我先 cd 过去"不算防护。**两种防御：起手把会话目录换到自己的树（`working_directory` / 启动时指定），并且一律绝对路径。**
+4. **判"工具版本对不对"不要读它的 `mtime`**（主检出那份是 12-11，看起来也不新），要读 **blob**；同理，`git log -1 -- <脚本路径>` 给出的是那棵树的最后一次改动，不是"这份是不是尖上那份"。
