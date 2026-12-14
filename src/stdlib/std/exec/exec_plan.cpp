@@ -1383,9 +1383,9 @@ std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc
     return read;
 }
 
-/// Whether the count applies to the value the node makes: its type is the reference handle the
-/// runtime counts. Declared here because `planValueUses` asks it for the static area's holds; the
-/// definition comes after this function with the other type questions.
+/// Whether the count applies to the value the node makes: its type is one the plan counts (a traced
+/// type, the `state::Ref` handle among them). Declared here because `planValueUses` asks it for the
+/// static area's holds; the definition comes after this function with the other type questions.
 bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 
 /// The uses of every value, and route 4's "position of the last use" column.
@@ -1478,8 +1478,8 @@ void planValueUses(
     // chain: a closure's box is packed into the closure the same way, and that one has to come home
     // while the program runs (`para/core`, `closure_capture_gives_its_box_back`), so an edge that
     // propagated one hold to the other would make the two families say the same thing. Read as a
-    // hold only for a counted handle: another value's rows are inert (`valueIsCounted`), so marking
-    // one kept would only move rows that cannot do anything.
+    // hold only for a value the plan counts: another value's rows are inert (`valueIsCounted`), so
+    // marking one kept would only move rows that cannot do anything.
     for (size_t ref = 0; ref < nodeCount; ++ref) {
         const GCNode *node = graph.node(ref);
         if (node != nullptr && node->isStaticHold() && valueIsCounted(graph.view(), ref)) {
@@ -1639,14 +1639,20 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
     return exit;
 }
 
-/// The type code of the reference handle the runtime counts (`state::Ref`); defined below, beside
-/// the filter that reads it at run time, so that the plan and the count ask one question.
-camel::core::type::TypeCode countedHandleCode();
-
-/// Whether a value of this type code is one the count owns (`state::Ref`). Defined once, beside
-/// `countedHandleCode`, and asked by the plan below and by the run at the rows: it was written at
-/// each of those three sites and one of the three would have changed first.
-bool isCountedHandle(camel::core::type::TypeCode code) noexcept;
+/// Whether a value of this type is one the plan counts: a value the collector reads through, which
+/// is the set the frame layout marks and the set the count is kept for. The type declares it, at
+/// the moment its owner registers the code (`TypeFlag::GC_Traced`, camel/core/type/base.h), so the
+/// answer is a fact of the type and not a list of codes kept here; every other value -- a
+/// primitive, a view, a handle whose type declares no trace -- answers false.
+///
+/// The plan asks by type and the run asks by the frame's slot type (`applyRefEntriesAtPosition`):
+/// one question, two moments, so a row the plan laid as live and a row the run applies cannot
+/// drift apart. What a value of a counted type *is* reclaimed by stays the runtime's answer: a
+/// traced type is the collector's, and a handle type whose owner also declares a count
+/// (`ForeignResourceDescriptor::counted`) goes when its last holder gives the reference back.
+bool isCountedType(const camel::core::type::Type *type) noexcept {
+    return type != nullptr && type->isGCTraced();
+}
 
 /// Whether the value the node makes is a *further holder* of an object an operand already holds:
 /// the node answers a value it was given, and the operator takes no reference for it. The count is
@@ -1679,7 +1685,7 @@ bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
         return false;
     }
     const camel::core::type::Type *type = node->dataType();
-    if (type == nullptr || !isCountedHandle(type->code())) {
+    if (!isCountedType(type)) {
         return false;
     }
     const auto *body = graph.nodeBodyAs<GCOperBody>(at);
@@ -1702,18 +1708,13 @@ bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
     return false;
 }
 
-/// Whether the count applies to the value the node makes: its type is the reference handle the
-/// runtime counts (`countedHandleCode`). The plan lays the rows of such a value out where a back
-/// end runs them; every other value's rows keep the position the last-use column gives them,
-/// because no back end can tell whether they ran -- `retainCountNow` and `giveBackCountNow` answer
-/// false for a value that is not the handle, so a row for any other value is inert wherever it is
-/// written.
+/// Whether the count applies to the value the node makes: its type is one the count owns
+/// (`isCountedType`). The plan lays the rows of such a value out where a back end runs them; every
+/// other value's rows keep the position the last-use column gives them, because no back end can
+/// tell whether they ran -- `retainCountNow` and `giveBackCountNow` answer false for a value of a
+/// type the count owns nothing of, so a row for any other value is inert wherever it is written.
 bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept {
-    const camel::core::type::Type *type = graph.typeOf(value);
-    if (type == nullptr) {
-        return false;
-    }
-    return isCountedHandle(type->code());
+    return isCountedType(graph.typeOf(value));
 }
 
 /// The references that come back and the holds they are balanced by, as rows of the plan. The rule
@@ -1849,6 +1850,9 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             const auto exit =
                 counted ? loopRepeatingOver(plan, idx, landingAt) : std::optional<uint32_t>{};
             const uint32_t at = exit ? *exit : landingAt;
+            // `packed` marks a give-back that comes due when the value the use was packed into
+            // dies: the row is laid at that value's last use, and the read that packs it in is a
+            // holder the plan keeps until then.
             rows[at].push_back(
                 ExecPlan::RefGiveBack{
                     .value  = value,
@@ -2050,38 +2054,6 @@ bool ExecPlan::refEntriesBalance() const {
 
 namespace {
 
-/// The type code of the reference handle the runtime counts (`state::Ref`, camel/core/type/ref.h).
-/// A slot of this type is one this count owns; a python object, a file handle and every other
-/// foreign resource is a different code and keeps the lifetime it has today.
-///
-/// It is the handle type's own code and not `TypeCode::Ref`: that code is the compile-time
-/// reference the AST carries (`RefData`, camel/core/data/ref.h), no value of a graph has it, and
-/// comparing against it would skip every row and wire nothing.
-camel::core::type::TypeCode countedHandleCode() {
-    static const camel::core::type::TypeCode code = camel::core::type::RefType::get()->code();
-    return code;
-}
-
-/// Whether a value of this type code is one the count owns: the reference handle the runtime counts
-/// (`state::Ref`), asked once here and by nobody else.
-///
-/// One answer, asked by both sides of the same table: the plan, which lays the rows only where a
-/// back end runs them (`valueIsCounted`), and the run, which applies a row only where the slot is
-/// one (`applyRefEntriesAtPosition`). It was written three times in this file -- as
-/// `TypeCode::Ref || countedHandleCode()` at each site -- and one of the three would have changed
-/// first.
-///
-/// The `counted` flag this asks about has exactly one declaration, and it is not here: the module
-/// that owns the type declares it on the descriptor (`ForeignResourceDescriptor::counted`,
-/// modules/state/module.cpp `refDescriptor`), and `countedBlockOf`/`retainCountNow`/
-/// `giveBackCountNow` are the place it is read -- per *value*, at run time, which is the only
-/// moment a descriptor exists. The plan has a *type* and no value: what it can ask is the type code
-/// the descriptor is declared for, which is what this function is, so the two are one fact read at
-/// the two moments it is available and not two answers that could disagree.
-bool isCountedHandle(camel::core::type::TypeCode code) noexcept {
-    return code == countedHandleCode();
-}
-
 /// Whether the plan says a back end runs the rows of `value`: the value is one the plan counts, so
 /// it has rows to run. The kind of node that makes it is not part of the answer: a CALL and a
 /// construction make a value as an operator does, and every back end runs their position's rows
@@ -2113,10 +2085,10 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
 ///
 /// The rows it walks are the plan's action table: which slot, whether that slot or the position's
 /// own value, how many holds and which kind. Every question the plan alone could answer was
-/// answered when the table was built, so what is left here is about the frame -- its code at that
-/// slot, its value there, the object behind it. The code question in particular stays: a frame's
-/// code at a slot comes from the frame's layout, and the plan holds no authoritative copy of that
-/// layout, so moving the question into the build would mean reading a code the frame may not use.
+/// answered when the table was built, so what is left here is about the frame -- its type at that
+/// slot, its value there, the object behind it. The type question in particular stays: a frame's
+/// type at a slot comes from the frame's layout, and the plan holds no authoritative copy of that
+/// layout, so moving the question into the build would mean reading a type the frame may not use.
 void applyRefEntriesAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
     slot_t produced) noexcept {
@@ -2128,7 +2100,7 @@ void applyRefEntriesAtPosition(
         return;
     }
     for (const ExecPlan::RefAction &action : actions) {
-        if (!isCountedHandle(frame->codeAt(action.slot))) {
+        if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
             continue;
         }
         const slot_t value = action.usesProduced ? produced : frame->get<slot_t>(action.slot);
