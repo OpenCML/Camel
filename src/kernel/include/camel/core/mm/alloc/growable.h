@@ -180,6 +180,11 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     /// Never returns null: throws MemoryExhausted.
     void *alloc(size_t size, size_t align = alignof(slot_t)) override;
     void free(void *payload, size_t payloadSize) override;
+    /// The release of a slot the space hands out and takes straight back, so that it has a segment
+    /// from construction on: there is no `rtdata::Object` at that payload, so the stated size is
+    /// checked against the block's header instead of being asked of a value. A value is released
+    /// through `free`; see `FreeListAllocator::releaseReservation`.
+    void releaseReservation(void *payload, size_t payloadSize);
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
     void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;

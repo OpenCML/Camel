@@ -254,6 +254,20 @@ void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
     noteFreed(blockBytes);
 }
 
+void GrowableFreeListAllocator::releaseReservation(void *payload, size_t payloadSize) {
+    if (UNLIKELY(!payload)) {
+        return;
+    }
+    FreeListAllocator *segment = segmentOf(payload);
+    ASSERT(segment != nullptr, "Release pointer was not handed out by this space.");
+    if (UNLIKELY(!segment)) {
+        return;
+    }
+    const size_t blockBytes = totalFor(payloadSize);
+    segment->releaseReservation(payload, payloadSize);
+    noteFreed(blockBytes);
+}
+
 void GrowableFreeListAllocator::freeBulk(const std::vector<FreeRequest> &requests) {
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     if (count == 1) {

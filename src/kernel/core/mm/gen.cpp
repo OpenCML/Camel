@@ -72,8 +72,11 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
       heapLimitBytes_(config.heapLimitBytes) {
 
     // Reserve the first elder segment now (untouched pages cost nothing), so the space shows
-    // up in snapshots from the start as it did when it was a single block.
-    elderGenSpace_.free(elderGenSpace_.alloc(sizeof(slot_t)), sizeof(slot_t));
+    // up in snapshots from the start as it did when it was a single block. The slot is a
+    // reservation and not a value: it is released by the path that checks the stated size against
+    // the block's header, rather than asking a value for its size as every other release from this
+    // space does (its payloads are values).
+    elderGenSpace_.releaseReservation(elderGenSpace_.alloc(sizeof(slot_t)), sizeof(slot_t));
 }
 
 void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
