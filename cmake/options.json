@@ -24,6 +24,13 @@
             "description": "Build the subset CAMEL_MINIMAL_DROPS names (top-level CMakeLists.txt, with the reason each module is in or out), without the Python embedding modules and the Python host binding",
             "default": "OFF",
             "type": "bool"
+        },
+        {
+            "name": "CAMEL_SANITIZE",
+            "description": "Instrument every target with a sanitizer: OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer). A build script's --sanitize names it for one build through the environment, and that build never writes the value here",
+            "default": "OFF",
+            "type": "enum",
+            "values": ["OFF", "thread", "address"]
         }
     ]
 }

@@ -28,7 +28,13 @@
  *   7. a fresh stamp with the other option value: exit 0, which is the reuse `-NoBuild` must keep;
  *   8. a Debug install: `--tag debug` with no `--config` passes (that is `-Tier debug -NoBuild`,
  *      which verifies out/debug without building), `--config Debug` passes, and `--config Release`
- *      is refused — same sources, same options, another configuration.
+ *      is refused — same sources, same options, another configuration;
+ *   9. the sanitizer: `CAMEL_SANITIZE=thread` stamps the same tree, with the same sources and the
+ *      same `.camel-opts.json`, to a *different* build options hash (both hashes are printed), the
+ *      ordinary stamp records `off`, a check from the ordinary environment refuses the instrumented
+ *      install by naming `CAMEL_SANITIZE` (what `camel-remote.ps1 -NoBuild` without `-Sanitize`
+ *      does), the instrumented environment accepts it, an unknown name is refused where it is
+ *      written, and the ordinary install is accepted again after being stamped again.
  *
  * No compiler runs: the case pins the guard's reading, not the artifact.
  *
@@ -65,28 +71,30 @@ function git(args) {
     return spawnSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', windowsHide: true })
 }
 
-// The guard's environment is part of what it compares (`CAMEL_TARGET_ARCH`, `CAMEL_SKIP_PYTHON`),
-// so every run below starts from the same empty ones instead of whatever the gate exported.
-const ENV = { ...process.env, CAMEL_TARGET_ARCH: '', CAMEL_SKIP_PYTHON: '' }
+// The guard's environment is part of what it compares (`CAMEL_TARGET_ARCH`, `CAMEL_SKIP_PYTHON`,
+// and the two names a build script sets for one build, `CAMEL_SANITIZE`/`CAMEL_STACK_TRACE`), so
+// every run below starts from the same empty ones instead of whatever the gate exported.
+const ENV = { ...process.env, CAMEL_TARGET_ARCH: '', CAMEL_SKIP_PYTHON: '', CAMEL_SANITIZE: '', CAMEL_STACK_TRACE: '' }
 
-function stampInfo(args) {
+/** `extraEnv` is how a case asks a run to be the build that recorded the other value. */
+function stampInfo(args, extraEnv = {}) {
     const run = spawnSync(process.execPath, [BUILD_INFO, ...args, '--root', ROOT], {
         encoding: 'utf8',
         windowsHide: true,
-        env: ENV
+        env: { ...ENV, ...extraEnv }
     })
     return { status: run.status, output: `${run.stdout || ''}${run.stderr || ''}` }
 }
 
-function checkTree(extra = []) {
-    return checkTag('latest', extra)
+function checkTree(extra = [], extraEnv = {}) {
+    return checkTag('latest', extra, extraEnv)
 }
 
-function checkTag(tag, extra = []) {
+function checkTag(tag, extra = [], extraEnv = {}) {
     const run = spawnSync(process.execPath, [BUILD_INFO, 'check', '--tag', tag, '--root', ROOT, ...extra], {
         encoding: 'utf8',
         windowsHide: true,
-        env: ENV
+        env: { ...ENV, ...extraEnv }
     })
     return { status: run.status, output: `${run.stdout || ''}${run.stderr || ''}` }
 }
@@ -322,6 +330,52 @@ check(
         !asRelease.output.includes('built from different sources'),
     asRelease.output
 )
+
+// --- 9. the sanitizer is part of the build's name ---------------------------
+// `camel-remote.ps1 -Sanitize thread` builds an instrumented install into `out/sanitize-thread`, and
+// a `-NoBuild` run that did not ask for it must not read that install as this tree's release build.
+// The two builds differ in bytes the artifact keeps (a different runtime is linked in), so the stamp
+// records the value: `scripts/common.js: buildOptions` puts `CAMEL_SANITIZE` in the environment
+// section, and the same tree, the same `.camel-opts.json` and the same sources therefore hash
+// differently. Both hashes are printed, and the reuse the guard must keep is asked for last.
+const plainRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'])
+check('stamping an ordinary build exits 0', plainRun.status === 0, plainRun.output)
+const plain = readStamp()
+const plainHash = plain.buildOptions.hash
+check('the ordinary build records CAMEL_SANITIZE=off', plain.buildOptions.env.CAMEL_SANITIZE === 'off', JSON.stringify(plain.buildOptions.env))
+check('and names no sanitizer among its overrides', !(plain.buildOptions.overrides || []).some((word) => word.startsWith('CAMEL_SANITIZE=')), JSON.stringify(plain.buildOptions.overrides))
+
+const threadRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'], { CAMEL_SANITIZE: 'thread' })
+check('stamping a ThreadSanitizer build exits 0', threadRun.status === 0, threadRun.output)
+const thread = readStamp()
+const threadHash = thread.buildOptions.hash
+console.log(`     sanitizer hashes: off=${plainHash} thread=${threadHash}`)
+check('the instrumented stamp records thread', thread.buildOptions.env.CAMEL_SANITIZE === 'thread', JSON.stringify(thread.buildOptions.env))
+check('and names it among its overrides', (thread.buildOptions.overrides || []).includes('CAMEL_SANITIZE=thread'), JSON.stringify(thread.buildOptions.overrides))
+check('the sources are still the same bytes', thread.fingerprint.hash === sourceHash, `${thread.fingerprint.hash} vs ${sourceHash}`)
+check('the sanitizer changes the build options hash', plainHash !== threadHash, `${plainHash} vs ${threadHash}`)
+
+// A `-NoBuild` run without the switch, against the instrumented install: exit 4, and the refusal
+// names the variable that moved rather than the sources.
+const refused = checkTree()
+check('check without -Sanitize refuses the instrumented install (exit 4)', refused.status === 4, `${refused.status}: ${refused.output}`)
+check(
+    'and the refusal names CAMEL_SANITIZE, both values',
+    refused.output.includes('CAMEL_SANITIZE') && refused.output.includes('thread') && refused.output.includes('off'),
+    refused.output
+)
+// The other direction: the instrumented environment reads the instrumented install, which is what
+// `-Sanitize thread -NoBuild` does.
+const asThread = checkTree([], { CAMEL_SANITIZE: 'thread' })
+check('check with -Sanitize against the instrumented install exits 0', asThread.status === 0 && asThread.output.trim() === '', `${asThread.status}: ${asThread.output}`)
+// And a misspelt name is refused where it is written, not hashed as a build nobody asked for.
+const typo = stampInfo(['stamp', '--tag', 'latest'], { CAMEL_SANITIZE: 'threadz' })
+check('an unknown sanitizer name is refused', typo.status !== 0 && typo.output.includes('threadz'), `${typo.status}: ${typo.output}`)
+// The ordinary install is accepted again once it is stamped again: refusing is not a one-way door.
+const restoreRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'])
+check('stamping the ordinary build again exits 0', restoreRun.status === 0, restoreRun.output)
+const restored = checkTree()
+check('and the ordinary install is accepted again', restored.status === 0 && restored.output.trim() === '', `${restored.status}: ${restored.output}`)
 
 console.log(failed ? 'FAIL' : 'PASS')
 process.exit(failed ? 1 : 0)

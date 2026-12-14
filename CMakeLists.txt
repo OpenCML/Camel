@@ -18,6 +18,42 @@ if(WIN32)
     endif()
 endif()
 
+# ========== Sanitizer (named once, for one build) ==========
+# CAMEL_SANITIZE=thread|address instruments the whole build: ThreadSanitizer finds the data races a
+# concurrent run takes (the plan case that could not be reproduced without it), AddressSanitizer
+# finds the heap shapes the allocator work touches. The value is a *name*, not a flag: the two
+# flags it stands for are written here once, and this block stands before the first target, because
+# `add_compile_options` reaches only the targets created after it -- an instrumented build whose
+# core compiled uninstrumented is the one reading that lies.
+#
+# Where the name comes from: the environment first, then the cache option `cmake/options.json`
+# declares, then OFF. A build script passes `--sanitize <value>` through `CAMEL_SANITIZE` for that
+# one configure and writes nothing into `.camel-opts.json`, so an instrumented build leaves the
+# tree's settings alone -- and `scripts/common.js: buildOptions` records the same variable in the
+# build stamp, which is what keeps a `-NoBuild` run from reusing an install built the other way.
+#
+# An unknown name is refused here. A mistyped value that configure quietly ignored would compile an
+# ordinary binary under a name that says instrumented, and the next run would read it as one.
+set(_camel_sanitize_name "OFF")
+if(DEFINED CAMEL_SANITIZE AND NOT "${CAMEL_SANITIZE}" STREQUAL "")
+    set(_camel_sanitize_name "${CAMEL_SANITIZE}")
+endif()
+if(DEFINED ENV{CAMEL_SANITIZE} AND NOT "$ENV{CAMEL_SANITIZE}" STREQUAL "")
+    set(_camel_sanitize_name "$ENV{CAMEL_SANITIZE}")
+endif()
+string(TOLOWER "${_camel_sanitize_name}" _camel_sanitize_name)
+if(_camel_sanitize_name STREQUAL "off")
+    message(STATUS "CAMEL_SANITIZE=OFF (an ordinary build)")
+elseif((_camel_sanitize_name STREQUAL "thread") OR (_camel_sanitize_name STREQUAL "address"))
+    if(MSVC)
+        message(FATAL_ERROR "CAMEL_SANITIZE=${_camel_sanitize_name} needs the clang/gcc sanitizer flags (-fsanitize=${_camel_sanitize_name}), which this configure's compiler (MSVC) does not take: configure with clang (CC/CXX) for an instrumented build.")
+    endif()
+    add_compile_options(-fsanitize=${_camel_sanitize_name} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${_camel_sanitize_name})
+    message(STATUS "CAMEL_SANITIZE=${_camel_sanitize_name} (every target compiles and links instrumented)")
+else()
+    message(FATAL_ERROR "CAMEL_SANITIZE='${_camel_sanitize_name}' is not a sanitizer this build knows: name OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer). An unknown value is refused rather than compiled as an ordinary build.")
+endif()
 # Object libraries whose undefined symbols decide what libcamel exports. Every target that
 # is compiled separately and links libcamel registers its OBJECT library here; the generation at
 # the end of this file reads them all. The function is defined in the top-level directory, so the
