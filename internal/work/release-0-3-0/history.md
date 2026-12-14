@@ -4395,3 +4395,11 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **两条口径（这一组读数带出来的）**：① **本组的 load 没有逐趟记录，就不补**——另一组（两点各 10 趟顺序跑）那张按 `20–25`/`25–30`/`30–35`/`35+` 分档聚合的表是**另一批数据**，两组既不同批也不同形状，**只能并列报、不能相减**；补一个"看起来对齐"的 load 数字进去，会让下一个读的人以为这两组可比。② **"翻面"要连着性质一起报**：`c5_e` 单写"修前不崩、修后崩"读起来像新增崩溃，必须同时写"`exit 1` 内部错、非信号、同侧漏检约 28%"，否则它会被当成反证。
 
 **枝的下落**：止血枝按规矩一百零一改 `evidence/C-1210-1157-array-oob-append`（`ed569e2b77`），`cherry` 两笔仍 `+`、远端无同名 ref、`porcelain 0`、未删未推 ⇒ 名字换了，物证的字节没动；`lane/` 下的未合清单里不再有它。
+
+**`S1b-2` 的边界表（`1379`，零构建）**：`headerOf(` 全树 **29 处** = 2 处地址算术定义（`header.h:128`、`free_list.h:520`）+ 1 处注释（`gen.cpp:712`）+ 26 处代码；其中读尺寸的入口 14 个，**Release 里真会断的 12 处**——`gen.cpp:834/870`、`growable.cpp:174/184/199/219/327/339/357`（七处 `noteAllocated`）、`gir/arena.h:160`、`graph.cpp:2475`、`program.cpp:147/153`；Debug-only 6 处——`free_list.h:159`（今天）、`bump_ptr.h:137`、`large_obj.h:88/126`、`arena.h:283`、`gc_debug.cpp:209`。**最省事的一层是增长侧**：七处调用点手里已有 `size`，改成 `noteAllocated(totalFor(size))` 即可（`totalFor` 在同一文件的 `:204` 已用），不必回头读头。
+
+**另一头的那条断言**：`git grep -n '\[\];' -- src/kernel/include/camel/core/rtdata` 今天回 7 行，正是"对象头与柔性数组之间没有填充"这句话的另一端（`array.h:262`、`bytes.h:43`、`collection.h:110`、`string.h:186`、`struct.h:392`、`tuple.h:426`、`variant.h:81`）。
+
+**前置两条，都是读数**：① `1385` 未落尖（`merge-base --is-ancestor 1c5fd67a60 8ecaa7eb60` = False，枝已在合并位队列）；② `sizeForKind` 在尖上 0 处，但**同卡在飞的枝上已有**——`lane/C-1210-1379-value-repr-v2 @ 26c4c83197` 带着 `src/kernel/core/mm/value_size.{h,cpp}`（两笔 `S1b-2a` + 一笔把无效原子序改 `acquire` 的修正）⇒ **`S1b-2` 的真正前置是那条枝落尖**。**`S1b-2b` 这个字面在树里不存在**（`-S` 两查全 0 命中），卡面只有 `S1b-1` / `S1b-2` 的拆分；协调者按"`S1b-2` 里等 `1385` 的那一块"读作"七处 Release 守卫的尺寸权威从分配器前置头换成 kind 表"，已报决策者确认后再划边界。
+
+**待答五项**：① `gir/arena.h:160/283` 的编译层 `Block`（与 `block.h` 那个 `Block` 不是同一个）该不该自答字节数；② `gen.cpp:414/449` 的 region 位与 `gc_debug.cpp:209` 的 `isValid()` 魔数在新头里怎么表示；③ `large_obj.h` 三处 key 算术（`recycleBlock` 靠"空间自己声明装什么"还是 kind 表）；④ `free_list.h:159` / `bump_ptr.h:137` 的"尺寸不符即故障"要不要两处都在（决策者口径）；⑤ `gen.cpp:712` 那句注释在去前缀后是否仍成立（等实现落定）。
