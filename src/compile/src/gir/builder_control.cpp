@@ -6108,6 +6108,13 @@ std::vector<Type *> Builder::collectLoopAppends(
 
 void Builder::markLoopStateInPlace(
     const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial) {
+    // Where a loop's state is written in place is decided in the plan and not by rewriting the
+    // graph: `planStorageReuse` decides for every update node and `planLoopStateReuse` for the
+    // updates of a state's chain, both on the frozen graph and with the same questions this
+    // function asks below. No node is retargeted here, so every back end runs the operator the
+    // graph as written names, and the plan says of each one whether it reuses the storage it is
+    // given. The body stays as the statement of the rule the plan applies; it does not run.
+    return;
     // The decision is per state, and only a state of these four properties is rewritten: the
     // state is an array, its first value is a literal (a Data or FILL node), its next value is
     // `state->append<v>`, and the body uses that state's port nowhere else. Anything else -- a
@@ -6188,6 +6195,10 @@ void Builder::markLoopStateInPlaceOne(
     const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
     size_t index, const std::vector<node_handle_t> &nexts,
     const std::vector<node_handle_t> &stateValues, size_t portBase) {
+    // One state of the same decision: the plan decides it (`planLoopStateReuse`) from the chain
+    // this body reads, and the graph keeps the operators as the program wrote them, so nothing here
+    // retargets anything. The body below is the rule the plan re-asks, kept where it is read.
+    return;
     if (nexts.empty()) {
         return;
     }
