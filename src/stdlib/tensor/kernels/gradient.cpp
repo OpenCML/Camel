@@ -427,9 +427,9 @@ namespace {
 /// float pass (parallel.h, kNsPerFloat). It is an estimate for sizing the chunk, not a measurement
 /// per call: this pass reads two arrays, writes one and evaluates a tangent, and the isolated probe
 /// puts one element of it at 1.61 ns against 0.16 for a multiply over the same 262144 elements
-/// (test/cases/perf/step_budget.py, one thread) -- about ten plain passes. Eight is the smaller end
-/// of that order, so a chunk has to be worth the split and the chunks stay large enough that their
-/// tails are not worth counting.
+/// (test/cases/tools/perf/step_budget.py, one thread) -- about ten plain passes. Eight is the
+/// smaller end of that order, so a chunk has to be worth the split and the chunks stay large enough
+/// that their tails are not worth counting.
 constexpr double kNsPerGeluGradElement = 8.0 * kNsPerFloat;
 
 /// The unit that computes the gradient on this CPU, chosen once (the check the other per-ISA
