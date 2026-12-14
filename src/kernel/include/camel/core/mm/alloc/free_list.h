@@ -169,10 +169,15 @@ class FreeListAllocator : public IAllocator {
             // that holds raw memory has no object at all, and the same comparison is what catches
             // its stated size.
             if (payloadIsValue_) {
+                const auto *object = static_cast<const rtdata::Object *>(payload);
                 GUARD(
                     headerOf(payload)->size() == total_size,
-                    "The size derived for the released value does not match the size the block "
-                    "was allocated with");
+                    std::format(
+                        "The size derived for the released value of kind {} does not match the "
+                        "size the block was allocated with: a payload of {} bytes, a block of {}",
+                        static_cast<int>(object->kind()),
+                        payloadSize,
+                        headerOf(payload)->size()));
             } else {
                 GUARD(
                     headerOf(payload)->size() == total_size,
@@ -243,10 +248,16 @@ class FreeListAllocator : public IAllocator {
                 // by, so it is where a derivation that no longer adds up (a kind whose formula
                 // and whose allocation site have parted) shows up.
                 if (payloadIsValue_) {
+                    const auto *object = static_cast<const rtdata::Object *>(request.payload);
                     GUARD(
                         headerOf(request.payload)->size() == obj_size,
-                        "The size derived for the released value does not match the size the "
-                        "block was allocated with");
+                        std::format(
+                            "The size derived for the released value of kind {} does not match "
+                            "the size the block was allocated with: a payload of {} bytes, a "
+                            "block of {}",
+                            static_cast<int>(object->kind()),
+                            request.payloadSize,
+                            headerOf(request.payload)->size()));
                 }
             } else {
                 auto allocIt = allocatedSizes_.find(request.payload);
