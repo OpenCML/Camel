@@ -24,7 +24,7 @@
 #pragma once
 
 #include "camel/core/oper_id.h"
-#include "camel/ops/oper_shape.h"
+#include "camel/core/oper_shape.h"
 #include "camel/runtime/node_kind.h"
 
 namespace camel::core::type {

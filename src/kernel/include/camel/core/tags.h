@@ -45,10 +45,10 @@
 #include <string_view>
 #include <vector>
 
-#include "camel/common/ref.h"
 #include "camel/core/data/base.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/core/ref.h"
 
 namespace camel::runtime {
 class GCGraph;

@@ -75,12 +75,12 @@
 
 #include "camel/core/loop_kind.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/oper_shape.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/slot.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
-#include "camel/ops/oper_shape.h"
 
 #include <cstdint>
 #include <optional>
@@ -586,7 +586,7 @@ class GraphView {
     bool isOperRecord(NodeRef ref) const {
         return kindOf(ref) == NodeKind::Oper && operatorOf(ref) != camel::core::kNoOper;
     }
-    /// Which of the operations the node performs (`camel/ops/oper_shape.h`), or `None` for a node
+    /// Which of the operations the node performs (`camel/core/oper_shape.h`), or `None` for a node
     /// that performs none. The answer a reader needs when what a node *does* is what it must decide
     /// on and `operatorOf` cannot say it: a FILL and an ACCS fold into `NodeKind::Oper` and name no
     /// operator, and a node whose operation is not written down yet answers `None` rather than a

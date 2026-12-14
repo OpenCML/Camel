@@ -39,7 +39,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
-#include "camel/ops/oper_shape.h"
+#include "camel/core/oper_shape.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/oper_shape.h"

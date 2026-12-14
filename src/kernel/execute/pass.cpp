@@ -572,10 +572,9 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
     return std::nullopt;
 }
 
-
 /// Resolves the function-valued parameters of one call: the word names a function of a library
 /// module (`<module>::<function>`, the module being the path the name lies on, as
-/// camel/common/ref.h states it), and the value the pass reads is that function. The function is
+/// camel/core/ref.h states it), and the value the pass reads is that function. The function is
 /// compiled as the program the store keeps for it (its entry graph has the function's own
 /// signature and computes the library's module-level values first), and the pass receives a
 /// function value over that program, rooted by the PassArgs for as long as the arguments live.
@@ -614,7 +613,7 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
                 written));
         }
         // The word is a qualified name, and what one is the runtime's own rule states
-        // (camel/common/ref.h): the last segment is the name, the segments before it are the path
+        // (camel/core/ref.h): the last segment is the name, the segments before it are the path
         // the name lies on. The path is the library module's name here, and the module loader
         // spells a module name with '.' (Context::importModule, ModuleResolver::splitLookup): the
         // module named `std.cost` is the file std/cost.cml, so the word that names its `default`

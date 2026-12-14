@@ -28,6 +28,8 @@
 | `camel/compile/gct/*` | `camel::compile::gct` | GCT 节点与 Load |
 | `camel/utils/*` | `camel::utils` | 工具（字符串、类型 traits、断言等） |
 | `camel/common/*` | `camel::common` | Namespace、Scope、Reference、tree 等 |
+| `camel/core/ref.h` | `camel::common`（例外） | `Reference` 下移到 `camel/core/` 时保留原命名空间；改名单独成批 |
+| `camel/core/{oper_shape,subscript_form}.h` | `camel::ops`（例外） | 算子的形状与下标形式下移到 `camel/core/` 时保留原命名空间；改名单独成批 |
 | `camel/execute/*` | `camel::execute` | Executor、Pass、Frame 等 |
 | JIT（`src/.../jit/*`） | `camel::jit`、`camel::jit::x64` | 与路径一致，保持现状 |
 

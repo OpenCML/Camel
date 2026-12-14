@@ -56,12 +56,12 @@
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/oper_id.h"
+#include "camel/core/oper_shape.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/subscript_form.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/resolver.h"
-#include "camel/ops/oper_shape.h"
-#include "camel/ops/subscript_form.h"
 #include "camel/utils/append_only_table.h"
 
 #include <atomic>
@@ -707,7 +707,7 @@ class OperatorTable {
     // A conversion, a copy, a construction and a member read are four operators the front end
     // builds (`prelude.cml`) and four node kinds it still builds for the same operations; what a
     // reader needs to know is "which of the four does this node perform". The answer is the
-    // operator's (`Record::shape`, camel/ops/oper_shape.h), stated here where the operator is
+    // operator's (`Record::shape`, camel/core/oper_shape.h), stated here where the operator is
     // registered with its implementation -- one statement, read by the operator's identity, and no
     // reader comparing the letters of a URI (design section 3.8, R10).
 
@@ -721,7 +721,7 @@ class OperatorTable {
     // `t[i]`, `t[a..b:s]` and the `range(a, b, s)` that writes a step are three forms a reader has
     // to tell apart to know how many ordinary operands the node carries and which of them is the
     // step (design principles 5.4). The answer is a fact of the operator
-    // (`Record::subscript`, camel/ops/subscript_form.h), stated here where the operator is
+    // (`Record::subscript`, camel/core/subscript_form.h), stated here where the operator is
     // registered, so a reader asks what kind of form it is instead of comparing URI text. These
     // three deliberately have **no** compile-time id: an id would say which operator it is, and
     // what a reader wants here is which form it is -- a list of ids for them would be the same

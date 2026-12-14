@@ -44,10 +44,10 @@
 
 #include "camel/core/index_semantics.h"
 #include "camel/core/loop_kind.h"
+#include "camel/core/oper_shape.h"
 #include "camel/core/type/base.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
-#include "camel/ops/oper_shape.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/loop.h"
