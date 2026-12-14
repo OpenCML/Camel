@@ -179,6 +179,31 @@ try {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# A checker's footer is read into a row under the checker's own name, and the run's verdict line,
+# `[camel-remote] <name> exit <code> (...)`, names the checkout with the run's code. That name is
+# `$name`, set once from `-Path`; the console handler runs in the script's scope, so any other
+# assignment to `$name` outside a function rewrites what the verdict line prints -- a footer once did,
+# and the line read `check-doc-links exit 1` for a run whose doc-links checker passed and whose cases
+# failed. Every assignment to `$name` outside a function is counted from the syntax tree; there is one.
+$toolPath = Join-Path $here 'camel-remote.ps1'
+$parseErrors = $null
+$toolAst = [System.Management.Automation.Language.Parser]::ParseFile($toolPath, [ref]$null, [ref]$parseErrors)
+$nameAssignments = @($toolAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+        $node.Left.VariablePath.UserPath -eq 'name'
+}, $true) | Where-Object {
+    $inFunction = $false
+    for ($at = $_.Parent; $null -ne $at; $at = $at.Parent) {
+        if ($at -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $inFunction = $true; break }
+    }
+    -not $inFunction
+})
+Check 'camel-remote.ps1 parses' (@($parseErrors).Count -eq 0)
+Check 'the checkout name the verdict line prints is assigned once at script level, from -Path' (
+    $nameAssignments.Count -eq 1 -and $nameAssignments[0].Extent.Text -match 'Split-Path -Leaf \$Path')
+
 Write-Output ''
 Write-Output ("{0} checks, {1} failed" -f $checks, $failed)
 if ($failed -gt 0) { exit 1 }
