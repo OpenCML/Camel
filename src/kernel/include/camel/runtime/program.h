@@ -20,7 +20,7 @@
 
 #include "camel/core/rtdata/base.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 #include "camel/runtime/specializations.h"
 
 #include <memory>

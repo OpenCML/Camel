@@ -23,7 +23,7 @@
 #pragma once
 
 #include "camel/graph/graph.h"
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 
 #include <functional>
 

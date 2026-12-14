@@ -15,7 +15,7 @@
 
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/other.h"
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 #include "camel/runtime/node_ref.h"
 
 #include <cstdint>

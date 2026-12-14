@@ -24,7 +24,7 @@
  *   Flags    a set of bit indices, of any width
  *   Int      a 64-bit integer (an enum member, a small id)
  *   Symbol   a string
- *   Graph    a reference to a graph of the program: its GraphId (camel/runtime/graph_id.h),
+ *   Graph    a reference to a graph of the program: its GraphId (camel/core/graph_id.h),
  *            printed as its decimal digits.
  *   Tuple    a sequence of values (a group: a choice and a group id; a chain: the inlined
  *            function and the call site, nested)
@@ -39,7 +39,7 @@
 
 #pragma once
 
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 
 #include <cstdint>
 #include <functional>

@@ -9,7 +9,7 @@
 #include "camel/core/slot.h"
 #include "camel/core/source/manager.h"
 #include "camel/runtime/block_programs.h"
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 
 #include <fstream>
 #include <functional>
@@ -386,7 +386,7 @@ class Context : public std::enable_shared_from_this<Context> {
     void pinRuntimeProgram(const camel::runtime::Program *program);
     /// See GCGraphManager::unpin: the holder is done with a program it pinned.
     void unpinRuntimeProgram(const camel::runtime::Program *program);
-    /// The allocator of the program's GraphIds (camel/runtime/graph_id.h): every graph the
+    /// The allocator of the program's GraphIds (camel/core/graph_id.h): every graph the
     /// front end builds and every graph a rewrite creates takes its id from here.
     camel::runtime::GraphIdAllocator &graphIds() { return graphIds_; }
     /// The program's graph facts (camel/runtime/facts.h): what passes and back ends derived

@@ -103,7 +103,7 @@ class DraftGraphBuilder {
     /// false for a graph the compiler named because no source declared one.
     bool nameComesFromSource() const { return nameComesFromSource_; }
     void setNameComesFromSource(bool fromSource) { nameComesFromSource_ = fromSource; }
-    /// The graph's identity (camel/runtime/graph_id.h), the id of the runtime graph it encodes to.
+    /// The graph's identity (camel/core/graph_id.h), the id of the runtime graph it encodes to.
     runtime::GraphId graphId() const { return draft().id(); }
     camel::core::type::FunctionType *funcType() const { return draft().funcType(); }
     camel::core::type::TupleType *closureType() const { return draft().closureType(); }
