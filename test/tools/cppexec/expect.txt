@@ -114,6 +114,11 @@ test/cases/trans/cpp/take_positions.cml
 # empty array the fault a read of the position -1 gives.
 test/cases/trans/cpp/last_element.cml
 
+# `is_empty(xs)` (:struct/is_empty_arr): whether the array has any element at all, which is the
+# extent `len` answers being zero, and `last_or` written on it -- the empty array answers the
+# default instead of faulting the way `last` does.
+test/cases/trans/cpp/is_empty_and_last_or.cml
+
 # `fail('Kind', message)` (:op/fail): the fault the program raises itself, reported under the kind
 # it wrote -- as a statement, as a `let`'s right, as a branch's arm, and through `attempt`, whose
 # error value says the same kind.
