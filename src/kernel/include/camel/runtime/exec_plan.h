@@ -944,6 +944,21 @@ void applyRefEntriesForNode(
 void applyRefEntriesForLoopExit(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position) noexcept;
 
+/// The same rows, run for a construct that delivers its sequence as a stream, at the moment its
+/// recipe is written into the construct's value slot (`writeRegionRecipe`, stream_recipe.cpp).
+///
+/// A delivering construct has no value at its exit: what its rounds hand out is a stream, and the
+/// recipe that names it is made when the construct's value is asked for. So the rows laid at the
+/// construct's position -- the give-back of what a round held a value for -- are run where the
+/// value they are about exists, on the value just written, and the exit
+/// (`applyRefEntriesForLoopExit`) leaves them alone for a construct that delivers. The holding
+/// period of that value is therefore from the write of the recipe into the slot to the reader that
+/// gives it back here; a construct that collects its value has no such moment, and its rows stay at
+/// the exit.
+void applyRefEntriesForDeliveredValue(
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
+    slot_t produced) noexcept;
+
 /// The same rows of every loop of `frame`'s graph that the run is still inside, given back because
 /// the run is not going to leave them: a fault -- or any other exception -- unwinds past
 /// `loopEnd`'s leaving branch, so the moment those rows were waiting for never comes, and the last
