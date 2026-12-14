@@ -483,6 +483,11 @@ class ExecPlan {
             loopEvents.data() + loopEventOffsets[topoIndex],
             loopEventOffsets[topoIndex + 1] - loopEventOffsets[topoIndex]};
     }
+    /// Whether the graph holds a LOOP node of its own: a fact about the body a back end walks, and
+    /// the bytecode hand-off asks it here so that it does not walk the nodes itself. It is not
+    /// `loops`, which holds the repetitions the region model covers: a guard record is a LOOP node
+    /// that table leaves out.
+    bool bodyHasLoop = false;
 
     /// The function of each OPER node is not kept here. Resolving one can import a module, and the
     /// answer is the run's: an address a back end resolved in place is that back end's state and
