@@ -11,6 +11,10 @@
 //       test/tools/mm/sized_segment.cpp -o mm_sized
 //   ./mm_sized [bytes]
 //
+// The build host's g++ is 12.3 and its standard library has no `<format>`, which this file and the
+// space both include, so the driver is built and run on the workstation with clang++ 22.1.0; the
+// project itself builds on the host as usual.
+//
 // A space that sizes a new segment from the request always grows one big enough for the block, so
 // asking it for a block far above its configured segment size does not reach the branch this
 // reading is about: the space grows to the request and hands it out (that is exit 0, the sizing is
