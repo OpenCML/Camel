@@ -209,6 +209,12 @@ struct ExecLoop {
         bool isConstant    = false;
     };
     gc_data_idx_t stateSlot    = 0; // the slot of the LOOP node: the state, a tuple if it wraps
+    /// Bit j set when the loop takes the first value of state j over instead of making a second
+    /// name of it (`camel::runtime::loopStatesHandingOverTheirFirstValue`): the value is the one
+    /// this graph's own update made, with no other reader, so the round that writes the state in
+    /// place writes the array the loop was handed and no copy is made at the entry for a name
+    /// nothing reads.
+    uint32_t handedStates      = 0;
     gc_data_idx_t iterableSlot = 0;
     /// An EACH whose body declares the round's index as its second port: that port's slot, 0 when
     /// the body declares no such port (and always 0 for a LOOP, whose body has no index port).
