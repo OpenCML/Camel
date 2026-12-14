@@ -179,6 +179,12 @@ bool portNeedsWholeSequence(
 /// that must be kept in step. Neither `Program` nor `FactStore` is needed: the answer is the body's
 /// own reading of the graph it is asked about. The two callers are in different libraries, so the
 /// rule is defined here in the header rather than in one translation unit.
+///
+/// A reader of a sequence that a loop owns in place is asked a different question of the same
+/// shape -- whether one cell answers it, which the emptiness and the last element are and a read of
+/// the length is not -- and the loop layout states its own set (`exec_plan.cpp#readingOf`, where
+/// the count a slot keeps is decided). Two questions, two lists: a shape added to one is judged for
+/// the other by hand, and neither list is derived from the other.
 inline bool readsOnlyTheEndOf(const camel::graph::Graph &graph, camel::graph::NodeRef reader) {
     const camel::graph::GraphView &view = graph.view();
     if (!view.contains(reader)) {

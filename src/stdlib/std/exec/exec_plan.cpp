@@ -184,9 +184,15 @@ CollectionReaders collectionReaders(
         }
         return camel::core::rtdata::fromSlot<std::int64_t>(*key);
     };
-    // What a reader of the slot's array asks of it: nothing (`Nothing`), no element (`EndOnly`), or
+    // What a reader of the slot's array asks of it: nothing (`Nothing`); one cell, because the
+    // answer is only where the sequence ends -- its last element or its emptiness (`EndOnly`); or
     // the value itself (`Whole`). The masks below are what the answer turns into: a slot read only
     // by `EndOnly` readers keeps one cell, and one read by `Whole` readers keeps every round.
+    //
+    // This is not the set of readers that read no element -- a read of the length reads none and
+    // answers a whole value -- so it is stated apart from
+    // `camel/runtime/core_facts.h#readsOnlyTheEndOf`, which asks whether a reader needs an element
+    // of the value. Two questions, two lists: a shape added to one is judged for the other by hand.
     enum Reading : uint8_t { Nothing = 0, EndOnly = 1, Whole = 2 };
     std::vector<uint8_t> reading(collectionCount, Nothing);
     const auto readingOf = [&](camel::graph::NodeRef slotValue) -> uint8_t {
