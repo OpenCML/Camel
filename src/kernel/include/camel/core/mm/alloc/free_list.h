@@ -65,7 +65,16 @@ class FreeListAllocator : public IAllocator {
             GUARD(curr->size >= sizeof(FreeBlock), "Corrupted free block");
             GUARD(curr->size % alignof(slot_t) == 0, "Unaligned free block");
 
-            if (LIKELY(curr->size >= total_size)) {
+            // A block goes out only where what is left of it can be described: the exact fit, or a
+            // remainder that still stands as a free block. A remainder below `sizeof(FreeBlock)`
+            // cannot, and handing the whole block over would write its own, larger size into the
+            // header, which the releasing side cannot know: it states the size it asked for. The
+            // block is then never handed out with a header that disagrees with that statement, and
+            // a remainder too small to describe stays in the list rather than being lost.
+            const bool fitsExactly = curr->size == total_size;
+            const bool leavesFreeBlock =
+                curr->size > total_size && curr->size - total_size >= sizeof(FreeBlock);
+            if (LIKELY(fitsExactly || leavesFreeBlock)) {
                 EXEC_WHEN_DEBUG({
                     if (debugRegion_) {
                         invokePreAllocHook(PreAllocEvent{total_size, debugRegion_});
