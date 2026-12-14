@@ -15,6 +15,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
 #include "camel/execute/fault_inputs.h"
@@ -296,6 +297,29 @@ bool readOnlyBy(
     return false;
 }
 
+/// The tuple a loop's state is wrapped in, read from the type its node writes.
+///
+/// A repetition whose own value is a stream delivers the sequence of that tuple, so the node's
+/// type is the stream and the tuple is the stream's element. One that collects its rounds, and one
+/// that wraps the state without delivering it, writes the tuple itself. `nullptr` for a node that
+/// writes anything else: there is no state tuple to plan against, and a reader that took one out
+/// of a type that is not a tuple would be reading another type's bytes.
+const camel::core::type::TupleType *stateTupleOf(const camel::core::type::Type *type) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    if (type->code() == camel::core::type::TypeCode::Stream) {
+        type = static_cast<const camel::core::type::StreamType *>(type)->elemType();
+        if (type == nullptr) {
+            return nullptr;
+        }
+    }
+    if (type->code() != camel::core::type::TypeCode::Tuple) {
+        return nullptr;
+    }
+    return static_cast<const camel::core::type::TupleType *>(type);
+}
+
 /// Plans a loop of several values of state as its k components (ExecLoop::stateComponents): the
 /// body ends in a tuple construction whose only reader is the LOOP node, and every component is a
 /// value a node of the body writes. Then the construction is not run (plan.elidedAt, whose index
@@ -306,10 +330,15 @@ bool readOnlyBy(
 /// being several values (design principles 3.10) or a value in its own right? Only when nothing
 /// but the loop reads it, and every component is computed inside the body (not a port and not a
 /// captured value: the state is written into those slots every round), is it the former.
+///
+/// A repetition that delivers its rounds as a stream is none of these: the tuple the body makes is
+/// the position that round hands out, so it is the value of the round and not an artefact of the
+/// state being several values -- eliding it would give the sequence one tuple for every position.
 bool planStateComponents(
     const GCGraph &graph, const ControlRegions &regions, ExecPlan &plan, uint32_t bodyRegion,
     gc_node_ref_t loopRef, ExecLoop &loop, size_t &elidedTopo) {
-    if (loop.collectionCount != 0 || loop.stateCount < 2 || loop.valueType == nullptr) {
+    if (loop.delivers || loop.collectionCount != 0 || loop.stateCount < 2 ||
+        loop.valueType == nullptr) {
         return false;
     }
     const auto results = graph.view().inputs(loopRef, camel::graph::PortGroup::Context);
@@ -515,7 +544,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // in this file is; the type it writes is the face's answer.
         loop.stateSlot = dataIndexOf(graph, ref);
         if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
-            loop.valueType = static_cast<const camel::core::type::TupleType *>(view.typeOf(ref));
+            loop.valueType = stateTupleOf(view.typeOf(ref));
         }
         loop.origin = view.originOf(ref);
         // What the construct hands the program says how it hands it over: a repetition whose own
