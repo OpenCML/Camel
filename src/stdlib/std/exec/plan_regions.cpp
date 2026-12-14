@@ -550,24 +550,7 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         // carries the edges its path implies.
         work.reduced = work.next;
         if (n <= 4096) {
-            const size_t words = (n + 63) / 64;
-            std::vector<uint64_t> reach(n * words, 0);
-            for (size_t i = n; i-- > 0;) {
-                uint64_t *mine = reach.data() + i * words;
-                std::vector<uint32_t> kept;
-                for (uint32_t succ : work.reduced[i]) {
-                    if ((mine[succ / 64] >> (succ % 64)) & 1U) {
-                        continue;
-                    }
-                    kept.push_back(succ);
-                    mine[succ / 64] |= uint64_t{1} << (succ % 64);
-                    const uint64_t *theirs = reach.data() + static_cast<size_t>(succ) * words;
-                    for (size_t w = 0; w < words; ++w) {
-                        mine[w] |= theirs[w];
-                    }
-                }
-                work.reduced[i] = std::move(kept);
-            }
+            camel::execute::reduceImpliedSuccessors(work.reduced);
         }
         // Whether anything here can run beside anything else is what the chains say: one chain
         // means the order is total.

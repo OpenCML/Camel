@@ -458,7 +458,7 @@ expect_output_contains = ["'len'"]
 
 [[tests]]
 name = "rulings.open_interval_read_to_array"
-desc = "	o_array builds the array a range's integers are, and a range with an end left out has no array: 	o_array(..3) is refused by name where the call is written, with the same rule the .. form meets."
+desc = "`to_array` builds the array a range's integers are, and a range with an end left out has no array: `to_array`(..3) is refused by name where the call is written, with the same rule the .. form meets."
 kind = "negative"
 case = "../../../cases/parse/rulings/open_interval_read_to_array.cml"
 args = ["--diag-format", "short", "${case}"]
