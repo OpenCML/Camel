@@ -45,7 +45,7 @@
   {"path": "test/cases/para/core/file_chunk_hash.cml", "criteria": ["a", "b"],
    "reason": "prints a wall-clock time: 'Chunk hashing completed in 0.08 seconds'",
    "evidence": "zero-pass repeats differed in both runs"},
-  {"path": "test/cases/smoke/core/fib10_pipeline.cml", "criteria": ["a", "b"],
+  {"path": "test/cases/parse/fib10_pipeline.cml", "criteria": ["a", "b"],
    "reason": "prints a wall-clock time: 'Fibonacci(10) = 55 (computed in 0.0000 seconds)'",
    "evidence": "zero-pass repeats differed in both runs; passed the three-repeat check by chance in a harness trial"},
   {"path": "test/cases/modules/std/fs/basic.cml", "criteria": ["a"],

@@ -64,7 +64,7 @@ fi
 
 step "version" camel_cmd --version
 
-step "smoke fib10" sh -c "\"$CAMEL_EXE\" '$root/test/cases/smoke/core/fib10_pipeline.cml' std::fvm | grep -F 'Fibonacci(10) = 55'"
+step "smoke fib10" sh -c "\"$CAMEL_EXE\" '$root/test/cases/parse/fib10_pipeline.cml' std::fvm | grep -F 'Fibonacci(10) = 55'"
 
 # Two cells of the matrix, through the driver the table uses, so a failure here is the table's own path.
 two_cells() {

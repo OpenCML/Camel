@@ -10,7 +10,7 @@
  * Nothing here is timed and nothing here asserts a duration: the numbers are what the library
  * says about itself, and the plan beside this file checks that the line parses.
  *
- *   camel --arg n=1024 test/cases/perf/gemm_library_status.cml tensor::fuse std::fvm
+ *   camel --arg n=1024 test/cases/modules/tensor/gemm_library_status.cml tensor::fuse std::fvm
  */
 
 import { gemm_library_status, gemm_library_threads, num_threads, sum, zeros } from tensor

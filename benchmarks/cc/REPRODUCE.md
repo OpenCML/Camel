@@ -83,7 +83,7 @@ out/latest/bin/camel hello.cml std::gir | head -5
 #         O01 [label="EXIT", type="EXIT"];
 #         N00 [label="process:user_name", type="OPER", origin=..., span="3:12-3:21", ...];
 
-out/latest/bin/camel test/cases/smoke/core/fib10_pipeline.cml std::fvm
+out/latest/bin/camel test/cases/parse/fib10_pipeline.cml std::fvm
 # Start computing fibonacci(10)...
 # Fibonacci(10) = 55 (computed in 0.0000 seconds)
 
@@ -118,7 +118,7 @@ node scripts/build.js                       # prints "CAMEL_PACKAGE_MINIMAL: bui
 ls out/latest/stdlib/*.cmo                  # exactly the modules that line named
 ls out/latest/libs                          # libcamel.so only
 out/latest/bin/camel hello.cml              # Hello, <your user name>!
-out/latest/bin/camel test/cases/smoke/core/fib10_pipeline.cml std::fvm
+out/latest/bin/camel test/cases/parse/fib10_pipeline.cml std::fvm
 # Fibonacci(10) = 55 (computed in 0.0000 seconds)
 ```
 

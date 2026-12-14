@@ -1074,7 +1074,6 @@ if (plansForChanges(['no/such/directory/file.txt']) !== null) {
 // the rule for its own harness may name it (checked below).
 for (const file of [
     'benchmarks/train.py',
-    'test/cases/perf/fib_recursive.cml',
     'test/plans/perf/fib.plan.toml',
     'test/plans/stress/gpu/tiles_regions.plan.toml',
     'test/plans/stress/mm/gc.plan.toml',

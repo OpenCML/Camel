@@ -1502,7 +1502,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         let clockStart = started
         let ready = false
         // A test must not write into the tree it is testing. A Python harness that imports a module
-        // beside it (`test/cases/perf/reduce_layout.py` imports `step_budget.py`) leaves a
+        // beside it (`test/cases/tools/perf/reduce_layout.py` imports `step_budget.py`) leaves a
         // `__pycache__` behind, and one left in a checkout makes the case ledger's answer depend on
         // which test ran first -- the ledger reads the filesystem, so it sees a cache written this
         // run. The interpreter is told not to write bytecode; a test that needs its own value sets

@@ -15,7 +15,7 @@ workload, at the same sizes, measured the same way*:
   * the same sizes and the same cell definition (d_model 64, 256, 1024; `batch`/`sequence` growing
     with the width; `d_ff = 2 d`; 16 heads per 16 features; vocabulary 32; two blocks);
   * the same in-process wall number, kept and labelled as a wall number;
-  * plus the step's CPU time by the method `test/cases/perf/step_budget.py` committed: the slope of
+  * plus the step's CPU time by the method `test/cases/tools/perf/step_budget.py` committed: the slope of
     the process's CPU seconds (user + system, from `/usr/bin/time -v`) against its step count over
     two run lengths, so the start-up and the host's preemptions cancel;
   * plus the step split by kernel from `std::profile`, whose operator rows are shares of the
@@ -64,7 +64,7 @@ sys.path.insert(0, str(HERE))
 
 import measure  # noqa: E402  (the committed harness: shape_for, scaled_source, env, parsing)
 
-# The step split the way test/cases/perf/step_budget.py committed it: the same generated program
+# The step split the way test/cases/tools/perf/step_budget.py committed it: the same generated program
 # with its timed body replaced by the forward alone and by the forward plus the backward, so the
 # backward and the update are the differences of three runs of the same text.  It is what makes a
 # "how much of this step is the matrix multiply" claim a measurement rather than a subtraction.

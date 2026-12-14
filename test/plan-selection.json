@@ -4,7 +4,7 @@
         {
             "comment": "The front-end AST record (feat/parse/frontend.plan.toml) holds a line for every .cml of the repository outside internal/ and the skipped directories (test/tools/parsecheck/corpus.py, counted by scripts/check-ast-hashes.mjs with inAstScope in scripts/lib/reading-scope.mjs). A .cml added, changed or deleted anywhere reads it, beside whatever plan the path selects on its own; test/tools/selection-ast-scope.test.mjs checks that this rule and inAstScope select the same files.",
             "suffix": ".cml",
-            "except": ["internal/", "test/cases/perf/"],
+            "except": ["internal/"],
             "exceptSegments": [".git", "node_modules", "build", "out", "tmp", "third_party", "dist", "vendor", ".cache", "__pycache__", "tmp_q", "results"],
             "exceptSegmentPrefix": "out_lr",
             "plans": ["feat/parse/frontend.plan.toml"]
@@ -40,8 +40,7 @@
             "comment": "A test case: its directory is looked up under test/plans/feat (compile, linear, modules/tensor, modules/nn.plan.toml, tools/unicode -> tools, ...). Its `also` names the plan that reads every case of the tree: `feat/parse/frontend.plan.toml` hashes every `.cml` file of the repository into `test/plans/feat/parse/golden/ast_hashes.txt`, so a case that lands without being recorded there is a file that changed with nothing reading it. That hole is asymmetric, which is what makes it worth a rule: a change to the golden itself already selects the parse directory (a non-plan file under test/plans selects the plans that own it), so the only case nobody saw was the one nobody recorded. `--tier fast` keeps the plan's fuzz test in the layer it belongs to; its snapshot test is 1.3 s, measured on the gate host.",
             "paths": ["test/cases/"],
             "plans": "feat/",
-            "also": ["feat/parse/frontend.plan.toml"],
-            "except": ["test/cases/perf/"]
+            "also": ["feat/parse/frontend.plan.toml"]
         },
         {
             "comment": "The standard library is inside the module tree now (`lib/std/` holds the core's files and the passes, `lib/<module>/` a module), and a plan directory mirrors a module, not the library: this narrower match comes first, so a `lib/std/` change is read by the file rules only, the way a `src/passes/` change was before the layout move.",
@@ -71,8 +70,8 @@
             "plans": ["feat/parse/frontend.plan.toml", "feat/modules/onnx.plan.toml", "feat/modules/onnx_with_forms.plan.toml", "feat/trans", "feat/compile/enum.plan.toml", "feat/modules/onnx_c7_in_program.plan.toml", "feat/modules/onnx_cc_backward.plan.toml"]
         },
         {
-            "comment": "The core smoke programs are read by three opt plans as well as by the smoke plan.",
-            "paths": ["test/cases/smoke/core/"],
+            "comment": "The three programs the smoke plan and three opt plans share are read by those plans besides the feature plans their directories mirror.",
+            "paths": ["test/cases/parse/fib10_pipeline.cml", "test/cases/para/prl_scheduler.cml", "test/cases/runtime/empty_program.cml"],
             "plans": ["feat/parse/frontend.plan.toml", "smoke", "feat/opt/each_find_value_slot.plan.toml", "feat/opt/each_node.plan.toml", "feat/opt/each_stream_components.plan.toml"]
         },
         {
@@ -106,8 +105,8 @@
             "plans": ["feat/parse/frontend.plan.toml", "feat/runtime/cost_probes.plan.toml", "feat/effects/commit_tier_inplace.plan.toml"]
         },
         {
-            "comment": "The regression programs are read by the stale-read plan.",
-            "paths": ["test/cases/regress/"],
+            "comment": "The regression program is read by the stale-read plan.",
+            "paths": ["test/cases/linear/loops/nested_loop_counter_in_index.cml"],
             "plans": ["feat/parse/frontend.plan.toml", "regress/nested_loop_stale_read.plan.toml"]
         },
         {
@@ -121,8 +120,8 @@
             "plans": [{ "plan": "feat/tools/selfchecks.plan.toml", "layer": true }]
         },
         {
-            "comment": "The two count guards of the training step read cases that live under test/cases/perf, which the directory rule keeps out of `--changed` on purpose (the plans measured there are perf plans, which a change never selects). The guards judge counts, not time, so an edit to a program a guard reads selects that guard and nothing else (`ownCases`).",
-            "paths": ["test/cases/perf/step_budget.py", "test/cases/perf/reduce_layout.py"],
+            "comment": "The count guards of the training step read measurement programs that live under test/cases/tools/perf: the directory rule resolves that directory to feat/tools, whose plans do not read them, and the plans measured there are perf plans, which a case change never selects. The guards judge counts, not time, so an edit to a program a guard reads names that guard by ownership (`ownCases`) beside whatever the directory rule selects.",
+            "paths": ["test/cases/tools/perf/step_budget.py", "test/cases/tools/perf/reduce_layout.py"],
             "plans": [{ "plan": "feat/step_counts.plan.toml", "ownCases": true }, { "plan": "feat/reduce_layout_counts.plan.toml", "ownCases": true }]
         },
         {
@@ -780,11 +779,6 @@
             "comment": "The context-lifetime case: the directory rule above keeps the slow GC plan off it, and this is the fast plan that runs it.",
             "paths": ["test/cases/mm/gc/context_lifetime.cml"],
             "plans": ["feat/mm/context_lifetime.plan.toml"]
-        },
-        {
-            "comment": "The smoke cases: test/plans/smoke is outside the feat/ tree, so no directory rule can mirror test/cases/smoke.",
-            "paths": ["test/cases/smoke/"],
-            "plans": ["smoke"]
         },
         {
             "comment": "The resource-surface cases (`resource`/`unordered`, `#resource` on a nominal type, `uses`/`pure` on a declaration or a function type): they are front-end/compile cases, and both plans that read them are files under feat/compile. The generic test/cases directory rule mirrors this directory only as far as `test/plans/feat/effects` (the masking-transition plan, which is not one of them), so both are named here. `effects_syntax` reads 50 of the directory's 55 programs and is named for the whole directory; `feat/compile/inferred_resources` reads three of them (`err_inferred_invariant_position.cml` and the two `unreachable_pair` readings), and it is named by ownership (`ownCases`) the way `feat/showcase_s2` above and `feat/mm/capacity` name a plan that reads one or a few programs of a directory -- without `ownCases` an edit to any other program here would drag a plan that does not read it into the run. A plan named for this directory is a plan `--changed` can reach: before the second entry, `inferred_resources` was selected by no case path at all, and the runner self-test said so. The runtime plans (feat/modules, feat/tools, feat/trans) do not read these cases, so they are not added. `feat/compile/atomic` reads three `atomic_*` programs of this directory and is named by ownership for the same reason: it too was reachable from no case path.",

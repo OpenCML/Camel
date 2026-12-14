@@ -14,7 +14,7 @@ name = "perf.instruction_counts_load"
 desc = "The naive step's instructions per step at d=64 while 48 spinners hold the host, next to the same measurement taken at ambient load: the point of the pair is what moves and what does not."
 kind = "behavior"
 tool = "python"
-case = "../../cases/perf/instruction_counts.py"
+case = "../../cases/tools/perf/instruction_counts.py"
 args = ["${case}", "measure", "--sizes", "64", "--lengths", "64,512", "--repeats", "2", "--control-repeats", "2", "--induce-load", "96", "--load-seconds", "600", "--load-settle", "75", "--label", "induced-load", "--json", "${test_tmp}/instruction-counts-load.json", "--work", "${test_tmp}/work"]
 expect_exit = 0
 expect_stdout_contains = ["instruction counts: PASS"]

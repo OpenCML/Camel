@@ -7,7 +7,7 @@
  * the written place as written, so `r`, which only stands in the index, was kept as a cell, and a cell
  * a nested loop writes is not carried by the loop around it: every round started from the value
  * `r` was declared with, and the counters never ran out. The smallest shape is
- * `test/cases/regress/nested_loop_counter_in_index.cml`; this program is read at n = 5, 6 and 7 by
+ * `test/cases/linear/loops/nested_loop_counter_in_index.cml`; this program is read at n = 5, 6 and 7 by
  * `test/plans/regress/nested_loop_stale_read.plan.toml`, whose answers are the reference's.
  *
  * The permutation order is the CLBG program's own incremental one (rotate `perm1` by `r`, step `r`

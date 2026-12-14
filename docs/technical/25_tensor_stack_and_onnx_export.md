@@ -738,7 +738,7 @@ every summation order, so the thread count never had to be bounded for the
 numbers to stay inside it; `#strict` and `safe_fp` withhold the library
 entirely, which is what keeps the canonical path's bits.
 
-**The curve it is read from.** `test/cases/perf/gemm_threads_curve.cml`
+**The curve it is read from.** `test/cases/modules/tensor/gemm_threads_curve.cml`
 measures both implementations in one process at six thread counts over the
 shapes of the naive-in-expert-out sweep, twelve interleaved rounds per point,
 `sum` inside the timed region so the product is forced. Milliseconds, median and
@@ -775,7 +775,7 @@ is removed, not capped.
 
 **The same cells with one pool and the rows split.** Two copies of the
 base build and two of the row-split build, ten interleaved rounds, order rotated
-each round, `test/cases/perf/gemm_threads_curve.cml`; loads 79-160. Milliseconds,
+each round, `test/cases/modules/tensor/gemm_threads_curve.cml`; loads 79-160. Milliseconds,
 median of the ten rounds per build; the two copies of the same build are the null
 control, and the last column is the largest per-cell distance between those two
 copies (the host's resolution floor). A cell is only read when the before/after

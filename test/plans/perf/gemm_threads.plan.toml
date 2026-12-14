@@ -25,7 +25,7 @@ tags = ["perf", "tensor", "threads"]
 name = "curve"
 desc = "One process measures the library GEMM and the canonical GEMM at six thread counts over the shapes of the sweep: every point prints, none of them is zero or non-finite."
 kind = "behavior"
-case = "../../cases/perf/gemm_threads_curve.cml"
+case = "../../cases/modules/tensor/gemm_threads_curve.cml"
 args = ["${case}", "--arg", "rounds=1", "--arg", "reps=1", "tensor::fuse", "std::jit"]
 expect_exit = 0
 # The cost bound is this test's own CPU time (user + system), and the timeout below is its liveness

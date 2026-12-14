@@ -14,7 +14,7 @@
  * `ms` is a mean over `reps` calls inside the round, not a best-of; the plan reads the maximum
  * GFLOP/s over the rounds, and the JSON recorded next to the model holds the medians.
  *
- *   camel -t 1 --arg rounds=3 --arg reps=1 test/cases/perf/gemm_canonical_shapes.cml tensor::fuse std::jit
+ *   camel -t 1 --arg rounds=3 --arg reps=1 test/cases/modules/tensor/gemm_canonical_shapes.cml tensor::fuse std::jit
  */
 
 import { seed } from random

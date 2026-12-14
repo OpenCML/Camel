@@ -33,7 +33,7 @@ the frequency written down, is `python3 test/tools/timeitloop/timeitloop.py`.
 name = "gc_timeit_cycles.mark_sweep"
 desc = "Ten --timeit cycles of alloc_small: every cycle runs and the collector sweeps."
 kind = "behavior"
-case = "../../cases/perf/gc/alloc_small.cml"
+case = "../../cases/mm/gc/alloc_small.cml"
 args = ["--passes", "std::profile gc_stats=1 report=false hints=false,std::nvm",  "--timeit", "std::nvm/10", "${case}", "--arg", "reps=200000", "--diag-format", "json"]
 
 expect_exit = 0

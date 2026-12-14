@@ -6,7 +6,7 @@ desc = "An EACH whose space is written as several sequences (`for (x, y) in (a, 
 
 [defaults]
 kind = "behavior"
-case = "../../../cases/smoke/core/prl_scheduler.cml"
+case = "../../../cases/para/prl_scheduler.cml"
 timeout_ms = 20000
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

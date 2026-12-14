@@ -39,7 +39,7 @@
 #
 #   linear/nvm/acc.cml                       prints the wall-clock seconds it measured
 #   linear/nvm/fib.cml                       prints the wall-clock seconds it measured
-#   perf/fib_recursive.cml                   prints the wall-clock seconds it measured
+#   linear/fib_recursive.cml                 prints the wall-clock seconds it measured
 #   linear/jit/perf_fib_smoke.cml            prints the wall-clock seconds it measured
 #   para/core/monte_carlo_pi.cml             prints the seconds the measurement took
 #   para/core/unordered_foreach_timing.cml   prints the seconds the measurement took
@@ -62,7 +62,7 @@
 not_comparable=(
     test/cases/linear/nvm/acc.cml
     test/cases/linear/nvm/fib.cml
-    test/cases/perf/fib_recursive.cml
+    test/cases/linear/fib_recursive.cml
     test/cases/linear/jit/perf_fib_smoke.cml
     test/cases/para/core/monte_carlo_pi.cml
     test/cases/para/core/block_sort_merge.cml
