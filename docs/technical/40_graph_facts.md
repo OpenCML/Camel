@@ -65,7 +65,7 @@ compares them, in release builds too; a stale fact reads as absent and is droppe
 
 **GraphId and revision** name a graph and its content:
 
-- `GCGraph::id()`: the graph's `GraphId` (`camel/runtime/graph_id.h`), allocated by the program
+- `GCGraph::id()`: the graph's `GraphId` (`camel/core/graph_id.h`), allocated by the program
   (`Context::graphIds()`) and kept by every commit for the copy it encodes of a graph; a graph a
   rewrite creates gets a new one.
 - `GCGraph::revision()`: a process-wide number. A commit keeps it for a graph it did not

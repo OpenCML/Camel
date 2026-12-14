@@ -1,0 +1,20 @@
+// Integer arithmetic wraps around (design principles 5.1): the sum, the difference, the product and
+// the quotient of two integers are the two's-complement result of the operation at the type's
+// width, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back
+// as the smallest integer rather than faulting. Nothing here is a "too large" the language refuses:
+// the width is the type's and the answer is the value the bits give.
+//
+// The point of the case is that the answer is the language's and not the compiler's: a signed
+// overflow written as a plain C++ `+` is undefined, so a build is free to answer anything, and two
+// back ends of one program could answer differently. The numbers below are the wrapped ones, and
+// every back end has to print them.
+func main() sync {
+    let hi: int = 9223372036854775807
+    let lo: int = -hi - 1
+    println(hi + 1)
+    println(lo * -1)
+    println(lo / -1)
+    println(hi * 2)
+    println(lo - 1)
+    println(-lo)
+}

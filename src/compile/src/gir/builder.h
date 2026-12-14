@@ -790,7 +790,7 @@ class Builder {
     /// with it (`std::macro`), so it takes the `macro` fact of the declaration it is written in.
     camel::core::attr::AttrSetId enclosingDeclaration_ = camel::core::attr::kNoAttrs;
     /// Their graphs, by `UnitGraphKey`: a graph is dropped after it is built and its address is
-    /// reused, its id is not (camel/runtime/graph_id.h) -- and the unit is part of the name,
+    /// reused, its id is not (camel/core/graph_id.h) -- and the unit is part of the name,
     /// because a compile per unit names each unit's graphs from that unit's own counter.
     std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs_;
     // Inside a `var` declaration: the names it binds are variables.

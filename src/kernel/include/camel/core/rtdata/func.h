@@ -8,7 +8,7 @@
 
 #include <new>
 
-#include "camel/runtime/graph_id.h"
+#include "camel/core/graph_id.h"
 
 namespace camel::runtime {
 class GCGraph;

@@ -38,10 +38,10 @@
 
 #pragma once
 
+#include "camel/core/graph_id.h"
 #include "camel/core/slot.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
-#include "camel/runtime/graph_id.h"
 
 #include <cstddef>
 #include <cstdint>

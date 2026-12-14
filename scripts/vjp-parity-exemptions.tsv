@@ -147,3 +147,4 @@ max_axis_stated	lane-axistated	`rulesets/transpose.cml#max_axis_stated_t` files 
 min_axis_stated	lane-axistated	`rulesets/transpose.cml#min_axis_stated_t` files it; `min_axis_stated` is `max_axis_stated`'s rule with the mask flipped, so the engine row and this one are one decision
 mean_stated	lane-axistated	`rulesets/transpose.cml#mean_stated_t` files it; the engine has no row for the stated key, and the whole-tensor mean is answered through `mean_axis`
 sum_axis_stated	lane-axistated	`rulesets/transpose.cml#sum_axis_stated_t` files it; the engine has no row for the stated key, while `sum_stated`'s forward rule answers the whole-tensor form
+print	engine-autodiff	`debug::print` writes the observed channel and gives its value back -- the engine's rule for it is `identityVjp` (`lib/debug/operators.cpp`) -- and the key has no tangent space of its own: the library files no law in either half, so the reverse question is never asked of it

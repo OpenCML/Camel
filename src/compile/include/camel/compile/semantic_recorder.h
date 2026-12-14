@@ -17,8 +17,8 @@
 
 #pragma once
 
+#include "camel/core/graph_id.h"
 #include "camel/core/source/ids.h"
-#include "camel/runtime/graph_id.h"
 
 #include <string>
 #include <vector>

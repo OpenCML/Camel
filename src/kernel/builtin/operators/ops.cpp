@@ -31,6 +31,36 @@
 
 #include "camel/core/error/runtime.h"
 
+namespace {
+
+// The four integer operations of the language wrap around at the type's width (design principles
+// 5.1): two's-complement arithmetic, computed here in the unsigned type, which C++ defines, and
+// converted back to the same bits. A signed sum that overflows is undefined in C++ -- a build may
+// answer anything, may drop the test that depends on it, and two of its back ends may disagree --
+// so no kernel of this file writes one. The `std::cpp` translation writes the same wrap into the
+// standalone program it prints (`camel/standalone/num.h`), which is where its arithmetic wraps too.
+template <std::signed_integral T> constexpr T wrappedAdd(T left, T right) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(left) + static_cast<U>(right));
+}
+
+template <std::signed_integral T> constexpr T wrappedSub(T left, T right) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(left) - static_cast<U>(right));
+}
+
+template <std::signed_integral T> constexpr T wrappedMul(T left, T right) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(left) * static_cast<U>(right));
+}
+
+template <std::signed_integral T> constexpr T wrappedNeg(T value) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(U{0} - static_cast<U>(value));
+}
+
+} // namespace
+
 namespace mm = camel::core::mm;
 using namespace camel::core::error;
 using namespace camel::core::context;
@@ -230,7 +260,7 @@ slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs += rhs;
+    lhs         = wrappedAdd(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -239,7 +269,7 @@ slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs += rhs;
+    lhs         = wrappedAdd(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -273,7 +303,7 @@ slot_t __builtin__assn_sub_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs -= rhs;
+    lhs         = wrappedSub(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -282,7 +312,7 @@ slot_t __builtin__assn_sub_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs -= rhs;
+    lhs         = wrappedSub(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -309,7 +339,7 @@ slot_t __builtin__assn_mul_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs *= rhs;
+    lhs         = wrappedMul(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -318,7 +348,7 @@ slot_t __builtin__assn_mul_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs *= rhs;
+    lhs         = wrappedMul(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -509,13 +539,13 @@ slot_t __builtin__ge_s__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__add_ii__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 left  = norm.get<Int32>(0);
     Int32 right = norm.get<Int32>(1);
-    return toSlot(left + right);
+    return toSlot(wrappedAdd(left, right));
 }
 
 slot_t __builtin__add_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 left  = norm.get<Int64>(0);
     Int64 right = norm.get<Int64>(1);
-    return toSlot(left + right);
+    return toSlot(wrappedAdd(left, right));
 }
 
 slot_t __builtin__add_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -541,13 +571,13 @@ slot_t __builtin__add_ss__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__sub_ii__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 lhs = norm.get<Int32>(0);
     Int32 rhs = norm.get<Int32>(1);
-    return toSlot(lhs - rhs);
+    return toSlot(wrappedSub(lhs, rhs));
 }
 
 slot_t __builtin__sub_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 lhs = norm.get<Int64>(0);
     Int64 rhs = norm.get<Int64>(1);
-    return toSlot(lhs - rhs);
+    return toSlot(wrappedSub(lhs, rhs));
 }
 
 slot_t __builtin__sub_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -569,13 +599,13 @@ slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, Context &ctx) {
     case TypeCode::Int32: {
         Int32 lhs = norm.get<Int32>(0);
         Int32 rhs = norm.get<Int32>(1);
-        return toSlot(lhs * rhs);
+        return toSlot(wrappedMul(lhs, rhs));
     }
 
     case TypeCode::Int64: {
         Int64 lhs = norm.get<Int64>(0);
         Int64 rhs = norm.get<Int64>(1);
-        return toSlot(lhs * rhs);
+        return toSlot(wrappedMul(lhs, rhs));
     }
 
     case TypeCode::Float32: {
@@ -829,12 +859,12 @@ slot_t __builtin__neg__(ArgsView &with, ArgsView &norm, Context &ctx) {
     switch (t) {
     case TypeCode::Int32: {
         Int32 v = norm.get<Int32>(0);
-        return toSlot(-v);
+        return toSlot(wrappedNeg(v));
     }
 
     case TypeCode::Int64: {
         Int64 v = norm.get<Int64>(0);
-        return toSlot(-v);
+        return toSlot(wrappedNeg(v));
     }
 
     case TypeCode::Float32: {

@@ -138,3 +138,27 @@ verify_script = """
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "integer_wraparound"
+desc = "Integer arithmetic wraps around at the type's width (design principles 5.1): the sum, the difference, the product and the quotient are the two's-complement result of the operation, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back as the smallest integer. The four back ends run one program and print six values; the entry pins all six and requires the four to agree byte for byte. The arithmetic is written in the kernels as the unsigned operation and converted back to the same bits, so nothing here depends on what a build makes of a signed overflow."
+kind = "behavior"
+case = "../../../cases/linear/runtime/integer_wraparound.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["-9223372036854775808\n-9223372036854775808\n-9223372036854775808\n-2\n9223372036854775807\n-9223372036854775808"]
+timeout_ms = 60000
+
+[[tests]]
+name = "integer_wraparound_cpp"
+desc = "`std::cpp` prints the program as standalone C++, and the integer arithmetic of the printed program is the wrapping helpers of the standalone runtime -- `rt::add`, `rt::sub`, `rt::mul`, `rt::neg`, `rt::div` -- not a C++ `+`, `-` or `*` on two signed values. The helpers are written in `camel/standalone/num.h` in the unsigned type and converted back, the same writing the kernels use, so the printed program computes the six values the four back ends print. The entry pins the helper calls; a printed sum of two `int64_t` would fail it."
+kind = "behavior"
+case = "../../../cases/linear/runtime/integer_wraparound.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["rt::add(", "rt::sub(", "rt::mul(", "rt::neg(", "rt::div("]
+expect_output_not_contains = ["int64_t{9223372036854775807} + "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
