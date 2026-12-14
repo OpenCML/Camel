@@ -4251,3 +4251,19 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **并写清一处冲突**：判据 ①（1.10#1 对 B 情形重新成立）**本卡不可验**——B 情形的成组循环体今天不存在（`plan_regions.cpp:98-101` 对 `!plan.loops.empty()` 直接 refuse），留给路线 B 落地后验，卡面写明"未验及原因"。
 
 **A 情形的基线不需要新用例**：`test/plans/feat/probe/refleak.plan.toml:172-193` 的 `probe.call_box_loop_outer.released` 四后端、期望 `created=1 / released=1 / live=0 / missing=0`，它的 `desc` 原文就写着"那一行等在 LOOP 节点的 position 上、循环离开时跑"——条目本身是基线，改完码仍绿即逐字不变。
+
+### `1389` 落尖 `c1e64b77f7`：块边界少报 8 字节的修法
+
+枝 `97f2845626`（换底后的单笔，`parents=89c3aac2d8`）：`free_list.h` **+10/−1** —— 只把"切不开的整块"从放行里去掉（余量恰好为 0、或余量够一个 `FreeBlock` 才放行）。批读数：`compile: 1 of 1`、`builds 1`、`buildSeconds` **933.992**（host `BUILD_SECONDS=896.4`，今晚最长的一笔，因为它是被广泛包含的头）、`ast_hashes` **0 文件**、`scripts/guards-baseline.json` **0 文件**、`moved-entries` 8267→8267（0/0/0）、`tip 形状 = 合并提交`（两父 `89c3aac2d8` + `97f2845626`、`tree=5c2dc3e132de`）、守卫全平（`133/133`、`258/300`、`79527/85000`、`29/29`，其余 0/0）、`skipped` 空。**落点内容与枝尖逐字节相同**（`git diff --stat 97f2845626 c1e64b77f7` 为空、两侧 `tree` 同一个 `5c2dc3e132de`）⇒ "`1157` 跑的是将要发的这棵树"这句话由此成立，不是"看起来一样"。
+
+**换底就是一次读数修正**：这条修法原本叠在 `1385` 的七处保护之上；`rebase --onto` 到现尖只留修法那一笔，`git merge-base --is-ancestor 1c5fd67a60 HEAD` 为假 ⇒ 1385 的内容没跟进来。车道换枝后同趟重编（`fingerprint 6521f1aef6ba`、1749 source files、`tangshan88`）拿到 `total 160 / pass 86 / fail 0 / reds 0`，三例转绿（`mm.complex::values` 63.47 ms、`complex.fastvm` 60.21 ms、`grain.eight_threads` 457.77 ms），`concurrent_alloc.prl_rounds` 不再中止。
+
+**同一夜的两组同签名证据（都转给 `1157` 做 A/B）**：`1385` 的 Debug 层里 `para.core::map_chunks.prl` 在错账树上 Debug 红、Release 绿，中止点 `free_list.h(154)`；`1388` 车道在 `89c3aac2d8` 上跑的 Debug 层里 `para.handoff/grain.mask_is_the_process_own` SIGABRT 于 `free_list.h(152)`。两条都只中止在 `headerOf(payload)->size() == total_size` 这一条判据上。
+
+### 分支清理第 2 轮第一批：删九条已合枝
+
+先核 `merge-base --is-ancestor <枝> 89c3aac2d8` = 0、再看没有工作树占着，删掉 `1374`、`1378`、`1381`、`1325`、`1384` 两条、`1370-continued`、`1157` 的旧枝、以及改名前的旧枝 `tag-export-order`；另五条（`1377`、`1370`、`1383`、`1180`、值表示的旧名枝）因工作树还占着先不动。事项的 `branches` 同步从 30 条清到 21 条——**已合且删掉的枝不再留名字**，要点名就写 sha。
+
+### 文档批 `8ac9240960`
+
+两笔文档提交（`item.toml` 单独一笔）+ 一个合并提交，父 `c1e64b77f7` + `3d3d4363ca`；`moved-entries` 0/0/0、`compile` 侧 0（只动 `internal/` 与 `internal/work/`）。内容：块边界缺陷卡与 `1391`（`freeBulk` 覆盖债）、两条新裁定（读 `sizeof(ObjectHeader)` 一律读 `header.h:112-117` 的 `static_assert`：Debug 16 / Release 8；落点归属只能靠祖先关系验，"形状对了"不等于"归属对了"）、以及清枝后的枝名单。
