@@ -4325,3 +4325,26 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 
 零构建段（`lane-rules-engine`）把这张卡的性质换了：A3 到得了（fast 层里真带 `--gc-stress` 的两条 `concurrent_alloc.prl_rounds` 与 `prl.gc_stress_major` 都在 1385 那趟 Debug 批内且 PASS；`core.plan.toml:372` 那条 `concurrent_alloc.prl_gc_stress` 是 `tier = "slow"`，fast 层没跑它——这一处是车道自己更正过来的），但两个 `freeBulk` 调用点都用块头自己的事实造请求（`gen.cpp:836-838`、`:870-872`），于是 `totalFor(header->objSize()) ≡ header->size()` **恒真**；A1 能响是因为 `Block` 报 `blockBytes()`（`capacity_ + 64`），不是块头。**判乙**：判据改成"求值读数（`std::gc::summary` 的 `freedElderObjects > 0`）+ 恒真证明 + A1 对照句"，红线不变（守卫不动、不造非法调用方），预算 1 次 Debug 构建。**附带一处措辞更正**：1385 表里"A3 命中 0 次"是 0 次中止、不是 0 次求值——这句已同步进两张卡。
 **同一条更正的读法**：车道上一版把 `core.plan.toml:372` 当"批内 PASS"引证过，那一条是 `tier = "slow"`、`alloc=5,safepoint=1` 的 `concurrent_alloc.prl_gc_stress`，而 1385 那趟 Debug 跑的是 fast 层 ⇒ **它没跑**。更正后真正支撑"求值路径走过"的是两条 fast 条目：`concurrent_alloc.prl_rounds`（`core.plan.toml`，`--gc-stress alloc=5,safepoint=1 … std::prl gc_stats=1 diag=true`）与 `prl.gc_stress_major`（`prl_handoff_functional.plan.toml`，`safepoint=1 --gc-check verify=both`），两条 PASS。**"这条在批内跑过"要先看它的 `tier`，再看那趟读的是哪一层**——层错一处，证据就整条作废，而引证的人自己看不出差别。
+
+### `1157` 交错对照交回：不关，但 `152` 族归零（12-14 夜）
+
+形状：5 轮 `A,A,B,B` 交错，A=`89c3aac2d8`、B=`97f2845626`（**树与 `c1e64b77f7` 相同**，即 `1389` 落点那棵树），每趟 12 条 `-t 8` + 6 条 `-t 4`，Debug、`-Jobs 8`，逐趟记 1 分钟 load（每轮内两点落在同一段漂移里 ⇒ 交错成立、可以相减）。
+
+```
+崩数      -t 8  8 → 4     -t 4  7 → 3     合计 15 → 7        ⇒ 没归 0
+签名族    free_list.h(152) headerOf(payload)->size()==total_size   12 → 0   （两侧各 180 次执行）
+          iterateAllocated/obj_size 守卫 1 → 2、Array::setSlot 1 → 1、SIGSEGV 1 → 3、内部错 0 → 1
+翻面      修前崩修后不崩：b5_d/b2_a/b5_b(t8)、c5_b/c5_c(t4)
+          修前不崩修后崩：c5_e(t4，exit 1 内部错，判非信号——同侧漏检 ≈28%，且失败模式与 B 侧其他崩不同)
+两条 -Entry  para.core/map_chunks.prl、para.handoff/grain.mask_is_the_process_own：A、B 两侧都 PASS（单趟）
+```
+
+**判**：决策者口径是"崩 → 0 才关 `1157`"，15 → 7 ⇒ **卡不关**；`152` 族 12 → 0 是"这条账修对了"的正面读数，且 B 侧就是现尖代码 ⇒ **记在已落地的 `1389` 修法上**。两条 `-Entry` **不补 10 趟**（签名族就是 152，补 20 次构建换不回新信息；要留钉等下一趟 Debug 层）。剩下四族 **交 `C-1210-1382`**（V5 跨线程计数用原子），并要求它先给"哪一族由这条机理产生"的读数，不许把四族当一件事修。枝 `ed569e2b77`（3 文件 +67/−1 止血）**不进队列**：A/B 对照里没量过它 ⇒ 按第一百零一条改 `evidence/` 冻结留物证。
+
+### 两条并行的排批动作
+
+**`1388` 换底到新尖**：原 pin `441cdcc7e4` 的父链停在 `168318ef06`，合并位核出 `is-ancestor(尖, 枝) rc=1` ⇒ 那是"枝基比尖旧"的形状，不是今晚验收的干净形状。车道 `rebase --onto ddd37640fd 168318ef06` 零冲突，新枝尖 `d8405e484a`（三点面仍 1 文件 `exec_plan.cpp` +64/−0、`is-ancestor(尖,枝) rc=0`、只一笔），已把新 sha 交给合并位重跑预检并起批。
+
+**`fsh-dev` 零构建批**：决策者查出插件读数变旧的根因（每一拍对每条远端枝各起一次 `git merge-base`，串行 105 条 ⇒ 一拍拖到十几分钟、超过 5 分钟间隔后后续拍子被跳过），修法两笔在 `fsh-dev`（一次 `for-each-ref --merged=origin/develop`，21.4 s → 0.34 s；读数带 `took` 每段毫秒）。尖 `9f5a758a08` 的三点面只有 `internal/tools/camel-oversight/measure.js`（44/26）⇒ 构建输入 0 个，派合并位起零构建批，并要求单列 `builds`/`buildSeconds` 与「merged 提交 == tip？」。
+
+**窗口**：`1385` 计时的三条判据里 (a) 因 `1157` 交回而成立，(b) 仍不成立（`load1` 24.5/27.9/36.4），(c) 等两条批落完。已告诉车道自己读两点、读到 ≥8 就报，**不许用 24 的负载跑那 10 趟**（那会长得像证据）。
