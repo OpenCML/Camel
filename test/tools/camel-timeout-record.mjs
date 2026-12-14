@@ -19,7 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
