@@ -15,8 +15,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -153,7 +155,7 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
     if (!plain.has_value() && !loopStateAppend && !copyingForm && !declaredReuse) {
         return std::nullopt;
     }
-    const StorageReuse decided = plan.storageReuseOf(ref);
+    const StorageReuse decided = plan.storageReuseOf(ref).value_or(StorageReuse::None);
     // An in-place form the plan decided nothing about: the back end still runs the in-place form
     // the node names, and that form asks the array at run time (Array::canWriteInPlace), which is
     // the `by-count` reading. The loop-state append asks the array by construction, and so does an
@@ -603,11 +605,12 @@ StateRead readLoopState(
         bool everyCopies    = true;
         bool answered       = true;
         for (const gc_node_ref_t update : chain) {
-            const StorageReuse decision = plan->storageReuseOf(update);
-            if (decision == StorageReuse::None) {
+            const std::optional<StorageReuse> inPlan = plan->storageReuseOf(update);
+            if (!inPlan.has_value() || *inPlan == StorageReuse::None) {
                 answered = false;
                 break;
             }
+            const StorageReuse decision = *inPlan;
             const bool inPlaceForm = table.plainForm(plan->operatorUriFor(update)).has_value();
             const bool handsOver   = decision != StorageReuse::Copy;
             if (inPlaceForm != handsOver) {
@@ -852,7 +855,22 @@ void planLoopStateReuse(const GCGraph &graph, ExecPlan &plan) {
                 const size_t at = update < plan.topoIndexByRef.size() ? plan.topoIndexByRef[update]
                                                                       : ExecPlan::kNotInPlan;
                 if (at == ExecPlan::kNotInPlan || at >= plan.storageReuseAt.size()) {
+#ifndef NDEBUG
+                    // The rule gave an answer for a chain node the plan holds no slot for. A
+                    // release build drops it, which is the safe answer and the one the reading
+                    // cannot see; a debug build says so, with the graph, the node and the answer
+                    // that was about to be dropped.
+                    throw std::logic_error(
+                        std::format(
+                            "loop-state reuse: graph '{}' node {} is on a loop state's chain and "
+                            "the plan holds no slot for it, so the answer {} the rule gave would "
+                            "be dropped silently",
+                            graph.name(),
+                            update,
+                            static_cast<int>(written)));
+#else
                     continue;
+#endif
                 }
                 plan.storageReuseAt[at] = written;
             }
