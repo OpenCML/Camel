@@ -734,12 +734,12 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-d3324a17cf2cad7b ok src/stdlib/prelude.cml
+ff43f4f7abdc63b3 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
-78018ceadb70832f ok src/stdlib/re.cml
+4efe8247f434fda6 ok src/stdlib/re.cml
 26820378f0a5552d ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
