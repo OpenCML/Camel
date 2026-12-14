@@ -53,8 +53,11 @@ UpdateVerdict verdictOfDecision(StorageReuse decision) {
     case StorageReuse::ByArrayCount:
         return UpdateVerdict::ByCount;
     case StorageReuse::Copy:
-    case StorageReuse::None:
         break;
+    case StorageReuse::None:
+        // The plan holds the node and decided nothing: `None` is the safe answer, not a decision to
+        // copy, and printing it as `copied` made the two indistinguishable.
+        return UpdateVerdict::Undecided;
     }
     return UpdateVerdict::Copied;
 }
@@ -106,6 +109,8 @@ const char *updateVerdictWord(UpdateVerdict verdict) {
         return "declared";
     case UpdateVerdict::Copied:
         return "copied";
+    case UpdateVerdict::Undecided:
+        return "undecided";
     }
     return "copied";
 }
@@ -173,7 +178,7 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
     if (copyingForm) {
         read = decided == StorageReuse::Input || decided == StorageReuse::ByArrayCount
                    ? verdictOfDecision(decided)
-                   : UpdateVerdict::Copied;
+                   : UpdateVerdict::Undecided;
     } else if (!plain.has_value() || decided == StorageReuse::None) {
         // An in-place form the plan decided nothing about, the loop-state append, and an operator
         // that only declared reuse: the form asks the array at run time.
@@ -204,6 +209,7 @@ void dumpStorageReuse(
         size_t byCount       = 0;
         size_t declared      = 0;
         size_t copied        = 0;
+        size_t undecided     = 0;
         for (size_t index = 0; index < plan.topo.size(); ++index) {
             const gc_node_ref_t ref = plan.topo[index];
             const std::optional<UpdateVerdict> read = updateVerdictOf(plan, ref);
@@ -227,6 +233,9 @@ void dumpStorageReuse(
             case UpdateVerdict::Copied:
                 ++copied;
                 break;
+            case UpdateVerdict::Undecided:
+                ++undecided;
+                break;
             }
             // Every shape answers its own name from the table: the loop-state form has a call shape
             // of its own now (`declareCallForm("std:struct/append_arr_owned", ...)` beside the two
@@ -236,9 +245,10 @@ void dumpStorageReuse(
             os << "COPIES " << placeOf(*graph, ref, sources) << " " << name << " "
                << updateVerdictWord(*read) << "\n";
         }
-        os << "COPIES " << graph->name() << " updates " << (inPlace + byCount + declared + copied)
-           << " in-place " << inPlace << " by-count " << byCount << " declared " << declared
-           << " copied " << copied << "\n";
+        os << "COPIES " << graph->name() << " updates "
+           << (inPlace + byCount + declared + copied + undecided) << " in-place " << inPlace
+           << " by-count " << byCount << " declared " << declared << " copied " << copied
+           << " undecided " << undecided << "\n";
     }
 }
 

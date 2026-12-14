@@ -91,18 +91,30 @@ class Program;
  *             it is this tool's word and is written here (src/kernel/runtime/storage_reuse.cpp,
  *             `UpdateVerdict`), not a member of `StorageReuse` (camel/runtime/exec_plan.h);
  *   copied    the plan proved the old value has a holder the update must leave alone
- *             (StorageReuse::Copy), or the node is the copying form of an operator that has an
- *             in-place form -- `v = v->append(x)` on an array the compiler did not hand over, where
- *             the operator allocates the result by construction. This is the performance cliff the
- *             tool is named for.
+ *             (StorageReuse::Copy), or it handed the copying form the value it was given, so the
+ *             in-place form runs. This is the performance cliff the tool is named for;
+ *   undecided the plan holds the node and decided nothing about it (StorageReuse::None): the node
+ *             is the copying form of an operator that has an in-place form, and it allocates the
+ *             result by construction -- not because any rule proved it must. Kept apart from
+ *             `copied` on purpose: a slot nobody decided is not a slot that was decided to copy,
+ *             and one word for both would make "the rule answered" and "the rule was never asked"
+ *             one reading (`None` is a safe answer, not a decision).
  *
  * A source position the node does not have ({file, line, column} absent, which a synthetic node
- * has) falls back to `<graph>@<node>`, so a row is never nameless: an update is either `copied` or
- * in-place, and never silent.
+ * has) falls back to `<graph>@<node>`, so a row is never nameless: an update is `copied`,
+ * `undecided` or one of the three forms' words, and never silent.
  *
  * Then one line per graph, which is the count, and what makes a zero visible instead of silence:
  *
- *   COPIES <graph> updates <n> in-place <n> by-count <n> declared <n> copied <n>
+ *   COPIES <graph> updates <n> in-place <n> by-count <n> declared <n> copied <n> undecided <n>
+ *
+ * `copied` counts the updates the plan proved it must allocate for, and `undecided` the updates
+ * whose slot the plan decided nothing about -- the copying form allocates by construction, and no
+ * decision of the plan made that happen. The two are separate columns on purpose: one number for
+ * both would make "the rule was asked and answered copy" and "the rule was never asked" one
+ * reading, which is what this tool is read for. The two are also the two halves of the slots the
+ * reading asks the plan about: `copied` + `undecided` = the updates whose answer is the copying
+ * question (design principles 10.5).
  *
  * A graph with no update node prints that line with `updates 0`: "this program has no update to
  * reuse storage for" is a reading, and a missing line would not be. A graph there is nothing to
@@ -113,14 +125,18 @@ void dumpStorageReuse(
     const Program &program, std::ostream &os,
     const camel::source::SourceContext *sources = nullptr);
 
-/// The four words the reading prints, and the one place they are written.
+/// The five words the reading prints, and the one place they are written.
 ///
-/// Three of them are the plan's own answers (`StorageReuse`, camel/runtime/exec_plan.h), and the
-/// fourth -- `Declared` -- is not: the plan never writes it into `storageReuseAt`, because a node
-/// whose only claim is its operator's declaration has no decision to record. So it is the reading's
-/// word and is written here, beside the two words that are not the plan's either (an in-place form
-/// the plan decided nothing about, and the copying form a plan decision cannot describe); keeping
-/// it in the core enum made a member nobody could write look like a fourth decision.
+/// Three of them are the plan's own answers (`StorageReuse`, camel/runtime/exec_plan.h), and two --
+/// `Declared` and `Undecided` -- are not: the plan never writes either into `storageReuseAt`,
+/// because a node whose only claim is its operator's declaration has no decision to record, and a
+/// node the plan decided nothing about has no decision to read. So they are the reading's words,
+/// written here, beside the two answers that are the form's rather than the plan's (an in-place
+/// form the plan decided nothing about reads `by-count`, which is what the back end runs; the
+/// loop-state append asks the array by construction). `Undecided` is the word for the slot the plan
+/// holds and decided nothing about (`StorageReuse::None`): it is counted apart from `copied` so
+/// that an empty decision is not read as a decision to copy -- the one confusion this column must
+/// not have.
 ///
 /// It is public because the readers of a decision have to agree on the words: the reading prints
 /// them, and a back end that has to name the same answer in its own output (std::cpp writes the
@@ -130,10 +146,13 @@ enum class UpdateVerdict : uint8_t {
     InPlace,  // the plan proved it and hands the storage over (StorageReuse::Input)
     ByCount,  // asks the array's own count at run time (StorageReuse::ByArrayCount, or no decision)
     Declared, // the operator claims it reuses an operand; no count was taken and none is claimed
-    Copied,   // proven to copy, or the copying form of an operator that has an in-place one
+    Copied,   // the plan proved the copy (StorageReuse::Copy), or the copying form the plan handed
+              // the value it was given, so the in-place form runs
+    Undecided, // the plan holds the node and decided nothing about it (StorageReuse::None): the
+               // copying form allocates by construction, and no decision made that happen
 };
 
-/// The word a verdict prints: `in-place`, `by-count`, `declared`, `copied`.
+/// The word a verdict prints: `in-place`, `by-count`, `declared`, `copied`, `undecided`.
 const char *updateVerdictWord(UpdateVerdict verdict);
 
 /// The plan's answer for one node of its graph, or nullopt when the node is not an update -- its

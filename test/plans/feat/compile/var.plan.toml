@@ -736,7 +736,7 @@ timeout_ms = 30000
 # prints one count line per graph, and `__root__` -- the graph that holds nothing but the call into
 # `main` -- prints `updates 0 in-place 0 by-count 0 declared 0 copied 0` for every program. A pattern
 # that accepted any graph's line therefore ended in `copied 0` for a program whose updates never
-# changed: `^COPIES .* updates [0-9]+ in-place [0-9]+ by-count [0-9]+ declared [0-9]+ copied 0$` (this
+# changed: `^COPIES .* updates [0-9]+ in-place [0-9]+ by-count [0-9]+ declared [0-9]+ copied 0 undecided 0$` (this
 # entry's pattern before) was satisfied by that line, so a program that lost its update altogether --
 # printed the same values from a `let`, say -- still read green. The two numbers that make the row the
 # reading, one update and `by-count`, are only in `main`'s line.
@@ -749,7 +749,7 @@ case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1$"]
 timeout_ms = 30000
 # The state a `loop` starts a `var` from is the `var` as it stands where the loop is written, not the
 # value its declaration gave it: the last write before the loop is the version the head is entered
@@ -806,7 +806,7 @@ case = "../../../cases/compile/var/append_in_arm.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1$"]
 timeout_ms = 30000
 
 [[tests]]
@@ -818,7 +818,7 @@ case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1$"]
 timeout_ms = 30000
 
 [[tests]]

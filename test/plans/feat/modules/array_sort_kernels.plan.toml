@@ -59,10 +59,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
-    const tally = lines.find((l) => /^COPIES main updates \d+ in-place \d+ by-count \d+ declared \d+ copied \d+$/.test(l))
+    const tally = lines.find((l) => /^COPIES main updates \d+ in-place \d+ by-count \d+ declared \d+ copied \d+ undecided \d+$/.test(l))
     assert(tally, `main's tally is not in the reading: ${JSON.stringify(lines)}`)
-    // Five numbers in the tally: updates, in-place, by-count, declared, copied.
-    const [updates, inPlace, byCount, declared, copied] = tally.match(/\d+/g).map(Number)
+    // Six numbers in the tally: updates, in-place, by-count, declared, copied, undecided.
+    const [updates, inPlace, byCount, declared, copied, undecided] = tally.match(/\d+/g).map(Number)
     // Ten sort sites, and the plan is asked about all ten: four rebindings of a name
     // (`v_i = v_i->sort`) and six calls on an array that is still read afterwards.
     assert(updates === 10, `the sort sites the plan was asked about: ${tally}`)
@@ -75,7 +75,14 @@ verify_script = """
     // moved is where it is decided.
     assert(inPlace === 0 && byCount === 0,
         `no sort over a static-area constant may reuse its storage in place: ${tally}`)
-    assert(copied === 10, `all ten sorts ask the plan for a copy of the constant's storage: ${tally}`)
+    // The plan decided nothing about any of the ten (`undecided`): none of them is a decision to
+    // copy, the slot is empty and the copying form allocates by construction. `copied` counts the
+    // updates the plan proved must allocate and is 0 here; the two columns together are the ten
+    // slots the reading asked the plan about.
+    assert(copied === 0 && undecided === updates,
+        `all ten sorts ask the plan for a copy of the constant's storage, and the plan decided none: ${tally}`)
+    assert(copied + undecided + inPlace + byCount + declared === updates,
+        `the tally adds up: ${tally}`)
 }
 """
 timeout_ms = 60000

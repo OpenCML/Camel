@@ -46,7 +46,7 @@ try {
 
 // A row of the reading: the place, the operator's written name, and the plan's word. The graph
 // summary lines (`updates <n> ...`) and `no-plan` lines are not rows.
-const rowShape = /^COPIES (\S+:\d+:\d+) (\S+) (in-place|by-count|declared|copied)$/
+const rowShape = /^COPIES (\S+:\d+:\d+) (\S+) (in-place|by-count|declared|copied|undecided)$/
 const rows = reading
     .split(/\r?\n/)
     .map((line) => rowShape.exec(line))
@@ -57,11 +57,17 @@ const rows = reading
 // update the writer hands to the Camel runtime through the bridge (an operator that only
 // declares it reuses an operand) has no word in the code, and this check claims none for it.
 const carried = /^(append|sort|set_index)/
-const readWords = rows.filter((row) => carried.test(row.name)).map((row) => row.word)
+// `undecided` and `copied` are one tag in the code: the plan deciding nothing and the plan deciding
+// to copy both run the form that allocates. The reading tells them apart (that is the point of the
+// word); the code has one answer for both, and this maps the reading's word onto it.
+const codeOfReading = { 'in-place': 'in-place', 'by-count': 'by-count', copied: 'copied', undecided: 'copied' }
+const readWords = rows
+    .filter((row) => carried.test(row.name))
+    .map((row) => codeOfReading[row.word])
 
-// The code's words, in the order the code writes them. Three answers for four reading words:
+// The code's words, in the order the code writes them. Three tags for five reading words:
 // `declared` is the block's count in the code too (the declaration *is* that the leaf asks the
-// array), which is `ByCount` there.
+// array), which is `ByCount` there; and `undecided` is `Copy` (above).
 const codeWords = [...payload.stdout.matchAll(/rt::Reuse::(InPlace|ByCount|Copy)\b/g)].map(
     (found) => ({ InPlace: 'in-place', ByCount: 'by-count', Copy: 'copied' })[found[1]]
 )
