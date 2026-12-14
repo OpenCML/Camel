@@ -1198,7 +1198,7 @@ if ($CancelCheckout -ne '' -and -not $Cancel) {
 # and this side says so before anything is pushed or built.
 $fullSuite = $Tier -eq 'all' -and -not $Changed -and -not $AsMerge -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
 if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^|[\\/])stress([\\/]|$)' }).Count -gt 0)) {
-    Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner approval; pass -ApprovedBy <dispatch id> (for example D-1202-340)'
+    Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner''s approval; -ApprovedBy takes only the dispatch id that relays the owner''s approval of this run -- without that approval, no dispatch id of the decision-maker or the coordinator stands in for it'
     exit 2
 }
 $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }

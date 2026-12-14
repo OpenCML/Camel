@@ -698,7 +698,7 @@ function refuseUnapprovedLayer(flags) {
     if (tier === 'fast') return
     fail(
         2,
-        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：带上 --approved-by <派工号>（例如 D-1202-340）再跑`,
+        `晋级只读整树快层：这一趟的 --layer 读的是 ${tier ?? '计划自己声明的层'}，需要负责人批准：--approved-by 只填转达负责人这一次批准的那条派工号；没有负责人的批准，决策者或协调者自己的派工号不能顶`,
     )
 }
 
