@@ -2157,18 +2157,20 @@ function benchmarkSampleCount(benchmark) {
 }
 
 /**
- * The CPU reading of a test: the last JSON line test/tools/child-cpu.mjs wrote on file descriptor
- * 3. A missing or unreadable reading is a reason the caller turns into a failed margin -- a margin
- * the runner cannot read has examined nothing.
+ * The CPU reading of a test: the last JSON line its producer wrote on file descriptor 3 -- camel
+ * itself where it reports its own time (src/tools/camel-cli/cpu_report.cpp), test/tools/child-cpu.mjs
+ * where the runner wraps the command. A missing or unreadable reading is a reason the caller turns
+ * into a failed margin -- a margin the runner cannot read has examined nothing -- and the reason
+ * names the producer that was asked, so "no report" says which one stayed silent.
  */
-function readCpuReport(text) {
+function readCpuReport(text, producer) {
     const line = String(text || '')
         .split('\n')
         .map((entry) => entry.trim())
         .filter(Boolean)
         .pop()
     if (!line) {
-        return { cpuMs: null, reason: 'the runner got no CPU report from test/tools/child-cpu.mjs' }
+        return { cpuMs: null, reason: `the runner got no CPU report from ${producer}` }
     }
     let report
     try {
@@ -4482,7 +4484,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // A `parallel = false` test passes no hook and keeps its slot to the end (see executePlans).
     if (typeof logContext.releaseSlot === 'function') logContext.releaseSlot()
     const cpuReading = wrapForCpu || reportsItself
-        ? readCpuReport(proc.cpuReport)
+        ? readCpuReport(
+              proc.cpuReport,
+              reportsItself ? 'camel itself (src/tools/camel-cli/cpu_report.cpp)' : 'test/tools/child-cpu.mjs',
+          )
         // Nothing was wrapped, because this host has no reading to take: the reason is still
         // recorded, so that `cpu_ms: null` never has to be read as `0` by whoever opens the record
         // later.
