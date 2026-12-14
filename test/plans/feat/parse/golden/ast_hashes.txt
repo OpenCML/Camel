@@ -758,7 +758,7 @@ f97c1a5a935366eb ok src/stdlib/time.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 3a2038fc50bd40bd ok src/stdlib/types.cml
 38f4e2aa7f71b98d ok src/stdlib/vjp.cml
-82d62444f29559fe ok src/stdlib/autodiff/signatures/autodiff.cml
+607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
@@ -3814,6 +3814,7 @@ ed54f2d66bafe6cb ok test/cases/modules/autodiff/with_grad_old_name.cml
 9699349249d94f31 ok test/cases/modules/autodiff/jax_names/has_aux_false.cml
 8c7bf5c4fb81759e ok test/cases/modules/autodiff/jax_names/has_aux_not_constant.cml
 6ff2f02258d11391 ok test/cases/modules/autodiff/jax_names/has_aux_not_constant_with.cml
+1279ee8cf930a641 ok test/cases/modules/autodiff/jax_names/has_aux_not_constant_with_grad.cml
 b386f0e10dea8dd0 ok test/cases/modules/autodiff/jax_names/has_aux_plain.cml
 b0ae09ff6c0950d6 ok test/cases/modules/autodiff/jax_names/has_aux_true_positional.cml
 345a372f74c90b04 ok test/cases/modules/autodiff/jax_names/jvp.cml

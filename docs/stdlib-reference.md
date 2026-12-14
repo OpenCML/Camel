@@ -9365,7 +9365,7 @@ let step = with_grad(func <w: float>(x: float) { w * x })
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
@@ -9383,7 +9383,7 @@ let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: tr
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
 ```
 
 The plain transform of the pair above, written with its value: `has_aux: false` is the same

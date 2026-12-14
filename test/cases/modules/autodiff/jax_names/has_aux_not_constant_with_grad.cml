@@ -1,0 +1,26 @@
+/**
+ * `with_grad`'s `has_aux` is a compile-time parameter, the same one `grad` declares: the value a
+ * call gives it selects the implementation the call reaches -- `autodiff:with_grad_aux` for `true`,
+ * `autodiff:with_grad_noaux` for `false` -- so it is read where the call is compiled, and a value
+ * the calling program computes names neither. The refusal is the one every `constas` parameter
+ * gets: `ConstasValueNotConstant`, naming the parameter and the type it was declared over.
+ *
+ * The declaration says so (`autodiff/signatures/autodiff.cml`, `constas has_aux`), and this case
+ * is the engine's half of that sentence -- `has_aux_not_constant.cml` is `grad`'s half, and
+ * `has_aux_not_constant_with.cml` is a declaration's own `with` list.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func loss(x: float) => float {
+    return w * x
+}
+
+func choose(flag: bool) sync {
+    let stepped = with_grad(loss, flag)<2.0>(1.0)
+    println(stepped)
+}
+
+func main() sync {
+    choose(true)
+}
