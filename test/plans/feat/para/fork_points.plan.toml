@@ -1,0 +1,38 @@
+tier = "fast"
+
+# The plan's print of its fork points: one line per repetition of the graph, saying how many chains
+# a round's body cuts into and whether the rounds may be arranged freely. The parameter is
+# `std::prl`'s own (`plan_print`), so a run that does not ask writes what it wrote before.
+
+[[tests]]
+name = "prl.fork_points_printed"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` writes one `FORKPOINT` line per repetition of the graph, on stderr, naming the chains of a round's body: an EACH whose round is two calls with no value between them is a body of two chains, and the rounds may be arranged freely."
+case = "../../../cases/para/core/each_body_two_chains.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+assert(lines.length >= 1, `no FORKPOINT line: ${input.normalized.stderr}`)
+const each = lines.find((line) => line.includes('kind=each'))
+assert(each !== undefined, `no line about the EACH: ${lines.join(' | ')}`)
+assert(each.includes('chains=2'), `the round's body is not two chains: ${each}`)
+assert(each.includes('can_split=1'), `the EACH's rounds are not said to be arrangeable: ${each}`)
+}
+"""
+
+[[tests]]
+name = "prl.fork_points_off"
+kind = "behavior"
+tier = "fast"
+desc = "Without the parameter the plan writes no such line: adding the print leaves every other run's output unchanged."
+case = "../../../cases/para/core/each_body_two_chains.cml"
+args = ["-t", "4", "${case}", "std::prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+assert(!input.normalized.stderr.includes('FORKPOINT'), `unexpected fork-point line: ${input.normalized.stderr}`)
+}
+"""
