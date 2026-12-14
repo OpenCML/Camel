@@ -2773,7 +2773,7 @@ function printTreeVerdict(verdict) {
         // its own line below, and a green line that contradicted it would be the wrong reading.
         console.log(
             `${COLORS.cyan}[TREE]${COLORS.reset} clean: the run left nothing under the checkout ` +
-                `(git status --porcelain -u normal: ${verdict.beforeCount} before, ${verdict.afterCount} after, ` +
+                `(git status --porcelain --untracked-files=normal: ${verdict.beforeCount} before, ${verdict.afterCount} after, ` +
                 `${verdict.watched} director${verdict.watched === 1 ? 'y' : 'ies'} watched)`
         )
     }
