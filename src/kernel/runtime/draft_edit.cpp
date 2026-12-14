@@ -251,16 +251,19 @@ void GraphDraft::recordValueMove(gc_node_ref_t from, gc_node_ref_t to) {
     // The erasure of a node whose value the record already says went somewhere is not the answer
     // "nobody carries it": the value moved first (`extract` collapses a class onto the writing that
     // stays and then takes the others out), and a reader that stopped at the erasure would be told
-    // the value was dropped. The earlier move is the one that answers.
+    // the value was dropped. The earlier move is the one that answers. `carriedValues_` is the
+    // record's own index of that, so one erasure costs one lookup and not a walk over every move
+    // recorded before it -- a pass that collapses a class and erases the rest would otherwise be
+    // quadratic in the class's size.
     if (to == kInvalidNodeRef) {
-        const bool carried = std::ranges::any_of(valueMoves_, [&](const ValueMove &move) {
-            return move.from == from && move.to != kInvalidNodeRef;
-        });
-        if (carried) {
+        if (carriedValues_.contains(from)) {
             return;
         }
     }
     valueMoves_.push_back(ValueMove{.from = from, .to = to});
+    if (to != kInvalidNodeRef) {
+        carriedValues_.insert(from);
+    }
 }
 
 } // namespace camel::runtime
