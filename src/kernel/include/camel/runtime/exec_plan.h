@@ -35,7 +35,9 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -428,7 +430,13 @@ class ExecPlan {
     // which copies; the two forms that reuse the storage run the in-place form, which asks the
     // array itself where the plan could not prove it (StorageReuse::ByArrayCount).
     std::vector<StorageReuse> storageReuseAt; // by topo index; None for every other node
-    StorageReuse storageReuseOf(gc_node_ref_t ref) const;
+    /// The plan's decision for one node, or `std::nullopt` when the plan holds no entry for that
+    /// reference at all -- the reference is not one of the graph this plan was built from. That is
+    /// a different answer from `StorageReuse::None`, which says the plan holds the node and
+    /// decided nothing about it: a run that executes a graph its plan does not cover answers
+    /// `nullopt` here, and a reading that folded the two together could not tell "no entry" from
+    /// "no decision".
+    std::optional<StorageReuse> storageReuseOf(gc_node_ref_t ref) const;
     /// How many update nodes the plan decided each way.
     size_t storageReuseCount(StorageReuse decision) const;
 
@@ -727,6 +735,16 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// leaves every such part reading as a value the callee made, which is what the plan did before it
 /// could tell them apart.
 std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
+
+/// What a debug build prints when it finds a node the plan holds no entry for: how many plans this
+/// process built, and the graph the last one was built for (`buildExecPlan` records both). It says
+/// which shape the fault has -- a plan never made for this graph, or a plan made for another one --
+/// without adding a field to `ExecPlan` and without a second reading.
+struct PlanBuildReport {
+    uint64_t count = 0;
+    std::string graph;
+};
+PlanBuildReport planBuildReport();
 
 /// ---- The anchor, asked from an executor -------------------------------------------------------
 //

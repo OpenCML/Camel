@@ -31,9 +31,11 @@
 #include <algorithm>
 #include <atomic>
 #include <format>
+#include <mutex>
 #include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <unordered_set>
 
@@ -2254,10 +2256,12 @@ const camel::core::type::Type *ExecPlan::exitTypeAt(size_t topoIndex) const {
     return directCallExitTypes[topoIndex];
 }
 
-StorageReuse ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
+std::optional<StorageReuse> ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
     const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
-    return index == kNotInPlan || index >= storageReuseAt.size() ? StorageReuse::None
-                                                                 : storageReuseAt[index];
+    if (index == kNotInPlan || index >= storageReuseAt.size()) {
+        return std::nullopt;
+    }
+    return storageReuseAt[index];
 }
 
 size_t ExecPlan::storageReuseCount(StorageReuse decision) const {
@@ -2297,7 +2301,29 @@ std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
     const auto *body                = graph->nodeBodyAs<GCOperBody>(ref);
     const std::string_view declared = body->uri();
     const auto &table               = camel::core::OperatorTable::instance();
-    const StorageReuse decided      = storageReuseOf(ref);
+    const std::optional<StorageReuse> decidedInPlan = storageReuseOf(ref);
+#ifndef NDEBUG
+    if (!decidedInPlan.has_value()) {
+        // A node the plan has no entry for is a graph the plan does not cover; a debug build says
+        // so instead of running a form nobody decided. The line carries what separates the two
+        // shapes of that fault: how many plans this process built and for which graph. Zero builds
+        // means the plan was never made for the graph being run; a build for another graph means
+        // the run is reading a plan keyed on the wrong graph object.
+        const PlanBuildReport built = planBuildReport();
+        throw std::runtime_error(
+            std::format(
+                "execution plan: graph '{}' node {} has no entry in this plan (the plan holds {} "
+                "node(s); {} plan(s) built in this process, the last for graph '{}'). A back end "
+                "was about to run a node the plan never saw, and with no entry it would run the "
+                "form the node names and be read as a copying decision.",
+                graph->name(),
+                ref,
+                topo.size(),
+                built.count,
+                built.graph));
+    }
+#endif
+    const StorageReuse decided = decidedInPlan.value_or(StorageReuse::None);
     // The two forms an update has, and the two swaps:
     //
     //   * an *in-place* form runs itself, which asks the array at run time
@@ -2321,7 +2347,36 @@ std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
     return std::string(declared);
 }
 
+namespace {
+
+/// How many plans this process built, and the graph the last one was built for. A debug build
+/// prints it beside "this node has no entry in the plan", so the two shapes of that fault can be
+/// told apart without a second reading: zero builds means the plan being run was never made for
+/// the graph being run, and a build for another graph means the run is reading a plan keyed on
+/// the wrong graph object. Nothing in a release build reads it, and no plan holds it.
+std::atomic<uint64_t> gPlansBuilt{0};
+std::mutex gPlanBuildMutex;
+std::string gLastPlanGraph;
+
+std::string recordPlanBuilt(const GCGraph &graph) {
+    const std::lock_guard<std::mutex> guard(gPlanBuildMutex);
+    gPlansBuilt.fetch_add(1, std::memory_order_relaxed);
+    gLastPlanGraph = graph.name();
+    return gLastPlanGraph;
+}
+
+} // namespace
+
+PlanBuildReport planBuildReport() {
+    const std::lock_guard<std::mutex> guard(gPlanBuildMutex);
+    PlanBuildReport report;
+    report.count = gPlansBuilt.load(std::memory_order_relaxed);
+    report.graph = gLastPlanGraph.empty() ? std::string("(none)") : gLastPlanGraph;
+    return report;
+}
+
 std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
+    (void)recordPlanBuilt(graph);
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
