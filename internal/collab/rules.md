@@ -1231,3 +1231,25 @@ node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …
 3. **交回里多写一行**："本轮工具来自 `<绝对路径>`，blob `<前 10 位>`，与尖上那份相同/不同"——写在构建账旁边。今晚就是因为缺这一行，才先去怀疑镜像。
 5. **会话的默认目录不许是主检出**（决策者 12-14 定）：协调者与各座位的会话进程 cwd 一旦落在 `D:\Projects\Camel`，任何相对路径都会指到负责人的树上；**`Set-Location` 改不了进程 cwd**（它只改 PowerShell 的当前位置，`node` 继承的是进程 cwd），所以"我先 cd 过去"不算防护。**两种防御：起手把会话目录换到自己的树（`working_directory` / 启动时指定），并且一律绝对路径。**
 4. **判"工具版本对不对"不要读它的 `mtime`**（主检出那份是 12-11，看起来也不新），要读 **blob**；同理，`git log -1 -- <脚本路径>` 给出的是那棵树的最后一次改动，不是"这份是不是尖上那份"。
+
+### 一百一十二、"编译过 + 用例全绿"不能代替"真跑一条命令"——碰分配器/空间配置的枝，验收层级要覆盖启动那一段（12-15，`2b` 实测）
+
+**事**：`2b`（`bde7b6f267`，把 free-list 的释放检查改成"问值要尺寸"）在合并树上让**任何** `camel` 命令都在**进程启动阶段** abort：`gen.cpp:76` 的构造期裸预留（8 字节、没有值头、kind 0）被 `payloadIsValue = true` 带进 `sizeForFree` ⇒ `value_size.cpp:55` 的 `std::abort()`。**编译过了、批的编译步骤全绿**，只有生成步真去跑 `camel inspect --ops` 才炸（`exit=2`、`pushed: false`）。那笔提交的说明自己就写着 "the elder space is the one space that sets it" ⇒ 不是合并撞出来的。
+
+**口径**：
+1. 改动落在**分配器、空间配置、对象头/计数、释放路径**时，验收里**必须有一条"真跑二进制的一条命令"**（`camel --version` / `camel inspect --ops …` / 一条最小运行），并**写清退出码**；编译、`[SUMMARY]`、用例名单全绿都不算。
+2. **层级要覆盖最先执行的那一段**：启动 → 一条命令 → 一组用例。这类缺陷发生在 `autoSpace()` 构造期，"编过了"抓不住，"跑了一条用例"才抓得住——**只覆盖最后一段的验收，会漏掉最早炸的那一段**。
+3. 现场判别：`spawnSync` 的 **`exit null` = 子进程被信号杀掉**；ESM 栈里 `ModuleLoader.import` / `asyncRunEntryPointWithESMLoader` 只是"顶层模块执行时抛错"的形状，**不是模块加载失败**。把它读成 node/路径/版本问题，会去改环境而放过真因（今晚差点为它给宿主装一份新 node）。
+4. 给合并位：批的生成步**替全队跑了这一趟**（要跑生成器就得跑 `camel`），所以**见生成步 `exit=2`，第一件事是读那条错误的原文面**（拿 gdb 栈要它没被并行输出搅乱：`-Jobs 1`），不是重试、不是怀疑镜像或工具版本。
+
+### 九十六之补：**整文件重写**（`ReadAllLines` + `WriteAllLines`）会把整份 LF 变 CRLF——3 MB 的 `backlog.md` 我这么干了一次，两分钟修回（12-15）
+
+`[System.IO.File]::WriteAllLines($f, $lines, $utf8)` 在 Windows 上**每行补 `\r\n`**。于是"只改一行"变成"整份文件换行风格全换"：`git diff --numstat` 仍只报 `1 1`（git 的 autocrlf 会归一化），**但工作副本已经是 CRLF**，而下一次真正落盘的人会把它带进提交；`git` 还会警告 `CRLF will be replaced by LF the next time Git touches it`——**这句警告就是它**。
+
+**口径**：改行内的东西要"读全文 → 改那一行 → 写全文"时，用
+```powershell
+$t = [System.IO.File]::ReadAllText($f) -split "`n"
+$t[$i] = $newLine
+[System.IO.File]::WriteAllText($f, ($t -join "`n"), (New-Object System.Text.UTF8Encoding($false)))
+```
+**读完核两条**：`CR` 计数应为 **0**（原来是 LF 的文件），`LF` 行数应等于你预期的行数。只在末尾追加时仍用 `AppendAllText`（六十七），那里不存在这个问题。
