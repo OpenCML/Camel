@@ -21,23 +21,6 @@
 
 using camel::runtime::GCGraph;
 
-namespace {
-
-/// Whether the graph's own body has a LOOP node. Such a body cannot be cut into scopes
-/// (buildStructuredPlan throws "it has a loop"), so the scheduler can only walk it node by node --
-/// unless the graph is handed to the bytecode compiler as one sequential call.
-bool hasLoopNode(GCGraph *graph) {
-    const camel::graph::GraphView &view = graph->view();
-    for (const camel::graph::NodeRef ref : view.nodes()) {
-        if (view.kindOf(ref) == camel::graph::NodeKind::Loop) {
-            return true;
-        }
-    }
-    return false;
-}
-
-} // namespace
-
 // ---------------------------------------------------------------------------------------------
 // TaskflowBytecodeHandoff
 // ---------------------------------------------------------------------------------------------
@@ -340,7 +323,9 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     // caller -- and therefore the loop that reaches it -- on the scheduler.
     std::vector<char> loopGraph(graphs.size(), 0);
     for (size_t i = 0; i < graphs.size(); ++i) {
-        loopGraph[i] = hasLoopNode(graphs[i]) ? 1 : 0;
+        // The plan's own answer, worked out when the plan was built (exec_plan.h, `bodyHasLoop`).
+        // It states a fact of the graph and adds nothing to the rule below.
+        loopGraph[i] = planFor(graphs[i])->shared->bodyHasLoop ? 1 : 0;
     }
     std::vector<std::string_view> loopRefusal = loopObstacle;
     std::vector<size_t> loopSpoiled;
