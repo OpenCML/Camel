@@ -1,3 +1,5 @@
-// The work pool's checks do not read this program: `test::work_pool` runs them and prints
-// `WORKPOOL ...` lines. It takes a program only because a pass is what a plan runs.
-export let value = 3
+// The work pool's checks do not read this program: `test::work_pool` runs them and prints the
+// `WORKPOOL ...` lines. It takes a program only because a pass is what a plan runs, and a program
+// needs a main to load.
+func main() {
+}
