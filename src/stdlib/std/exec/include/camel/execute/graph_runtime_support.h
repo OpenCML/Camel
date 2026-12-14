@@ -24,6 +24,7 @@
 #include "camel/runtime/program.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <span>
 #include <stdexcept>
@@ -299,5 +300,35 @@ void fillFrameForDirectInvoke(
 void fillFrameForIndirectCall(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,
     camel::runtime::GCGraph *callerGraph, camel::runtime::gc_node_ref_t callNodeRef);
+
+/**
+ * Cuts the successors at each item down to the edges the other edges do not already imply, so that
+ * a chain of the order is read as one chain even where the graph also states the edges its own path
+ * implies. `next` holds the successors of each item, sorted and without repeats; the items are read
+ * from the last to the first, so what an item reaches is known before a successor is asked whether
+ * it is already reached. The reach of each item is one bit per item, which is why a caller bounds
+ * the number of items it hands here.
+ */
+inline void reduceImpliedSuccessors(std::vector<std::vector<uint32_t>> &next) {
+    const size_t n     = next.size();
+    const size_t words = (n + 63) / 64;
+    std::vector<uint64_t> reach(n * words, 0);
+    for (size_t i = n; i-- > 0;) {
+        uint64_t *mine = reach.data() + i * words;
+        std::vector<uint32_t> kept;
+        for (uint32_t succ : next[i]) {
+            if ((mine[succ / 64] >> (succ % 64)) & 1U) {
+                continue;
+            }
+            kept.push_back(succ);
+            mine[succ / 64] |= uint64_t{1} << (succ % 64);
+            const uint64_t *theirs = reach.data() + static_cast<size_t>(succ) * words;
+            for (size_t w = 0; w < words; ++w) {
+                mine[w] |= theirs[w];
+            }
+        }
+        next[i] = std::move(kept);
+    }
+}
 
 } // namespace camel::execute
