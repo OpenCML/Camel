@@ -1,0 +1,13 @@
+/// Two cases that answer one type still cover only the types they name: a subject that none of
+/// them names selects nothing, so the one type they agree on does not stand in for a case that is
+/// not selected (design principles 5.6).
+import { is_same } from types
+
+type Narrow<T> = match type T {
+    case bool => bool
+    case f32 => bool
+}
+
+func main() sync {
+    println(is_same::<Narrow<int>, bool>())
+}
