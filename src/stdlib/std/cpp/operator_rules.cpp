@@ -1669,10 +1669,10 @@ Rules buildRules() {
         },
         false,
     };
-    // The loop-state form (Builder::markLoopStateInPlace): writing in place is an optimisation of
-    // `append`, and this back end has only the copying form, which gives the same values. The
-    // plan's answer for the node travels with the call as `rt::Reuse`: the decision was made once,
-    // in the plan, and a row of `camel inspect --copies` names the same word.
+    // The loop-state form: writing in place is an optimisation of `append`, and this back end has
+    // only the copying form, which gives the same values. The plan's answer for the node travels
+    // with the call as `rt::Reuse`: the decision is made once, in the plan, and a row of
+    // `camel inspect --copies` names the same word.
     r["std:struct/append_arr_owned"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
@@ -1691,10 +1691,10 @@ Rules buildRules() {
         },
         false,
     };
-    // The private copy one state of a loop takes (Builder::markLoopStateInPlace, per state),
-    // which the same rewrite puts before the loop: an Array here is a value, and `append` copies
-    // a block that another holder shares, so the copy itself has nothing to do (rt::append takes
-    // the array by value).
+    // The private copy one state of a loop starts from, which the plan's answer names per state
+    // (`runtime::planLoopStateReuse`): an Array here is a value, and `append` copies a block that
+    // another holder shares, so the copy itself has nothing to do (rt::append takes the array by
+    // value).
     r["std:struct/copy_arr"]     = identity();
     r["std:struct/contains_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {

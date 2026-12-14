@@ -123,8 +123,8 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         }
         const uint64_t origin = owner->nodeOrigin(id);
         const size_t k        = view.stateCount();
-        // A tape holds one value per round. A loop whose state the compiler writes in place
-        // (Builder::markLoopStateInPlace) has a single array that every round appends to, so
+        // A tape holds one value per round. A loop the plan answers in place for its state
+        // (`runtime::planLoopStateReuse`) has a single array that every round appends to, so
         // every tape entry would show the final array: the tape needs the copying form, and the
         // body falls back to it. The program is legal either way, so this is a fallback and not
         // a refusal (design principles: an optimization never makes a legal program fail).

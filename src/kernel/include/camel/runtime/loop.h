@@ -252,9 +252,9 @@ slot_t loopCollectedValue(const LoopView &loop, slot_t value, size_t c);
 void validateRuntimeLoopInterface(const Program &program, const GCGraph *graph, gc_node_ref_t node);
 
 /// Gives up the in-place write of a loop body's array state: every update in `body` (the nodes of
-/// its region `region`, when the body is one) that is the form a loop owns its state with
-/// (Builder::markLoopStateInPlace, design principles 10.5: `:struct/append_arr_owned`, or the
-/// in-place form of an operator) becomes its copying form, and the count is returned.
+/// its region `region`, when the body is one) that is the form a loop owns its state with (design
+/// principles 10.5: `:struct/append_arr_owned`, or the in-place form of an operator) becomes its
+/// copying form, and the count is returned.
 ///
 /// A party that needs the loop's tape (its collection slots) calls this first: an in-place loop
 /// appends into one array, so every tape entry would be the same final array. This is a

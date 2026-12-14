@@ -1,9 +1,9 @@
 // second item: the in-place write of a loop state, proved for several states at once. The
-// decision is per state (Builder::markLoopStateInPlace): a state whose first value is a literal
-// and whose only use in the body is `state->append<v>` is appended to in place; every other
-// state is left alone. The allocation counts below (`std::mem::blocks()` read between the
-// operations) are therefore per state: one private copy for each appended array, one block per
-// round for a state that copies.
+// decision is per state, and the plan answers it (`runtime::planLoopStateReuse`): a state whose
+// first value is a literal and whose only use in the body is `state->append<v>` is appended to
+// in place; every other state is left alone. The allocation counts below (`std::mem::blocks()`
+// read between the operations) are therefore per state: one private copy for each appended array,
+// one block per round for a state that copies.
 //
 // Hand-computed, 200 rounds unless the call says otherwise (a loop that starts at length 1 and
 // runs `while len(xs) < n` runs n - 1 rounds):

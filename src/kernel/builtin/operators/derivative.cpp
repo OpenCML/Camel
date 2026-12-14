@@ -796,8 +796,8 @@ void registerBuiltinDerivatives() {
     registry.setRule("std:op/slice_sub", sliceSubArrayVjp);
     registry.setRule("std:struct/concat_arr", concatArrayVjp);
     registry.setRule("std:struct/append_arr", appendArrayVjp);
-    // The form the loop-state rewrite uses (Builder::markLoopStateInPlace): the same call, so
-    // the same rule - it reads the output's gradient and never the array's own value.
+    // The form the plan names for a loop state's append (`runtime::planLoopStateReuse`): the same
+    // call, so the same rule - it reads the output's gradient and never the array's own value.
     registry.setRule("std:struct/append_arr_owned", appendArrayVjp);
     // The in-place form of a rebinding (`Builder::inPlaceRebindingOf`): an append whose appended
     // value is still the call's with input, so the value's gradient is the same last element.

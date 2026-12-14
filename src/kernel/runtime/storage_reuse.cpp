@@ -56,8 +56,8 @@ UpdateVerdict verdictOfDecision(StorageReuse decision) {
     return UpdateVerdict::Copied;
 }
 
-/// Whether the node is the loop-state append: `xs->append<v>` on a loop state the compiler proved
-/// no one else can see (Builder::markLoopStateInPlace). Read by the id the operator table fixes for
+/// Whether the node is the loop-state append: `xs->append<v>` on a loop state the plan proved no
+/// one else can see (`runtime::planLoopStateReuse`). Read by the id the operator table fixes for
 /// it (`camel::core::oper::AppendOwned`, operator_table.h), not by its URI's spelling -- the same
 /// test the builder makes when it resolves the operator (builder_control.cpp).
 ///

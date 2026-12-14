@@ -297,8 +297,8 @@ class DraftGraphBuilder {
     /// declaration, which is exactly the part a call written by URI alone leaves unset.
     ///
     /// Two shapes therefore reach every reader, and each reader says what *it* makes of a call
-    /// whose declaration is not known: `isCopyNode` answers "not a copy", `nodeKeepsItsInput`
-    /// answers "a holder", `constructionKindOf` answers "states no construction". A reader outside
+    /// whose declaration is not known: `isCopyNode` answers "not a copy", `constructionKindOf`
+    /// answers "states no construction". A reader outside
     /// the builder's construction time does meet them, because what a pass hands on is an ordinary
     /// graph (design principles 9.5: the source level's rules constrain building the graph, not
     /// rewriting it), so a reader that made "no target" fatal would abort a legitimate graph. The

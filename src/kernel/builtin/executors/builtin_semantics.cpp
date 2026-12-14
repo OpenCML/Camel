@@ -656,8 +656,9 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
                 .accesses       = {ambientAccess("profiler", AccessMode::ReadModifyWrite)},
                 .externalEffect = true});
     }
-    // The private copy of an array made for one state of a loop whose body only appends to it
-    // (`Builder::markLoopStateInPlace`) is pure and declared in the pure list of
+    // The private copy of an array that one state of a loop whose body only appends to it starts
+    // from -- the plan decides that state (`runtime::planLoopStateReuse`) -- is pure and declared
+    // in the pure list of
     // `registerBuiltinOperatorTraits`: `copyWithRoom` allocates a new array, fills it with the
     // elements of the one it is given and leaves that one exactly as it was. The loop-state append
     // (`:struct/append_arr_owned`) sits in the same list, for the reason `:struct/append_arr` is:
