@@ -16,9 +16,9 @@ const out = input.normalized.stdout
 assert(out.includes('WORKPOOL oldest ok=yes'), 'the oldest token is the one taken at the top, the newest the one popped at the bottom')
 assert(out.includes('WORKPOOL p1 threads=0 ran=3'), 'a pool of one thread starts no thread and runs the fork on the caller')
 assert(out.includes('WORKPOOL stress ok=yes'), 'every token of the nested fork ran exactly once')
-assert(/WORKPOOL bench pushPopNs=\\d+ emptyLoopNs=\\d+ ratio=\\d+/.test(out), 'the queue reports its push-and-pop cost')
-assert(/WORKPOOL bench takeToStartNs=\\d+ forks=\\d+ stolen=\\d+ selfPops=\\d+/.test(out), 'the pool reports the taken-to-started cost and the three counts')
-assert(/WORKPOOL idle threads=16 cpuMs=\\d+ cpuNs=\\d+/.test(out), 'a stopped pool of sixteen reports the CPU it used in a second')
+assert(/WORKPOOL bench pushPopNs=\d+ emptyLoopNs=\d+ ratio=\d+/.test(out), 'the queue reports its push-and-pop cost')
+assert(/WORKPOOL bench takeToStartNs=\d+ forks=\d+ stolen=\d+ selfPops=\d+/.test(out), 'the pool reports the taken-to-started cost and the three counts')
+assert(/WORKPOOL idle threads=16 cpuMs=\d+ cpuNs=\d+/.test(out), 'a stopped pool of sixteen reports the CPU it used in a second')
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
