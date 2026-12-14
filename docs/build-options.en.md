@@ -86,9 +86,8 @@ the two environment overrides `Options.cmake` honours (`CAMEL_TARGET_ARCH`, `CAM
 platform (an `add_platform_option` value becomes a different macro per processor) and the compiler
 selection. The build configuration (`config`) is in the stamp but not in the options hash:
 `check --tag debug --config Debug` compares it, because out/debug belongs to `npm run debug` alone,
-while out/latest holds Release *and* RelWithDebInfo and `-Tier debug -NoBuild` verifies without
-building (passing `-Config Release` by default) — judging the configuration there would refuse a
-correct install. Timestamps, absolute paths and the user name are out; ccache is out (a cache returns
+while out/latest holds Release *and* RelWithDebInfo and a `-NoBuild` run that names no build reuses
+whichever is there — judging the configuration there would refuse a correct install. Timestamps, absolute paths and the user name are out; ccache is out (a cache returns
 the bytes it was given); the clang **version** is out, because probing it would make `-NoBuild` depend
 on `PATH` and invalidate every install after a toolchain update (whether it should be, see
 undecided).

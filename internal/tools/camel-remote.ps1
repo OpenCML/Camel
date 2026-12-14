@@ -11,7 +11,7 @@
 # Copies of this script were once kept at each worktree's root, from before the machine-specific
 # values moved into camel-gate.local.json and before the -NoBuild guard could name the build
 # configuration. Such a copy is wider than this file on three counts, and it says none of them: its
-# guard has no `--config` to pass, so `-Tier debug -NoBuild` verifies and accepts an install built
+# guard has no `--config` to pass, so `-Build debug -NoBuild` verifies and accepts an install built
 # Release (the options fingerprint it compares is a Release one); the plan's stderr is not brought
 # back, so a plan that wrote only its reason to stderr reaches the caller as a bare non-zero exit;
 # and the host, the bare repository, the panel's state file and the libstdc++ directory are baked
@@ -146,7 +146,7 @@
 #                          asked;
 #   * another configuration -> exit 4 for the debug tag only, which is the one tag the configuration
 #                          follows from (out/debug is the Debug build); out/latest holds Release and
-#                          RelWithDebInfo, so no `--config` is passed there and `-Tier debug
+#                          RelWithDebInfo, so no `--config` is passed there and `-Build debug
 #                          -NoBuild` keeps verifying out/debug without building;
 #   * no stamp, or a stamp from before the option record -> exit 4: it cannot be proven to match,
 #                          so it is refused rather than trusted; build once without -NoBuild;
@@ -162,8 +162,8 @@
 # time); `-NoBuild` reads out/<tag>/stdlib, which the build copies from stdlib/, so a stdlib/ change
 # does move the fingerprint.
 #
-# `-Tier debug` makes the plan runner read out/debug, so the guard checks out/debug; every other run
-# checks out/latest -- the guard checks the install the plan will actually use, not the one the last
+# `-Build debug` makes the plan runner read out/debug (`--build debug`), so the guard checks
+# out/debug; every other run checks out/latest -- the guard checks the install the plan will actually use, not the one the last
 # build wrote.
 #
 # --- which install `-NoBuild` reads ----------------------------------------
@@ -476,7 +476,7 @@
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
 #        -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan smoke -NoBuild
-#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Config Debug -Plan smoke -Tier debug
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build debug -Plan smoke
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild `
@@ -527,9 +527,9 @@ param(
     # only ever read in their refusal branch.
     [ValidateSet('', 'Release', 'Debug', 'RelWithDebInfo')][string]$Config = '',
     # The build the plan reads, handed to the runner as `--build <value>` (`release` = out/latest,
-    # `debug` = out/debug). `-Config Debug` builds that install; it does not make a plan read it,
-    # because the runner chooses by layer (`--tier debug` -> out/debug) and a fast-layer run would
-    # read out/latest. `profile` (the default) builds RelWithDebInfo into out/latest, and no
+    # `debug` = out/debug). `-Build debug` both builds that install and makes the plan read it; a
+    # layer never chooses the build (the runner has no debug layer: an entry that needs Debug says
+    # `build = ["debug"]`). `profile` (the default) builds RelWithDebInfo into out/latest, and no
     # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
     # own choice reaches the same install (see "another configuration" above).
     [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
@@ -541,7 +541,8 @@ param(
     # plan's: `-Jobs` is how many cases run at once, and a build capped by it compiled one file at a
     # time (see "the build's width").
     [int]$BuildJobs = 0,
-    # 'debug' selects the runner's debug tier (Debug build required).
+    # The layer the plan runner selects (`fast`, `slow`, `milestone`, `all`). There is no debug
+    # layer: the build a run reads is `-Build`, and `-Tier debug` is refused by name below.
     [string]$Tier = '',
     # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
     # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
@@ -983,8 +984,14 @@ if ($script:namedBuild -and $script:namedConfig -and $script:ConfigForBuild[$Bui
 $Config = if ([string]::IsNullOrWhiteSpace($Config)) { $script:ConfigForBuild[$Build] } else { $Config }
 $Build = if ($script:namedConfig -and -not $script:namedBuild) { $script:BuildForConfig[$Config] } else { $Build }
 # One line, early, so every reading below says which configuration it measured (a build log that does
-# not name its configuration cannot be told from another one's).
-Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+# not name its configuration cannot be told from another one's). A -NoBuild run that names no build
+# builds nothing and claims no configuration: it reads whichever build its install is, and the line
+# says so here; the install's own configuration is printed once the install is found.
+if ($NoBuild -and -not $script:namedBuild -and -not $script:namedConfig) {
+    Write-Host ("[camel-remote] build configuration: not named (-NoBuild reads whichever build out/latest holds; the install's own configuration is printed below)")
+} else {
+    Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+}
 
 # --- the machine-local settings --------------------------------------------
 # Nothing below names a host or a path on this workstation: those come from
@@ -1043,6 +1050,14 @@ Write-Host ("[camel-remote] switches: {0}" -f (Get-CamelSwitchSetLine -Switches 
 $Changed = [bool]$ChangedArg
 $FetchFile = $FetchFileArg
 $FromThisRun = [bool]$FromThisRunArg
+# The runner has no debug layer (`docs/test-plans.md`): handed `--tier debug` it stops before a single
+# case with exit 1 and no summary, which a caller reads as a run that measured nothing. The build a run
+# reads is `-Build`, so the old spelling is refused here, before anything is sent, with the one that
+# does what it meant.
+if ($Tier -eq 'debug') {
+    Write-Host '[camel-remote] -Tier debug: there is no debug layer; the build a run reads is -Build. Use -Build debug (add -NoBuild to reuse out/debug) and keep -Tier for the layer (fast, slow, milestone, all).'
+    exit 2
+}
 # `-Generate`: the entries of `scripts/generated-files.json` whose generator needs a build, read here
 # once so the host script and the write-back below both use the same list. The file is this tree's
 # own record of what it generates, so the mode needs no list of its own and cannot drift from it.
@@ -2051,16 +2066,16 @@ if ($null -ne $loadStart) {
 }
 
 
-# The install the plan will actually use: `--tier debug` makes the plan runner read out/debug and
-# every other run reads out/latest, unless `-Build` names the install. The -NoBuild guard checks that
+# The install the plan will actually use: `-Build debug` makes the plan runner read out/debug and
+# every other run reads out/latest. The -NoBuild guard checks that
 # directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
 # and a guard still checking out/latest would accept a Debug install nobody verified.
-$verifyTag = if ($Tier -eq 'debug' -or $Build -eq 'debug') { 'debug' } else { 'latest' }
+$verifyTag = if ($Build -eq 'debug') { 'debug' } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
-# RelWithDebInfo, and `-Tier debug -NoBuild` (which verifies out/debug without building) passes
-# `-Config Release` by default, so naming a configuration there would refuse a correct install.
+# RelWithDebInfo, and a run that names no build reuses whichever of the two is there, so naming a
+# configuration on its behalf would refuse a correct install.
 # It is named again when the caller names the build (`-Build`/`-Config`): that is the one case where
 # the header's claim is an assertion rather than the tool's fallback, so the guard can answer it -- an
 # install of the other configuration is refused by name (`Get-CamelBinaryBuildRefusal` beside
@@ -6304,6 +6319,9 @@ if [ '$NoBuild' = 'True' ]; then
         # in another checkout.
         echo "[camel-remote] -NoBuild: install=out/$verifyTag (this tree's own out/$verifyTag; its stamp was checked against these sources)"
     fi
+    # Release and RelWithDebInfo are built from the same sources, so a fingerprint match says
+    # nothing about which of the two this is; the install's own stamp does, and the run says it.
+    echo "[camel-remote] -NoBuild: the install read is a `$(node -e 'try { process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1] + "/build-info.json", "utf8")).config || "unknown")) } catch { process.stdout.write("unknown") }' "`$verify_dir") build (its own build-info.json)"
     # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
     # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
     # the install the first one produced. The stamp agrees with the tree in that case -- it was written

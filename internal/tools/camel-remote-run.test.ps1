@@ -251,12 +251,15 @@ Check 'there is one run script and one scp of the scratch directory: the invocat
 Check 'the words file and the script travel in the scratch directory, beside plan.sh and run.sh' `
     ($toolText.Contains("(Join-Path `$scratch 'run-argv.txt')") -and $toolText.Contains("(Join-Path `$scratch 'run-camel.sh')") -and
         $toolText.IndexOf("'run-argv.txt'") -lt $toolText.IndexOf("`$scriptFile = Join-Path `$scratch 'run.sh'"))
+# Seven names: the parameter, its word in the switch line, the two refusals of its limit and of a
+# bare -Env, the request it resolves, and the branch that decides it. None of them is the sync, the
+# build or the -NoBuild guard.
 Check 'the sync, the build and the -NoBuild guard are not asked about -RunCamel: no branch of them names it' `
-    (@([regex]::Matches($toolText, '\$RunCamel\b')).Count -le 6 -and -not ($toolText -match 'if \(\$NoBuild[^\n]*RunCamel'))
+    (@([regex]::Matches($toolText, '\$RunCamel\b')).Count -le 7 -and -not ($toolText -match 'if \(\$NoBuild[^\n]*RunCamel'))
 Check 'the reading is not a test record: nothing that writes a run record or a read record names -RunCamel' `
     (-not ($toolText -match '(Write-CamelReadRecord|Add-CamelRegistry|Write-RunRegistry)[^\n]*(RunCamel|runRequest)'))
 Check 'the tool refuses -RunCamel beside the other ways to name work, and -Clean/-Cancel beside it' `
-    ($toolText.Contains("'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'Env', 'ApprovedBy'") -and
+    ($toolText.Contains("'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy'") -and
         $toolText.Contains("'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'"))
 Check 'a reading that did not arrive is exit 2 and an arrived one leaves the code alone' `
     ($toolText -match '(?s)-RunCamel: no reading came back.{0,200}if \(\$code -eq 0\) \{ \$code = 2 \}' -and
