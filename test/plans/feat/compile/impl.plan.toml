@@ -891,13 +891,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "impl.body_agrees_with_kernel"
-desc = "`split` under the two answers the tag keeps: the kernel the ordinary call runs, and the body the reverse pass expands because it has to look inside. An empty subject and a subject shorter than the separator are the edge cases where the two can part -- the body reads a last element of a sequence no round wrote. The derivative carries the count of pieces and the length of the first piece, so a body that raised that fault fails the run and a body that answered anything else prints another number; `agrees=true` is the reading."
+desc = "`split` under the two answers the tag keeps: the kernel the ordinary call runs, and the body the reverse pass expands because it has to look inside. One subject per branch the body has -- an empty subject, a subject shorter than the separator (no round of `cut`, where the body reads a last element of a sequence no round wrote), a subject with one round, a separator at both ends of a one code point subject, and an empty separator (the body's comprehension, which `cut` never reaches). Each line prints the pieces the kernel answered and the packed answer both sides carry, so the reading is a comparison per subject: a body that raised that fault fails the run, one that answered anything else prints another number there, and `agree=true` on a line is that subject's two answers being the same number."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_body_agrees_with_kernel.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["impl_body_agrees_with_kernel kernel=1000101.0 body=1000101.0 agrees=true"]
+expect_stdout_contains = ["impl_body_agrees_with_kernel empty-subject pieces=1 joined=[] kernel=10000 body=10000.0 agree=true", "impl_body_agrees_with_kernel short-subject pieces=1 joined=[a] kernel=10101 body=10101.0 agree=true", "impl_body_agrees_with_kernel one-round pieces=2 joined=[a,b] kernel=20101 body=20101.0 agree=true", "impl_body_agrees_with_kernel one-cut pieces=2 joined=[,] kernel=20000 body=20000.0 agree=true", "impl_body_agrees_with_kernel empty-sep pieces=0 joined=[] kernel=0 body=0.0 agree=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
