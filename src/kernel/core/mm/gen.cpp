@@ -819,11 +819,25 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
     size_t liveBlockBytes          = 0;
     const uint64_t sweepGeneration = blockSweepGeneration_++;
 
+    size_t survived     = 0;
+    size_t valuesWalked = 0;
     elderGenSpace_.iterateAllocated(
-        [&unreachable, &liveBlockBytes, sweepGeneration](ObjectHeader *header) {
-            if (!payloadOf<rtdata::Object>(header)->marked()) {
+        [&unreachable, &liveBlockBytes, sweepGeneration, &survived, &valuesWalked](
+            ObjectHeader *header) {
+            auto *object = payloadOf<rtdata::Object>(header);
+            ++valuesWalked;
+#ifndef NDEBUG
+            // Every object in this space is a value, so its kind states its size: a kind nobody
+            // stated would make the release below read zero. The graph space is not asked this --
+            // a Program and a GCGraph derive from Object but state no kind.
+            GUARD(
+                object->kind() != rtdata::ValueKind::Unknown,
+                "a value in the elder space states no kind");
+#endif
+            if (!object->marked()) {
                 unreachable.push_back(header);
             } else {
+                ++survived;
                 // The blocks the survivors still hold: only a major collection can release
                 // them, so they are the base of the next promoted-block budget. A block can be
                 // reached through several views; count it once, by identity.
@@ -834,6 +848,14 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
             }
         });
 
+#ifndef NDEBUG
+    // The walk hands over every allocated object once, and the two answers it can give -- release
+    // it, or keep it -- add up to what it saw. A mismatch means a visit was lost or counted twice,
+    // and the space would keep a dead object or free a live one.
+    GUARD(
+        valuesWalked == unreachable.size() + survived,
+        "the elder sweep did not account for every object it visited");
+#endif
     stats_.freedElderObjects += unreachable.size();
     finalizeObjects(unreachable);
     // The sweep states each object's payload size while the header that recorded it is still
@@ -865,13 +887,30 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
 
 void GenerationalAllocatorWithGC::sweepLargeObjects() {
     std::vector<rtdata::Object *> unreachable;
+    size_t survived     = 0;
+    size_t valuesWalked = 0;
 
-    largeObjSpace_.iterateObjects([&unreachable](rtdata::Object *object) {
+    largeObjSpace_.iterateObjects([&unreachable, &survived, &valuesWalked](rtdata::Object *object) {
+        ++valuesWalked;
+#ifndef NDEBUG
+        // Every object this space holds is a value, so its kind states its size: a kind nobody
+        // stated would make the release below read zero.
+        GUARD(
+            object->kind() != rtdata::ValueKind::Unknown,
+            "a value in the large-object space states no kind");
+#endif
         if (!object->marked()) {
             unreachable.push_back(object);
+        } else {
+            ++survived;
         }
     });
 
+#ifndef NDEBUG
+    GUARD(
+        valuesWalked == unreachable.size() + survived,
+        "the large-object sweep did not account for every object it visited");
+#endif
     stats_.freedLargeObjects += unreachable.size();
     finalizeObjects(unreachable);
     // Same shape as the elder sweep: the size is the one the object's kind states, which is the
