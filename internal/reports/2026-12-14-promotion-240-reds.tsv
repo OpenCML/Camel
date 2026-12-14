@@ -1,4 +1,4 @@
-# 237 failed in this layer; 5 taken in as known; 232 left in this table
+# 240 failed in this layer; 5 taken in as known; 235 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -27,6 +27,7 @@ compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
+consistency.comprehension	comprehension.graph_comprehension.nvm	assertion	node count mismatch: actual=19, expected=20
 consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
@@ -56,6 +57,8 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
@@ -66,8 +69,6 @@ linear.loop_collect	loops.collect.shapes.jit	assertion	expect_stdout_exact diffe
 linear.loop_collect	loops.collect.shapes.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 linear.loop_collect	loops.collect.shapes.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 118 chars, got 40 chars): expected "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n", got "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 linear.loops	loops.discrete_loop_state	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 4 chars): expected "2.0\n", got "0.0\n"
-linear.loops	loops.grad_array_loop	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
-linear.loops	loops.grad_array_loop_fvm	assertion	expect_stdout_exact differs: first difference at offset 33 (expected 37 chars, got 37 chars): expected "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n3.0\n", got "6.0\n[1.0, 1.0, 1.0]\n12.0\n6.0\n6.0\n0.0\n"
 linear.loops	loops.grad_loop_collect	exit	expected exit 0, got exit 1
 linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
 linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
@@ -200,6 +201,8 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
+runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
