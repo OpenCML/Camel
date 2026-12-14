@@ -143,24 +143,24 @@ class FreeListAllocator : public IAllocator {
         const size_t total_size = totalFor(payloadSize);
 
         // While the block's own record still exists too, a releasing site whose size statement has
-        // drifted shows up here instead of taking the wrong number of bytes out of the space.
+        // drifted shows up here instead of taking the wrong number of bytes out of the space. The
+        // check is in every build: the stated size is what goes back into the free list, so a
+        // drifted statement links a block of the wrong length and the next allocation can hand out
+        // bytes another value still holds. A debug-only check would report the defect only in the
+        // build that does not ship.
         if (sizesFromHeaders_) {
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    headerOf(payload)->size() == total_size,
-                    "The payload size stated at release does not match the block's header");
-            });
+            GUARD(
+                headerOf(payload)->size() == total_size,
+                "The payload size stated at release does not match the block's header");
         } else {
             auto allocIt = allocatedSizes_.find(payload);
             GUARD(
                 allocIt != allocatedSizes_.end(),
                 "Free pointer was not allocated by this allocator.");
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    allocIt->second == total_size,
-                    "The payload size stated at release does not match the size the allocation "
-                    "recorded");
-            });
+            GUARD(
+                allocIt->second == total_size,
+                "The payload size stated at release does not match the size the allocation "
+                "recorded");
             allocatedSizes_.erase(allocIt);
         }
 
@@ -208,23 +208,21 @@ class FreeListAllocator : public IAllocator {
         for (const FreeRequest &request : requests) {
             std::byte *hdr  = reinterpret_cast<std::byte *>(request.payload) - sizeof(ObjectHeader);
             size_t obj_size = totalFor(request.payloadSize);
+            // The same check as `free`, and in every build for the same reason: the stated size is
+            // the length this block takes back out of the space.
             if (sizesFromHeaders_) {
-                EXEC_WHEN_DEBUG({
-                    GUARD(
-                        reinterpret_cast<ObjectHeader *>(hdr)->size() == obj_size,
-                        "The payload size stated at release does not match the block's header");
-                });
+                GUARD(
+                    reinterpret_cast<ObjectHeader *>(hdr)->size() == obj_size,
+                    "The payload size stated at release does not match the block's header");
             } else {
                 auto allocIt = allocatedSizes_.find(request.payload);
                 GUARD(
                     allocIt != allocatedSizes_.end(),
                     "Bulk free pointer was not allocated by this allocator.");
-                EXEC_WHEN_DEBUG({
-                    GUARD(
-                        allocIt->second == obj_size,
-                        "The payload size stated at release does not match the size the allocation "
-                        "recorded");
-                });
+                GUARD(
+                    allocIt->second == obj_size,
+                    "The payload size stated at release does not match the size the allocation "
+                    "recorded");
                 allocatedSizes_.erase(allocIt);
             }
             GUARD(obj_size % alignof(slot_t) == 0, "Object size not aligned");
