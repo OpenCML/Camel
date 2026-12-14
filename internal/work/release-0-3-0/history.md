@@ -4251,3 +4251,55 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 **并写清一处冲突**：判据 ①（1.10#1 对 B 情形重新成立）**本卡不可验**——B 情形的成组循环体今天不存在（`plan_regions.cpp:98-101` 对 `!plan.loops.empty()` 直接 refuse），留给路线 B 落地后验，卡面写明"未验及原因"。
 
 **A 情形的基线不需要新用例**：`test/plans/feat/probe/refleak.plan.toml:172-193` 的 `probe.call_box_loop_outer.released` 四后端、期望 `created=1 / released=1 / live=0 / missing=0`，它的 `desc` 原文就写着"那一行等在 LOOP 节点的 position 上、循环离开时跑"——条目本身是基线，改完码仍绿即逐字不变。
+
+### `1389` 落尖 `c1e64b77f7`：块边界少报 8 字节的修法
+
+枝 `97f2845626`（换底后的单笔，`parents=89c3aac2d8`）：`free_list.h` **+10/−1** —— 只把"切不开的整块"从放行里去掉（余量恰好为 0、或余量够一个 `FreeBlock` 才放行）。批读数：`compile: 1 of 1`、`builds 1`、`buildSeconds` **933.992**（host `BUILD_SECONDS=896.4`，今晚最长的一笔，因为它是被广泛包含的头）、`ast_hashes` **0 文件**、`scripts/guards-baseline.json` **0 文件**、`moved-entries` 8267→8267（0/0/0）、`tip 形状 = 合并提交`（两父 `89c3aac2d8` + `97f2845626`、`tree=5c2dc3e132de`）、守卫全平（`133/133`、`258/300`、`79527/85000`、`29/29`，其余 0/0）、`skipped` 空。**落点内容与枝尖逐字节相同**（`git diff --stat 97f2845626 c1e64b77f7` 为空、两侧 `tree` 同一个 `5c2dc3e132de`）⇒ "`1157` 跑的是将要发的这棵树"这句话由此成立，不是"看起来一样"。
+
+**换底就是一次读数修正**：这条修法原本叠在 `1385` 的七处保护之上；`rebase --onto` 到现尖只留修法那一笔，`git merge-base --is-ancestor 1c5fd67a60 HEAD` 为假 ⇒ 1385 的内容没跟进来。车道换枝后同趟重编（`fingerprint 6521f1aef6ba`、1749 source files、`tangshan88`）拿到 `total 160 / pass 86 / fail 0 / reds 0`，三例转绿（`mm.complex::values` 63.47 ms、`complex.fastvm` 60.21 ms、`grain.eight_threads` 457.77 ms），`concurrent_alloc.prl_rounds` 不再中止。
+
+**同一夜的两组同签名证据（都转给 `1157` 做 A/B）**：`1385` 的 Debug 层里 `para.core::map_chunks.prl` 在错账树上 Debug 红、Release 绿，中止点 `free_list.h(154)`；`1388` 车道在 `89c3aac2d8` 上跑的 Debug 层里 `para.handoff/grain.mask_is_the_process_own` SIGABRT 于 `free_list.h(152)`。两条都只中止在 `headerOf(payload)->size() == total_size` 这一条判据上。
+
+### 分支清理第 2 轮第一批：删九条已合枝
+
+先核 `merge-base --is-ancestor <枝> 89c3aac2d8` = 0、再看没有工作树占着，删掉 `1374`、`1378`、`1381`、`1325`、`1384` 两条、`1370-continued`、`1157` 的旧枝、以及改名前的旧枝 `tag-export-order`；另五条（`1377`、`1370`、`1383`、`1180`、值表示的旧名枝）因工作树还占着先不动。事项的 `branches` 同步从 30 条清到 21 条——**已合且删掉的枝不再留名字**，要点名就写 sha。
+
+### 文档批 `8ac9240960`
+
+两笔文档提交（`item.toml` 单独一笔）+ 一个合并提交，父 `c1e64b77f7` + `3d3d4363ca`；`moved-entries` 0/0/0、`compile` 侧 0（只动 `internal/` 与 `internal/work/`）。内容：块边界缺陷卡与 `1391`（`freeBulk` 覆盖债）、两条新裁定（读 `sizeof(ObjectHeader)` 一律读 `header.h:112-117` 的 `static_assert`：Debug 16 / Release 8；落点归属只能靠祖先关系验，"形状对了"不等于"归属对了"）、以及清枝后的枝名单。
+
+### `1388` 第一段交回：循环体的区间断言（枝 `9d5de0c36c`，基 `8ac9240960`）
+
+`exec_plan.cpp` **+64**、1 文件：`checkLoopBodyRanges` 在 `planRefRows` 之后对 `plan.loops` 逐条核 **"体每组条目都在 `[condEnd, position)`"**，节点取自图的 `regionNodes`、不把区间读回来自证；`guard` 记录跳过。
+
+**读数**（A 情形 `probe/call_box_loop_outer`，四后端相同）：`loop.position=17`、条件区 `[8,10)`、体 `[10,17)` 恰 7 条连续、`position-1=16` 上是 `#19`；同一位置有 6 条 give-back 行。**否定式**：把区间窄成 `[10,16)` 后四后端立刻红，原文 `loop 0: body node #19 sits at position 16, outside [10, 16)`（`RuntimeDiag::PassInternalError`）。正式趟 200 条里断言零命中、基线 `probe.call_box_loop_outer.released` 四后端仍绿。
+
+**未取的打印字段**（判为不算缺口）：`#19` 的种类、`begin=8` 上那个节点的节点号——区间事实已由"连续 7 条"与"窄区间立刻红"两个独立读数钉住。
+
+**卡面已写**：判据 1.10#1 对 B 情形在本卡不可验（`plan_regions.cpp:98-101` 对 `!plan.loops.empty()` 直接 refuse，今天没有成组循环体），本卡验的是 A 情形 + 两条区间事实 + 否定式。
+
+**顺带一条构建种类读数**（并入 `C-1210-1390`）：`para.handoff/shapes.prl_counts` 在 Profile 上 fail（`graphs=6`）、Debug 上 pass ⇒ 那条债的读数与构建种类相关，判据必须写明在哪种构建上量。
+
+### 两处转派 `1157` 的同签名形状（不另花构建）
+
+`1385` 的 Debug 层里 `para.core::map_chunks.prl`、`1388` 的 Debug 层里 `para.handoff/grain.mask_is_the_process_own`，都中止在 `free_list.h` 的 `headerOf(payload)->size() == total_size`——与 `1157` 复盘的中止签名同一处。两条都加进 `1157` 的 A/B 对照（A `89c3aac2d8` / B `c1e64b77f7`）：A 中止、B 通过就是"块边界修法正好治这两条"的直接证据。
+
+### `1379` V2 S2-K 交回：kind 表 + 逐类赋值（枝 `b55698d9dd`，基 `c1e64b77f7`）
+
+换底干净（`rebase --onto c1e64b77f7 8790af5712`，未碰 `free_list.h`），枝面 **22 文件 +205/−33**（S1 四文件 + S2 二十文件，`base.h` 共用）。`BUILD_EXIT=0`、`fingerprint 3df9e2711fd7`、1749 source files、`build 621.4 s`、`plan 0.7 s`；`total 74 / pass 50 / fail 5 / skip 19（back end not selected: jit,nvm,prl）`。四条门全绿（`oper_shape` 6、`new_values` 25、`collections_and_structs` 13、`captured_writes` 6），三条 block 计划红名与 `-242` 逐名相同（5/5，0/0 双向）。trace-commits `2 commit(s) … 0 with traces`。
+
+**kind 表（S1b 的输入）**：21 个 `Object` 子类逐一给出"哪个类 → 哪个 kind → 在哪赋值"，赋值统一走基类构造 `Object(ValueKind)`，`clone` 与各工厂过同一个构造；`Array` 两种 kind 由 layout 决定，在定存储的两处 `setKind`，槽存储由默认构造给。`Ref` 在枚举里但暂无类取它（`state` 模块的包装是 S2 后一半），`Unknown` 无人处于该状态。**`sizeof` 未变**：Release `Object 16 / Variant 24 / Array 208 / BytesObject 32 / Tuple 24`，Debug `24 / 32 / 216 / 40 / 32`——kind 那个字节本来就在 S1 的头里，S2-K 只给它赋值。
+
+**边界（车道自报）**：这一段只交"表 + 赋值"，S2-C（每类值自己加减：容器构造/写入/复制/释放、类型指针、函数值 captures 内联一次、外部对象控制块并进对象、新 `Ref` 盒子）还没开始。红线守住：`writableInPlace()` 的答案没动、ABI 仍 4、没加新节点种类。构建账 3/6。
+
+**下一段派 S1b（不是 S2-C）**：kind 表正是 S1b 的输入——删分配器前缀、命中位搬进 `flags`（同一提交只留一个位）、清扫侧按 kind 查尺寸、`profiler.cpp` 读者改齐、脚印回到 16 字节。理由写进派工：S2-C 会改各 kind 的字节数（captures 内联、外部对象控制块），先做 S1b 才不会让尺寸表与 profiler 改两遍。**预判两条会挡路的**：块少 8 字节会让钉绝对字节数的读数变动（按规则八改说明、同枝、不改断言）；`Unknown` 在查表时必须不可能出现（加直接断言，不许"查不到就当某类"）。
+
+### 晋级 243 落 `develop`：`no new red`
+
+`develop` `d1f3b04b21 → c1e64b77f7bb`（= 被测尖），`tag promotion/243 = c1e64b77f7bb`，`publish` exit 0。`verdict: no new red`，`comparison` 字面值：`new_reds 0`、`new_crashes 0`、`vanished_reds 0`、`unread_reds 2`（`gpu.block_residency adam_three_rounds_cuda` / `adam_zero_rounds_cuda`，`unread_note` 写"两端都读 all，这 2 条是本次没读到、不在比较里"）、`unjudgeable_reds 0`、`red_table_rows 234`。读数 `8413 cases / 8099 pass / 234 red / 74 skip / 5 known / not_run 0`；一次超时复跑未绿（`benchmarks.rq3.rnn_residual`，加倍时限仍超时）。耗时：1 次 release 构建、`build_seconds 15.2 / test_seconds 576.9 / total 592.1`（宿主 `build 27.9 s / plan 630.3 s / load 36.85`）。记录批落尖 `168318ef06`（`Merge record/promotion-243-c1e64b77f7bb into integration`，两父 `8ac9240960` + `00728ce537`），`retention: dropped promotion 240 (3 kept)`——落点 diff 里那两条 `R098/R074` 是"删 240、加 243"被 git 渲染成改名，**不是内容删改**。
+
+**独立的第二口径（不依赖工具的 comparison）**：把 243 红表的 234 条名字按"出现在行内"去 242 表里找 ⇒ **234/234 命中**，没有一个需要靠剥后端后缀才找得到，剥后仍未命中 **0**；反向差额恰好 2 条（就是那两条 `gpu.block_residency`，在 242 里红着、243 里没读到）⇒ `0 new / 0 vanished / 2 unread` 与表一致，没有工具没抓到的新红。两处口径坑写进交回：表头 `# plan\ttest\t…` 那一行会被当成数据行（计数会多 1）；`record.json` 里 unread 名字用空格连、表里是制表符（不归一就 0 命中）。
+
+### `1388` 换底到 `441cdcc7e4`
+
+`rebase --onto 168318ef06 8ac9240960` 无冲突，枝面仍 1 文件 +64（`exec_plan.cpp`），`porcelain 0`。判据读数仍绑定祖父尖 `89c3aac2d8`——**换底后不重跑整趟**，批的编译验编得过、用例由晋级整层读。
