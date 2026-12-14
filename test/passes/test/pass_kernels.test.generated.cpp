@@ -145,6 +145,7 @@ std::size_t installAll() {
     camelRegisterPass_valueRetypeTwiceKernel();
     camelRegisterPass_viewPortsKernel();
     camelRegisterPass_viewTypesKernel();
+    camelRegisterPass_workPoolKernel();
     camelRegisterPass_writingsKernel();
     return kernelCount();
 }
