@@ -221,7 +221,7 @@ static context_ptr_t ensureHost(const std::string &entryDir, const std::vector<s
 // ---- argument conversion ---------------------------------------------------
 
 /// The slots of one call, with the heap objects rooted: callGraph may reach a safepoint, and an
-/// argument must stay where it is across it (docs/technical/36_gc_handle_rules.md).
+/// argument must stay where it is across it.
 struct Arguments {
     std::vector<slot_t> slots;
     std::deque<RootHandle> roots;

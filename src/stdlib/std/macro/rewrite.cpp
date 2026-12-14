@@ -96,8 +96,7 @@ bool applyMacroRewrite(
         // The answer is a value of the program, so it is a young object: a safepoint the calls
         // below reach moves it. The evaluation roots the slot it wrote the value into
         // (`MacroEvalResult::valueSlot` points into that root), so each use reads the slot again
-        // instead of keeping the pointer a previous read answered
-        // (docs/technical/36_gc_handle_rules.md).
+        // instead of keeping the pointer a previous read answered.
         const auto answerOf = [&result]() {
             return camel::core::rtdata::fromSlot<::Function *>(result.value());
         };

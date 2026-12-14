@@ -16,7 +16,7 @@ tags = ["feat", "mm", "gc", "program"]
 # pointer is held across a safepoint while the collector moves objects.
 
 [[tests]]
-name = "root_window.gru_lite.moving_stress"
+name = "root_window.gru_lite.stress"
 desc = "The same holder remains valid when a collection runs at every safepoint."
 tier = "slow"
 kind = "behavior"
@@ -28,7 +28,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "root_window.residual_mlp.moving_stress"
+name = "root_window.residual_mlp.stress"
 desc = "The residual model remains valid under ordinary collection."
 tier = "slow"
 kind = "behavior"
