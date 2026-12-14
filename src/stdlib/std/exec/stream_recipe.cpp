@@ -146,6 +146,15 @@ void writeRegionRecipe(
                 captures,
                 captureType,
                 camel::core::mm::autoSpace())));
+    // The rows laid at the construct's position give back what a round held a value for. They are
+    // about this value -- the recipe just written into the slot -- so they run here, where it
+    // exists, and not where the construct leaves (`applyRefEntriesForLoopExit` skips a delivering
+    // construct). The holding period is from this write to the reader that gives it back.
+    camel::runtime::applyRefEntriesForDeliveredValue(
+        plan,
+        &frame,
+        construct.position,
+        frame.get<slot_t>(slot));
 }
 
 void putRecipeCapturesBack(

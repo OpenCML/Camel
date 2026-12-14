@@ -2246,6 +2246,16 @@ void applyRefEntriesForLoopExit(
     if (frame == nullptr || plan.graph == nullptr || position >= plan.topo.size()) {
         return;
     }
+    // A construct that delivers its sequence as a stream has no value at this moment: the recipe
+    // that names the stream is written when the construct's value is asked for
+    // (`writeRegionRecipe`), and that write is where the rows laid at this position run
+    // (`applyRefEntriesForDeliveredValue`). Running them here would read the round's state -- the
+    // one value this slot holds while the rounds run -- as the loop's value.
+    for (const camel::runtime::ExecLoop &loop : plan.loops) {
+        if (loop.position == position && loop.delivers) {
+            return;
+        }
+    }
     // The rows the rounds held a value for are laid at the LOOP node's own position, and this is
     // the only moment that position is run: `loop.position` runs every round, so the rows there
     // are not an operator's rows but the loop's own exit (exec_plan.cpp, `loopRepeatingOver`). The
@@ -2255,6 +2265,15 @@ void applyRefEntriesForLoopExit(
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
     const slot_t own         = slot != 0 ? frame->get<slot_t>(slot) : NullSlot;
     applyRefEntriesAtPosition(plan, frame, position, own);
+}
+
+void applyRefEntriesForDeliveredValue(
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
+    slot_t produced) noexcept {
+    if (frame == nullptr || plan.graph == nullptr || position >= plan.topo.size()) {
+        return;
+    }
+    applyRefEntriesAtPosition(plan, frame, position, produced);
 }
 
 void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {
