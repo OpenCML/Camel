@@ -2342,6 +2342,16 @@ void TaskflowExecSchedPass::runLinearBody(
         // raises a fault of the same kind as the blocks path's: no node behind it, nothing having
         // described it. It is described at the node the walk is at, which is the repetition's.
         if (!shared.loops.empty()) {
+            // The round's frame slots are read and written with the region held: `stepLoops`
+            // reads the round's result out of a frame slot, joins it into the collection it reads
+            // out of another, and writes the node's value back. A collection on another worker
+            // relocates the pointers in those slots -- the pool traces every active frame, and a
+            // frame is active from `acquire` to `release` -- and a thread outside every region is
+            // a thread the stop-the-world handshake need not wait for (`TaskflowGcGate::collect`).
+            // This is the same window the block's `loopEnd` closes (runEachInBlocks): `RegionHeld`
+            // leaves the region however the round ends, and the round's safepoint below still
+            // leaves and re-enters it, so the collector still starts between two rounds.
+            const RegionHeld loopHeld(region);
             size_t resume = camel::execute::kNoLoopJump;
             // Opening a region consumption is this scheduler's own answer, given where it opens one
             // instead of installed for the whole program: a run that hands part of its work to
@@ -2808,14 +2818,30 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     const auto runBlock = [&](size_t b) {
         Block &block = blockRecords[b];
         try {
-            Frame *child = framePool_.acquire(graph->frameLayout());
-            block.frame  = child;
-            // The values the rounds read from outside the repetition: gathered and marked once
-            // before the blocks start (the walk above). A block copies them in and marks nothing --
-            // the mark is not the block's to make, and two blocks making it on one value is the
-            // race the walk above is written to keep out of the blocks.
-            for (const auto slotIdx : carriedSlots) {
-                child->set(slotIdx, frame->get<slot_t>(slotIdx));
+            // The block's region exists before its frame does: the pool's tracer walks every
+            // active frame -- a frame is active from `acquire` to `release` -- and relocates the
+            // pointers in its slots, while a thread outside every region is a thread the
+            // stop-the-world handshake need not wait for (`TaskflowGcGate::collect`). Taken
+            // later, the frame would be traced while this thread is still filling it.
+            TaskflowGcRegion taskRegion;
+            InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            // This is the one place a repetition's round runs, so this is the one place the answer
+            // is set: the block, and every call the round makes from here on, is the round's work
+            // (`ThreadState::inRound`, read by the run's scope question).
+            const InheritedRound inRound(taskRegion.thread(), true);
+            Frame *child = nullptr;
+            {
+                const RegionHeld prepHeld(taskRegion);
+                child       = framePool_.acquire(graph->frameLayout());
+                block.frame = child;
+                // The values the rounds read from outside the repetition: gathered and marked
+                // once before the blocks start (the walk above). A block copies them in and
+                // marks nothing -- the mark is not the block's to make, and two blocks making
+                // it on one value is the race the walk above is written to keep out of the
+                // blocks.
+                for (const auto slotIdx : carriedSlots) {
+                    child->set(slotIdx, frame->get<slot_t>(slotIdx));
+                }
             }
             // The repetition's own slot: the value it carries across rounds. No node of the loop
             // reads it as an input -- it is the plan's field (`ExecLoop::stateSlot`), not an edge
@@ -2823,12 +2849,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // it, and this copy looks redundant beside them and is not. A block that starts
             // without it starts with nothing to fill; with this line gone the run does not fail
             // at the fan-out, it fails later in the rounds, on the value this slot should hold.
-            TaskflowGcRegion taskRegion;
-            InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
-            // This is the one place a repetition's round runs, so this is the one place the answer
-            // is set: the block, and every call the round makes from here on, is the round's work
-            // (`ThreadState::inRound`, read by the run's scope question).
-            const InheritedRound inRound(taskRegion.thread(), true);
             // The block's own value is made and stored with the region held: the stop-the-world
             // handshake may run between the array being made and its slot being set, and the array
             // is young, so a collection in that window reaches it through no root and leaves a
