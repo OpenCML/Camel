@@ -266,7 +266,10 @@ struct ExecLoop {
     /// plan's (the state's first values, the condition's ports, then the body's), so the place is
     /// kept where `slots` is filled rather than added up by a reader.
     uint32_t bodyPortsOffset = 0;
-    /// The value type of the node when it wraps its state (k > 1 or it collects); else null.
+    /// The tuple the state is wrapped in when the loop wraps it (k > 1 or it collects); else null.
+    /// Read from the type the node writes, so a repetition that delivers its rounds as a stream
+    /// takes it from the stream's element, and a node that writes anything else leaves it null
+    /// (exec_plan.cpp, `stateTupleOf`).
     const camel::core::type::TupleType *valueType = nullptr;
     /// The state of a loop of several values kept as its k components instead of a tuple made
     /// again every round: true when the body ends in a tuple FILL that nothing but the LOOP node
