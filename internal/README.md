@@ -121,3 +121,22 @@
   - 事项目录：完成或作废的最晚也是 11-30（`commit-check`、`var-paths`），差一天满 14 天；其余完成的事项更晚。`release-0-3-0` 与 `graph-editing-design` 不动。
   - `work/release-0-3-0/` 里没有计划页引用的 `v1-assert-table`、`axis-position-readings`、`resource-footprint-divergences`、`repetition-gaps`：12-09 至 12-11 才写，对应工作在办，跳过；`work/tools/cpu-budget-retirement.md`：`cpu_budget_ms` 仍有引用，批未收完。
 - **数**：`internal/` 从 297 文件 / 82 721 行降到 295 文件 / 82 226 行（含本节；cap 300 / 85 000）；引用检查 `check-doc-links.mjs --citations` 无断。
+
+## 2026-12-14 internal 留存清理：过程页、计划不点名的工作页、归档的读数原件与十件已结事项
+按「留存」表六条执行一次，判据读法同前两节。今天 12-14，14 天线是 11-30，7 天线是 12-07。表的六条是上限，「能更早就更早」：已结事项的正文都在提交历史里，目录留着只是第二次写下同一件事。
+
+- **退役（33 个文件、2998 行）**：
+  - **过程页（4）**：`work/release-0-3-0/handoffs/` 的 `attr-decorator-b`、`execution-order-repetition-piece`、`push-gate-phases`、`s2-compiler-service`——交接页是一次性的，树里没有一处引用；完整内容在各笔提交里。
+  - **计划不点名的工作页（7）**：`work/release-0-3-0/` 的 `axis-position-readings`、`core`、`handoff-tuple-stream-space`、`repetition-gaps`、`resource-footprint-divergences`、`streams-s2`、`v1-assert-table`——`internal/plans/` 四份与 `backlog.md` 都没有点名，本事项之外也没有引用；这些页的结论落在 `docs/design/release/` 与提交历史。
+  - **读数原件（2）**：`reports/2026-12-11-daily-all-74a096d3e7.record.json`、`reports/2026-12-11-slow-reds-cc063fc8f8.tsv`——按第四条「读数原件不进本目录」，正文进归档仓库 `D:\Projects\Camel-Archive`（同路径），本目录不留原件。
+  - **已结事项整目录（10 个事项、18 个文件）**：`slot-encoding`（搁置，最后一条记录 11-30，满 14 天）、`caret-tangent-traces`、`core-operator-protocol`、`design-audit`、`exception-table-names`、`loop-program-versions`、`resource-param-identity`、`slow-cases`、`tiles-layout-grad-source`、`vjp-loop-escape-split`（后八个 `stage` 为完成，正文都已在尖上）。`ssa` 只在 `backlog.md` 一行里被顺口提过，结案读数已在 `history.md` 与提交里，一并退役；`item.toml` 的枝清单与 `history.md` 的读数改指提交历史。
+- **跳过**：
+  - `reports/` 其余 21 个：最老 12-07，14 天未到；`2026-12-11-slow-reds-0a9dd1143c.tsv`（backlog 里 20 行按族点名）与 `2026-12-11-daily-all-74a096d3e7-reds.tsv`（2 行点名）还有活读者；`2026-12-14-promotion-237/238/239-*` 恰是最新三次晋级记录，`*-promotion-reds-cards.tsv` 三份由 `scripts/promote.mjs` 与 `known-reds.mjs` 读最新一份。
+  - 计划或 `backlog.md` 点名的 14 个工作页（`audit`、`libcamel-split-design`、`prl-single-path-spec`、`streams-core-spec`、`value-repr`、`value-update-draft`、`weeks`、`language-features`、`sessions-design`、`try-exit-behavior`、`resources-rebuild-spec`、`resources-reorg`、`design`、`handoff` 之外的 `core` 同批已删）：仍被当前计划引用，删了会留下悬空指向。
+  - `work/release-0-3-0/resources-revision.cn.md`：被 `docs/design-principles-log.cn.md` 引用；要退役得先改 `docs/` 的指向，不在本轮的授权路径里。
+  - `work/release-0-3-0/release-note-draft.cn.md`：发布稿原件，发布前还要用。
+  - `work/graph-editing-design/designs/`（7 页）：事项 `待负责人审`，这些是评审材料，评审完再退。
+  - `questions/` 六页：12-08 与 12-12 才写，14 天未到。
+  - `var-param-alias`、`try-exit-boundary`、`prl-element-grain` 三个已结事项：分别被 `work/release-0-3-0/history.md`（两处）与 `plans/2026-12-04.cn.md` 点名，先退役会把指向留空；等引用改指提交后再退。
+  - `tools/` 99 个文件：脚本与 DSH 插件源码，不是记录。
+- **数**：`internal/` 从 290 文件 / 81 421 行降到 257 文件 / 78 423 行（含本节；cap 300 / 85 000）；归档到 `D:\Projects\Camel-Archive` 的 33 个文件逐个核过字节数与行数一致后再删树里的那一份。
