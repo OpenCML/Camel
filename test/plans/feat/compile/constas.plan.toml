@@ -705,3 +705,28 @@ expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_output_contains = ["a map is not a compile-time value"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "arms_with_one_result_type"
+desc = "A `match type` whose cases all give one type is that type: a value parameter decides between them, and a function that returns through the match has that type at its call rather than a match left standing."
+kind = "behavior"
+case = "../../../cases/compile/constas/arms_with_one_result_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "arms_with_one_result_type_no_match"
+desc = "Cases that answer one type still cover only the types they name: a subject none of them names is refused, so the one type they agree on does not stand in for a case that is not selected."
+kind = "negative"
+case = "../../../cases/compile/constas/arms_with_one_result_type_no_match.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
+expect_output_contains = ["is not applicable: no case selects int"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

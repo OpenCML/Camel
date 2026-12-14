@@ -1125,6 +1125,22 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
         arms.push_back(std::move(arm));
     }
     LEAVE("MatchTypeType");
+    // The cases of a match whose last case is an unguarded `_` cover every subject, so the subject
+    // chooses nothing and the cases' one result type is the result. A `_` with a guard is not this
+    // case: catchAll is set only for an unguarded wildcard (the arm loop above).
+    if (catchAll && !arms.empty() && arms.front().result != nullptr) {
+        Type *only = arms.front().result;
+        bool same  = true;
+        for (const auto &arm : arms) {
+            if (arm.result != only) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            return only;
+        }
+    }
     return MatchTypeType::create(subject, arms);
 }
 
