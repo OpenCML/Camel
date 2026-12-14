@@ -6,7 +6,7 @@
 
 The command
 
-    camel --timeit std::nvm/5 test/cases/perf/gc/alloc_small.cml --arg reps=200000 \
+    camel --timeit std::nvm/5 test/cases/mm/gc/alloc_small.cml --arg reps=200000 \
           --diag-format json
 
 was seen to end in an access violation (`0xC0000005`, exit code 3221225477) twice in about thirty

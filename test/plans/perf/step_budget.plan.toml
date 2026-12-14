@@ -28,7 +28,7 @@ desc = "The per-step budget of the same program: the step's CPU time from two ru
 # host a mean over rounds would measure the neighbours.
 kind = "behavior"
 tool = "python"
-case = "../../cases/perf/step_budget.py"
+case = "../../cases/tools/perf/step_budget.py"
 args = ["${case}", "budget", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["step budget: PASS", "matmul", "residual"]

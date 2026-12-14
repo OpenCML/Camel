@@ -31,7 +31,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CASES = os.path.join(ROOT, "test", "cases")
-GC = os.path.join(CASES, "perf", "gc")
+GC = os.path.join(CASES, "mm", "gc")
 MM = os.path.join(CASES, "feat", "mm", "gc")
 PARA = os.path.join(CASES, "para", "core")
 BENCH = os.path.join(ROOT, "benchmarks")

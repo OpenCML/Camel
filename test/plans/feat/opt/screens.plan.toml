@@ -641,7 +641,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 [[tests]]
 name = "perf.fib_recursive"
 tier = "slow"
-case = "../../../cases/perf/fib_recursive.cml"
+case = "../../../cases/linear/fib_recursive.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 # the acceptance inputs for the contract above: the effects model's frozen graph, the `var`

@@ -8,7 +8,7 @@ desc = "A variable that only a nested loop writes was kept as a cell when an arr
 name = "nested_loop_counter_in_index"
 desc = "The counter `r` is written by the inner loop, which also writes `count[r - 1]`. The outer loop reads `r` at the start of each round: 2 once, then 1 (the inner loop does not run again), and `count[1]` is decremented once a round (1, 0, -1). The defect printed `before r=2` every round and `count=[0, 1]` every round, and the loop around it never ended on the real program."
 kind = "behavior"
-case = "../../cases/regress/nested_loop_counter_in_index.cml"
+case = "../../cases/linear/loops/nested_loop_counter_in_index.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "before r=2\nafter r=1 count=[0, 1]\nbefore r=1\nafter r=1 count=[0, 0]\nbefore r=1\nafter r=1 count=[0, -1]\n1\n"

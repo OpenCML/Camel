@@ -58,8 +58,8 @@ const CHILD_TIMEOUT_MS = 900000
 const MIN_REPS_WALL_CASE = 21
 
 const REGISTRY_ALL = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
-const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'perf', 'startup', 'imports_nothing.cml')
-const FIB_RECURSIVE = path.join(REPO_ROOT, 'test', 'cases', 'perf', 'fib_recursive.cml')
+const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'runtime', 'imports_nothing.cml')
+const FIB_RECURSIVE = path.join(REPO_ROOT, 'test', 'cases', 'linear', 'fib_recursive.cml')
 
 // agents/test.md, "Test Execution": the sentence this script quotes when it refuses a plan.
 const POLICY =
