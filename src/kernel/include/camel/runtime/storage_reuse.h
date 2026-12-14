@@ -148,29 +148,36 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
 
 /*
  * `camel inspect --loop-state`, the third reading of the same subject: for every value of a loop's
- * state, the decision the *plan* computes about it and the one the build wrote into the graph, and
- * whether the two agree (docs/design/arrays-memory/README.cn.md 4.3.1, the "one place" rule this
- * reading exists to check while the decision still lives in the build).
+ * state, the answer the plan's rule gives about writing it in place and the form the plan's
+ * decision names for the updates of the round, and whether the two agree
+ * (docs/design/arrays-memory/README.cn.md 4.3.1, the "one place" rule this reading checks).
  *
- * Both answers are read off the graph, which is the only thing the two sides share. The build
- * writes its decision as the operator each update of the state's chain runs: the in-place form
- * when it proved the round owns the array, the copying form when it did not. The plan writes
- * nothing today -- this reading is the computation that would: it walks the same chain from the
- * state's port to the round's next value and asks of it the questions the build asks (every update
- * has an in-place form, every value on the chain has one holder, the port feeds nothing but that
- * chain, and no reader of the loop's value reads the rounds as a sequence). The first value's copy
- * is a second, independent fact and is compared on its own.
+ * The rule's answer is this file's own computation over the frozen graph -- the answer
+ * `planLoopStateReuse` writes into `ExecPlan::storageReuseAt`. The form column is the same
+ * decision read back the way a back end reads it: `ExecPlan::operatorUriFor` turns the decision
+ * into the operator the node runs, so that column answers "which operator does the run call for
+ * this chain" -- the in-place form where the storage is handed over, the plain form where the
+ * round copies. What the reading compares is the rule against the operators the back ends will
+ * call: a chain node with no decision, or a decision the operator table cannot name as a form, is
+ * `unknown` and disagrees, which is what this reading is for (`--copies` answers the same column a
+ * node at a time).
+ *
+ * The rule walks the chain from the state's port to the round's next value and asks of it: every
+ * update has an in-place form, every value on the chain has one holder, the port feeds nothing but
+ * that chain, and no reader of the loop's value reads the rounds as a sequence. The first value's
+ * copy is a second, independent fact and is compared on its own.
  *
  * Each answer is one of two words, and both words are answers:
  *
- *   in-place  the side decides the round reuses the storage of the array it is handed;
- *   copying   the side decides it does not.
+ *   in-place  the round reuses the storage of the array it is handed;
+ *   copying   it does not.
  *
  * "Not in place" is not a refusal to answer. A state whose value is not an array, whose round
  * hands it back unchanged, whose chain has an update with no in-place form, or whose round reads
- * the state beside its update is one both sides answer `copying` for, and that is an agreement. So
- * is a hop on the chain that is not an update at all -- a call, an element read: the reading walks
- * past it, because nothing there writes the state in place, and both sides answer `copying`.
+ * the state beside its update is one the rule answers `copying` for and whose decision names the
+ * plain form, and that is an agreement. So is a hop on the chain that is not an update at all -- a
+ * call, an element read: the reading walks past it, because nothing there writes the state in
+ * place, and both answers are `copying`.
  *
  * `not-compared` is reserved for the one thing the reading cannot do: read the hop that hands the
  * state its value. When that hop cannot be read -- the round's result is not a construction of the
@@ -180,15 +187,16 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * node kind it knows", because that would report a limit of this reader as a fact about the graph.
  *
  *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying>
- *             builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>
+ *             form=<in-place|copying> initial=<copied|reused> agree=<yes|no>
  *   LOOPSTATE <place> state <j> not-compared: <reason>
  *   LOOPSTATE observed plans <n> states <n> agree <n> disagree <n> not-compared <n>
  *
  * `states` is the number of state values the reading enumerated, and every one of them is in
- * exactly one of the three counts: `agree + disagree + not-compared == states`. The plan's and the
- * build's two words are compared for every enumerated value (a value that is not an array is one
- * both sides answer `copying` for), the first value's copy is compared where the plan answers
- * in place, and `not-compared` is reserved for a value the reading cannot read off the graph.
+ * exactly one of the three counts: `agree + disagree + not-compared == states`. The rule's answer
+ * and the form its decision names are compared for every enumerated value (a value that is not an
+ * array is one both answers call `copying`), the first value's copy is compared where the rule
+ * answers in place, and `not-compared` is reserved for a value the reading cannot read off the
+ * graph.
  */
 /// `withWhy` names, on a row whose plan answer is "not in place", the condition of the rule that
 /// decided it: `why=chain|form|held|beside|rounds`. It is off by default, so the row the reading

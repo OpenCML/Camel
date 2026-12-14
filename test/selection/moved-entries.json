@@ -3574,6 +3574,13 @@
           "plan": "test/plans/feat/modules/dpack5.plan.toml",
           "added": true,
           "why": "The other half of the removal: a leading `..` in an argument is the interval that leaves its start out (design principles 4.2), so `f(..x)` passes a `Range` where an `(int, int)` is taken, and what refuses the program is the signature at the call -- `SemanticDiag::NoMatchingFunction` over `<> (Range)` -- while the two-dot spelling earns no `expected '...'`."
+        },
+        {
+          "old": "tools.inspect_loop_state/inspect.loop_state.agrees_with_the_build",
+          "new": "tools.inspect_loop_state/inspect.loop_state.agrees_with_the_form",
+          "plan": "test/plans/feat/tools/inspect_loop_state.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }
