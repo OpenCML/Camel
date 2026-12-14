@@ -36,8 +36,8 @@ class GraphVizDumpPass : public RuntimeGraphTranslatePass {
     size_t depth_ = 0;
     std::string baseIndent_;
     /// The program the graph being drawn is a graph of. A pass outlives the draw: the pipeline
-    /// reaches a safepoint before and after every pass (docs/technical/36_gc_handle_rules.md
-    /// section 1), so the program this member names is one the pass has to root for as long as it
+    /// reaches a safepoint before and after every pass (section 1,
+    /// so the program this member names is one the pass has to root for as long as it
     /// holds it. Through ProgramHold and nothing else: a bare `Program *` here is a program the
     /// collector does not trace, and the static values of its graphs would be left behind by a
     /// collection that falls between the draw and the end of the pass.
