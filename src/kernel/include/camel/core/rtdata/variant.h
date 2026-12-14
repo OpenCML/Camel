@@ -81,6 +81,9 @@ class Variant : public Object {
     slot_t data_[];
 };
 
-static_assert(sizeof(Variant) == sizeof(void *) + 2 * sizeof(uint32_t), "Variant header grew.");
+// The header before the tag and the field count is the value's own: the vtable pointer and the
+// object header (design section 1.2). What this pins is that there is no padding between them and
+// the flexible array, so a variant costs its header and its slots and nothing else.
+static_assert(sizeof(Variant) == sizeof(Object) + 2 * sizeof(uint32_t), "Variant header grew.");
 
 } // namespace camel::core::rtdata

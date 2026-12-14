@@ -156,10 +156,31 @@ Block::adoptExternal(void *data, size_t bytes, BlockRelease release, array::DLDe
     return block;
 }
 
-void Block::retain() noexcept { refCount_.fetch_add(1, std::memory_order_acq_rel); }
+void Block::retain() noexcept {
+    // One holder more, in whichever of the three states the block is in: a plain add while the
+    // holders are one thread's, one more against the shared sign once it was marked shared.
+    const int32_t now = refCount_.load(std::memory_order_relaxed);
+    if (now > 0) {
+        refCount_.store(now + 1, std::memory_order_relaxed);
+    } else {
+        refCount_.fetch_sub(1, std::memory_order_acq_rel);
+    }
+}
 
 void Block::release() noexcept {
-    if (refCount_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+    const int32_t now = refCount_.load(std::memory_order_acq_rel);
+    if (now > 1) {
+        refCount_.store(now - 1, std::memory_order_release);
+        return;
+    }
+    if (now == 1) {
+        refCount_.store(0, std::memory_order_release);
+        releaseNow();
+        return;
+    }
+    // Shared: `-1` is the last holder, so the add that takes the count to zero is the one that
+    // frees.
+    if (refCount_.fetch_add(1, std::memory_order_acq_rel) == -1) {
         releaseNow();
     }
 }
