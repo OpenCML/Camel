@@ -9,6 +9,7 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/storage_reuse.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
@@ -1035,13 +1036,11 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             }
         }
     }
-    // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
-    // storage of the value they are given, updates left to the array's own count at run time (an
-    // operator already in its in-place form), and updates that copy (the copying form the plan
-    // could not prove). The same three answers `inspect --copies` prints.
-    size_t reused  = 0;
-    size_t byCount = 0;
-    size_t copied  = 0;
+    // The decision of every update node, written into the column before anything counts it. The
+    // counts are read off that column afterwards (`planUpdateMarks`): an update the operator table
+    // gives an in-place form is an update whose form asks the array itself, and the plan writes no
+    // decision for it -- it is not one of the three counts, and counting it would make the profile
+    // report a decision nobody made (`camel/runtime/operator_reuse.h`, `--copies` prints it).
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t at = plan.topo[idx];
         const GCNode *node     = graph.node(at);
@@ -1053,7 +1052,6 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             continue;
         }
         if (table.plainForm(body->uri()).has_value()) {
-            ++byCount;
             continue;
         }
         if (!table.inPlaceForm(body->uri()).has_value()) {
@@ -1065,12 +1063,37 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
-            ++reused;
         } else {
-            ++copied;
+            plan.storageReuseAt[idx] = StorageReuse::Copy;
         }
     }
-    camel::profile::planUpdateMarks(reused, byCount, copied);
+    // The loop states have a rule of their own -- a state is the round's own array when the chain
+    // the round writes it through proves it -- and their decisions are written here, after this
+    // walk's, because the walk cannot see a state's chain as one value: its updates are in-place
+    // forms, which this walk leaves undecided (`planLoopStateReuse`).
+    planLoopStateReuse(graph, plan);
+    // Which loop states take their first value over instead of making a second name of it: the
+    // entry of the loop then makes no copy for a name nothing reads again, and the first round that
+    // writes the state in place writes the array the loop was handed.
+    for (ExecLoop &loop : plan.loops) {
+        if (loop.position >= plan.topo.size()) {
+            continue;
+        }
+        const GCNode *node = graph.node(plan.topo[loop.position]);
+        if (node == nullptr || node->kind != GCNodeKind::Loop) {
+            continue; // a guard record is no repetition of its own
+        }
+        loop.handedStates =
+            camel::runtime::loopStatesHandingOverTheirFirstValue(graph, plan.topo[loop.position]);
+    }
+    // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
+    // storage of the value they are given, updates left to the array's own count, and updates that
+    // copy. Counted from the column once every decision is in it, so the three numbers describe the
+    // graph the plan runs and not the one a walk over it has seen so far.
+    camel::profile::planUpdateMarks(
+        plan.storageReuseCount(StorageReuse::Input),
+        plan.storageReuseCount(StorageReuse::ByArrayCount),
+        plan.storageReuseCount(StorageReuse::Copy));
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses);

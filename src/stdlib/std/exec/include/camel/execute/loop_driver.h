@@ -88,6 +88,10 @@ struct LoopShape {
     /// The source origin of the LOOP node: a memory exhausted while the loop collects is told at
     /// the loop.
     uint64_t origin = 0;
+    /// Bit j set when the loop takes the first value of state j over instead of making a second
+    /// name of it (`ExecLoop::handedStates`, decided where the plan is built): the value is the one
+    /// this graph's own update made, with no other reader, so no share is made at the entry.
+    uint32_t handedStates = 0;
 
     bool valueIsTuple() const { return layout.stateCount > 1 || layout.collectionCount != 0; }
     bool collecting() const { return layout.collectionCount != 0; }
@@ -197,6 +201,36 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
     return ::Array::create(camel::core::mm::autoSpace(), arrayType, 0);
 }
 
+/// The first value of a state, handed over as the loop's own name for it: a value another name
+/// already holds is a share of its storage (`Array::shareForSecondName`), the same hand-off a `var`
+/// store makes (`src/builtin/operators/ops.cpp`). A value in the static area always has another
+/// reader -- the program reads it again the next time it evaluates the loop's site -- so the first
+/// in-place writer over it copies it first, and after that every round asks the array itself
+/// whether it can write in place (`Array::writableInPlace`, design:
+/// docs/design/arrays-memory/README.cn.md 4.3).
+inline slot_t sharedStateValue(slot_t value, const camel::core::type::Type *valueType) {
+    if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
+        return value;
+    }
+    ::Array *array = camel::core::rtdata::fromSlot<::Array *>(value);
+    if (array == nullptr) {
+        return value;
+    }
+    ::Array *second = array->shareForSecondName(camel::core::mm::autoSpace());
+    return second == array ? value : camel::core::rtdata::toSlot(second);
+}
+
+/// The value a state starts from, as the loop's own: an array the loop takes over is handed on as
+/// it is (no second name, so the first round that writes it in place writes the array it was
+/// given), and any other value is a share of the storage its other name holds.
+inline slot_t startStateValue(
+    const LoopShape &shape, size_t j, slot_t value, const camel::core::type::Type *valueType) {
+    if (j < 32 && (shape.handedStates & (static_cast<uint32_t>(1u) << j)) != 0) {
+        return value;
+    }
+    return sharedStateValue(value, valueType);
+}
+
 } // namespace detail
 
 /// Makes the first state of a loop, through `host` (initialState, setStateValue): the value when
@@ -204,13 +238,26 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
 /// and one empty array per collection slot.
 template <typename Host> inline void startLoopState(const LoopShape &shape, Host &host) {
     const size_t k = shape.layout.stateCount;
+    // The declared type of the j-th state value: the loop's value is the state itself when it hands
+    // out one value and collects nothing, and a tuple of the states (then the collection slots)
+    // when it does either. `sharedStateValue` needs it to ask an array for the hand-off.
+    const auto stateTypeAt = [&](size_t j) -> const camel::core::type::Type * {
+        if (k == 1 && !shape.collecting()) {
+            return shape.valueType;
+        }
+        return shape.valueType == nullptr ? nullptr : shape.valueType->typeAt(j);
+    };
     if (!shape.collecting()) {
         if (k == 1) {
-            host.setStateValue(host.initialState(0));
+            host.setStateValue(
+                detail::startStateValue(shape, 0, host.initialState(0), stateTypeAt(0)));
         } else {
             ::Tuple *state = ::Tuple::create(k, camel::core::mm::autoSpace());
             for (size_t j = 0; j < k; ++j) {
-                state->set(j, host.initialState(j), shape.valueType);
+                state->set(
+                    j,
+                    detail::startStateValue(shape, j, host.initialState(j), stateTypeAt(j)),
+                    shape.valueType);
             }
             host.setStateValue(camel::core::rtdata::toSlot(state));
         }
@@ -224,7 +271,10 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
     ::Tuple *work =
         ::Tuple::create(shape.layout.valueComponentCount(), camel::core::mm::autoSpace());
     for (size_t j = 0; j < k; ++j) {
-        work->set(j, host.initialState(j), shape.valueType);
+        work->set(
+            j,
+            detail::startStateValue(shape, j, host.initialState(j), stateTypeAt(j)),
+            shape.valueType);
     }
     for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
         const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(

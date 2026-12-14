@@ -16,6 +16,7 @@ class SourceContext;
 namespace camel::runtime {
 
 class ExecPlan;
+class GCGraph;
 class Program;
 
 /*
@@ -189,8 +190,24 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * both sides answer `copying` for), the first value's copy is compared where the plan answers
  * in place, and `not-compared` is reserved for a value the reading cannot read off the graph.
  */
+/// `withWhy` names, on a row whose plan answer is "not in place", the condition of the rule that
+/// decided it: `why=chain|form|held|beside|rounds`. It is off by default, so the row the reading
+/// prints is the row it printed without the flag; a state whose value is not an array carries no
+/// condition (there is no storage to write and nothing decided), and it stays bare.
 void dumpLoopStateReuse(
-    const Program &program, std::ostream &os,
-    const camel::source::SourceContext *sources = nullptr);
+    const Program &program, std::ostream &os, const camel::source::SourceContext *sources = nullptr,
+    bool withWhy = false);
+
+/// Writes the plan's decision for every loop state's updates (`dumpLoopStateReuse` states the rule,
+/// this applies it), into `ExecPlan::storageReuseAt`: the operators a round writes a state through
+/// are what every back end follows, so their column is where the decision belongs.
+void planLoopStateReuse(const GCGraph &graph, ExecPlan &plan);
+
+/// Which states of a loop take their first value over instead of making a second name of it: bit j
+/// is set when the plan answers state j in place and the value it starts from is the one this
+/// graph's own update made, with no other reader (`initial=<reused>` in the reading). The loop's
+/// first round then writes the array it was handed, and no copy is made at the entry for a name
+/// nobody reads. A state past the bits a word has stays shared.
+uint32_t loopStatesHandingOverTheirFirstValue(const GCGraph &graph, gc_node_ref_t loopRef);
 
 } // namespace camel::runtime

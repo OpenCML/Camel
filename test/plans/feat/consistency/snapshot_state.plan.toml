@@ -22,21 +22,28 @@ expect_stdout = "[[0], [0, 1], [0, 1, 2]]\n[[0], [0, 1], [0, 1, 2]]\n"
 
 [[tests]]
 name = "snapshot_state.in_place_kept"
-desc = "The two states of `snapshots` are decided apart: the one whose value goes into `seen` keeps the copying `:struct/append_arr`, and the one nothing else holds still takes `:struct/append_arr_owned` with its one private copy -- in-place appending is refused where a second holder exists, not turned off."
+desc = "The two states of `snapshots` are decided apart, read off the plan's decisions: the state whose value goes into `seen` is answered not in place and its append row says `copied`, and the state nothing else holds is answered in place and its append row says `in-place`, with the hand-off its first value needs (`initial=reused`) and the two answers agreeing with what the build wrote. The decision is the plan's, and the graph does not name it by retargeting a node: the copying form and the in-place form are two words of the reading, and a form name in the graph states the operator, not the form. The numbers count rows: the summary counts the graph's update rows (`updates 2`) and partitions them by form (`in-place 1`, `copied 1`), and a `LOOPSTATE` row is one value of the loop's state."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/snapshot_state.cml"
-args = ["${case}", "std::jgir", "std::nop"]
+args = ["inspect", "--loop-state", "--copies", "${case}"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const gir = JSON.parse(input.stdout)
-const graph = gir.graphs.find((g) => g.name === 'snapshots')
-assert(graph, 'the snapshots graph is in the dump')
-const only = (label) => graph.nodes.filter((n) => n.label === label)
-const copying = only('std:struct/append_arr')
-const inPlace = only('std:struct/append_arr_owned')
-assert(copying.length === 1, `one copying append, got ${copying.length}`)
-assert(inPlace.length === 1, `one in-place append, got ${inPlace.length}`)
-assert(only('std:struct/copy_arr').length === 1, 'the in-place state still starts from its private copy')
+const out = input.normalized.stdout.split('\n').map((l) => l.trim()).filter((l) => l.length > 0)
+const summary = out.find((l) => l.startsWith('COPIES snapshots '))
+assert(summary !== undefined, 'the snapshots graph has a summary line: ' + out.join(' | '))
+const claimed = summary.split(' ')
+assert(claimed.length === 12 && claimed[0] === 'COPIES' && claimed[2] === 'updates',
+  'the summary states its counts: ' + summary)
+assert(claimed[3] === '2' && claimed[5] === '1' && claimed[11] === '1',
+  'the two appends are decided apart, one in place and one copying: ' + summary)
+const rows = out.filter((l) => l.startsWith('LOOPSTATE snapshot_state.cml:13:5 '))
+assert(rows.length === 3, 'the loop the case writes has three state values: ' + rows.join(' | '))
+const inPlace = rows.filter((l) => l.includes(' plan=in-place '))
+assert(inPlace.length === 1, 'one state is answered in place: ' + rows.join(' | '))
+assert(inPlace[0].includes(' initial=reused'),
+  'the in-place state hands its first value over as its own name: ' + inPlace[0])
+assert(rows.every((l) => l.endsWith('agree=yes')),
+  'every state value the reading compares agrees with what the build wrote: ' + rows.join(' | '))
 }
 """

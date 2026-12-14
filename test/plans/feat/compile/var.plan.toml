@@ -742,14 +742,14 @@ timeout_ms = 30000
 # reading, one update and `by-count`, are only in `main`'s line.
 [[tests]]
 name = "var.loop_carry_append_copies_verdict"
-desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned on the `main` graph's own row -- `updates 1 in-place 0 by-count 1 declared 0 copied 0`. The value is the loop head's state and the body appends to it. The pattern cannot be satisfied by the `__root__` graph's line, which reads `updates 0` and `copied 0` for every program: a pattern that accepts any graph's line is green on a program that has no update at all."
+desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned on the `main` graph's own row -- `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state and the body appends to it. The row states what the plan decided for that update, and a decision of 'copy' names the copying form; `by-count` counts the updates a decision leaves to the array's own count, and this case has none of those. Every number in the row counts rows: `updates` the update rows of the graph, `in-place`, `by-count` and `copied` how many of them each form names, `declared` the decisions written down rather than computed from a round. The pattern cannot be satisfied by the `__root__` graph's line, which reads `updates 0` and `copied 0` for every program: a pattern that accepts any graph's line is green on a program that has no update at all."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 1 declared 0 copied 0$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
 timeout_ms = 30000
 # The state a `loop` starts a `var` from is the `var` as it stands where the loop is written, not the
 # value its declaration gave it: the last write before the loop is the version the head is entered
@@ -799,7 +799,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_in_arm_copies_verdict"
-desc = "`camel inspect --copies` on the append-in-an-arm program, read off the `main` graph's row: `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state, the arm's update is the old value's last use, and the same update written in the body (`var.append_in_body_copies_verdict_is_the_state`) reads `by-count 1`. The arm's `copied` is the defect: the copying form allocates by construction, where the body's loop-state form asks the array at run time."
+desc = "`camel inspect --copies` on the append-in-an-arm program, read off the `main` graph's row: `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state and the arm's update is the old value's last use. The same update written in the body (`var.append_in_body_copies_verdict_is_the_state`) reads the same row: with the plan holding the decision for each update, a decision of 'copy' names the copying form in both spellings, so the pair no longer parts on this reading, and this row keeps the arm's answer pinned on its own. The row counts rows the way the reading does: one update, none in place, none left to the array's count, one copying."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/append_in_arm.cml"
@@ -811,14 +811,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_in_body_copies_verdict_is_the_state"
-desc = "The body-spelled control (`loop_append_copies.cml`) read the same way, off the `main` graph's row and not by a pattern any graph satisfies: `updates 1 in-place 0 by-count 1 declared 0 copied 0` -- the append is the loop-state form `:struct/append_arr_owned`, which asks the array at run time and copies only when it is not the only holder. Beside the arm's row this is the pair the defect is read against."
+desc = "The body-spelled control (`loop_append_copies.cml`) read the same way, off the `main` graph's row and not by a pattern any graph satisfies: `updates 1 in-place 0 by-count 0 declared 0 copied 1` -- the plan answers 'copy' for this update and the copying form is what that decision names; the form that asks the array at run time is named by a decision the plan makes, not by a form name in the graph. The arm's row reads the same, and the two entries differ in the program they read. The numbers are the row's counts: one update, none in place, none left to the array's own count, one copying."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 1 declared 0 copied 0$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
 timeout_ms = 30000
 
 [[tests]]
@@ -863,7 +863,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_after_the_copy.gir"
-desc = "The graph side of the same case: the loop's state starts from one `:struct/copy_arr`, and the append is one `:struct/append_arr_owned` with no copying `:struct/append_arr` beside it -- the copy does not hold what it read, so the in-place form is granted."
+desc = "The graph side of the same case: the loop's state has no copy node (`:struct/copy_arr` is not a node the graph holds here -- the entry hands the value over as the loop's own name, which is storage, not a node), and the append is the operator's own `:struct/append_arr` with no `_owned` name (the plan's decision names the form when the round runs, so the graph holds no retargeted form name). What the case pins: the append's decision is the in-place one, and the plan's reading of it is `inspect --loop-state`'s `initial=reused` row."
 kind = "behavior"
 case = "../../../cases/compile/var/append_after_the_copy.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -874,12 +874,12 @@ const gir = JSON.parse(input.stdout)
 const graph = gir.graphs.find((g) => g.name === 'collect')
 assert(graph, 'the collect graph is in the dump')
 const only = (label) => graph.nodes.filter((n) => n.label === label)
-assert(only('std:struct/copy_arr').length === 1,
-    `one private copy, got ${only('std:struct/copy_arr').length}`)
-assert(only('std:struct/append_arr_owned').length === 1,
-    `one in-place append, got ${only('std:struct/append_arr_owned').length}`)
-assert(only('std:struct/append_arr').length === 0,
-    `the copying append is beside it: ${only('std:struct/append_arr').length}`)
+assert(only('std:struct/copy_arr').length === 0,
+    `no copy node for the state's first value, got ${only('std:struct/copy_arr').length}`)
+assert(only('std:struct/append_arr').length === 1,
+    `one append, got ${only('std:struct/append_arr').length}`)
+assert(only('std:struct/append_arr_owned').length === 0,
+    `the in-place form is not a node name any more: ${only('std:struct/append_arr_owned').length}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -911,7 +911,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_after_a_snapshot.gir"
-desc = "The graph side of the same case: the rounds read their state through one copy each and append it in place, so the collected graph holds `:struct/copy_arr` beside `:struct/append_arr_owned` -- a copy does not hold what it read."
+desc = "The graph side of the same case, in the two ways the shape moved and in no third: the copy of the round's state is not inserted as a node any more (`:struct/copy_arr` was removed -- the entry hands the value over as the loop's own name), and both appends are the operator's own `:struct/append_arr` with no `_owned` name (the plan's decision names the form when a round runs). What the case pins is unchanged: the rounds append in place and the collecting slot keeps each round's value apart."
 kind = "behavior"
 case = "../../../cases/compile/var/append_after_a_snapshot.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -922,10 +922,12 @@ const gir = JSON.parse(input.stdout)
 const graph = gir.graphs.find((g) => g.name === 'tape_of_states')
 assert(graph, 'the tape_of_states graph is in the dump')
 const only = (label) => graph.nodes.filter((n) => n.label === label)
-assert(only('std:struct/copy_arr').length >= 1,
-    `no copy of the round's state: ${only('std:struct/copy_arr').length}`)
-assert(only('std:struct/append_arr_owned').length >= 1,
-    `no in-place append: ${only('std:struct/append_arr_owned').length}`)
+assert(only('std:struct/copy_arr').length === 0,
+    `no copy node where the state is handed to the slot: ${only('std:struct/copy_arr').length}`)
+assert(only('std:struct/append_arr').length === 2,
+    `both appends are the operator's own name: ${only('std:struct/append_arr').length}`)
+assert(only('std:struct/append_arr_owned').length === 0,
+    `the in-place form is not a node name any more: ${only('std:struct/append_arr_owned').length}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

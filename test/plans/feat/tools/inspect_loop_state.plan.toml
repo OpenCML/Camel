@@ -42,7 +42,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 name = "inspect.loop_state.row_shape"
 build = ["release"]
-desc = "Every line of the reading is one of its three shapes -- a state row `LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying> builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>`, a state the reading could not compare `LOOPSTATE <place> state <j> not-compared: <reason>`, or the program's single `LOOPSTATE observed ...` line -- the state number is a count, both answers are one of the two words, and `initial` is one of the two words."
+desc = "Every line of the reading is one of its three shapes -- a state row `LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying> builder=<in-place|copying> initial=<copied|reused> agree=<yes|no>`, a state the reading could not compare `LOOPSTATE <place> state <j> not-compared: <reason>`, or the program's single `LOOPSTATE observed ...` line -- the state number is a count, both answers are one of the two words, and `initial` is one of the two words. `--loop-state-why` adds one more word to a state row whose plan answer is `copying` for a state that holds an array: `why=<chain|form|held|beside|rounds>`, the condition of the rule that decided it -- `chain` when nothing on the round's chain is an update, `form` when an update on the chain has no in-place form, `held` when a reader of an earlier value of the state keeps it, `beside` when the round reads the state beside its update, `rounds` when a reader of the loop's value reads the rounds as a sequence. A state whose value is not an array carries no condition (there is no storage to write and nothing decided), and the row without the flag is the row above, word for word."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--loop-state", "${case}"]
 expect_exit = "script"
@@ -73,7 +73,7 @@ verify_script = '''
 [[tests]]
 name = "inspect.loop_state.agrees_with_the_build"
 build = ["release"]
-desc = "The plan's computation agrees with the decision the build wrote, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 21 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0."
+desc = "The plan's computation agrees with the decision the build wrote, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 21 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0. Each number counts values, not lines or decisions: `states` is the count of `state <j>` rows the reading enumerated (one per value of one loop's state, so a two-state loop contributes two), `agree` the enumerated values whose `plan` and `builder` words are the same, `disagree` the ones whose words part, and `not-compared` the ones the reading could not read at all -- the three partition `states`, and the rows printed must be exactly `states`."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--loop-state", "${case}"]
 expect_exit = "script"
@@ -123,7 +123,7 @@ verify_script = '''
 [[tests]]
 name = "inspect.loop_state.says_what_copies_says"
 build = ["release"]
-desc = "The two readings of one subject are printed in one run and tell the same story, with each compared row carrying the agreement its own two words say: a row is `agree=yes` exactly when its `plan` and `builder` words are the same and (where the plan answers in place) its first value is copied as the build copied it, `--copies` still lists every update row and its per-graph summaries still count exactly the rows printed, so the new reading neither replaces nor disturbs the old one. The case does not have to contain a state written in place for this to hold: 'not in place' is a comparable answer too."
+desc = "The two readings of one subject are printed in one run and tell the same story, with each compared row carrying the agreement its own two words say: a row is `agree=yes` exactly when its `plan` and `builder` words are the same and (where the plan answers in place) its first value is handed over as the loop's own name (`initial=reused`), `--copies` still lists every update row and its per-graph summaries still count exactly the rows printed, so the new reading neither replaces nor disturbs the old one. What the two readings count was asked apart: a `--copies` update row is one update and its word is the form that update runs; a summary counts the update rows of one graph (`updates`) and says how many of them each form names (`in-place`, `by-count`, `copied`) and how many decisions were written down rather than computed (`declared`); a `LOOPSTATE` row is one value of one loop's state, `state <j>` its number, and the observed line counts `states` (the values enumerated) as `agree + disagree + not-compared`. The case does not have to contain a state written in place for this to hold: 'not in place' is a comparable answer too."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--loop-state", "--copies", "${case}"]
 expect_exit = "script"
@@ -147,17 +147,19 @@ verify_script = '''
   })
   assert(wrong.length === 0,
     'each row agrees exactly when its two words are the same: ' + wrong.join(' | ') + ' ' + said)
-  // An in-place pair is compared on its first value too: the build copies a value the loop does not
-  // own before it writes in place, and the plan asks for that copy.
+  // An in-place pair is compared on its first value too: the loop does not own the value another
+  // name gave it, so the entry hands that value over as the loop's own name (a share of its
+  // storage), and the reading says so with `initial=reused`. A value the loop does not own reaches
+  // the loop's storage by that hand-off, so no copy of it is a node of the graph.
   const inPlace = rows.filter(l => word(l, 'plan') === 'in-place' && word(l, 'builder') === 'in-place')
   // This is a guard against the build no longer retargeting its updates at all, not a demand that
   // the reading print `in-place`: with no retargeting the `by-count` rows disappear together and
   // every row would quietly agree on "not in place", which is the failure this case exists to
   // catch. The rule the reading is judged by is the row's own two words, above.
   assert(inPlace.length > 0, 'the build still retargets the case\'s updates: ' + said)
-  const notCopied = inPlace.filter(l => word(l, 'initial') !== 'copied')
-  assert(notCopied.length === 0,
-    'every in-place state copies its first value: ' + notCopied.join(' | ') + ' ' + said)
+  const notHandedOver = inPlace.filter(l => word(l, 'initial') !== 'reused')
+  assert(notHandedOver.length === 0,
+    'every in-place state hands its first value over as its own name: ' + notHandedOver.join(' | ') + ' ' + said)
   // A graph name may hold a space (`prelude::last_or<(int[], int)>`), so the shapes are matched as
   // whole lines rather than as columns split on spaces.
   const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied)$/
@@ -172,15 +174,15 @@ verify_script = '''
   const summed = summaries.reduce((n, l) => n + Number(l.match(summary)[2]), 0)
   assert(summed === updates.length,
     'the graph summaries count exactly the update rows: ' + summed + ' vs ' + updates.length + ' ' + said)
-  const byCount = updates.filter(l => l.endsWith(' by-count'))
-  assert(byCount.length >= inPlace.length,
-    'the in-place forms the reading names are among the by-count rows: ' + byCount.length + ' vs ' + inPlace.length + ' ' + said)
+  const inPlaceRows = updates.filter(l => l.endsWith(' in-place'))
+  assert(inPlaceRows.length >= inPlace.length,
+    'the in-place decisions the state reading names are rows the copies reading calls in place: ' + inPlaceRows.length + ' vs ' + inPlace.length + ' ' + said)
 }
 '''
 
 [[tests]]
 name = "inspect.loop_state.leaves_copies_alone"
-desc = "`camel inspect --copies` does not grow a `LOOPSTATE` line when the new flag is not asked for: every line of its output is still an update row, a graph summary or a `no-plan`, and its summaries still count the rows printed -- the new reading reads the same plan and must not leak into the old reading's output."
+desc = "`camel inspect --copies` does not grow a `LOOPSTATE` line when the new flag is not asked for: every line of its output is still an update row, a graph summary or a `no-plan`, and its summaries still count the rows printed -- the new reading reads the same plan and must not leak into the old reading's output. The numbers count rows: an update row is one update and its word is the form that update runs, a summary's `updates` is the update rows of that graph and its `in-place`/`by-count`/`declared`/`copied` partition them, so the summaries' `updates` add up to the update rows printed."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = "script"

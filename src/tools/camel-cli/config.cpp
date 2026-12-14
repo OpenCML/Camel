@@ -451,6 +451,8 @@ bool dumpReuse =
     false; // Whether to dump each operator node's uses, last use and the run's reuse counts
 bool dumpLoopState =
     false;             // Whether to dump, per loop state, the plan's decision beside the build's
+bool dumpLoopStateWhy =
+    false; // With --loop-state, whether to name the condition that answered not in place
 bool geneCode = false; // Whether to generate code from GIR
 int passUntil = -1;    // Pass until the given pass
 } // namespace Inspect
@@ -855,6 +857,14 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "print, at the end of the run, what its plans decided about storage reuse and what "
              "the arrays answered (in-place or copied); with `inspect`, the same reading plus one "
              "line per operator node",
+         option("--loop-state-why").set(dumpLoopStateWhy) %
+             "with --loop-state, name on a row whose plan answer is not in place the condition "
+             "of the rule that decided it: why=chain (nothing on the round's chain is an update), "
+             "why=form (an update on it has no in-place form), why=held (a reader of an earlier "
+             "value keeps it), why=beside (the round reads the state beside its update) or "
+             "why=rounds (a reader of the loop's value reads the rounds as a sequence); a state "
+             "whose value is not an array carries no condition, and without this flag the row is "
+             "the row it is without it",
          option("--loop-state").set(dumpLoopState) %
              "print, for every value of a loop's state, the decision the plan computes beside the "
              "one the build wrote into the graph, and whether the two agree",
@@ -953,6 +963,16 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 "(the plans' marks and the arrays' answers); the alias column is `unknown` at "
                 "compile "
                 "time, because whether another live value shares the bytes is a run-time fact",
+            option("--loop-state-why").set(dumpLoopStateWhy) %
+                "with --loop-state, name on a row whose plan answer is not in place the condition "
+                "of the rule that decided it: why=chain (nothing on the round's chain is an "
+                "update), "
+                "why=form (an update on it has no in-place form), why=held (a reader of an earlier "
+                "value keeps it), why=beside (the round reads the state beside its update) or "
+                "why=rounds (a reader of the loop's value reads the rounds as a sequence); a state "
+                "whose value is not an array carries no condition, and without this flag the row "
+                "is "
+                "the row it is without it",
             option("--loop-state").set(dumpLoopState) %
                 "print, for every value of a loop's state, the decision the plan computes beside "
                 "the one the build wrote into the graph (the operator the node runs), and whether "
