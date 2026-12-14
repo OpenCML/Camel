@@ -992,6 +992,69 @@ bool nothingElseReadsIt(
     return reads == 1;
 }
 
+/// Where a repetition's body ends, checked against the graph rather than against the plan's own
+/// ranges. A round runs `[begin, position)`: the condition's range, the test at `condEnd`, then the
+/// body, and the node at `position` ends the round and starts the next one at `begin` (`ExecLoop`).
+/// So every node the graph puts in the body has its position inside `[condEnd, position)`, and a
+/// range that stopped one short would leave the body's last node outside it.
+///
+/// The rows that come due at the round's end are laid at `position` for exactly that reason, and
+/// they are applied when the loop leaves and not where the node runs (`rowsRunAtRegionExit`,
+/// `applyRefEntriesForLoopExit`), so a body that stops short would run them before their last
+/// reader. The nodes are asked of the graph (`regionNodes`) and not read back out of the range: a
+/// range checked against itself holds for any range.
+void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
+    const camel::graph::GraphView &view = graph.view();
+    std::unordered_map<gc_node_ref_t, uint32_t> whereIn;
+    whereIn.reserve(plan.topo.size());
+    for (uint32_t at = 0; at < plan.topo.size(); ++at) {
+        whereIn.emplace(plan.topo[at], at);
+    }
+    for (size_t li = 0; li < plan.loops.size(); ++li) {
+        const ExecLoop &loop = plan.loops[li];
+        if (loop.guard) {
+            continue; // a guard record is no repetition of its own
+        }
+        if (loop.begin > loop.condEnd || loop.condEnd >= loop.position ||
+            loop.position >= plan.topo.size()) {
+            throw std::logic_error(std::format(
+                "loop {}: the chain [{}, {}) and the node at {} do not form a range", li, loop.begin,
+                loop.condEnd, loop.position));
+        }
+        const gc_node_ref_t ref          = plan.topo[loop.position];
+        const camel::graph::NodeKind kind = view.kindOf(ref);
+        if (kind != camel::graph::NodeKind::Loop && kind != camel::graph::NodeKind::Each) {
+            throw std::logic_error(std::format(
+                "loop {}: the plan puts node #{} (kind {}) at the position the round ends at", li,
+                static_cast<uint32_t>(ref), static_cast<int>(kind)));
+        }
+        uint32_t bodyRegion = loop.bodyRegion;
+        if (bodyRegion == 0) {
+            // An EACH keeps no body region of its own in the record: the graph is asked, and only
+            // where it answers one region, so that a repetition with more than one cannot be read
+            // as if the first were its body.
+            const std::vector<camel::graph::RegionId> owned = view.regionsOwnedBy(ref);
+            if (owned.size() == 1) {
+                bodyRegion = owned.front();
+            }
+        }
+        if (bodyRegion == 0) {
+            continue; // the graph answers no body region for this repetition
+        }
+        for (const camel::graph::NodeRef node : view.regionNodes(bodyRegion)) {
+            const auto it = whereIn.find(node);
+            if (it == whereIn.end()) {
+                continue; // a node the plan runs nowhere has no position of its own
+            }
+            if (it->second < loop.condEnd || it->second >= loop.position) {
+                throw std::logic_error(std::format(
+                    "loop {}: body node #{} sits at position {}, outside [{}, {})", li,
+                    static_cast<uint32_t>(node), it->second, loop.condEnd, loop.position));
+            }
+        }
+    }
+}
+
 /// Where each in-place update runs and whether it reuses the storage of the value it is given
 /// (docs/design/arrays-memory/README.cn.md 4.3.1). The update node is the copying form of an
 /// operator that has an in-place one. The plan asks two things of the value the update is given:
@@ -1099,6 +1162,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses);
+    checkLoopBodyRanges(graph, plan);
 }
 
 /// A node that only carries a value on: a merge hands on the value of the arm that ran, a GATE
