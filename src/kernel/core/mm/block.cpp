@@ -168,7 +168,10 @@ void Block::retain() noexcept {
 }
 
 void Block::release() noexcept {
-    const int32_t now = refCount_.load(std::memory_order_acq_rel);
+    // A load reads with acquire, never acq_rel: the two orders that name a release do not belong on
+    // a read, and a library that checks them refuses the call. The acquire pairs with the release
+    // store below the same way the add's acq_rel did.
+    const int32_t now = refCount_.load(std::memory_order_acquire);
     if (now > 1) {
         refCount_.store(now - 1, std::memory_order_release);
         return;
