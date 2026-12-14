@@ -1395,21 +1395,34 @@ export function timeoutMarginVerdict({
  *     reading that is missing is not a reading under the line -- the kill is red as it was before
  *     this rule existed.
  */
-export function timeoutKillVerdict({ cpuMs, cpuReason, timeoutMs, canReadCpu, load = null }) {
+export function timeoutKillVerdict({ cpuMs, cpuReason, timeoutMs, canReadCpu, load = null, progress = null }) {
     const loadClass = loadClassOf(load || {})
     const recorded = { notComparable: null, load: loadClass, reason: null }
-    if (!canReadCpu) return { ...recorded, reason: NO_CPU_TIME_SKIP }
+    // What the case had already put on its two output pipes when the bound ended it. A wall clock and
+    // a CPU figure name neither "it never got going" nor "it was still working when the bound took
+    // it", and the two want different readers: the first is a case that hung before it printed
+    // anything, the second one a case whose work was longer than its bound.
+    const bytes = progress ? (progress.stdoutBytes || 0) + (progress.stderrBytes || 0) : null
+    const printed =
+        bytes === null
+            ? ''
+            : bytes > 0
+              ? `; it had printed ${bytes} byte${bytes === 1 ? '' : 's'} before the bound (in flight, did not finish)`
+              : '; it had printed nothing before the bound (no progress)'
+    if (!canReadCpu) return { ...recorded, progress: printed, reason: NO_CPU_TIME_SKIP }
     if (cpuMs === null || cpuMs === undefined) {
-        return { ...recorded, reason: cpuReason || 'the wrapper reported no CPU figure' }
+        return { ...recorded, progress: printed, reason: cpuReason || 'the wrapper reported no CPU figure' }
     }
-    if (cpuMs >= timeoutMs) return recorded
-    if (loadClass.comparable) return recorded
+    if (cpuMs >= timeoutMs) return { ...recorded, progress: printed }
+    if (loadClass.comparable) return { ...recorded, progress: printed }
     const used = `${cpuMs.toFixed(0)} ms of CPU against a ${timeoutMs.toFixed(0)} ms wall clock`
     return {
         ...recorded,
+        progress: printed,
         notComparable:
             `the wall clock ended it at its bound after ${used}, ` +
-            `and ${loadClass.sentence}: the kill states the scheduling the case got, not work past its bound`,
+            `and ${loadClass.sentence}: the kill states the scheduling the case got, not work past its bound` +
+            printed,
     }
 }
 
@@ -1495,7 +1508,14 @@ function declaredThreads(test) {
 // How long a killed child's output pipes get to drain before its result is delivered anyway.
 const REAP_GRACE_MS = 2000
 
-function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false, nice = 0 }) {
+// How long a case that reports its own CPU time gets to hear SIGTERM and put its line on the fourth
+// pipe before its tree is killed the way every other child's is. The handler is
+// src/tools/camel-cli/cpu_report.cpp's: it writes one line and then ends the process, so the wait is
+// for a process that is already on its way out, and a case that ignores the signal loses nothing that
+// was there before this grace -- its tree is ended at the end of it either way.
+const SIGTERM_GRACE_MS = 1000
+
+function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false, selfReported = false, nice = 0 }) {
     return new Promise((resolve) => {
         const started = performance.now()
         // When the case's clock started: the spawn, or the readiness byte when there is one to wait for.
@@ -1515,6 +1535,13 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         const startedMs = Date.now()
         let stdout = ''
         let stderr = ''
+        // The bytes the child had put on its two output pipes when the runner last looked: the row's
+        // account of how far it got, for a case the bound ended. A case that printed nothing and one
+        // that was still working when the bound took it are different readings, and the CPU figure
+        // alone does not tell them apart (a case that printed its first line and then waited on
+        // something has CPU for the printing and nothing after it).
+        let stdoutBytes = 0
+        let stderrBytes = 0
         let cpuReportText = ''
         let timedOut = false
         // The pid this runner ended at the timeout, kept so the row can say which process it killed.
@@ -1545,6 +1572,8 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 readyAfterMs: ready ? clockStart - started : null,
                 stdout,
                 stderr,
+                stdoutBytes,
+                stderrBytes,
                 cpuReport: cpuReportText,
             }
             // A case that crashed gets its stack from the machine it ran on, appended to its own
@@ -1593,9 +1622,11 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         child.stdout.setEncoding('utf8')
         child.stderr.setEncoding('utf8')
         child.stdout.on('data', (chunk) => {
+            stdoutBytes += Buffer.byteLength(chunk, 'utf8')
             stdout += chunk
         })
         child.stderr.on('data', (chunk) => {
+            stderrBytes += Buffer.byteLength(chunk, 'utf8')
             stderr += chunk
         })
         if (cpuReport) {
@@ -1612,12 +1643,28 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             timer = setTimeout(() => {
                 timedOut = true
                 killedPid = child.pid || null
-                killProcessTree(child)
-                // `close` waits for every holder of the child's output pipes, so a process the
-                // child left behind can keep it from ever coming. The bound is a promise to the
-                // caller: once the tree has been killed the result is delivered after a short
-                // grace, whether or not the pipes have drained.
-                reapTimer = setTimeout(() => finish(null, 'SIGKILL', null), REAP_GRACE_MS)
+                // A case that reports its own CPU time keeps that reading in a SIGTERM handler, and
+                // `exit` does not run when a signal ends a process: asking that case to end first is
+                // what puts the figure the timeout verdict is judged on into the record. Every other
+                // child is killed outright.
+                let asked = false
+                if (selfReported && !IS_WINDOWS) {
+                    try {
+                        asked = child.kill('SIGTERM')
+                    } catch {
+                        asked = false
+                    }
+                }
+                const kill = () => {
+                    killProcessTree(child)
+                    // `close` waits for every holder of the child's output pipes, so a process the
+                    // child left behind can keep it from ever coming. The bound is a promise to the
+                    // caller: once the tree has been killed the result is delivered after a short
+                    // grace, whether or not the pipes have drained.
+                    reapTimer = setTimeout(() => finish(null, 'SIGKILL', null), REAP_GRACE_MS)
+                }
+                if (asked) reapTimer = setTimeout(kill, SIGTERM_GRACE_MS)
+                else kill()
             }, timeoutMs)
         }
         armTimer()
@@ -4470,6 +4517,9 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         timeoutMs,
         marks,
         cpuReport: wrapForCpu || reportsItself,
+        // Only this half of the CPU-reporting cases is asked to end with SIGTERM first: the wrapper's
+        // child is a node process whose own exit is not where the figure is written.
+        selfReported: reportsItself,
         nice: niceValue,
     }).finally(() => {
         if (pinnedCores) corePool.release(pinnedCores)
@@ -4513,6 +4563,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         wallMs: proc.wallMs,
         stdout: proc.stdout,
         stderr: proc.stderr,
+        // How far the child got before the runner last looked: the two pipes counted apart, in bytes,
+        // so a case the bound ended can be told as "nothing had come out" or "it was still printing".
+        stdoutBytes: proc.stdoutBytes,
+        stderrBytes: proc.stderrBytes,
     }
     raw.output = `${raw.stdout}${raw.stderr}`
 
@@ -4652,7 +4706,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             timeoutMs,
             canReadCpu: CAN_READ_CHILD_CPU,
             load,
+            // How far the case got before the bound ended it, in bytes on each pipe: the row records
+            // it, and the sentence below carries it so "no progress" and "in flight" are told apart
+            // where the verdict is read.
+            progress: { stdoutBytes: raw.stdoutBytes, stderrBytes: raw.stderrBytes },
         })
+        if (kill.progress) result.timeoutProgress = kill.progress
         if (kill.notComparable) {
             killedNotComparable = kill.notComparable
             // The failure was the kill's, and the kill is now a reading of the host: the row is the
@@ -6372,6 +6431,13 @@ function slotTiming(entry, clock, marks, windows) {
         cpu_limit_ms: result ? result.cpuLimitMs ?? null : null,
         cpu_margin_x: result ? result.cpuMarginX ?? null : null,
         cpu_margin_basis: result ? result.cpuMarginBasis ?? null : null,
+        // How far the child got before the runner last looked, and the sentence the timeout verdict
+        // built from it: a case the bound ended says whether it had printed anything ("in flight")
+        // or nothing at all ("no progress"), which the CPU figure and the wall clock cannot tell
+        // apart. Null where the case was skipped, or where nothing was printed.
+        stdout_bytes: result ? result.stdoutBytes ?? null : null,
+        stderr_bytes: result ? result.stderrBytes ?? null : null,
+        timeout_progress: result ? result.timeoutProgress ?? null : null,
         // How many of the run's slot permits this test held: a `parallel = false` test and a
         // benchmark ask for all of them, so it is the one case where a held slot is not one
         // eighth of the run's capacity.

@@ -12,8 +12,11 @@
  * wrapping the program in a second process. A file is written beside its target and renamed onto
  * it, so a reader sees a whole line or no file. The variable is removed from the environment first,
  * so a program started by this one does not report into the same place. A process that ends on a
- * signal or through `_exit` writes nothing, and the reader treats that as no reading. Nothing
- * happens when neither variable is set or well formed.
+ * signal or through `_exit` writes nothing, and the reader treats that as no reading -- except that
+ * on the descriptor shape a process the runner ends with SIGTERM writes one line from the handler
+ * installed for it, with `signal` naming `SIGTERM`, and then ends the way the signal would have:
+ * that is the reading a case killed at its bound is judged on, and one run still leaves one line.
+ * Nothing happens when neither variable is set or well formed.
  *
  * Two platforms, two figures, and `accounting` in the line names which: on Linux and macOS the
  * figure is the process's tree (`tree`); on Windows it is the process's own CPU time (`self`),
