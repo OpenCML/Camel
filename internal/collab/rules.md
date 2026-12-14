@@ -1080,3 +1080,33 @@ fatal: 'refs/heads/tmp/498-measure-all' exists; cannot create 'refs/heads/tmp'
 **改名的三条判据**：① 枝的内容已经不需要推进（判定是冻结、前提被推翻、或净内容为零的 revert 式交付）；② 改名后 `git cherry <integration> <枝>` 仍有 `+`（它本来就未合，改名不动内容）；③ 落点记一行「枝 @ `<sha>` 留作物证」，**不删枝、不推远端**——名字换了，物证的字节一个没动。
 
 **副作用**：`git branch --no-merged <integration> --list 'lane/*'` 从此就是「真在等的交回」清单，读数不再掺物证。
+### 一百零二、`camel-remote` 的收尾判定行曾把检查名印成工作树名——那是缺陷，已修（12-14，决策者 `D-1207-1156`）
+
+`camel-remote` 的控制台处理器读检查脚注时把**检查名**写进了 `$name`，而那正是收尾判定行要印的**工作树名**，于是有检查的每一趟都印成 `<最后一个检查> exit <整趟退出码>`。修法：脚注用自己的变量；**检查项是一条测试**，它从语法树数"脚本级 `$name` 赋值"，只有一处，未修的工具上它红。修在 `fsh-dev` 的 `c7787a2483`，随下一批进 integration。
+
+**口径**：① 读**修好之前**的回执时，判定行的**名字字段一律不可信**，一律以 checker 自己的 `--- check X: exit N ---` 行为准；② 判定行里的**退出码仍是整趟的**（这一点我一开始读对了，只是把原因归成了"设计如此"而不是缺陷）——**归因错一层，处置就错一层**：当成设计就会写"读法"，当成缺陷才会去要一次修复。
+
+### 一百零三、`merge-batch` 主动摘掉逐用例时长表：树里没有那个 8401 行文件，不等于"上限那道闸没响"（12-14，我按"必超上限"推错了处置方向）
+
+晋级 `publish` 造的 `record/<晋级>` 枝带一份 `internal/reports/<日期>-promotion-NNN-durations.tsv`（本次 8401 行）。合并它之后**树里没有它**，批的日志原文是：
+
+```
+merge-batch: 1 per-case-times file(s) taken out of the merge of record/<晋级>: internal/reports/…-durations.tsv
+merge-batch: … is a per-case-times table and was taken out of the merge on purpose
+```
+
+于是落点是一条 **tree 与第一父相同**的合并提交（`git diff <合并>^1 <合并>` 为空），而批自己的 guards 是 `check-internal-lines 79269/85000`——**摘掉之后**的数；那份文件若进树是 `79269 + 8401 = 87670`，必超固定上限 85000。
+
+**口径**：① **"树里没有它"有两种原因**（工具按规则排除 / 有人手动挽救），**先读批的日志原文再下结论**——我先把"树里没有"当成"有人救下了"，于是向决策者报了一处不存在的闸失效，被这一行原文纠正；② 逐用例时长表**只放 `record/` 枝**：`scripts/lib/durations-commit.mjs` 开头写着"表是读数不是记录"，`promote.mjs` 的 `durationsOn` 直接从 record 枝 `git show` 读 ⇒ **树里本来就不该有、也不必搬进归档**（留存规则里"晋级记录留最近 3 次"指 `.record.json`）；③ **空合并是规则性排除的正常形状**：`tip 形状 = 合并提交` 仍照记，但要补一句"内容为空、原因是 per-case-times 表被摘掉"，否则下一个读落点的人会以为丢了东西；④ 判"上限会不会被顶穿"时，**把被摘掉的那份也算进"若进树"的那一侧**——两侧都算，才能看出这条排除为什么必须存在。
+
+**12-14 决策者 `D-1207-1157` 把这条定成设计**（原话："表是读数不是记录，只放 record 枝"，`promote.mjs` 的 `durationsOn` 从 record 枝 `git show` 读）：⇒ "树里没有它"是**常态**，不是异常、也不是闸没响；**别为它搬归档、别改 `publish`、别把 record 枝当要清理的东西**。本条留着的那一半只有一句：**看到"树里没有"先读批日志原文，再判它属于"设计如此"还是"有人手动挽救"。**
+
+### 一百零四、一条红"少了一颗节点"：先问消失的是不是**同一笔改动的两半**，再核那个名字还在不在登记表（12-14，`C-1210-1369` 判成 golden 过期）
+
+晋级 240 的唯一新增红 `consistency.comprehension comprehension.graph_comprehension.nvm`（`node count mismatch: actual=19, expected=20`）。判清它花 **1 次构建**，靠的是三件事：
+
+1. **先取回实图产物再谈数量**（`-FetchFile`）——只读"少了一个"永远判不了性质；
+2. **逐节点指名消失的那一颗**：`std:struct/copy_arr`、`OPER`、`origin 9408`、`span 2:28-2:30`，是空字面量 `[]` 与 `LOOP for` 之间**循环状态的私有拷贝**；实图把 `N01 -> N0A -> N09` 收成 `N01 -> N09`；
+3. **同一笔改动还有第二半**：`N07` 的 `std:struct/append_arr_owned` → `std:struct/append_arr`。**这一半最容易被读成回归**（"原地形算子不见了"），而核一遍登记表就否掉：`builtin.cpp:898` 仍写着 `setInPlaceForm("std:struct/append_arr", "std:struct/append_arr_owned")`，另有 `declareReusesOperand`、VJP 规则、`globals.cpp:2165` 的名单 ⇒ **名字没被删，是"图不再自己改写成原地形、由计划决定"**。
+
+**口径**：① 一条红里同时出现"节点少了"与"某个名字变了"时，**先判它们是不是同一笔改动的两半**——是，就只有一个问题；不是，就是两个；② 判"名字被删了"之前**数一遍登记表**（`setInPlaceForm`/`declareReusesOperand`/规则注册/名字名单四处）；③ **golden 用 `--update-golden` 重录，不手改**：它会把 `origin=` 换成这次构建的分配号（本次 `30+/32-` 而内容只动两处），`gir_dot_isomorphic` 比较不看 `origin`，**为了 diff 小去手改反而与工具下一次写入不一致**；④ 判成 golden 过期的落点是一条**只有 golden 一个文件**的枝，`builds 0`，下一趟晋级的 `comparison` 里这条红应进 `vanished_reds`——**按那个字面值核，不按"我觉得修好了"核**。
