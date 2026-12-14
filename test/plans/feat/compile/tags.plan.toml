@@ -265,7 +265,6 @@ expect_diagnostic_line = 7
 expect_diagnostic_column = 1
 expect_output_contains = ["The tag 'reassociate' is declared with the name of a tag of the language."]
 
-
 [[tests]]
 name = "placement.graph"
 desc = "`#gpu` and `#cpu` write the same fact, `tiles.placement`, as a Symbol: std::gir shows it as `body_attrs` of the body region of a tagged function, as a flat `region #N` line for a tagged block (the compact view keeps its layout), and as `attrs` of the nodes written in either scope, with the inner scope winning where blocks nest."
@@ -634,3 +633,48 @@ case = "../../../cases/compile/tags/imported_same_name.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_output_contains = ["1 2"]
+
+# The matrix is the two orders on the declarations a tag can be written on and `export` can carry:
+# a type and a function. A data declaration is not in it, and the reason is in the parser rather
+# than in what is worth measuring: the tags are read in front of the declaration, and the word after
+# them is read as a rule, a type, a fact or a block -- everything else falls to the function
+# declaration, so `#tag let ...` and `#tag export let ...` are refused where they are read. A cell
+# for it would be a refused program, and a refused program says nothing about which of the two
+# orders is read.
+
+[[tests]]
+name = "tag_export_order_type_tags_first"
+desc = "/// `export #probe type T = int`: the tag stands between `export` and the type it is written on."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_type_tags_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_type_export_first"
+desc = "/// `#probe export type T = int`: the same declaration as `export #probe type T = int`, written the other way round -- the two orders have to mean one thing."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_type_export_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_func_tags_first"
+desc = "/// `export #probe func f() => int`: `export` carries a function as it carries a type, so a tag written between the word and the declaration belongs to it."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_func_tags_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "tag_export_order_func_export_first"
+desc = "/// `#probe export func f() => int`: the other order of `export #probe func f() => int`."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_export_order_func_export_first.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 60000
+

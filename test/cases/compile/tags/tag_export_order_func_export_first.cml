@@ -1,0 +1,7 @@
+/// The tag before xport on a function: #probe export func f() => int, the other order of
+/// xport #probe func f() => int.
+export tag probe on type, func
+
+#probe export func f() => int {
+    return 1
+}

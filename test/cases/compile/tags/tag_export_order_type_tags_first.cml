@@ -1,0 +1,4 @@
+/// The tag between xport and the declaration it is written on: xport #probe type T = int (design principles 6.2).
+export tag probe on type, func
+
+export #probe type T = int
