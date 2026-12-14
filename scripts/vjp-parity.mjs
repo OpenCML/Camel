@@ -459,7 +459,19 @@ function readLibrary() {
                 fail(`${relative}: the rule '${symbol}' has no body`)
             }
             const left = leftSideOf(braced.body)
-            const key = headOfLeft(left)
+            const written = headOfLeft(left)
+            // `RULE_KEY_EXCEPTIONS` is the table the engine's registrations are filed through: a URI
+            // the compiler files under another head (`tensor:multiply` is `mul_tensor`) is written by
+            // a law under the name a program writes, so the law side reads the same table. Without
+            // it the same operator's two spellings make two keys (`multiply@2` here, `mul_tensor@2`
+            // there) and the comparison reports a law that exists as a registration nothing files.
+            const renamed = RULE_KEY_EXCEPTIONS.find(
+                (row) =>
+                    typeof row.uri === 'string' &&
+                    row.uri.slice(row.uri.lastIndexOf(':') + 1) === written.head &&
+                    row.head !== written.head
+            )
+            const key = renamed ? { head: renamed.head, arity: renamed.arity } : written
             if (key === null) {
                 // A rule whose left side this reader cannot name is a rule whose key the
                 // comparison cannot state: reporting it as nothing would hide a law.
