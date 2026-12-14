@@ -26,7 +26,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { copy_arr, index_into_axis, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
+import { concat_arr, copy_arr, index_into_axis, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
 import {
     add_cotangent,
     add_cotangent_c,
@@ -47,7 +47,7 @@ import {
 // `tensor:pow` whose law is `pow_tensor_t` below -- and the scalar power `pow_d_t` and `pow_t` write
 // in their bodies is `math`'s, which is the same arithmetic at a scalar type and a different
 // operator.
-import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, pow as math_pow, sqrt as math_sqrt } from math
+import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, max as math_max, min as math_min, pow as math_pow, sqrt as math_sqrt, tanh as math_tanh } from math
 // The `nn` module's primitives and the gradients they answer with: this module's left sides spell
 // the operators (`conv2d(x, w, b)`) and its right sides are the engine's own gradient operators, so
 // both halves of each law name `nn`'s declarations and nothing else. The direction is the one
@@ -55,7 +55,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
+import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { is_float, is_same } from types
 import { ruleset } from rewrite
 
@@ -403,6 +403,34 @@ export rule mul_stated_t::<T, X, W, AX, AW>(x: X, w: W, ax: AX, aw: AW) { mul_st
 /// and the reverse reading of the boundary cannot drift apart.
 export rule relu_t::<T, A>(x: A) when is_float::<T>() { relu(x) => func (ct: T[...]) {
     (where(x > 0.0, ct, 0.0))
+} }
+
+/// The transpose of `abs`: `ct` where the operand is not negative and `-ct` where it is, the two
+/// answers the engine's `absVjp` (`lib/tensor/ops/elementwise_ops.cpp` builds `where(x >= 0, dy, -dy)`)
+/// gives. The comparison is `>= 0` and not `> 0`: `abs` has a slope of `1` from the right at zero, and
+/// the engine reads the boundary that way; `relu_t` above reads its own boundary `> 0` for the same
+/// reason, from the same kind of operator, so the two laws do not drift.
+export rule abs_t::<T>(x: T[...]) when is_float::<T>() { abs(x) => func (ct: T[...]) {
+    (where(x >= 0.0, ct, -ct))
+} }
+
+/// The transpose of `log`: `ct / x`, the derivative `1 / x` applied to the cotangent -- the rule the
+/// engine's `logVjp` writes (`tensor:divide(dy, x)`), and the array reading of `log_d_t` below.
+export rule log_t::<T>(x: T[...]) when is_float::<T>() { log(x) => func (ct: T[...]) {
+    (ct / x)
+} }
+
+/// The transpose of `maximum`: the cotangent goes to the operand the operator picked, and the left one
+/// is the pick on a tie -- `where(x >= w, ct, 0)` for `x`, `where(x >= w, 0, ct)` for `w`, the two
+/// answers `extremumVjp<true>` (`lib/tensor/ops/elementwise_ops.cpp`) accumulates. `minimum_t` is the
+/// same law with the comparison flipped, which is the shape the engine's `extremumVjp<false>` writes.
+export rule maximum_t::<T>(x: T[...], w: T[...]) when is_float::<T>() { maximum(x, w) => func (ct: T[...]) {
+    (where(x >= w, ct, 0.0), where(x >= w, 0.0, ct))
+} }
+
+/// The transpose of `minimum`: `maximum_t`'s two answers with `<=` in place of `>=`.
+export rule minimum_t::<T>(x: T[...], w: T[...]) when is_float::<T>() { minimum(x, w) => func (ct: T[...]) {
+    (where(x <= w, ct, 0.0), where(x <= w, 0.0, ct))
 } }
 /// The transpose of `tanh`: `ct * (1 - y * y)` with `y = tanh(x)`, the adjoint of `jvp_tanh` and the
 /// same slope the engine's `tanhVjp` builds from its own output. The right side recomputes `tanh(x)`,
@@ -1334,6 +1362,26 @@ export rule concat_stated_t::<T, A, B, X, EA, EB>(a: A, b: B, axis: X, ea: EA, e
     )
 } }
 
+/// The cotangents of `concat<axis>(a, b)`: the slice of the cotangent that is `a`'s and the slice
+/// that is `b`'s, cut along the axis the call names. `shape(a)`/`shape(b)` are the two lengths the
+/// engine's `concatVjp` (`lib/tensor/ops/layout_ops.cpp`) reads from the operands themselves
+/// (`tensor:dim` of the first part); the bounds are the `int?` ports `slice` declares, as
+/// `concat_stated_t` writes them.
+export rule concat_t::<T>(a: T[...], b: T[...], axis: int) when is_float::<T>() { concat<axis>(a, b) => func (ct: T[...]) {
+    let firstStop: int? = shape(a)[axis]
+    let secondStop: int? = shape(a)[axis] + shape(b)[axis]
+    (slice(ct, axis, 0, firstStop, 1), slice(ct, axis, firstStop, secondStop, 1))
+} }
+
+/// The cotangents of `concat_arr(a, b)`: the join of two rank-1 arrays (`:struct/concat_arr`), so
+/// the whole cotangent is cut at `a`'s length along the one axis there is. The engine's
+/// `concatArrayVjp` (`lib/builtin/operators/derivative.cpp`) cuts it the same way.
+export rule concat_arr_t::<T>(a: T[], b: T[]) when is_float::<T>() { concat_arr(a, b) => func (ct: T[]) {
+    let firstStop: int? = shape(a)[0]
+    let secondStop: int? = shape(a)[0] + shape(b)[0]
+    (slice(ct, 0, 0, firstStop, 1), slice(ct, 0, firstStop, secondStop, 1))
+} }
+
 // ---- the transpose rule of `reshape` ----
 //
 // A reshape moves no element, so its adjoint is the reshape back to the shape the operand had -- which
@@ -1689,6 +1737,148 @@ export rule log_d_t(x: float) { log_d(x) => func (ct: float) {
     ct / x
 } }
 
+/// `exp(x)` in the double width: what `math:exp_d` means, and the left side this rule is filed under.
+/// @example exp_d(0.0)    // 1.0
+func exp_d(x: float) => float {
+    return math_exp(x)
+}
+
+/// The transpose of `exp_d`: `ct * exp_d(x)` -- the cotangent scaled by the value the operator
+/// produced, which is the law the engine's `expScalarVjp` (`lib/math/module.cpp`) reads backwards and
+/// the scalar reading of `exp_t` above. The right side recomputes `exp_d(x)`, the only way a law with
+/// one operand can name its own output.
+export rule exp_d_t(x: float) { exp_d(x) => func (ct: float) {
+    ct * exp_d(x)
+} }
+
+/// `tanh(x)` in the double width: what `math:tanh_d` means, and the left side this rule is filed under.
+/// @example tanh_d(0.0)    // 0.0
+func tanh_d(x: float) => float {
+    return math_tanh(x)
+}
+
+/// The transpose of `tanh_d`: `ct * (1 - y * y)` with `y = tanh_d(x)`, the slope the engine's
+/// `tanhVjp` (`lib/math/module.cpp`) builds and the scalar reading of `tanh_t` above.
+export rule tanh_d_t(x: float) { tanh_d(x) => func (ct: float) {
+    ct * (1.0 - tanh_d(x) * tanh_d(x))
+} }
+
+// ---- the transposes of the scalar extrema ----
+//
+// `max_<width>` / `min_<width>` are `math:max_*` / `math:min_*`: one name per width, so each law is
+// filed under a local wrapper of its own, as the scalar math laws above are. The choice is the one
+// the engine's `extremumScalarVjp` makes and the one `jvp_max_d` (`lib/rulesets/jvp.cml`) states for
+// the forward half: the left operand takes a tie (`ge` for the maximum, `le` for the minimum), and
+// the branch is written with `if` for the reason that law records -- the scalar graph has no
+// select/where, and both arms are the cotangent unchanged, so the branch is a choice of operand and
+// not a computation.
+
+/// `max(a, b)` in the double width: what `math:max_d` means, and the left side this rule is filed under.
+func max_d(a: float, b: float) => float {
+    return math_max(a, b)
+}
+
+/// `max(a, b)` in the single width: what `math:max_f` means, and the left side this rule is filed under.
+func max_f(a: f32, b: f32) => f32 {
+    return math_max(a, b)
+}
+
+/// `max(a, b)` in the bfloat16 width: what `math:max_bf` means, and the left side this rule is filed under.
+func max_bf(a: bf16, b: bf16) => bf16 {
+    return math_max(a, b)
+}
+
+/// `max(a, b)` at `f16`: what `math:max_f6` means, and the left side this rule is filed under.
+func max_f6(a: f16, b: f16) => f16 {
+    return math_max(a, b)
+}
+
+/// `min(a, b)` in the double width: what `math:min_d` means, and the left side this rule is filed under.
+func min_d(a: float, b: float) => float {
+    return math_min(a, b)
+}
+
+/// `min(a, b)` in the single width: what `math:min_f` means, and the left side this rule is filed under.
+func min_f(a: f32, b: f32) => f32 {
+    return math_min(a, b)
+}
+
+/// `min(a, b)` in the bfloat16 width: what `math:min_bf` means, and the left side this rule is filed under.
+func min_bf(a: bf16, b: bf16) => bf16 {
+    return math_min(a, b)
+}
+
+/// `min(a, b)` at `f16`: what `math:min_f6` means, and the left side this rule is filed under.
+func min_f6(a: f16, b: f16) => f16 {
+    return math_min(a, b)
+}
+
+/// The transpose of `max_d`: the whole cotangent to the operand the operator picked, zero to the
+/// other. A tie goes to the left operand, as `jvp_max_d` states for the forward half and
+/// `extremumVjp`/`extremumScalarVjp` do for the array and the scalar engine rules.
+export rule max_d_t(a: float, b: float) { max_d(a, b) => func (ct: float) {
+    if a >= b then (ct, 0.0) else (0.0, ct)
+} }
+
+/// The transpose of `max_f`: `max_d_t` in the single width.
+export rule max_f_t(a: f32, b: f32) { max_f(a, b) => func (ct: f32) {
+    if a >= b then (ct, f32(0.0)) else (f32(0.0), ct)
+} }
+
+/// The transpose of `max_bf`: `max_d_t` in the bfloat16 width.
+export rule max_bf_t(a: bf16, b: bf16) { max_bf(a, b) => func (ct: bf16) {
+    if a >= b then (ct, bf16(0.0)) else (bf16(0.0), ct)
+} }
+
+/// The transpose of `max_f6`: `max_d_t` at `f16`.
+export rule max_f6_t(a: f16, b: f16) { max_f6(a, b) => func (ct: f16) {
+    if a >= b then (ct, f16(0.0)) else (f16(0.0), ct)
+} }
+
+/// The transpose of `min_d`: the cotangent to the smaller operand, a tie to the left one
+/// (`if a <= b`), which is `jvp_min_d`'s and `extremumVjp<false>`'s reading.
+export rule min_d_t(a: float, b: float) { min_d(a, b) => func (ct: float) {
+    if a <= b then (ct, 0.0) else (0.0, ct)
+} }
+
+/// The transpose of `min_f`: `min_d_t` in the single width.
+export rule min_f_t(a: f32, b: f32) { min_f(a, b) => func (ct: f32) {
+    if a <= b then (ct, f32(0.0)) else (f32(0.0), ct)
+} }
+
+/// The transpose of `min_bf`: `min_d_t` in the bfloat16 width.
+export rule min_bf_t(a: bf16, b: bf16) { min_bf(a, b) => func (ct: bf16) {
+    if a <= b then (ct, bf16(0.0)) else (bf16(0.0), ct)
+} }
+
+/// The transpose of `min_f6`: `min_d_t` at `f16`.
+export rule min_f6_t(a: f16, b: f16) { min_f6(a, b) => func (ct: f16) {
+    if a <= b then (ct, f16(0.0)) else (f16(0.0), ct)
+} }
+
+/// The transpose of `reshape`: the cotangent back at the operand's extents, the answer the engine's
+/// `reshapeLikeVjp` (`lib/tensor/ops/layout_ops.cpp`) builds and the mirror of `jvp_reshape`
+/// (`lib/rulesets/jvp.cml`), whose right side is the same `reshape_stated` in the other direction.
+export rule reshape_t::<T>(x: T[...], dims: int[]) when is_float::<T>() { reshape<dims>(x) => func (ct: T[...]) {
+    reshape_stated(ct, shape(x), dims)
+} }
+
+/// The cotangent of `unsqueeze(x, axis)`: the cotangent back at the operand's own extents, which is
+/// `shape(x)` read from the operand -- the reshape the engine's `reshapeLikeVjp`
+/// (`lib/tensor/ops/layout_ops.cpp`) applies for the same operator. Unlike `reshape`, the axis is
+/// the call's value, so the extents are the operand's and nothing has to be stated.
+export rule unsqueeze_t::<T>(x: T[...], axis: int) when is_float::<T>() { unsqueeze<axis>(x) => func (ct: T[...]) {
+    reshape(ct, shape(x))
+} }
+
+/// The transpose of `ones_like`: no cotangent, because the operator's value does not depend on the
+/// operand it takes its shape from. The engine states the same thing by registering
+/// `camel::core::noGradient` for it (`lib/tensor/ops/gradient_ops.cpp`), and the answer here is the
+/// zero the walk needs, written at the cotangent's own shape (`ones_like` keeps it).
+export rule ones_like_t::<T>(x: T[...]) when is_float::<T>() { ones_like(x) => func (ct: T[...]) {
+    zeros_like(ct)
+} }
+
 // ---- the transposes of the scalar math kernels ----
 //
 // The backward half of the five forward laws at the end of `lib/rulesets/jvp.cml` (`sqrt_d`,
@@ -1888,6 +2078,15 @@ export rule min_t::<T>(xs: T[...]) when is_float::<T>() { min(xs) => func (ct: T
 /// cotangent's element type and then each operand's own type.
 export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) => func (ct: T[...]) {
     (sum_to(matmul(ct, transpose(w)), shape(x)), sum_to(matmul(transpose(x), ct), shape(w)))
+} }
+
+/// The cotangents of `linear(x, w, bias)`: the two products `linear_t` answers, and the bias's
+/// cotangent reduced to the bias's shape -- which is the third operand's whole law, `dy` summed
+/// back over the lanes it was broadcast along. The engine's `linearVjp`
+/// (`lib/tensor/ops/linalg_ops.cpp`) accumulates the same three: the two matmul gradients and the
+/// output gradient itself onto the bias.
+export rule linear_bias_t::<T, A, B, C>(x: A, w: B, bias: C) when is_float::<T>() { linear(x, w, bias) => func (ct: T[...]) {
+    (sum_to(matmul(ct, transpose(w)), shape(x)), sum_to(matmul(transpose(x), ct), shape(w)), sum_to(ct, shape(bias)))
 } }
 
 // ---- the transpose rules of the model operators (`nn`) ----

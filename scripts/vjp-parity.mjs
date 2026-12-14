@@ -160,6 +160,7 @@ const RULE_KEY_EXCEPTIONS = [
     { uri: 'tensor:max_axis', head: 'max', arity: 1 },
     { uri: 'tensor:mean_axis', head: 'mean', arity: 1 },
     { uri: 'tensor:min_axis', head: 'min', arity: 1 },
+    { uri: 'tensor:multiply', head: 'mul_tensor', arity: 2 },
     { uri: 'tensor:sum_axis', head: 'sum', arity: 1 },
 ]
 
@@ -807,10 +808,7 @@ function keyOfUri(uri, library, conversions) {
         if (written) {
             return { head: written.head, arity: written.arity }
         }
-        // The conversion table is keyed by the operator's own URI inside the executors' namespace
-        // (`:op/atod`), and the registration names it with the namespace in front (`std:op/atod`):
-        // the destination is a fact of the operator, so the row is found by the name inside.
-        const target = conversions.get(uri) ?? conversions.get(`:op/${inside}`)
+        const target = conversions.get(uri)
         if (target !== undefined) {
             const spelling = TYPE_CODE_SPELLING.get(target)
             if (spelling === undefined) {
