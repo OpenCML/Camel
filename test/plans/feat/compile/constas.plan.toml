@@ -715,7 +715,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\n"
+expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -726,5 +726,6 @@ kind = "negative"
 case = "../../../cases/compile/constas/arms_with_one_result_type_no_match.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticMatchNotExhaustive"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

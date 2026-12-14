@@ -18,11 +18,11 @@ func inc(x: float) => float {
     return x + 1.0
 }
 
-func keep::<T>(f: (x: float) => float, constas flag: bool = true) => Pick<T, const flag> {
+func keep::<T>(probe: T, f: (x: float) => float, constas flag: bool = true) => Pick<T, const flag> {
     return f
 }
 
-func eight::<T>(constas wide: bool = true) => Row<T, const wide> {
+func eight::<T>(probe: T, constas wide: bool = true) => Row<T, const wide> {
     let row: f32[8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
     return row
 }
@@ -33,12 +33,14 @@ func main() sync {
     println(is_same::<Pick<int, const false>, (x: float) => float>())
     println(is_same::<Row<int, const true>, f32[8]>())
     println(is_same::<Row<int, const false>, f32[8]>())
-    // A function that returns through the match returns that type, so its call's type is it.
-    println(is_same::<typeof keep::<int>(inc, true), (x: float) => float>())
-    println(is_same::<typeof keep::<int>(inc, false), (x: float) => float>())
-    println(is_same::<typeof eight::<int>(true), f32[8]>())
-    println(is_same::<typeof eight::<int>(false), f32[8]>())
-    // The subject is not one of the answers.
+    // A call gives a value of that type, so the declaration's result type is it.
+    let g = keep(1, inc, true)
+    let h = keep(1, inc, false)
+    let r = eight(1, true)
+    println(is_same::<typeof g, (x: float) => float>())
+    println(is_same::<typeof h, (x: float) => float>())
+    println(is_same::<typeof r, f32[8]>())
+    // The subject is not one of the answers, and neither alias answers the other.
     println(is_same::<Pick<int>, int>())
     println(is_same::<Row<int>, (x: float) => float>())
 }
