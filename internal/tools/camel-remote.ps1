@@ -984,8 +984,14 @@ if ($script:namedBuild -and $script:namedConfig -and $script:ConfigForBuild[$Bui
 $Config = if ([string]::IsNullOrWhiteSpace($Config)) { $script:ConfigForBuild[$Build] } else { $Config }
 $Build = if ($script:namedConfig -and -not $script:namedBuild) { $script:BuildForConfig[$Config] } else { $Build }
 # One line, early, so every reading below says which configuration it measured (a build log that does
-# not name its configuration cannot be told from another one's).
-Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+# not name its configuration cannot be told from another one's). A -NoBuild run that names no build
+# builds nothing and claims no configuration: it reads whichever build its install is, and the line
+# says so here; the install's own configuration is printed once the install is found.
+if ($NoBuild -and -not $script:namedBuild -and -not $script:namedConfig) {
+    Write-Host ("[camel-remote] build configuration: not named (-NoBuild reads whichever build out/latest holds; the install's own configuration is printed below)")
+} else {
+    Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $Build)
+}
 
 # --- the machine-local settings --------------------------------------------
 # Nothing below names a host or a path on this workstation: those come from
@@ -6313,6 +6319,9 @@ if [ '$NoBuild' = 'True' ]; then
         # in another checkout.
         echo "[camel-remote] -NoBuild: install=out/$verifyTag (this tree's own out/$verifyTag; its stamp was checked against these sources)"
     fi
+    # Release and RelWithDebInfo are built from the same sources, so a fingerprint match says
+    # nothing about which of the two this is; the install's own stamp does, and the run says it.
+    echo "[camel-remote] -NoBuild: the install read is a `$(node -e 'try { process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1] + "/build-info.json", "utf8")).config || "unknown")) } catch { process.stdout.write("unknown") }' "`$verify_dir") build (its own build-info.json)"
     # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
     # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
     # the install the first one produced. The stamp agrees with the tree in that case -- it was written
