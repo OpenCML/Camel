@@ -230,7 +230,7 @@ export native func operator -(x: c128) => c128 from 'std:op/neg_z'
 // operator's type rule sees the call, so a two-word `xs[i]` stays a two-word call. That is why
 // `[]` is declared with the parameters a call writes and not with the registration's whole list,
 // and why the same shape appears wherever this operator is declared under a module's own name
-// (`test/cases/compile/native/generic_module.cml`).
+// (the operator table's registration above, and any module that declares this operator under its own name).
 //
 // `[]` is not a token: it is a pair of brackets, and the declaration writes both. The parser reads
 // `func operator [` `]` as an operator name already (parse/src/syntax/parser.cpp#parseOperatorName,

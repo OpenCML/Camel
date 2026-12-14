@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "base.h"
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 
 namespace camel::parse::ast {
 

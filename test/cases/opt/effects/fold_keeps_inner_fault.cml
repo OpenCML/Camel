@@ -12,7 +12,7 @@
  *
  * The use is not a `GATE`. A gate stands in a value somebody reads, and after the fold nothing reads
  * the folded comparison: a gate with no value reader and no sync user cannot end a sync edge
- * (src/runtime/graph_edges.cpp, `canEndSyncEdge`), which is the gap this case is here to show. The
+ * (src/kernel/runtime/graph_edges.cpp, `canEndSyncEdge`), which is the gap this case is here to show. The
  * wait that keeps the division is the control edge the pruned branch's residue leaves behind.
  */
 

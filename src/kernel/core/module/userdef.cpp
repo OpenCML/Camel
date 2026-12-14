@@ -6,8 +6,8 @@
  * loading reached, and the graph it hands out.
  *
  * None of the loading happens here. The parser, the construction tree and the graph builder are
- * the compiler's (`src/compile/module_source.cpp`), and the compiler is a layer above the kernel,
- * so the kernel declares the steps in `camel/core/module/source_loader.h`, the compiler
+ * the compiler's (`src/compile/src/module_source.cpp`), and the compiler is a layer above the
+ * kernel, so the kernel declares the steps in `camel/core/module/source_loader.h`, the compiler
  * implements them, and this file calls through the registered loader. The stage machine is the
  * kernel's -- the stage is the kernel's own state -- while each step is one call out.
  *

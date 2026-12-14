@@ -20,7 +20,7 @@
  *   printed line has (`skip=` + this word);
  * * `RefusalReading` -- the cause *and the place it names* (the operator's URI, the rule, the
  * callee, the construct) as a value, written by `noteRefusal` as one machine-readable line
- *   (`READING_REFUSAL {json}`, the shape `src/passes/trans/stats/stats.cpp` established with
+ *   (`READING_REFUSAL {json}`, the shape `src/stdlib/std/stats/stats.cpp` established with
  *   `GRAPH_STATS`).
  *
  * The printed line stays: it is what a person reads, and it carries the prose a value does not. The

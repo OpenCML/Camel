@@ -7,11 +7,11 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 # What this plan is for
 # ---------------------
 # "Which nodes must run before this one" used to be worked out in four places that each read the
-# graph's edges themselves: the execution order (src/execute/graph_runtime_support.cpp,
+# graph's edges themselves: the execution order (src/stdlib/std/exec/graph_runtime_support.cpp,
 # computeExecutionOrder), the parallel scheduler's node-by-node task graph
-# (src/passes/sched/taskflow/taskflow.cpp, connectRuntimeDependencies), its structured plan
+# (src/stdlib/std/prl/taskflow.cpp, connectRuntimeDependencies), its structured plan
 # (the same file, the `collectWaits` of buildStructuredPlan) and the storage-reuse proof of the
-# plan (src/execute/exec_plan.cpp, planStorageReuse). They are now one function,
+# plan (src/stdlib/std/exec/exec_plan.cpp, planStorageReuse). They are now one function,
 # `camel::execute::executionPredecessorsOf` (include/camel/execute/graph_runtime_support.h), and
 # the four read it, every kind of edge included: the plan waits for the order edge as it waits for
 # the data, control and sync edges, so what is left is one answer and no exception.

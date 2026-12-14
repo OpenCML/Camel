@@ -2,7 +2,7 @@
  * A NaN's text carries no sign in the tensor form either (design principles 7.7; the language
  * reference, 2.5.2): `inf - inf` is a NaN whose sign bit is set, and the tensor printer hands the
  * element to the C library, which writes `-nan` for it unless the value is made positive first
- * (camel/utils/number_text.h, `withoutNaNSign`; src/core/rtdata/array.cpp). The same value must
+ * (camel/utils/number_text.h, `withoutNaNSign`; src/kernel/core/rtdata/array.cpp). The same value must
  * write `nan` as a scalar, in a plain array, and in a tensor of f64 and of f32.
  */
 

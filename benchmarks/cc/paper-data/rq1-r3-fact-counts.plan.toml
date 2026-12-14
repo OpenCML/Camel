@@ -6,7 +6,7 @@ tier = "all"
 # default graph-space budget and at `--spaces graph_mb=64` (how many versions were alive at once).
 #
 # The store's `counts()` is an operation count (puts, hits, misses, stale, revalidated, computed),
-# not an entry count per version: `src/kernel/runtime/facts.h` and
+# not an entry count per version: `src/kernel/include/camel/runtime/facts.h` and
 # `src/kernel/facts/include/camel/facts/facts.h` both declare `Counts` that way. The dump is
 # therefore the vehicle for the counts, and the operation counters are quoted only as such.
 #

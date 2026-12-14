@@ -422,13 +422,20 @@ void ParserImpl::parseDecl() {
             return parseExportDecl();
         }
         if (next == TK::Hash) {
-            // `export #tag type X = ...`: the tags stand between the `export` and the declaration
-            // they are written on, so they are read as part of it (the other order, `#tag export
-            // type X = ...`, is read by `parseAnnotatedStmt`).
+            // `export #tag type X = ...` and `export #tag func f() ...`: the tags stand between the
+            // `export` and the declaration they are written on, so they are read as part of it, and
+            // the word after them decides which declaration it is -- the word the other order
+            // (`#tag export ...`, read by `parseAnnotatedStmt`) reads. A type declaration is what
+            // `export` closes; a function declaration is written the way `#tag export func ...`
+            // writes it, so the two orders produce one declaration.
             const size_t m = mark();
             bump();
-            parseTypeDecl();
-            return close(m, NK::ExportDecl);
+            parseFrontMatter();
+            if (cur_ == TK::KwType) {
+                parseTypeDecl();
+                return close(m, NK::ExportDecl);
+            }
+            return parseFuncDeclRest(m);
         }
         return parseFuncDecl();
     }
@@ -805,6 +812,11 @@ void ParserImpl::parseAnnotatedStmt() {
         // `#tag export type X = ...`: the tags read above are written on the type declaration the
         // `export` carries, so they close into that declaration rather than standing beside it --
         // the same declaration `export #tag type X = ...` writes, which `parseExportDecl` reads.
+        //
+        // This arm does not take the `export` that stands before a function: `#tag export func ...`
+        // reaches `parseFuncDeclRest` below, whose grammar reads that `export` itself
+        // (`eat(TK::KwExport)`) and marks the declaration it opens. Swallowing it here would leave
+        // the function unmarked, which is why the word after the tags decides which arm reads it.
         bump();
         parseTypeDeclRest(m);
         return close(m, NK::ExportDecl);

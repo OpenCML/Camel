@@ -5,7 +5,7 @@
  * Which of the four operations a node performs, read from the operator's record.
  *
  * These are the kernel's answers. The shape is a property the operator is registered with
- * (`camel/ops/oper_shape.h`, `Record::shape`), so a kernel reader asks the record and never the
+ * (`camel/core/oper_shape.h`, `Record::shape`), so a kernel reader asks the record and never the
  * letters of a URI -- which is the one thing the operator table says a reader must not do (design
  * section 3.8, R10) -- and no table of names exists to drift from the registration that states it.
  *
@@ -28,9 +28,9 @@
 
 #include <string_view>
 
+#include "camel/core/oper_shape.h"
 #include "camel/core/operator_table.h"
 #include "camel/graph/stored_kind_name.h"
-#include "camel/ops/oper_shape.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/graph.h"
 

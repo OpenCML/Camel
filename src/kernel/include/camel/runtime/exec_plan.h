@@ -21,10 +21,10 @@
 
 #pragma once
 
+#include "camel/core/oper_shape.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/facts/facts.h"
-#include "camel/ops/oper_shape.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/resources.h"
@@ -514,9 +514,9 @@ class ExecPlan {
     std::vector<uint8_t> refProducedAt;
     /// By topo index: the node makes a value that is a *further holder* of an object an operand
     /// already holds, and its operator took no reference for it -- so the plan takes that reference
-    /// at this node's position (`takesTheReferenceForItsValue`, src/execute/exec_plan.cpp). The
-    /// An element read of a counted value is a further holder, so the plan retains there. It is a
-    /// column of its own and not `refProducedAt` because the two say different things about the
+    /// at this node's position (`takesTheReferenceForItsValue`, src/stdlib/std/exec/exec_plan.cpp).
+    /// The An element read of a counted value is a further holder, so the plan retains there. It is
+    /// a column of its own and not `refProducedAt` because the two say different things about the
     /// count: a value made this way is not born with a reference of its own, so it is not one of
     /// the `1 + copies` the balance is read from, while it does have rows a back end runs.
     std::vector<uint8_t> refTakesAt;

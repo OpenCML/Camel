@@ -3,7 +3,7 @@
 
 #include "camel/core/type/enum.h"
 
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"

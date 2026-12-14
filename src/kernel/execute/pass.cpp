@@ -572,10 +572,9 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
     return std::nullopt;
 }
 
-
 /// Resolves the function-valued parameters of one call: the word names a function of a library
 /// module (`<module>::<function>`, the module being the path the name lies on, as
-/// camel/common/ref.h states it), and the value the pass reads is that function. The function is
+/// camel/core/ref.h states it), and the value the pass reads is that function. The function is
 /// compiled as the program the store keeps for it (its entry graph has the function's own
 /// signature and computes the library's module-level values first), and the pass receives a
 /// function value over that program, rooted by the PassArgs for as long as the arguments live.
@@ -614,7 +613,7 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
                 written));
         }
         // The word is a qualified name, and what one is the runtime's own rule states
-        // (camel/common/ref.h): the last segment is the name, the segments before it are the path
+        // (camel/core/ref.h): the last segment is the name, the segments before it are the path
         // the name lies on. The path is the library module's name here, and the module loader
         // spells a module name with '.' (Context::importModule, ModuleResolver::splitLookup): the
         // module named `std.cost` is the file std/cost.cml, so the word that names its `default`
@@ -2472,8 +2471,8 @@ namespace {
 
 /// Whether the commit checks of analysis 4.1 are asked of a pass that rewrites through the graph
 /// module alone. The pass answers a fact (`rewritesThroughTheGraphModuleOnly`, true for every pass
-/// written in Camel, src/execute/camel_pass.cpp); whether the two checks are asked of it is this
-/// question, and it is a build question: such a pass cannot build the defect, so the saving is
+/// written in Camel, src/kernel/execute/camel_pass.cpp); whether the two checks are asked of it is
+/// this question, and it is a build question: such a pass cannot build the defect, so the saving is
 /// kept only where it is
 /// paid for -- a shipped build does not ask, a debug build asks, and a test asks
 /// (`setCamelPassCommitChecksEnabled`). The theorem is why the shipped build may skip; reading it

@@ -103,7 +103,7 @@ const cases = [
     ['docs', 'design/graph-model/README.cn.md', 'The draft lives in Camel-Archive/paper, outside this tree.\n'],
     ['docsgen', 'rule-match-throughput/README.cn.md', 'The measurements below are the ones Kogler7/ produced.\n'],
     // A pointer from a public file into the handover directories: the reader cannot open it.
-    ['examples', 'kernel/first.cml', '// The script that produced this is described in internal/lanes/merge-seat.md.\n'],
+    ['examples', 'kernel/first.cml', '// The script that produced this is described in internal/collab/merge-seat.md.\n'],
     ['benchmarks', 'rq2/run.py', '# The output goes to D:\\Temp\\camel-local-rewrite, on the machine it was written on.\n'],
     // A page's line is prose in full: a page has no comment syntax, so a dated sentence in it is
     // read the way a comment is.

@@ -4,7 +4,7 @@ import state
  * A closure captures a handle -- a `Ref` -- and is handed to a parameter of function type, and the
  * call that runs it goes through `std::opt`. The defunctionalizer turns the captures of a function
  * the program takes as a value into its trailing ordinary parameters (`parameterizeCaptures`,
- * src/passes/opt/defun/defunctionalize.cpp), so after the rewrite the body reaches the handle as a
+ * src/stdlib/std/cxx/opt/defun/defunctionalize.cpp), so after the rewrite the body reaches the handle as a
  * parameter: the type the call site reads has to say that use in the parameter's position, because
  * a signature numbers its resources in the callee's own parameters (resource_semantics.h,
  * `ResourceSignature`). Left saying `uses capture 0`, it describes a capture the lowered function

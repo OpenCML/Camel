@@ -236,7 +236,7 @@ class TaskflowGcGate {
     // No collection before this time: the cap after a collection.
     std::atomic<int64_t> capUntilNs_{0};
     // Pacing is the default of every run; a run whose work *is* the collection stress turns it
-    // off (`gc_stress=true`; the head of test/plans/feat/mm/gc_collections.plan.toml says what
+    // off (`gc_stress=true`; the head of test/plans/stress/mm/gc_collections.plan.toml says what
     // that cost).
     std::atomic<bool> collectionsPaced_{true};
     // Give-ups in a row: reset by a collection, raised by every refusal. The escalation

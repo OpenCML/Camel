@@ -191,7 +191,10 @@ void Block::releaseNow() noexcept {
 
 void Block::grow(size_t newBytes) {
     ASSERT(camelOwned(), "Only a Camel-owned block can grow");
-    ASSERT(unique(), "A shared block cannot grow in place");
+    ASSERT(
+        unique() || appendOnlyShared(),
+        "A block another value may write cannot grow in place: only a block alone or shared with "
+        "views of the array that grows it can");
     if (newBytes <= capacity_) {
         bytes_ = newBytes;
         return;

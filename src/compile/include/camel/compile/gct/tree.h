@@ -48,10 +48,10 @@
 #include <unordered_set>
 #include <vector>
 
-#include "camel/common/ref.h"
 #include "camel/compile/gct/node.h"
 #include "camel/compile/literal.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/ref.h"
 
 namespace camel::core::module {
 class Module;

@@ -20,11 +20,11 @@
 #include <set>
 #include <unordered_map>
 
-#include "camel/common/ref.h"
 #include "camel/common/scope.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/module/module.h"
+#include "camel/core/ref.h"
 // The payload of a module entity: a generic function of another module arrives as it was
 // exported (genericTemplatesOfEntity).
 #include "core/module/entity_internal.h"

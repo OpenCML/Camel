@@ -407,7 +407,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
     // however often the workers poll. A run whose work *is* the collections -- an arm under
     // collection stress, where the stress asked for a collection at every safepoint -- asks for
     // them unpaced (`std::prl gc_stress=true`), because pacing them skipped 3,525 of the 3,532
-    // polls of the `_prl` arms of test/plans/feat/mm/gc_collections.plan.toml and left them with
+    // polls of the `_prl` arms of test/plans/stress/mm/gc_collections.plan.toml and left them with
     // 12 collections against the 3,538 the same case made on std::fvm. The give-up backoff below
     // applies either way: it is what keeps a blocked operator from deadlocking the collector.
     const bool paced   = collectionsPaced();

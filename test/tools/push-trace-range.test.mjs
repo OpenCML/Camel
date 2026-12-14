@@ -124,7 +124,7 @@ function fixture(baseSource) {
     return { dir, base: git(dir, 'rev-parse', 'HEAD') }
 }
 
-/** Commits `source` as src/a.c and runs the hook for the push base -> that commit. */
+/** Commits `source` as `a.c` and runs the hook for the push base -> that commit. */
 function push(fx, source, remote, url, line = null) {
     put(fx.dir, 'src/a.c', source)
     git(fx.dir, 'add', '-A')
@@ -141,7 +141,7 @@ function push(fx, source, remote, url, line = null) {
     return { status: run.status, text: `${run.stdout ?? ''}${run.stderr ?? ''}` }
 }
 
-/** Renames src/a.c to src/b.c, appending `extra` when it is given, and runs the hook for that push. */
+/** Renames `a.c` to `b.c`, appending `extra` when it is given, and runs the hook for that push. */
 function pushMove(fx, extra = null) {
     git(fx.dir, 'mv', 'src/a.c', 'src/b.c')
     if (extra !== null) fs.appendFileSync(path.join(fx.dir, 'src/b.c'), extra)

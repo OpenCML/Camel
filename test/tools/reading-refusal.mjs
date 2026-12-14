@@ -24,7 +24,7 @@
  * not part of the criterion at all.
  *
  * The record is JSON on one line, the shape `GRAPH_STATS {json}` established
- * (`src/passes/trans/stats/stats.cpp`); a line that does not parse is reported as a red rather than
+ * (`src/stdlib/std/stats/stats.cpp`); a line that does not parse is reported as a red rather than
  * skipped, because a record nothing can read is a reading nobody can cite.
  */
 

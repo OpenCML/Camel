@@ -1339,7 +1339,7 @@ function stripJsComments(text) {
 
 // The file a specifier names: a relative specifier is joined onto the importing file's directory the
 // same hand-written way a plan value is (`underCases`), and the extension the tree writes it with is
-// tried -- `./x`, `./x.mjs`, `./x/index.mjs`. A target that is not in the tree's file set is not an
+// tried -- `x`, `x.mjs`, `x/index.mjs`. A target that is not in the tree's file set is not an
 // edge: the files decide, not the text.
 function importTarget(file, spec, fileSet) {
     if (!spec.startsWith('./') && !spec.startsWith('../')) return null

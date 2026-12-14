@@ -14,7 +14,7 @@
  * The three blocks:
  *
  *   - `program-in-args` names its program as the first word of `args`, written from the root
- *     (`test/cases/prog.cml`), and no `case` at all -- the spelling the perf plans use;
+ *     (`benchmarks/cc/figures/fig1/prog.cml`), and no `case` at all -- the spelling the perf plans use;
  *   - `case-entry` names its program with `case`, the spelling that always worked;
  *   - `names-nothing` has neither, so it must appear as one `[EXCLUDED]` line naming the block and
  *     what it lacks, and the run must still exit 0.

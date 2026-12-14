@@ -2,7 +2,7 @@
  * The reference `r` is the `initial` argument of `reduce` and the element function returns its
  * accumulator unchanged, so the value the operator's node makes *is* `r`'s box. The plan lays the
  * reference's give-back row at the operator's position all the same, and the node's own value takes
- * that reference over instead of giving it back (src/execute/exec_plan.cpp,
+ * that reference over instead of giving it back (src/stdlib/std/exec/exec_plan.cpp,
  * `applyRefEntriesAtPosition`: a give row whose object is the one the node's own value holds).
  *
  * Read through `test::plan_refs` and `--gc-check foreign` in one pipeline:

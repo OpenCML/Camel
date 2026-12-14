@@ -62,7 +62,7 @@ program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms
 
 | 名字 | 尖上的状态 |
 |---|---|
-| `benchmarks/w10/run_w10.ps1` | **尖上没有**（`git ls-tree -r --name-only origin/integration -- benchmarks/w10` 为空）。它只存在于未合入 integration 的历史提交里（`git log --all --name-only -- '*run_w10.ps1'` 可查）。W10 留在尖上的是 `benchmarks/cc/perf-w/w10-gt10k.mjs` 与同目录的 CSV——那是**计数页**的程序（`gt10k` 档），不是计时器 |
+| `benchmarks/w10/run_w10.ps1` | **尖上没有**（`git ls-tree -r --name-only origin/integration -- benchmarks/w10` 为空）。它只存在于未合入 integration 的历史提交里（`git log --all --name-only -- '*run_w10.ps1'` 可查）。W10 留在尖上的是 `benchmarks/cc/paper-data/w10-gt10k.mjs` 与同目录的 CSV——那是**计数页**的程序（`gt10k` 档），不是计时器 |
 | `benchmarks/w10/summarize_w10.ps1` | **尖上没有**，同上 |
 | `benchmarks/rq1/matrix/run_cell.ps1` | **尖上没有**：尖上只有 `run_cell.sh`。`.ps1` 那份（Windows 单元格驱动器）只出现在未合入的提交里，所在分支不是 integration |
 
@@ -124,7 +124,7 @@ program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms
 | 铁律 22 三件不在闸门入口 | 给 `scripts/perf-run.mjs` 加 `--first-core`/`--cores`/`--priority`/`--power-plan` 四个参数，写法照 `benchmarks/e8-commit/run_e8_commit.ps1`；没有参数时照旧跑，但报告里标"未绑核 = 不可比" |
 | 基线比值表不在尖上 | 在工作站静窗口跑一轮 `node scripts/perf-run.mjs --camel <装>/bin/camel --metric cpu --update-baseline`，把生成的 `test/selection/perf-ratios.json` 提交；两个阈值（`limits.ratio`、`limits.anchorDrift`）先用 `test/tools/perf-ratio/ratio-experiment.mjs` 定，不用占位值 |
 | 后端矩阵没有 Windows 侧驱动、也不绑核 | 把 `benchmarks/rq1/matrix/run_cell.sh` 的协议搬到工作站：同一格子改成"绑核 + 高优先级 + 高性能电源计划 + 记 `load`"，或者照 `run_e8_commit.ps1` 写一个 `run_cell.ps1`（`load` 与窗口起点逐行记） |
-| W10 的 Windows 计时脚本不在尖上 | 若要重跑 W10 的时间列，先把它从历史提交里取回，或照现有 `benchmarks/cc/perf-w/w10-gt10k.mjs` 的生成方式重写；**这一项不影响后端提速的主读数**（W10 问的是匹配/改写，不是后端） |
+| W10 的 Windows 计时脚本不在尖上 | 若要重跑 W10 的时间列，先把它从历史提交里取回，或照现有 `benchmarks/cc/paper-data/w10-gt10k.mjs` 的生成方式重写；**这一项不影响后端提速的主读数**（W10 问的是匹配/改写，不是后端） |
 
 ## 5. 冻结之后的第一件
 

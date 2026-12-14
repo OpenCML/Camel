@@ -55,7 +55,7 @@ function normalize(text) {
     // backslash folding is this checker's own: a program may print a path in any separator style.
     //
     // A path inside a quoted DOT attribute arrives with every backslash **escaped** -- the writer
-    // must escape it (`src/passes/trans/dot/graphviz.cpp`, `escape`: `\` -> `\\`, DOT's own rule),
+    // must escape it (`src/stdlib/std/gir/dot/graphviz.cpp`, `escape`: `\` -> `\\`, DOT's own rule),
     // so a Windows tree prints `srcfile="D:\\a\\Camel\\out\\latest\\stdlib\\x.cml"`. Folding the
     // doubled pair straight to `//` would leave `D://a//Camel//…`, which is a spelling no root can be
     // recognised in: `normalize_paths` handles the escaped form and the native form, not that one,

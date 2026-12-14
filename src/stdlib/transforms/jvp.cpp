@@ -211,7 +211,7 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith = 0);
 
 /// The empty tuple `()`, which is the tangent space of a parameter that has none
 /// (`Tangent<int> = ()`, `stdlib/types.cml`). It is **the** empty tuple type and not a second one:
-/// `TupleType::create()` (`src/core/type/composite/tuple.cpp#TupleType::create`) is the
+/// `TupleType::create()` (`src/kernel/core/type/composite/tuple.cpp#TupleType::create`) is the
 /// zero-argument form of the interning constructor, so every place that writes `()` -- this one,
 /// `split`'s empty closure, `vmap`, `typecall` -- gets the same object back. A helper rather than a
 /// bare call so that the reason a signature has an empty slot at all is written where the slot is

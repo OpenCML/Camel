@@ -56,7 +56,7 @@ bool PyplotModule::load() {
     // (or opens a window when matplotlib shows one): no pass may fold, merge or drop the call.
     // Without this entry the declaration loader refuses a body-less declaration of `pyplot:plot`
     // (`Builder::declareNativeOperator`,
-    // src/compile/gir/builder_modules.cpp#declareNativeOperator).
+    // src/compile/src/gir/builder_modules.cpp#declareNativeOperator).
     camel::core::OperatorTable::instance().declare("pyplot", {{"plot", false}});
     // What it touches: the image file, which is the file system under the name the fs module
     // declares, read-modify-written because the file it names may already be there. The window it

@@ -17,7 +17,7 @@ every one is the behaviour the program has without the optimization passes: exit
 `rc05_seed104` passes now that a pruned branch hands its place to a node of the arm's own region
 (`pruneBranch`, `GraphDraft::armRegionOf`); its runs are in `feat/compile/fold_arms`. `rc04_seed72`
 passes too: the cycle of inputs its run reported was the place-fork guard of the inliner
-(`resolvePlaceForks`, `src/runtime/draft_inline.cpp`) walking four of the five kinds of input edge,
+(`resolvePlaceForks`, `src/kernel/runtime/draft_inline.cpp`) walking four of the five kinds of input edge,
 so a chain end that reached the statement being moved through an order edge only looked free; the
 move closed the cycle and the seal named it. It is in `feat/opt/e9`, as `reduced.rc04_seed72_reference`
 and the two `reduced.rc04_seed72_within_call_*` entries. `rc03_seed30` was red as recorded, with the

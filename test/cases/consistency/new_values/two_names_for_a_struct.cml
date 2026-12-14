@@ -3,7 +3,7 @@
  * the struct holds. This is the invariant the memory accounting has to keep, and it is pinned here
  * because it is the one a change to the plan can break:
  *
- *   `shareForSecondName` (src/builtin/operators/ops.cpp) hands out a *second name* of a value: an
+ *   `shareForSecondName` (src/kernel/builtin/operators/ops.cpp) hands out a *second name* of a value: an
  *   array's storage is counted for the new name, so a write in place needs the only one. It only
  *   knows arrays today, so a struct hands out the same struct object; the leaves inside it are not
  *   counted for the second name at all.

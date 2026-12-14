@@ -6,7 +6,8 @@
  * between numbers (design principles 5.1, "数值").
  *
  * Each function does what the operator of the runtime with the same name does (the URI is
- * given with it; src/builtin/operators/ops.cpp and cast.cpp), including where that is a fault:
+ * given with it; src/kernel/builtin/operators/ops.cpp and cast.cpp), including where that is a
+ * fault:
  *
  *   - integer +, -, *, unary - wrap around (C++ signed overflow is undefined; these go through
  *     the unsigned type and compile to the same instructions);

@@ -16,7 +16,7 @@
  * the compiler itself *makes* have one). An id would say *which operator* it is, and a table of
  * ids for these would be the special case by name that the id table replaces, kept in a second
  * place: what the reader wants is which form it is -- a fact about what the operator does, which
- * belongs on the operator's record beside its shape (camel/ops/oper_shape.h).
+ * belongs on the operator's record beside its shape (camel/core/oper_shape.h).
  *
  * `None` is both "not one of these" and the answer for an operator nobody stated anything about:
  * the form is a positive statement, written where the operator is registered, and an operator

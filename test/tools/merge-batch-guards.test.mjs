@@ -28,7 +28,7 @@
  *                                         with no lane to name says so in words (no `undefined`)
  *   a page after all that              -> green, the baseline stays where it was left
  *
- * The counts are the fixture's own (`scripts/guards.mjs`, `scripts/guards-count.json` and
+ * The counts are the fixture's own (`scripts/guards.mjs`, `guards-count.json` and
  * `scripts/guards-baseline.json` are written here, in the shape the real tool prints and reads), so what
  * this file measures is what the batch does with a count that moved, not any guard's own findings. The
  * build and the read are stubs, as in `merge-batch-docs-only.test.mjs`.

@@ -1,4 +1,4 @@
-// test/cases/para/core/merge_sort_blocks_timed.cml: `merge_sort_blocks.cml` with the sorting timed
+// A variant of `merge_sort_blocks.cml`: the shape with the sorting timed
 // inside the program. The sorting is framed as one `time::timed` call, which answers the result and the
 // span together, and the span is printed as `sort_seconds=`, so the reading is the sorting and not the
 // process: the shuffle that makes the input is outside that call. `timed` measures a call as a

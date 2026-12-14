@@ -725,7 +725,7 @@ ArrayType *resultArrayType(Type *declared, const Array *values, std::span<const 
 // already hands a loop's round (`Array::firstDimensionElement`), a view of the row when the array
 // is compact; a deeper axis has no run of the block to share and is copied, which is the deviation
 // a slice of another axis records. The string, tuple and struct positions of the same operator are
-// read by its own dispatch (`__builtin__idx__`, src/builtin/operators/ops.cpp).
+// read by its own dispatch (`__builtin__idx__`, src/kernel/builtin/operators/ops.cpp).
 slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -933,14 +933,16 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // `xs->append<v>` on a value no one else can see (the plan answers a loop state's append in
 // place: `runtime::planLoopStateReuse`): the same call, but the array may take the element in
-// place when it owns its storage (design principles 10.5). When it cannot - an array of references,
-// a view, a block someone else holds - it copies exactly like `append`, so the result is the
-// same either way.
+// place when it owns its storage (design principles 10.5). When it cannot - an array of
+// references, a view, a block another value may write - it copies exactly like `append`, so the
+// result is the same either way. A block shared only with views of this array is still this
+// array's own for an append: the write lands past the end every view was made over
+// (`Array::appendableInPlace`).
 slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Array *arr        = norm.get<Array *>(0);
     const slot_t elem = with.get<slot_t>(0);
     auto *arrType     = tt::as_ptr<ArrayType>(norm.type(0));
-    if (!arr->writableInPlace()) {
+    if (!arr->appendableInPlace()) {
         return __append_arr__(with, norm, ctx);
     }
     arr->append(elem, arrType);

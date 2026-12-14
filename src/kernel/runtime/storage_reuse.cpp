@@ -26,6 +26,7 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/exec_plan.h"
@@ -227,7 +228,7 @@ void dumpStorageReuse(
             }
             // Every shape answers its own name from the table: the loop-state form has a call shape
             // of its own now (`declareCallForm("std:struct/append_arr_owned", ...)` beside the two
-            // forms in src/stdlib/std/builtin/executors/builtin.cpp), so there is no shape left
+            // forms in src/kernel/builtin/executors/builtin.cpp), so there is no shape left
             // whose name has to be spelled out, and no URI constant in this reading.
             const std::string name = table.writtenName(body->uri());
             os << "COPIES " << placeOf(*graph, ref, sources) << " " << name << " "
@@ -782,14 +783,34 @@ StateRead readLoopState(
             readsRounds = true;
         }
     }
+    // Whether a reader of the rounds reads one array in every position or a prefix per position. A
+    // collection slot holds each round's array as a prefix view of the array the rounds grow
+    // (`camel::execute::detail::tapeEntryOf`) whenever the value it holds is an array whose
+    // elements are pure data -- the question `Array::isCompact` answers at run time, asked of the
+    // type here. A view reads the bytes that were there when it was made and an append writes past
+    // them, so every entry keeps the prefix its round ended with and no position holds the storage
+    // the round writes: a reader of the rounds reads prefixes and is no reason to copy. A slot
+    // holding anything else keeps the value the round produced, and a reader of the rounds is a
+    // reason to copy.
+    bool roundsAreReadThroughViews = false;
+    for (size_t c = 0; c < loop.collectionCount(); ++c) {
+        const camel::core::type::Type *element = loop.collectionElemType(c);
+        if (element != nullptr && element->code() == camel::core::type::TypeCode::Array &&
+            camel::core::type::arrayStorageFor(
+                static_cast<const camel::core::type::ArrayType *>(element)->elemType()) ==
+                camel::core::type::ArrayStorage::Compact) {
+            roundsAreReadThroughViews = true;
+            break;
+        }
+    }
     // The plan's answer: the round writes in place only where the chain can be written in place, no
     // earlier value of the state is kept, the round reads nothing else off the state, and no reader
-    // of the loop's value reads the rounds as a sequence. The first value's copy is a different
-    // fact
-    // -- an array another name holds is copied by the update that would write it, not before the
-    // loop -- so it is compared on its own by the caller and never turns this answer.
-    const bool writesInPlace =
-        everyUpdateHasInPlaceForm && !held && !readsStateBesideItsUpdate && !readsRounds;
+    // of the loop's value reads the rounds as one array in every position. The first value's copy
+    // is a different fact -- an array another name holds is copied by the update that would write
+    // it, not before the loop -- so it is compared on its own by the caller and never turns this
+    // answer.
+    const bool writesInPlace = everyUpdateHasInPlaceForm && !held && !readsStateBesideItsUpdate &&
+                               (!readsRounds || roundsAreReadThroughViews);
     read.plan = writesInPlace ? StateAnswer::InPlace : StateAnswer::Copy;
     // Which of the conditions answered "not in place", in the order they are asked: the name is
     // what

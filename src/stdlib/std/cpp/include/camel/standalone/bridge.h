@@ -8,7 +8,7 @@
  * standalone.
  *
  * The boundary is one function, bridge::call, implemented in libcamel
- * (src/execute/standalone_bridge.cpp). What crosses it is plain C++: the arguments and the
+ * (src/stdlib/std/cpp/standalone_bridge.cpp). What crosses it is plain C++: the arguments and the
  * result as Values (numbers, booleans, the bytes of a string, the elements of an array with its
  * shape), a fault as the texts of its diagnostic. A value of a type the program has of its own
  * crosses as that value: a tensor is a `T[..]`, the shaped array `Array` is

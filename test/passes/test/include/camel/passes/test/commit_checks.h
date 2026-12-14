@@ -111,7 +111,7 @@ class ValueRetypeTwiceTestPass : public RuntimeGraphRewritePass {
  *   counter-example, `test/cases/opt/commit_checks/identity_at_exit.cml`). Nothing needs an arm that
  *   the graph does not enter, so a value read out of one is a read that never happens: the commit
  *   must refuse it. The check lives in the seal (`validateRuntimeGraphPayloadImpl`,
- *   src/runtime/graph.cpp) and not in the two checks below, because it is a property of the graph
+ *   src/kernel/runtime/graph.cpp) and not in the two checks below, because it is a property of the graph
  *   published and not of what the commit added -- so the refusal here is the seal's own, and it is
  *   asked in every build and of every commit.
  *
@@ -200,7 +200,7 @@ class CommitInPlaceTestPass : public RuntimeGraphRewritePass {
 
 /**
  * Reads the one question about a read across regions that the *port* rule of the seal
- * (`checkGraphCrossReferences`, src/runtime/graph_edges.cpp) does not ask, against the rule that
+ * (`checkGraphCrossReferences`, src/kernel/runtime/graph_edges.cpp) does not ask, against the rule that
  * does ask it: `validateRuntimeBranchArms` ("a node reads only nodes that run whenever it runs").
  *
  * The shape is one a rewrite can make and a hand-written graph will not: a COPY in one arm of a
@@ -224,7 +224,7 @@ class CommitSiblingArmTestPass : public RuntimeGraphRewritePass {
 
 /**
  * Reads the read across regions that a graph with *no branch* is never asked about. The rule
- * (`validateRuntimeBranchArms`, src/runtime/branch_arms.cpp) is "a node reads only nodes that run
+ * (`validateRuntimeBranchArms`, src/kernel/runtime/branch_arms.cpp) is "a node reads only nodes that run
  * whenever it runs", and it is written over the region tree -- so the body of a loop is a region of
  * the graph exactly as the arm of a branch is, and a read of a value the loop's body computes is the
  * same question as a read across two arms. What differed was only whether it was asked: the check

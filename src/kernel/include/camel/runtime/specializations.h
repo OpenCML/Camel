@@ -73,9 +73,9 @@ struct RuntimeSpecializationBindingKey {
     /// The instance's parameter type for a refinement, or the bound value's type. Compared and
     /// hashed by its canonical id, never by the object: the parameter type is the declaration
     /// with its type variables substituted and with the extents the declaration does not name
-    /// left as it declared them (src/runtime/draft_inline.cpp, instanceParameterType), and two
-    /// spellings of one instance are two objects -- comparing those would give a recursion a new
-    /// key, and a new copy of the callee, at every lap.
+    /// left as it declared them (src/kernel/runtime/draft_inline.cpp, instanceParameterType), and
+    /// two spellings of one instance are two objects -- comparing those would give a recursion a
+    /// new key, and a new copy of the callee, at every lap.
     camel::core::type::Type *type = nullptr;
     uint8_t runtimeFlags         = 0;
 

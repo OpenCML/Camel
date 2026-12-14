@@ -10,12 +10,12 @@ tags = ["feat", "effects", "commit-checks"]
 # used*, and its last row is the low-level interface -- "add an edge, change an operator" -- which
 # owes all six checks whatever it made. The code read the tier off the nodes a draft made
 # The code read the tier off the nodes a draft made
-# (`commitAddsAccess`, src/runtime/resources.cpp), so a draft that took one statement out of its
+# (`commitAddsAccess`, src/kernel/runtime/resources.cpp), so a draft that took one statement out of its
 # block's chain -- no node made, no node erased, no operator swapped -- was asked nothing and
 # published two writes to one resource that the program leaves free to happen in either order.
 #
 # The fixture and the pass live with the other commit-check readings
-# (`test/cases/opt/commit_checks/`, `src/passes/test/commit_checks.cpp`). The plan sits here rather
+# (`test/cases/opt/commit_checks/`, `test/passes/test/commit_checks.cpp`). The plan sits here rather
 # than in `feat/opt` because what it reads is the tier of the effect analysis's own commit checks,
 # and because the `opt` layer's count is a reading other lanes quote.
 #

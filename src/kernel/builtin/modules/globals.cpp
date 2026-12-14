@@ -672,7 +672,7 @@ std::optional<Type *> coreSliceSubscriptResultType(const type_vec_t &norm, stati
 /// The declaration of the function form (`stdlib/prelude.cml`) writes both bounds as `int?` with
 /// null as the default, and the step's default 1, and a rule that fixes its signature is what the
 /// compiler looks for when it fills a native operator's defaults
-/// (`src/compile/gir/builder_calls.cpp`, `defaultsOfCallee`; the function form is generic
+/// (`src/compile/src/gir/builder_calls.cpp`, `defaultsOfCallee`; the function form is generic
 /// (`t: T[]`), so its declaration's own signature is not one the compiler can close, and the
 /// fixed table here is the only fixed entry of the group). The table is declared either way; see
 /// the report for the one call the defaults do not reach today.
@@ -1986,7 +1986,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // a type that leaves an extent open is refused where the call is instantiated rather than
         // answered from a value: `float[]` states one dimension and no length, and `float[..]`
         // states neither the rank nor a length. The rule is
-        // `src/builtin/operators/struct.cpp#extentOfResolver`, and it asks the same
+        // `src/kernel/builtin/operators/struct.cpp#extentOfResolver`, and it asks the same
         // `camel::core::type::statedExtentsOf` the transposition walk asks, so the language and the
         // walk cannot disagree about which types have a shape. Its declaration is in
         // stdlib/prelude.cml.

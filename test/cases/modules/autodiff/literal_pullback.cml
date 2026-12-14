@@ -7,7 +7,7 @@
  *
  * The last three shapes were a fault before: a `float[2, 2]` literal's third element is the flat
  * position 2, and the read refused it as "out of range for the first dimension ... of length 2"
- * (the check counted a dimension while the read took the element; src/builtin/operators/struct.cpp).
+ * (the check counted a dimension while the read took the element; src/kernel/builtin/operators/struct.cpp).
  * `test/cases/compile/array_shape/open_rank_reads_its_elements.cml` is the same defect read from
  * the language surface.
  */

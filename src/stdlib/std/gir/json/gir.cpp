@@ -244,9 +244,9 @@ std::string dumpJsonRuntimeGraph(
     };
     // A graph names the node its result comes from, and a document may name only nodes it holds:
     // `null` when the graph has none, the same answer `dumpCanonicalRuntimeGraph` gives
-    // (src/passes/trans/json/gir_canonical.cpp#CanonicalDocument) and the one the dot dump cannot
+    // (src/stdlib/std/gir/json/gir_canonical.cpp#CanonicalDocument) and the one the dot dump cannot
     // give, because a drawing has no null -- it guards instead
-    // (src/passes/trans/dot/graphviz.cpp#dumpGraph).
+    // (src/stdlib/std/gir/dot/graphviz.cpp#dumpGraph).
     const auto exitId = [&](GCGraph *g) -> json {
         const gc_node_ref_t exit = g->exitNodeRef();
         return g->node(exit) == nullptr ? json(nullptr) : json(nodeId(g, exit));

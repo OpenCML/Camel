@@ -571,7 +571,7 @@ runtime	DeviceNotSelected	0x0001AB	error	No device to run '{0}' on: {1}.	Name a 
 # names the pass to put before this one.
 runtime	GpuScopeMacroNotExpanded	0x0001A9	error	`#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.	`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#gpu` scope.	none: runtime: the fault is raised while the program runs, and the repair is in the program's logic	runtime
 # The unwrap of a `T?` a program cannot write, in the one place it refuses: `:op/tag_unwrap`
-# (`src/builtin/operators/tagged.cpp`), which the compiler places where it has already read the
+# (`src/kernel/builtin/operators/tagged.cpp`), which the compiler places where it has already read the
 # tag. A null there is a defect of what the compiler emitted and not a state the program made,
 # so the slot unwrap checks and reports an internal error: it does not return the zero slot,
 # because a zero slot is a value of the right shape and the reader could not tell the two apart.

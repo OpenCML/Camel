@@ -3,7 +3,7 @@
 
 /*
  * The text, the mangled name and the structural equality of a type, with the type's own depth
- * walked on an explicit stack (src/core/type/text.cpp).
+ * walked on an explicit stack (src/kernel/core/type/text.cpp).
  *
  * A type is a tree of types: an array holds its element type, a tuple and a struct their
  * fields, a function its parameters and result, a `Map`/`Set` its arguments, an enum instance

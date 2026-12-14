@@ -10,7 +10,7 @@
  * cycle; the collector does not scan it.
  *
  * The predicate is structural and cached per type in a side table keyed by the type object
- * (src/core/type/pure.cpp). Types are interned and live for the process, so a cached answer
+ * (src/kernel/core/type/pure.cpp). Types are interned and live for the process, so a cached answer
  * (and the layout it carries) stays valid. The cache is deliberately not stored on `Type`: a
  * Type lives in the permanent space, and growing every type object would move the point at
  * which that space is exhausted. Recursive types are rejected by a recursion guard: a cycle of

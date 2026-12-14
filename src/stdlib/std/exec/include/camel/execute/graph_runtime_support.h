@@ -198,8 +198,8 @@ struct ExecutionPredecessor {
 ///
 /// This is the single implementation. The execution order below, the parallel scheduler's task
 /// graph (`src/passes/sched/taskflow`), and the storage-reuse proof of the plan
-/// (`src/execute/exec_plan.cpp`) all read it, so no pass keeps a list of its own. It reads the
-/// graph and runs nothing, so a test may call it on its own.
+/// (`src/stdlib/std/exec/exec_plan.cpp`) all read it, so no pass keeps a list of its own. It reads
+/// the graph and runs nothing, so a test may call it on its own.
 std::vector<ExecutionPredecessor> executionPredecessorsOf(
     const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref);
 

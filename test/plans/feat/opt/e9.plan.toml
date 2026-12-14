@@ -60,7 +60,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 # folds away and the body then reads **none** of the state ports it is entered with. Without a pass it
 # exits 0 and prints nothing; under `std::cxx::algebra` and under `std::opt` it was refused with
 # `Runtime graph 'f1' has region 1 with a port the graph does not have`
-# (`validateRuntimeRegions`, src/runtime/graph.cpp) -- the commit refusing a graph a pass had already
+# (`validateRuntimeRegions`, src/kernel/runtime/graph.cpp) -- the commit refusing a graph a pass had already
 # broken. The region is the loop body and its port table is how the loop enters it: an entry a rewrite
 # took, or one dropped from the middle, renames every state after it
 # (`LoopView::bodyStateParam(j)` is entry `j`). So a port of a control region is a name the graph
@@ -384,7 +384,7 @@ expect_output_not_contains = ["enters region", "PassInternalError", "internal er
 # effect (`then println('L4 0 ')`), in `rc02_seed9` the arm that was dropped used an effect produced
 # before the branch and kept alive by a `GATE`. Both shapes are one rule: the place goes to what
 # stands in it, so `pruneBranch` now orders the statements the `JOIN` ordered after that node and
-# after every effect the dropped arm kept alive (src/passes/opt/generic/generic.cpp). The two
+# after every effect the dropped arm kept alive (src/stdlib/std/cxx/opt/generic/generic.cpp). The two
 # programs are kept, one entry for each, as the two shapes of that one case.
 
 [[tests]]
@@ -711,7 +711,7 @@ expect_stdout_exact = ""
 # guarantee: `branchBeforeValues_` is written by every `SsaEnv::rebind` an arm's body reaches, and it cannot
 # tell a name the branch found in scope from one an arm declared, so a name that dies with the arm was
 # carried to a JOIN built after that arm's scope had been popped. The rule that forbids it was already
-# written in `src/compile/gir/builder_control.cpp` ("A name declared inside an arm dies with it and is
+# written in `src/compile/src/gir/builder_control.cpp` ("A name declared inside an arm dies with it and is
 # not carried"); nothing implemented it. The carry now asks `nameIsSsa`, which walks the scopes live at
 # the JOIN, and a name declared before the branch keeps its binding, so no other answer moved.
 #
@@ -780,9 +780,9 @@ expect_stdout_exact = ""
 # into the copy (`f1$spec1`), erases that formal from the copy's ports, and drops the argument from
 # the call. The copy's *declared* function type keeps the erased parameter -- `specializeGraphWith
 # Bindings` renumbers the resource clause and copies the parameter list as it stands
-# (`setRenumberedClause`, src/runtime/draft_inline.cpp) -- and the writer matched the surviving
+# (`setRenumberedClause`, src/kernel/runtime/draft_inline.cpp) -- and the writer matched the surviving
 # arguments against that list by position (`FunctionEmitter::lowerCall`,
-# src/passes/trans/cpp/function_emitter.cpp), so the closure in the third slot was spelled with the
+# src/stdlib/std/cpp/function_emitter.cpp), so the closure in the third slot was spelled with the
 # second parameter's type: `rt::Fn<int64_t(double)>` where the definition it calls takes
 # `rt::Fn<bool(rt::Str, int64_t)>`. Nothing was lost at run time -- the graph is right and all four
 # back ends run it -- and nothing was lost in the call either: one *type* was off by one slot.
@@ -829,7 +829,7 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 # of an `if`, holding a `var` that the arm writes with `+=`. `camel rc20_seed262.cml std::nvm` stopped
 # in the graph builder --
 #
-#   Location   : ../src/compile/gir/builder_expr.cpp(3148)
+#   Location   : ../src/compile/src/gir/builder_expr.cpp(3148)
 #   Function   : void camel::compile::gir::SsaEnv::rebind(const std::string &, node_handle_t)
 #   Guarantee  : binding != nullptr
 #   Reading    : An SSA `var` is written where its declaration is in scope.
@@ -971,7 +971,7 @@ expect_stdout_exact = "P 5\n"
 #
 # The E9 differential campaign put six reduced programs in one class: under `std::opt`, or a prefix
 # of the ladder, a statement that prints stopped running, or ran after the statement written after
-# it. One place lost all six -- `GraphDraft::closeChainOver` (`src/runtime/draft.cpp`) kept the wait
+# it. One place lost all six -- `GraphDraft::closeChainOver` (`src/kernel/runtime/draft.cpp`) kept the wait
 # of a predecessor only when `nodeRegion(pred)` was the user's region, and a splice gives the code
 # it moves an `Inline` region, so a predecessor still carrying the annotation of the region it came
 # from was refused -- and the repair reads "another block" through `sameSyncBlock`, the block test
@@ -1010,7 +1010,7 @@ expect_stdout_exact = "P 5\n"
 # `311` is the sixth and is not one of them: `std::cxx::inline` on it stops the `println('MAIN')`
 # written before a macro expanded in an argument from running, and `sameSyncBlock` does not reach it.
 # A `known_fail` would have recorded a wrong answer as the expected one; the answer was to fix it, and
-# the fix is `GraphDraft::closeChainOver` (src/runtime/draft.cpp). Its entry is the section at the end
+# the fix is `GraphDraft::closeChainOver` (src/kernel/runtime/draft.cpp). Its entry is the section at the end
 # of this file, and it is four cells rather than the pair the five above have.
 
 [[tests]]
@@ -1216,7 +1216,7 @@ timeout_ms = 20000
 # wait on anything else", which answers the right question only while a successor has one wait or
 # none.
 #
-# The repair is `GraphDraft::closeChainOver` (src/runtime/draft.cpp): the condition a
+# The repair is `GraphDraft::closeChainOver` (src/kernel/runtime/draft.cpp): the condition a
 # predecessor's wait is kept by now reads "the successor waited on this node -- its own wait is the
 # one going away -- or it waits on nothing", so two waits no longer refuse the hand-on and the wait
 # evaporates into the chain instead of into nobody.
@@ -1382,12 +1382,12 @@ timeout_ms = 20000
 #   1. `rc04_seed72` is refused by the state rule before any pass runs -- `camel <case> std::gir`
 #      exits 1 and prints no graph at all -- so neither of the two entries above exercises the
 #      optimizer. Their green is the front end's refusal, not the reading they were written for.
-#   2. With that one call taken out (`checkCellEscapes();` in src/compile/gir/program.cpp), the
+#   2. With that one call taken out (`checkCellEscapes();` in src/compile/src/gir/program.cpp), the
 #      program runs at exit 0 with no output, exactly as its legal same shape
 #      `rc04_seed72_within_call.cml` does: the state rule is the only thing in its way.
 #   3. The ring that fix closed is unobservable in this shape today, not gone. With the place
 #      decision that commit added switched off (`if (false && placePreds.empty())` on the
-#      argument-place block of src/runtime/draft_inline.cpp#inlineCallableInDraft), the program
+#      argument-place block of src/kernel/runtime/draft_inline.cpp#inlineCallableInDraft), the program
 #      still exits 0 with no cycle and no `PassInternalError`. The byte-for-byte comparison of the
 #      inlined drawing (2246 lines, the 194 `ORDER` edges included) is on the sibling shape and
 #      written in feat/opt/inline_cycle. Making the ring observable again is work on a branch that

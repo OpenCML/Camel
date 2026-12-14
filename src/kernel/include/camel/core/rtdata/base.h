@@ -209,7 +209,7 @@ inline std::string halfValueText(slot_t data, camel::core::type::TypeCode code) 
 
 /// The f32 a bf16 or an f16 slot widens to, exactly. A path that formats the value through a
 /// library (`format` hands floats to fmt) widens here and keeps `code` to say whose text a plain
-/// placeholder writes (src/builtin/operators/float_format.h).
+/// placeholder writes (src/kernel/builtin/operators/float_format.h).
 inline float halfValueFloat(slot_t data, camel::core::type::TypeCode code) {
     return code == camel::core::type::TypeCode::Float16
                ? camel::core::rtdata::halfToFloat<camel::core::rtdata::Float16>(data)

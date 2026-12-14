@@ -246,7 +246,7 @@ void FunctionEmitter::collectParameters(Member &member) {
 std::string FunctionEmitter::parameterName(const GCGraph *graph, gc_node_ref_t port) {
     // The names are those of the declared parameters: the `with` ones, then the others; ports
     // after the declared `with` ones are captures, named by what they capture (as
-    // src/passes/trans/dot/graphviz.cpp names them).
+    // src/stdlib/std/gir/dot/graphviz.cpp names them).
     const auto *type = graph->view().funcType();
     if (type == nullptr) {
         return "arg";
@@ -835,9 +835,9 @@ void FunctionEmitter::lowerCall(
     // A specialization that binds a value erases the formal from the copy and drops the argument
     // from the call, and the copy's declared parameter list keeps the erased position: it is
     // renumbered in its resource clause only, and its parameter list is copied as it stands
-    // (`renumberClauseAfterBindings` + `setRenumberedClause`, src/runtime/draft_inline.cpp: the
-    // shape a caller matches arguments against is the ports). Read positionally against that list,
-    // every argument after the bound one was spelled with its predecessor's type: in the E9
+    // (`renumberClauseAfterBindings` + `setRenumberedClause`, src/kernel/runtime/draft_inline.cpp:
+    // the shape a caller matches arguments against is the ports). Read positionally against that
+    // list, every argument after the bound one was spelled with its predecessor's type: in the E9
     // program of seed 70 the second closure of `f1(false, g, h)` came out as
     // `rt::Fn<int64_t(double)>` where the definition takes `rt::Fn<bool(rt::Str, int64_t)>`, and
     // clang refused the program with "no matching function for call to 'f1'" (cell
@@ -1120,14 +1120,15 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 "no runtime block space of its own: the counters are not available on this target",
                 describeFunction(g)));
     }
-    // `s[k]` with a struct on the left: the field the name denotes (src/builtin/operators/ops.cpp,
-    // reachable through a declaration of the built-in `:op/idx_str`, which is what the interpreter
-    // reads a field through). A record is a C++ aggregate -- there is no field table at run time --
-    // so the name has to be one the writer reads here: a field the struct has is that member, and a
-    // name it does not have is the interpreter's own report, FieldNotFound, with the name in it.
-    // Which form the operator is (`Record::subscript`) and what it is applied to say this: an index
-    // of a struct is the by-name read, since the array form takes an array and the plain form
-    // resolves to it. No URI is spelled here.
+    // `s[k]` with a struct on the left: the field the name denotes
+    // (src/kernel/builtin/operators/ops.cpp, reachable through a declaration of the built-in
+    // `:op/idx_str`, which is what the interpreter reads a field through). A record is a C++
+    // aggregate -- there is no field table at run time -- so the name has to be one the writer
+    // reads here: a field the struct has is that member, and a name it does not have is the
+    // interpreter's own report, FieldNotFound, with the name in it. Which form the operator is
+    // (`Record::subscript`) and what it is applied to say this: an index of a struct is the by-name
+    // read, since the array form takes an array and the plain form resolves to it. No URI is
+    // spelled here.
     if (camel::core::OperatorTable::instance().subscriptFormOf(operatorId(g, ref)) ==
             camel::ops::SubscriptForm::Index &&
         norm.size() == 2 && firstNormType != nullptr &&

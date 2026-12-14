@@ -139,10 +139,10 @@ class UserDefinedModule : public Module {
     bool compileAsLibrary();
     /**
      * Compiles the module as a program of its own whose entry is the exported function
-     * `entryFunction` (a pass written in Camel: src/execute/camel_pass.cpp), by a graph builder
-     * of its own. `Built` with `root` set to its root graph -- opaque, since the kernel names no
-     * compile graph -- `NoSuchFunction` or `NotAFunction` when the export table has no such
-     * function, `Failed` when the module does not compile (its diagnostics say why).
+     * `entryFunction` (a pass written in Camel: src/kernel/execute/camel_pass.cpp), by a graph
+     * builder of its own. `Built` with `root` set to its root graph -- opaque, since the kernel
+     * names no compile graph -- `NoSuchFunction` or `NotAFunction` when the export table has no
+     * such function, `Failed` when the module does not compile (its diagnostics say why).
      *
      * The program is the module, not the function: its root graph holds the top-level values of
      * the module and calls the function, so a module-level `let` -- a literal, an expression, or

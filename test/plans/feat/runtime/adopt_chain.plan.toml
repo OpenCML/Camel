@@ -8,7 +8,7 @@ desc = "A program's graph table carries the programs it stood on, not only the g
 # only the graphs the donor added itself, so a cut that adopted the program of the cut below it lost
 # the cut below that one, and the direct call the outer half writes had nothing to enter: the node VM
 # refused with `a direct call names a function whose graph is not in the program's graph table`
-# (src/passes/sched/nodevm/nodevm.cpp#NodeVMSchedPass::call). Two cuts nested were enough. What the
+# (src/stdlib/std/nvm/nodevm.cpp#NodeVMSchedPass::call). Two cuts nested were enough. What the
 # fix adds is `Program::bindTaken`: a graph a program took in -- one it adopted, or one a session
 # encoded for it -- is owned like one it adds, so `adoptMissing` is closed under adoption without
 # walking a program, which is what keeps two programs that adopted each other from recursing.

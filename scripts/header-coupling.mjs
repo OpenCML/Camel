@@ -51,7 +51,7 @@
 // Output is the shape `scripts/code-size.mjs` prints (so both read alike, and a recorded baseline is
 // a file to `diff` against):
 //
-//    359 TUs   12.4k bytes   1830 lines  src/kernel/graph/graph.h
+//    359 TUs   12.4k bytes   1830 lines  src/kernel/graph/include/camel/graph/graph.h
 //
 // with a closing line naming what was read, and --json for the same rows as data. Two runs over one
 // tree print the same bytes: rows are sorted by the count and then the path, paths are relative to

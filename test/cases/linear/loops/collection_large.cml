@@ -1,6 +1,8 @@
-// A collecting loop of a hundred thousand rounds: the two tapes are grown in place, so the run
-// takes memory linear in the rounds and time linear too, not quadratic. The summary pass prints
-// the last state and the lengths of the tapes, not their elements.
+// A collecting loop of a hundred thousand rounds: the two tapes are grown in place, and a round's
+// entry is a prefix view of the array the rounds grow -- a view of one storage, not a copy per
+// round -- so the run stays linear in the rounds, not quadratic. A state whose elements are
+// references cannot be viewed, and that round's entry is a copy of the array. The summary pass
+// prints the last state and the lengths of the tapes, not their elements.
 func main() sync {
     println(loop i = 0 while i < 100000 do i + 1)
     println(loop acc = 0 for x in 0 .. 100000 do acc + 1)

@@ -4,12 +4,12 @@ tier = "fast"
 tags = ["feat", "opt", "devirtualize", "typecheck"]
 
 # `std::cxx::devirtualize` turns a call through a value into a direct call once it knows which
-# function the value is (src/runtime/draft_inline.cpp#devirtualizeStaticCallInDraft). A call site
+# function the value is (src/kernel/runtime/draft_inline.cpp#devirtualizeStaticCallInDraft). A call site
 # says only what it passes and what it hands on; the signature is the callee's. So the question
 # these cases ask is what happens to a CALL that has been pointed at a function its arguments do not
 # fit -- a graph no source can write, because the front end type-checks a call against the value it
 # names, and the only way to build one is a transaction that retargets the call afterwards
-# (`test::recallee_arity`, `test::recallee_type`, src/passes/test/fault.h).
+# (`test::recallee_arity`, `test::recallee_type`, test/passes/test/fault.h).
 #
 # What the readings say, and what each case therefore pins:
 #

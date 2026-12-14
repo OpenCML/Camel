@@ -5,7 +5,7 @@
  * Complex numbers in the programs std::cpp writes: `c64` is `std::complex<float>` and `c128` is
  * `std::complex<double>`.
  *
- * The functions here do what the runtime's operators do (src/builtin/operators/ops.cpp and
+ * The functions here do what the runtime's operators do (src/kernel/builtin/operators/ops.cpp and
  * modules/math/operators.cpp), including where that is a fault:
  *
  *   - +, -, * and unary - are std::complex's, the same arithmetic the runtime's

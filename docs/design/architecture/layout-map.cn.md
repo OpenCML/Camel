@@ -3,8 +3,8 @@
 依据：`docs/design/architecture/abstractions.cn.md` 第 9 节（仓库布局，已定）。
 搬家块（第一阶段的六个目录块）以本页下表为准。
 
-这张表是**搬家脚本唯一的输入**（`scripts/layout-move.mjs`）。脚本读它，产出 `git mv` 序列、`#include`
-改写与每块的构建目标；脚本不执行，演练在临时树里跑（见 `scripts/layout-move.mjs --help`）。
+这张表是**搬家脚本唯一的输入**（`scripts/layout-move.mjs`，before the layout move）。脚本读它，产出 `git mv` 序列、`#include`
+改写与每块的构建目标；脚本不执行，演练在临时树里跑（见 `scripts/layout-move.mjs --help`，before the layout move）。
 
 表的写法有三条规矩，脚本按它们检查，缺一条就报错而不是跳过：
 
@@ -26,7 +26,7 @@
 `kernel/facts/`（`camel/facts/facts.h`）与 `kernel/graph/`（`graph_view.h`、`draft_view.h`、
 `gc_graph_view.h`）是阶段 2.2 新建的纯头目录，**表 A、表 B 没有对应的搬家行**，
 于是搬家脚本的 `blockOfTarget` 仍把这三个目录算成 `kernel_core`，脚本也不会产出这三个块：
-它们在生成物里是手加的，`scripts/layout-move.mjs` 的 `LAYERS`、`deriveRoots`、`treesFor` 三处还
+它们在生成物里是手加的，`scripts/layout-move.mjs`（before the layout move）的 `LAYERS`、`deriveRoots`、`treesFor` 三处还
 不认识它们。**重新生成这个文件前先把这三行补进表、再改脚本，否则重新生成会把手加的三块删掉。**
 
 ## 表 A：顶层对照（50 行 = 工作树根的 50 个条目）
@@ -97,28 +97,28 @@
 | `src/compile/` | `compile/src/` | `compile` | 搬 | 语法树 → 图 |
 | `src/builtin/` | `lib/std/builtin/` | `lib/std` | 搬 | U1（路 B）：内核只认算子记录，内建算子像模块一样登记 |
 | `src/execute/` | 拆到本表以下 21 行 | — | 搬 | U2：逐文件分两半，内核一半是调用一个函数、函数登记表、遍驱动、入口实参、限额、执行观察钩子 |
-| `src/execute/camel_pass.cpp` | `kernel/execute/camel_pass.cpp` | `kernel` | 搬 | U2：函数登记表 |
-| `src/execute/camel_pass.h` | `kernel/execute/camel_pass.h` | `kernel` | 搬 | U2：函数登记表 |
-| `src/execute/entry_args.cpp` | `kernel/execute/entry_args.cpp` | `kernel` | 搬 | U2：入口实参 |
-| `src/execute/function_call.cpp` | `kernel/execute/function_call.cpp` | `kernel` | 搬 | U2：调用一个函数 |
-| `src/execute/graph_caller.h` | `kernel/execute/graph_caller.h` | `kernel` | 搬 | U2：调用一个函数（它的头随它） |
-| `src/execute/limits.cpp` | `kernel/execute/limits.cpp` | `kernel` | 搬 | U2：限额 |
-| `src/execute/observer.cpp` | `kernel/execute/observer.cpp` | `kernel` | 搬 | U2：执行观察钩子 |
-| `src/execute/pass.cpp` | `kernel/execute/pass.cpp` | `kernel` | 搬 | U2：遍驱动 |
-| `src/execute/registration.cpp` | `kernel/execute/registration.cpp` | `kernel` | 搬 | U2：函数登记表 |
-| `src/execute/pass_declarations.cpp` | `kernel/execute/pass_declarations.cpp` | `kernel` | 搬 | U2：遍驱动 |
-| `src/execute/pass_declarations.h` | `kernel/execute/pass_declarations.h` | `kernel` | 搬 | U2：遍驱动 |
-| `src/execute/pass_spec.cpp` | `kernel/execute/pass_spec.cpp` | `kernel` | 搬 | U2：遍驱动 |
-| `src/execute/pass_spec.h` | `kernel/execute/pass_spec.h` | `kernel` | 搬 | U2：遍驱动 |
-| `src/execute/cpu_isa.cpp` | `lib/std/exec/cpu_isa.cpp` | `lib/std` | 搬 | U2：设备 |
-| `src/execute/devices.cpp` | `lib/std/exec/devices.cpp` | `lib/std` | 搬 | U2：设备 |
-| `src/execute/exec_plan.cpp` | `lib/std/exec/exec_plan.cpp` | `lib/std` | 搬 | U2：执行计划的计算 |
-| `src/execute/executor.cpp` | `lib/std/exec/executor.cpp` | `lib/std` | 搬 | U2：执行计划的计算（执行器本身） |
-| `src/execute/fault_isolation.cpp` | `lib/std/exec/fault_isolation.cpp` | `lib/std` | 搬 | U2：故障隔离 |
-| `src/execute/fusion_group.cpp` | `lib/std/exec/fusion_group.cpp` | `lib/std` | 搬 | U2：执行计划的计算（融合组） |
-| `src/execute/graph_runtime_support.cpp` | `lib/std/exec/graph_runtime_support.cpp` | `lib/std` | 搬 | U2：`graph_runtime_support` |
-| `src/execute/standalone_bridge.cpp` | `lib/std/cpp/standalone_bridge.cpp` | `lib/std` | 搬 | U2 没点它；它是 `camel/standalone/bridge.h` 的运行时半边，随 U13 的导出后端进 `lib/std/cpp/` |
-| `src/execute/standalone_foreign.cpp` | `lib/std/cpp/standalone_foreign.cpp` | `lib/std` | 搬 | 同上；`camel/standalone/foreign.h` 的运行时半边 |
+| `src/execute/camel_pass.cpp` | `kernel/execute/camel_pass.cpp` | `kernel` | 搬 | U2：函数登记表（before the layout move） |
+| `src/execute/camel_pass.h` | `kernel/execute/camel_pass.h` | `kernel` | 搬 | U2：函数登记表（before the layout move） |
+| `src/execute/entry_args.cpp` | `kernel/execute/entry_args.cpp` | `kernel` | 搬 | U2：入口实参（before the layout move） |
+| `src/execute/function_call.cpp` | `kernel/execute/function_call.cpp` | `kernel` | 搬 | U2：调用一个函数（before the layout move） |
+| `src/execute/graph_caller.h` | `kernel/execute/graph_caller.h` | `kernel` | 搬 | U2：调用一个函数（它的头随它）（before the layout move） |
+| `src/execute/limits.cpp` | `kernel/execute/limits.cpp` | `kernel` | 搬 | U2：限额（before the layout move） |
+| `src/execute/observer.cpp` | `kernel/execute/observer.cpp` | `kernel` | 搬 | U2：执行观察钩子（before the layout move） |
+| `src/execute/pass.cpp` | `kernel/execute/pass.cpp` | `kernel` | 搬 | U2：遍驱动（before the layout move） |
+| `src/execute/registration.cpp` | `kernel/execute/registration.cpp` | `kernel` | 搬 | U2：函数登记表（before the layout move） |
+| `src/execute/pass_declarations.cpp` | `kernel/execute/pass_declarations.cpp` | `kernel` | 搬 | U2：遍驱动（before the layout move） |
+| `src/execute/pass_declarations.h` | `kernel/execute/pass_declarations.h` | `kernel` | 搬 | U2：遍驱动（before the layout move） |
+| `src/execute/pass_spec.cpp` | `kernel/execute/pass_spec.cpp` | `kernel` | 搬 | U2：遍驱动（before the layout move） |
+| `src/execute/pass_spec.h` | `kernel/execute/pass_spec.h` | `kernel` | 搬 | U2：遍驱动（before the layout move） |
+| `src/execute/cpu_isa.cpp` | `lib/std/exec/cpu_isa.cpp` | `lib/std` | 搬 | U2：设备（before the layout move） |
+| `src/execute/devices.cpp` | `lib/std/exec/devices.cpp` | `lib/std` | 搬 | U2：设备（before the layout move） |
+| `src/execute/exec_plan.cpp` | `lib/std/exec/exec_plan.cpp` | `lib/std` | 搬 | U2：执行计划的计算（before the layout move） |
+| `src/execute/executor.cpp` | `lib/std/exec/executor.cpp` | `lib/std` | 搬 | U2：执行计划的计算（执行器本身）（before the layout move） |
+| `src/execute/fault_isolation.cpp` | `lib/std/exec/fault_isolation.cpp` | `lib/std` | 搬 | U2：故障隔离（before the layout move） |
+| `src/execute/fusion_group.cpp` | `lib/std/exec/fusion_group.cpp` | `lib/std` | 搬 | U2：执行计划的计算（融合组）（before the layout move） |
+| `src/execute/graph_runtime_support.cpp` | `lib/std/exec/graph_runtime_support.cpp` | `lib/std` | 搬 | U2：`graph_runtime_support`（before the layout move） |
+| `src/execute/standalone_bridge.cpp` | `lib/std/cpp/standalone_bridge.cpp` | `lib/std` | 搬 | U2 没点它；它是 `camel/standalone/bridge.h` 的运行时半边，随 U13 的导出后端进 `lib/std/cpp/`（before the layout move） |
+| `src/execute/standalone_foreign.cpp` | `lib/std/cpp/standalone_foreign.cpp` | `lib/std` | 搬 | 同上；`camel/standalone/foreign.h` 的运行时半边（before the layout move） |
 | `src/execute/macro/` | `lib/std/macro/` | `lib/std` | 搬 | U2 没点它；它是 `std::macro` 这个遍本身，按 U6「按入口名进 `lib/std/`」 |
 | `src/passes/` | 拆到本表以下四行 | — | 搬 | 容器 |
 | `src/passes/opt/` | `lib/std/cxx/opt/` | `lib/std` | 搬 | U3：C++ 的优化遍归 `std::cxx`；Camel 原生的 `opt` 模块在 `lib/opt/`（由 `stdlib/opt.cml` 那一行展开） |
@@ -127,13 +127,15 @@
 | `src/passes/sched/nodevm/` | `lib/std/nvm/` | `lib/std` | 搬 | U4：`std::nvm` |
 | `src/passes/sched/taskflow/` | `lib/std/prl/` | `lib/std` | 搬 | U4：`std::prl` |
 | `src/passes/test/` | `lib/test/` | `lib/test` | 搬 | U5：不属于 `test_support`，也不属于 `std` |
+
+
 | `src/passes/trans/` | 拆到本表以下九行 | — | 搬 | U6：按入口名进 `lib/std/`，不进 `lib/transforms/` |
 | `src/passes/trans/cml/` | `lib/std/cml/` | `lib/std` | 搬 | U6：`std::cml` |
 | `src/passes/trans/cpp/` | `lib/std/cpp/` | `lib/std` | 搬 | U6：`std::cpp` |
 | `src/passes/trans/stats/` | `lib/std/stats/` | `lib/std` | 搬 | U6：`std::stats` |
 | `src/passes/trans/dot/` | `lib/std/gir/dot/` | `lib/std` | 搬 | U6：gir/rgir 的绘制 |
 | `src/passes/trans/json/` | `lib/std/gir/json/` | `lib/std` | 搬 | U6：jgir |
-| `src/passes/trans/gir_metadata.cpp` | `lib/std/gir/gir_metadata.cpp` | `lib/std` | 搬 | U6：gir/rgir/agir/argir/jgir/gir_regions 六个别名共用的元数据，一处 |
+| `src/passes/trans/gir_metadata.cpp` | `lib/std/gir/gir_metadata.cpp` | `lib/std` | 搬 | U6：gir/rgir/agir/argir/jgir/gir_regions 六个别名共用的元数据，一处（before the layout move） |
 | `src/passes/trans/profile/` | `lib/std/profile/` | `lib/std` | 搬 | U6：`std::profile` |
 | `src/passes/trans/tns/` | `lib/std/tns/` | `lib/std` | 搬 | U6：`std::topo_node_seq`（别名 `std::topo_node_seq`） |
 | `src/passes/trans/gc/` | `lib/std/gc/` | `lib/std` | 搬 | U6：`std::gc` |
@@ -231,6 +233,9 @@
 | U17 | `diagnostics/` | 诊断码登记表（生成 `core/error` 下的码表） | `kernel/diagnostics/`：它是内核错误码表的数据源 | 留顶层：顶层 `CMakeLists.txt` 与 `scripts/diagnostics-catalog.mjs` 都按顶层路径读它 | 已定 | `kernel/diagnostics/`（读它的脚本与顶层构建改路径） |
 | U18 | `bindings/python/` | CPython 扩展（宿主 libcamel 的一方） | `lib/python/bindings/`：与 `python::` 模块同一个目录树，两个方向一处 | 留顶层：它不是 Camel 模块，是另一个语言侧的宿主 | 已定 | `bindings/python/` 留顶层；`python::` 模块在 `lib/python/` |
 | U19 | `modules/verify/` | 只有 C++、没有 `.cml` 声明的模块 | `lib/verify/`：目录名就是它的入口名（`verify::`） | `lib/test_support/verify/`：它与 `test_support` 是同一类（只给测试用） | 已定 | `lib/verify/` |
+
+表里的旧路径是这张表的内容：它们说这些文件在搬家前的位置（before the layout move），不代表它们今天还在原处；它们今天在哪，读同行的落点列。
+
 
 ## 这张表怎么用
 

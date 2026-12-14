@@ -67,7 +67,7 @@
 // because a wall clock follows whatever else the host is doing. A ceiling on it is red on a busy day
 // and green on a quiet one for the same binary, which is the wall-clock reading that was retired; the CPU time
 // of the same rounds read 27-29 us in every window measured at load 68-112. So the compiler writes
-// `cpu_ns` per phase beside `wall_ns` (src/utils/phase_timer.cpp), and a platform with no process CPU
+// `cpu_ns` per phase beside `wall_ns` (src/kernel/utils/phase_timer.cpp), and a platform with no process CPU
 // clock makes this measurement report an error rather than fall back to the wall clock.
 //
 // The declaration modules are read from the tree, not listed here: pinned the nine of

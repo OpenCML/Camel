@@ -286,7 +286,7 @@ export function suggestNames(word, candidates, limit = 3) {
 /**
  * The names a plan target could have been: every plan file the tree holds, by the path a caller
  * would type and by the plan's own id, plus the directories that hold plans. A caller writes
- * `test/plans/feat/para/memory.plan.toml`, `test/plans/feat/para/memory` or `para`, and a
+ * `test/plans/feat/opt/e9.plan.toml` (or the plan's own id, or the directory that holds it), and a
  * suggestion that is none of those is not a suggestion.
  */
 export function planTargetNames() {
