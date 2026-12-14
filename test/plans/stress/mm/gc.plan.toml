@@ -144,7 +144,7 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc.macro_constants.moving_stress.nvm"
+name = "gc.macro_constants.stress.nvm"
 tier = "slow"
 desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (nvm)."
 kind = "behavior"
@@ -156,7 +156,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "gc.macro_constants.moving_stress.fvm"
+name = "gc.macro_constants.stress.fvm"
 tier = "slow"
 desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (fvm)."
 kind = "behavior"
@@ -168,7 +168,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "gc.macro_constants.moving_stress.prl"
+name = "gc.macro_constants.stress.prl"
 tier = "slow"
 desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (prl)."
 kind = "behavior"
@@ -180,7 +180,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "gc.macro_constants.moving_stress.jit"
+name = "gc.macro_constants.stress.jit"
 tier = "slow"
 desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (jit)."
 kind = "behavior"
@@ -192,7 +192,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "gc.born_old.moving_stress.nvm"
+name = "gc.born_old.stress.nvm"
 tier = "slow"
 desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (nvm)."
 kind = "behavior"
@@ -204,7 +204,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "gc.born_old.moving_stress.fvm"
+name = "gc.born_old.stress.fvm"
 tier = "slow"
 desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (fvm)."
 kind = "behavior"
@@ -216,7 +216,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "gc.born_old.moving_stress.prl"
+name = "gc.born_old.stress.prl"
 tier = "slow"
 desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (prl)."
 kind = "behavior"
@@ -272,7 +272,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "gc.runtime_graph_constants.moving.nvm"
+name = "gc.runtime_graph_constants.nvm"
 tier = "slow"
 desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector (nvm)."
 kind = "behavior"
@@ -284,7 +284,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc.runtime_graph_constants.moving.fvm"
+name = "gc.runtime_graph_constants.fvm"
 desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector (fvm)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
@@ -296,7 +296,7 @@ timeout_ms = 120000
 tier = "slow"
 
 [[tests]]
-name = "gc.macro_round_lifetime.moving_stress.nvm"
+name = "gc.macro_round_lifetime.stress.nvm"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
@@ -308,7 +308,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "gc.macro_round_lifetime.moving_stress.fvm"
+name = "gc.macro_round_lifetime.stress.fvm"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
@@ -320,7 +320,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "gc.macro_round_lifetime.moving_stress.jit"
+name = "gc.macro_round_lifetime.stress.jit"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
@@ -332,7 +332,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "gc.macro_round_lifetime.moving_stress.prl"
+name = "gc.macro_round_lifetime.stress.prl"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"

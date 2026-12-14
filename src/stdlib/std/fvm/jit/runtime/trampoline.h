@@ -63,7 +63,7 @@ static_assert(offsetof(JitContext, faultPc) == x64::kJitCtxFaultPcOffset);
 // would have to see or update (everything is in its pool frame, and it reads the frame again
 // after the call). The collector's rule "no safepoint under compiled code" is a rule about
 // frameless code, and the count that enforces it (mm::detail::nativeCodeDepth) is taken around
-// the entry into frameless code only (docs/technical/36_gc_handle_rules.md, section 4). The loop
+// the entry into frameless code only. The loop
 // event at a round boundary (jitHelperLoopEnd) polls the same safepoint with the same argument.
 // OPER: calls the operator, stores and returns its result.
 extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);

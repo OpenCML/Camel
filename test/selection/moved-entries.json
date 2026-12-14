@@ -3581,6 +3581,111 @@
           "plan": "test/plans/feat/tools/inspect_loop_state.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_constants.moving_stress.nvm",
+          "new": "stress.mm.gc/gc.macro_constants.stress.nvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_constants.moving_stress.fvm",
+          "new": "stress.mm.gc/gc.macro_constants.stress.fvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_constants.moving_stress.prl",
+          "new": "stress.mm.gc/gc.macro_constants.stress.prl",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_constants.moving_stress.jit",
+          "new": "stress.mm.gc/gc.macro_constants.stress.jit",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.born_old.moving_stress.nvm",
+          "new": "stress.mm.gc/gc.born_old.stress.nvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.born_old.moving_stress.fvm",
+          "new": "stress.mm.gc/gc.born_old.stress.fvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.born_old.moving_stress.prl",
+          "new": "stress.mm.gc/gc.born_old.stress.prl",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.runtime_graph_constants.moving.nvm",
+          "new": "stress.mm.gc/gc.runtime_graph_constants.nvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.runtime_graph_constants.moving.fvm",
+          "new": "stress.mm.gc/gc.runtime_graph_constants.fvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.nvm",
+          "new": "stress.mm.gc/gc.macro_round_lifetime.stress.nvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.fvm",
+          "new": "stress.mm.gc/gc.macro_round_lifetime.stress.fvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.jit",
+          "new": "stress.mm.gc/gc.macro_round_lifetime.stress.jit",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.prl",
+          "new": "stress.mm.gc/gc.macro_round_lifetime.stress.prl",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc_root_window/root_window.gru_lite.moving_stress",
+          "new": "stress.mm.gc_root_window/root_window.gru_lite.stress",
+          "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "stress.mm.gc_root_window/root_window.residual_mlp.moving_stress",
+          "new": "stress.mm.gc_root_window/root_window.residual_mlp.stress",
+          "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+          "split": false,
+          "derived": false
         }
       ]
 }

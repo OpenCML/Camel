@@ -30,7 +30,6 @@ Matrices:
   quick   4 back ends x {tree, flat, tiny 2x4, tiny 5x4}
   gc      nvm, fvm, prl x {tree, flat, tiny 2x4}, with a collection requested every third
           allocation and at every safepoint and the heap verified before and after each
-          (docs/technical/24_gc_verification_guide.md)
   full    both
 """
 

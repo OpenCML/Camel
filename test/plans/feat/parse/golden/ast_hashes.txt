@@ -734,12 +734,12 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-d3324a17cf2cad7b ok src/stdlib/prelude.cml
+ff43f4f7abdc63b3 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
-78018ceadb70832f ok src/stdlib/re.cml
+4efe8247f434fda6 ok src/stdlib/re.cml
 26820378f0a5552d ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
@@ -2775,7 +2775,7 @@ f586ccb850e5e73c ok test/cases/compile/with_defaults/rule_value.cml
 5dd7d23ec5c44c44 ok test/cases/compile/with_overloads/by_count.cml
 f8a6ae872017441b ok test/cases/compile/with_overloads/generic_explicit.cml
 7806a332b331ff9c ok test/cases/consistency/attempt/bad_call_argument.cml
-87a6c5ff7af2f410 ok test/cases/consistency/attempt/collector.cml
+643070aaa8b6b15b ok test/cases/consistency/attempt/collector.cml
 0ef50b369bc80cc1 ok test/cases/consistency/attempt/compiled.cml
 ecdf0032def3474d ok test/cases/consistency/attempt/concurrent.cml
 e32c9739f45a29ac ok test/cases/consistency/attempt/depth.cml
@@ -3543,7 +3543,7 @@ be0b82acfb0dfdc3 ok test/cases/mm/gc/gc_nested_reduce.cml
 1601864c74f2c1ed ok test/cases/mm/gc/gc_prl_scheduler.cml
 64e94fe20e2cde52 ok test/cases/mm/gc/gc_soak.cml
 0055289239b2b054 ok test/cases/mm/gc/gc_training_peak.cml
-499417916480a48d ok test/cases/mm/gc/gc_view_frame_store.cml
+4888857fb4b5577d ok test/cases/mm/gc/gc_view_frame_store.cml
 8eff9c827e1e2077 ok test/cases/mm/gc/graph_space_grad.cml
 6cffe13fc7ae177c ok test/cases/mm/gc/graph_space_vjp.cml
 550cf518b63791ec ok test/cases/mm/gc/jit_const.cml

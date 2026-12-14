@@ -320,7 +320,7 @@ a draft the one it was decoded against (`GraphDraft::program()`). A graph does n
 keep other graphs alive either: a `Program` does. A `Program` is an object of the graph space
 that traces the graphs of its table, a function value traces the `Program` it was made in, and
 `GCGraphManager` frees the `Program`s and graph versions that nothing reaches (see
-`docs/technical/23_gc_runtime_lifetime.md`, "Graph space lifetime"). A graph a transformation
+the collector section of `docs/cli.md`). A graph a transformation
 makes outside every commit (a gradient built while the program runs) is a `Program` on top of
 the one it was made over; it lives as long as a function value of it does.
 
