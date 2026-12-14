@@ -224,7 +224,6 @@ Array *Array::createSlotsRank(
         throw std::bad_alloc();
     }
     Array *array        = new (memory) Array();
-    array->noteAllocatedBytes(static_cast<uint32_t>(total));
     array->allocator_   = &allocator;
     array->storage_     = Storage::Slots;
     array->setKind(camel::core::rtdata::ValueKind::ArraySlots);
@@ -294,12 +293,15 @@ Array *Array::createCompact(
         throw std::bad_alloc();
     }
     Array *array         = new (memory) Array();
-    array->noteAllocatedBytes(static_cast<uint32_t>(total));
     array->allocator_    = &allocator;
     array->storage_      = Storage::Compact;
     array->setKind(camel::core::rtdata::ValueKind::ArrayData);
     array->elemTypeCode_ = elemType->code();
     array->elemType_     = elemType;
+    // The trailing inline area is the only part of this allocation a value field records: the
+    // object is not reallocated when the array grows into a block, so a release reads it from here
+    // (mm/value_size.cpp, `sizeForFree`).
+    array->inlineBytes_  = inlineData ? static_cast<uint32_t>(bytes) : 0;
     array->elementSize_  = static_cast<uint32_t>(elemSize);
     array->rank_         = static_cast<uint32_t>(rank);
     array->numel_        = numel;

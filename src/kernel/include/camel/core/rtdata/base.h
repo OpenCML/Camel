@@ -29,8 +29,8 @@ class Block;
 namespace camel::core::rtdata {
 
 /// The kinds of value the design names (section 1.3), one byte in the object header: what a
-/// release, a copy and a size lookup read instead of a virtual call, and what the check mode's
-/// report names a value by until the allocator's own size field goes.
+/// release and a copy read instead of a virtual call, and what a size lookup goes by -- the kind
+/// names the class, and the class's `sizeof` is the first half of every answer (mm/value_size.cpp).
 enum class ValueKind : uint8_t {
     Unknown = 0,           ///< nothing set it yet
     String,                ///< immutable UTF-8, inline or pointing at a data block
@@ -110,13 +110,15 @@ class Object {
     virtual ~Object() = default;
 
     Object() = default;
-    /// A value names its kind and its allocated size where it is made: the kind's size is what the
-    /// sweep reads instead of the allocator's own size field (design section 1.5), and stating it
-    /// from the constructor that makes the value keeps the table exact -- no registry that could
-    /// lag behind a class or run in the wrong order.
-    explicit Object(ValueKind kind, uint32_t allocatedSize) noexcept
-        : kind_(static_cast<uint8_t>(kind)), allocatedBytes_(allocatedSize) {
-        noteKindSize(kind, allocatedSize);
+    /// A value names its kind where it is made, and states the fixed size of that kind -- the
+    /// `sizeof` of the class that answers it. A release derives the size from the kind and, for a
+    /// kind whose payload varies, from that value's own fields (mm/value_size.cpp, `sizeForFree`);
+    /// nothing is recorded per object. Stating the size from the constructor that makes the value
+    /// keeps the table exact -- no registry that could lag behind a class or run in the wrong
+    /// order, and no class that has to be remembered somewhere else.
+    explicit Object(ValueKind kind, uint32_t kindSize) noexcept
+        : kind_(static_cast<uint8_t>(kind)) {
+        noteKindSize(kind, kindSize);
     }
 
     /// The kind this value was made with.
@@ -180,13 +182,6 @@ class Object {
     /// Whether the collector marked this object in the cycle under way. Every object a collection
     /// marks answers here -- a value, a `Program`, a `GCGraph` -- so one bit in the object covers
     /// all of them.
-    /// The bytes this object was allocated with, written by the allocation site: a fixed-size class
-    /// states its `sizeof`, a class whose payload varies (an array's extents, a bytes object's
-    /// content, a table's slots) states the total it asked the allocator for. A release states this
-    /// number, so the allocator's own header and this field are two independent answers.
-    uint32_t allocatedBytes() const noexcept { return allocatedBytes_; }
-    void noteAllocatedBytes(uint32_t bytes) noexcept { allocatedBytes_ = bytes; }
-
     bool marked() const noexcept { return (flags_ & kFlagMarked) != 0; }
     void mark() noexcept { flags_ = static_cast<uint8_t>(flags_ | kFlagMarked); }
     void unmark() noexcept { flags_ = static_cast<uint8_t>(flags_ & ~kFlagMarked); }
@@ -226,15 +221,14 @@ class Object {
         kFlagMarked = 0x02,
     };
 
-    // The object's own header (design section 1.2), after the vtable pointer: 8 bytes, the size the
-    // allocator's own header takes today. `kind` is how a release, a copy and a comparison can find
-    // what the value holds without a virtual call (design section 1.5); `aux` is each kind's own
-    // small field (a rank, a tag).
-    int32_t count_           = 1;
-    uint8_t kind_            = 0;
-    uint8_t flags_           = 0;
-    uint16_t aux_            = 0;
-    uint32_t allocatedBytes_ = 0;
+    // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is
+    // how a release, a copy and a comparison can find what the value holds without a virtual call
+    // (design section 1.5), and it is also what a size lookup goes by; `aux` is each kind's own
+    // small field (a rank, a tag). No size is recorded here: a release derives it from the kind.
+    int32_t count_ = 1;
+    uint8_t kind_  = 0;
+    uint8_t flags_ = 0;
+    uint16_t aux_  = 0;
 #ifndef NDEBUG
     // The allocation site (a number the check mode names a report by) and the thread that made the
     // value (a count changed from another thread is a defect the prl tests assert against: design
@@ -243,6 +237,17 @@ class Object {
     uint32_t debugThread_ = 0;
 #endif
 };
+
+// The value's public header is the 16 bytes of the design: the vtable pointer and the 8-byte word
+// above. A size recorded per object is not part of it -- the release derives the size from the kind
+// and the value's own fields (mm/value_size.cpp) -- so this is the assertion any growth of the
+// header has to get past, and a fix for a class that wants more turns to a field of that class.
+#ifndef NDEBUG
+// The check mode adds the allocation site and the thread that made the value.
+static_assert(sizeof(Object) == 24, "the value header is 16 bytes plus the check mode's 8");
+#else
+static_assert(sizeof(Object) == 16, "the value header is 16 bytes");
+#endif
 
 template <typename T, typename U> inline bool isOfSameCls(const T *a, const U *b) noexcept {
     if (!a || !b)

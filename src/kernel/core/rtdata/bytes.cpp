@@ -28,7 +28,6 @@ BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator
         if (!memory)
             throw std::bad_alloc();
         auto *out = new (memory) BytesObject(copy.size(), nullptr);
-        out->noteAllocatedBytes(static_cast<uint32_t>(sizeof(BytesObject) + copy.size()));
         if (!copy.empty())
             std::memcpy(out->data_, copy.data(), copy.size());
         return out;

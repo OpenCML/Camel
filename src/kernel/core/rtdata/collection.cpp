@@ -40,8 +40,7 @@ Table *Table::create(size_t size, size_t slotCount, mm::IAllocator &allocator) {
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = new (memory) Table(size, 0, 0);
-    t->noteAllocatedBytes(static_cast<uint32_t>(sizeof(Table) + slotCount * sizeof(slot_t)));
+    Table *t = new (memory) Table(size, slotCount, 0, 0);
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     return t;
 }
@@ -54,8 +53,7 @@ Table *Table::createBranch(
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = new (memory) Table(size, height, count);
-    t->noteAllocatedBytes(static_cast<uint32_t>(sizeof(Table) + slotCount * sizeof(slot_t)));
+    Table *t = new (memory) Table(size, slotCount, height, count);
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     return t;
 }
