@@ -850,7 +850,7 @@ void registerBuiltinOperatorTraits() {
     // Which subscript form of the language each of these is: the fact a reader asks instead of the
     // letters of a URI when what it needs is not *which* operator the node names but *what kind of
     // form* it is -- how many ordinary operands it carries, and which one of them is the step
-    // (camel/ops/subscript_form.h). Written here, where the operators are registered with the
+    // (camel/core/subscript_form.h). Written here, where the operators are registered with the
     // kernels that run them, and at no second place.
     //
     // These three forms deliberately have **no** id anywhere: an id says which operator it is, and

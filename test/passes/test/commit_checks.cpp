@@ -17,7 +17,7 @@
 #include "camel/passes/test/commit_checks.h"
 
 #include "../std/cxx/opt/generic/rewrite.h"
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 #include "camel/core/context/context.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"

@@ -208,7 +208,7 @@ inline NodeCase nodeCaseOf(camel::graph::NodeKind kind) noexcept {
 }
 
 /// Which of the four operators a shape stands for, `NotOne` for an operator that is not one of
-/// them. The record's vocabulary (`camel/ops/oper_shape.h`) and this file's name the same four, so
+/// them. The record's vocabulary (`camel/core/oper_shape.h`) and this file's name the same four, so
 /// this is a rename and not a second reading of the fact.
 ///
 /// `Conversion`, `Entering` and `Refining` are three case labels on one body, not a family: the

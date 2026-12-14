@@ -24,7 +24,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/facts/facts.h"
-#include "camel/ops/oper_shape.h"
+#include "camel/core/oper_shape.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/resources.h"

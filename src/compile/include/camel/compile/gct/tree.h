@@ -48,7 +48,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 #include "camel/compile/gct/node.h"
 #include "camel/compile/literal.h"
 #include "camel/core/operator_table.h"

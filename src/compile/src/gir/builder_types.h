@@ -20,7 +20,7 @@
 #include <set>
 #include <unordered_map>
 
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 #include "camel/common/scope.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/abort.h"

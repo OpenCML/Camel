@@ -9,7 +9,7 @@
 #include <unordered_map>
 
 #include "camel/utils/template.h"
-#include "ref.h"
+#include "camel/core/ref.h"
 
 template <Hashable Key, typename Val>
 class Namespace : public std::enable_shared_from_this<Namespace<Key, Val>> {

@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "camel/common/ref.h"
+#include "camel/core/ref.h"
 #include "camel/common/tree.h"
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/core/func.h"
