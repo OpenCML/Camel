@@ -53,7 +53,10 @@ export function changedRanges(diffText) {
 // `rangesOf(file)` gives the [first, last] line ranges to format; a file without ranges is not touched.
 // With another formatter no file is touched: one line says what was found and what is pinned.
 // Returns true when the formatter was run.
-export function formatWithPin(files, { bin, pin, rangesOf, log = console.log, logError = console.error }) {
+// With `check` the files are only judged: the formatter runs with `--dry-run -Werror` and nothing is
+// written. The answer is then the list of files it would rewrite, or null when no pinned formatter is
+// here to judge them -- "could not judge" is not "nothing to rewrite".
+export function formatWithPin(files, { bin, pin, rangesOf, check = false, log = console.log, logError = console.error }) {
     const found = formatterMajor(bin)
     if (found !== pin) {
         const what = found === null ? 'no usable clang-format' : `clang-format ${found}`
@@ -61,14 +64,24 @@ export function formatWithPin(files, { bin, pin, rangesOf, log = console.log, lo
             `[format] found ${what}, the repository pins clang-format ${pin}: ` +
                 `${files.length} staged file(s) left as they are`
         )
-        return false
+        return check ? null : false
     }
+    const wouldRewrite = []
     for (const file of files) {
         const ranges = rangesOf(file)
         if (ranges.length === 0) {
             continue
         }
         const lineArgs = ranges.map(([first, last]) => `--lines=${first}:${last}`)
+        if (check) {
+            const judged = spawnTool(bin, ['--dry-run', '-Werror', ...lineArgs, file])
+            if (judged.error) {
+                logError(`Failed to check: ${file}`)
+                return null
+            }
+            if (judged.status !== 0) wouldRewrite.push(file)
+            continue
+        }
         const proc = spawnTool(bin, ['-i', ...lineArgs, file])
         if (proc.error || proc.status !== 0) {
             logError(`Failed to format: ${file}`)
@@ -76,5 +89,5 @@ export function formatWithPin(files, { bin, pin, rangesOf, log = console.log, lo
             log(`Formatted: ${file}`)
         }
     }
-    return true
+    return check ? wouldRewrite : true
 }

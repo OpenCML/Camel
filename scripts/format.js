@@ -52,6 +52,10 @@ function formatTargets(files) {
 
 // With --files (the pre-commit hook) the files are staged and not partially so, so the staged diff is the
 // change. Without it the change is the working tree against HEAD.
+// `--check` judges the same lines and writes nothing: exit 1 names the files the formatter would
+// rewrite, exit 2 says no pinned formatter is here to judge them. A lane runs it before it hands a
+// branch over, so the merge batch's own formatting has nothing left to do.
+const checkOnly = process.argv.includes('--check')
 const explicitFiles = explicitFilesArg()
 const changedFiles = formatTargets(explicitFiles ?? getChangedFiles())
 
@@ -66,6 +70,22 @@ function rangesOf(file) {
 
 if (changedFiles.length === 0) {
     console.log('No modified .cpp or .h files to format.')
+} else if (checkOnly) {
+    const wouldRewrite = formatWithPin(changedFiles, {
+        bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
+        pin: readPin(repoRoot),
+        rangesOf,
+        check: true,
+    })
+    if (wouldRewrite === null) {
+        console.error('[format] --check could not judge: no pinned clang-format here')
+        process.exit(2)
+    }
+    if (wouldRewrite.length > 0) {
+        console.error(`[format] --check: ${wouldRewrite.length} of ${changedFiles.length} file(s) would be rewritten: ${wouldRewrite.join(', ')}`)
+        process.exit(1)
+    }
+    console.log(`[format] --check: ${changedFiles.length} file(s), none would be rewritten`)
 } else {
     formatWithPin(changedFiles, {
         bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
