@@ -2539,6 +2539,11 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     // (the last use is computed by the storage walk, not written twice), so the second
     // table is filled from inside the first and has no call of its own here.
     planStorageReuse(graph, *plan, calleeOf);
+    // The regions of the graph and the chains inside them: the cut a back end that runs a graph as
+    // a task graph reads. Worked out here, once, for every back end, from the columns above --
+    // which piece of the graph one activation runs, which of its nodes are the items of that piece
+    // and how they are ordered against each other (exec_plan.h, `planRegions`).
+    planRegions(graph, *plan, calleeOf);
 
     for (gc_node_ref_t portRef : graph.normPorts()) {
         plan->calleePortSlots.push_back(dataIndexOf(graph, portRef));

@@ -1,0 +1,669 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The regions of a graph and the chains inside them (camel/runtime/exec_plan.h, "The regions of
+ * the graph, and the chains inside them").
+ *
+ * The cut is one answer for every back end: which piece of the graph one activation runs on its
+ * own, which of its nodes are items of that piece in the linear order, which items nothing orders
+ * against each other, and where a branch's arms start and end. A back end that runs the cut as a
+ * task graph reads these columns; one that walks the graph node by node reads none of them.
+ */
+
+#include "camel/runtime/exec_plan.h"
+
+#include "camel/core/operator_table.h"
+#include "camel/execute/graph_runtime_support.h"
+#include "camel/graph/graph_view.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <format>
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace camel::runtime {
+
+namespace {
+
+constexpr uint32_t kNo = UINT32_MAX;
+
+/// One region while it is being worked out: the items it holds (indexes into `ExecPlan::items`),
+/// the edges between them by their place in this region's list, and the chains cut along the
+/// reduced edges.
+struct RegionWork {
+    int32_t parent      = -1;
+    uint32_t parentItem = 0;
+    uint32_t depth      = 0;
+    std::vector<uint32_t> items;
+    std::vector<std::vector<uint32_t>> next;    // place in the list -> the places after it
+    std::vector<std::vector<uint32_t>> reduced; // the same, transitively reduced
+    std::vector<std::vector<uint32_t>> chains;  // the places of one chain, in the list's order
+    std::vector<std::pair<uint32_t, uint32_t>> chainEdges;
+    bool sequential = true;
+};
+
+bool isElided(GCNodeKind kind) { return kind == GCNodeKind::Data || kind == GCNodeKind::Port; }
+
+bool hasAtomicRegion(GCGraph &graph) {
+    for (uint32_t region = 1; region < graph.regionCount(); ++region) {
+        const GCRegion *record = graph.region(region);
+        if (record != nullptr && record->kind == GCRegionKind::Atomic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
+    // The helpers of graph_runtime_support read the graph through its const interface only.
+    GCGraph &mutableGraph = const_cast<GCGraph &>(graph);
+
+    plan.items.clear();
+    plan.regions.clear();
+    plan.regionOf.assign(mutableGraph.nodeCount(), ExecPlan::kNoRegion);
+    plan.regionItems.clear();
+    plan.regionChains.clear();
+    plan.regionChainStarts.clear();
+    plan.regionEdgeFrom.clear();
+    plan.regionEdgeTo.clear();
+    plan.regionReducedFrom.clear();
+    plan.regionReducedTo.clear();
+    plan.regionChainEdgeFrom.clear();
+    plan.regionChainEdgeTo.clear();
+    plan.branchArmRegion.assign(plan.branchArmEntries.size(), ExecPlan::kNoRegion);
+    plan.regionRefusal.clear();
+    plan.regionsBuilt = false;
+
+    bool failed       = false;
+    const auto refuse = [&](std::string reason) {
+        plan.regionRefusal = std::move(reason);
+        plan.regionsBuilt  = false;
+        failed             = true;
+    };
+
+    auto &topo          = plan.topo;
+    const size_t blocks = mutableGraph.nodeCount();
+    const auto &table   = camel::core::OperatorTable::instance();
+
+    // The rounds of a loop run in the frame, in the order of the plan: a graph with one is
+    // evaluated node by node (and, when it is serial, as bytecode).
+    if (!plan.loops.empty()) {
+        refuse("it has a loop");
+        return;
+    }
+    // An atomic block takes its locks around the nodes of its region, which one activation runs on
+    // one thread: the node-by-node evaluator does that, the regions do not.
+    if (hasAtomicRegion(mutableGraph)) {
+        refuse("it has an atomic block");
+        return;
+    }
+    // A node whose result arrives later (a wait: `time:until` today) is complete only when the
+    // runtime's table takes the arrival, and a region runs each node through to its value in
+    // place: this path cannot end a node and finish it later, so the graph is evaluated node by
+    // node, where the walk can stop at it (design principles 3.3). Which node it is comes from
+    // what the operator declares, not from its name, so the next operator with the fact refuses
+    // its own graph by the same sentence.
+    for (size_t i = 0; i < topo.size(); ++i) {
+        const gc_node_ref_t ref = topo[i];
+        const GCNode *node      = ref < blocks ? mutableGraph.node(ref) : nullptr;
+        if (node == nullptr || node->kind != GCNodeKind::Oper) {
+            continue;
+        }
+        const auto *body = mutableGraph.nodeBodyAs<GCOperBody>(ref);
+        if (body == nullptr || !table.arrivesLater(body->oper)) {
+            continue;
+        }
+        refuse(
+            std::format(
+                "it has a wait (`{}`), and the structured path cannot end a node and finish it "
+                "later",
+                table.uri(body->oper)));
+        return;
+    }
+    std::vector<uint32_t> pos(blocks, kNo);
+    for (size_t i = 0; i < topo.size(); ++i) {
+        if (topo[i] >= blocks) {
+            refuse("a node ref lies outside the node table");
+            return;
+        }
+        pos[topo[i]] = static_cast<uint32_t>(i);
+    }
+    const uint32_t anchorPos =
+        plan.tailAnchorOk && plan.tailValueRef < blocks ? pos[plan.tailValueRef] : kNo;
+
+    // Where each executable node lives: its region and its item there. PICK and its merge map to
+    // the item of their region.
+    struct ItemLoc {
+        int32_t region = -1;
+        uint32_t item  = 0;
+    };
+    std::vector<ItemLoc> loc(blocks);
+    std::vector<RegionWork> works;
+
+    const auto newRegion = [&](int32_t parent, uint32_t parentItem) {
+        RegionWork work;
+        work.parent     = parent;
+        work.parentItem = parentItem;
+        work.depth      = parent < 0 ? 0 : works[static_cast<size_t>(parent)].depth + 1;
+        works.push_back(std::move(work));
+        return static_cast<int32_t>(works.size() - 1);
+    };
+    const auto place = [&](gc_node_ref_t ref, int32_t region, uint32_t item) {
+        if (ref >= blocks) {
+            return true;
+        }
+        if (loc[ref].region >= 0) {
+            refuse("a node belongs to two branch arms");
+            return false;
+        }
+        loc[ref] = ItemLoc{region, item};
+        return true;
+    };
+    const auto pushItem = [&](int32_t region, const ExecPlan::ExecItem &item) {
+        const uint32_t itemIdx =
+            static_cast<uint32_t>(works[static_cast<size_t>(region)].items.size());
+        works[static_cast<size_t>(region)].items.push_back(
+            static_cast<uint32_t>(plan.items.size()));
+        plan.items.push_back(item);
+        return itemIdx;
+    };
+
+    // The region tree, read off the linear order exactly as the node-by-node evaluator walks it:
+    // an arm is the range from its entry to its tail, the merge follows the arms, and what lies
+    // between a PICK and its merge outside every arm range never runs.
+    std::function<bool(int32_t, size_t, size_t)> parse = [&](int32_t regionIdx,
+                                                             size_t lo,
+                                                             size_t hi) {
+        for (size_t i = lo; i < hi;) {
+            const gc_node_ref_t ref = topo[i];
+            if (ref >= blocks) {
+                refuse("a node of the order is not in the node table");
+                return false;
+            }
+            const GCNode *node = mutableGraph.node(ref);
+            if (node == nullptr) {
+                refuse("a node of the order is not in the node table");
+                return false;
+            }
+            if (isElided(node->kind)) {
+                ++i;
+                continue;
+            }
+            ExecPlan::ExecItem item;
+            item.node = ref;
+            if (plan.step[i] == ExecStep::BranchMerge) {
+                refuse("the merge of a branch is reached outside its branch region");
+                return false;
+            }
+            if (node->kind == GCNodeKind::Pick) {
+                const auto at = plan.branchIndexByNode.find(ref);
+                const ExecBranch *branch =
+                    at == plan.branchIndexByNode.end() ? nullptr : &plan.branches[at->second];
+                const gc_node_ref_t join = branch != nullptr ? branch->value : kInvalidNodeRef;
+                if (branch == nullptr || join >= blocks || pos[join] == kNo) {
+                    refuse("a PICK has no reachable merge");
+                    return false;
+                }
+                const uint32_t branchIdx = at->second;
+                const size_t joinPos     = pos[join];
+                if (joinPos <= i || joinPos >= hi) {
+                    refuse("a merge lies outside the range of its PICK");
+                    return false;
+                }
+                item.kind              = ExecPlan::ExecItemKind::Branch;
+                item.branch            = branchIdx;
+                item.afterTail         = anchorPos != kNo && join == plan.tailValueRef;
+                const uint32_t itemIdx = pushItem(regionIdx, item);
+                if (!place(ref, regionIdx, itemIdx)) {
+                    return false;
+                }
+                for (uint32_t arm = 0; arm < branch->armCount; ++arm) {
+                    const uint32_t entryAt = plan.branchArmEntries[branch->armBegin + arm];
+                    const uint32_t tailAt  = plan.branchArmTails[branch->armBegin + arm];
+                    const gc_node_ref_t entry =
+                        entryAt < topo.size() ? topo[entryAt] : kInvalidNodeRef;
+                    if (entry == join) {
+                        // The arm runs nothing: no region, and nothing to place.
+                        plan.branchArmRegion[branch->armBegin + arm] = ExecPlan::kNoRegion;
+                        continue;
+                    }
+                    const gc_node_ref_t tail =
+                        tailAt < topo.size() ? topo[tailAt] : kInvalidNodeRef;
+                    if (entry >= blocks || tail >= blocks || pos[entry] == kNo ||
+                        pos[tail] == kNo) {
+                        refuse("a branch arm is not in the linear order");
+                        return false;
+                    }
+                    const size_t entryPos = pos[entry];
+                    const size_t tailPos  = pos[tail];
+                    if (!(i < entryPos && entryPos <= tailPos && tailPos < joinPos)) {
+                        refuse("a branch arm is not a range between the head and merge of a PICK");
+                        return false;
+                    }
+                    const int32_t armRegion                      = newRegion(regionIdx, itemIdx);
+                    plan.branchArmRegion[branch->armBegin + arm] = static_cast<uint32_t>(armRegion);
+                    if (!parse(armRegion, entryPos, tailPos + 1)) {
+                        return false;
+                    }
+                }
+                i = joinPos + 1;
+                continue;
+            }
+
+            switch (node->kind) {
+            case GCNodeKind::Func:
+                item.kind     = ExecPlan::ExecItemKind::Call;
+                item.tailCall = plan.isTailCall(ref);
+                break;
+            case GCNodeKind::Call:
+                item.kind = ExecPlan::ExecItemKind::Call;
+                break;
+            case GCNodeKind::Oper: {
+                const auto *body = mutableGraph.nodeBodyAs<GCOperBody>(ref);
+                item.kind = body == nullptr                 ? ExecPlan::ExecItemKind::Leaf
+                            : table.isMarked(body->oper)    ? ExecPlan::ExecItemKind::Mark
+                            : table.callsGraphs(body->oper) ? ExecPlan::ExecItemKind::NativeCall
+                                                            : ExecPlan::ExecItemKind::Leaf;
+                item.leaveAfter = body != nullptr && !table.isBuiltin(body->oper);
+                break;
+            }
+            default:
+                item.kind = ExecPlan::ExecItemKind::Leaf;
+                break;
+            }
+            item.afterTail         = anchorPos != kNo && i > anchorPos;
+            const uint32_t itemIdx = pushItem(regionIdx, item);
+            if (!place(ref, regionIdx, itemIdx)) {
+                return false;
+            }
+            ++i;
+        }
+        return true;
+    };
+    (void)newRegion(-1, 0);
+    if (!parse(0, 0, topo.size())) {
+        return;
+    }
+
+    // What lies behind a tail call (the GATEs that forward its value, the JOINs of the nested
+    // branches it sits in) is skipped once that call has been taken: the frame is refilled for the
+    // callee and there is no value to forward or join.
+    {
+        std::vector<gc_node_ref_t> work(plan.tailCalls.begin(), plan.tailCalls.end());
+        std::vector<uint8_t> seen(blocks, 0);
+        while (!work.empty()) {
+            const gc_node_ref_t ref = work.back();
+            work.pop_back();
+            for (auto outputs :
+                 {mutableGraph.view().users(ref, camel::graph::PortGroup::Normal),
+                  mutableGraph.view().users(ref, camel::graph::PortGroup::Context),
+                  mutableGraph.uses().sync(ref)}) {
+                for (gc_node_ref_t out : outputs) {
+                    if (out >= blocks || seen[out] != 0) {
+                        continue;
+                    }
+                    seen[out] = 1;
+                    work.push_back(out);
+                    if (loc[out].region >= 0) {
+                        const RegionWork &holder = works[static_cast<size_t>(loc[out].region)];
+                        plan.items[holder.items[loc[out].item]].afterTail = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // The executable nodes a node waits for, seen through the nodes that execute nothing.
+    std::vector<std::vector<gc_node_ref_t>> waitsFor(blocks);
+    std::vector<uint8_t> waitsForDone(blocks, 0);
+    std::function<const std::vector<gc_node_ref_t> &(gc_node_ref_t)> collectWaits =
+        [&](gc_node_ref_t ref) -> const std::vector<gc_node_ref_t> & {
+        if (waitsForDone[ref] != 0) {
+            return waitsFor[ref];
+        }
+        waitsForDone[ref] = 1;
+        std::vector<gc_node_ref_t> out;
+        const auto addWait = [&](gc_node_ref_t input) {
+            if (input >= blocks) {
+                return;
+            }
+            if (loc[input].region >= 0) {
+                out.push_back(input);
+            } else if (mutableGraph.node(input) != nullptr) {
+                // A node that executes nothing: one of the elided kinds, or a node in the range of
+                // a branch that no arm covers. The second kind matters: an arm reads a value of the
+                // enclosing region through a GATE placed there (the GATE never runs; its reader
+                // resolves the forwarded value), so the reader waits for whatever the GATE waits
+                // for.
+                const auto &inner = collectWaits(input);
+                out.insert(out.end(), inner.begin(), inner.end());
+            }
+        };
+        // What the node waits for is read from the one function that says it
+        // (camel::execute::executionPredecessorsOf), every kind of edge included: the order edge
+        // orders two nodes that both run, and a plan that ignored it would run them at once.
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(mutableGraph, ref)) {
+            addWait(predecessor.node);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        waitsFor[ref] = std::move(out);
+        return waitsFor[ref];
+    };
+
+    // The halves of a divide-and-conquer recursion are siblings whose values do not feed each
+    // other, and a graph with no heavy body is otherwise light: the language says such halves run
+    // concurrently (design 3.6, the `reduce` tree), so two self calls of this graph that feed
+    // neither each other and receive a piece of a value are worth a task each. Granularity above
+    // that split is the depth ceiling's business, not this test's: a recursion with one call, or a
+    // chain where one call feeds the next, still feeds the other call and stays light, and so does
+    // a recursion that passes scalars (`fib`), whose per-call work does not shrink with anything.
+    //
+    // "Feed" means a value or a control input. The statement order (`Sync`) and an edge that only
+    // orders (`Order`) say which of two items runs first, not which reads whose result: the two
+    // calls of `let lhs = ... ; let rhs = ...` are halves even though the block writes them in
+    // sequence, and the order edge between them must not then chain them either.
+    std::unordered_map<gc_node_ref_t, std::unordered_set<gc_node_ref_t>> feeds;
+    for (gc_node_ref_t ref : topo) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(mutableGraph, ref)) {
+            if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Sync ||
+                predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Order) {
+                continue;
+            }
+            feeds[predecessor.node].insert(ref);
+        }
+    }
+    // The pairs of calls this rule split (both directions), so that the order edge between them
+    // can be left out of the item graph below.
+    std::unordered_set<uint64_t> halvedPairs;
+    const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
+        return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
+    };
+    // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
+    // each half receives a piece of it -- that is what this reads, and it reads it for the item
+    // graph's edges only: which items are ordered against each other is structure, and it does not
+    // change with the machine.
+    const auto takesAPiece = [&](gc_node_ref_t callRef) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(mutableGraph, callRef)) {
+            if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
+                continue;
+            }
+            if (predecessor.node >= blocks) {
+                continue;
+            }
+            const camel::graph::NodeRef piece = predecessor.node;
+            if (mutableGraph.view().kindOf(piece) != camel::graph::NodeKind::Oper ||
+                !mutableGraph.view().isOperRecord(piece)) {
+                continue;
+            }
+            const camel::core::OperId oper = mutableGraph.view().operatorOf(piece);
+            // The core's slice node, asked as the fact it is: a call that receives a slice of a
+            // value receives a piece of it, and the piece is what makes a divide worth two tasks.
+            if (table.subscriptFormOf(oper) == camel::ops::SubscriptForm::Slice) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t s = 0; s < works.size(); ++s) {
+        const RegionWork &work = works[s];
+        const size_t n         = work.items.size();
+        std::vector<uint32_t> selfCalls;
+        for (size_t i = 0; i < n; ++i) {
+            const ExecPlan::ExecItem &item = plan.items[work.items[i]];
+            if (item.kind != ExecPlan::ExecItemKind::Call) {
+                continue;
+            }
+            const GCNode *node = item.node < blocks ? mutableGraph.node(item.node) : nullptr;
+            if (node == nullptr || node->kind != GCNodeKind::Func) {
+                continue; // an indirect call is worth a task whether or not it recurses
+            }
+            const GCGraph *callee = calleeOf ? calleeOf(graph, item.node) : nullptr;
+            if (callee == &graph) {
+                selfCalls.push_back(static_cast<uint32_t>(i));
+            }
+        }
+        if (selfCalls.size() < 2) {
+            continue;
+        }
+        // Which self calls feed which: two that feed neither way are halves that can run at the
+        // same time.
+        std::unordered_set<gc_node_ref_t> reached;
+        std::vector<gc_node_ref_t> stack;
+        for (const uint32_t from : selfCalls) {
+            reached.clear();
+            const gc_node_ref_t fromNode = plan.items[work.items[from]].node;
+            reached.insert(fromNode);
+            stack.assign(1, fromNode);
+            while (!stack.empty()) {
+                const gc_node_ref_t at = stack.back();
+                stack.pop_back();
+                if (auto it = feeds.find(at); it != feeds.end()) {
+                    for (const gc_node_ref_t next : it->second) {
+                        if (reached.insert(next).second) {
+                            stack.push_back(next);
+                        }
+                    }
+                }
+            }
+            for (const uint32_t other : selfCalls) {
+                if (other == from) {
+                    continue;
+                }
+                const gc_node_ref_t otherNode = plan.items[work.items[other]].node;
+                if (reached.contains(otherNode)) {
+                    continue;
+                }
+                if (!takesAPiece(fromNode) || !takesAPiece(otherNode)) {
+                    continue; // a scalar recursion: nothing is divided, the calls are ordered
+                }
+                halvedPairs.insert(pairKey(fromNode, otherNode));
+                halvedPairs.insert(pairKey(otherNode, fromNode));
+            }
+        }
+    }
+
+    // Every edge orders two items of the innermost region that contains both of its ends.
+    for (size_t s = 0; s < works.size(); ++s) {
+        works[s].next.assign(works[s].items.size(), std::vector<uint32_t>{});
+    }
+    const auto parentOf = [&](ItemLoc at) {
+        const RegionWork &work = works[static_cast<size_t>(at.region)];
+        return ItemLoc{work.parent, work.parentItem};
+    };
+    const auto depthOf = [&](ItemLoc at) { return works[static_cast<size_t>(at.region)].depth; };
+    for (gc_node_ref_t ref : topo) {
+        if (loc[ref].region < 0) {
+            continue;
+        }
+        for (gc_node_ref_t input : collectWaits(ref)) {
+            // Two halves of a recursion are independent by value, so the record of the block's
+            // statement order between them must not chain them: it says which is written first,
+            // not which reads whose result. A value or a control input between them is kept.
+            if (halvedPairs.contains(pairKey(input, ref))) {
+                bool fed = false;
+                if (auto it = feeds.find(input); it != feeds.end()) {
+                    fed = it->second.contains(ref);
+                }
+                if (!fed) {
+                    continue;
+                }
+            }
+            ItemLoc from = loc[input];
+            ItemLoc to   = loc[ref];
+            while (depthOf(from) > depthOf(to)) {
+                from = parentOf(from);
+            }
+            while (depthOf(to) > depthOf(from)) {
+                to = parentOf(to);
+            }
+            while (from.region != to.region) {
+                from = parentOf(from);
+                to   = parentOf(to);
+            }
+            if (from.item == to.item) {
+                continue; // inside one item: PICK -> arm, arm -> merge, or two arms of one branch
+            }
+            if (from.item > to.item) {
+                refuse("an edge runs against the linear order");
+                return;
+            }
+            works[static_cast<size_t>(from.region)].next[from.item].push_back(to.item);
+        }
+    }
+
+    // Nothing here decides which items are worth a task: that question is the run's (a worker is
+    // free or it is not). What the plan states, and all it states, is the shape: which items are
+    // ordered against which, and whether that order is total.
+    for (RegionWork &work : works) {
+        const size_t n = work.items.size();
+        for (auto &list : work.next) {
+            std::sort(list.begin(), list.end());
+            list.erase(std::unique(list.begin(), list.end()), list.end());
+        }
+        // Totally ordered: each item is ordered before the one that follows it.
+        work.sequential = true;
+        for (size_t i = 0; i + 1 < n; ++i) {
+            if (!std::binary_search(
+                    work.next[i].begin(),
+                    work.next[i].end(),
+                    static_cast<uint32_t>(i + 1))) {
+                work.sequential = false;
+                break;
+            }
+        }
+        if (work.sequential) {
+            continue;
+        }
+        // Transitive reduction, so that a chain is recognised as one even when the graph also
+        // carries the edges its path implies.
+        work.reduced = work.next;
+        if (n <= 4096) {
+            const size_t words = (n + 63) / 64;
+            std::vector<uint64_t> reach(n * words, 0);
+            for (size_t i = n; i-- > 0;) {
+                uint64_t *mine = reach.data() + i * words;
+                std::vector<uint32_t> kept;
+                for (uint32_t succ : work.reduced[i]) {
+                    if ((mine[succ / 64] >> (succ % 64)) & 1U) {
+                        continue;
+                    }
+                    kept.push_back(succ);
+                    mine[succ / 64] |= uint64_t{1} << (succ % 64);
+                    const uint64_t *theirs = reach.data() + static_cast<size_t>(succ) * words;
+                    for (size_t w = 0; w < words; ++w) {
+                        mine[w] |= theirs[w];
+                    }
+                }
+                work.reduced[i] = std::move(kept);
+            }
+        }
+        // Whether anything here can run beside anything else is what the chains say: one chain
+        // means the order is total.
+        std::vector<uint32_t> predCount(n, 0);
+        std::vector<uint32_t> onlyPred(n, kNo);
+        for (size_t i = 0; i < n; ++i) {
+            for (uint32_t succ : work.reduced[i]) {
+                ++predCount[succ];
+                onlyPred[succ] = static_cast<uint32_t>(i);
+            }
+        }
+        std::vector<uint32_t> chainOf(n, kNo);
+        std::vector<std::vector<uint32_t>> chainIndex;
+        for (size_t i = 0; i < n; ++i) {
+            if (predCount[i] == 1 && work.reduced[onlyPred[i]].size() == 1) {
+                chainOf[i] = chainOf[onlyPred[i]];
+            } else {
+                chainOf[i] = static_cast<uint32_t>(work.chains.size());
+                work.chains.emplace_back();
+                chainIndex.emplace_back();
+            }
+            work.chains[chainOf[i]].push_back(static_cast<uint32_t>(i));
+            chainIndex[chainOf[i]].push_back(static_cast<uint32_t>(i));
+        }
+        for (size_t i = 0; i < n; ++i) {
+            for (uint32_t succ : work.reduced[i]) {
+                if (chainOf[i] != chainOf[succ]) {
+                    work.chainEdges.emplace_back(chainOf[i], chainOf[succ]);
+                }
+            }
+        }
+        std::sort(work.chainEdges.begin(), work.chainEdges.end());
+        work.chainEdges.erase(
+            std::unique(work.chainEdges.begin(), work.chainEdges.end()),
+            work.chainEdges.end());
+    }
+
+    // The columns, region by region: its items in the list's order, its chains, the two edge
+    // tables and the region's own record.
+    plan.regions.reserve(works.size());
+    plan.regionChainStarts.push_back(0);
+    for (size_t s = 0; s < works.size(); ++s) {
+        const RegionWork &work = works[s];
+        ExecPlan::ExecRegion region;
+        region.parent     = work.parent;
+        region.parentItem = work.parentItem;
+        region.depth      = work.depth;
+        region.sequential = work.sequential;
+        region.itemBegin  = static_cast<uint32_t>(plan.regionItems.size());
+        region.itemCount  = static_cast<uint32_t>(work.items.size());
+        for (uint32_t itemIdx : work.items) {
+            plan.regionItems.push_back(itemIdx);
+            plan.regionOf[plan.items[itemIdx].node] = static_cast<uint32_t>(s);
+        }
+        region.chainBegin = static_cast<uint32_t>(plan.regionChainStarts.size() - 1);
+        region.chainCount = static_cast<uint32_t>(work.chains.size());
+        for (const auto &chain : work.chains) {
+            for (uint32_t place_ : chain) {
+                plan.regionChains.push_back(place_);
+            }
+            plan.regionChainStarts.push_back(static_cast<uint32_t>(plan.regionChains.size()));
+        }
+        region.edgeBegin = static_cast<uint32_t>(plan.regionEdgeFrom.size());
+        for (size_t i = 0; i < work.next.size(); ++i) {
+            for (uint32_t succ : work.next[i]) {
+                plan.regionEdgeFrom.push_back(static_cast<uint32_t>(i));
+                plan.regionEdgeTo.push_back(succ);
+            }
+        }
+        region.edgeCount = static_cast<uint32_t>(plan.regionEdgeFrom.size()) - region.edgeBegin;
+        region.chainEdgeBegin = static_cast<uint32_t>(plan.regionChainEdgeFrom.size());
+        for (const auto &[from, to] : work.chainEdges) {
+            plan.regionChainEdgeFrom.push_back(from);
+            plan.regionChainEdgeTo.push_back(to);
+        }
+        region.chainEdgeCount =
+            static_cast<uint32_t>(plan.regionChainEdgeFrom.size()) - region.chainEdgeBegin;
+        plan.regions.push_back(region);
+    }
+    for (size_t s = 0; s < works.size(); ++s) {
+        const RegionWork &work = works[s];
+        if (work.reduced.empty()) {
+            continue;
+        }
+        ExecPlan::ExecRegion &region = plan.regions[s];
+        region.reducedBegin          = static_cast<uint32_t>(plan.regionReducedFrom.size());
+        for (size_t i = 0; i < work.reduced.size(); ++i) {
+            for (uint32_t succ : work.reduced[i]) {
+                plan.regionReducedFrom.push_back(static_cast<uint32_t>(i));
+                plan.regionReducedTo.push_back(succ);
+            }
+        }
+        region.reducedCount =
+            static_cast<uint32_t>(plan.regionReducedFrom.size()) - region.reducedBegin;
+    }
+    plan.regionsBuilt = true;
+}
+
+} // namespace camel::runtime

@@ -371,6 +371,75 @@ class ExecPlan {
     /// The same for where the arm ends: the last position of the arm in `topo`; the merge when the
     /// arm has nothing to execute.
     std::vector<uint32_t> branchArmTails;
+
+    /// ---- The regions of the graph, and the chains inside them --------------------------------
+    //
+    // A region is a piece of the graph one activation runs on its own: the top level of the graph,
+    // or one arm of a branch. Its executable nodes are its items, in the linear order of the plan,
+    // with a whole PICK..merge region standing as one item of its parent (the PICK picks an arm at
+    // run time and that arm's region runs inside the item). A chain is a maximal run of items
+    // between which no concurrency is possible; a region whose items are totally ordered is one
+    // chain and runs inline on the thread that runs it.
+    //
+    // Which items a region holds and how they are ordered against each other is one answer for
+    // every back end and is worked out once, when the plan is built (`planRegions`): the columns
+    // below. A back end that runs a region as a task graph reads them; one that walks the graph
+    // node by node ignores them. A graph the region model does not cover says so in
+    // `regionRefusal` and holds no regions.
+    enum class ExecItemKind : uint8_t { Leaf = 0, Call, Mark, NativeCall, Branch };
+    struct ExecItem {
+        gc_node_ref_t node = kInvalidNodeRef;
+        uint32_t branch    = 0; // an index into `branches`, for a Branch item
+        ExecItemKind kind  = ExecItemKind::Leaf;
+        bool tailCall      = false; // a FUNC in tail position (`isTailCall`)
+        bool afterTail     = false; // skipped once the tail call has run
+        bool leaveAfter    = false; // an operator of a module: the region is left after it
+    };
+    struct ExecRegion {
+        int32_t parent      = -1; // an index into `regions`; -1 for the top level
+        uint32_t parentItem = 0;  // the item of the parent region this region runs inside
+        uint32_t depth      = 0;
+        bool sequential     = true;                      // its items are totally ordered
+        uint32_t itemBegin = 0, itemCount = 0;           // into `regionItems`
+        uint32_t chainBegin = 0, chainCount = 0;         // into `regionChainStarts`
+        uint32_t edgeBegin = 0, edgeCount = 0;           // into `regionEdgeFrom`/`regionEdgeTo`
+        uint32_t reducedBegin = 0, reducedCount = 0;     // into `regionReducedFrom`/`To`
+        uint32_t chainEdgeBegin = 0, chainEdgeCount = 0; // into `regionChainEdgeFrom`/`To`
+    };
+    static constexpr uint32_t kNoRegion = UINT32_MAX;
+    std::vector<ExecItem> items;     // every item of every region, in the order they are made
+    std::vector<ExecRegion> regions; // regions[0] is the top level
+    /// By node reference: the region the node is an item of; kNoRegion for a node that executes
+    /// nothing (a data or a port node, and a node in a range of a branch that no arm covers).
+    std::vector<uint32_t> regionOf;
+    /// An item of a region is items[regionItems[region.itemBegin + k]], k over `itemCount`.
+    std::vector<uint32_t> regionItems;
+    /// The items of a chain are regionItems[regionChains[regionChainStarts[c]]] ..< the item
+    /// after it, c over the region's `chainBegin ..< chainBegin + chainCount`.
+    std::vector<uint32_t> regionChains;
+    std::vector<uint32_t> regionChainStarts;
+    /// The edges a region's item list is ordered by, by the item's place in that list. The first
+    /// pair of columns is the graph before the transitive reduction -- what "the item after this
+    /// one waits for it, and where its value is first read" is read from -- and the second is the
+    /// same after it, which is what the chains are cut along and what their copies of those two
+    /// readings are read from.
+    std::vector<uint32_t> regionEdgeFrom;
+    std::vector<uint32_t> regionEdgeTo;
+    std::vector<uint32_t> regionReducedFrom;
+    std::vector<uint32_t> regionReducedTo;
+    /// The edges between the chains of a region, by the chain's place in that region. A region
+    /// holds chains only when it is not `sequential`, so both tables and these two are empty for a
+    /// region that runs inline.
+    std::vector<uint32_t> regionChainEdgeFrom;
+    std::vector<uint32_t> regionChainEdgeTo;
+    /// For a branch, the region its arm runs in, parallel to `branchArmEntries`; kNoRegion for an
+    /// arm that runs nothing.
+    std::vector<uint32_t> branchArmRegion;
+    /// Why the graph has no regions ("it has a loop", "it has an atomic block", ...); empty when
+    /// it has them.
+    std::string regionRefusal;
+    bool regionsBuilt = false;
+
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
     gc_node_ref_t tailValueRef = kInvalidNodeRef;
@@ -735,6 +804,17 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// leaves every such part reading as a value the callee made, which is what the plan did before it
 /// could tell them apart.
 std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
+
+/// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the two
+/// edge tables, `branchArmRegion` and `regionOf`), or says in `regionRefusal` why this graph has no
+/// regions and leaves `regionsBuilt` false. `buildExecPlan` calls it once, after the columns the
+/// work reads are in place; a back end that runs regions as a task graph reads what it wrote and
+/// one that walks the graph node by node reads nothing.
+///
+/// Two facts of the graph and not of a region are asked across a call: the halves of a recursion
+/// that receive a piece of a value are not ordered against each other, which needs the graph a call
+/// goes to (`calleeOf`), and which operators take a piece is the operator table's answer.
+void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf);
 
 /// What a debug build prints when it finds a node the plan holds no entry for: how many plans this
 /// process built, and the graph the last one was built for (`buildExecPlan` records both). It says
