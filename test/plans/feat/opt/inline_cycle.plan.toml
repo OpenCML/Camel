@@ -84,7 +84,7 @@ verify_script = """
 # 6c64f2042, the tree of this change):
 #
 #   1. `seed23_fold_inline` is refused by the state rule before any pass runs -- the call is
-#      `checkCellEscapes();` in src/compile/gir/program.cpp, and `camel <case> std::gir` exits 1
+#      `checkCellEscapes();` in src/compile/src/gir/program.cpp, and `camel <case> std::gir` exits 1
 #      and prints no graph at all. None of the three entries above exercises the optimizer; their
 #      green is the front end's refusal, not the reading they were written for.
 #   2. With that one call taken out, the program and its legal same shape
@@ -93,7 +93,7 @@ verify_script = """
 #      0: the state rule is the only thing standing in this program's way.
 #   3. The ring that fix closed is unobservable in this shape today, not gone. With the place
 #      decision that commit added switched off (`if (false && placePreds.empty())` on the
-#      argument-place block of src/runtime/draft_inline.cpp#inlineCallableInDraft), this program's
+#      argument-place block of src/kernel/runtime/draft_inline.cpp#inlineCallableInDraft), this program's
 #      inlined drawing is byte-for-byte identical -- 2246 lines, the 194 `ORDER` edges included --
 #      exit 0 and no `PassInternalError`; three hand-written argument shapes (`k(len([1,2]))`,
 #      `k(1+2)`, `k(foo())`) ring nowhere either. Making the ring observable again is work on a

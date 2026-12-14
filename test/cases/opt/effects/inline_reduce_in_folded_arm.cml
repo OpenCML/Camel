@@ -2,7 +2,7 @@
  * An effect a call performs keeps its place when the branch it was written in is folded away.
  *
  * `sum` computes with `reduce`, an operator declared to have effects (`:mark/reduce_arr`,
- * src/builtin/executors/builtin.cpp, `{.pure = false, .callsGraphs = true}`): the program observes
+ * src/kernel/builtin/executors/builtin.cpp, `{.pure = false, .callsGraphs = true}`): the program observes
  * its running whether or not anything reads what it returns. `pick` calls it in the arm of a branch
  * whose condition is a constant, and `main` never reads the result, so `std::cxx::fold` takes the
  * branch and every unread value around it away.

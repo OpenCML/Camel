@@ -19,7 +19,7 @@
  *     this entry red;
  *   - it does NOT guard the place decision that was added. With that decision switched off
  *     (`if (false && placePreds.empty())` on the argument-place block of
- *     src/runtime/draft_inline.cpp#inlineCallableInDraft), this program's inlined drawing is
+ *     src/kernel/runtime/draft_inline.cpp#inlineCallableInDraft), this program's inlined drawing is
  *     byte-for-byte identical -- 2246 lines, the 194 `ORDER` edges included -- at exit 0 and
  *     with no cycle. The ring the old case recorded is unobservable in this shape today, not
  *     gone: making it observable again is work on a branch that reverts that decision.

@@ -12,7 +12,7 @@ desc = "std::profile reports the device and time of operators, the numbers of a 
 # These four entries read the report's sections out of stdout, and a profile build prints them. A
 # build that keeps no counts prints, instead of the report, the line that names what it did not keep
 # (src/kernel/profile/profile.cpp, "profile not recorded"); the counts are folded out of Release by
-# `if constexpr (kProfile)` (src/kernel/profile/build_mode.h), so on Release the report is not there
+# `if constexpr (kProfile)` (src/kernel/include/camel/profile/build_mode.h), so on Release the report is not there
 # and the refusal is. Each entry reads exactly one of the two and fails if it finds both or neither --
 # the shape the diagnostic-count entries of feat/** use. The two fragments are quoted from the prints
 # that write them, not restated.
@@ -63,7 +63,7 @@ timeout_ms = 60000
 # build that has a native code generator. With `ENABLE_FASTVM_JIT` off (cmake/Options.cmake -- every
 # arm64 build, and the no-JIT leg of the CI) the pass is accepted and runs the bytecode interpreter
 # of `std::fvm`, and the scheduler names the back end of the report `std::fvm` for it
-# (src/passes/sched/fastvm/fastvm.cpp, `setBackend`, with the JIT compiled out), so the line this
+# (src/stdlib/std/fvm/fastvm.cpp, `setBackend`, with the JIT compiled out), so the line this
 # entry asserts -- `backend              std::jit` -- is not printed at all, and the report is the
 # one `host_loop.fvm` above reads. That is a fact about the build and not about the program
 # (docs/cli.md, "std::jit"), so the entry declares it and is skipped there -- the same two-line

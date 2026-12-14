@@ -9,12 +9,12 @@
 // other branch does not take. At the moment the arm still *is* an arm, so a judgement that compares the
 // two regions says they are two blocks.
 //
-// It is right to say so for code a splice keeps (`src/runtime/draft.cpp#handChainPlaceTo` called from the
+// It is right to say so for code a splice keeps (`src/kernel/runtime/draft.cpp#handChainPlaceTo` called from the
 // inline engine), because a statement of another block does not run whenever a statement of that arm runs
-// (src/runtime/branch_arms.cpp refuses exactly that graph, docs/technical/
+// (src/kernel/runtime/branch_arms.cpp refuses exactly that graph, docs/technical/
 // 17_graph_rewrite_api_contracts.md 4.1, and a sync edge joins one block's statements,
 // docs/design/effects/edges.cn.md 4.6). It is wrong for the place a *pruned* branch hands over
-// (`src/passes/opt/generic/generic.cpp#pruneBranch`): the branch is being erased, `eraseNode` re-parents
+// (`src/stdlib/std/cxx/opt/generic/generic.cpp#pruneBranch`): the branch is being erased, `eraseNode` re-parents
 // the arm's regions, and by the time the graph is committed the arm's code is the block's code. Measured:
 // with the same judgement applied to both, this program printed three of its four lines under
 // `std::macro std::opt std::nvm` -- `pick: not positive` was gone -- which is a wrong answer, not a

@@ -12,7 +12,7 @@ desc = "The witness of a node handle's identity: a handle whose builder is gone 
 # of the right type. The control comes first in the pass, so a refusal that also refuses the right
 # handle is caught here too.
 #
-# The pass is in the core's test table (`src/execute/pass.cpp`, `test::`), not in a module: the
+# The pass is in the core's test table (`src/kernel/execute/pass.cpp`, `test::`), not in a module: the
 # drafts it makes are the compile side's, and no module names `DraftGraphBuilder`.
 [[tests]]
 name = "runtime.draft_node_owner.stale_handle_is_refused"

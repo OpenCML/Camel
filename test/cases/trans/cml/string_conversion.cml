@@ -1,5 +1,5 @@
 // `string(x)` is a conversion call, not an operator of the language: it has no symbol among the
-// overloadable forms (`src/core/operator_names.cpp`), and every source type reaches it through one
+// overloadable forms (`src/kernel/core/operator_names.cpp`), and every source type reaches it through one
 // operator whose kernel is chosen by type. Printing the program must write `string(x)` and never
 // the kernel's own name, and the printed source must compile and run like the original.
 //

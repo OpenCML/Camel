@@ -43,7 +43,7 @@ timeout_ms = 60000
 
 # A body written where a program is written: `test::block_body` reads the file the entry program came
 # from and compiles every `export func block_…` in it as a block's own body (`sourceBodyNames` in
-# `src/stdlib/test/block_body.cpp`), so the text a block is compiled from is a source file and not a
+# `test/passes/test/block_body.cpp`), so the text a block is compiled from is a source file and not a
 # string the pass carries. The case writes one body twice -- another parameter name, another two
 # locals, and the two independent statements in the other order -- and the two writings must answer
 # one `block:` name: a block is named by its form, and a name nobody sees cannot name a block. The

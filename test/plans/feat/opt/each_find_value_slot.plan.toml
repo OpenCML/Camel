@@ -2,7 +2,7 @@
 #
 # `find`/`race` cannot be written in source yet: the keyword forms parse and then stop with the
 # not-implemented diagnostic, so the cases here are driven by `test::each_node`, whose drafts are
-# hand-built and stand for programs written with those words (src/stdlib/test/each.cpp#build).
+# hand-built and stand for programs written with those words (test/passes/test/each.cpp#build).
 # When `dm/each-syntax` lands, these two cases are to be rewritten against source.
 #
 # An EACH's rounds may interleave -- the words say so, and the graph keeps no bit saying it -- and

@@ -13,7 +13,7 @@ tags = ["feat", "opt", "fold", "branches", "defects"]
 #   invariant: JOIN 30 reads GATE 41, which lies in an arm of PICK 26 that may not be taken when
 #   JOIN 30 runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 #
-# Which rewrite: `std::cxx::fold`, in `pruneBranch` (src/passes/opt/generic/generic.cpp). A branch
+# Which rewrite: `std::cxx::fold`, in `pruneBranch` (src/stdlib/std/cxx/opt/generic/generic.cpp). A branch
 # whose condition the pass knows is replaced by the arm it takes, and the branch's place in the
 # block's chain is handed to the last statement of that arm -- chosen among the nodes the arm's
 # region *contains*, which includes the regions nested in it: the condition of a loop written in the

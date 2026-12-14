@@ -13,7 +13,7 @@ desc = "The witness of a draft node's origin: two drafts that each have a node 0
 # `stale_origin` stops being 0. The last line is the other direction: a record that outlived the
 # drafts answers the draft that comes after them, and `later_origin` and `later_held` stop being 0.
 #
-# The pass is in the core's test table (`src/execute/pass.cpp`, `test::`), not in a module: the
+# The pass is in the core's test table (`src/kernel/execute/pass.cpp`, `test::`), not in a module: the
 # drafts it makes are the compile side's, and no module names `DraftGraphBuilder`.
 [[tests]]
 name = "runtime.draft_origin_identity.two_drafts_one_number"

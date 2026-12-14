@@ -2,7 +2,7 @@
 //
 // `grad` is `autodiff:grad`, whose reverse pass asks `DerivativeRegistry` for a rule filed under the
 // node's operator (`modules/autodiff/pullback.cpp`, "no derivative rule for operator"). The read the
-// engine knew under its own spelling is `:op/idx_arr` (`src/builtin/operators/derivative.cpp`), which
+// engine knew under its own spelling is `:op/idx_arr` (`src/kernel/builtin/operators/derivative.cpp`), which
 // is what `xs[i]` is; `pick_at` is the second spelling of the same read with the length stated
 // (`modules/tensor/ops/layout_ops.cpp#elementAtKernel`). This program is the one whose reading was
 // once a refusal, and it is now the reading of the number.

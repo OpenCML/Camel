@@ -38,7 +38,7 @@ as one range of the linear order, and everything else of the graph unconditional
 PICK. The findings were read against the graphs (`std::rgir`, `std::topo_node_seq`) before and after the
 pass; the status column of the tables names the cause.
 
-- **A** (`src/runtime/draft_inline.cpp`). The splice hands the control predecessors
+- **A** (`src/kernel/runtime/draft_inline.cpp`). The splice hands the control predecessors
   of a call (the PICK whose arm the call is, the statement before it) to the entry roots of the
   body. SYNC and GATE nodes were not roots. A callee that had itself been inlined into starts
   with the entry SYNC of that splice, so it had no root: the predecessors went to the callee's
@@ -47,17 +47,17 @@ pass; the status column of the tables names the cause.
   branch its JOIN was in, so that skipping its arm skipped statements of the enclosing sync
   block or the taken arm (F04, F09, F10, F12, F19) or left a value unset (F14, F15, F16, F32), or the
   layout could not be executed at all (F20, F21, F22).
-- **B** (`src/runtime/draft_inline.cpp`). A call can be inside an arm through an
+- **B** (`src/kernel/runtime/draft_inline.cpp`). A call can be inside an arm through an
   argument only (it has no control predecessor). Nodes of its body that read no parameter then
   had nothing that kept them in the arm. F05: a branch on a constant of a pure callee left the
   arm while its JOIN stayed. F06: the body waited on the PICK but not on the arm's head (the
   head was the operator computing an argument the callee ignores), and was not run.
-- **C** (`src/passes/opt/generic/rewrite.cpp`). `replaceNode` gives the users of a
+- **C** (`src/stdlib/std/cxx/opt/generic/rewrite.cpp`). `replaceNode` gives the users of a
   removed node the ordered nodes its value came from. It walked through an arm's head that is
   a pure node to the PICK, so the users waited on the PICK and no longer on the head (F08, F13:
   `std::cxx::dce` after `std::cxx::inline` removed the unused conversion after the head).
 
-- **D** (`src/runtime/draft_inline.cpp`). `tryResolveStaticValue`, which finds the
+- **D** (`src/kernel/runtime/draft_inline.cpp`). `tryResolveStaticValue`, which finds the
   constant an argument is so that specialization can bind it, looked through CAST nodes: the
   constant under `i as float` was bound without being converted (F35, found by hand).
 
@@ -108,7 +108,7 @@ than the findings showed:
 
 What a branch arm is was a convention every rewrite and every back end kept on its own. It is
 now a stated invariant, checked whenever a graph is committed (
-`docs/technical/17_graph_rewrite_api_contracts.md`, 4.1; `src/runtime/branch_arms.cpp`): every
+`docs/technical/17_graph_rewrite_api_contracts.md`, 4.1; `src/kernel/runtime/branch_arms.cpp`): every
 node that runs because of a PICK belongs to exactly one arm, an arm being what its tail depends
 on between the PICK and the JOIN. A graph that breaks it is an internal error of the pass that
 committed it, naming the node and the arms, where it used to be a silent wrong result. The
@@ -117,7 +117,7 @@ without passes), and it costs 1 to 2 ms per compilation of the benchmark models.
 
 Four more causes, each with one commit and one archived finding:
 
-- **E** (`src/execute/graph_runtime_support.cpp`; F38). The parallel scheduler
+- **E** (`src/stdlib/std/exec/graph_runtime_support.cpp`; F38). The parallel scheduler
   refills the frame in place for a self tail call and wrote the parameters one argument after
   the other: `r(0, a)` stored 0 into `a` and then read `a` for the second parameter. The graph
   was right. Inlining exposes it, because it turns the recursive call of an arm's graph into a
@@ -130,12 +130,12 @@ Four more causes, each with one commit and one archived finding:
   right. Seeds 5321, 166, 249 and 426, and 9, 49 and 148 at size 4. Seed 426 passed until
   cause B was fixed: keeping an inlined body inside the arm of its call also keeps its dead nodes
   hanging off that arm, which is what this walk tripped over. Neither commit was wrong alone.
-- **G** (`src/runtime/draft_inline.cpp`; F40). A callee that executes nothing (it
+- **G** (`src/kernel/runtime/draft_inline.cpp`; F40). A callee that executes nothing (it
   returns a constant or an argument) has no entry root, and its result waited on nothing of
   what the call had waited on. Where the call was the tail of an arm, the tail became a value
   outside the branch and what computed the arguments was left in no arm. Seed 108 at size 4
   (it never returned on the node VM and the parallel scheduler).
-- **H** (`src/passes/opt/inline/engine.cpp`; F41). The users of an inlined call
+- **H** (`src/stdlib/std/cxx/opt/inline/engine.cpp`; F41). The users of an inlined call
   are made to wait on what its arguments were computed from. For a call that was the tail of
   an arm the user is the JOIN, which then waited on code of the arm that no tail depended on.
   Found by the check alone: seeds 7113, 7176, 7317, 7347, 7359, 7533 and 7555 were internal
@@ -342,13 +342,13 @@ Notes on single findings:
   Cause, read in the code: the arena of a compile-time graph
   (`include/camel/compile/gir/arena.h`) took its first block when the graph got its first
   constant object or function value, and `DraftGraphBuilder` asked for a first block of
-  256 KB; the blocks come from the meta space, which was a fixed 16 MB (`src/core/mm/mm.cpp`):
+  256 KB; the blocks come from the meta space, which was a fixed 16 MB (`src/kernel/core/mm/mm.cpp`):
   16 MB / 256 KB = 62 after the guard bytes. The first block is 1 KB now, the meta, graph and
   permanent spaces grow by segments up to a configurable total, and reaching a total is the
   located diagnostic `RuntimeDiag::MemoryExhausted` (see "Resource limits" in `docs/cli.md`).
   The generator's limit of 34 such graphs is lifted for programs larger than the default
   (`--size`, see the generator's README).
-- **F27, F28, F29 (fixed).** `src/builtin/executors/builtin.cpp` mapped `op/lt_s`, `op/le_s`, `op/gt_s`,
+- **F27, F28, F29 (fixed).** `src/kernel/builtin/executors/builtin.cpp` mapped `op/lt_s`, `op/le_s`, `op/gt_s`,
   `op/ge_s`, `op/assn_add_s` (and the untyped `op/lt`, `op/le`, `op/gt`, `op/ge`, `op/assn_add`,
   `op/assn_sub`, `op/assn_mul`, `op/assn_div`, `struct/contains_str`) to `__not_implemented__`
   (the `other.h` that was under `src/builtin/operators/`, since deleted), whose body is an `ASSERT(false)` followed by returning the
@@ -384,7 +384,7 @@ does not run cse.
 - **C1: an arm is looked for from its head only (F06, F07, F08, F11, F13, F23). Fixed**
   (regression tests: plan `feat/opt/progen_simplify`). The
   schedulers run a taken arm as the range from its entry to its tail, and
-  `resolveRuntimeBranchArmEntry` (`src/execute/graph_runtime_support.cpp`) found the entry among
+  `resolveRuntimeBranchArmEntry` (`src/stdlib/std/exec/graph_runtime_support.cpp`) found the entry among
   what follows the arm's recorded head. After inlining, an arm's nodes wait on the PICK directly,
   and the head can become a node nothing follows: dce removes the unused pure node after it (F11,
   F23: `std::cxx::inline std::cxx::dce`), or fold prunes the inner `if false` that held its only user
@@ -394,7 +394,7 @@ does not run cse.
   on inside the branch, which is how the execution order already lays an arm out.
 - **C2: an inlined body is not ordered after what its call was ordered after (F12, F19). Not
   fixed: the code is the inliner's** (`collectExecutableEntryRoots` and the entry targets in
-  `src/runtime/draft_inline.cpp`). The entry roots of a callee are its executable nodes whose
+  `src/kernel/runtime/draft_inline.cpp`). The entry roots of a callee are its executable nodes whose
   inputs are all DATA or PORT. A node that reads a constant through a GATE is not one: fold's
   pruning and specialization leave `GATE(constant)` in front of the first node of a body (a gate
   that waited on a parameter which is now a constant), and inside one `std::opt` session such
@@ -436,7 +436,7 @@ does not run cse.
   `std::cxx::inline`. The default test set was not run with the change.
 - **C3: asking whether a value is written allocates in the space that is never freed (F34). Not
   fixed** (the capacity of that space and its diagnostic are handled elsewhere). `isVarArgument`
-  (`src/runtime/draft_writes.cpp`) resolves the overload of an effectful operator through
+  (`src/kernel/runtime/draft_writes.cpp`) resolves the overload of an effectful operator through
   `operFuncType` on every call, and the resolver builds a function type in the permanent space
   each time. `isWrittenInPlace` asks it for every user of a value; the specialization probe of
   the rewrite engine (`tryResolveStaticValue`) asks that for every argument of every call, again

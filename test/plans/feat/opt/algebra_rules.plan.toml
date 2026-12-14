@@ -14,7 +14,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # One C++ reference, and every entry says which one it holds the library to:
 #
 #   * the **reference mode** `std::cxx::algebra neutral_only=true`
-#     (`src/passes/opt/generic/algebra.cpp`), the five integer neutral elements on both integer
+#     (`src/stdlib/std/cxx/opt/generic/algebra.cpp`), the five integer neutral elements on both integer
 #     types. It is the pass that runs from this tree, so its `by_cpp` snapshots are re-recordable,
 #     and the table entries read those snapshots as their reference column (see `tables.mjs`). It
 #     answers exactly what the deleted full law table answered on the ten neutral forms of the

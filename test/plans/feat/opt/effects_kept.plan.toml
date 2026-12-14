@@ -199,7 +199,7 @@ timeout_ms = 120000
 #
 # The keeper is not a `GATE` here. A gate stands in a value that somebody reads; after the fold
 # nothing reads the folded comparison, and a gate with no value reader and no sync user cannot end a
-# sync edge (src/runtime/graph_edges.cpp, `canEndSyncEdge`), so `keepThroughValue` cannot build one
+# sync edge (src/kernel/runtime/graph_edges.cpp, `canEndSyncEdge`), so `keepThroughValue` cannot build one
 # and the code that took the branch's place waits on the division itself. That wait is the control
 # edge the residue of a pruned branch leaves, which is also why the control edge is still there.
 # Slow layer: over the 2 s the fast layer allows -- 2.61 s of
@@ -310,7 +310,7 @@ tier = "slow"
 #     place in its chain
 #
 # The gate still goes; the place it held goes to what it read, so the code that used to wait on the
-# gate waits on the effect (src/runtime/draft.cpp, dissolveUnorderedGates).
+# gate waits on the effect (src/kernel/runtime/draft.cpp, dissolveUnorderedGates).
 [[tests]]
 name = "inline_reduce_in_folded_arm.reference"
 desc = "No pass: the `reduce` in the taken arm runs, and `main` returns 0 without reading it."

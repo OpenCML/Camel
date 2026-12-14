@@ -71,7 +71,7 @@ args = ["${case}", "std::gc::views_escape", "std::nvm"]
 # The report's *header* is not pinned, in either test of this plan: it is wording, and a plan that
 # pins wording is red for a rename. This one was red for exactly that -- waiting for `Camel Debug
 # Assertion Failed:` while the guard that fires (`assertStoredValueIsNotView`) reports through the
-# invariant path, whose header is `Camel Invariant Violation:` (src/utils/assert.cpp;
+# invariant path, whose header is `Camel Invariant Violation:` (src/kernel/utils/assert.cpp;
 # include/camel/utils/assert.h says the report was renamed on purpose). What this case is about is
 # the abort, and that is asserted where no rename can drift it: from the runner's payload, below.
 # The guard's own sentence stays pinned, because it names the defect and not the reporter.

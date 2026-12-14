@@ -5,7 +5,7 @@ tags = ["feat", "opt", "control"]
 
 # A block's statements are one chain (docs/design/effects/edges.cn.md 5.3), and the splice that
 # writes the code of an inlined body into the caller's chain (`resolvePlaceForks`,
-# src/runtime/draft_inline.cpp) resolves a statement's place again once that code is in. It moves a
+# src/kernel/runtime/draft_inline.cpp) resolves a statement's place again once that code is in. It moves a
 # statement that follows one a second statement of the block also follows to the end of the chain
 # growing from it, and refuses the move when that end waits on the statement being moved: the move
 # would put the graph on a cycle of inputs. `static_tuple_indices.cml` is a program the refusal

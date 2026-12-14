@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "opt", "control"]
 
 # The place the splice takes back from the chain (`resolvePlaceForks`,
-# src/runtime/draft_inline.cpp). A call that heads its block has no sync predecessor while it does
+# src/kernel/runtime/draft_inline.cpp). A call that heads its block has no sync predecessor while it does
 # have the statement the block's chain names after it, and the splice used to fall back to the
 # control followers whenever the predecessors were missing -- so every node that merely waited on
 # the call (a read of a `var` it writes, a gate carrying the block's value, the tuple a `let` takes

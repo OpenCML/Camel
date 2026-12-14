@@ -20,7 +20,7 @@ import sys
 
 import numpy as np
 
-# The parts src/core/array/block_selftest.cpp writes into its 20-element c128 array.
+# The parts src/stdlib/std/selftest/block_selftest.cpp writes into its 20-element c128 array.
 PARTS = [(1.5, -2.5), (0.0, 1.0), (-3.25, 0.0), (-0.0, 0.5)]
 
 

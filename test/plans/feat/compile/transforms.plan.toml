@@ -513,7 +513,7 @@ timeout_ms = 20000
 #     The array code is shared by two kinds whose zeros are different operators -- a numeric array's
 #     is `tensor:zeros_like` (`modules/tensor/ops/gradient_ops.cpp#registerTensorTangentSpace`) and an
 #     array of values the core holds one slot each is `:tangent/zeros_arr`
-#     (`src/builtin/operators/derivative.cpp#registerBuiltinDerivatives`) -- so a `float[...]` value
+#     (`src/kernel/builtin/operators/derivative.cpp#registerBuiltinDerivatives`) -- so a `float[...]` value
 #     reached a kernel that answers only the second kind and threw
 #     "autodiff: a zero tangent array needs an array with a tangent".
 #   * and it handed that operator `ports[port]`, a node of the **source** graph. A parameter a
@@ -660,7 +660,7 @@ expect_output_contains = ["the library imports rulesets.transpose", "READING_REF
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 
-# The two derivative tables are written independently -- `src/core/derivative.cpp` (keyed by the
+# The two derivative tables are written independently -- `src/kernel/core/derivative.cpp` (keyed by the
 # operator's URI) and `stdlib/rulesets/*.cml` (keyed by the rule's left-hand head and operand count)
 # -- and nothing in the build compares them. That is how `pick_at`, `sum_stated`, `take_stated` and
 # `mean_axis_stated` each came to have a law the engine's reverse pass could not read: a hole no
@@ -699,7 +699,7 @@ timeout_ms = 120000
 # a check and why it is here rather than in a lane's notes.
 #
 # The unit is `head@arity`, the key the compiler derives from the operator
-# (`src/core/forward.cpp#ruleKeyOf`), and not the parameter-type list: a family may file several laws
+# (`src/kernel/core/forward.cpp#ruleKeyOf`), and not the parameter-type list: a family may file several laws
 # under one key (`jvp.cml` files four for `float(x)`), and what the walk asks is whether the key has a
 # law at all. `scripts/vjp-parity.mjs --closure` is the reading; `test/tools/check-transforms-closure.mjs`
 # is the two readings that say it bites -- the real tree answers `0 missing`, and a `fake_closure_op_t`
@@ -1426,9 +1426,9 @@ timeout_ms = 20000
 # a call written by name); does a `with` input name one (a static function, or a Port this graph
 # receives). It used to ask a third -- does the **first ordinary input** name one -- and no program had
 # ever been written for that question, because every producer in this compiler puts a call's callee in a
-# `with` input (the builder at `src/compile/gir/builder_calls.cpp`, the transforms at
+# `with` input (the builder at `src/compile/src/gir/builder_calls.cpp`, the transforms at
 # `split`/`vmap`/`jvp`/`pullback`, and `transpose` itself everywhere but that branch), and
-# `src/runtime/graph.cpp` refuses to run a CALL node that has no callee input at all. Measured
+# `src/kernel/runtime/graph.cpp` refuses to run a CALL node that has no callee input at all. Measured
 # 2026-11-04: sweeping all 3494 `.cml` files with the walk instrumented hit that question only in the
 # programs below. It was removed in the same commit, so the two cases that reached it now get the
 # refusal they owe (`reason=function-closure`), and the third case below -- the same misreading from the
@@ -1469,7 +1469,7 @@ timeout_ms = 20000
 # The case that named the defect: the call's first ordinary input is itself a call written by name, and the
 # callee is a value the body assembled. While the third question existed this reached `argumentAt == 1`, the
 # walk transposed `g` -- the callee of the first *argument* -- and wrote the transposed CALL with its callee in
-# an ordinary input and no `with` input, which `src/runtime/graph.cpp` refuses to run: `PassInternalError ...
+# an ordinary input and no `with` input, which `src/kernel/runtime/graph.cpp` refuses to run: `PassInternalError ...
 # has CALL node 2 without callee input`. With the question gone the reading is the one the name-written case
 # above gets, and this case is now a positive pin of it. `expect_output_not_contains` keeps the internals from
 # coming back: the day a walk reads an operand as a callee again, it is this line that turns red.

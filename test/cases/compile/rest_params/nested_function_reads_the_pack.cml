@@ -9,7 +9,7 @@
 // of its own --
 //
 //     Camel Invariant Violation: header != nullptr
-//     Live compile draft node cannot have a null header.   (src/compile/gir/graph_encode.cpp)
+//     Live compile draft node cannot have a null header.   (src/compile/src/gir/graph_encode.cpp)
 //
 // -- a process killed by a guarantee, which is the one failure mode a compiler may not have. It is
 // refused by name now, at the line and column of the use, with the same answer a lambda gets when it

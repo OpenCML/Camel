@@ -9,10 +9,10 @@ tags = ["feat", "opt", "effects", "commit-checks"]
 #
 #   ① the exit is in the top region -- the value a graph hands on is read at its exit, and the exit,
 #   the output and the returned value are nodes of the function body (region 0). Asked by the seal
-#   (`validateRuntimeGraphPayloadImpl`, src/runtime/graph.cpp) at every commit, in every build,
+#   (`validateRuntimeGraphPayloadImpl`, src/kernel/runtime/graph.cpp) at every commit, in every build,
 #   whatever the draft added: it is a property of the graph published, not of the commit's edit.
 #   ② no cycle -- asked at every commit by the same seal the commit already runs
-#   (`validateRuntimeGraphPayload` -> `EdgeChecker::findCycle`, src/runtime/graph_edges.cpp), in every
+#   (`validateRuntimeGraphPayload` -> `EdgeChecker::findCycle`, src/kernel/runtime/graph_edges.cpp), in every
 #   build, before the two checks below.
 #   ③ the tier is what the draft added, not what the build is -- a draft that added an access is asked
 #   the effect and order checks in every build, and a draft that added none owes no answer about them
@@ -34,10 +34,10 @@ tags = ["feat", "opt", "effects", "commit-checks"]
 # run and are not a pair; a resource the declaration itself calls `unordered` promises no order.
 #
 # 甲 and 乙 are asked by the one function every commit path reaches (`camel::runtime::commitViolation`,
-# src/runtime/resources.cpp, called from the commit in src/runtime/draft_session.cpp): a pass written
+# src/kernel/runtime/resources.cpp, called from the commit in src/kernel/runtime/draft_session.cpp): a pass written
 # in Camel can only rewrite through the graph module, and the graph module's `commit` is that same
 # commit, so the named paths are one reading and not two copies of it. ① and ② are asked by the seal
-# the same commit runs before them (`validateRuntimeGraphPayload`, src/runtime/graph.cpp), which is
+# the same commit runs before them (`validateRuntimeGraphPayload`, src/kernel/runtime/graph.cpp), which is
 # why neither reads the tier: a graph that would publish reads its value in the body and closes no
 # cycle whatever a draft did to it.
 #
@@ -235,9 +235,9 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::PassEffectOrder"
 expect_output_contains = ["commit_ancestor: the regions a commit answers for are the ones it touched and every region around them", "and now waits for nothing", "now writes stdout at node", "neither the branch node nor the write left in the body is a node this commit made", "commit_ancestor: refused, check=order", "committed a graph whose conflicting effects are not ordered", "has no order against", "write console"]
 # The read across two arms. The port rule of the seal (`checkGraphCrossReferences`,
-# src/runtime/graph_edges.cpp) asks it of a region's *ports* only, and this value is not a port; the
+# src/kernel/runtime/graph_edges.cpp) asks it of a region's *ports* only, and this value is not a port; the
 # question is asked anyway, by the branch-arm invariant of the seal (`validateRuntimeBranchArms`,
-# src/runtime/branch_arms.cpp): a node reads only nodes that run whenever it runs. The fixture's two
+# src/kernel/runtime/branch_arms.cpp): a node reads only nodes that run whenever it runs. The fixture's two
 # arms compute a value each -- a constant written in an arm is hoisted to the body and has no region
 # of its own to be read out of -- and the pass splices a COPY into one arm reading the other arm's
 # value, with the branch's JOIN reading the copy where the first arm's own value stood, so the read

@@ -3,7 +3,7 @@
 //
 //   * the **reference** column, read from the plan's `by_cpp` golden: `std::cxx::algebra
 //     neutral_only=true` followed by the same `std::cxx::dce values_only=true` the library side
-//     runs. The mode is in this tree (`src/passes/opt/generic/algebra.cpp`), so this column is
+//     runs. The mode is in this tree (`src/stdlib/std/cxx/opt/generic/algebra.cpp`), so this column is
 //     re-recordable and the plan's `*.by_cpp` entries pin it for itself.
 //   * the **library** column, the run being verified: `rules::simplify` with the same pass list,
 //     read from this entry's own stdout. It is live on the side that can change, and nothing about

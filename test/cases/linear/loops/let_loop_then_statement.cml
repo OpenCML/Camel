@@ -8,7 +8,7 @@
  * (design principles 3.1, the region roots of camel/runtime/region_roots.h). The layout then has to
  * lay the two regions out as one range anyway, which is what this case records: node order alone
  * interleaves `[port, 2, lt]` and `[port, 1, add]`, and ExecPlan's loop tables refuse that order
- * ("The nodes of a loop are not one range in the execution order", src/execute/exec_plan.cpp).
+ * ("The nodes of a loop are not one range in the execution order", src/stdlib/std/exec/exec_plan.cpp).
  *
  * The shapes beside the plain one are the ones that read the same corner: a `var` declared from the
  * loop's value and read after it, a second loop after it, the loop as a statement only (nothing takes
