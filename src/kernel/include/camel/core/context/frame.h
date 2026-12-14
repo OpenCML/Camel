@@ -585,12 +585,19 @@ class FramePool {
         }
     }
 
+    /// Whether this pool handed `frame` out and has not taken it back: the storage is the pool's
+    /// own arena and the frame sits below its top. A frame another store laid out is not this
+    /// pool's, however its address compares with `top_` -- `ActiveFrameStore` takes its frames from
+    /// the heap and frees them itself -- and answering by the address alone called such a frame
+    /// live, so a caller that asks before releasing handed it to `release`, whose stack order it
+    /// does not follow. The reference executor states the invariant where it keeps a suspended
+    /// walk's frame: a paused producer may not stand in a pool frame, because the pool is last in,
+    /// first out, and the frames opened after the walk are given back while it is still open. This
+    /// is that invariant on the pool's own side.
     inline bool isActive(Frame *frame) const {
-        if (!frame)
+        if (!owns(frame))
             return false;
-        if (reinterpret_cast<const std::byte *>(frame) >= top_)
-            return false;
-        return true;
+        return reinterpret_cast<const std::byte *>(frame) < top_;
     }
 
     void foreach (const std::function<void(Frame *)> &fn) const {
