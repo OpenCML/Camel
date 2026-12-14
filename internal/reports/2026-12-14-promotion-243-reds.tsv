@@ -1,4 +1,4 @@
-# 240 failed in this layer; 5 taken in as known; 235 left in this table
+# 240 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 0 read as the window's, 1 unmeasured); 234 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -27,7 +27,6 @@ compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold_sequence	exit	expected exit 0, got exit 1
-consistency.comprehension	comprehension.graph_comprehension.nvm	assertion	node count mismatch: actual=19, expected=20
 consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
 consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 78 chars): expected "234\n3\n", got "stream recipe of graph 58, construct 0\nstream recipe of graph 58, construct 1\n"
@@ -57,8 +56,6 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
-gpu.block_residency	adam_zero_rounds_cuda	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.fvm	exit	expected exit 0, got exit 1
 linear.fvm_nvm_agree	walk_state.nvm	exit	expected exit 0, got exit 1
@@ -232,6 +229,8 @@ transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit
 transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.two_states_before_the_escape.nvm	exit	expected exit 0, got exit 1
+transforms	transpose_refuses_a_nonlinear_operator	assertion	stderr does not contain 'operator `tensor:abs`'
+transforms	transpose_refuses_maximum	assertion	stderr does not contain 'operator `tensor:maximum`'
 transforms	transpose_runs_a_loop_rounds_backwards.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_unread_state_answers_zero.fvm	exit	expected exit 0, got exit 1
 transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exit 1
