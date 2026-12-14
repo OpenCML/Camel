@@ -1254,6 +1254,26 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
         if (m) records.set(Number(m[1]), { file, base })
     }
     const highest = (map) => (map.size ? Math.max(...map.keys()) : 0)
+    // The numbering counts every table, published or not: a refused promotion's number is taken.
+    const numbered = highest(tables)
+    // A baseline is what develop holds, so a promotion that did not publish is not one: its record
+    // names no develop it pushed. The same rule as `newestPromotionTable` (scripts/lib/known-reds.mjs),
+    // so a lane's reading and a promotion compare with the same table. A table with no record beside
+    // it is judged by the check below, as before.
+    for (const k of [...tables.keys()]) {
+        if (!records.has(k)) continue
+        let doc = null
+        try {
+            doc = JSON.parse(git(repo, ['show', `${ref}:${records.get(k).file}`]))
+        } catch {
+            doc = null
+        }
+        if (doc && !(typeof doc.pushed_develop_sha === 'string' && doc.pushed_develop_sha)) {
+            log(`[baseline] promotion ${k} is not a baseline: its record names no develop it pushed (it did not publish)`)
+            tables.delete(k)
+            records.delete(k)
+        }
+    }
     const n = highest(tables)
     const recorded = highest(records)
     if (recorded > n) {
@@ -1264,7 +1284,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
                 `write its table first (the newest table is promotion ${n})`,
         )
     }
-    if (n === 0) return { n: 0, latest: 0, names: new Set(), signals: new Set(), table: null, tip: null, cases: null, baselineNote: null }
+    if (n === 0) return { n: 0, latest: 0, numbered, names: new Set(), signals: new Set(), table: null, tip: null, cases: null, baselineNote: null }
     const readRecord = (k) => {
         if (!records.has(k)) return null
         try {
@@ -1329,7 +1349,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, 
             )
         }
     }
-    return { n: baseline, latest, baselineNote, names, signals, table: table.base, tip, cases, tier, record: recordDoc }
+    return { n: baseline, latest, numbered, baselineNote, names, signals, table: table.base, tip, cases, tier, record: recordDoc }
 }
 
 function readSummary(file) {
@@ -2164,7 +2184,7 @@ async function runWorker(flags) {
             read: (args) => git(repo, args, { allowFailure: true }) ?? '',
             remote: config.remote,
             develop: config.develop,
-            tables: previous.latest ?? previous.n,
+            tables: previous.numbered ?? previous.latest ?? previous.n,
         })
         const promotion = numbering.number
         appendLog(

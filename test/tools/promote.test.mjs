@@ -119,7 +119,7 @@ git(root, ['init', '--quiet', '--bare', '-b', 'develop', originRemote])
 git(repo, ['remote', 'add', 'origin', slash(originRemote)])
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-durations.tsv'), "# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\np\told_red\tfail\t1\t1\np\tknown\txfail\t1\t1\nq\tskipped\tskip\t1\t1\nq\tslow\tpass\t1\t1\n")
-write(path.join(repo, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first }))
+write(path.join(repo, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first, pushed_develop_sha: first }))
 commitAll(repo, 'reports of promotion 4')
 git(repo, ['checkout', '--quiet', '-b', 'feature'])
 write(path.join(repo, 'b.txt'), 'b\n')
@@ -160,7 +160,7 @@ write(
         GPU_CASE_NAMES.map((name) => `gpu\t${name}\tgpu\tgpu observation`).join('\n') +
         '\n',
 )
-write(path.join(gpuRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
+write(path.join(gpuRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first }))
 const gpuTip = commitAll(gpuRepo, 'reports of promotion 5, which carries the gpu cases')
 
 // Two repositories whose previous promotions read different back ends. Promotion 5 read fvm alone and
@@ -170,8 +170,8 @@ function backendsRepo(name, backendsOf4) {
     const dir = path.join(root, name)
     fs.cpSync(repo, dir, { recursive: true })
     write(path.join(dir, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), 'p\told_red\n')
-    write(path.join(dir, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, backends: { read: 'fvm' } }))
-    write(path.join(dir, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first, backends: { read: backendsOf4 } }))
+    write(path.join(dir, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first, backends: { read: 'fvm' } }))
+    write(path.join(dir, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first, pushed_develop_sha: first, backends: { read: backendsOf4 } }))
     return { dir, tip: commitAll(dir, 'promotions 5 (fvm) and 4 (' + backendsOf4 + ')') }
 }
 const coveredRepo = backendsRepo('repo-backends-all', 'all')
@@ -189,7 +189,7 @@ write(
         'p\twas_exit\texit\texpected exit 0, got exit 1\n' +
         'p\twas_signal\tsignal\texpected exit 0, got signal SIGSEGV (rc=139)\n',
 )
-write(path.join(crashRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
+write(path.join(crashRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first }))
 const crashTip = commitAll(crashRepo, 'reports of promotion 5, whose reds are an exit and a signal')
 
 // ---- the stubs: one for the layer, one for the publish
@@ -1293,7 +1293,7 @@ if (want('compare')) {
 {
     // Promotion 5 has a record but no red table: promotion 4's table is not the previous promotion's.
     git(repo, ['checkout', '--quiet', '-b', 'gap'])
-    write(path.join(repo, 'internal/reports/2026-11-26-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
+    write(path.join(repo, 'internal/reports/2026-11-26-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first }))
     const gapTip = commitAll(repo, 'a promotion with a record and no table')
     git(repo, ['checkout', '--quiet', 'main'])
     const s = scenario({})
@@ -1302,6 +1302,24 @@ if (want('compare')) {
     const { job } = await until(s, ended)
     check('a previous promotion with a record and no red table is an error, not a comparison with an older table', job.phase === 'failed' && /promotion 5 has a record but no red table/.test(job.error || ''), `${job.phase} ${job.error}`)
     check('a failed job frees the lock and cleans the remote run', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
+}
+{
+    // Promotion 5 was refused: its table and record are in the tree, and its record names no develop
+    // it pushed. The baseline is what develop holds -- promotion 4 -- and 5's number stays taken.
+    git(repo, ['checkout', '--quiet', '-b', 'refused'])
+    write(path.join(repo, 'internal/reports/2026-11-26-promotion-5-reds.tsv'), 'p\told_red\np\tonly_in_refused\n')
+    write(path.join(repo, 'internal/reports/2026-11-26-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
+    const refusedTip = commitAll(repo, 'a refused promotion filed in the tree')
+    git(repo, ['checkout', '--quiet', 'main'])
+    const s = scenario({})
+    const refusedArgs = s.args.map((a, i, all) => (all[i - 1] === '--tip' ? refusedTip : a))
+    promote('start', refusedArgs)
+    const { job } = await until(s, ended)
+    check(
+        'a promotion that did not publish is not the baseline: the comparison is with the last one develop holds, and the number after the refused one is used',
+        job.phase === 'done' && /promotion-4-reds\.tsv$/.test(job.comparedWith || '') && job.promotion === 6,
+        `${job.phase} ${job.comparedWith} ${job.promotion} ${job.error ?? ''}`,
+    )
 }
 
 }
@@ -1798,7 +1816,7 @@ if (want('twice')) {
     write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-durations.tsv'), '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\n' + excused)
     write(path.join(repo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), 'p\told_red\n')
     write(path.join(repo, 'internal/reports/2026-11-25-promotion-5-durations.tsv'), '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\n' + excused)
-    write(path.join(repo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip, tier: 'fast' }))
+    write(path.join(repo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip, pushed_develop_sha: tip, tier: 'fast' }))
     const reportsTip = commitAll(repo, 'reports of promotion 5')
     const rows = [...BASE_ROWS, row('p', 'excused', 'notcomparable')]
     const s = scenario({ rows })
