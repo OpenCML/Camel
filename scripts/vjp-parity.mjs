@@ -803,11 +803,58 @@ function conversionTargets() {
     return targets
 }
 
+// The name a program writes for an operator whose URI does not spell it: the URI says where the
+// operator is implemented (`std:struct/last_arr`) and the declaration says what a program calls it
+// (`last`, in `src/stdlib/prelude.cml`). Only an *exported* declaration is that word -- a module's
+// internal kernel declaration (`native func sqrt_kernel ... from 'math:sqrt'`) names the kernel, not
+// what a program writes, and reading those would report keys no rule files.
+//
+// Asked for while the engine's table is read, which is before the declarations are read for the
+// answer types below, so the map is built on the first question and kept.
+const WRITTEN_NAMES = new Map()
+function writtenNameOf(uri) {
+    if (WRITTEN_NAMES.size === 0) {
+        // Sorted, so a URI more than one declaration names (`scatter_add_arr` is written
+        // `scatter_into` and `scatter_into_axis`) answers the same word on every machine.
+        for (const file of fs.readdirSync(path.join(ROOT, 'src', 'stdlib'), { recursive: true }).sort()) {
+            const full = path.join(ROOT, 'src', 'stdlib', file.toString())
+            if (!/\.cml$/.test(full)) {
+                continue
+            }
+            const lines = fs.readFileSync(full, 'utf8').split('\n')
+            for (let at = 0; at < lines.length; at += 1) {
+                if (/^\s*(?:\/\/|\*|\/\*)/.test(lines[at])) {
+                    continue
+                }
+                const declaration = lines[at].match(/export\s+native\s+func\s+([A-Za-z_][A-Za-z0-9_]*)/)
+                if (declaration === null) {
+                    continue
+                }
+                // The clause may stand on a line the signature continues on.
+                let from = (lines[at].match(/\bfrom\s+'([^']+)'\s*$/) || [])[1]
+                for (let ahead = at + 1; from === undefined && ahead < Math.min(at + 8, lines.length); ahead += 1) {
+                    const clause = lines[ahead].match(/\bfrom\s+'([^']+)'\s*$/)
+                    if (clause !== null) {
+                        from = clause[1]
+                    }
+                }
+                if (from !== undefined && !WRITTEN_NAMES.has(from)) {
+                    WRITTEN_NAMES.set(from, declaration[1])
+                }
+            }
+        }
+    }
+    return WRITTEN_NAMES.get(uri)
+}
+
 /// The key an operator URI reduces to, as `src/kernel/core/forward.cpp#ruleKeyOf` states it. A `:op/`
 /// name that is neither a written operation nor a conversion, and a module operator whose name
 /// the rulesets file no rule under, reduce to a key with no operand count: the compiler's answer
 /// for them is "no key at all", which is a fact about the library's table (it files nothing the
 /// compiler would ask for there) and is reported as such rather than dropped.
+///
+/// A module operator's name is the one its declaration states (`writtenNameOf`): the URI names the
+/// implementation, and a law is filed under the word a program writes.
 function keyOfUri(uri, library, conversions) {
     for (const exception of RULE_KEY_EXCEPTIONS) {
         if (exception.uri === uri) {
@@ -835,8 +882,12 @@ function keyOfUri(uri, library, conversions) {
         }
         return { head: inside, arity: null }
     }
+    // The name a program writes. A declaration states it where the URI does not (`std:struct/last_arr`
+    // is `last`), and the family's index is keyed by that name; the URI's own last word is the answer
+    // only when no declaration names the operator (`tensor:matmul` is `matmul` both ways).
+    const written = writtenNameOf(uri)
     const colon = uri.lastIndexOf(':')
-    const name = colon === -1 ? uri : uri.slice(colon + 1)
+    const name = written ?? (colon === -1 ? uri : uri.slice(colon + 1))
     const arities = library.keysByHead.get(name)
     if (arities === undefined) {
         // The family's index is where the compiler takes the operand count from, so a name the

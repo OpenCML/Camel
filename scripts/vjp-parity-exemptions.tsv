@@ -34,12 +34,10 @@
 
 tangent/add_arr	engine-autodiff	the tangent space's own sum: only a rule builds one, no program writes one
 tangent/zeros_arr	engine-autodiff	the tangent space's own zero: only a rule builds one, no program writes one
-tangent/scatter_add_arr	engine-autodiff	the tangent space's own scatter: only a rule builds one, no program writes one
-tangent/scatter_slice_arr	engine-autodiff	the tangent space's own slice scatter: only a rule builds one
-tangent/scatter_take_arr	engine-autodiff	the tangent space's own row scatter: only a rule builds one
-struct/append_arr	engine-autodiff	the loop-state rewrite's append: a graph-machinery node, not a program's word
+scatter_into	engine-autodiff	the tangent space's own scatter: only a rule builds one, no program writes one
+scatter_slice	engine-autodiff	the tangent space's own slice scatter: only a rule builds one
+scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule builds one
 struct/append_arr_owned	engine-autodiff	the in-place form of that append: the same rewritten loop, same machinery
-struct/copy_arr	engine-autodiff	the private copy a rewritten loop starts from: machinery, the identity on values
 
 # ---- 乙: the tensor module's gradient operators ------------------------------------------------
 #
@@ -135,10 +133,6 @@ access_key	engine-autodiff	the same read by name for a struct field (`:op/access
 slice_sub	lane-rulesets	no `jvp_slice_sub`: the library's forward half stops a program before the reverse is asked
 idx_take	lane-rulesets	the subscript read's forward law is `jvp_idx_arr` for the two-word form; the slab form has no `jvp_*`
 
-# ---- 丙: the model operators (`modules/nn`), none of which the rulesets file for ---------------
-
-
-softmax_cross_entropy_labels	lane-rulesets	`nn`: the same kernel and the same wall as the row above (`softmax_cross_entropy_labels` shares `softmax_cross_entropy_grad`), measured with the same sentence; the label form differs only in that its target is an integer array, which is not the operand whose type matters here.
 # ---- 甲, settled elsewhere: the rows another lane owns ----------------------------------------
 
 log_d	lane-missinglaws	the law is filed for the backward half only (`rulesets/transpose.cml#log_d_t`); the engine's derivative table has no `log_d` row, and no reading asks it for one
