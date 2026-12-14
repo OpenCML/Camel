@@ -378,8 +378,8 @@ void scatterSliceArray(
 // A call of the function form that leaves the step out is read here as the forward kernel reads
 // it: step 1, the value the declaration defaults it to. The subscript's lowering always writes all
 // five words, so a node of four is a function-form call -- and the adjoint answers every call the
-// forward rule accepts (`src/builtin/modules/globals.cpp`, `coreSliceFunctionResolver`), not only
-// the five-word ones.
+// forward rule accepts (`src/kernel/builtin/modules/globals.cpp`, `coreSliceFunctionResolver`), not
+// only the five-word ones.
 void sliceSubArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 4 || call.inputs.size() > 5) {
         throw std::runtime_error(

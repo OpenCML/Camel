@@ -6,11 +6,12 @@
  * formatting.
  *
  * A log call's arguments are erased here into a fixed shape and substituted in one place,
- * `src/utils/log_format.cpp`: formatting them in the macro itself, inside `camel/utils/log.h`, the
- * header every translation unit includes, would instantiate the whole format engine -- the
- * format-string scanner, the sinks, a formatter for every argument type of every call site -- once
- * per unit that can log, whether or not that unit ever emits a line. That one substitution site is
- * the equivalent of what `camel/core/error/diagnostics/arguments.h` does for a diagnostic message.
+ * `src/kernel/utils/log_format.cpp`: formatting them in the macro itself, inside
+ * `camel/utils/log.h`, the header every translation unit includes, would instantiate the whole
+ * format engine -- the format-string scanner, the sinks, a formatter for every argument type of
+ * every call site -- once per unit that can log, whether or not that unit ever emits a line. That
+ * one substitution site is the equivalent of what `camel/core/error/diagnostics/arguments.h` does
+ * for a diagnostic message.
  *
  * A log call site carries a format *specifier* (`{:>4}`, `{:p}`), which a diagnostic message does
  * not, so the substitution site hands each field's specifier to the standard engine for the erased
@@ -242,9 +243,10 @@ template <typename... Args> class LogFormatString {
     std::string_view text_;
 };
 
-/// Substitutes the erased \p arguments into \p pattern. Defined in `src/utils/log_format.cpp`,
-/// which is the only translation unit that instantiates the format engine for logging; a pattern
-/// that does not match its arguments throws `std::format_error`.
+/// Substitutes the erased \p arguments into \p pattern. Defined in
+/// `src/kernel/utils/log_format.cpp`, which is the only translation unit that instantiates the
+/// format engine for logging; a pattern that does not match its arguments throws
+/// `std::format_error`.
 std::string
 formatLogMessage(std::string_view pattern, const LogArgument *arguments, std::size_t count);
 

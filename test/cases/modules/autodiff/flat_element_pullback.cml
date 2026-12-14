@@ -3,7 +3,7 @@
  * the gradient of that read goes back to the same flat element: the pullback is a zero array of the
  * value's shape with the element's gradient added at the position the read took, and its bound is
  * the element count -- not the first dimension's length. The two counts are the two
- * `__index_arr__` decides between (src/builtin/operators/struct.cpp), and its adjoint
+ * `__index_arr__` decides between (src/kernel/builtin/operators/struct.cpp), and its adjoint
  * (`__tangent/scatter_add_arr__`) has to decide the same way, which is what the pair below pins:
  *
  *   flat(xs, 0) of [[w, 2.0], [3.0, 4.0]]  -> 1.0   (the position is in the first row)

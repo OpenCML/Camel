@@ -14,8 +14,8 @@
  * The asking is the command line: `--trace transforms`, and several areas with commas
  * (`--trace transforms,plan`). It is not an environment variable -- a run's behaviour is decided by
  * the program, the command line and the build options (design principles 9.3), and
- * `test/tools/check-env-switches.mjs` keeps the environment from growing switches -- and it is not a
- * pass parameter either, measured: two entries that pin a reading write `args = ["${case}"]` and
+ * `test/tools/check-env-switches.mjs` keeps the environment from growing switches -- and it is not
+ * a pass parameter either, measured: two entries that pin a reading write `args = ["${case}"]` and
  * name no pass at all (the `std::nvm` fallback), so a parameter has nowhere to hang.
  *
  * **The stream and the silence live here, once.** An area registers its name and nothing else
@@ -34,10 +34,10 @@
  * keeps the sentence for a refused transform on stderr always, because a reader who never heard of
  * `--trace` still has to be able to read why their derivative was refused.
  *
- * The definitions are in `src/core/trace.cpp` and not inline here on purpose: the switch is read by
- * code in `libcamel` and written by code in `camel.exe`, and a function-local `static` in a header
- * gives each module its own copy -- the first shape of this file did exactly that and the switch set
- * on the command line never reached a transform.
+ * The definitions are in `src/kernel/core/trace.cpp` and not inline here on purpose: the switch is
+ * read by code in `libcamel` and written by code in `camel.exe`, and a function-local `static` in a
+ * header gives each module its own copy -- the first shape of this file did exactly that and the
+ * switch set on the command line never reached a transform.
  */
 
 #pragma once

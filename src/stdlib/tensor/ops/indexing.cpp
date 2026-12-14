@@ -368,8 +368,8 @@ std::optional<IndexedInstance> takeIndexing(const InferContext &ctx) {
  * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 5.4),
  * for any rank and any axis. The bounds are `int?`, so a bound the source left out is the null of
  * that type and a call that leaves the step out stands for 1, the value the kernel defaults it to
- * (sliceRange, src/builtin/operators/struct.cpp). A null bound is read here for the positions it
- * stands for and for nothing else: the interval below is a written bound's.
+ * (sliceRange, src/kernel/builtin/operators/struct.cpp). A null bound is read here for the
+ * positions it stands for and for nothing else: the interval below is a written bound's.
  *
  * A bound is a position from 0 to the axis' length, a negative one is a fault, and the end is
  * one past the last position taken (3.9): there is nothing to normalize, and the value of a

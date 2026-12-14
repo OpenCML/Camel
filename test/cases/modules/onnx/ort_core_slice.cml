@@ -27,7 +27,7 @@
  * `range(n - 1, -1, -2)` with `range(0, n, 2)`, `range(n - 1, -1, -1)` with `[..]`, and
  * `[.., range(3, -1, -2)]` with `[.., range(0, 4, 2)]`, where `n` is the extent of the axis. A
  * backward slice's end that the source did not write is the position before the first element,
- * which the kernel reads as -1 (`src/builtin/operators/struct.cpp`, `sliceRange`); ONNX names
+ * which the kernel reads as -1 (`src/kernel/builtin/operators/struct.cpp`, `sliceRange`); ONNX names
  * that position with an end below every extent and clamps a
  * negative step's end to -1, where an end of -1 would be added to the extent and read as the axis'
  * last position instead, leaving the slice empty. MODE=sweep is that same backward slice of an axis

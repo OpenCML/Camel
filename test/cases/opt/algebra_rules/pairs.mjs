@@ -1,5 +1,5 @@
 // The graphs of the divergence corpus, node by node and edge by edge, against the reference mode
-// this tree runs: `std::cxx::algebra neutral_only=true` (`src/passes/opt/generic/algebra.cpp`), the
+// this tree runs: `std::cxx::algebra neutral_only=true` (`src/stdlib/std/cxx/opt/generic/algebra.cpp`), the
 // `by_cpp` snapshot beside this entry, whose `std::jgir` dump this reads. The run being verified is
 // the library's. Every graph of the corpus is examined; `main` and `effect_mul_zero` are the same
 // graph on the two sides (compared by the terms `compareGirDotIsomorphic` uses: a node is its kind,
@@ -9,7 +9,7 @@
 //   `anchor_add`, `anchor_mul32`  the graph's named node, and the one place the two sides answer
 //       differently. The C++ pass keeps the add (the product at i32) as the graph's exit, its output
 //       and its returned value, because `isReplaceable` refuses to rewrite those three nodes
-//       (`src/passes/opt/generic/rewrite.cpp`), so its exit is the operation and that operation
+//       (`src/stdlib/std/cxx/opt/generic/rewrite.cpp`), so its exit is the operation and that operation
 //       reads the port and the constant. The rule engine rewrites the matched node and **moves the
 //       anchor onto the replacement**: this is
 //       (the engine moves the anchor onto the node the rule's right side wrote, as the C++

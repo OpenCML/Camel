@@ -102,7 +102,7 @@ slot_t makeSlotFromPrimitiveData(const data_ptr_t &data) {
         auto halfData = tt::as_shared<camel::core::data::HalfData>(data);
         // A bf16 or f16 value occupies the low two bytes of the slot, the 16-bit pattern of the
         // value zero-extended, which is the same two bytes a compact array of the type holds
-        // (src/core/rtdata/array.cpp, readLeafSlow/writeLeafSlow).
+        // (src/kernel/core/rtdata/array.cpp, readLeafSlow/writeLeafSlow).
         return halfSlotOfBits(halfData->bits());
     }
 

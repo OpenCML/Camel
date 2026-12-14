@@ -4,10 +4,10 @@
 /*
  * The assertion an internal invariant is written against.
  *
- * The failure path lives in `src/utils/assert.cpp`: printing it needs `<iostream>` (and, with the
- * standard library this project builds against, `<format>` behind it), and this header is included
- * by every translation unit -- so the printing stays in the one place that can fail instead of
- * being parsed by each of them. `ASSERT` compiles to nothing under `NDEBUG`.
+ * The failure path lives in `src/kernel/utils/assert.cpp`: printing it needs `<iostream>` (and,
+ * with the standard library this project builds against, `<format>` behind it), and this header is
+ * included by every translation unit -- so the printing stays in the one place that can fail
+ * instead of being parsed by each of them. `ASSERT` compiles to nothing under `NDEBUG`.
  */
 
 #pragma once
@@ -57,7 +57,7 @@ inline void set_assert_handler(AssertHandlerFn h) { get_assert_handler_ref() = h
 inline AssertHandlerFn get_assert_handler() { return get_assert_handler_ref(); }
 
 /// Reports the failed assertion to the handler, or to `stderr` with the stack trace when no
-/// handler is installed, then aborts. Defined in `src/utils/assert.cpp`.
+/// handler is installed, then aborts. Defined in `src/kernel/utils/assert.cpp`.
 [[noreturn]] void handle_assert_failure(
     const std::string &expression, const std::string &suggestion,
     const std::source_location location = std::source_location::current());

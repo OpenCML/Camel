@@ -229,7 +229,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 # The same three operators asked of the **engine's** table, which is a second registry written
-# separately from these laws (`src/core/derivative.cpp`, keyed by the operator's URI, against
+# separately from these laws (`src/kernel/core/derivative.cpp`, keyed by the operator's URI, against
 # `stdlib/rulesets/transpose.cml`, keyed by the rule's left-hand head). Each of these three names is
 # declared and exported (`stdlib/tensor.cml`), so a program writes the stated spelling itself; until
 # `modules/tensor/ops/reduction_ops.cpp#sumStatedVjp` and its two neighbours existed, `grad` refused

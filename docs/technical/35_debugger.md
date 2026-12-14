@@ -600,8 +600,8 @@ launch attributes above, breakpoints for the language, an initial configuration 
 snippets, and registers a `DebugAdapterDescriptorFactory` that returns
 `DebugAdapterExecutable(<camel-db>, ['--dap'])`; `camel-db` is found by the setting
 `camel.debugger.path`, `$CAMEL_HOME/bin`, then `PATH`. A configuration provider debugs the
-current file on F5 when there is no `launch.json`. `scripts/check-manifest.mjs` checks the
-contribution against the adapter's source (every launch attribute is one the adapter reads).
+current file on F5 when there is no `launch.json`. The extension's manifest mirrors the
+adapter's source (every launch attribute is one the adapter reads).
 
 ### 7.4 The REPL
 

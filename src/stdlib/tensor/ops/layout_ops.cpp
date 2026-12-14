@@ -649,7 +649,8 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
 // cotangent of the element goes back to the position that was read, and every other position keeps
 // a zero (design principles 9.9: the reverse of a gather is a scatter-add). That is the adjoint the
 // core files for the same read under its own spelling
-// (`src/builtin/operators/derivative.cpp#idxArrayVjp`), and the position is the node's own operand.
+// (`src/kernel/builtin/operators/derivative.cpp#idxArrayVjp`), and the position is the node's own
+// operand.
 //
 // The zeros are `:tangent/zeros_arr` of `t` and not an array built from `length`: a pullback rule
 // is handed the operand, and the length that operand holds is the one `elementAtKernel` checked the
@@ -691,7 +692,7 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
 // `rulesets.transpose`'s `pick_at_t` builds its zeros from `length` and reads nothing of the array.
 //
 // It is a second spelling of `:op/idx_arr` rather than a third operand of it, because that
-// operator's key is filed at two operands in the core (`src/core/forward.cpp`,
+// operator's key is filed at two operands in the core (`src/kernel/core/forward.cpp`,
 // `kRuleKeyExceptions`) and a law's parameters are bound one per operand: a law filed under it
 // cannot receive a third value (measured -- `skip=rule uri=:op/idx_arr reason=no-rule`).
 //

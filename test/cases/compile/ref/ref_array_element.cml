@@ -4,7 +4,7 @@
  *
  * The reference plan counts an operator's output as a value born with a reference of its own, and
  * gives that reference back where the value is last read. An element read makes no such value --
- * `Array::getSlot` answers the slot the array holds (src/builtin/operators/struct.cpp
+ * `Array::getSlot` answers the slot the array holds (src/kernel/builtin/operators/struct.cpp
  * #__index_arr__), so the array is what holds the box. Read as a producer, `xs[0]` looked like a
  * value born at the index, and the reference given back there was one nobody had taken: the box
  * was released while the array, and the name bound to it, still held it. What followed was a write

@@ -203,10 +203,10 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
 
 /// The first value of a state, handed over as the loop's own name for it: a value another name
 /// already holds is a share of its storage (`Array::shareForSecondName`), the same hand-off a `var`
-/// store makes (`src/builtin/operators/ops.cpp`). A value in the static area always has another
-/// reader -- the program reads it again the next time it evaluates the loop's site -- so the first
-/// in-place writer over it copies it first, and after that every round asks the array itself
-/// whether it can write in place (`Array::writableInPlace`, design:
+/// store makes (`src/kernel/builtin/operators/ops.cpp`). A value in the static area always has
+/// another reader -- the program reads it again the next time it evaluates the loop's site -- so
+/// the first in-place writer over it copies it first, and after that every round asks the array
+/// itself whether it can write in place (`Array::writableInPlace`, design:
 /// docs/design/arrays-memory/README.cn.md 4.3).
 inline slot_t sharedStateValue(slot_t value, const camel::core::type::Type *valueType) {
     if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {

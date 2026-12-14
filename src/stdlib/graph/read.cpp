@@ -236,8 +236,9 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
         return handleArray(HandleKind::Node, items);
     }
     // The nodes in *canonical* order, not in NodeId order (design principles 9.5): the order the
-    // graph's own structure decides, which `src/runtime/canonical.cpp` already computes for the
-    // block naming and for `same_graph`. Two writings that differ only in what the source spelled
+    // graph's own structure decides, which `src/kernel/runtime/canonical.cpp` already computes for
+    // the block naming and for `same_graph`. Two writings that differ only in what the source
+    // spelled
     // -- two statements swapped, a variable renamed -- give one order here, so a pass that pairs
     // neighbours in it gives one answer for both.
     for (uint32_t ref : canonicalNodeRefs(handle)) {

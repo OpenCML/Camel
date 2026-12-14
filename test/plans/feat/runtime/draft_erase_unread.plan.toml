@@ -14,7 +14,7 @@ desc = "The permission `GraphDraft::eraseUnreadNodes` asks: a set that a node ou
 #
 # So this plan pins the half a program cannot: it is the reverse verification that makes the
 # permission a checked fact. With `GraphDraft::eraseUnreadNodes` made to answer `true` without
-# asking (`src/runtime/draft.cpp`), `refused=1` and the two `alive_` readings on the first line stop
+# asking (`src/kernel/runtime/draft.cpp`), `refused=1` and the two `alive_` readings on the first line stop
 # matching and this case goes red; with the erase removed, the accept lines stop matching. The two
 # sides are printed in one run so that neither can pass on an interface that does only one of them.
 [[tests]]

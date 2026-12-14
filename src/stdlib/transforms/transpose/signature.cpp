@@ -354,11 +354,11 @@ camel::core::type::ArrayType *intArrayTypeOf() {
 ///
 /// The shape is not read off any value: it is asked of the language, `extent_of::<A>()`, whose one
 /// spelling is `camel::core::type::statedExtentsOf` -- the same rule the builtin's resolver answers
-/// with (`src/builtin/operators/struct.cpp#extentOfResolver`), so the walk and a program that
-/// writes `extent_of::<float[2, 3]>()` read one fact the same way. What this writes into the graph
-/// is that answer, the `int[]` itself: a law of the reduction family (`sum_from_type_t` and its
-/// neighbours) is handed the extents and builds what it needs from them, so no array stands in for
-/// the operand and no element of one can be read by mistake.
+/// with (`src/kernel/builtin/operators/struct.cpp#extentOfResolver`), so the walk and a program
+/// that writes `extent_of::<float[2, 3]>()` read one fact the same way. What this writes into the
+/// graph is that answer, the `int[]` itself: a law of the reduction family (`sum_from_type_t` and
+/// its neighbours) is handed the extents and builds what it needs from them, so no array stands in
+/// for the operand and no element of one can be read by mistake.
 ///
 /// Nothing when the type states no shape: then the caller refuses by name instead of inventing one.
 /// The extents a type's shape states, or nothing when the type leaves one of them open.

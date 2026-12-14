@@ -3,7 +3,7 @@
 
 /*
  * Three test-only passes that hand the pipeline a graph it must refuse. Two are caught by the check
- * every pass ends with (src/execute/pass.cpp, `entryExitViolation` and `portDeclarationViolation`):
+ * every pass ends with (src/kernel/execute/pass.cpp, `entryExitViolation` and `portDeclarationViolation`):
  * one loses the exit node of the program's own graph, one leaves an operator port reading a node of
  * no type. The third writes a port at a node the graph does not have at all, which the commit has to
  * refuse before it encodes a version around it -- a reference to nothing cannot be written down.

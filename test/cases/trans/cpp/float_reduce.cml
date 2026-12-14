@@ -1,5 +1,5 @@
 // The reductions of `stdlib::array` that name their element type in the operator they compile to
-// (`array:sum_d`, `array:sort_d`, `array:elements`; src/builtin/operators/array_reduce.cpp and
+// (`array:sum_d`, `array:sort_d`, `array:elements`; src/kernel/builtin/operators/array_reduce.cpp and
 // array_axis.cpp): the elements added in f64, the elements as one run in row-major order, and the
 // order `sort` gives -- ties where they stand, -0 below +0, as `min` and `max` order them
 // (design principles 7.7).

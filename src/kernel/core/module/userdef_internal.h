@@ -7,8 +7,8 @@
  * compile-graph details.
  *
  * The front end of a module written in Camel is the compiler's object
- * (`src/compile/module_source.cpp`). The kernel keeps it as an opaque handle and touches it only
- * through this class: what it opens here are the three things the loader needs of the module's
+ * (`src/compile/src/module_source.cpp`). The kernel keeps it as an opaque handle and touches it
+ * only through this class: what it opens here are the three things the loader needs of the module's
  * own state, and nothing in the kernel interprets the handle.
  */
 

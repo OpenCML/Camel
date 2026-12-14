@@ -41,8 +41,8 @@ inline constexpr size_t kCycleEdgeKindCount = static_cast<size_t>(CycleEdgeKind:
  *
  * `Edges` is an adaptor the walk reads: `slotCount()`, `present(ref)` and `inputsOf(ref, kind)`,
  * the last returning a span that stays valid until the next call. An editable draft adapts its own
- * five lists (src/passes/opt/generic/rewrite.cpp); a frozen graph adapts a GCGraph, whose order and
- * sync edges are records rather than runs of refs (src/runtime/graph_edges.cpp).
+ * five lists (src/stdlib/std/cxx/opt/generic/rewrite.cpp); a frozen graph adapts a GCGraph, whose
+ * order and sync edges are records rather than runs of refs (src/kernel/runtime/graph_edges.cpp).
  */
 template <class Edges>
 gc_node_ref_t findInputCycle(Edges &edges, std::vector<gc_node_ref_t> *path = nullptr) {

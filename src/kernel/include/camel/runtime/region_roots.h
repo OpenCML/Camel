@@ -14,8 +14,8 @@
  * region that writes an external resource or a handle by effect (an operator, a call, a branch or
  * a loop alike) gets a sync edge to the region's exit, whether or not its value is read, and
  * execution, cleanup and every back end only follow edges. So the use is laid once, by
- * `Builder::layRegionWriteEdges` (src/compile/gir/builder_diagnostics.cpp), from the node to the
- * exit of the region that decides it -- `RegionRecord::result`, the node whose value the region
+ * `Builder::layRegionWriteEdges` (src/compile/src/gir/builder_diagnostics.cpp), from the node to
+ * the exit of the region that decides it -- `RegionRecord::result`, the node whose value the region
  * yields -- and every walk follows edges from then on.
  *
  * What is left here is the question that edge needs answered: which region decides whether a node

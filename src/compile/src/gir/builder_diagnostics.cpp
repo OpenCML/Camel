@@ -466,7 +466,8 @@ void Builder::layRegionWriteEdges() {
     // `exit` first, and the three are not interchangeable: `output` and `exit` are the node the
     // graph's execution ends at, which is what a write is carried by, while `return` is the node a
     // *value* is read from -- for a body whose statements end in a value nobody returns, `return`
-    // names a node of another type (`test/cases/undefined/chain_place_after_a_branch.cml`).
+    // names a node of another type
+    // (`test/cases/compile/transforms/chain_place_after_a_branch.cml`).
     regionWrites_.clear();
     for (const ModuleUnit *unit : program_->unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {

@@ -413,7 +413,7 @@ function readReferenceModules() {
 // ---- the tree's declaration modules ---------------------------------------------------------
 
 // The name a module directory registers itself with, or null when its C++ side has no
-// `BuiltinModule` (a plain Camel module). Only `module.cpp` and `src/module.cpp` are read: a
+// `BuiltinModule` (a plain Camel module). Only a module directory's `module.cpp`, and the `module.cpp` one level down inside it, are read: a
 // `BuiltinModule` in some other file is not the module's registration.
 function builtinModuleName(dir) {
     const pattern = /\bBuiltinModule\s*\(\s*"([^"]+)"/

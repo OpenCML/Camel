@@ -14,7 +14,7 @@
  *
  * The keeper a pass writes when a removal takes the last use of a node whose running is observed is
  * a `GATE` -- a node kind, not an operator (design principles 3.3, edges.cn.md 5.3) -- so it holds no
- * URI and has no family here. `src/passes/opt/generic/rewrite.cpp#keepThroughValue` writes it, as a
+ * URI and has no family here. `src/stdlib/std/cxx/opt/generic/rewrite.cpp#keepThroughValue` writes it, as a
  * node of the draft's own (`GraphDraft::addGateNode`, include/camel/runtime/draft.h).
  *
  * The denominator is printed and not pinned: it is every case of the corpus directory, so it moves

@@ -56,8 +56,8 @@ Record makeRange(Opt<int64_t> start, Opt<int64_t> stop, int64_t step, const Site
     return makeRange<Record>(start, stop, step);
 }
 
-/// `s.field = value` (:op/set_field, src/builtin/operators/set_value.cpp): the record with that
-/// field changed. The record the caller had is untouched -- it is a value, and the store is a
+/// `s.field = value` (:op/set_field, src/kernel/builtin/operators/set_value.cpp): the record with
+/// that field changed. The record the caller had is untouched -- it is a value, and the store is a
 /// copy of it, as the runtime's plain form of the store is.
 template <typename Record, typename Field, typename Value>
 Record setField(Record record, Field Record::*field, Value &&value) {

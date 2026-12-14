@@ -62,7 +62,7 @@
 # That measurement is CPU for the same reason as the four ceilings: the wall clock of those same
 # phases read 21 us per declaration on the quiet host and 75-104 us at load 106-112 
 # while the CPU reading of the same rounds is 27.5-28.5 us in every window measured at load 68-112.
-# The compiler henceforth writes `cpu_ns` beside `wall_ns` per phase (src/utils/phase_timer.cpp), and
+# The compiler henceforth writes `cpu_ns` beside `wall_ns` per phase (src/kernel/utils/phase_timer.cpp), and
 # a platform with no process CPU clock makes the line report an error instead of reading the wall
 # clock.
 #

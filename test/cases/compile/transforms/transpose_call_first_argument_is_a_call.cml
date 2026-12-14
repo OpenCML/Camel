@@ -23,7 +23,7 @@
 // So the callee it transposed was `g`, which is not the callee of this call at all -- it is the callee of
 // the *first argument*. The branch it landed in (`modules/transforms/transpose/walk.cpp#buildTransposeMember`,
 // `argumentAt == 1`) wrote the transposed call with that callee in the call's first ordinary input and no
-// `with` input, which `src/runtime/graph.cpp` refuses to run:
+// `with` input, which `src/kernel/runtime/graph.cpp` refuses to run:
 //
 //     error[RuntimeDiag::PassInternalError]: Pass 'std::run' failed with an internal error:
 //     Runtime graph 'transpose_of_f' has CALL node 2 without callee input.

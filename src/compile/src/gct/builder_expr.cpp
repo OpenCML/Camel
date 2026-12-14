@@ -1559,8 +1559,8 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         // token the program wrote decides which, so no reader has to guess from the operands.
         //
         // It is not handed to the built-in macro operator `oper::MacroCmp` (`:macro/cmp`,
-        // src/builtin/operators/macro.cpp), whose resolver takes two functions and answers with
-        // the exit type of the right one. That path cannot build a composition at all — a
+        // src/kernel/builtin/operators/macro.cpp), whose resolver takes two functions and answers
+        // with the exit type of the right one. That path cannot build a composition at all — a
         // value of a function type is a graph, and no built-in executor has one — and it has no
         // reading for two integers. The operator and its executor stay registered; the compiler
         // has no user for them.

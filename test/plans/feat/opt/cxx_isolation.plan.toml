@@ -10,7 +10,7 @@ tags = ["feat", "opt", "cxx", "differential", "fold", "cse", "algebra"]
 # experiment is the reading kept in this repository's history.
 #
 # The comparison is a run, not a reading. `std::jgir canonical=true` writes the document the
-# equivalence checker reads (src/passes/trans/json/gir_canonical.cpp): the graph and node names,
+# equivalence checker reads (src/stdlib/std/gir/json/gir_canonical.cpp): the graph and node names,
 # the node ids and the source origins are dropped, the ordering edges are reduced to the part no
 # other path implies, the keys are in a canonical order and the node order comes from the graph's
 # own structure. Two runs that produced the same graph therefore print the same bytes. No entry

@@ -34,7 +34,7 @@
  *     aggregate on the reverse tape). The user never sees those, and only the
  *     members that need a gradient are kept, a discrete member and a function
  *     member being dropped. That is an implementation choice, not a language
- *     rule; see `keepsInTangent` in src/core/derivative.cpp.
+ *     rule; see `keepsInTangent` in src/kernel/core/derivative.cpp.
  *
  * The builtin scalar
  * operators and types register here from the builtin module; tensor, nn and

@@ -410,8 +410,8 @@ slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
 /// (docs/design/graph-editing/README.cn.md 8.4 puts `add_param` after that head for exactly this
 /// reason). So the graph this leaves is a graph whose port list is one entry longer than its
 /// signature, which is what a commit refuses and names (`EdgeChecker::checkPortTypes`,
-/// src/runtime/graph_edges.cpp); a caller that also states the widened signature publishes, and
-/// `test::add_param` reads both halves.
+/// src/kernel/runtime/graph_edges.cpp); a caller that also states the widened signature publishes,
+/// and `test::add_param` reads both halves.
 slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site     = "graph.add_param";
     const auto *likeHandle      = norm.get<Handle *>(0);
@@ -1334,7 +1334,7 @@ slot_t outlineKernel(ArgsView &, ArgsView &norm, Context &) {
 /// way. The commit is a value: it never installs the context's program, whoever the transaction
 /// was opened on (design principles 9.1: a transform gives a new value and changes nothing
 /// another holder sees). Only the pass driver installs a program, the one a pass hands on
-/// (src/execute/camel_pass.cpp).
+/// (src/kernel/execute/camel_pass.cpp).
 slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // The draft the edits were written through is the argument: it is the one value that holds the
     // session, and it is what `open` answered (design 15.3 has no transaction value to pass).

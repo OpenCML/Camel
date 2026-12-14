@@ -66,7 +66,7 @@ extern void *__libc_realloc(void *ptr, size_t size);
 extern void *__libc_memalign(size_t alignment, size_t size);
 extern void __libc_free(void *ptr);
 
-/* The layout libcamel reads (AllocCounters in src/utils/phase_timer.cpp). */
+/* The layout libcamel reads (AllocCounters in src/kernel/utils/phase_timer.cpp). */
 struct camel_allocshim_totals {
     uint64_t allocations;
     uint64_t bytes;

@@ -2472,8 +2472,8 @@ namespace {
 
 /// Whether the commit checks of analysis 4.1 are asked of a pass that rewrites through the graph
 /// module alone. The pass answers a fact (`rewritesThroughTheGraphModuleOnly`, true for every pass
-/// written in Camel, src/execute/camel_pass.cpp); whether the two checks are asked of it is this
-/// question, and it is a build question: such a pass cannot build the defect, so the saving is
+/// written in Camel, src/kernel/execute/camel_pass.cpp); whether the two checks are asked of it is
+/// this question, and it is a build question: such a pass cannot build the defect, so the saving is
 /// kept only where it is
 /// paid for -- a shipped build does not ask, a debug build asks, and a test asks
 /// (`setCamelPassCommitChecksEnabled`). The theorem is why the shipped build may skip; reading it

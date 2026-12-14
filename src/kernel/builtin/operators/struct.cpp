@@ -725,7 +725,7 @@ ArrayType *resultArrayType(Type *declared, const Array *values, std::span<const 
 // already hands a loop's round (`Array::firstDimensionElement`), a view of the row when the array
 // is compact; a deeper axis has no run of the block to share and is copied, which is the deviation
 // a slice of another axis records. The string, tuple and struct positions of the same operator are
-// read by its own dispatch (`__builtin__idx__`, src/builtin/operators/ops.cpp).
+// read by its own dispatch (`__builtin__idx__`, src/kernel/builtin/operators/ops.cpp).
 slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;

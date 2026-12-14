@@ -4,8 +4,8 @@
  *
  * `leaks` has a right side whose second constant term faults when the rule is applied: `1 / 0` is a
  * `DivisionByZero` at the application, and the engine reads a right side whose constant does not
- * evaluate as "this application does not happen" (`RuleSkipped`, src/runtime/rules.cpp, caught by
- * both drivers, src/runtime/writings_driver.cpp) and goes on to the next match. The *first* constant
+ * evaluate as "this application does not happen" (`RuleSkipped`, src/kernel/runtime/rules.cpp, caught by
+ * both drivers, src/kernel/runtime/writings_driver.cpp) and goes on to the next match. The *first* constant
  * term of the same right side, `2 * 3`, is one the engine can make, and it makes the constants it
  * needs on the way: `2`, `3` and their product before the fault, `0` on the way into the fault.
  *

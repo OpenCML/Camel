@@ -25,9 +25,9 @@ namespace camel::runtime {
 /// origin when the node records one -- a node a rewrite built records none, which is why this
 /// report can stand without a position.
 ///
-/// Thrown by `validateRuntimeGraphEdges` (src/runtime/graph_edges.cpp#, `EdgeChecker`), where the
-/// graph is frozen, so no back end is ever handed such a graph; caught by the pass boundary
-/// (src/execute/pass.cpp#, `reportPassFailure`).
+/// Thrown by `validateRuntimeGraphEdges` (src/kernel/runtime/graph_edges.cpp#, `EdgeChecker`),
+/// where the graph is frozen, so no back end is ever handed such a graph; caught by the pass
+/// boundary (src/kernel/execute/pass.cpp#, `reportPassFailure`).
 class GraphExitTypeMismatch : public std::runtime_error {
   public:
     GraphExitTypeMismatch(

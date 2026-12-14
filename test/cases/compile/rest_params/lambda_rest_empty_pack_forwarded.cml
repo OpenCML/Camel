@@ -7,7 +7,7 @@
 // `add3(1.0, 2.0)` and the third parameter takes its default: 3.0. The name was not
 // bound at all and this line was `UnresolvedReference: 'ys'`, while the same forwarding written in a
 // declaration (`func pad(...ys) = add3(1.0, ...ys)`, called as `pad(1.0)`) answered: one construct
-// with two answers, and the lambda's was the refusal (`src/compile/gir/builder.cpp`, the rest
+// with two answers, and the lambda's was the refusal (`src/compile/src/gir/builder.cpp`, the rest
 // parameter's tuple was built only when it had a member).
 //
 // The one-member pack is here beside it, because the point is that the empty one is not a case of

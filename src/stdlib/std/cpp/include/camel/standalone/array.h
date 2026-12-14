@@ -12,7 +12,7 @@
  * generated code passes its last use (std::move) and nothing else holds the block, they change
  * it in place, so `acc = acc->append<x>` in a loop is linear.
  *
- * The operations follow the runtime's (src/builtin/operators/struct.cpp, ops.cpp), faults
+ * The operations follow the runtime's (src/kernel/builtin/operators/struct.cpp, ops.cpp), faults
  * included.
  */
 
@@ -544,8 +544,8 @@ template <typename T> Array<T> atRow(const Array<T> &xs, int64_t index, const Si
 /// to write: a value that does not hold the extents the type states is the fault the interpreter
 /// reports, in its own words and its own place -- `conversion to 'f32[2, 3]' failed: the array has
 /// shape [3, 2]`, which is what `ArrayType::castSlotFrom` writes
-/// (src/core/type/composite/array.cpp), so the program's report is the interpreter's byte for byte.
-/// A stated extent of -1 is one the type leaves open (`f32[?, 7]`) and is not checked.
+/// (src/kernel/core/type/composite/array.cpp), so the program's report is the interpreter's byte
+/// for byte. A stated extent of -1 is one the type leaves open (`f32[?, 7]`) and is not checked.
 template <typename T>
 Array<T> asShape(
     const Array<T> &xs, std::initializer_list<int64_t> extents, const char *typeText,
@@ -664,10 +664,11 @@ setAt(Array<T> xs, int64_t index, std::type_identity_t<T> value, Reuse reuse, co
     return xs;
 }
 
-/// `array:elements` (src/builtin/operators/array_axis.cpp): the elements in row-major order as an
-/// array of one dimension. An rt::Array keeps the shape its type stated (design principles 5.4),
-/// so a value of several dimensions has to lose it here: `len` is the length of the first
-/// dimension (stdlib/prelude.cml), and every operator that reads a length after `some_elements`
+/// `array:elements` (src/kernel/builtin/operators/array_axis.cpp): the elements in row-major order
+/// as an array of one dimension. An rt::Array keeps the shape its type stated (design
+/// principles 5.4), so a value of several dimensions has to lose it here: `len` is the length of
+/// the first dimension (stdlib/prelude.cml), and every operator that reads a length after
+/// `some_elements`
 /// -- `array::mean` divides by `len(es)` -- means the element count, which is the first dimension
 /// of the flat run and not of the shaped one. A value of one dimension is returned as it stands.
 template <typename T> Array<T> flatten(const Array<T> &xs) {
@@ -892,8 +893,8 @@ template <typename T> T last(const Array<T> &xs, const Site &site) {
 
 /// The order `min`, `max`, `argsort` and `sort` put two keys in (design principles 7.7): every NaN
 /// after every number, -0 below +0, else the usual one; a string by its bytes and false below
-/// true. It is the runtime's own `numberLess` (src/builtin/operators/array.cpp), stated here once
-/// because the four kernels that read it are also here.
+/// true. It is the runtime's own `numberLess` (src/kernel/builtin/operators/array.cpp), stated here
+/// once because the four kernels that read it are also here.
 template <typename T> bool numberLess(const T &a, const T &b) {
     if constexpr (std::is_floating_point_v<T>) {
         if (std::isnan(b)) {
@@ -909,14 +910,15 @@ template <typename T> bool numberLess(const T &a, const T &b) {
     return a < b;
 }
 
-/// `array:sort_*` (src/builtin/operators/array.cpp): the elements in the order `min` and `max` use
-/// (design principles 7.7) -- every NaN after every number, -0 below +0, else the usual one -- and
-/// ties in the order they stand, so the result is the one `xs[argsort(xs)]` gives, a stable sort
-/// of the clone the returning form of the store makes. The shape travels with the elements: it is
-/// the value's own, and sorting a run does not change it. `reuse` is the plan's answer for the
-/// node; the returning form builds a block of its own whatever it says, so the answer cannot change
-/// the work here -- it is carried so that the generated code and `camel inspect --copies` name one
-/// table, and the in-place form's reuse is the store's and not this call's.
+/// `array:sort_*` (src/kernel/builtin/operators/array.cpp): the elements in the order `min` and
+/// `max` use (design principles 7.7) -- every NaN after every number, -0 below +0, else the usual
+/// one -- and ties in the order they stand, so the result is the one `xs[argsort(xs)]` gives, a
+/// stable sort of the clone the returning form of the store makes. The shape travels with the
+/// elements: it is the value's own, and sorting a run does not change it. `reuse` is the plan's
+/// answer for the node; the returning form builds a block of its own whatever it says, so the
+/// answer cannot change the work here -- it is carried so that the generated code and `camel
+/// inspect --copies` name one table, and the in-place form's reuse is the store's and not this
+/// call's.
 template <typename T> Array<T> sorted(const Array<T> &xs, Reuse reuse) {
     (void)reuse;
     std::vector<T> items(xs.begin(), xs.end());
@@ -936,9 +938,9 @@ template <typename T> Array<T> sorted(const Array<T> &xs, Reuse reuse) {
     return out;
 }
 
-/// `array:argsort_*` (src/builtin/operators/array.cpp): the positions of the keys in ascending
-/// order of key, equal keys keeping their order (a stable sort of the positions, which is what the
-/// runtime's total order over key and position is).
+/// `array:argsort_*` (src/kernel/builtin/operators/array.cpp): the positions of the keys in
+/// ascending order of key, equal keys keeping their order (a stable sort of the positions, which is
+/// what the runtime's total order over key and position is).
 template <typename T> Array<int64_t> argsort(const Array<T> &xs) {
     const std::size_t n = xs.size();
     std::vector<std::size_t> order(n);
@@ -956,9 +958,9 @@ template <typename T> Array<int64_t> argsort(const Array<T> &xs) {
     return out;
 }
 
-/// `array:merge_sorted_*` (src/builtin/operators/array.cpp): the elements of both runs in ascending
-/// order, the meaning `sort(concat(xs, ys))` -- equal elements keep their order, those of `xs`
-/// first -- over a run each.
+/// `array:merge_sorted_*` (src/kernel/builtin/operators/array.cpp): the elements of both runs in
+/// ascending order, the meaning `sort(concat(xs, ys))` -- equal elements keep their order, those of
+/// `xs` first -- over a run each.
 template <typename T> Array<T> mergeSorted(const Array<T> &xs, const Array<T> &ys) {
     std::vector<T> items(xs.begin(), xs.end());
     for (const T &item : ys) {
@@ -976,9 +978,9 @@ template <typename T> Array<T> mergeSorted(const Array<T> &xs, const Array<T> &y
     return out;
 }
 
-/// `array:argsort_bf`, `array:argsort_f6` (src/builtin/operators/array.cpp): the positions of the
-/// elements in the order `min` and `max` use -- every NaN after every number, -0 below +0, else
-/// the usual one -- and ties in the order they stand. It is the order `sorted` states, read as
+/// `array:argsort_bf`, `array:argsort_f6` (src/kernel/builtin/operators/array.cpp): the positions
+/// of the elements in the order `min` and `max` use -- every NaN after every number, -0 below +0,
+/// else the usual one -- and ties in the order they stand. It is the order `sorted` states, read as
 /// positions instead of values, and it is what a program of a half asks for when it wants
 /// `argmax`, `argmin` or a sort rather than a total: `array::argmax` is a loop over
 /// `precedes(a, b) = argsort([b, a])[0] == 1`, so the element type of the array decides which
@@ -1114,9 +1116,9 @@ Array<T> take(const Array<T> &xs, const Array<int64_t> &positions, const Site &s
     return out;
 }
 
-/// `array:sum_d` (src/builtin/operators/array_reduce.cpp): the elements added from +0, in the order
-/// they lie, in `double` -- the accumulator the runtime's reductions use for a floating element
-/// type, whichever width the elements have.
+/// `array:sum_d` (src/kernel/builtin/operators/array_reduce.cpp): the elements added from +0, in
+/// the order they lie, in `double` -- the accumulator the runtime's reductions use for a floating
+/// element type, whichever width the elements have.
 inline double sum(const Array<double> &xs) {
     double total = 0.0;
     for (const double x : xs) {
@@ -1510,9 +1512,9 @@ template <typename R, typename T> R meanAll(const Array<T> &xs, const Site &empt
     }
 }
 
-/// `array:min_*` / `array:max_*` (src/builtin/operators/array_reduce.cpp): the fold of the elements
-/// with `minOf` / `maxOf`, which is IEEE 754-2019 minimum and maximum -- exactly associative, so
-/// the order does not change the bits -- and a reduction over no element is a fault
+/// `array:min_*` / `array:max_*` (src/kernel/builtin/operators/array_reduce.cpp): the fold of the
+/// elements with `minOf` / `maxOf`, which is IEEE 754-2019 minimum and maximum -- exactly
+/// associative, so the order does not change the bits -- and a reduction over no element is a fault
 /// (`InvalidArgument`, "a reduction over no elements"), as the declaration in stdlib/array.cml
 /// says. `site` is that fault's place, its report taking the two values in `fault`.
 template <typename T, bool Maximum> T extremeOf(const Array<T> &xs, const Site &site) {

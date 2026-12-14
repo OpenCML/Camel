@@ -10,7 +10,7 @@ desc = "What `extent_of` is today: `dim<axis>` answers one dimension's length of
 # type-to-length channel lands, the new name can be held to the same numbers, and so that "it folds
 # when the type states the extents" is a fact with a case rather than a sentence in a header
 # (`stdlib/tensor.cml`, `shapeFold` in `modules/tensor/ops/layout_ops.cpp`, the folder in
-# `src/passes/opt/generic/generic.cpp#foldFromTypes`).
+# `src/stdlib/std/cxx/opt/generic/generic.cpp#foldFromTypes`).
 
 [[tests]]
 name = "extent_of.stated_shape_numbers"

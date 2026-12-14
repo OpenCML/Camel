@@ -3063,7 +3063,7 @@ class RefEvaluator {
         };
         // The element type a side is written in decides the operator's uri, and the
         // reduced-precision types have stems of their own -- `_bf` for bfloat16, `_f6` for float16
-        // (src/builtin/modules/globals.cpp) -- so a rule instantiated at bf16 or f16 is read
+        // (src/kernel/builtin/modules/globals.cpp) -- so a rule instantiated at bf16 or f16 is read
         // exactly as one at f32 or f64 is. `_f` is f32's stem and `_d` is f64's.
         if (uri == camel::core::coreOperatorUri("op/add_f") ||
             uri == camel::core::coreOperatorUri("op/add_d") ||

@@ -16,7 +16,7 @@
  * every operator: the safe-mode case below read `expected one divide call (the forward one), got
  * 0` for exactly that reason, with the printed `v=128.0 sum=-256.0` unchanged and correct. A slot
  * the program writes is not one value -- it holds what each write put there -- so nothing is
- * folded across a read of it (`src/passes/opt/generic/generic.cpp#isFoldable`,
+ * folded across a read of it (`src/stdlib/std/cxx/opt/generic/generic.cpp#isFoldable`,
  * `readsNoWrittenSlot`), and the operators stay in the graph under `std::opt` as they are without
  * it. The values are the operators' either way: the table is what this program is for.
  */

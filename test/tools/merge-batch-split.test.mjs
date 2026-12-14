@@ -27,9 +27,9 @@
  *                        old words and pushes nothing.
  *
  * The stub host command reads the checked-out tree (the tool's cwd is the seat), so "fails on the
- * merged tree" is a file pair and not a flag: it fails when `src/good.txt` and `src/bad.txt` are both
+ * merged tree" is a file pair and not a flag: it fails when `good.txt` and `bad.txt` are both
  * there (the merged tree and, after `topic/good` landed, the tree `topic/bad` is retried on), and when
- * `src/solo.txt` is there.
+ * `solo.txt` is there.
  *
  * With `--atomic` the same failing batch is not taken apart: it stops with the reason and the line that
  * says the batch is atomic, nothing is pushed, the seat is put back on the commit the run started on, and no lane is retried on its own. Without it, the run

@@ -116,7 +116,7 @@ enum class RuntimeDiag : uint32_t {
     // names the pass to put before this one.
     GpuScopeMacroNotExpanded = 0x0001A9,
     // The unwrap of a `T?` a program cannot write, in the one place it refuses: `:op/tag_unwrap`
-    // (`src/builtin/operators/tagged.cpp`), which the compiler places where it has already read the
+    // (`src/kernel/builtin/operators/tagged.cpp`), which the compiler places where it has already read the
     // tag. A null there is a defect of what the compiler emitted and not a state the program made,
     // so the slot unwrap checks and reports an internal error: it does not return the zero slot,
     // because a zero slot is a value of the right shape and the reader could not tell the two apart.

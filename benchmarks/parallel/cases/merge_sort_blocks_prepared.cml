@@ -1,4 +1,4 @@
-// test/cases/para/core/merge_sort_blocks_prepared.cml: `merge_sort_blocks.cml` with the shuffle paid
+// A variant of `merge_sort_blocks.cml`: the shape with the shuffle paid
 // outside the measuring window. The input is a binary file of the same data -- `seed(1)`, `0 .. n`
 // shuffled by `next_key()`, written by `to_bytes` -- so a run that reads it measures the sort and not
 // the input stage. `prepare=true` writes that file first: a plan entry does that into its own

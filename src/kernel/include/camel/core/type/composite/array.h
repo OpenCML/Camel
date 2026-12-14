@@ -169,8 +169,8 @@ class ArrayType : public CompositeType {
     /// stated extents, the element type when no dimension is left, and the same open-rank array
     /// when the rank is open. `firstDimensionElement()` answers the axis 0 case -- `t[i]` -- and
     /// the index operator asks this one with the axis the subscript wrote (the core's
-    /// `:op/idx_arr`, `src/builtin/modules/globals.cpp`). `axis` is a position the type has: a
-    /// caller refuses an axis of its own before it gets here.
+    /// `:op/idx_arr`, `src/kernel/builtin/modules/globals.cpp`). `axis` is a position the type has:
+    /// a caller refuses an axis of its own before it gets here.
     Type *elementAlongAxis(size_t axis) const;
 
     /// The bracket text of the shape: `[]`, `[3, 4]`, `[?, 3]`, `[3, ..rest]`, `[..]`.
@@ -305,11 +305,11 @@ inline bool isRankZeroEdge(Type *target, Type *source) {
 ///
 /// This is the **one** spelling of "the shape a type writes down" for a question that has no value
 /// behind it, and both such readers go through here: the builtin `extent_of::<A>()`, which answers
-/// these extents as an `int[]` (`src/builtin/operators/struct.cpp#extentOfResolver`), and the
-/// transposition walk, which asks a bare `transpose` for the shape a law reads
-/// (`modules/transforms/transpose/signature.cpp#statedExtentsNodeOf`). A second evaluation for that question
-/// would be a second answer to one question. The literal conversion keeps its own reading
-/// (`src/core/data/composite/array.cpp#statedShapeOf`) because it asks something else: which
+/// these extents as an `int[]` (`src/kernel/builtin/operators/struct.cpp#extentOfResolver`), and
+/// the transposition walk, which asks a bare `transpose` for the shape a law reads
+/// (`modules/transforms/transpose/signature.cpp#statedExtentsNodeOf`). A second evaluation for that
+/// question would be a second answer to one question. The literal conversion keeps its own reading
+/// (`src/kernel/core/data/composite/array.cpp#statedShapeOf`) because it asks something else: which
 /// written shape a literal's elements can fill, where a form that is an expression states none
 /// however it would evaluate.
 inline std::optional<std::vector<int64_t>> statedExtentsOf(const Type *type) {

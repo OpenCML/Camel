@@ -6,7 +6,7 @@
 # only, so the two operators that state it in `<>` cannot be written as rules that carry it:
 #
 #   * the builder asks a `with` argument to be a compile-time value
-#     (`src/compile/gir/builder_generics.cpp#Builder::ruleWithArgumentValue`), and a value position's
+#     (`src/compile/src/gir/builder_generics.cpp#Builder::ruleWithArgumentValue`), and a value position's
 #     `<...>` is a context argument and nothing else (design principles 5.6) -- so the shape and the
 #     axis can only be *stated* by a rule, never bound from the node it matches;
 #   * a rule's right side that names `reshape<[2, 2]>(dx)` used to be refused outright

@@ -45,8 +45,8 @@ for their area; the 12 that remain are the GPU observation's (report-only, liste
 lane.
 ## The runs we type, and the ones that pick themselves
 
-**This section used to say that `test/tools/gate-targets.mjs` names the directories a gate measures.
-No such file has ever existed in this repository** (`git log --all -- test/tools/gate-targets.mjs` is
+**An earlier draft of this section said a script named `gate-targets.mjs` names the directories a gate
+measures. No such file has ever existed in this repository** (`git log --all` over that name is
 empty), and a sentence pointing at a missing file is how an account turns into a premise. What decides
 whether an entry runs is three things, and only one of them lives in the plans:
 

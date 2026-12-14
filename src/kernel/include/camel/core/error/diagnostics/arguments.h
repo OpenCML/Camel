@@ -11,7 +11,7 @@
  * formatters -- once per translation unit: measured at 1.5-2.5 CPU-seconds on the largest units,
  * and paid by all 294 units of libcamel_objects for the handful of them that report diagnostics.
  * The values are therefore erased here into a fixed shape and formatted once, in
- * `src/core/error/diagnostics/format.cpp`.
+ * `src/kernel/core/error/diagnostics/format.cpp`.
  *
  * Erasing a value is a copy of its text or its numeric representation; the argument is only read,
  * and a borrowed `std::string_view` stays valid because the caller's temporary lives to the end of
@@ -123,8 +123,8 @@ class DiagnosticArguments {
 };
 
 /// Substitutes \p arguments into the `{}` / `{N}` fields of \p pattern. Defined in
-/// `src/core/error/diagnostics/format.cpp`, which is the only translation unit that instantiates
-/// the format engine for diagnostics. A malformed pattern or a missing argument throws
+/// `src/kernel/core/error/diagnostics/format.cpp`, which is the only translation unit that
+/// instantiates the format engine for diagnostics. A malformed pattern or a missing argument throws
 /// `std::format_error`, and a formatting failure is reported as an internal diagnostic -- the
 /// behaviour the previous in-header `std::vformat` call had.
 std::string

@@ -4,13 +4,13 @@
 /*
  * The forward-mode (jvp) transform of a function graph: `reinterp<jvp>(f)`.
  *
- * `reinterp` produces a *new function*, not a rewritten graph. A published program's graph is never replaced (replacing it ends in SIGSEGV at
- * the entry it makes), so the transform builds a graph of its own, node by node,
- * and hands it to the call site as a function value. That is the same shape as
- * `camel::autodiff::buildGradientGraph` for the reverse direction, and it is why this lives beside
- * a value-level transform rather than in the pass pipeline: a `RuntimeGraphRewritePass` must answer
- * with a program whose root is the graph it was given (src/execute/camel_pass.cpp), which a new
- * function cannot be.
+ * `reinterp` produces a *new function*, not a rewritten graph. A published program's graph is never
+ * replaced (replacing it ends in SIGSEGV at the entry it makes), so the transform builds a graph of
+ * its own, node by node, and hands it to the call site as a function value. That is the same shape
+ * as `camel::autodiff::buildGradientGraph` for the reverse direction, and it is why this lives
+ * beside a value-level transform rather than in the pass pipeline: a `RuntimeGraphRewritePass` must
+ * answer with a program whose root is the graph it was given (src/kernel/execute/camel_pass.cpp),
+ * which a new function cannot be.
  *
  * The signature is `reinterp<jvp>(f) : (..Lift<ParamsOf<F>>) => Lift<ResultOf<F>>`: every parameter
  * becomes a pair of the value and its tangent, and so does the result. The tangent of an input is
@@ -19,16 +19,16 @@
  * transform asks the ruleset (`stdlib/rulesets/jvp.cml`) for the rule filed under that operator and
  * operand count, instantiates it at the primitive's types, and *applies* it at the match site. A
  * rule is a rewrite, and the right side of `x * w => (dx, dw) => mul_tangent(x, w, dx, dw)` is a
- * function of the tangents: the transform expands that one lambda layer while it builds, copying the
- * body into the new graph with the values the left side bound as its captures and the tangents as
- * its parameters. What stands where the operator stood is therefore a direct call to the named rule
- * function -- `mul_tangent(x, w, dx, dw)` -- and not a closure-valued node that a second call reads
- * (the two-call chain is what performing the rewrite as a
- * *runtime* call produces, and it belongs in a graph built at run time, not in this one). A
- * constant's tangent is zero and a port's is the tangent the caller passed; the result's tangent is
- * what the chain of rules computed. There is no table of laws here: a primitive with no rule in the
- * ruleset is refused by name -- `skip=rule uri=...` and why -- rather than answered with 0 or 1, and
- * the reading says where the rules came from (`source=ruleset`).
+ * function of the tangents: the transform expands that one lambda layer while it builds, copying
+ * the body into the new graph with the values the left side bound as its captures and the tangents
+ * as its parameters. What stands where the operator stood is therefore a direct call to the named
+ * rule function -- `mul_tangent(x, w, dx, dw)` -- and not a closure-valued node that a second call
+ * reads (the two-call chain is what performing the rewrite as a *runtime* call produces, and it
+ * belongs in a graph built at run time, not in this one). A constant's tangent is zero and a port's
+ * is the tangent the caller passed; the result's tangent is what the chain of rules computed. There
+ * is no table of laws here: a primitive with no rule in the ruleset is refused by name --
+ * `skip=rule uri=...` and why -- rather than answered with 0 or 1, and the reading says where the
+ * rules came from (`source=ruleset`).
  */
 
 #pragma once

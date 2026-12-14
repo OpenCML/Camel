@@ -11,7 +11,7 @@
  * principles 9: a pass sees graphs, and what it is handed is a graph).
  *
  * So the kernel declares the steps and the compiler implements them, in one object registered
- * here when the library loads (`src/compile/module_source.cpp`). The kernel holds the slot and
+ * here when the library loads (`src/compile/src/module_source.cpp`). The kernel holds the slot and
  * calls through it. A build that links no compiler registers none: it loads the modules written in
  * C++ and reports a clear diagnostic when a module written in Camel is asked for.
  *

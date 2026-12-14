@@ -150,14 +150,14 @@ slot_t __enum_field__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The two cases are told apart here, and the one this node does not select reads as no value:
     // a value whose tag is not the one the node was written for, or whose variant has no field at
     // `index`, is the case of another arm. Returning the zero slot is the answer every lowering
-    // that takes a part out of a tagged value already gives (src/builtin/operators/tagged.cpp,
-    // "applied to the other case they return the zero slot"), and the pass relies on it: a node
-    // that cannot be replaced is still evaluated, to fault where it is written if it can fault
-    // (generic.cpp, `foldDraft`), so an arm the constant's tag does not select is executed with a
-    // value of the other variant in hand. An `ASSERT` would not do here -- it is
-    // nothing in a release build -- and `Variant::get` would then read an index the value does not
-    // have ("reading field 0 of a Variant whose tag 1 declares 0 field(s)",
-    // include/camel/core/rtdata/variant.h).
+    // that takes a part out of a tagged value already gives
+    // (src/kernel/builtin/operators/tagged.cpp, "applied to the other case they return the zero
+    // slot"), and the pass relies on it: a node that cannot be replaced is still evaluated, to
+    // fault where it is written if it can fault (generic.cpp, `foldDraft`), so an arm the
+    // constant's tag does not select is executed with a value of the other variant in hand. An
+    // `ASSERT` would not do here -- it is nothing in a release build -- and `Variant::get` would
+    // then read an index the value does not have ("reading field 0 of a Variant whose tag 1
+    // declares 0 field(s)", include/camel/core/rtdata/variant.h).
     if (value->tag() != tag || index >= value->fieldCount()) {
         return NullSlot;
     }

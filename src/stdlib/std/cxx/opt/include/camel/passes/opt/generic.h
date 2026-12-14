@@ -122,9 +122,9 @@ struct OptimizeRewriteConfig;
  * operator registered (`OperatorTable::typeFolder`; `tensor:shape` is
  * `modules/tensor/ops/layout_ops.cpp#shapeFold`, and `tensor:numel` / `tensor:dim` sit beside it
  * in `gradient_ops.cpp`). The fold itself is one function
- * (`src/passes/opt/generic/generic.cpp#foldFromTypes`), the one `std::cxx::fold` reaches for a
- * node its arguments do not all fix; this entry point runs it and nothing else, so a pass that
- * reads the shape of a graph before it rewrites it does not have to run the whole stage.
+ * (`src/stdlib/std/cxx/opt/generic/generic.cpp#foldFromTypes`), the one `std::cxx::fold` reaches
+ * for a node its arguments do not all fix; this entry point runs it and nothing else, so a pass
+ * that reads the shape of a graph before it rewrites it does not have to run the whole stage.
  *
  * That second caller exists because what the fold decides can be the difference between a graph a
  * consumer accepts and one it refuses: `tiles::compile` cuts a `#gpu` scope into segments, a

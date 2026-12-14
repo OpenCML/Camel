@@ -256,7 +256,7 @@ ConsoleWrite findPrint(const Program &program) {
 
 /// Splices one print into the graph, standing on the effect it is placed after. A sync edge is what
 /// orders two effects and what the credential check reads (`effectStandsOnSomething`,
-/// src/execute/pass.cpp): an order edge orders two nodes and makes neither of them run, so an effect
+/// src/kernel/execute/pass.cpp): an order edge orders two nodes and makes neither of them run, so an effect
 /// whose only company is an order edge stands on nothing and the boundary refuses it -- which is a
 /// different question from the one this file is about. `predecessor` is the write it waits for;
 /// `kInvalidNodeRef` leaves it waiting for nothing, which is the shape the order check refuses.

@@ -3,7 +3,7 @@
 
 /**
  * `scripts/merge-batch.mjs` when integration moves while a batch builds, over a throwaway remote.
- * The batch's lane changes a build input (`src/in.txt`) and so makes a generated record stale; the
+ * The batch's lane changes a build input (`in.txt`) and so makes a generated record stale; the
  * build stub then pushes one commit to integration, as another lane would meanwhile.
  *
  *   a clean arrival     the batch is merged onto the new tip and pushed. The commit the tool wrote for
@@ -76,7 +76,7 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchH
             `if (argv.includes('--list')) { process.stdout.write('test/plans/feat/x.plan.toml\\n'); process.exit(0); }\n` +
             `process.exit(0);\n`,
     )
-    // The record is made from src/in.txt; a stale record is rewritten by `write`.
+    // The record is made from the fixture's `in.txt`; a stale record is rewritten by `write`.
     write(
         maker,
         'gen.mjs',

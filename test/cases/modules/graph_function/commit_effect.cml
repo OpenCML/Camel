@@ -1,5 +1,5 @@
 // The effect of a call through a function value is the clause of the value's function type
-// (`src/runtime/resources.cpp`, `Resolver::call`). `grad`'s product runs the transformed function, so
+// (`src/kernel/runtime/resources.cpp`, `Resolver::call`). `grad`'s product runs the transformed function, so
 // the clause of its type is the transformed function's (`modules/autodiff/pullback.cpp#gradientSignature`
 // carries it, as `modules/transforms/jvp.cpp#liftSignature` does), and `loss` is pure: the type below
 // reads `pure`, the call in `step` reaches nothing, and a graph holding one is not already beyond its

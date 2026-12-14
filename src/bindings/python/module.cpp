@@ -42,7 +42,7 @@
  * refuses a generic one, which has no single graph); passing a type argument for one is a
  * question for the language author, not a choice for this file.
  * Only the numeric element types DLPack names cross, and only host memory, contiguous, one lane
- * (the limits of fromDLPack/toDLPack in src/core/array/dlpack.cpp).
+ * (the limits of fromDLPack/toDLPack in src/kernel/core/array/dlpack.cpp).
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -758,7 +758,7 @@ Report reportOfCurrentException() noexcept {
         try {
             throw;
         } catch (const camel::core::error::RuntimeFault &fault) {
-            // The same construction src/execute/standalone_bridge.cpp uses for a fault of an
+            // The same construction src/stdlib/std/cpp/standalone_bridge.cpp uses for a fault of an
             // operator: the catalogue entry plus the ten strings the format has.
             std::array<std::string, 10> a;
             for (size_t i = 0; i < fault.formatArgs().size() && i < a.size(); ++i) {
