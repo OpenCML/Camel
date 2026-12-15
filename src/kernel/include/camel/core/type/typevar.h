@@ -291,7 +291,17 @@ std::string typeBindingsToString(const type_bindings_t &bindings);
  * as the extent its name stands for; a bool enters it as the answer of a case's guard, which the
  * build gives while the case is selected (`typeCaseGuardEvaluator`). Returns `type` itself when
  * nothing in it was replaced, like `substituteTypeVars`.
+ *
+ * With `compute` false the application is not computed: the value is written into it and the
+ * application stands as the type the source wrote (`describeTypeWithValues` names it the way a
+ * report does). A caller that only wants to *name* the type asks for this, because computing it
+ * replaces the application with the type it selects and the reader would no longer see the one they
+ * wrote. `used`, when given, receives each name and the value put in its place, in the order the
+ * application writes them: that is what a report says beside the type (`k = true in this
+ * instance`).
  */
-Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &values);
+Type *substituteTypeValues(
+    Type *type, const std::map<std::string, TypeValue> &values, bool compute = true,
+    std::vector<std::pair<std::string, TypeValue>> *used = nullptr);
 
 } // namespace camel::core::type
