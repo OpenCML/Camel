@@ -99,9 +99,7 @@ class TaskflowFramePool {
     static void giveBack(LocalArena &local);
     static bool isActive(Frame *frame);
     static void setActive(Frame *frame, bool active);
-#ifndef NDEBUG
-    static void assertNoActiveFrames(const GraphArena &arena);
-#endif
+    static void checkNoActiveFrames(const GraphArena &arena);
     LocalArena &
     localArena(camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout);
     GraphArena &

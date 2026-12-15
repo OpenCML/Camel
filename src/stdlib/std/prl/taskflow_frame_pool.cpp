@@ -102,24 +102,26 @@ TaskflowFramePool::~TaskflowFramePool() {
         std::scoped_lock lock(livePools().mutex);
         livePools().ids.erase(poolId_);
     }
-#ifndef NDEBUG
-    // The invariant both lists rest on reads them once more at the end: no frame of the pool is
-    // still active, and no frame of a dropped arena was marked after the drop's scan. Every mark is
-    // made without the arena's lock, so a mark landing after a scan is only visible in a read like
-    // this one. A build without assertions has neither the read nor the line after it.
+    // The invariant both lists rest on is read once more at the end, in the build that ships: no
+    // frame of the pool is still active, and no frame of a dropped arena was marked after the
+    // drop's scan. Every mark is made without the arena's lock, so a mark landing after a scan is
+    // only visible in a read like this one. It is a `GUARD` and not an `ASSERT`: this read is what
+    // says the ordering held, so it is alive in the build that ships too. It walks the frames once,
+    // here, and no path that takes or gives a frame lies behind it.
     for (auto &[_, arena] : arenas_) {
-        assertNoActiveFrames(*arena);
+        checkNoActiveFrames(*arena);
     }
     for (auto &arena : retiredArenas_) {
-        assertNoActiveFrames(*arena);
+        checkNoActiveFrames(*arena);
     }
-    CAMEL_LOG_DEBUG_S(
+    // What the check leaves behind: the number of arenas of each list it walked. Info level, so a
+    // run at the default threshold prints nothing new and a run at `-vv` shows the check ran.
+    CAMEL_LOG_INFO_S(
         "TaskflowFramePool",
         "pool {}: read {} live and {} dropped arena(s) for frames left active",
         poolId_,
         arenas_.size(),
         retiredArenas_.size());
-#endif
     for (auto &[_, arena] : arenas_) {
         freeChunks(*arena);
     }
@@ -128,16 +130,17 @@ TaskflowFramePool::~TaskflowFramePool() {
     }
 }
 
-#ifndef NDEBUG
-void TaskflowFramePool::assertNoActiveFrames(const GraphArena &arena) {
+void TaskflowFramePool::checkNoActiveFrames(const GraphArena &arena) {
     // The invariant the pool rests on: nothing of the arena is in use. Every mark is made without
     // the arena's lock, so this is what reads the arena once more, at the end, when no thread of
     // the pass is left to take a frame -- a frame active here was marked after the arena's drop
-    // could have scanned it, which is exactly the ordering the drop's flag exists to refuse.
+    // could have scanned it, which is exactly the ordering the drop's flag exists to refuse. A
+    // `GUARD` rather than an `ASSERT` because the build that ships runs it: the branch is never
+    // taken, and its report says which frame of which chunk crossed the bound.
     for (const GraphArena::Chunk &chunk : arena.chunks) {
         for (size_t i = 0; i < chunk.frames; ++i) {
             auto *frame = reinterpret_cast<Frame *>(chunk.base + i * arena.frameSize);
-            ASSERT(
+            GUARD(
                 !isActive(frame),
                 std::format(
                     "A dropped frame arena holds an active frame (frame {} of a chunk of {}): the "
@@ -147,7 +150,6 @@ void TaskflowFramePool::assertNoActiveFrames(const GraphArena &arena) {
         }
     }
 }
-#endif
 
 void TaskflowFramePool::freeChunks(GraphArena &arena) {
     for (const GraphArena::Chunk &chunk : arena.chunks) {
