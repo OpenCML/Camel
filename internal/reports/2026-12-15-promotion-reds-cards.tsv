@@ -1,0 +1,30 @@
+# The card that owns a red
+#
+# A red known because a card answers for its case is not new: the promotion compares a case with the
+# cards that own it, and the copies of an entry over several back ends
+# (`<plan id>/<entry>.<back end>`) are one case. Three columns, tab separated:
+#
+#   plan	entry	item
+#
+# `item` is the work item that owns the fix -- the card -- not a decision number (`D-…` is the decision
+# that asked for the work; `C-…` is the card that holds it). This table is the one place a card is
+# written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
+# so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
+#
+# An item that is an environment entry (`env-…`) also needs a window, and it is written as a `#` line
+# rather than a row: five cells, the first the marker `# window`, so a window is never read as a case and
+# a case is never read as a window. The `#` also keeps the promotion, which reads this table for its
+# cards and skips comments, from reading a window as a card for a clause called `window`.
+#
+#   # window	item	from	to	what it is
+#
+# `from` and `to` are ISO 8601 instants and `to` is required: an entry with no end would hold every red
+# after it. The window says when the load was seen, so a red the entry claims is known only for a
+# reading measured inside it; a reading after it met the red with the load gone, and the claim comes
+# off. The window rows are carried into the next table with the claims: they outlive one reading the
+# same way a card does.
+#
+# Measured tip c9e0d8614c9d8998a3c164c89ec22f1d1b8d6215 (reading 2026-12-13-promotion-219):
+# one row per red this reading added, 2 of them. Every row names the card that owns the fix.
+trans.cpp	named_struct_types	C-1210-1461
+plan_chains	prl.plan_chains_are_runs.prl	C-1210-1463
