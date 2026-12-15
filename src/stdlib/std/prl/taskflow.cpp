@@ -2456,6 +2456,13 @@ void TaskflowExecSchedPass::runLinearBody(
         }
 
         switch (node->kind) {
+        case GCNodeKind::Pick:
+            // Only the head position of a pick is taken above. The plan's second position of the
+            // same node is its merge (`ExecStep::BranchMerge`), and that one is an ordinary node:
+            // the arm was entered at the head, and this position takes the value it produced.
+            region.enter();
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
+            break;
         case GCNodeKind::Func:
             if (plan.isTailCall(nodeRef)) {
                 tailNode.store(nodeRef, std::memory_order_release);
@@ -2489,7 +2496,11 @@ void TaskflowExecSchedPass::runLinearBody(
             (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             region.leave();
             break;
-        default:
+        // What is left takes the ordinary node path: a bind writes the arguments its patch names,
+        // a gate forwards the value it reads, and a node a rewrite removed never reaches the plan.
+        case GCNodeKind::Bind:
+        case GCNodeKind::Gate:
+        case GCNodeKind::Dead:
             region.enter();
             (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             break;
@@ -3917,7 +3928,13 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     case GCNodeKind::Pick:
         return NullSlot;
 
-    default: {
+    // The kinds above are the ones with a value of their own. What is left goes through the
+    // prepared-node path: its body runs as a flow on the executor and this thread waits for it,
+    // with the value left where the node put it.
+    case GCNodeKind::Loop:
+    case GCNodeKind::Each:
+    case GCNodeKind::Bind:
+    case GCNodeKind::Dead: {
         // The body runs as a flow on the executor and this thread waits for it. What that body
         // produces is already in the node's own slot -- executePreparedNodeBody stores it there
         // before every branch that has a value returns -- and every caller of executeLinearNode
@@ -4297,14 +4314,18 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     }
 
     case GCNodeKind::Bind:
-    case GCNodeKind::Dead:
-        // Reserved kinds: never part of a frozen graph (see GCNodeKind). Listed only to keep
-        // this switch exhaustive.
+        // A bind writes the arguments its patch names into the frame; the node has no value of its
+        // own to hand back here.
         return NullSlot;
 
-    default:
-        // The four shaped operators returned above, and a LOOP node's rounds are the instructions
-        // of the plan's events, so neither reaches a body of its own here.
+    case GCNodeKind::Loop:
+    case GCNodeKind::Each:
+        // A loop's rounds and an each's rounds are the instructions of the plan's events, so
+        // neither runs a body of its own here.
+        return NullSlot;
+
+    case GCNodeKind::Dead:
+        // A node a rewrite removed is not in the flow.
         return NullSlot;
     }
 }
@@ -4356,6 +4377,9 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
             task = flowLike.emplace([]() {}).name("JOIN");
         } else
             switch (node->kind) {
+            case GCNodeKind::Bind:
+                // Built as its own task above, before the node kinds are read.
+                continue;
             case GCNodeKind::Data:
                 task = buildDataTask(flowLike, graph, nodeRef, frame);
                 break;
@@ -4383,7 +4407,16 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                            })
                            .name("GATE");
                 break;
-            default:
+            case GCNodeKind::Pick:
+                // The join of a pick that has no branch record: the task above already answers it
+                // when the graph names a branch, and one that does not is no task.
+                continue;
+            case GCNodeKind::Loop:
+            case GCNodeKind::Each:
+                // The rounds are the instructions of the plan's events, not tasks of this flow.
+                continue;
+            case GCNodeKind::Dead:
+                // A node a rewrite removed is not in the flow.
                 continue;
             }
         taskMap[nodeRef]   = task;
