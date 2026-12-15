@@ -104,6 +104,12 @@ class Builder {
     /// not take them: one builder serves one program (design principles 10.1), and a program's
     /// composition is what its build linked.
     void freezeProgram();
+    /// Numbers the units' graphs as one program: `linkOrder_` decides the order, and a unit's ids
+    /// are `base + local`. Today the ids a build hands out are already that concatenation (a unit's
+    /// graphs are allocated while it is built, and the units are built in `linkOrder_`), so this
+    /// verifies rather than rewrites. A mismatch is the reading that `linkOrder_` missed a unit or
+    /// `rootSubGraphOwners_` gave a graph to the wrong one: it is reported, not corrected.
+    void linkUnits();
 
     /// Puts the root graph back to what `freezeProgram` recorded, erasing the subgraphs added
     /// since. Answers false when no build of this builder froze a program. The one reader that
@@ -271,6 +277,11 @@ class Builder {
     // module asks for it.
     struct PendingIgnoredWrite;
     struct ModuleUnit;
+
+    /// Records that `unit` has just been given a graph, and with it the first id it was handed:
+    /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).
+    void noteUnitBuilt(const ModuleUnit *unit);
+
     // A top-level declaration of a module that is built when first needed (step two): a value
     // declaration (`let`/`var`, one or several names) or a function.
     enum class BuildState { Declared, Building, Built, Failed };
@@ -4606,6 +4617,26 @@ class Builder {
         // file their nodes are written in is the template's: a reader that compares the two has to
         // know them apart from a graph a unit wrote.
         std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
+        // ---- How a unit's graphs become the program's ----
+        // The units in the order a graph id was first handed out for them (`noteUnitBuilt`), which
+        // is the order the numbering of the whole program takes: a unit's ids are `base + local`,
+        // `base` being what the units before it gave. It is the build order and not the order the
+        // units are declared in: a unit built on demand -- the prelude is one -- comes first here
+        // though nothing imports it, and `unitOrder_` stays the declaration order for its readers.
+        std::vector<const ModuleUnit *> linkOrder_;
+        // What each unit's build left behind, one row per `linkOrder_` entry and in that order.
+        // `firstGraphId` is the `base` the unit's ids start at and `graphCount` how many it gave.
+        struct UnitBuild {
+            // The unit this stretch of ids belongs to, or nullptr for the stretch no unit owns --
+            // the graphs the build made before a unit was in force. Either way the stretch is a
+            // row, so every id the program has is in exactly one of them.
+            const ModuleUnit *owner    = nullptr;
+            bool built                 = false;
+            bool failed                = false;
+            std::uint32_t firstGraphId = 0;
+            std::uint32_t graphCount   = 0;
+        };
+        std::vector<UnitBuild> unitBuilds_;
         // The program's composition as its build left it (`freezeProgram`), by identity, and
         // whether a build recorded one at all.
         std::vector<compile_graph_ptr_t> programGraphs_;

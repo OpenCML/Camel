@@ -378,6 +378,7 @@ compile_graph_ptr_t Builder::enterScope(
             parameterOrigins);
         if (atRoot) {
             program_->rootSubGraphOwners_[currGraph_.get()] = unit_;
+            noteUnitBuilt(unit_);
         }
     } else {
         // The functions of one name declared in one block are overloads, one graph each. A
@@ -405,6 +406,7 @@ compile_graph_ptr_t Builder::enterScope(
             insertGraph(name, found);
             if (currGraph_ == program_->rootGraph_) {
                 program_->rootSubGraphOwners_[found.get()] = unit_;
+                noteUnitBuilt(unit_);
             }
         }
         currGraph_ = found;
