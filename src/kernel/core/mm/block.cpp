@@ -19,6 +19,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <format>
 #include <stdexcept>
 
 namespace camel::core::mm {
@@ -214,11 +215,21 @@ void Block::releaseNow() noexcept {
 }
 
 void Block::grow(size_t newBytes) {
-    ASSERT(camelOwned(), "Only a Camel-owned block can grow");
-    ASSERT(
-        unique() || appendOnlyShared(),
-        "A block another value may write cannot grow in place: only a block alone or shared with "
-        "views of the array that grows it can");
+    GUARD(camelOwned(), "Only a Camel-owned block can grow");
+    // The condition the rest of this function relies on: it releases the payload it grew from, and
+    // a payload another value may write must not be released -- two tasks growing one block would
+    // each release the same bytes, and the block space would hand out a chunk whose free-list
+    // neighbours are the ones the other release wrote. `ASSERT` said this only in a Debug build,
+    // which is the build that does not ship (`utils/assert.h`, the paragraph on GUARD).
+    const bool alone = unique() || appendOnlyShared();
+    GUARD(
+        alone,
+        std::format(
+            "grow would release a payload another value may write: holders {}, views {}, shared "
+            "across tasks {}",
+            refCount(),
+            viewCount(),
+            sharedAcrossTasks() ? "yes" : "no"));
     if (newBytes <= capacity_) {
         bytes_ = newBytes;
         return;
