@@ -23,8 +23,9 @@
  * exactly one site: the file, the variable it reads (`reads: null` when the helper reads a name
  * its caller chose), and one sentence saying why it is still there or who still owes it. A line
  * whose site is gone fails too, so clearing a switch means deleting its line, and the list can
- * only shrink towards the one line that stays -- `CAMEL_TILES_NVRTC`, where the CUDA toolchain
- * lives; `CAMEL_HOME` (the installation root) never needs a line at all.
+ * only shrink towards the lines that stay -- `CAMEL_TILES_NVRTC`, where the CUDA toolchain
+ * lives, and the allocation shim's record check, which is the checked build's own instrument
+ * rather than a behaviour a run picks; `CAMEL_HOME` (the installation root) never needs a line at all.
  *
  * A reading can also be a pass parameter and still have no case that pins it, and the ledger says
  * so rather than leaving it to be forgotten: `std::profile variant_trace` prints only for a value
@@ -66,9 +67,11 @@ const SOURCE_EXTENSIONS = new Set(['.c', '.cc', '.cpp', '.h', '.hpp', '.hh'])
 //
 // A line is deleted with its site.
 //
-// The target, and the number this list is expected to reach: one line, and it is
-// `CAMEL_TILES_NVRTC` (where the CUDA toolchain is installed: configuration, not behaviour).
-// `CAMEL_HOME` needs no line at all: it names the installation the run was started from.
+// The lines that stay, and the number this list is expected to reach: two, and they are
+// `CAMEL_TILES_NVRTC` (where the CUDA toolchain is installed: configuration, not behaviour) and
+// the checked build's record check (a comparison that a test turns red on purpose; the shipping
+// build reads nothing of it). `CAMEL_HOME` needs no line at all: it names the installation the run
+// was started from.
 const LEDGER = [
     {
         at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:run',
@@ -104,6 +107,12 @@ const LEDGER = [
         reads: 'CAMEL_TILES_TEST_I64',
         owner: 'the tiles line (its test pass)',
         why: 'a switch of the test pass itself',
+    },
+    {
+        at: 'src/kernel/include/camel/core/mm/alloc/free_list.h:shortRecordForTest',
+        reads: 'CAMEL_ALLOCSHIM_SHORT_RECORD',
+        owner: "none: it stays, and it is the checked build's own",
+        why: 'a test-only shim, not a behaviour a run chooses: set, the checked build writes a value space\'s record one byte short so the release comparison can be shown to fail with both numbers; the whole function is inside `#ifndef NDEBUG`, nothing in the shipping build reads it, and the one place that sets it is an entry of test/plans/feat/mm/blocks.plan.toml that expects the abort',
     }
 ]
 
