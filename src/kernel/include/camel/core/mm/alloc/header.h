@@ -4,12 +4,10 @@
 #pragma once
 
 #include "camel/core/slot.h"
-#include "camel/utils/assert.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <sstream>
 
 #ifndef NDEBUG
 #include <array>
@@ -20,6 +18,9 @@ namespace camel::core::mm {
 using slot_t                                    = ::slot_t;
 static constexpr slot_t kDebugUninitializedSlot = 0xDEADBEEFDEADBEEFULL;
 
+/// The header the allocator installs before a payload: the block's total size, and nothing else. A
+/// Debug build writes an eight-byte marker in front of it, so that a header read back can be told
+/// from bytes the allocator never wrote.
 struct ObjectHeader {
 #ifndef NDEBUG
     std::array<char, 8> leadingBytes_{'=', 'H', 'E', 'A', 'D', 'E', 'R', '='};
@@ -27,85 +28,26 @@ struct ObjectHeader {
     union {
         size_t raw_;
         struct {
-            size_t total_ : 48 = 0; // Normal mode stores total size (header + payload); GC mode stores
-                                // the forwarded address.
-            size_t age_ : 4 = 0;    // Age (0-15)
-            size_t marked_ : 1 = 0; // GC mark flag
-            size_t state_ : 1 = 0;  // 0=Normal, 1=Forwarded
-            size_t region_ : 4 = 0; // Region ID
-            size_t reserved_ : 6 = 0; // Reserved bits
+            size_t total_ : 48 = 0; // The block's total size: this header and the payload after it.
+            size_t reserved_ : 16 = 0; // Reserved bits
         };
     };
 
     ObjectHeader() : raw_(0) {}
-    ObjectHeader(size_t size, size_t age = 0, size_t region = 0) : raw_(0) {
-        total_  = size & 0x0000FFFFFFFFFFFFULL;
-        age_    = age;
-        region_ = region;
-    }
+    ObjectHeader(size_t size) : raw_(0) { total_ = size & 0x0000FFFFFFFFFFFFULL; }
 
     ObjectHeader &operator=(const ObjectHeader &other) {
         raw_ = other.raw_;
         return *this;
     }
 
-    size_t size() const {
-        GUARD(state_ == 0, "Cannot get size from forwarded object");
-        return total_;
-    }
-    size_t age() const { return age_; }
-    bool marked() const { return marked_ == 1; }
-    bool forwarded() const { return state_ == 1; }
-    size_t region() const { return region_; }
+    size_t size() const { return total_; }
 
-    size_t objSize() const {
-        GUARD(state_ == 0, "Cannot get object size from forwarded object");
-        return static_cast<size_t>(total_ - sizeof(ObjectHeader));
-    }
+    size_t objSize() const { return static_cast<size_t>(total_ - sizeof(ObjectHeader)); }
 
-    void mark() { marked_ = 1; }
-    void unmark() { marked_ = 0; }
-
-    void forward(void *addr) {
-        GUARD(addr != nullptr, "Cannot forward to null");
-
-        size_t addrValue = reinterpret_cast<size_t>(addr);
-
-        // Ensure the address is a canonical 48-bit x86-64 address.
-        GUARD(
-            (addrValue & 0xFFFF000000000000ULL) == 0 ||
-                (addrValue & 0xFFFF000000000000ULL) == 0xFFFF000000000000ULL,
-            "Address must be canonical 48-bit");
-
-        total_ = addrValue & 0x0000FFFFFFFFFFFFULL;
-        state_ = 1;
-    }
-
-    void setRegion(size_t rid) {
-        GUARD(rid <= 15, "Region ID out of range");
-        region_ = rid & 0x0F;
-    }
-
-    bool isValid() const {
-        if (state_ > 1)
-            return false;
-        if (state_ == 1 && total_ == 0)
-            return false;
-        if (state_ == 0 && total_ < sizeof(ObjectHeader))
-            return false;
-        if (region_ > 15)
-            return false;
-        return true;
-    }
-
-    std::string toString() const {
-        std::ostringstream oss;
-        oss << "ObjectHeader{"
-            << "state=" << (state_ ? "Forwarded" : "Normal") << ", payload=0x" << std::hex << total_
-            << std::dec << ", age=" << static_cast<int>(age_)
-            << ", region=" << static_cast<int>(region_) << "}";
-        return oss.str();
-    }
+    /// Whether the block at this address states a size at least as large as the header itself: a
+    /// block whose word was never installed or was overwritten states a smaller one.
+    bool isValid() const { return total_ >= sizeof(ObjectHeader); }
 };
 
 // Static assertions to ensure the expected size.

@@ -171,7 +171,7 @@ void *GrowableFreeListAllocator::alloc(size_t size, size_t align) {
     if (LIKELY(count != 0)) {
         const size_t hint = std::min(hint_.load(std::memory_order_relaxed), count - 1);
         if (void *ptr = segments_[hint].load(std::memory_order_acquire)->alloc(size, align)) {
-            noteAllocated(headerOf(ptr)->size());
+            noteAllocated(totalFor(size));
             return ptr;
         }
         // Newest first: older segments are the fullest.
@@ -181,7 +181,7 @@ void *GrowableFreeListAllocator::alloc(size_t size, size_t align) {
             }
             if (void *ptr = segments_[i].load(std::memory_order_acquire)->alloc(size, align)) {
                 hint_.store(i, std::memory_order_relaxed);
-                noteAllocated(headerOf(ptr)->size());
+                noteAllocated(totalFor(size));
                 return ptr;
             }
         }
@@ -196,7 +196,7 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     for (size_t i = seenSegments; i < count; ++i) {
         if (void *ptr = segments_[i].load(std::memory_order_acquire)->alloc(size, align)) {
             hint_.store(i, std::memory_order_relaxed);
-            noteAllocated(headerOf(ptr)->size());
+            noteAllocated(totalFor(size));
             return ptr;
         }
     }
@@ -231,7 +231,7 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
     segmentCount_.store(count + 1, std::memory_order_release);
     hint_.store(count, std::memory_order_relaxed);
-    noteAllocated(headerOf(ptr)->size());
+    noteAllocated(totalFor(size));
     return ptr;
 }
 
@@ -353,7 +353,7 @@ void *GrowableBumpAllocator::alloc(size_t size, size_t align) {
         // costs at most one object's worth of room per segment.
         void *ptr = segments_[count - 1].load(std::memory_order_acquire)->alloc(size, align);
         if (LIKELY(ptr != nullptr)) {
-            noteAllocated(headerOf(ptr)->size());
+            noteAllocated(totalFor(size));
             return ptr;
         }
     }
@@ -365,7 +365,7 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     if (count != seenSegments) {
         if (void *ptr = segments_[count - 1].load(std::memory_order_acquire)->alloc(size, align)) {
-            noteAllocated(headerOf(ptr)->size());
+            noteAllocated(totalFor(size));
             return ptr;
         }
     }
@@ -393,7 +393,7 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
     segments_[count].store(segment, std::memory_order_release);
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
     segmentCount_.store(count + 1, std::memory_order_release);
-    noteAllocated(headerOf(ptr)->size());
+    noteAllocated(totalFor(size));
     return ptr;
 }
 

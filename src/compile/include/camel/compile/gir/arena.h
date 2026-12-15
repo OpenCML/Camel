@@ -154,14 +154,12 @@ class GraphArena {
     Block &allocateBlock(Region region, size_t minBytes) {
         auto &nextBytes           = nextBlockBytesOf(region);
         const size_t requestBytes = std::max({kMinBlockBytes_, minBytes, nextBytes});
+        // The block's capacity is the number asked for here: the space hands out at least these
+        // bytes, and the guards are laid out inside them.
+        const size_t rawCapacity = requestBytes + kGuardBytes_ * 2;
         // Throws mm::MemoryExhausted when the meta space is at its limit.
-        void *basePayload =
-            camel::core::mm::metaSpace().alloc(requestBytes + kGuardBytes_ * 2, alignof(slot_t));
-        auto *header             = camel::core::mm::headerOf(static_cast<std::byte *>(basePayload));
-        const size_t rawCapacity = header->objSize();
-        ASSERT(
-            rawCapacity >= kGuardBytes_ * 2 + minBytes,
-            "GraphArena raw block capacity is smaller than requested payload+guards.");
+        void *basePayload    = camel::core::mm::metaSpace().alloc(rawCapacity, alignof(slot_t));
+        auto *header         = camel::core::mm::headerOf(static_cast<std::byte *>(basePayload));
         std::byte *payload   = static_cast<std::byte *>(basePayload) + kGuardBytes_;
         const size_t userCap = rawCapacity - kGuardBytes_ * 2;
         std::memset(static_cast<std::byte *>(basePayload), kGuardPattern_, kGuardBytes_);
@@ -280,17 +278,12 @@ class GraphArena {
             EXEC_WHEN_DEBUG({
                 ASSERT(meta.validate(), "metaSpace is corrupted before GraphArena recycle.");
                 for (const auto &blk : blocks) {
-                    auto *hdr = camel::core::mm::headerOf(blk.basePayload);
-                    ASSERT(hdr != nullptr, "GraphArena block payload has null header.");
-                    ASSERT(
-                        blk.rawCapacity == hdr->objSize(),
-                        "GraphArena block raw capacity mismatches allocator header.");
                     ASSERT(
                         blk.capacity + kGuardBytes_ * 2 == blk.rawCapacity,
                         "GraphArena block capacity/guard layout mismatch.");
                     ASSERT(
                         blk.capacity >= blk.used,
-                        "GraphArena block header objSize is smaller than recorded used bytes.");
+                        "GraphArena block capacity is smaller than recorded used bytes.");
                     for (size_t i = 0; i < kGuardBytes_; ++i) {
                         ASSERT(
                             blk.basePayload[i] == static_cast<std::byte>(kGuardPattern_),
