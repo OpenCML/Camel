@@ -652,11 +652,11 @@ bool chainContiguousOrder(
 
     // Every node of the order that names no step keeps its place against the step it stands before:
     // a value or a port the plan elides, a merge, and a node in a range of a branch that no arm
-    // covers stay where the graph put them, in the order the plan put them, so nothing that runs is
-    // moved across them and a reader of what they carry still comes after them. A step the chains
-    // move takes the nodes standing before it along, and one of those that waits for a step the
-    // chains moved later takes the first place after that step; a node the order leaves no place
-    // for keeps the plan's order, and the reason names it.
+    // covers keep the place and the order the plan gave them, so nothing that runs is moved across
+    // them and a reader of what they carry still comes after them. A step the chains move takes the
+    // nodes standing before it along; a node whose place no longer sits between the steps it waits
+    // for and the steps that wait for it moves to the nearest one, and a node no place satisfies is
+    // named in the reason.
     std::vector<int64_t> stepAt(plan.topo.size(), -1); // the place of the step a slot names
     for (size_t i = 0; i < steps.size(); ++i) {
         if (steps[i].topology < stepAt.size()) {
@@ -694,7 +694,8 @@ bool chainContiguousOrder(
         }
     }
     const uint32_t noNode = kInvalidNodeRef;
-    // The earliest bucket a node may take and the latest, its cause on either side.
+    // The earliest place a node may take and the latest: the plan's own place, pushed later by a
+    // step the chains put after it and pulled earlier by a step that waits for it.
     std::vector<int64_t> earliest(plan.topo.size(), 0);
     std::vector<int64_t> latest(plan.topo.size(), static_cast<int64_t>(steps.size()));
     std::vector<uint32_t> earliestAfter(plan.topo.size(), noNode);
@@ -726,7 +727,9 @@ bool chainContiguousOrder(
     }
     std::vector<std::vector<gc_node_ref_t>> before(steps.size() + 1);
     uint32_t moved = 0;
-    for (size_t at = plan.topo.size(); at-- > 0;) {
+    // In the plan's own order: nodes that share a place keep the order the graph gave them, so two
+    // readings of one plan differ only where a node had to move.
+    for (size_t at = 0; at < plan.topo.size(); ++at) {
         if (stepAt[at] >= 0) {
             continue;
         }
@@ -750,8 +753,8 @@ bool chainContiguousOrder(
                         graph.nodeOrigin(waiting),
                         latest[at]);
                 } else {
-                    // No step this node waits for -- the plan's own order is the thing that leaves
-                    // it no place, a node before it waiting for it.
+                    // The plan's own place is already past the step that waits for this node, so no
+                    // place is left to move it to.
                     *why = std::format(
                         "the node {} (origin {}) stands at {}, and {} (origin {}) waits for it at "
                         "{}: the chains leave no place between them",
