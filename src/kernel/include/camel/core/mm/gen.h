@@ -386,7 +386,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
     void forEachRootSourceUnlocked(
         const std::function<void(
             std::string_view name, const std::function<void(const RefRelocator &)> &trace)> &visit);
-    std::unordered_map<ObjectHeader *, const type::Type *> objectTypes_;
+    std::unordered_map<rtdata::Object *, const type::Type *> objectTypes_;
     bool recordLayouts_ = false; // objectTypes_ is being filled (see recordObjectTypeUnlocked)
     // Every object markObject has marked since the last clearMarks(): the ledger the collector
     // clears marks from. It has to outlive a collection -- an object marked through a root set in
@@ -408,15 +408,12 @@ class GenerationalAllocatorWithGC : public IAllocator {
     int statsLevel_ = 0;
     mutable std::mutex mutex_;
 
-    ObjectHeader *autoHeaderForPayload(rtdata::Object *object) const;
-
     static bool isPreciseGCType(const type::Type *objectType);
 
     void recordObjectTypeUnlocked(rtdata::Object *object, const type::Type *objectType);
 
-    const type::Type *knownObjectTypeUnlocked(ObjectHeader *header) const;
+    const type::Type *knownObjectTypeUnlocked(rtdata::Object *object) const;
 
-    void finalizeObjects(const std::vector<ObjectHeader *> &objects);
     void finalizeObjects(const std::vector<rtdata::Object *> &objects);
 
     size_t rootSourceCountUnlocked() const;

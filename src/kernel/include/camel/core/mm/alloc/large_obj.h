@@ -139,9 +139,7 @@ class LargeObjectAllocator : public IAllocator {
 
     /// Walks the objects this space holds. Each block is its payload, so there is no header to hand
     /// a visitor and no size to read from one: the visitor reads the size from the object's kind.
-    /// A template rather than a `std::function` so the object type is complete where the walk is
-    /// written, and no indirect call stands between the space and its visitor.
-    template <typename Visitor> void iterateObjects(Visitor &&visitor) const {
+    void iterateObjects(const std::function<void(rtdata::Object *)> &visitor) const override {
         std::lock_guard<std::mutex> lock(mutex_);
         for (const auto &entry : allocated_) {
             visitor(static_cast<rtdata::Object *>(entry.first));

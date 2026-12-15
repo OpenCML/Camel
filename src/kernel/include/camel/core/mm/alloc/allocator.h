@@ -47,7 +47,9 @@ class IAllocator {
     virtual void free(void *payload, size_t payloadSize) = 0;
 
     // Bulk clear (suitable for semispaces / bump-pointer allocators).
-    virtual void reset() { throw std::runtime_error("reset() not implemented for this allocator"); };
+    virtual void reset() {
+        throw std::runtime_error("reset() not implemented for this allocator");
+    };
 
     // Query remaining available space.
     virtual size_t available() const {
@@ -61,9 +63,23 @@ class IAllocator {
         return false;
     };
 
-    // Iterate allocated objects (read-only; do not free directly in the callback).
+    // Iterate the blocks this space has handed out, as the space records them (read-only; do not
+    // free directly in the callback). A space whose payloads are values offers `iterateObjects`
+    // instead: a block is an address and a length, which is all a space that holds raw memory can
+    // say, and a caller that needs the object at the payload must get it from the entry that
+    // promises one.
     virtual void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const {
         throw std::runtime_error("iterateAllocated() not implemented for this allocator");
+    };
+
+    // Iterate the objects this space holds, when its payloads are values (read-only; do not free
+    // directly in the callback). The space hands the object itself, so a visitor never turns a
+    // block address into an object: the conversion happens in the one place that knows a space
+    // holds values. A space that holds raw memory -- a data block, a compile-time block, a type --
+    // has no kind to ask and no object to hand over, and does not answer this.
+    virtual void
+    iterateObjects(const std::function<void(camel::core::rtdata::Object *)> &visitor) const {
+        throw std::runtime_error("iterateObjects() not implemented for this allocator");
     };
 
     // Tells the allocator that the object at `payload`, which it has just handed out, has a
