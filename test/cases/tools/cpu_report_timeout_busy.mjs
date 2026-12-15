@@ -13,6 +13,7 @@
  *
  * Run: node test/cases/tools/cpu_report_timeout_busy.mjs
  */
+import fs from 'node:fs'
 import { runOrderlyReport, runTimedCase } from '../../tools/camel-timeout-record.mjs'
 
 const TIMEOUT_MS = 2000
@@ -52,11 +53,44 @@ check(
 check('the run recorded a row for it', row !== null, reading.output.slice(-1500))
 check('the row says the bound ended it', row && row.timed_out === true, JSON.stringify(row))
 check('the row carries a CPU figure', row && typeof row.cpu_ms === 'number' && row.cpu_ms > 0, JSON.stringify(row && row.cpu_ms))
-check(
-    'the figure says the case was working, not waiting',
-    row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms >= row.child_ms * 0.75,
-    row ? `cpu_ms ${row.cpu_ms} against child_ms ${row.child_ms}` : 'no row',
-)
+// The host's readability, as the runner recorded it for this run: `load.comparable` is
+// `loadClassOf`'s answer -- the 1-minute load against the core count -- and it is the same judgement
+// `timeoutKillVerdict` used when it wrote this case's row. The share of the wall clock below is a
+// reading only on a host carrying less work than its cores: past that line the scheduler hands this
+// case out in slices, so its CPU time states how it was scheduled and not how much work it did. The
+// build host runs at more load than its cores most of the time, and the case says so and prints it
+// rather than reading a number that host cannot support.
+const summaryDoc =
+    reading.summaryPath && fs.existsSync(reading.summaryPath)
+        ? JSON.parse(fs.readFileSync(reading.summaryPath, 'utf8'))
+        : null
+const loadClass =
+    summaryDoc && summaryDoc.load && typeof summaryDoc.load.comparable === 'boolean' ? summaryDoc.load : null
+if (loadClass === null) {
+    // Neither answer is in the record: this run cannot be read, and a check that fell back to the
+    // ratio would be reading the one number the record just said it cannot support.
+    check('the record says whether the host could be read', false, JSON.stringify(summaryDoc && summaryDoc.load))
+} else if (loadClass.comparable) {
+    check(
+        'the figure says the case was working, not waiting',
+        row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms >= row.child_ms * 0.75,
+        row ? `cpu_ms ${row.cpu_ms} against child_ms ${row.child_ms}` : 'no row',
+    )
+} else {
+    console.log(
+        `  not measured: host load ${loadClass.load1} against ${loadClass.nproc} cores -- ` +
+            `${loadClass.sentence}`,
+    )
+    check(
+        'the figure is a figure taken on a host that cannot be read',
+        row &&
+            typeof row.cpu_ms === 'number' &&
+            row.cpu_ms > 0 &&
+            typeof row.timeout_progress === 'string' &&
+            /no progress/.test(row.timeout_progress),
+        row ? `cpu_ms ${row.cpu_ms}, progress ${String(row.timeout_progress)}` : 'no row',
+    )
+}
 check(
     'the figure is not the absent-reading reason',
     row && row.cpu_reason === null,
