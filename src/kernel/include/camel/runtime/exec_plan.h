@@ -868,11 +868,11 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
 /// The nodes of `plan` in the order the cut names them: the items of each region chain after chain,
 /// with a branch's head, its arms and its merge kept around the arm regions they hold, and every
 /// node that is not an item (a value or a port the plan elides, a merge, a node in a range no arm
-/// covers) left where it stands against the item it comes before -- moved, where a step it waits
-/// for is one the chains put later, to the first place after that step and before the first step
-/// that waits for it. In that order each chain is one run of positions, which is what a back end
-/// that emits the plan as one run reads (`prl-single-path-spec.cn.md`, P1: the linear order is
-/// arranged chain by chain).
+/// covers) at the place the plan gave it -- the plan's place decides among the places the steps
+/// leave, so such a node moves only as far as the place its own edges require: after the last step
+/// it waits for and before the first step that waits for it. In that order each chain is one run of
+/// positions, which is what a back end that emits the plan as one run reads
+/// (`prl-single-path-spec.cn.md`, P1: the linear order is arranged chain by chain).
 ///
 /// Writes nothing and returns false -- leaving `order` empty -- when the plan holds no regions,
 /// when the order the plan already has is that one, or when the order the chains name is not one
