@@ -567,6 +567,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.layout =
             each ? camel::runtime::LoopLayout{0, 0} : camel::runtime::LoopView(graph, ref).layout();
         if (!each) {
+            // The graph's layout counts every input after the space as one value of the state, and
+            // the bound a space of several sequences has linked after the space is one of them
+            // (`LoopView::layout`, whose count is the node's inputs); the plan read the count off
+            // the body's ports above, where the bound is not a state but the bound. The two say
+            // the same thing or the driver boots a state the plan never gave it, so the plan's
+            // count is the one the layout keeps.
+            loop.layout.stateCount = loop.stateCount;
             // Which region ends a round, and -- read here once, where the graph is in hand -- which
             // kind of exit the round makes: one value, or a run the collection joins element by
             // element (the builder wrote the kind into that region's record, `GCRegionExit`). The
