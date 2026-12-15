@@ -429,6 +429,15 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     /// all of them (`load_tree::<T>(dir): T!` expected as `int!`); empty when it does not.
     std::optional<type_vec_t> typesFromExpected(Type *expectedResult) const;
 
+    /// A stream in a value position is the declaration's own refusal (repetition 5,
+    /// docs/design/release/reference/repetition.cn.md:107): the parameter pattern is the position,
+    /// and only `T..` asks for a stream while `T`, `T[]` and every value type read a value. The
+    /// rejection is named, so the call is told the repair the page writes (`->collect` or `loop`)
+    /// and not only that no overload fitted.
+    std::optional<Rejection> explainCallRejection(
+        const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
+        const type_vec_t &norm, static_args_t normStatics) const override;
+
     std::string signature() const override { return funcType_->toString(); }
 
     bool varParameters(std::vector<bool> &with, std::vector<bool> &norm) const override {
@@ -475,6 +484,12 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     const std::string &packName() const { return pack_; }
 
   private:
+    /// The stream that stands where this declaration reads a value, or null. The parameter
+    /// pattern is the position: a stream parameter all along the way (`T..`) takes a stream, and
+    /// every other type -- a bare type variable `T`, an array `T[]`, a value type -- reads a value
+    /// (repetition 5, docs/design/release/reference/repetition.cn.md:107).
+    Type *streamWhereAValueIsRead(const type_vec_t &with, const type_vec_t &norm) const;
+
     FunctionType *funcType_;
     /// The names of the type variables the declaration binds; empty for a fixed signature.
     std::vector<std::string> bindable_;

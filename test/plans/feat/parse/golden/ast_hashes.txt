@@ -745,7 +745,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-52ee02f8a8b85c42 ok src/stdlib/std.cml
+20115dc903793f3c ok src/stdlib/std.cml
 3aad091d2f4ea494 ok src/stdlib/str.cml
 4174728e5c74f4b7 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
@@ -2189,6 +2189,7 @@ b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
 3cc1c6834f204949 ok test/cases/compile/stream/type_signature.cml
 c4fe4f369c5453b7 ok test/cases/compile/stream/unfold.cml
 2909af48077e8270 ok test/cases/compile/stream/unfold_sequence.cml
+710a9ee9b613c13b ok test/cases/compile/stream/value_position.cml
 ab57279ad790366a ok test/cases/compile/stream/while_effects.cml
 71c01ece81b2cf19 ok test/cases/compile/struct_entry/concrete_into_open.cml
 fdb87803a72e8c6b ok test/cases/compile/struct_join/concat_and_equality.cml

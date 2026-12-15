@@ -19,11 +19,11 @@ tier = "fast"
 name = "prl.plan_chains_are_runs"
 kind = "behavior"
 tier = "fast"
-desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and one per chain. Every region of this program names its chains in runs: the plan's linear order is arranged chain by chain where the graph's edge order allows it, and these regions allow it. Read on the four back ends: the plan is the order they all walk, and they agree on the result."
+desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and one per chain. Every region of this program names its chains in runs: the plan's linear order is arranged chain by chain where the graph's edge order allows it, and these regions allow it. Read on the four back ends, which all walk that one plan and all end the same way. The program's own printed lines are not part of the reading: its element functions run concurrently on `prl`, so the case's header says the order of their effects is not defined there, and a comparison of the whole stdout is a reading of the scheduler rather than of the plan."
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::plan_chains", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
+backends_agree = ["exit_code", "stderr_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -48,5 +48,46 @@ for (const line of regions) {
   if (declared !== null && Number(declared[1]) > 1) { forks += 1 }
 }
 assert(forks >= 1, `no region of this plan holds more than one chain, so nothing here is read: ${summary[0]}`)
+}
+"""
+
+# The reading that says how much a chain-by-chain order moved: every region names how many nodes
+# that name no step the order had to move, and every graph names a digest of the order the plan has,
+# so two readings of the same case can be compared case by case without keeping the text. This plan
+# is already arranged chain by chain, so nothing moves here and the count is zero everywhere; the
+# digest is what a later reading is compared against.
+[[tests]]
+name = "prl.plan_chains_which_nodes_moved"
+kind = "behavior"
+tier = "fast"
+desc = "`test::plan_chains` prints, for every region, how many nodes that name no step the chain order had to move, and for every graph a digest of the order the plan has. This program's plan is already arranged chain by chain, so no node moved; the digest is the reading a later change is compared against."
+case = "../../../cases/para/core/map_ordered_effects.cml"
+args = ["${case}", "test::plan_chains", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const graphs = lines.filter((line) => line.startsWith('PLANCHAINS graph='))
+const regions = lines.filter((line) => line.startsWith('PLANCHAINS region='))
+const moved = lines.filter((line) => line.startsWith('PLANCHAINS moved='))
+const digests = lines.filter((line) => line.startsWith('PLANCHAINS orderdigest='))
+const cuts = lines.filter((line) => line.startsWith('PLANCHAINS chaincut '))
+assert(regions.length >= 1, `the plan named no region: ${input.normalized.stdout.slice(0, 2000)}`)
+assert(moved.length === regions.length, `${moved.length} moved lines for ${regions.length} regions`)
+assert(digests.length === graphs.length, `${digests.length} digests for ${graphs.length} graphs`)
+assert(cuts.length === graphs.length, `${cuts.length} chaincut lines for ${graphs.length} graphs`)
+let total = 0
+for (const line of moved) {
+  const count = /count=(\d+)$/.exec(line)
+  assert(count !== null, `a moved line names no count: ${line}`)
+  total += Number(count[1])
+}
+assert(total === 0, `this plan is already arranged chain by chain, so no node that names no step had to move: ${total} did`)
+for (const line of digests) {
+  assert(/orderdigest=[0-9a-f]{16}$/.test(line), `a digest is not sixteen hex digits: ${line}`)
+}
 }
 """

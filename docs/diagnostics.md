@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
+364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -310,6 +310,7 @@ prints one entry.
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
 | `0x03000241` | [SemanticDiag::LoopSpaceHasNoPullPath](#loopspacehasnopullpath) | Error | no |
+| `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10112,6 +10113,35 @@ func main() sync {
     let ys = [3, 4]
     let total = loop acc = 0 for x in (xs, ys) do acc + 1
     println(total)
+}
+```
+
+### StreamInValuePosition
+
+`0x03000242` · Error · `SemanticDiag::StreamInValuePosition`
+
+**Fix**
+
+None: choice: whether the stream is collected or read by a loop is the writer's to write
+
+**Message**
+
+```text
+'{0}' cannot stand in a value position: a stream is read by the place that consumes it, and a value position reads a value.
+```
+
+**Help**
+
+```text
+A stream is read one element at a time by the region that consumes it; a value position reads a whole value at once. To read the stream's elements as one value, write '->collect' to build the array, or write a 'loop' that reads the stream. 'println(xs->map<f>)' is refused, and 'println(xs->map<f>->collect)' is legal (design reference repetition 5).
+```
+
+**Example** (`test/cases/compile/stream/value_position.cml`, run as `camel test/cases/compile/stream/value_position.cml`)
+
+```camel
+func main() sync {
+    let s = stream([1, 2, 3])
+    println(s)
 }
 ```
 

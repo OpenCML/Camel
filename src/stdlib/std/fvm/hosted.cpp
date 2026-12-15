@@ -43,6 +43,7 @@ void FastVMHostImage::build(
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
         0);
     codes_   = std::move(linked.codes);
+    graphs_  = std::move(linked.graphs);
     entries_ = std::move(linked.offsetMap);
 }
 

@@ -6,6 +6,14 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/reachable.h"
 #include "compile.h"
+#include "hosted.h"
+
+#include <algorithm>
+#include <format>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 const camel::runtime::Program *
 BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
@@ -56,8 +64,234 @@ LinkedBytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostre
     return program;
 }
 
+namespace {
+
+/// One instruction as text, with every pc it names replaced by the instruction it lands on: two
+/// images of the same program put their instructions at different addresses, and the comparison is
+/// about the instructions, not about the addresses.
+std::string renderForMirror(
+    const Bytecode &bc, const std::unordered_map<size_t, size_t> &ordinalOfPc,
+    const std::unordered_map<size_t, std::string> &graphOfPc) {
+    std::string named;
+    if (hasJumpTarget(bc.opcode)) {
+        const size_t target = getJumpTargetPc(&bc);
+        if (const auto it = ordinalOfPc.find(target); it != ordinalOfPc.end()) {
+            named = std::format("-> #{}", it->second);
+        } else {
+            named = std::format("-> #unreached({})", target);
+        }
+    } else if (bc.opcode == OpCode::FUNC || bc.opcode == OpCode::TAIL) {
+        // By the graph it calls, not by the address of its bytecode in this image: the two images
+        // put the same graphs at different addresses and that is not a difference.
+        const auto *callee = getFuncExtraRuntimeGraph(&bc);
+        named = callee != nullptr ? std::format("-> {}", callee->mangledName()) : "-> no graph";
+    } else {
+        named = std::format("[{}, {}]", bc.fastop[0], bc.fastop[1]);
+    }
+    return std::format("{} {} r{} {}", to_string(bc.opcode), bc.opsize, bc.result, named);
+}
+
+/// The chain instructions a mirror comparison takes out of the parallel scheduler's image: they are
+/// what it is supposed to have and std::fvm's image is not.
+bool isChainInstruction(OpCode opcode) {
+    return opcode == OpCode::FORK || opcode == OpCode::JOINCHAIN || opcode == OpCode::ENDCHAIN;
+}
+
+/// The instructions of one image, per graph, and the tables the rendering above reads. `leaveOut`
+/// says the image is the one that carries chain instructions and they are to be left out of both
+/// the comparison and the numbering: a pc that names one stands for the instruction after it, which
+/// is the instruction the same place holds in the image without them.
+struct ImageText {
+    std::unordered_map<size_t, size_t> ordinalOfPc;
+    std::unordered_map<size_t, std::string> graphOfPc;
+    std::vector<std::string> names;
+    std::vector<std::vector<std::string>> graphs;
+    std::vector<size_t> forks, joins, endchains;
+};
+
+ImageText
+renderImage(const bytecode_vec_t &codes, std::span<const BytecodeIndex> spans, bool leaveOut) {
+    ImageText text;
+    for (const auto &span : spans) {
+        if (span.runtimeGraph == nullptr) {
+            continue;
+        }
+        const std::string name = span.runtimeGraph->mangledName();
+        std::vector<size_t> kept;
+        size_t forks = 0, joins = 0, endchains = 0;
+        for (size_t pc = span.offset; pc < span.offset + span.length; pc += codes[pc].opsize) {
+            text.graphOfPc.emplace(pc, name);
+            if (leaveOut && isChainInstruction(codes[pc].opcode)) {
+                forks += codes[pc].opcode == OpCode::FORK ? 1 : 0;
+                joins += codes[pc].opcode == OpCode::JOINCHAIN ? 1 : 0;
+                endchains += codes[pc].opcode == OpCode::ENDCHAIN ? 1 : 0;
+                continue;
+            }
+            text.ordinalOfPc.emplace(pc, kept.size());
+            kept.push_back(pc);
+        }
+        // A pc that names a left-out chain instruction resolves to the instruction after it.
+        for (size_t pc = span.offset; pc < span.offset + span.length; pc += codes[pc].opsize) {
+            if (text.ordinalOfPc.find(pc) != text.ordinalOfPc.end()) {
+                continue;
+            }
+            const auto next = std::lower_bound(kept.begin(), kept.end(), pc);
+            if (next != kept.end()) {
+                text.ordinalOfPc.emplace(pc, static_cast<size_t>(next - kept.begin()));
+            }
+        }
+        std::vector<std::string> lines;
+        lines.reserve(kept.size());
+        for (const size_t pc : kept) {
+            lines.push_back(renderForMirror(codes[pc], text.ordinalOfPc, text.graphOfPc));
+        }
+        text.names.push_back(name);
+        text.graphs.push_back(std::move(lines));
+        text.forks.push_back(forks);
+        text.joins.push_back(joins);
+        text.endchains.push_back(endchains);
+    }
+    return text;
+}
+
+/// The graph of the program the two images were compiled from, by the name both dumps print.
+const camel::runtime::GCGraph *
+findGraphByName(std::span<camel::runtime::GCGraph *const> graphs, std::string_view name) {
+    for (const auto *graph : graphs) {
+        if (graph != nullptr && graph->mangledName() == name) {
+            return graph;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+const camel::runtime::Program *
+ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    auto *root = program->root();
+    std::vector<camel::runtime::GCGraph *> reachable =
+        camel::runtime::collectReachableGraphs(*program, root);
+
+    // The image std::fvm compiles: the one strategy, no fork points asked for.
+    auto fvmImage       = compileAndLink(context_, *program, root, kCompileStrategy);
+    const ImageText fvm = renderImage(fvmImage.codes, fvmImage.graphs, false);
+
+    // The image the parallel scheduler compiles: the host image is built from exactly this request.
+    FastVMHostImage hostImage;
+    hostImage.build(context_, *program, reachable);
+    const ImageText prl = renderImage(hostImage.codes(), hostImage.graphs(), true);
+
+    // What the three instructions are numbered, read from this build: the dispatch table is indexed
+    // by that number, so a number that moved is a handler that moved.
+    os << std::format(
+        "MIRROR numbering LEN={} FORK={} JOINCHAIN={} ENDCHAIN={}\n",
+        static_cast<int>(OpCode::LEN),
+        static_cast<int>(OpCode::FORK),
+        static_cast<int>(OpCode::JOINCHAIN),
+        static_cast<int>(OpCode::ENDCHAIN));
+
+    std::unordered_map<std::string, size_t> prlIndexOf;
+    for (size_t i = 0; i < prl.names.size(); ++i) {
+        prlIndexOf[prl.names[i]] = i;
+    }
+
+    size_t graphsCompared = 0, chainsTwo = 0, chainsMore = 0, forkPoints = 0;
+    bool allOk = true;
+    for (size_t g = 0; g < fvm.names.size(); ++g) {
+        const std::string &name = fvm.names[g];
+        const auto &fvmLines    = fvm.graphs[g];
+        const auto it           = prlIndexOf.find(name);
+        if (it == prlIndexOf.end()) {
+            os << std::format(
+                "MIRROR graph={} missing from the parallel scheduler's image\n",
+                name);
+            allOk = false;
+            continue;
+        }
+        const auto &prlLines       = prl.graphs[it->second];
+        const size_t forkCount     = prl.forks[it->second];
+        const size_t joinCount     = prl.joins[it->second];
+        const size_t endchainCount = prl.endchains[it->second];
+
+        // How the plan cut this graph into chains: a region with two chains is one fork point, and
+        // the instructions above stand at its boundaries.
+        size_t two = 0, more = 0;
+        if (const auto *graph = findGraphByName(reachable, name); graph != nullptr) {
+            const auto &plan = graph->execPlan();
+            if (plan.regionsBuilt) {
+                for (const auto &region : plan.regions) {
+                    if (region.chainCount == 2) {
+                        ++two;
+                    } else if (region.chainCount > 2) {
+                        ++more;
+                    }
+                }
+            }
+        }
+        chainsTwo += two;
+        chainsMore += more;
+        forkPoints += two + more;
+
+        bool ok = prlLines == fvmLines;
+        allOk   = allOk && ok;
+        ++graphsCompared;
+        os << std::format(
+            "MIRROR graph={} fvm={} prl={} dropped=fork:{} joinchain:{} endchain:{} "
+            "chains2={} chains3plus={} ok={}\n",
+            name,
+            fvmLines.size(),
+            prlLines.size(),
+            forkCount,
+            joinCount,
+            endchainCount,
+            two,
+            more,
+            ok ? "yes" : "no");
+        if (!ok) {
+            const size_t limit = std::min(fvmLines.size(), prlLines.size());
+            size_t shown       = 0;
+            for (size_t i = 0; i < limit && shown < 8; ++i) {
+                if (fvmLines[i] != prlLines[i]) {
+                    os << std::format(
+                        "MIRROR diff graph={} at={}\n  fvm {}\n  prl {}\n",
+                        name,
+                        i,
+                        fvmLines[i],
+                        prlLines[i]);
+                    ++shown;
+                }
+            }
+            if (fvmLines.size() != prlLines.size()) {
+                os << std::format(
+                    "MIRROR diff graph={} length fvm={} prl={}\n",
+                    name,
+                    fvmLines.size(),
+                    prlLines.size());
+            }
+            // The whole of both sequences, so the two images can be read side by side.
+            for (size_t i = 0; i < fvmLines.size(); ++i) {
+                os << std::format("MIRROR fvmline {} {}\n", i, fvmLines[i]);
+            }
+            for (size_t i = 0; i < prlLines.size(); ++i) {
+                os << std::format("MIRROR prlline {} {}\n", i, prlLines[i]);
+            }
+        }
+    }
+
+    os << std::format(
+        "MIRROR summary graphs={} chains2={} chains3plus={} forkpoints={} ok={}\n",
+        graphsCompared,
+        chainsTwo,
+        chainsMore,
+        forkPoints,
+        allOk ? "yes" : "no");
+    return program;
+}
+
 using camel::execute::makePass;
 
 CAMEL_PASS_KERNEL(bytecodeDumpKernel, "std:fvm::bytecode", makePass<BytecodeDumpPass>());
 CAMEL_PASS_KERNEL(
     linkedBytecodeDumpKernel, "std:fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());
+CAMEL_PASS_KERNEL(forkMirrorKernel, "std:fvm::fork_mirror", makePass<ForkMirrorPass>());

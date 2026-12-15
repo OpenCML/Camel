@@ -122,13 +122,29 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             plan.forkPoints.size());
 
         // What the plan's own cut says about this graph: whether the chains can be run one after
-        // another, and when they cannot, the node and the edge that stop it.
+        // another, and when they cannot, the node and the edge that stop it. A node that names no
+        // step and that the chains had to move is counted by the region of the step it now stands
+        // before; the digest of the order the plan has lets two readings be compared case by case
+        // without keeping the text.
         {
+            std::vector<uint32_t> moved(plan.regions.size(), 0);
             std::string why;
             std::vector<camel::runtime::gc_node_ref_t> candidate;
-            const bool cut = camel::runtime::chainContiguousOrder(*graph, plan, candidate, &why);
+            const bool cut =
+                camel::runtime::chainContiguousOrder(*graph, plan, candidate, &why, &moved);
             os << std::format(
                 "PLANCHAINS chaincut ok={} why={}\n", cut ? "yes" : "no", why.empty() ? "-" : why);
+            uint64_t digest = 1469598103934665603ull; // FNV-1a 64 over the order's node refs
+            for (const camel::runtime::gc_node_ref_t node : plan.topo) {
+                for (int shift = 0; shift < 32; shift += 8) {
+                    digest ^= (static_cast<uint64_t>(node) >> shift) & 0xffull;
+                    digest *= 1099511628211ull;
+                }
+            }
+            os << std::format("PLANCHAINS orderdigest={:016x}\n", digest);
+            for (size_t r = 0; r < moved.size(); ++r) {
+                os << std::format("PLANCHAINS moved={} count={}\n", r, moved[r]);
+            }
         }
 
         const std::vector<Owner> owners = ownersOf(plan);

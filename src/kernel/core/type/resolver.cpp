@@ -3,6 +3,7 @@
 
 #include "camel/core/type/resolver.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
@@ -296,8 +297,59 @@ DeclaredFuncTypeResolver::DeclaredFuncTypeResolver(FunctionType *declared, std::
     }
 }
 
+Type *DeclaredFuncTypeResolver::streamWhereAValueIsRead(
+    const type_vec_t &with, const type_vec_t &norm) const {
+    const auto first = [&](const type_vec_t &types, bool isWith) -> Type * {
+        const size_t count = isWith ? funcType_->withTypesCount() : funcType_->normTypesCount();
+        for (size_t i = 0; i < types.size() && i < count; ++i) {
+            Type *actual  = valueTypeOf(types[i]);
+            Type *pattern = isWith ? funcType_->withTypeAt(i) : funcType_->normTypeAt(i);
+            if (actual == nullptr || actual->code() != TypeCode::Stream) {
+                continue;
+            }
+            if (pattern != nullptr && pattern->code() == TypeCode::Stream) {
+                continue;
+            }
+            return actual;
+        }
+        return nullptr;
+    };
+    if (Type *stream = first(with, true)) {
+        return stream;
+    }
+    return first(norm, false);
+}
+
+std::optional<FuncTypeResolver::Rejection> DeclaredFuncTypeResolver::explainCallRejection(
+    const type_vec_t &types, Type *expectedResult, const type_vec_t &with, const type_vec_t &norm,
+    static_args_t normStatics) const {
+    (void)expectedResult;
+    (void)normStatics;
+    // A call that wrote its variables named the instance it wants: that instance is the question
+    // `resolveForCall` answers, and the declaration is the question here only when the call did
+    // not write them.
+    if (!types.empty()) {
+        return std::nullopt;
+    }
+    if (Type *stream = streamWhereAValueIsRead(with, norm)) {
+        return Rejection{
+            "'" + stream->toString() + "' stands where this declaration reads a value",
+            camel::core::error::SemanticDiag::StreamInValuePosition,
+            {stream->toString()}};
+    }
+    return std::nullopt;
+}
+
 std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     const type_vec_t &with, const type_vec_t &norm) const {
+    // A stream does not stand where a value is read (design reference repetition 5,
+    // docs/design/release/reference/repetition.cn.md:107): the declaration's parameter is the
+    // position, and only a stream parameter asks for a stream. The rejection is the rule's own
+    // (`explainCallRejection`), so the call is told the repair the page writes and not only that
+    // no overload fitted.
+    if (streamWhereAValueIsRead(with, norm) != nullptr) {
+        return std::nullopt;
+    }
     if (core_ != nullptr) {
         // A pack takes the arguments written beyond the fixed ones, of any types, and the
         // instance is the signature with one parameter for each of them, as a call with that

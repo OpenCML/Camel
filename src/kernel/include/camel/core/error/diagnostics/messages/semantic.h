@@ -423,9 +423,14 @@ enum class SemanticDiag : uint32_t {
     // The rule (-stream-type-surface) names arrays, maps and sets; a tuple
     // is not a container in that sense - its items are taken apart once - and a function signature
     // may take and give a stream.
-    StreamInContainer   = 0x0001E3,
-    StreamCaptured      = 0x0001FA,
-    NodeOfNotAParameter = 0x0001DE,
+    StreamInContainer = 0x0001E3,
+    StreamCaptured    = 0x0001FA,
+    // A stream is read by the place that consumes it, one element at a time, and a value position reads a
+    // value: the design page says so by name (docs/design/release/reference/repetition.cn.md 5), including a
+    // type parameter and every value type, and names the repair -- `->collect` for the array, or a `loop`
+    // that reads the stream. The container rule above is the same rule where the position is an element.
+    StreamInValuePosition = 0x000242,
+    NodeOfNotAParameter   = 0x0001DE,
     // The element type of a value is in its type (design principles 5.1), so an array type writes one:
     // a shape with no element type in front of it asks a question the type of a value answers. A
     // signature that takes any element type declares a type variable in its head and writes it in the
