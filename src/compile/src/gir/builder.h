@@ -104,6 +104,12 @@ class Builder {
     /// not take them: one builder serves one program (design principles 10.1), and a program's
     /// composition is what its build linked.
     void freezeProgram();
+    /// Numbers the units' graphs as one program: `linkOrder_` decides the order, and a unit's ids
+    /// are `base + local`. Today the ids a build hands out are already that concatenation (a unit's
+    /// graphs are allocated while it is built, and the units are built in `linkOrder_`), so this
+    /// verifies rather than rewrites. A mismatch is the reading that `linkOrder_` missed a unit or
+    /// `rootSubGraphOwners_` gave a graph to the wrong one: it is reported, not corrected.
+    void linkUnits();
 
     /// Puts the root graph back to what `freezeProgram` recorded, erasing the subgraphs added
     /// since. Answers false when no build of this builder froze a program. The one reader that
@@ -4606,6 +4612,21 @@ class Builder {
         // file their nodes are written in is the template's: a reader that compares the two has to
         // know them apart from a graph a unit wrote.
         std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
+        // ---- How a unit's graphs become the program's ----
+        // The units in the order their bodies were built (`buildFrom`: a unit after the units it
+        // imports, the entry last). That is the order a graph id is handed out in
+        // (`context.graphIds().allocate()`), so it is the order the numbering of the whole program
+        // takes: a unit's ids are `base + local`, `base` being what the units before it gave.
+        std::vector<ModuleUnit *> linkOrder_;
+        // What each unit's build left behind, one row per `linkOrder_` entry and in that order.
+        // `firstGraphId` is the `base` the unit's ids start at and `graphCount` how many it gave.
+        struct UnitBuild {
+            bool built                 = false;
+            bool failed                = false;
+            std::uint32_t firstGraphId = 0;
+            std::uint32_t graphCount   = 0;
+        };
+        std::vector<UnitBuild> unitBuilds_;
         // The program's composition as its build left it (`freezeProgram`), by identity, and
         // whether a build recorded one at all.
         std::vector<compile_graph_ptr_t> programGraphs_;

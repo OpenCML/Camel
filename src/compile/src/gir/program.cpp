@@ -1311,6 +1311,56 @@ bool Builder::buildLibraryEntry(
     return buildFrom(*it->second, true);
 }
 
+// ---- The units' graphs become one program ----
+void Builder::linkUnits() {
+    if (program_ == nullptr) {
+        return;
+    }
+    std::vector<ProgramState::UnitBuild> rows;
+    rows.reserve(program_->linkOrder_.size());
+    std::uint32_t base       = 0;
+    std::uint32_t graphs     = 0;
+    std::uint32_t mismatched = 0;
+    std::uint32_t firstWrong = 0;
+    bool hasWrong            = false;
+    for (const ModuleUnit *unit : program_->linkOrder_) {
+        std::vector<std::uint32_t> ids;
+        for (const auto &ownership : program_->rootSubGraphOwners_) {
+            if (ownership.second != unit || ownership.first == nullptr) {
+                continue;
+            }
+            ids.push_back(
+                static_cast<std::uint32_t>(camel::runtime::toValue(ownership.first->graphId())));
+        }
+        std::sort(ids.begin(), ids.end());
+        ProgramState::UnitBuild row;
+        row.built        = unit != nullptr && !unit->failed;
+        row.failed       = unit != nullptr && unit->failed;
+        row.firstGraphId = base;
+        row.graphCount   = static_cast<std::uint32_t>(ids.size());
+        for (std::size_t offset = 0; offset < ids.size(); ++offset) {
+            if (ids[offset] != base + static_cast<std::uint32_t>(offset)) {
+                ++mismatched;
+                if (!hasWrong) {
+                    firstWrong = ids[offset];
+                    hasWrong   = true;
+                }
+            }
+        }
+        graphs += row.graphCount;
+        base += row.graphCount;
+        rows.push_back(row);
+    }
+    program_->unitBuilds_ = std::move(rows);
+    CAMEL_LOG_INFO_S(
+        "UnitLink",
+        "units {}; graph ids {}; not at base + local {}; first such id {}",
+        program_->unitBuilds_.size(),
+        graphs,
+        mismatched,
+        hasWrong ? firstWrong : 0);
+}
+
 void Builder::freezeProgram() {
     program_->programGraphs_.clear();
     if (program_->rootGraph_ == nullptr) {
@@ -1320,6 +1370,7 @@ void Builder::freezeProgram() {
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         program_->programGraphs_.push_back(graph);
     }
+    linkUnits();
     program_->programFrozen_ = true;
 }
 
@@ -1373,6 +1424,9 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         order.push_back(&unit);
     };
     visitUnit(entry);
+    // The order the bodies were built in, kept for the numbering the whole program takes
+    // (`linkUnits`): a unit's graph ids follow the units before it in this order.
+    program_->linkOrder_ = order;
 
     const auto inError = [](const ModuleUnit *unit) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
