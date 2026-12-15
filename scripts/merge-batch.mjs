@@ -1256,6 +1256,16 @@ function formatBatch(baseSha) {
     // formatter working wherever the batch runs.
     const listFile = path.resolve(git(['rev-parse', '--absolute-git-dir']).out.trim(), `merge-format-${process.pid}-paths`)
     process.stdout.write(`merge-batch: format (${changed.length} path(s) this batch changed)\n`)
+    // What each path holds before the formatter runs, so the count below is the paths it rewrote and
+    // not every path the batch changed (the diff against the base names both alike).
+    const contentOf = (one) => {
+        try {
+            return fs.readFileSync(path.join(seat, one))
+        } catch {
+            return null
+        }
+    }
+    const before = new Map(changed.map((one) => [one, contentOf(one)]))
     const started = Date.now()
     try {
         fs.writeFileSync(listFile, changed.map((one) => `${one}\0`).join(''))
@@ -1271,12 +1281,15 @@ function formatBatch(baseSha) {
     } finally {
         fs.rmSync(listFile, { force: true })
     }
-    const after = git(['diff', '--name-only', '--diff-filter=ACMR', baseSha, '--'])
-        .out.split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-    const rewritten = after.filter((one) => changed.includes(one))
-    process.stdout.write(`merge-batch: format took ${secondsSince(started)} s (${rewritten.length} path(s) rewritten)\n`)
+    const rewritten = changed.filter((one) => {
+        const was = before.get(one)
+        const now = contentOf(one)
+        return was === null || now === null ? was !== now : !was.equals(now)
+    })
+    process.stdout.write(
+        `merge-batch: format took ${secondsSince(started)} s (${rewritten.length} of ${changed.length} path(s) rewritten` +
+            `${rewritten.length > 0 ? `: ${rewritten.slice(0, 5).join(', ')}${rewritten.length > 5 ? ', ...' : ''} -- a lane that formats before it hands over leaves this at 0` : ''})\n`,
+    )
     return rewritten
 }
 

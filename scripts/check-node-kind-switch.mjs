@@ -767,7 +767,29 @@ for (const entry of readSet) {
 // The units do not depend on each other: the width is the machine's cores, not a reading of the
 // load. A `--jobs` override exists for a test that wants a fixed schedule, not as the default.
 const width = sample !== null ? 1 : Math.max(1, jobs ?? os.availableParallelism())
+// A run over many units can outlast the caller's patience, and a reader killed at its limit with
+// nothing printed has measured nothing anyone can see. So the run says how much it has to read
+// before it starts and how far it has come every half minute while it reads (on stderr, so `--json`
+// stays one document); the units it read are
+// stored as they finish, so a run that is stopped leaves them for the next one.
+console.error(`${NAME}: ${work.length} unit(s) to read, ${width} at a time`)
+let unitsDone = 0
+let progressAt = Date.now()
+const noteProgress = () => {
+    unitsDone += 1
+    if (Date.now() - progressAt >= 30000) {
+        progressAt = Date.now()
+        console.error(`${NAME}: read ${unitsDone} of ${work.length} unit(s) (${cacheCount.hits} from the cache)`)
+    }
+}
 const outcomes = await mapConcurrent(work, width, async (unit) => {
+    try {
+        return await readOneUnit(unit)
+    } finally {
+        noteProgress()
+    }
+})
+async function readOneUnit(unit) {
     const useCache = sample === null && !noCache
     if (!useCache) return readUnit(unit.entry, driver)
     const key = cacheKeyOf(unit.rel, unit.file, unit.flags)
@@ -782,7 +804,7 @@ const outcomes = await mapConcurrent(work, width, async (unit) => {
     // reading that never happened.
     if (result !== null && result.unreadable === undefined && result.absent === undefined) storeCached(key, result.switches)
     return result
-})
+}
 
 for (const result of outcomes) {
     if (result === null) continue
