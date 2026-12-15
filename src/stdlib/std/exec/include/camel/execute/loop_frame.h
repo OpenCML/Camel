@@ -146,17 +146,13 @@ struct LoopFrameHost {
                 value,
                 frame.typeAt<camel::core::type::Type>(loop.stateSlot)));
     }
-    /// The graph the loop's plan was built for: the frame's version names it, and the plan of that
-    /// version is the one the record came from (`execPlanAtVersion`, camel/runtime/exec_plan.h).
-    /// The kind of exit a round makes is that region's record in this graph (`takeLoopRound`).
-    const camel::runtime::GCGraph *graph() const { return frame.graph(); }
 };
 
 inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
     return LoopShape{
         .iterates     = loop.iterates,
         .layout       = loop.layout,
-        .bodyRegion   = loop.bodyRegion,
+        .handsOutARun = loop.handsOutARun,
         .valueType    = loop.valueType,
         .origin       = loop.origin,
         .handedStates = loop.handedStates,
