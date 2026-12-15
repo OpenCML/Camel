@@ -455,7 +455,6 @@ void *GenerationalAllocatorWithGC::allocElderUnlocked(size_t payloadSize, size_t
     elderBytesSinceSweep_ += payloadSize;
     stats_.elderBytesAllocated += payloadSize;
     auto *header = headerOf(ptr);
-    header->setRegion(AllocRegion::ElderGen);
     objectTypes_.erase(header);
     if (UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
         pendingSafepointCollection_ != CollectionKind::Major) {

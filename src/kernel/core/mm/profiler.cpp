@@ -55,17 +55,12 @@ static json bumpRegionToJson(const char *name, const BumpPointerAllocator &alloc
     size_t objectBytes = 0;
     size_t objectCount = 0;
     alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        // Skip forwarded objects (logically moved out and represented by the target).
-        if (hdr->forwarded())
-            return;
         objectBytes += hdr->size();
         ++objectCount;
         if (detailed)
             objects.push_back({
                 {"addr", reinterpret_cast<uintptr_t>(hdr)},
                 {"size", hdr->size()},
-                {"age", static_cast<int>(hdr->age())},
-                {"region", static_cast<int>(hdr->region())},
             });
     });
 
@@ -104,8 +99,6 @@ static json freeListRegionToJson(
             objects.push_back({
                 {"addr", reinterpret_cast<uintptr_t>(hdr)},
                 {"size", size},
-                {"age", static_cast<int>(hdr->age())},
-                {"region", static_cast<int>(hdr->region())},
             });
     });
 
@@ -161,11 +154,6 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
             objects.push_back({
                 {"addr", reinterpret_cast<uintptr_t>(object)},
                 {"size", size},
-                // A block with no header records neither an age nor a region tag, so both read -1
-                // rather than a number that would claim one; the object's kind is what a reader of
-                // this snapshot can know.
-                {"age", -1},
-                {"region", -1},
                 {"kind", static_cast<int>(object->kind())},
             });
     });
@@ -423,8 +411,6 @@ std::string regionObjectsToJson(const char *regionName, size_t offset, size_t li
             objects.push_back({
                 {"addr", reinterpret_cast<uintptr_t>(hdr)},
                 {"size", hdr->size()},
-                {"age", static_cast<int>(hdr->age())},
-                {"region", static_cast<int>(hdr->region())},
             });
         }
     });
