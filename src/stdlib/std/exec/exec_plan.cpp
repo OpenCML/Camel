@@ -252,6 +252,11 @@ CollectionReaders collectionReaders(
         // round; any other member, or no member at all (the whole value read), keeps every round.
         // The rule only ever narrows what is kept: a value whose members nobody names is not
         // guessed to be unread.
+        // What keeps a misread out of this branch is not `matches == 1`:
+        // `exec_plan.cpp#collectionReaders` turns down any reader that is not a member read and
+        // keeps every round, and `builder_control.cpp#accessedPartOf` requires the value type of a
+        // member read to be the type of the member it reads. `matches == 1` only declines to narrow
+        // when two members share a type -- it narrows less, it does not misread.
         const std::optional<std::int64_t> handedOut = memberOf(exitRef);
         for (const auto group :
              {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
