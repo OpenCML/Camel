@@ -15,8 +15,14 @@ class String : public rtdata::Object {
     String(const String &)            = delete;
     String &operator=(const String &) = delete;
 
+    /// The bytes a value of `length` characters takes: the class, the text and its terminator.
+    /// The allocation below and the release path ask this, so the answer is stated once.
+    static size_t allocSize(size_t length) noexcept { return sizeof(String) + (length + 1); }
+    /// The bytes this value was allocated with: the release path asks this, not the one above.
+    size_t allocatedSize() const noexcept { return allocSize(size()); }
+
     static String *create(size_t length, camel::core::mm::IAllocator &allocator) {
-        size_t totalSize = sizeof(String) + (length + 1);
+        size_t totalSize = allocSize(length);
         void *memory     = allocator.alloc(totalSize, alignof(String));
         if (!memory)
             throw std::bad_alloc();

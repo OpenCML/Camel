@@ -29,9 +29,16 @@ class Variant : public Object {
     Variant(const Variant &)            = delete;
     Variant &operator=(const Variant &) = delete;
 
+    /// The bytes a value of `fieldCount` fields takes: the class and one slot a field.
+    static size_t allocSize(size_t fieldCount) noexcept {
+        return sizeof(Variant) + fieldCount * sizeof(slot_t);
+    }
+    /// The bytes this value was allocated with.
+    size_t allocatedSize() const noexcept { return allocSize(fieldCount()); }
+
     static Variant *
     create(uint32_t tag, size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        const size_t totalSize = sizeof(Variant) + sizeof(slot_t) * fieldCount;
+        const size_t totalSize = allocSize(fieldCount);
         void *memory           = allocator.alloc(totalSize, alignof(Variant));
         if (!memory) {
             throw std::bad_alloc();

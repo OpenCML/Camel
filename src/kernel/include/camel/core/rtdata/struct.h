@@ -33,10 +33,15 @@ class Struct : public rtdata::Object {
     /// A view is marked in the high bit of the field count. Normal structs keep their layout.
     static constexpr uint32_t kViewFlag = 0x80000000u;
 
+    /// The bytes a value of `fieldCount` fields takes: the class and one slot a field.
+    static size_t allocSize(size_t fieldCount) noexcept {
+        return sizeof(Struct) + fieldCount * sizeof(slot_t);
+    }
+    /// The bytes this value was allocated with.
+    size_t allocatedSize() const noexcept { return allocSize(size()); }
+
     static Struct *create(size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        size_t headerSize = sizeof(Struct);
-        size_t dataSize   = sizeof(slot_t) * fieldCount;
-        size_t totalSize  = headerSize + dataSize;
+        size_t totalSize = allocSize(fieldCount);
 
         void *memory = allocator.alloc(totalSize, alignof(Struct));
         if (!memory)

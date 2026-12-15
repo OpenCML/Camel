@@ -218,7 +218,7 @@ Array *Array::createSlotsRank(
     camel::core::mm::IAllocator &allocator, std::span<const int64_t> extents, size_t capacity) {
     const uint64_t numel = checkedNumel(extents);
     const size_t rank    = extents.size();
-    const size_t total   = sizeof(Array) + rank * 2 * sizeof(int64_t);
+    const size_t total   = allocSizeSlots(rank);
     void *memory         = allocator.alloc(total, alignof(Array));
     if (!memory) {
         throw std::bad_alloc();
@@ -284,10 +284,7 @@ Array *Array::createCompact(
     const size_t rank     = extents.size();
     const bool inlineData = block == nullptr && bytes <= camel::core::mm::kInlineBlockBytes;
 
-    size_t total = sizeof(Array) + rank * 2 * sizeof(int64_t);
-    if (inlineData) {
-        total += bytes;
-    }
+    size_t total = allocSizeCompact(rank, inlineData ? bytes : 0);
     void *memory = allocator.alloc(total, alignof(Array));
     if (!memory) {
         throw std::bad_alloc();

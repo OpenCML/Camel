@@ -88,11 +88,16 @@ class Tuple : public rtdata::Object {
 
     static constexpr uint32_t kViewFlag = 0x80000000u;
 
+    /// The bytes a value of `slotCount` fields takes: the class and one slot a field.
+    static size_t allocSize(size_t slotCount) noexcept {
+        return sizeof(Tuple) + slotCount * sizeof(slot_t);
+    }
+    /// The bytes this value was allocated with.
+    size_t allocatedSize() const noexcept { return allocSize(size()); }
+
     /// Create a Tuple instance.
     static Tuple *create(size_t slotCount, camel::core::mm::IAllocator &allocator) {
-        size_t headerSize = sizeof(Tuple);
-        size_t dataSize   = sizeof(slot_t) * slotCount;
-        size_t totalSize  = headerSize + dataSize;
+        size_t totalSize = allocSize(slotCount);
 
         void *memory = allocator.alloc(totalSize, alignof(Tuple));
         if (!memory)
