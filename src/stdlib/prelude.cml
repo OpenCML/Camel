@@ -48,6 +48,14 @@ export type Error
 /// @example std::mem::blocks().live    // 0 when no block is alive
 export native func std::mem::blocks() => { allocs: int, frees: int, live: int, bytes: int } from 'std:op/mem_blocks'
 
+/// Asks for a full collection of the heap, which the caller's next safepoint runs: the counters
+/// `blocks()` reads after that are the ones of a collected heap, so a block whose owner nothing
+/// holds any more has left the count. Measuring only -- no value a program holds says anything
+/// different after it. The call is not pure for the same reason `blocks()` is not: it changes
+/// process state.
+/// @example std::mem::collect()    // blocks() then reads the count after a collection
+export native func std::mem::collect() => void from 'std:op/mem_collect'
+
 // ---- the tags of a derivative rule ----
 //
 // A tag is written on a function and holds a rule for it: `#jvp(rule)` is the rule forward mode

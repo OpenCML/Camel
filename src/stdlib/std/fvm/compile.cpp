@@ -777,22 +777,33 @@ static bytecode_vec_t compileRuntimeGraph(
         localLoopPcs->clear();
         localLoopPcs->reserve(loopPcs.size());
         for (size_t i = 0; i < loopPcs.size(); ++i) {
-            // A loop whose events are not all in this image (an elided event, a plan row with no
-            // instruction) has no pc to hand out: it is left out rather than given a placeholder.
-            // Said out loud when the loop delivers a stream: the place after its End is what the
-            // run skips the construct with, so a loop dropped here is one the run cannot deliver,
-            // and the drop is stated where the event went missing rather than left to the guard
-            // that asks for the place later.
+            // A loop whose events are not both in this image has no pc to hand out, and is left out
+            // rather than given a placeholder. Two records are not repetitions on their own and are
+            // meant to be left out: the guard record an EACH with a condition stands in front of
+            // its condition (`ExecLoop::guard`) carries one Test event and no Begin or End, and a
+            // record that does not deliver a stream is never asked for its places.
+            //
+            // A repetition that delivers its rounds as a stream is asked for them: the run skips
+            // the whole construct to the place after its End and enters its rounds at the place
+            // they start (`gotovm.cpp`, `label_LBEG` and `openRegion`), so the places are what a
+            // consumer of that stream reads the repetition through. The plan writes the three
+            // events of every repetition and the emission above writes each of them, so a
+            // delivering repetition without both is an image this compiler did not mean to make.
+            // The check is here, in the build that ships, rather than left to the run's own lookup,
+            // which can only report the missing place where the construct is already executing.
+            if (plan.loops[i].delivers && !plan.loops[i].guard) {
+                GUARD(
+                    begun[i] && ended[i],
+                    std::format(
+                        "The image of graph '{}' has no places for the loop at position {}, which "
+                        "delivers its rounds as a stream (begin {}, end {}).",
+                        graph->name(),
+                        i,
+                        static_cast<bool>(begun[i]),
+                        static_cast<bool>(ended[i])));
+            }
             if (begun[i] && ended[i]) {
                 localLoopPcs->push_back(loopPcs[i]);
-            } else if (plan.loops[i].delivers) {
-                CAMEL_LOG_DEBUG_S(
-                    "FastVM",
-                    "Loop {} delivers a stream and has no place in the image (begin {}, end {}): "
-                    "the run cannot skip its construct",
-                    i,
-                    static_cast<bool>(begun[i]),
-                    static_cast<bool>(ended[i]));
             }
         }
     }

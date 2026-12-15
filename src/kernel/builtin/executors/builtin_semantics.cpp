@@ -672,6 +672,13 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // values it gives -- and it is not pure, because those values change without an argument
     // changing (design principles 3.3: an observer of a counter the program does not own).
     table.declareResources("std:op/mem_blocks", externalAmbient("mm", AccessMode::Read));
+    // `std::mem::collect()` runs one collection of that same heap: it takes back what nothing
+    // holds any more, so the blocks the counters count change. The access is a write of the same
+    // ambient state the counters are read from -- that is what orders a reading taken after it
+    // against it, and what keeps it from being hoisted, folded or dropped.
+    table.declareResources(
+        camel::core::kMemCollectOperatorUri,
+        externalAmbient("mm", AccessMode::Write));
     // `:macro/cmp` is pure and declared in the pure list of `registerBuiltinOperatorTraits`: its
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/src/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function

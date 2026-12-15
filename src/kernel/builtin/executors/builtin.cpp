@@ -173,6 +173,7 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
 
         // diagnostics
         {"op/mem_blocks", __builtin__mem_blocks__},
+        {"op/mem_collect", __builtin__mem_collect__},
         // `xs->append<v>` written by the loop-state rewrite; not a group a program can name.
         {"struct/append_arr_owned", __append_owned_arr__},
         // The private copy of an array a rewritten loop starts from; likewise internal.
@@ -887,6 +888,10 @@ void registerBuiltinOperatorTraits() {
     // The block counters are ambient state: two calls with the same arguments can return
     // different structs, so the call must not be folded, merged or dropped as a pure one.
     registry.set("std:op/mem_blocks", {.pure = false});
+    // The collection changes the heap the counters count: two calls with the same arguments can
+    // leave different counters behind them, so the call must not be folded, merged or dropped as
+    // a pure one, and it is ordered against the readings it is asked for.
+    registry.set(camel::core::kMemCollectOperatorUri, {.pure = false});
     // The in-place element set of a path assignment (Builder::pathAssignmentOf) writes the
     // array it is given and returns it; it changes nothing outside the program's own
     // values, and an index out of bounds is a fault.
