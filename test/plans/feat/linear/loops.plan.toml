@@ -1017,14 +1017,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.space_several_sequences"
-desc = "A `loop` whose space is several sequences at once: `(xs, ys)` is one iteration space, taken by position, and a round takes one element of every component -- so the head's names read the components' elements at the round's position, and the rounds end when the shorter component does. `[1, 2, 3]` and `[30, 40]` run two rounds and leave `(1 + 30) + (2 + 40)`."
+desc = "A `loop` whose space is several sequences at once: `(xs, ys)` is one iteration space, taken by position, and a round takes one element of every component -- so the head's names read the components' elements at the round's position, and the rounds end when the shorter component does. `[1, 2, 3]` and `[30, 40]` run two rounds, and the value is the run of the states after each round (repetition 2.1, `scan`): 31 after the first, 73 after the second, so `[31, 73]`."
 kind = "behavior"
 case = "../../../cases/linear/loops/space_several_sequences.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "73\n"
+expect_stdout_exact = "[31, 73]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
