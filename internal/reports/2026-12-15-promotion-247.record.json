@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 244,
-  "tip": "a05850db5be0764a041cad322cf38ee6070960dc",
+  "promotion": 247,
+  "tip": "d43259dd9bf011bd7f35925c75af3a1d55cb5562",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/include/camel/compile/gir/static_function.h (shared), src/compile/src/gct/builder_type.cpp (shared), src/kernel/core/mm/block.cpp (shared), src/kernel/core/mm/gc_debug.cpp (shared), src/kernel/core/mm/gen.cpp (shared) and 7 more changed)",
+    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cpp/operator_rules.h (cpp), src/compile/src/gct/builder_func.cpp (shared) and 3 more changed)",
     "note": "1154 entries of the fast layer declare more than one back end (3892 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1154,
     "copies": 3892,
@@ -401,6 +401,7 @@
       "test/plans/feat/opt/unread_gate.plan.toml",
       "test/plans/feat/opt/unused_value_chain.plan.toml",
       "test/plans/feat/para/core.plan.toml",
+      "test/plans/feat/para/fork_points.plan.toml",
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
@@ -446,6 +447,7 @@
       "test/plans/feat/tools/arrangeable_families.plan.toml",
       "test/plans/feat/tools/cli.plan.toml",
       "test/plans/feat/tools/cli_removed_options.plan.toml",
+      "test/plans/feat/tools/cpu_report_termination.plan.toml",
       "test/plans/feat/tools/debugger.plan.toml",
       "test/plans/feat/tools/facts.plan.toml",
       "test/plans/feat/tools/facts_compare.plan.toml",
@@ -486,18 +488,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 458,
-    "hash": "8d8967659a3899b201c06924c65d30ab77e3d06c0029d298cf258146f1409311"
+    "count": 460,
+    "hash": "ccf2fad0afd9d8c7cf5a7efc74735cba94519759a3191be2684575caaecb8b20"
   },
   "jobs": 8,
-  "measured_at": "2026-12-14T17:24:29.004Z",
+  "measured_at": "2026-12-15T07:28:18.473Z",
   "readings": {
-    "total": 8419,
-    "pass": 8104,
-    "fail": 235,
-    "red": 234,
+    "total": 8424,
+    "pass": 8130,
+    "fail": 224,
+    "red": 224,
     "not_run": 0,
-    "skip": 75,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -506,22 +508,20 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 0,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 1
+    ]
   },
   "comparison": {
-    "against": "2026-12-14-promotion-243-reds.tsv",
+    "against": "2026-12-15-promotion-246-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 0,
+    "unattributed_reds": [
+      "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round"
+    ],
+    "vanished_reds": 2,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -529,7 +529,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-15-promotion-244-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-15-promotion-247-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -540,39 +540,46 @@
     "green": [],
     "still_red_not_timeout": [
       {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
-        "reason": "timed out again at the doubled limit"
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
+        "reason": "the re-run ended fail"
       }
     ]
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": [
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
-        "reason": "the runner got no CPU report from camel itself (src/tools/camel-cli/cpu_report.cpp)"
-      }
-    ]
-  },
-  "red_table": "internal/reports/2026-12-15-promotion-244-reds.tsv",
-  "red_table_rows": 234,
-  "durations_file": "internal/reports/2026-12-15-promotion-244-durations.tsv",
-  "durations_on": "record/promotion-244-a05850db5be0",
-  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-244-reds.tsv",
-  "cards_read_at": "a05850db5be0764a041cad322cf38ee6070960dc",
+  "red_table": "internal/reports/2026-12-15-promotion-247-reds.tsv",
+  "red_table_rows": 224,
+  "durations_file": "internal/reports/2026-12-15-promotion-247-durations.tsv",
+  "durations_on": "record/promotion-247-d43259dd9bf0",
+  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-247-reds.tsv",
+  "new_red_names": [
+    "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round"
+  ],
+  "merges_in_range": [
+    "d43259dd9b Merge lane/C-1210-1417-typecall-value-arguments into integration",
+    "edc70e505c Merge lane/C-1210-1428-kind-switch-outside-home into integration",
+    "ecbfe94ec5 Merge lane/C-1210-1422-verdict-enum-and-help into integration",
+    "e55b3fdc2d docs: the reference says what a match type guard can read, and the merged-branch reminder says how old its count is",
+    "eb83ef47eb docs: the frame pool fix names its landing and its readings, the type call card says what the reference decides about a constas value in a guard, and the arena retirement plan records why it waits",
+    "e017c4fa50 docs: the frame pool fix names its landing, the item names the three branches in flight, and the three small lanes are listed",
+    "6bada22e58 Merge lane/C-1210-1430-frame-pool-race into integration",
+    "232811756d docs: the frame pool fix is recorded as handed back, and two races the thread report left get their own cards",
+    "3eac6a53fa docs: the item branch list names only the branches that still exist, so the channel can read the item",
+    "7b0c3c07fb docs: the release history gains the published promotion and the landed bound-kill case, and the card names its landing",
+    "eef0162b6e Merge lane/C-1210-1433-count-the-bound-kill into integration",
+    "87d9dc1b5d Merge record/promotion-246-b12100a0d65a into integration"
+  ],
+  "cards_read_at": "066b41733605e68f1c0fc9c44590c1f5b6cddb41",
   "cards_at_publish": {
-    "read_at": "a05850db5be0764a041cad322cf38ee6070960dc",
-    "known_by_card": [],
+    "read_at": "066b41733605e68f1c0fc9c44590c1f5b6cddb41",
+    "known_by_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round",
+        "card": "C-1210-1419"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "c1e64b77f7bb9b1d474b1d8c8b76201312a4fea0",
-  "pushed_develop_sha": "a05850db5be0764a041cad322cf38ee6070960dc",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
+  "pushed_develop_sha": "d43259dd9bf011bd7f35925c75af3a1d55cb5562",
+  "published_by": "promote.mjs publish, after the measurement"
 }
