@@ -817,7 +817,12 @@ TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
         }
         return LinearAction::LinearOper;
     }
-    default:
+    // The kinds left over take the ordinary linear path. They are named one by one instead of
+    // being caught by a `default`: a kind added later has to say which action it takes, and a
+    // catch-all would let it run as a plain node without anyone deciding that.
+    case GCNodeKind::Bind:
+    case GCNodeKind::Gate:
+    case GCNodeKind::Dead:
         return LinearAction::LinearNode;
     }
 }
