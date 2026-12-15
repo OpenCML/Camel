@@ -5232,6 +5232,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
 3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
 8c71c0f79fe684d2 ok test/cases/para/core/file_chunk_hash.cml
+ed2d2e683c0f822e ok test/cases/para/core/frame_leaf_arenas.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
 5467783045874fb2 ok test/cases/para/core/map_chunks.cml
