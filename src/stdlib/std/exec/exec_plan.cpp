@@ -245,39 +245,20 @@ CollectionReaders collectionReaders(
         const auto exitRef = static_cast<camel::graph::NodeRef>(exit);
         // The exit taking the loop's value is not the same question as which member of that value
         // the program is handed: a collecting loop's value is the tuple of its states and its
-        // collection slots, and the exit's own type is what says which of them it hands out. When
-        // that type is one state member's type and not the whole tuple, only the state is handed
-        // out, and the rounds of the collection slots are not kept. Deciding this is asked of the
-        // types, structurally; anything else -- the whole tuple, no type, or a type that is no
-        // member -- keeps every round, as before. The rule only ever narrows what is kept: it reads
-        // a value the types name, it never guesses that a value nobody names is unread.
-        bool exitHandsOutOneState = false;
+        // collection slots, and what says which of them the exit hands out is the same member read
+        // `memberOf` answers for every other reader above -- the operator's shape and its constant
+        // place -- and not the exit's type. A type that coincides with one state member's does not
+        // make a read of another member a read of that state. A state member handed out keeps no
+        // round; any other member, or no member at all (the whole value read), keeps every round.
+        // The rule only ever narrows what is kept: a value whose members nobody names is not
+        // guessed to be unread.
+        const std::optional<std::int64_t> handedOut = memberOf(exitRef);
         for (const auto group :
              {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
             for (const camel::graph::NodeRef into : view.inputs(exitRef, group)) {
                 if (into == ref) {
-                    const camel::core::type::Type *loopType = view.typeOf(ref);
-                    const camel::core::type::Type *exitType = view.typeOf(exitRef);
-                    if (loopType != nullptr && exitType != nullptr &&
-                        loopType->code() == camel::core::type::TypeCode::Tuple &&
-                        !loopType->equals(const_cast<camel::core::type::Type *>(exitType))) {
-                        const auto *tuple =
-                            static_cast<const camel::core::type::TupleType *>(loopType);
-                        std::size_t matches = 0;
-                        std::size_t member  = 0;
-                        for (std::size_t j = 0; j < tuple->size(); ++j) {
-                            camel::core::type::Type *here = tuple->typeAt(j);
-                            if (here != nullptr &&
-                                here->equals(const_cast<camel::core::type::Type *>(exitType))) {
-                                ++matches;
-                                member = j;
-                            }
-                        }
-                        if (matches == 1 && member < stateCount) {
-                            exitHandsOutOneState = true;
-                        }
-                    }
-                    if (!exitHandsOutOneState) {
+                    if (!handedOut.has_value() ||
+                        *handedOut >= static_cast<std::int64_t>(stateCount)) {
                         return marks; // the value itself is handed out: every round is kept
                     }
                     continue;
