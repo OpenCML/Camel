@@ -24,7 +24,7 @@
 # off. The window rows are carried into the next table with the claims: they outlive one reading the
 # same way a card does.
 #
-# Measured tip c9e0d8614c9d8998a3c164c89ec22f1d1b8d6215 (reading 2026-12-13-promotion-219):
+# Measured tip 776ff4bb02d5ad79823f07efc15cadc6a7c5295d (reading 2026-12-15-promotion-252):
 # one row per red this reading added, 2 of them. Every row names the card that owns the fix.
 trans.cpp	named_struct_types	C-1210-1461
 plan_chains	prl.plan_chains_are_runs.prl	C-1210-1463
