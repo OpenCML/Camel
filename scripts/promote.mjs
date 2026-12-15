@@ -372,6 +372,29 @@ function publishTreeOf(flagsOrConfig, repo, dir) {
 }
 
 /**
+ * The trees a tree's own settings let push `develop`, read the way scripts/hooks/pre-push reads them:
+ * `mergeWorktree` is one path, a list, or paths joined by ';'. `{ error }` where the file is missing,
+ * unreadable or names none -- each of which the hook refuses.
+ */
+function mergeWorktreesNamedBy(tree) {
+    const file = path.join(tree, 'internal', 'tools', 'camel-gate.local.json')
+    let doc
+    try {
+        doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+    } catch {
+        return { error: `${file} could not be read as JSON` }
+    }
+    const value = doc ? doc.mergeWorktree : undefined
+    const list = (Array.isArray(value) ? value : [value])
+        .filter((one) => one !== undefined && one !== null)
+        .flatMap((one) => String(one).split(';'))
+        .map((one) => one.trim())
+        .filter(Boolean)
+    if (list.length === 0) return { error: `${file} has no 'mergeWorktree'` }
+    return { list }
+}
+
+/**
  * Why `tree` cannot take a publish right now, or null when it can.
  *
  * The answer is wanted *before* the layer runs, so that a tree which cannot take the publish costs a
@@ -388,6 +411,25 @@ function publishTreeRefusal(tree) {
     if (!fs.existsSync(tree)) return null
     if (!fs.existsSync(path.join(tree, '.git'))) {
         return `the publish tree ${tree} exists but is not a git worktree, so a publish cannot run in it`
+    }
+    // The push is refused by scripts/hooks/pre-push unless the pushing tree's own settings name it as
+    // `mergeWorktree`; the same question is asked here, the same way, so a start that passes this
+    // check does not measure a layer for a publish the hook will then refuse.
+    // Only where the hook runs: a tree whose pushes run no pre-push hook (a fixture, a tree made without
+    // the repository's hooks path) is not refused by it, and refusing it here would be a second rule.
+    const hooksDir = git(tree, ['rev-parse', '--git-path', 'hooks'], { allowFailure: true })
+    const hookRuns = hooksDir !== null && fs.existsSync(path.resolve(tree, hooksDir.trim(), 'pre-push'))
+    const allowed = hookRuns ? mergeWorktreesNamedBy(tree) : { list: [path.resolve(tree)] }
+    if (allowed.error) {
+        return `the publish tree ${tree} cannot push develop: ${allowed.error} (scripts/hooks/pre-push reads that file and refuses the push)`
+    }
+    const normalize = (one) => String(one).toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '')
+    if (!allowed.list.some((one) => normalize(one) === normalize(path.resolve(tree)))) {
+        return (
+            `the publish tree ${tree} cannot push develop: its own internal/tools/camel-gate.local.json names ` +
+            `${allowed.list.join(', ')} as mergeWorktree, and scripts/hooks/pre-push lets only that tree push; ` +
+            'pass the tree it names to --publish-worktree, or correct that key in this tree'
+        )
     }
     if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
         return `the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`
