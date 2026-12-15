@@ -1350,3 +1350,64 @@ expect_output_contains = ["'int..' cannot stand in a value position", "write '->
 expect_output_not_contains = ["UnknownInternalError", "NoMatchingFunction"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "stream.each_filter_over_a_stream"
+desc = "An EACH with a condition over a stream: one element per round, the kept ones in the order they were pulled, and the rounds the condition skipped left out -- the elements after a skipped round still come out, and the repetition ends where the space does."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.each_filter_over_a_stream.nvm"
+desc = "The same case on the node VM: the reference interpreter asks the guard for the round's element and goes on at the round after a skipped one, so it reaches the same elements."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.each_filter_over_a_stream.jit"
+desc = "The same case on the JIT back end: the loop's three events are compiled from the image the other back ends run, so the round start a skipped round goes back to is the guard's test there too."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}", "std::jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.each_filter_over_a_stream.prl"
+desc = "The same case on the parallel back end: its walk hands an element out at the round's end the way the reference interpreter does, so a skipped round makes no element there either."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.each_filter_keeps_nothing"
+desc = "An EACH with a condition that keeps no round, and one whose space has no element: the rounds still pull, so the space ends the repetition and the run reaches its output, and both values are the empty array. The short timeout is the reading: a repetition running on the element before it never ends here."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[]\n[]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

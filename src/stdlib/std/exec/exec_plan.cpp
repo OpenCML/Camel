@@ -846,7 +846,10 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         ExecLoop guard                = plan.loops[parent];
         guard.guard                   = true;
         guard.hasCond                 = false;
-        guard.condPortCount           = 0;
+        // The ports a condition reads are the repetition's, and the guard binds them from the round
+        // it pulled (`loopTest`), so the count a repetition with a space that is pulled was planned
+        // with stays on the guard. A counted space binds them at the end of the round before
+        // (`loopEnd`), and the guard is passed over there.
         const uint32_t at             = static_cast<uint32_t>(plan.loops.size());
         plan.loops[parent].guardIndex = at;
         events.push_back(

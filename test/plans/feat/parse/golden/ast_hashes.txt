@@ -2135,6 +2135,8 @@ b43cd1951b5d7194 ok test/cases/compile/stream/consumed_in_loop.cml
 f7c31154224b57ee ok test/cases/compile/stream/consumed_twice.cml
 d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 43991bea992cb478 ok test/cases/compile/stream/delivering_loop_positions.cml
+1ad05da8f6d5ae2a ok test/cases/compile/stream/each_filter_keeps_nothing.cml
+9c7ad9e6947608e1 ok test/cases/compile/stream/each_filter_over_a_stream.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
 621d99985af59660 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 a8eb2f9882dfbb37 ok test/cases/compile/stream/fanout_effects.cml

@@ -695,6 +695,13 @@ loop_start: {
                 if (resume == camel::execute::kNoLoopJump) {
                     return WalkOutcome{WalkAnswer::Done, NullSlot};
                 }
+                // A round its condition did not keep hands nothing out: the walk goes on at the
+                // round after it, and the round's slot still holds the element of the last round
+                // that was kept -- handing that out again would give a consumer two of it.
+                if (!camel::execute::detail::roundKept(*currFrame, *walk.producing)) {
+                    walk.position = resume - 1;
+                    continue;
+                }
                 const slot_t element = currFrame->get<slot_t>(walk.producing->stateSlot);
                 walk.position        = resume;
                 return WalkOutcome{WalkAnswer::Yielded, element};
@@ -1352,6 +1359,25 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     framePool_.release(pooled);
     walk.frame = walk.rootFrame = held;
 
+    /// The depth a producer's rounds run at: one call deeper than the walk that pulled them, for as
+    /// long as the pull runs. A pull is the consumer's own work -- the element does not exist until
+    /// it asks -- so the calls a producer makes nest inside it, and this is the depth that says so
+    /// to `requireRecursionRoom`. Without it a producer runs at depth 0, which that check reads as
+    /// one more open call than any limit allows, and every graph a producer calls would be refused
+    /// as an infinite recursion.
+    class ProducerDepth {
+      public:
+        explicit ProducerDepth(NodeVMSchedPass &owner) : owner_(owner) {
+            ++owner_.currRecursionDepth_;
+        }
+        ~ProducerDepth() { --owner_.currRecursionDepth_; }
+        ProducerDepth(const ProducerDepth &)            = delete;
+        ProducerDepth &operator=(const ProducerDepth &) = delete;
+
+      private:
+        NodeVMSchedPass &owner_;
+    };
+
     /// One consumption of a region recipe: the walk that runs the producer, the frames it runs in,
     /// and the answer it last stopped with. A pull is one `run`, which goes on from where the walk
     /// stopped and stops again where the producer hands an element out or reaches its end.
@@ -1363,6 +1389,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             : owner_(std::move(owner)), walk_(walk), frames_(std::move(frames)) {}
 
         void resume() override {
+            ProducerDepth depth(*owner_);
             outcome_ = owner_->run(walk_);
             started_ = true;
         }
