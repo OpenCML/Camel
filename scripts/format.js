@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-import { execFileSync, execSync } from 'child_process'
+import { execFileSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -35,7 +35,7 @@ if (dirs.length === 0) {
 
 function getChangedFiles() {
     try {
-        const output = execSync('git diff --name-only --diff-filter=ACMR HEAD', { encoding: 'utf-8' })
+        const output = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', baseRef ?? 'HEAD'], { encoding: 'utf-8', cwd: repoRoot })
         return splitLineList(output)
     } catch (err) {
         console.error('Error getting changed files from git:', err)
@@ -51,12 +51,25 @@ function formatTargets(files) {
 }
 
 // With --files (the pre-commit hook) the files are staged and not partially so, so the staged diff is the
-// change. Without it the change is the working tree against HEAD.
+// change. Without it the change is the working tree against HEAD, or against `--base`.
+// `--check` judges the same lines and writes nothing: exit 1 names the files the formatter would
+// rewrite, exit 2 says no pinned formatter is here to judge them. A lane runs it before it hands a
+// branch over, so the merge batch's own formatting has nothing left to do.
+const checkOnly = process.argv.includes('--check')
+// `--base <ref>` takes the change against that commit instead of HEAD: a lane that has committed
+// has nothing against HEAD, and the lines a merge batch formats are the ones the branch changed since
+// it left the line it is merged into (`--base $(git merge-base HEAD origin/integration)`).
+const baseAt = process.argv.indexOf('--base')
+const baseRef = baseAt >= 0 ? process.argv[baseAt + 1] : null
+if (baseAt >= 0 && (!baseRef || baseRef.startsWith('--'))) {
+    console.error('--base needs a commit')
+    process.exit(2)
+}
 const explicitFiles = explicitFilesArg()
 const changedFiles = formatTargets(explicitFiles ?? getChangedFiles())
 
 function rangesOf(file) {
-    const args = ['diff', ...(explicitFiles ? ['--cached'] : []), '-U0', 'HEAD', '--', file]
+    const args = ['diff', ...(explicitFiles && !baseRef ? ['--cached'] : []), '-U0', baseRef ?? 'HEAD', '--', file]
     try {
         return changedRanges(execFileSync('git', args, { encoding: 'utf-8', cwd: repoRoot }))
     } catch {
@@ -66,6 +79,22 @@ function rangesOf(file) {
 
 if (changedFiles.length === 0) {
     console.log('No modified .cpp or .h files to format.')
+} else if (checkOnly) {
+    const wouldRewrite = formatWithPin(changedFiles, {
+        bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
+        pin: readPin(repoRoot),
+        rangesOf,
+        check: true,
+    })
+    if (wouldRewrite === null) {
+        console.error('[format] --check could not judge: no pinned clang-format here')
+        process.exit(2)
+    }
+    if (wouldRewrite.length > 0) {
+        console.error(`[format] --check: ${wouldRewrite.length} of ${changedFiles.length} file(s) would be rewritten: ${wouldRewrite.join(', ')}`)
+        process.exit(1)
+    }
+    console.log(`[format] --check: ${changedFiles.length} file(s), none would be rewritten`)
 } else {
     formatWithPin(changedFiles, {
         bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
