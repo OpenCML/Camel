@@ -9,7 +9,7 @@
 
 | 日期 | 主题 |
 | --- | --- |
-| 2026-12-15 | [`2026-12-15-morning-coordinator.cn`](2026-12-15-morning-coordinator.cn.md) — 2026-12-15 上午协调者报点（北京时间 10:00） |
+| 2026-12-15 | [`2026-12-15-morning-coordinator.cn`](2026-12-15-morning-coordinator.cn.md) — 2026-12-15 上午协调者报点（北京时间 09:30 落笔；本班次的 10:00 报点见通道消息） |
 | 2026-12-12 | [`2026-12-12-all-backends-supplement.cn`](2026-12-12-all-backends-supplement.cn.md) — 全后端补读（同一选择集，12 个后端）：`fa4f747b88` |
 | 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
 | 2026-12-12 | [`2026-12-12-morning-coordinator.cn`](2026-12-12-morning-coordinator.cn.md) — 2026-12-12 上午协调者报点（北京时间 10:00） |
