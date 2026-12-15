@@ -34,9 +34,19 @@ console.log(
         `child_ms=${row.child_ms} stdout_bytes=${row.stdout_bytes} stderr_bytes=${row.stderr_bytes}` : 'missing'}`,
 )
 
+// Two counters, not one. A host whose load is more than its cores makes the verdict
+// `notComparable` -- the kill states the scheduling the case got, not work past its bound -- and the
+// runner records such a case as `notcomparable` and not in `timedOut`, which only takes the cases it
+// failed. "One case the bound ended" is the two together, and either alone reads zero on a loaded
+// host. A summary without the `notcomparable` counter is a reading this check cannot make, and it
+// fails as one: the `|| 0` that would hide it is exactly how this assertion would become always true.
+const boundKilled =
+    reading.counts !== null && typeof reading.counts.notcomparable === 'number'
+        ? reading.counts.timedOut + reading.counts.notcomparable
+        : null
 check(
     'the run counts one case the bound ended',
-    reading.counts !== null && reading.counts.timedOut === 1,
+    boundKilled === 1,
     reading.counts ? JSON.stringify(reading.counts) : 'no summary',
 )
 check('the run recorded a row for it', row !== null, reading.output.slice(-1500))
