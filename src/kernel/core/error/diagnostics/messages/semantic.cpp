@@ -1638,6 +1638,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::StreamInValuePosition,
+            {
+                "StreamInValuePosition",
+                "'{0}' cannot stand in a value position: a stream is read by the place that consumes it, and a value position reads a value.",
+                "A stream is read one element at a time by the region that consumes it; a value position reads a whole value at once. To read the stream's elements as one value, write '->collect' to build the array, or write a 'loop' that reads the stream. 'println(xs->map<f>)' is refused, and 'println(xs->map<f>->collect)' is legal (design reference repetition 5).",
+            },
+        },
+        {
             SemanticDiag::NodeOfNotAParameter,
             {
                 "NodeOfNotAParameter",

@@ -1,0 +1,12 @@
+/**
+ * A stream does not stand where a value is read (repetition 5,
+ * docs/design/release/reference/repetition.cn.md:107): `println` takes a `T`, a value position,
+ * and a stream is read only by the place that consumes it. The repair is the one the diagnostic's
+ * help writes: `->collect` builds the array, and a `loop` reads the stream. `println(s->collect)`
+ * is the legal program this one is one omission away from.
+ */
+
+func main() sync {
+    let s = stream([1, 2, 3])
+    println(s)
+}

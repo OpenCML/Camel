@@ -1,5 +1,5 @@
 # The example each diagnostic shows in docs/diagnostics.md: the diagnostic, and the case
-# that raises it. `--write` fills in the ones that are missing and never rewrites the others:
+# that raises it. `--pin-examples` fills in the ones missing and never rewrites the others:
 # adding a test must not move another diagnostic's example, and a pin is what makes that true.
 LexicalDiag::IllegalCharacter	test/cases/compile/check/lexical_error.cml
 LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/unknown.cml
@@ -178,6 +178,7 @@ SemanticDiag::LoopBodyTypeMismatch	test/cases/compile/static_expansion/static_lo
 SemanticDiag::LoopConditionNotBool	test/cases/linear/loops/err_condition.cml
 SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_name_repeated.cml
 SemanticDiag::LoopSequenceNotIterable	test/cases/linear/loops/err_not_iterable.cml
+SemanticDiag::LoopSpaceHasNoPullPath	test/cases/linear/loops/err_space_several_sequences.cml
 SemanticDiag::LoopStateBodySpread	test/cases/compile/spread_literal/err_loop_body_spread_state.cml
 SemanticDiag::LoopStateTypeMismatch	test/cases/compile/expected_type_loop/err_state_type.cml
 SemanticDiag::LoopStateTypesPartial	test/cases/compile/expected_type_loop/err_state_types_partial.cml
@@ -265,6 +266,7 @@ SemanticDiag::StaticTupleEscapes	test/cases/compile/static_expansion/static_tupl
 SemanticDiag::StaticTypeNotConcrete	test/cases/compile/static_expansion/type_not_concrete.cml
 SemanticDiag::StreamCaptured	test/cases/compile/stream/capture_stream.cml
 SemanticDiag::StreamInContainer	test/cases/compile/stream/type_in_container.cml
+SemanticDiag::StreamInValuePosition	test/cases/compile/stream/value_position.cml
 SemanticDiag::StructComprehensionWithoutFields	test/cases/compile/static_expansion/indices_struct_comprehension.cml
 SemanticDiag::TagArgumentCount	test/cases/compile/native/impl_syntax_args.cml
 SemanticDiag::TagArgumentNamed	test/cases/compile/tags/tag_argument_named.cml
@@ -345,6 +347,7 @@ SyntaxDiag::MissingComma	test/cases/compile/lambda_inference/func_type.cml
 SyntaxDiag::MissingInitializer	test/cases/parse/syntax/missing_initializer.cml
 SyntaxDiag::MissingThen	test/cases/parse/syntax/missing_then.cml
 SyntaxDiag::MissingToken	test/cases/modules/rules/fact_no_type.cml
+SyntaxDiag::NativeNeedsFrom	test/cases/compile/native/native_from_without_from.cml
 SyntaxDiag::OpenIntervalHasNoFinishedEnd	test/cases/parse/rulings/open_interval_read_len.cml
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
