@@ -1814,6 +1814,7 @@ const KNOWN_ARGV = [
     '--camel <install>',
     '--jobs <n>',
     '--backends <list>|all  (comma-separated; unset reads the tree\'s default back end, `default_backend` of test/vars.toml: of the cases that expand over back ends, only these back ends run, and `all` runs every one; a back end is also kept when one of the `_`-separated words of its name is listed)',
+    '--keep-output  (a passing case keeps its stdout/stderr/output in the run directory, as a failing one does; for readings that count how often a case fails and need the passing runs too)',
     '--update-golden  (rewrites the snapshot of every entry the run starts: with no --entry that is every entry of the named plans)',
     '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written; a pattern that names no entry refuses the run with the entries nearest to it, and one that names an entry of another layer refuses with the layer and the --tier that reads it)',
     '--compile-only',
@@ -1843,6 +1844,7 @@ function parseArgs(argv) {
     }
     const options = {
         updateGolden: false,
+        keepOutput: false,
         // `fast` is the default layer: the full test set is opt-in (`--tier all`, `npm run test:all`).
         tier: 'fast',
         // Whether `--tier` was typed, as opposed to the default layer.
@@ -1919,6 +1921,8 @@ function parseArgs(argv) {
                 throw argvRefusal(`--approved-by needs a dispatch id such as D-1202-340, got '${raw ?? ''}'`)
             }
             options.approvedBy = raw
+        } else if (arg === '--keep-output') {
+            options.keepOutput = true
         } else if (arg === '--update-golden') {
             options.updateGolden = true
         } else if (arg === '--entry' && i + 1 < argv.length) {
@@ -4762,12 +4766,12 @@ function logPathOf(plan, test, status, logDir, attempt = '') {
     return path.join(logDir, attempt, status, sanitizeSegment(plan.id), sanitizeSegment(test.name))
 }
 
-function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
+function writeLogFiles(plan, test, result, status, logDir, attempt = '', keepOutput = false) {
     const statusDir = logPathOf(plan, test, status, logDir, attempt)
     ensureDir(statusDir)
     // A green case keeps its verdict and its timing and not the text it printed; a red one, a crash and
     // a reading keep everything. The list is `caseTextFiles`'s, so the rule lives in one place.
-    if (caseTextFiles(status, result).length) {
+    if (caseTextFiles(status, result, { keepOutput }).length) {
         fs.writeFileSync(path.join(statusDir, 'stdout.txt'), result.stdout)
         fs.writeFileSync(path.join(statusDir, 'stderr.txt'), result.stderr)
         fs.writeFileSync(path.join(statusDir, 'output.txt'), result.output)
@@ -6942,7 +6946,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         if (rerunCandidate(entry, options)) {
             entry.rerunPending = true
             const writeStarted = performance.now()
-            writeLogFiles(plan, test, outcome.result, outcome.status, logDir, RERUN_FIRST_DIR)
+            writeLogFiles(plan, test, outcome.result, outcome.status, logDir, RERUN_FIRST_DIR, options.keepOutput)
             entry.logWriteMs = performance.now() - writeStarted
             return
         }
@@ -7103,7 +7107,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             if (outcome.status === 'fail') printFailedOutput(outcome.result, pointer)
         }
         const writeStarted = performance.now()
-        writeLogFiles(plan, test, outcome.result, outcome.status, logDir)
+        writeLogFiles(plan, test, outcome.result, outcome.status, logDir, '', options.keepOutput)
         entry.logWriteMs = performance.now() - writeStarted
         logWindows.push({ start: writeStarted, end: performance.now() })
     }
@@ -7550,7 +7554,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             printMatchDiagnostics(result.matchDiagnostics)
             printFailedOutput(result, pointer)
         }
-        writeLogFiles(plan, test, result, outcome.status, logDir, RERUN_SECOND_DIR)
+        writeLogFiles(plan, test, result, outcome.status, logDir, RERUN_SECOND_DIR, options.keepOutput)
         // What a later case reads: a `passes` condition that waits on this case's verdict sees the
         // attempt that decided it, not the one that timed out.
         completed.set(`${plan.id}/${test.name}`, result)
