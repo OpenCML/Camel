@@ -123,11 +123,20 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // the sentence names the operator and the place.
         const bool holdsCotangent = hasTangentSpace(ref);
         const auto rule           = state.family.ruleOf(std::string(uri), operandCount);
-        const char *reason        = !holdsCotangent     ? "no-tangent-space"
-                                    : !rule.has_value() ? "unbound"
-                                    : rule->status == camel::core::RuleLookup::NoSuchFamily
-                                        ? "no-such-family"
-                                        : "no-rule";
+        // A read of the last element answers with the word that says *which* fact is missing, and
+        // the fact is not the index's: the transposition of `last(xs)` is `ct` at the last position
+        // of an array of zeros whose length is `len(xs)`, and that length is a value of the forward
+        // side -- a transposition is handed the cotangent and no forward value (design principles
+        // 4.3), while `T[]` carries no length in its type (5.4). So no law can be written for it,
+        // and `no-length-in-hand` is the word `refusal_text.cpp` says in a sentence. Every other
+        // operator keeps the index's own word: `unbound` says the key had nothing, which is true of
+        // this one too and is not the edit a reader makes.
+        const bool lengthIsTheMissingFact = uri == "std:struct/last_arr";
+        const char *reason =
+            !holdsCotangent     ? "no-tangent-space"
+            : !rule.has_value() ? (lengthIsTheMissingFact ? "no-length-in-hand" : "unbound")
+            : rule->status == camel::core::RuleLookup::NoSuchFamily ? "no-such-family"
+                                                                    : "no-rule";
         refuse(TransposeRefusalCause::Rule);
         // The where of this refusal, recorded for the sentence as well as the log: the
         // step is this node, its operator is this uri, and the lookup answered this
