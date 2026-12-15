@@ -46,9 +46,13 @@ class StreamActivity {
 /// interface is this header's and the answer is the module's, so the kernel names neither.
 using RegionOpener = std::unique_ptr<StreamActivity> (*)(const Stream &recipe);
 
-/// Installs the opener. The reference executor installs its own while its module loads; a back end
-/// that cannot run a producer leaves the slot empty, and a loop over a region recipe is then
-/// refused where it is written rather than run as a loop of no round.
+/// Installs the opener. It is one value for the process -- the loop that opens a consumption asks
+/// for it without being handed a run -- and it is installed by the back end running at that moment:
+/// the reference executor, the bytecode VM, the JIT and the taskflow scheduler each install their
+/// own at the event that opens a consumption. A run whose back end opened none cannot read a region
+/// space, and says so where the loop is written rather than pulling nothing; a back end whose
+/// bodies run on a pool writes this from several threads at once, which the installation is atomic
+/// for.
 void setRegionOpener(RegionOpener opener);
 RegionOpener regionOpener();
 
