@@ -1405,12 +1405,17 @@ void Builder::linkUnits() {
     }
     const bool exactlyOnce      = program_->unitBuilds_.empty() ? covered == 0 : covered == span;
     const bool unitsAreSegments = unitIds == segmentGraphs;
+    // A unit the rows missed shows here before anywhere else: the segments are what the outline
+    // says the units are, so the two counts must agree, and both are printed.
+    const bool rowsAreSegments = stretchesOf.size() == outline.graphs.size();
     CAMEL_LOG_INFO_S(
         "UnitLink",
-        "units {}; unit ids {} == segment graphs {} {}; unowned ids {} ({} = {} + {}); id ranges "
-        "cover 0..{} exactly once {}; unit graphs not at base + local {}; units split across "
-        "stretches {}",
+        "units {}; segments {}; rows cover every segment {}; unit ids {} == segment graphs {} {}; "
+        "unowned ids {} ({} = {} + {}); id ranges cover 0..{} exactly once {}; unit graphs not at "
+        "base + local {}; units split across stretches {}",
         stretchesOf.size(),
+        outline.graphs.size(),
+        rowsAreSegments ? std::string("yes") : std::string("no"),
         unitIds,
         segmentGraphs,
         unitsAreSegments ? std::string("yes") : std::string("no"),
