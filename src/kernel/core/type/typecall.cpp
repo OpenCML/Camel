@@ -104,6 +104,11 @@ Type *TypeCallType::evaluate(
             if (arguments.size() != typeParams + 1) {
                 error = "it takes " + std::to_string(typeParams) + " type argument(s), and " +
                         std::to_string(arguments.size() - 1) + " were given";
+            } else {
+                // The application is well written and is waiting for a value only a call can give
+                // (`evaluateWithValues`): say so rather than leave the reason empty, because the
+                // caller prints this text as the reason the application has no type yet.
+                error = "it waits for the value a call gives its 'constas' parameters";
             }
             return nullptr;
         }
