@@ -2275,11 +2275,29 @@ void Builder::rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &
     throw BuildAbortException();
 }
 
-std::string Builder::describeTypeOfPlaceholders(const Type *type, const GCT::Tree *written) const {
+std::string Builder::describeTypeForReport(
+    const Type *type, const GCT::Tree *written,
+    const std::map<std::string, camel::core::type::TypeValue> &values,
+    std::string *bindingNote) const {
     if (type == nullptr) {
         return {};
     }
-    const std::string text = type->toString();
+    // The instance's values, written into the applications that wait for them: a report made while
+    // a call is checked names the type that call made (`Out2<int, const true>`), not the one the
+    // declaration wrote, because the reader is looking at this instance. The application is left
+    // standing (`compute` false): computing it would answer the arm it selects and the reader would
+    // no longer see the type they wrote.
+    std::vector<std::pair<std::string, camel::core::type::TypeValue>> settled;
+    const auto *concrete =
+        camel::core::type::substituteTypeValues(const_cast<Type *>(type), values, false, &settled);
+    const std::string text = camel::core::type::describeTypeWithValues(concrete);
+    if (bindingNote != nullptr) {
+        bindingNote->clear();
+        for (size_t i = 0; i < settled.size(); ++i) {
+            *bindingNote +=
+                (i > 0 ? ", " : "") + settled[i].first + " = " + settled[i].second.toString();
+        }
+    }
     const std::string mark = "typeof#";
     std::string described;
     described.reserve(text.size());
@@ -2467,9 +2485,15 @@ void Builder::rejectLiteralValue(
     } else {
         reason = "the value does not fit the type";
     }
+    std::string bindingNote;
+    const std::string target =
+        describeTypeForReport(type, tree_, constasValueBindings(constasBindings_), &bindingNote);
+    if (!bindingNote.empty()) {
+        reason += " (" + bindingNote + " in this instance)";
+    }
     diags_->of(SemanticDiag::LiteralNotRepresentable)
         .atOrigin(expressionPositionOf(expr))
-        .commit(written, type->toString(), reason);
+        .commit(written, target, reason);
     throw BuildAbortException();
 }
 
@@ -2549,7 +2573,10 @@ void Builder::rejectLiteralData(
     }
     diags_->of(SemanticDiag::LiteralNotRepresentable)
         .atOrigin(where)
-        .commit(text, describeTypeOfPlaceholders(type, tree_), reason);
+        .commit(
+            text,
+            describeTypeForReport(type, tree_, constasValueBindings(constasBindings_)),
+            reason);
     throw BuildAbortException();
 }
 

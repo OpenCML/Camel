@@ -1844,11 +1844,30 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         Type *actual = actualAt(i);
         return rangeEntersArray(patternAt(i), actual) ? rangeArrayType() : actual;
     };
-    const auto describe = [&](size_t i) {
+    // The variables the arguments bound so far: a parameter is described as this call made it, and
+    // a report is made after the binding pass that found it, so the table is read where it stands.
+    const type_bindings_t *boundSoFar = nullptr;
+    // `note`, when given, receives the sentence that says which instance the value came from
+    // (` (k = true in this instance)`), or stays empty when the parameter names no value the call
+    // settled. The sentence is the report's own ending, so the caller that writes it adds the note
+    // after everything else it says.
+    const auto describe = [&](size_t i, std::string *note = nullptr) {
         const size_t signatureIndex = signatureIndexAt(i);
         const std::string paramName = signatureIndex < signature->argNamesCount()
                                           ? std::string(signature->argNameAt(signatureIndex))
                                           : "?";
+        // The parameter as this call made it: a value it settles is the instance's, so the type is
+        // the one the reader is looking at, and what the value is says which instance that is.
+        Type *pattern = patternAt(i);
+        if (boundSoFar != nullptr) {
+            pattern = substituteTypeVars(pattern, *boundSoFar);
+        }
+        std::string bindingNote;
+        const std::string shown =
+            describeTypeForReport(pattern, nullptr, constasValueBindings(constas), &bindingNote);
+        if (note != nullptr) {
+            *note = bindingNote.empty() ? std::string() : " (" + bindingNote + " in this instance)";
+        }
         return std::format(
             "{} {} {}, but its parameter '{}: {}'",
             i < withCount ? "with-argument" : "argument",
@@ -1856,7 +1875,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             waiting[i] ? "is the generic function '" + waiting[i]->name + "'"
                        : "has type '" + actualAt(i)->toString() + "'",
             paramName,
-            patternAt(i)->toString());
+            shown);
     };
     // 1. Each variable takes the type found at its first binding position. An argument that is
     // not of the form of a `T?` / `T!` parameter enters it (design principles 3.8), so it
@@ -1868,6 +1887,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // payload and a variable that a later named argument determines are bound the same way
     // whichever of the two comes first in the signature.
     type_bindings_t bindings;
+    boundSoFar = &bindings;
     // Whether the argument at `i` is a literal written there — a number, a composite literal, or
     // an expression of literals only that folds to one. A literal's own type is the default its
     // kind has (design principles 5.1): the type of the position it is passed to is what it
@@ -1922,7 +1942,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // binds nothing there is the rejection it was -- the order says which argument a variable comes
     // from, never whether a position binds.
     const auto rejectPosition = [&](size_t i) {
-        reject(describe(i) + " needs a type of that form to bind its type variables");
+        std::string note;
+        reject(describe(i, &note) + " needs a type of that form to bind its type variables" + note);
     };
     // The positions whose parameter holds a type function of one of its variables, met before the
     // argument that binds it: they are tried again, below, once the arguments have said what their
@@ -2063,14 +2084,16 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     const std::string openText = strutil::join(open, ", ", [](const std::string &n) { return n; });
     for (size_t i = 0; i < waiting.size(); ++i) {
         if (waiting[i]) {
+            std::string note;
             reject(
                 std::format(
                     "{} cannot be given its types{}: {}",
-                    describe(i),
+                    describe(i, &note),
                     open.empty() ? std::string()
                                  : " while the type variable(s) " + openText + " of '" +
                                        tmpl->name + "' are not determined by the other arguments",
-                    reasons[i]));
+                    reasons[i]) +
+                note);
         }
     }
     if (!open.empty()) {
@@ -2084,7 +2107,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     for (size_t i = 0; i < withCount + normCount; ++i) {
         Type *wanted = substituteTypeVars(patternAt(i), bindings);
         if (containsTypeVar(wanted)) {
-            reject(describe(i) + " leaves a type variable without a type");
+            std::string note;
+            reject(describe(i, &note) + " leaves a type variable without a type" + note);
         }
         if (entersImplicitly(wanted, actualAt(i))) {
             continue;
@@ -2120,12 +2144,14 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 continue;
             }
         }
+        std::string note;
         reject(
             std::format(
                 "{} is '{}' here ({})",
-                describe(i),
-                wanted->toString(),
-                typeBindingsToString(bindings)));
+                describe(i, &note),
+                describeTypeForReport(wanted, nullptr, constasValueBindings(constas)),
+                typeBindingsToString(bindings)) +
+            note);
     }
     // A `constas` value is held to the type of its parameter like any other argument; its type
     // may still name a variable another argument bound (design principles 5.4).
@@ -2636,24 +2662,33 @@ Type *Builder::resolveConstasValueApplications(
     // can (design principles 5.5).
     std::map<std::string, TypeValue> bound;
     std::unordered_map<std::string, data_ptr_t> forGuards;
+    bound = constasValueBindings(constas, &forGuards);
+    if (bound.empty()) {
+        return type;
+    }
+    GuardValueScope scope(*this, std::move(forGuards));
+    return substituteTypeValues(type, bound);
+}
+
+std::map<std::string, camel::core::type::TypeValue> Builder::constasValueBindings(
+    const ConstasValues &constas, std::unordered_map<std::string, data_ptr_t> *forGuards) const {
+    std::map<std::string, TypeValue> bound;
     for (const auto &[name, held] : constas) {
         if (held.data == nullptr) {
             continue;
         }
         if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(held.data)) {
-            bound[name]     = TypeValue::ofBool(flag->data());
-            forGuards[name] = held.data;
+            bound[name] = TypeValue::ofBool(flag->data());
+            if (forGuards != nullptr) {
+                (*forGuards)[name] = held.data;
+            }
             continue;
         }
         if (const auto extent = constasExtentOf(held.data); extent.has_value()) {
             bound[name] = TypeValue::ofInt(*extent);
         }
     }
-    if (bound.empty()) {
-        return type;
-    }
-    GuardValueScope scope(*this, std::move(forGuards));
-    return substituteTypeValues(type, bound);
+    return bound;
 }
 
 compile_graph_ptr_t Builder::instantiateGeneric(
@@ -3378,7 +3413,10 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     if (GCT::hasTypeOfPlaceholder(type)) {
         diags_->of(SemanticDiag::TypeOfNotWholeType)
             .atOrigin(at != nullptr ? at->origin() : 0)
-            .commit(describeTypeOfPlaceholders(type, at != nullptr ? GCT::Tree::of(at) : tree_));
+            .commit(describeTypeForReport(
+                type,
+                at != nullptr ? GCT::Tree::of(at) : tree_,
+                constasValueBindings(constasBindings_)));
         throw BuildAbortException();
     }
     Type *bound = boundType(type);

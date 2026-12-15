@@ -312,4 +312,11 @@ bool containsGuardedTypeMatch(Type *type);
 /// left.
 bool describeUnevaluatedTypeCall(Type *type, std::string &what, std::string &why);
 
+/// The type as a report names it: an application's values are written the way the source writes
+/// them (`Out2<int, const true>`), and a type that keeps none says what `toString` says. The
+/// `const` is not in `TypeCallType::toString` -- every other report shares that text -- so a report
+/// that shows a reader the type their source wrote asks here rather than changing what everything
+/// prints.
+std::string describeTypeWithValues(const Type *type);
+
 } // namespace camel::core::type
