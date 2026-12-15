@@ -687,3 +687,4 @@ para.core	concurrent_alloc.prl	C-1210-1432
 para.core	concurrent_alloc_fanout.prl	C-1210-1432
 para.core	map_result_order.tf	C-1210-1432
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round	C-1210-1445
+compile.generics	mismatch	C-1210-1452

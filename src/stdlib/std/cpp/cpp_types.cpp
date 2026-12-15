@@ -3,6 +3,8 @@
 
 #include "cpp_types.h"
 
+#include "function_emitter.h"
+
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/complex.h"
@@ -921,10 +923,16 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
     } else if (t->code() == TypeCode::Stream) {
         // `T..` is a recipe and has no C++ spelling here: the function-value spelling it used to
         // have (`() => (T, T..)?`) was the second encoding, which `T..` no longer is
-        // (design/release streams 3). A program that hands a stream to `std::cpp` is refused where
-        // the construct that holds one is written; naming that refusal is the follow-up of
-        // so until that refusal exists the type is simply one this emitter has no spelling for.
-        return std::nullopt;
+        // (design/release streams 3). A stream is a value no source this pass writes can hold, so
+        // the program is refused where the construct that holds one is written, and the refusal
+        // says which type it was about: leaving the type unspelled would refuse the program far
+        // from the construct that asked for it.
+        throw Refusal{
+            nullptr,
+            camel::runtime::kInvalidNodeRef,
+            "a stream type (a recipe, `T..`) is a value this pass has no source for: std::cpp has "
+            "no spelling for a stream type, so a program that holds one cannot be translated",
+            true};
     } else if (t->code() == TypeCode::Function) {
         const auto *fn = static_cast<const FunctionType *>(t);
         auto result    = type(fn->loweredExitType());

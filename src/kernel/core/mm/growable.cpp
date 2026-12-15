@@ -318,6 +318,14 @@ void GrowableFreeListAllocator::iterateAllocated(
     }
 }
 
+void GrowableFreeListAllocator::iterateObjects(
+    const std::function<void(rtdata::Object *)> &visitor) const {
+    const size_t count = segmentCount_.load(std::memory_order_acquire);
+    for (size_t i = 0; i < count; ++i) {
+        segments_[i].load(std::memory_order_acquire)->iterateObjects(visitor);
+    }
+}
+
 bool GrowableFreeListAllocator::validate() const {
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     for (size_t i = 0; i < count; ++i) {
