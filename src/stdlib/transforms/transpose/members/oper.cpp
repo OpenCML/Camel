@@ -13,6 +13,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"
+#include "camel/runtime/oper_shape.h"
 #include "operand_direction.h"
 #include "transpose/walk_member.h"
 
@@ -123,11 +124,30 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // the sentence names the operator and the place.
         const bool holdsCotangent = hasTangentSpace(ref);
         const auto rule           = state.family.ruleOf(std::string(uri), operandCount);
-        const char *reason        = !holdsCotangent     ? "no-tangent-space"
-                                    : !rule.has_value() ? "unbound"
-                                    : rule->status == camel::core::RuleLookup::NoSuchFamily
-                                        ? "no-such-family"
-                                        : "no-rule";
+        // A read of the last element answers with the word that says *which* fact is missing, and
+        // the fact is not the index's: the transposition of `last(xs)` is `ct` at the last position
+        // of an array of zeros whose length is `len(xs)`, and that length is a value of the forward
+        // side -- a transposition is handed the cotangent and no forward value (design principles
+        // 4.3), while `T[]` carries no length in its type (5.4). So no law can be written for it,
+        // and `no-length-in-hand` is the word `refusal_text.cpp` says in a sentence. Every other
+        // operator keeps the index's own word: `unbound` says the key had nothing, which is true of
+        // this one too and is not the edit a reader makes.
+        //
+        // Which operator the read is comes from its record and not from the letters of its URI: the
+        // shape `LastElement` is stated once, where the operator is registered beside the
+        // implementation it names (`src/kernel/builtin/executors/builtin.cpp#declareShape`), and an
+        // operator's identity is the table's and the declarations' that fill it
+        // (architecture section 7). A URI spelled here would be a second place that knows an
+        // operator by name -- the reading `check-operator-uri-literals` keeps out of a business
+        // file -- and it would stop matching the day the operator's record stopped saying what kind
+        // of read it is.
+        const bool lengthIsTheMissingFact =
+            camel::runtime::shapeOfOperator(body->oper) == camel::ops::OperShape::LastElement;
+        const char *reason =
+            !holdsCotangent     ? "no-tangent-space"
+            : !rule.has_value() ? (lengthIsTheMissingFact ? "no-length-in-hand" : "unbound")
+            : rule->status == camel::core::RuleLookup::NoSuchFamily ? "no-such-family"
+                                                                    : "no-rule";
         refuse(TransposeRefusalCause::Rule);
         // The where of this refusal, recorded for the sentence as well as the log: the
         // step is this node, its operator is this uri, and the lookup answered this
