@@ -273,7 +273,17 @@ bool TaskflowFramePool::retireArena(camel::runtime::GCGraph *graph) {
 }
 
 void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
-    if (arena.runtimeDataType == nullptr || arena.staticArea == nullptr) {
+    // The record below is filled once, and `frameSize` is what says it was: it is written with
+    // the other three fields and checked positive right after them, so a zero there is "no chunk
+    // of this arena has been made yet" and nothing else. `staticArea` is not part of that
+    // question: a graph with no static data -- a leaf that calls nothing but builtins -- is built
+    // with an empty slot list, which `buildStaticAreaInArena` turns into a null static area, so
+    // its static area stays null for its whole life; asking whether it was null as well made
+    // every further chunk of such an arena write the four fields again. That write is under the
+    // arena's lock and the frames of the arena are taken without it, so `acquire`'s debug fill
+    // reads `runtimeDataType` on the frame it just took while another chunk of the same arena
+    // rewrites it.
+    if (arena.frameSize == 0) {
         GUARD(arena.runtimeGraph != nullptr, "Taskflow runtime arena has null graph.");
         GUARD(
             arena.runtimeGraph->hasFrameLayout(),
