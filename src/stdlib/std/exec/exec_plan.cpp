@@ -524,7 +524,43 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         const std::span<const gc_node_ref_t> norm =
             view.inputs(ref, camel::graph::PortGroup::Normal);
-        loop.stateCount = each ? 0 : static_cast<uint32_t>(norm.size() - (loop.iterates ? 1 : 0));
+        // A space written as several sequences, one of them a stream: its components are read each
+        // on its own, so a stream component needs a consumption of its own -- a stream is pulled,
+        // and two components pulled through one consumption would read each other's elements -- and
+        // the shortest counted component is the rounds' upper bound, linked as the loop's second
+        // normal input, after the space (builder_control.cpp). The EACH and the LOOP take the same
+        // space, so this reading is the same for both; what differs is where the state begins.
+        const camel::core::type::Type *spaceType =
+            loop.iterates ? view.typeOf(valueBehindGates(graph, norm.front())) : nullptr;
+        uint32_t streamFields = 0;
+        if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Tuple) {
+            const auto *spaceTuple = dynamic_cast<const camel::core::type::TupleType *>(spaceType);
+            if (spaceTuple != nullptr && !spaceTuple->isTagged()) {
+                for (size_t field = 0; field < spaceTuple->size(); ++field) {
+                    const camel::core::type::Type *fieldType = spaceTuple->typeAt(field);
+                    if (fieldType != nullptr &&
+                        fieldType->code() == camel::core::type::TypeCode::Stream) {
+                        ++streamFields;
+                    }
+                }
+            }
+        }
+        // A LOOP's state count is the values after the space, one of which is the bound when the
+        // space is one of several sequences with a stream: the body's ports say which -- the
+        // round's number, one per stream component, then one per state -- so the count is read
+        // there and the bound is the input the two numbers differ by. An EACH carries no state.
+        const size_t bodyPortCount = view.regionParameters(bodyRegion).size();
+        size_t loopStates          = norm.size() - (loop.iterates ? 1 : 0);
+        size_t capExtra            = 0;
+        if (!each && streamFields > 0 && bodyPortCount >= 1 + streamFields) {
+            const size_t fromPorts = bodyPortCount - 1 - streamFields;
+            if (loopStates == fromPorts + 1 || loopStates == fromPorts) {
+                capExtra   = loopStates - fromPorts;
+                loopStates = fromPorts;
+            }
+        }
+        const bool tuplePulls = !each && streamFields > 0;
+        loop.stateCount       = each ? 0 : static_cast<uint32_t>(loopStates);
         // The layout is the graph's answer for the same two counts, read once where the node is in
         // hand. An EACH carries no state and no collection slot: its rounds fill the node's value
         // instead of carrying one, so its record says so with the empty layout.
@@ -582,46 +618,31 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // consumption. The plan names the activity by the ordinal of the stream-space
             // repetitions: the frame's table is a dense array, and the topo index a `position`
             // holds is not dense.
-            const camel::core::type::Type *spaceType =
-                view.typeOf(valueBehindGates(graph, norm.front()));
             if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Stream) {
                 loop.cursorSlot  = streamLoops;
                 loop.cursorCount = 1;
                 ++streamLoops;
-            } else if (each) {
+            } else if (each || tuplePulls) {
                 // The space written as several sequences is one tuple-typed node
-                // (`for (x, y) in (a, b)`): its components are read each on its own, and a
-                // component that is a stream needs a consumption of its own, because a stream is
-                // pulled and two components pulled through one consumption would read each other's
-                // elements. The count is the number of stream fields and the ordinal is where the
-                // first of them sits in the frame's table; a space with no stream field keeps the
-                // counted path below (`cursorSlot` answers UINT32_MAX, which says it is not one).
-                const auto *spaceTuple =
-                    spaceType != nullptr
-                        ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
-                        : nullptr;
-                if (spaceTuple != nullptr && !spaceTuple->isTagged()) {
-                    uint32_t streams = 0;
-                    for (size_t field = 0; field < spaceTuple->size(); ++field) {
-                        const camel::core::type::Type *fieldType = spaceTuple->typeAt(field);
-                        if (fieldType != nullptr &&
-                            fieldType->code() == camel::core::type::TypeCode::Stream) {
-                            ++streams;
-                        }
-                    }
-                    if (streams > 0) {
-                        loop.cursorSlot  = streamLoops;
-                        loop.cursorCount = streams;
-                        streamLoops += streams;
-                        // The counted components' shortest is the rounds' upper bound: the builder
-                        // computes it and links it as the loop's second normal input, after the
-                        // space. A space of streams only has no such bound (`hasSpaceCap` stays
-                        // false), and its rounds end when one of the streams does; the two states
-                        // are not the same, and a bound of 0 is a real one (no round at all).
-                        if (norm.size() >= 2) {
-                            loop.hasSpaceCap = true;
-                            loop.spaceCap    = boundOf(graph, norm[1]);
-                        }
+                // (`for (x, y) in (a, b)`), walked by an EACH or by a LOOP: its components are read
+                // each on its own, and a component that is a stream needs a consumption of its own,
+                // because a stream is pulled and two components pulled through one consumption
+                // would read each other's elements. The count is the number of stream fields and
+                // the ordinal is where the first of them sits in the frame's table; a space with no
+                // stream field keeps the counted path below (`cursorSlot` answers UINT32_MAX, which
+                // says it is not one).
+                if (streamFields > 0) {
+                    loop.cursorSlot  = streamLoops;
+                    loop.cursorCount = streamFields;
+                    streamLoops += streamFields;
+                    // The counted components' shortest is the rounds' upper bound: the builder
+                    // computes it and links it as the loop's second normal input, after the space.
+                    // A space of streams only has no such bound (`hasSpaceCap` stays false), and
+                    // its rounds end when one of the streams does; the two states are not the same,
+                    // and a bound of 0 is a real one (no round at all).
+                    if (each ? norm.size() >= 2 : capExtra == 1) {
+                        loop.hasSpaceCap = true;
+                        loop.spaceCap    = boundOf(graph, norm[1]);
                     }
                 }
             }
@@ -687,7 +708,10 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         loop.slotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
         for (size_t j = 0; j < loop.stateCount; ++j) {
-            plan.loopSlots.push_back(dataIndexOf(graph, norm[j + (loop.iterates ? 1 : 0)]));
+            // The values after the space: one of them is the bound of a space of several sequences
+            // whose streams the run pulls, and the state begins after it.
+            plan.loopSlots.push_back(
+                dataIndexOf(graph, norm[j + (loop.iterates ? 1 : 0) + capExtra]));
         }
         if (loop.hasCond) {
             for (gc_node_ref_t port : view.regionParameters(condRegion)) {
@@ -702,22 +726,25 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         for (gc_node_ref_t port : view.regionParameters(bodyRegion)) {
             plan.loopSlots.push_back(dataIndexOf(graph, port));
         }
-        if (each) {
-            // The body's ports are the round's element and, when it declares one, the round's
-            // index: the second port, which the round binds from its round number.
+        if (each || tuplePulls) {
+            // The body's ports are the round's element and, for an EACH, the round's index: the
+            // second port, which the round binds from its round number. A space of several
+            // sequences binds one port per stream component after those (`pullTupleRound`).
             const std::span<const gc_node_ref_t> ports = view.regionParameters(bodyRegion);
-            loop.indexPortSlot = ports.size() > 1 ? dataIndexOf(graph, ports[1]) : 0;
+            if (each) {
+                loop.indexPortSlot = ports.size() > 1 ? dataIndexOf(graph, ports[1]) : 0;
+            }
             // How many ports the body declares, for a reader that has to know where the segment
             // ends: the ports a round binds are this many, and they begin at `bodyPortsOffset`. A
             // space written as several sequences binds one port per stream component after the
-            // round's number and its index (`pullEveryComponent`), and the parallel back end copies
-            // a block's frame by slots it must not carry -- both read this count rather than
-            // counting a region's ports again.
+            // round's number (and, for an EACH, its index), and the parallel back end copies a
+            // block's frame by slots it must not carry -- both read this count rather than counting
+            // a region's ports again.
             loop.bodyPortCount = static_cast<uint32_t>(ports.size());
             // An EACH's condition has ports of its own and the round binds them from its element
             // and its round number, not from a state it does not have: the count is what says where
             // the body's ports begin in `plan.loopSlots` (loop_frame.h, `bindEachRound`).
-            if (loop.hasCond) {
+            if (each && loop.hasCond) {
                 loop.condPortCount =
                     static_cast<uint32_t>(view.regionParameters(condRegion).size());
             }

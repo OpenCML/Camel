@@ -254,12 +254,18 @@ struct ExecLoop {
     /// How many ports the body declares: they begin at `bodyPortsOffset` and a round binds every
     /// one of them -- an EACH's element port, its index port when the body declares one, and one
     /// port per stream component of a space written as several sequences (`pullEveryComponent`).
-    /// 0 for a LOOP: its body's ports are its state's, bound by `bindLoopState`, so a LOOP has no
-    /// body port of its own.
+    /// 0 when the body's ports are only what the plan names elsewhere: a LOOP over one sequence has
+    /// its element port named by `bodyPortsOffset` alone and its state's by `bindLoopState`, and a
+    /// LOOP over several sequences one of which is a stream declares the round's number and one
+    /// port per stream component, which the round binds (`pullTupleRound`) -- so that LOOP's count
+    /// is as many as that body declares, and the parallel back end reads it to know which ports a
+    /// block must not carry.
     uint32_t bodyPortCount = 0;
     /// loopSlots[slotsOffset ..< +k] the slots of the first values of the state, then k of the
     /// condition's ports (when hasCond), then the body's ports: the element first (when it
-    /// iterates), then k.
+    /// iterates), then k. A space of several sequences one of which is a stream puts one port per
+    /// stream component after that first port, which is the round's number there rather than an
+    /// element, and the state's k after them.
     uint32_t slotsOffset       = 0;
     const gc_data_idx_t *slots = nullptr; // &loopSlots[slotsOffset]
     /// Where the body's ports begin in `slots`: a place in the slot table, not a component of a

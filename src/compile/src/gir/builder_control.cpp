@@ -4038,7 +4038,22 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // -- the tuple of the components' element types -- for a head that takes it as one name.
     bool tupleSpace      = false;
     Type *tupleRoundType = nullptr;
+    // The tuple the space is written as, when it is several sequences: its components in the order
+    // the program states them, and the type the round's ports are declared from. A head that writes
+    // a name per component reads its own component's read; a component that is a stream has a port
+    // of the round's own instead (`declarePorts` below).
+    const TupleType *tupleSpaceType = nullptr;
     std::vector<std::function<node_handle_t(node_handle_t)>> tupleComponentRead;
+    // The rounds' upper bound of a space of several sequences, when the run pulls its streams: the
+    // shortest counted component, linked after the space as the loop's second normal input (the
+    // plan reads it there, and the loop ends its rounds at it: `ExecLoop::spaceCap`). Nothing when
+    // every component is a stream, which has no count to give.
+    node_handle_t tupleSpaceCap = nullptr;
+    // The names the round's ports have when the space is several sequences: the round's position,
+    // then one per stream component (`$stream0`, `$stream1`, ... in the order the space states
+    // them). A name the program wrote is not one of these -- it is read from the components -- so
+    // the region's parameters are these and the head's names are nodes in the region.
+    std::vector<std::string> tupleStreamPortNames;
     // The range's value when the space is a range that is a value: the rounds walked are the
     // rounds' numbers and the name the arm writes is `range_nth` of the round.
     node_handle_t rangeValue = nullptr;
@@ -4260,6 +4275,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     .commit();
                 throw BuildAbortException();
             }
+            tupleSpaceType = spaceTuple;
+            // The tuple a round's element is, for a head that takes it as one name: what
+            // `iterableElements` answered for the space, before the space is taken apart below.
+            tupleRoundType = elementType;
             if (!hasStream) {
                 // `0 .. count - 1`: the positions the components share. The pair is the pair a
                 // range is, built the way the range path builds it, so the plan reads the space's
@@ -4275,22 +4294,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 auto &draft        = currGraph_->transaction().edit();
                 node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
                 sequence           = fillNodeOf(tmpl, boundsType, {zeroNode, count});
-                tupleRoundType     = elementType;
                 elementType        = Type::Int64();
                 intervalIterable   = true;
+            } else {
+                // The space is handed over as it is written, and its bound is linked after it (the
+                // loop node is built below). The first port of the round is the round's number,
+                // which is what the region reads the counted components at.
+                elementType   = Type::Int64();
+                tupleSpaceCap = count;
             }
-        }
-        // A space of several sequences, one of them a stream, is the EACH's road: the run pulls the
-        // stream components one element a round (`pullEveryComponent`), and a LOOP has no such path
-        // -- its plan gives one cursor over one sequence -- so the shape is refused by name rather
-        // than built as one of its components. A counted space is walked as the counted form above
-        // and is not refused.
-        if (!intervalIterable && !streamRecipeSpace && sequenceType != nullptr &&
-            sequenceType->code() == TypeCode::Tuple) {
-            diags_->of(SemanticDiag::LoopSpaceHasNoPullPath)
-                .atOrigin(expr->origin())
-                .commit(sequenceType->toString());
-            throw BuildAbortException();
         }
     }
     // The states the loop carries: the ones its head declares, and the `var`s its body writes.
@@ -4316,14 +4328,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     const auto refreshPorts = [&](ArmBuild &part, bool withElement) {
         FunctionTypeFactory params;
         std::vector<runtime::gc_node_ref_t> ids;
+        // The ports the round's element part declares: the round's position, then one per stream
+        // component -- the names the run writes into, not the names the program wrote (those are
+        // read from the components inside the region).
+        const size_t elementPorts =
+            withElement ? (tupleSpace ? 1 + tupleStreamPortNames.size() : 1) : 0;
         for (size_t i = 0; i < part.ports.size(); ++i) {
-            const size_t state = i - (withElement ? 1 : 0);
-            // The element port of a space of several sequences carries the round's position, not a
-            // name the program wrote: the names are read from the components in the region, as they
-            // are for an EACH, and the parameter is the position's own name.
-            const std::string name = withElement && i == 0 ? (tupleSpace ? std::string("$round")
-                                                                         : gct->loopElementName())
-                                                           : stateNames[state];
+            std::string name;
+            if (i < elementPorts) {
+                name = i == 0 ? (tupleSpace ? std::string("$round") : gct->loopElementName())
+                              : tupleStreamPortNames[i - 1];
+            } else {
+                name = stateNames[i - elementPorts];
+            }
             ids.push_back(nodeIdOf(part.ports[i]));
             params.addNormArg(name, nodeTypeOf(part.ports[i]), false);
         }
@@ -4354,12 +4371,24 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // head that writes one name for a space of several sequences takes the tuple the
                 // components make at that position: the round's element is that tuple (design
                 // repetition 2.1), and the name is bound to it rather than to any one component.
-                node_handle_t port = add(std::string("$round"), Type::Int64());
-                const bool oneName = gct->loopElementCount() == 1;
+                node_handle_t port     = add(std::string("$round"), Type::Int64());
+                const auto *spaceTuple = tupleSpaceType;
+                const bool oneName     = gct->loopElementCount() == 1;
+                std::vector<node_handle_t> streamPorts(spaceTuple->size(), nullptr);
+                for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                    Type *componentType = spaceTuple->typeAt(i);
+                    if (componentType != nullptr && componentType->code() == TypeCode::Stream) {
+                        const std::string name = std::string("$stream") + std::to_string(i);
+                        streamPorts[i] =
+                            add(name, static_cast<StreamType *>(componentType)->elemType());
+                        tupleStreamPortNames.push_back(name);
+                    }
+                }
                 std::vector<node_handle_t> fields;
                 for (size_t i = 0; i < tupleComponentRead.size(); ++i) {
-                    node_handle_t access =
-                        tupleComponentRead[i] != nullptr ? tupleComponentRead[i](port) : nullptr;
+                    node_handle_t access = tupleComponentRead[i] != nullptr
+                                               ? tupleComponentRead[i](port)
+                                               : streamPorts[i];
                     if (access != nullptr) {
                         registerNodeOrigin(context_, access, gct, "gir.loop.element");
                     }
@@ -5100,6 +5129,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     if (sequence != nullptr) {
         linkNodes(LinkType::Norm, sequence, loopNode);
+    }
+    if (tupleSpaceCap != nullptr) {
+        // The rounds' upper bound of a space of several sequences: the shortest counted component,
+        // linked after the space, where the plan reads it (`ExecLoop::spaceCap`) and the state
+        // begins one value later. A space of streams only links nothing, and its rounds end when
+        // one of the streams does.
+        linkNodes(LinkType::Norm, tupleSpaceCap, loopNode);
     }
     for (node_handle_t node : initial) {
         linkNodes(LinkType::Norm, node, loopNode);

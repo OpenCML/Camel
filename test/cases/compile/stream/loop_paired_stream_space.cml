@@ -1,0 +1,15 @@
+// A `loop` whose space is several sequences, one of them a stream: a round takes one element of
+// every component, by position -- the counted component read at the round's number in the body's
+// region, the stream pulled by the run -- and the rounds end when the bound is reached (the shorter
+// counted sequence) or when the stream has nothing left. `xs` holds two elements, the stream three,
+// so two rounds run: `(10 + 3) + (20 + 2)`.
+func count(n: int) => int.. {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func main() sync {
+    let s = count(3)
+    let xs = [10, 20]
+    let total = loop acc = 0 for (x, v) in (xs, s) do acc + x + v
+    println(total)
+}
