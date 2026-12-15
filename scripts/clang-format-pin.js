@@ -20,10 +20,10 @@ export function majorOf(versionText) {
     return m ? parseInt(m[1], 10) : null
 }
 
-function spawnTool(bin, args) {
+function spawnTool(bin, args, cwd = undefined) {
     // A Windows batch wrapper cannot be started without a shell.
     const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin)
-    return spawnSync(bin, args, { encoding: 'utf-8', shell })
+    return spawnSync(bin, args, { encoding: 'utf-8', shell, cwd })
 }
 
 // The major version of the formatter `bin` names, or null when it is missing or unreadable.
@@ -56,7 +56,9 @@ export function changedRanges(diffText) {
 // With `check` the files are only judged: the formatter runs with `--dry-run -Werror` and nothing is
 // written. The answer is then the list of files it would rewrite, or null when no pinned formatter is
 // here to judge them -- "could not judge" is not "nothing to rewrite".
-export function formatWithPin(files, { bin, pin, rangesOf, check = false, log = console.log, logError = console.error }) {
+// `cwd` is the tree the file names are relative to: the formatter is started there, so the files it
+// judges or rewrites are that tree's and not those of whichever checkout the caller stood in.
+export function formatWithPin(files, { bin, pin, rangesOf, check = false, cwd = undefined, log = console.log, logError = console.error }) {
     const found = formatterMajor(bin)
     if (found !== pin) {
         const what = found === null ? 'no usable clang-format' : `clang-format ${found}`
@@ -74,7 +76,7 @@ export function formatWithPin(files, { bin, pin, rangesOf, check = false, log = 
         }
         const lineArgs = ranges.map(([first, last]) => `--lines=${first}:${last}`)
         if (check) {
-            const judged = spawnTool(bin, ['--dry-run', '-Werror', ...lineArgs, file])
+            const judged = spawnTool(bin, ['--dry-run', '-Werror', ...lineArgs, file], cwd)
             if (judged.error) {
                 logError(`Failed to check: ${file}`)
                 return null
@@ -82,7 +84,7 @@ export function formatWithPin(files, { bin, pin, rangesOf, check = false, log = 
             if (judged.status !== 0) wouldRewrite.push(file)
             continue
         }
-        const proc = spawnTool(bin, ['-i', ...lineArgs, file])
+        const proc = spawnTool(bin, ['-i', ...lineArgs, file], cwd)
         if (proc.error || proc.status !== 0) {
             logError(`Failed to format: ${file}`)
         } else {
