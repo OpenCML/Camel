@@ -841,8 +841,8 @@ int runCommand(int argc, char *argv[]) {
             }
             if (Inspect::dumpLoopState) {
                 // The third reading of the same subject: what the plan computes about a loop's
-                // state, beside the decision the build wrote into the graph by retargeting the
-                // state's updates. Read here, beside the other two, because all three read the
+                // state, beside the form that decision names for the round's updates (the operator
+                // the node runs). Read here, beside the other two, because all three read the
                 // same plan; nothing here decides anything
                 // (camel/runtime/storage_reuse.h#dumpLoopStateReuse). `--loop-state-why` asks the
                 // same reading to name the condition that answered "not in place" on a row; the row
