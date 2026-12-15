@@ -1382,18 +1382,56 @@ void Builder::linkUnits() {
         }
     }
     program_->unitBuilds_ = std::move(rows);
+}
+
+void Builder::reportUnitLink() const {
+    std::uint32_t span    = 0;
+    std::uint32_t unowned = 0;
+    std::uint32_t unitIds = 0;
+    std::map<const ModuleUnit *, std::size_t> stretchesOf;
+    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
+        span += row.graphCount;
+        if (row.owner == nullptr) {
+            unowned += row.graphCount;
+        } else {
+            unitIds += row.graphCount;
+            ++stretchesOf[row.owner];
+        }
+    }
+    std::uint32_t split = 0;
+    for (const auto &stretch : stretchesOf) {
+        if (stretch.second > 1) {
+            ++split;
+        }
+    }
+    // The ids the program's graphs carry, and whether each is a row's base plus a place in that
+    // row.
+    std::set<std::uint32_t> ids;
+    ids.insert(camel::runtime::toValue(program_->rootGraph_->graphId()));
+    for (const auto &ownership : program_->rootSubGraphOwners_) {
+        if (ownership.first != nullptr) {
+            ids.insert(camel::runtime::toValue(ownership.first->graphId()));
+        }
+    }
+    std::uint32_t offBase = 0;
+    for (const std::uint32_t id : ids) {
+        bool inARow = false;
+        for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
+            if (id >= row.firstGraphId && id < row.firstGraphId + row.graphCount) {
+                inARow = true;
+                break;
+            }
+        }
+        if (!inARow) {
+            ++offBase;
+        }
+    }
     // What the rows account for, against what the outline says the segments hold. The unit rows and
     // the unowned row are read apart: the segment outline counts the graphs a segment holds, and a
     // graph no unit owns -- the root graph and what the build made before a unit was in force -- is
     // not in a segment, so it is neither added to the units' sum nor left out of the report. The
     // verdict is written out rather than left to be taken by subtraction: `yes` is the reading that
     // the numbering of the units is the numbering of the segments.
-    std::uint32_t unitIds = 0;
-    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
-        if (row.owner != nullptr) {
-            unitIds += row.graphCount;
-        }
-    }
     const SegmentOutline outline = segmentOutline();
     std::uint32_t segmentGraphs  = 0;
     for (const auto &segment : outline.graphs) {
@@ -1405,12 +1443,18 @@ void Builder::linkUnits() {
     }
     const bool exactlyOnce      = program_->unitBuilds_.empty() ? covered == 0 : covered == span;
     const bool unitsAreSegments = unitIds == segmentGraphs;
+    // A unit the rows missed shows here before anywhere else: the segments are what the outline
+    // says the units are, so the two counts must agree, and both are printed.
+    const bool rowsAreSegments = stretchesOf.size() == outline.graphs.size();
     CAMEL_LOG_INFO_S(
         "UnitLink",
-        "units {}; unit ids {} == segment graphs {} {}; unowned ids {} ({} = {} + {}); id ranges "
-        "cover 0..{} exactly once {}; unit graphs not at base + local {}; units split across "
-        "stretches {}",
+        "units {}; segments {}; rows cover every segment {}; unit ids {} == segment graphs {} {}; "
+        "unowned ids {} ({} = {} + {}); id ranges cover 0..{} exactly once {}; unit graphs not at "
+        "base + local {} (examined {} units / {} graphs); units split across stretches {}; ids "
+        "handed out {}, highest id {}",
         stretchesOf.size(),
+        outline.graphs.size(),
+        rowsAreSegments ? std::string("yes") : std::string("no"),
         unitIds,
         segmentGraphs,
         unitsAreSegments ? std::string("yes") : std::string("no"),
@@ -1420,8 +1464,12 @@ void Builder::linkUnits() {
         unowned,
         span == 0 ? 0 : span - 1,
         exactlyOnce ? std::string("true") : std::string("false"),
+        offBase,
+        stretchesOf.size(),
+        ids.size(),
         split,
-        split);
+        context_->graphIds().count(),
+        span == 0 ? 0 : span - 1);
 }
 void Builder::freezeProgram() {
     program_->programGraphs_.clear();
@@ -1750,12 +1798,14 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             diags_->add(std::move(d));
             ok = false;
         }
+        // The units' ids are one numbering from here on: the numbers are written back before the
+        // root nodes are claimed, so everything below reads a program already numbered as one.
+        linkUnits();
         claimRootNodesFromSource(firstNode);
         // The tables are complete here and this is the last moment the whole program is in them:
         // the prunings below drop the graphs the program does not run and the imported module's
-        // own. It is also the first moment the program is whole, so it is where the units' ids are
-        // read as one numbering (`linkUnits`): the report right below reads the same tables.
-        linkUnits();
+        // own. It is also the first moment the program is whole, so the numbering is read here.
+        reportUnitLink();
         reportUnitOwnership();
     }
     if (ok) {
