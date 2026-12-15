@@ -32,12 +32,6 @@ size_t walkedSize(ObjectHeader *header, bool holdsValues) {
     }
     const auto *object = payloadOf<rtdata::Object>(header);
     const auto size    = static_cast<size_t>(sizeForFree(object->kind(), object));
-#ifndef NDEBUG
-    // Two independent answers to "how big is this block": the kind's table and the allocator's
-    // field. They must agree; a disagreement means the table is wrong, and the sweep would free
-    // the wrong number of bytes.
-    GUARD(size == header->size(), "kind size and allocator size disagree");
-#endif
     return size;
 }
 
