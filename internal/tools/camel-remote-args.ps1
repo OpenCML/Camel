@@ -169,6 +169,12 @@ function Get-CamelGlobProblems {
 # and stays out, which is why the second list is not folded into the first.
 $script:CamelHostEnvPrefixes = @('CAMEL_ALLOCSHIM_')
 $script:CamelHostEnvExact = @('CAMEL_TEST_TIMEOUT_SCALE', 'MALLOC_CHECK_', 'MALLOC_PERTURB_')
+# The two names that configure the instrument rather than the runtime: `TSAN_OPTIONS` and `ASAN_OPTIONS`
+# are read by the sanitizer's own runtime, so they are accepted only for a run that built one
+# (`-Sanitize thread|address`). Without a `-Sanitize` there is no instrumented install for them to
+# reach, and a name that silently did nothing is the failure this channel exists to prevent -- so they
+# stay refused there, exactly as every unlisted name was before the switch existed.
+$script:CamelHostEnvSanitizer = @('TSAN_OPTIONS', 'ASAN_OPTIONS')
 
 # `-Env` words as the host shell receives them: `NAME='value' ` for each, one trailing space each, in
 # the order given. A word is `NAME=VALUE`; `pwsh -File` joins `-Env A=1,B=2` into one word, so a
@@ -176,8 +182,11 @@ $script:CamelHostEnvExact = @('CAMEL_TEST_TIMEOUT_SCALE', 'MALLOC_CHECK_', 'MALL
 # `a.cpp:12,b.cpp:3` whole. The value travels inside single quotes, so one holding a single quote or a
 # line break is refused rather than rewritten. Returns `@{ Text = ...; Problem = ... }`; a problem
 # means nothing is to be sent.
+#
+# `-Sanitizer` admits the two names above and nothing else extra: it is set from `-Sanitize`, so the
+# list a run is held to follows from the build it asked for rather than from a second switch.
 function Get-CamelEnvAssignments {
-    param([string[]]$Values = @())
+    param([string[]]$Values = @(), [switch]$Sanitizer)
     $text = ''
     foreach ($word in @($Values | ForEach-Object { $_ -split ',(?=[A-Za-z_][A-Za-z0-9_]*=)' } | Where-Object { $_ })) {
         if ($word -notmatch '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
@@ -186,8 +195,10 @@ function Get-CamelEnvAssignments {
         $name = $Matches[1]
         $value = $Matches[2]
         $allowed = @($script:CamelHostEnvPrefixes | Where-Object { $name.StartsWith($_) })
-        if ($allowed.Count -eq 0 -and $script:CamelHostEnvExact -notcontains $name) {
-            return @{ Text = ''; Problem = "-Env $name is not allowed: this channel takes the exact name $($script:CamelHostEnvExact -join ', '), and names starting with $($script:CamelHostEnvPrefixes -join ', ') reach the host, because Camel's own settings are not environment variables and this channel is for the test tools" }
+        $sanitizerOnly = $Sanitizer -and ($script:CamelHostEnvSanitizer -contains $name)
+        if ($allowed.Count -eq 0 -and $script:CamelHostEnvExact -notcontains $name -and -not $sanitizerOnly) {
+            $sanitizerNote = if ($Sanitizer) { ", and $($script:CamelHostEnvSanitizer -join ' and ') for the instrument this run built" } else { '' }
+            return @{ Text = ''; Problem = "-Env $name is not allowed: this channel takes the exact name $($script:CamelHostEnvExact -join ', ')$sanitizerNote, and names starting with $($script:CamelHostEnvPrefixes -join ', ') reach the host, because Camel's own settings are not environment variables and this channel is for the test tools" }
         }
         if ($value -match "['`r`n]") {
             return @{ Text = ''; Problem = "-Env $name has a value with a single quote or a line break, which cannot travel to the host unchanged" }
