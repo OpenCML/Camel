@@ -4992,3 +4992,14 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - 23:57 **它给的一条判断按"待核断言"转给了接手人**（规则五十一）："按位置配对要跨两种空间类型 ⇒ 很可能要动三后端共用的 `loop_frame.h`" ⇒ 这正是派工第 2 问的核心分叉——**拒的是"类型不同不能按位置配对"，还是"其中一条是流所以没有拉取路"**，两种结论处置相反（前者是放宽配对，后者是新建拉取路径）。派工里明写"量到与它相反就直说'不必动共用头'"。
 - 23:57 **两处上限的处置（记下来免得下次再撞）**：① **成员上限 16** ⇒ 新活**优先给空着的车道**，不为开新车道去停一条在跑的（铁律 4）；② **任务板上限 256** ⇒ `team_task_create` 先删已完成的旧任务腾位（**删之前看 `blockedBy`**：`task-877` 被 `task-878` 挡着，得先删 878；撞这条错会读成"task 不存在"）。**任务板的 completed 行不是永久档**，档在 `history.md`。
 - 23:57 **`C-1210-1356` 的锚点结清了**（`lane-misc` 量、我判在）：`src/stdlib/std/nvm/nodevm.cpp:1468-1476` 的 `callOnReferenceExecutor` 与它上面那句**现在时**注释（"a graph of a program, run here, for a caller that holds no function value (a pass written in Camel)"）就是这张卡要的事实；注册链 `nodevm.cpp:1491-1496`（`CAMEL_GRAPH_CALLER`）→ `registrations.gen.cpp:17` → 读回口 `graph.cpp` 同族的 `graph_caller.cpp:33`，契约 `graph_caller.h:30-38`。⇒ **重锚写 `nodevm.cpp:1468`、判据不必重写**；`nodevm.cpp:1519` 那句作废。**"锚点指向的代码已不存在"与"锚点只是漂了"是两种处置**：前者重写判据前提（那五张），后者换个行号就够（这一张）。
+- 23:58 **晋级 253 发布成功，两条卡表红一起消失**：`develop` 从 `776ff4bb02` 快进到 `bfc1b8ba28`（`publish` 23:58:44，`origin/develop` 复核同 sha）。`comparison` 原话：
+  ```
+  against = 2026-12-15-promotion-252-reds.tsv
+  new_reds 0   new_crashes 0   vanished_reds 2   unread_reds 0   unattributed_reds 0
+  主层 SUMMARY total 8436 / pass 8146 / fail 220 / skip 65 / skipped by build 46 / known failures 5
+  ```
+  **我不拿"222−220=2"当结论**（那是两张表的规模差）：按名下差逐名核了一遍，消失的正是 `trans.cpp named_struct_types` 与 `plan_chains prl.plan_chains_are_runs.prl`，与 `vanished_reds 2` 逐数吻合、`new` 一侧 0 条。⇒ **`C-1210-1461` 与 `C-1210-1463` 同时关闭**；`1461` 的修复笔 `0fff2a5775` 已是 `bfc1b8ba28` 的祖先（`merge-base --is-ancestor rc=0`）。
+- 23:59 **`C-1210-1463` 的归因按"随 1461 那笔一起消失"记，不另找根因**：253 量的区间里没有专门指向它的一笔（`changed-since-develop.txt` 只有 `builder.{h,cpp}`/`builder_generics.cpp`/`program.cpp`/`trans/cpp.plan.toml`），而它和 `1461` 是同一次读数一起消失的。**"消失"不需要根因，只有"再出现"才需要**——所以卡上写明"若再出现按新红重新开卡"。
+- 23:59 **卡表清空（30 行 → 28 行，数据 0 行）**：两行随它们认领的红一起作废。这是那条"绿了之后删掉卡表里那一行"的落地，判据是**修复已落尖**（`bfc1b8ba28` 就是落点），不是"我觉得修好了"。**注意表在文档枝上是删了、在整合尖上还在**——它随文档批进尖；下一趟晋级读到的会是空表，空表不挡任何东西（发布闸只问"新红有没有卡"）。
+- 23:58 **批三的起批式子成立**（`ls-remote develop == bfc1b8ba28`，两条尖同 sha），已通知座位 1 起 `s1b2`；`record/promotion-253-bfc1b8ba2857` 已推，**integration 不再被晋级占用**。
+- 23:59 **一条口径上的自我提醒**：253 的主层日志里 `[FAIL]` 有 220 行、而 `[SUMMARY] fail 220`，两者吻合——**对得上才拿它当读数**；同一份日志后面还有 `gpu-plans` 那一趟的 `[FAIL]`（`GpuScopeUnsupported` 的"没跑"），它**不进** fail 220（工具自己写着 "its reading is the run's gpu entry … the run's exit code does not come from it"）。**同一个文件里两次不同的计数混在一起时，按段读，不按全文 `Select-String` 数**——我第一遍按全文数到 242，多出来的 22 条就是 gpu 那一段。

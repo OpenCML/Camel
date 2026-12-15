@@ -26,5 +26,3 @@
 #
 # Measured tip 776ff4bb02d5ad79823f07efc15cadc6a7c5295d (reading 2026-12-15-promotion-252):
 # one row per red this reading added, 2 of them. Every row names the card that owns the fix.
-trans.cpp	named_struct_types	C-1210-1461
-plan_chains	prl.plan_chains_are_runs.prl	C-1210-1463
