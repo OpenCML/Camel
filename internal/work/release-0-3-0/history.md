@@ -4969,3 +4969,21 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
   ⇒ **方法论的一条**：`record.comparison.vanished_reds` 是**计数**、`unread_red_names` 才有名字，**`vanished` 只给数不给名**。所以"消失的是哪一条"要自己按名比，而**按名比出来的数必须与 record 的计数逐数吻合**——吻合了才是读数，不吻合就是切法错了（规矩八十九 ②）。这次两侧都吻合，所以这既是"卡关掉的依据"，也是"我的切法对"的验证，**一次读数两头用**。
 - 23:49 **一条红被六张卡认领时，唯一主卡是谁：卡表**（`lane-misc` 报：`trans.cpp/named_struct_types` 在卡表里是 `C-1210-1461`，而 784/1204-209/1204-272/1204-289/674/998 六张旧卡的卡面都写着认领它）。⇒ **口径不变且更硬**："认领只认卡表"是**排批与关卡的唯一依据**，旧卡改写成"同一条红的旧账"，**不另派活、不各修一遍**（同一处被两枝各修一遍是规则四十那条要提前认出的情形）。这六张的处置：**等 253 的 `vanished_reds` 里出现 `named_struct_types` 这个名字时一并关**（名字进 vanished 是关卡的字面条件，与 1452 同一条判据）；在那之前不动它们，只在卡面加一句指向 1461。
 - 23:49 **`internal/backlog.md` 的行尾没有 `|`**：行形状是 `| id | 来源 | 说明 | 判据 | 日期`——**末格写完就换行**，`parts=6` 正是"5 个竖线切出 6 段"。我按"末格后面还有一个 `|`"拼锚点，`Contains` 立刻 false、抛 `ANCHOR-NOT-FOUND`（写坏之前停住了，这是"先断言再写"的收益）。⇒ 改卡行前**先回读那一行的末 40 字符**，按原文尾巴拼锚点，不按印象拼。
+- 23:53 **四族的"主卡"定了，判据是"判据指向的现象是不是同一条红的现象"，不看新旧**（`lane-misc` 逐条引判据原文，我只做裁决）：
+  ```
+  stream.take_short_stream      (252 L19)  主卡 C-1210-1302   旧账 1288/1297/1298/1301（各自"已结/已落尖/已转出/证据枝"，形态是崩溃→命名诊断→帧槽定位的前几段）
+  stream.probe_once / probe_gir (L18/L17)  主卡 C-1210-1281   1278/1279 状态列自己写着"已并入-1281、只占卡位"
+  modules.onnx export_each_if   (L140)     主卡 C-1210-1156   1108 是"诊断被包成 IOError"的另一件事；1208-326 是"是不是改名带入的新红"的记账卡；1076/1281 明说转出/不属自己范围
+  declaration_evaluator         (L134)     主卡 C-1204-290    D-1128-13 是裁定与引入笔（证据，不是待做卡）；1130 是记账卡；1134 是另一条红（algebra 律）
+  ```
+  ⇒ **一条红只留一个主卡，其余四种身份分开写**（主卡／旧账已结／记账卡／另一件事），**"另一件事"必须保留各自开工**——`lane-misc` 报了 4 张这样的（1459、1108、1076、1134），这比把它并掉值钱。
+- 23:53 **`C-1210-1459` 与 `C-1210-1281` 的 (a)/(b) 已按规矩报给决策者，我没有自选**：卡面自己写着"二选一由决策者定，不许两边都留"，而改的是**测试计划的期望层**。我的默认做法一起报上去了——**(b) 先钉具名拒绝**（两条探针 `expect_exit = 1` + 断言 `LoopSpaceHasNoPullPath`，负例 `1266a` 仍绿），(a) 作独立语言特性活在 `1281` 判据①上、不挡红表；**(b) 可逆**（将来 (a) 落地时那一行改回 0）。**回话之前不动 `stream.plan.toml`**，那两条旧红留在表上（旧红不需要卡就能带着发布）。
+- 23:53 **六张卡的越界行号：不是"挪行号"，是"锚点指向的代码已不存在"**。`lane-misc` 按标识符搜而不是按偏移猜，5 张判 ②、1 张判"卡面缺引文无法认定"。**这六条我在 integration 尖 `bfc1b8ba28` 上自己重核了一遍**（不拿它的 `776ff4bb02` 直接落）：
+  ```
+  markLoopStateInPlace / markLoopStateInPlaceOne        全仓 0 命中（删除笔 89b56fc234）⇒ 现代码 builder_control.cpp:5827 operatorTable.inPlaceForm(...)
+  fallBackSequencesReadAsSequences                      全仓 0 命中          ⇒ 现代码 loop.cpp:556 fallBackToCopyingUpdates（声明 loop.h:263、唯一调用者 pullback.cpp:5108）
+  readsOnlyTheEnd                                        src/compile 下 0 命中 ⇒ 判据本体 core_facts.h:188 readsOnlyTheEndOf（该头内 12 处使用）
+  nodevm.cpp:1519                                        src/stdlib/std/nvm/nodevm.cpp 现 1496 行 ⇒ 不可解析；同行号在 ac444967c8/f9b8d8e01e/1d58ff7b9b 三版分别指空行/注释/ownedIndices，卡面缺引文 ⇒ 需补引文再重锚
+  ```
+  ⇒ 六行都按**原文尾巴替换**加了"锚点核查"注释（`parts` 保持 9、行数保持 6180、无 CR）。**"锚点指向的代码已经不存在"意味着那张卡的判据前提要重写**，比"挪个行号"严重一档——这也印证规则五十一：卡面现状是待核断言。
+- 23:53 **一次"核别人的读数"的收益**：`lane-misc` 报的是 `develop` 尖 `776ff4bb02`，我落卡面写的是 **integration 尖 `bfc1b8ba28`**（车道读的是 integration，卡面该给它们能用的那个）；重核时还顺手纠出一处路径错误——`nodevm.cpp` 在 `src/stdlib/std/nvm/`，不在 `src/kernel/runtime/`（我第一遍按后者数出"1 行"，那是 git 的 `path does not exist` 被当成一行）。⇒ **`git show | count` 在路径不存在时给 1，不是 0**，别把它当"文件很小"。
