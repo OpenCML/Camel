@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 243,
-  "tip": "c1e64b77f7bb9b1d474b1d8c8b76201312a4fea0",
+  "promotion": 246,
+  "tip": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/cml/cml.cpp (cml), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/plan_regions.cpp (exec) and 3 more changed)",
-    "note": "1153 entries of the fast layer declare more than one back end (3888 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1153,
-    "copies": 3888,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl) and 19 more changed)",
+    "note": "1154 entries of the fast layer declare more than one back end (3892 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1154,
+    "copies": 3892,
     "names": [
       "fvm",
       "inline_fvm",
@@ -401,6 +401,7 @@
       "test/plans/feat/opt/unread_gate.plan.toml",
       "test/plans/feat/opt/unused_value_chain.plan.toml",
       "test/plans/feat/para/core.plan.toml",
+      "test/plans/feat/para/fork_points.plan.toml",
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
@@ -446,6 +447,7 @@
       "test/plans/feat/tools/arrangeable_families.plan.toml",
       "test/plans/feat/tools/cli.plan.toml",
       "test/plans/feat/tools/cli_removed_options.plan.toml",
+      "test/plans/feat/tools/cpu_report_termination.plan.toml",
       "test/plans/feat/tools/debugger.plan.toml",
       "test/plans/feat/tools/facts.plan.toml",
       "test/plans/feat/tools/facts_compare.plan.toml",
@@ -486,18 +488,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 458,
-    "hash": "d3e000dd85d6de03ca949286491fe9fb215683b34fbc11f646053d6478ac78c5"
+    "count": 460,
+    "hash": "ccf2fad0afd9d8c7cf5a7efc74735cba94519759a3191be2684575caaecb8b20"
   },
   "jobs": 8,
-  "measured_at": "2026-12-14T13:23:11.885Z",
+  "measured_at": "2026-12-15T05:34:45.389Z",
   "readings": {
-    "total": 8413,
-    "pass": 8099,
-    "fail": 235,
-    "red": 234,
+    "total": 8424,
+    "pass": 8128,
+    "fail": 226,
+    "red": 225,
     "not_run": 0,
-    "skip": 74,
+    "skip": 65,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -509,11 +511,11 @@
     ],
     "crashed": 0,
     "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 1
+    "load_induced": 1,
+    "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-14-promotion-242-reds.tsv",
+    "against": "2026-12-15-promotion-244-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -521,18 +523,57 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 2,
-    "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda",
-      "gpu.block_residency adam_zero_rounds_cuda"
-    ],
-    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 14,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-14-promotion-243-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual",
+        "card": "C-1210-1077"
+      },
+      {
+        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
+        "card": "C-1210-1433"
+      },
+      {
+        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_waiting_case",
+        "card": "C-1210-1433"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual",
+        "card": "C-1210-1077"
+      },
+      {
+        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
+        "card": "C-1210-1433"
+      },
+      {
+        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_waiting_case",
+        "card": "C-1210-1433"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1210-1280"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1210-1273"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-15-promotion-246-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -543,7 +584,7 @@
     "green": [],
     "still_red_not_timeout": [
       {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
         "reason": "timed out again at the doubled limit"
       }
     ]
@@ -555,27 +596,29 @@
     "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
     "crashed": [],
     "hung": [],
-    "load_induced": [],
-    "unmeasured": [
+    "load_induced": [
       {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
+        "cpu_ms": 15548.862,
+        "wall_ms": 20016,
+        "share": 0.7768
       }
-    ]
+    ],
+    "unmeasured": []
   },
-  "red_table": "internal/reports/2026-12-14-promotion-243-reds.tsv",
-  "red_table_rows": 234,
-  "durations_file": "internal/reports/2026-12-14-promotion-243-durations.tsv",
-  "durations_on": "record/promotion-243-c1e64b77f7bb",
-  "next_promotion_compares_against": "internal/reports/2026-12-14-promotion-243-reds.tsv",
-  "cards_read_at": "c1e64b77f7bb9b1d474b1d8c8b76201312a4fea0",
+  "red_table": "internal/reports/2026-12-15-promotion-246-reds.tsv",
+  "red_table_rows": 225,
+  "durations_file": "internal/reports/2026-12-15-promotion-246-durations.tsv",
+  "durations_on": "record/promotion-246-b12100a0d65a",
+  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-246-reds.tsv",
+  "cards_read_at": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
   "cards_at_publish": {
-    "read_at": "c1e64b77f7bb9b1d474b1d8c8b76201312a4fea0",
+    "read_at": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "d1f3b04b217810830fcac8f2804228337a3577c9",
-  "pushed_develop_sha": "c1e64b77f7bb9b1d474b1d8c8b76201312a4fea0",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "a05850db5be0764a041cad322cf38ee6070960dc",
+  "pushed_develop_sha": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
+  "published_by": "promote.mjs publish, after the measurement"
 }
