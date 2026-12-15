@@ -110,6 +110,10 @@ class Builder {
     /// verifies rather than rewrites. A mismatch is the reading that `linkOrder_` missed a unit or
     /// `rootSubGraphOwners_` gave a graph to the wrong one: it is reported, not corrected.
     void linkUnits();
+    /// Reads the numbering `linkUnits` wrote: the units against the segments, the ids against the
+    /// rows, and the two counts of ids the program holds. A unit the rows missed, or an id that is
+    /// not its row's base plus its place, shows here.
+    void reportUnitLink() const;
 
     /// Puts the root graph back to what `freezeProgram` recorded, erasing the subgraphs added
     /// since. Answers false when no build of this builder froze a program. The one reader that
