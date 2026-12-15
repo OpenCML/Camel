@@ -244,10 +244,15 @@ static bytecode_vec_t compileRuntimeGraph(
                     appendBytecode(bytecodes, OpCode::LTST, 0, {0}, {}, {}, true, {.loop = &loop});
                     loopTestPc[code / 3] = eventPc;
                     if (loop.guard) {
-                        // A round after the first starts past the guard, whose test is the first
-                        // round's.
+                        // A round after the first starts past the guard when the space is counted:
+                        // nothing is pulled for it there, and the ports a condition reads are bound
+                        // where the round before it ends (loopEnd). A space that is pulled has its
+                        // element only when the round asks for one, and the guard's test is what
+                        // asks -- so such a round starts at the guard again, and the pull that
+                        // finds nothing is what ends the repetition.
                         for (size_t parent = 0; parent < plan.loops.size(); ++parent) {
-                            if (plan.loops[parent].guardIndex == code / 3) {
+                            if (plan.loops[parent].guardIndex == code / 3 &&
+                                plan.loops[parent].cursorSlot == UINT32_MAX) {
                                 loopRoundStart[parent] = bytecodes.size();
                             }
                         }

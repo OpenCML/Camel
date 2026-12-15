@@ -1,0 +1,20 @@
+import stream
+
+func main() sync {
+    // A repetition whose space is a stream and whose condition keeps some rounds: one element per
+    // round, the kept ones in the order they were pulled. A round whose condition did not hold is
+    // skipped, not the repetition stopped, so the elements after it still come out.
+    println(stream::from_array([1, 2, 3, 4])->stream::filter<func (x: int) => bool {
+        x % 2 == 0
+    }>->stream::collect)
+    // A condition that holds every round: nothing is dropped and nothing is handed out twice, so
+    // the positions of the stream come out unchanged.
+    println(stream::from_array([1, 2, 3])->stream::filter<func (x: int) => bool {
+        true
+    }>->stream::collect)
+    // A condition about the last round of the space: the repetition ends where the space does, and
+    // the rounds before it are the ones the condition kept.
+    println(stream::from_array([1, 2, 3])->stream::filter<func (x: int) => bool {
+        x < 3
+    }>->stream::collect)
+}

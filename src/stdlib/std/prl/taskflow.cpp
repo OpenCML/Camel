@@ -2412,6 +2412,13 @@ void TaskflowExecSchedPass::runLinearBody(
                 if (resume == camel::execute::kNoLoopJump) {
                     return;
                 }
+                // A round its condition did not keep hands nothing out: the walk goes on at the
+                // round after it, and the repetition's slot still holds the element of the last
+                // round that was kept -- handing that out again would give a consumer two of it.
+                if (!camel::execute::detail::roundKept(*frame, *walk->producing)) {
+                    i = resume - 1;
+                    continue;
+                }
                 walk->answer   = frame->get<slot_t>(walk->producing->stateSlot);
                 walk->yielded  = true;
                 walk->position = resume;
