@@ -5,10 +5,12 @@
 
 #include "camel/passes/test/plan_chains.h"
 
+#include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/reachable.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -17,6 +19,23 @@
 namespace {
 
 constexpr uint32_t kNo = UINT32_MAX;
+
+/// The name of an item's kind, as the region model spells it.
+const char *kindName(camel::runtime::ExecPlan::ExecItemKind kind) {
+    switch (kind) {
+    case camel::runtime::ExecPlan::ExecItemKind::Leaf:
+        return "leaf";
+    case camel::runtime::ExecPlan::ExecItemKind::Call:
+        return "call";
+    case camel::runtime::ExecPlan::ExecItemKind::Mark:
+        return "mark";
+    case camel::runtime::ExecPlan::ExecItemKind::NativeCall:
+        return "native";
+    case camel::runtime::ExecPlan::ExecItemKind::Branch:
+        return "branch";
+    }
+    return "?";
+}
 
 /// The plan positions an item covers: the node itself, or a branch's head through its merge.
 struct Span {
@@ -40,6 +59,33 @@ Span spanOf(const camel::runtime::ExecPlan &plan, const camel::runtime::ExecPlan
         span.end = std::max(span.begin, merge);
     }
     return span;
+}
+
+} // namespace
+
+namespace {
+
+/// The item a plan position belongs to: the innermost item whose span covers it (a nested
+/// region's items sit inside their parent item's range, so later regions are walked last).
+struct Owner {
+    uint32_t region    = kNo;
+    uint32_t itemPlace = kNo;
+};
+
+std::vector<Owner> ownersOf(const camel::runtime::ExecPlan &plan) {
+    std::vector<Owner> owners(plan.topo.size());
+    for (size_t r = 0; r < plan.regions.size(); ++r) {
+        const auto &region = plan.regions[r];
+        for (uint32_t k = 0; k < region.itemCount; ++k) {
+            const auto &item = plan.items[plan.regionItems[region.itemBegin + k]];
+            const Span span  = spanOf(plan, item);
+            const size_t last = std::min(span.end, owners.empty() ? 0 : owners.size() - 1);
+            for (size_t at = std::min(span.begin, last); at <= last; ++at) {
+                owners[at] = Owner{static_cast<uint32_t>(r), k};
+            }
+        }
+    }
+    return owners;
 }
 
 } // namespace
@@ -75,6 +121,8 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             plan.regions.size(),
             plan.forkPoints.size());
 
+
+        const std::vector<Owner> owners = ownersOf(plan);
         for (size_t r = 0; r < plan.regions.size(); ++r) {
             const auto &region = plan.regions[r];
             // The chain of each item, in the order the plan names the items. A region whose items
@@ -143,6 +191,19 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
                     spans[last].end);
             }
 
+            // The chain graph the cut names for this region, by the chains' places: an edge says the
+            // chain on its left runs before the one on its right, and it is what a run of the chains
+            // must not cross. Printed before the region's own line so a reader of an interleaved
+            // region has the edges beside it.
+            for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+                os << std::format(
+                    "PLANCHAINS chainedge={}.{} {}>{}\n",
+                    r,
+                    e,
+                    plan.regionChainEdgeFrom[region.chainEdgeBegin + e],
+                    plan.regionChainEdgeTo[region.chainEdgeBegin + e]);
+            }
+
             // Interleaved: a chain whose items are not one run of the region's places.
             std::vector<uint8_t> opened(chains, 0);
             bool interleaved = false;
@@ -155,6 +216,146 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
                     interleaved = true;
                 }
                 opened[c] = 1;
+            }
+            if (interleaved) {
+                // What a cut that runs the chains one after another would run into: the chain order
+                // its own region edges allow (a Kahn walk, smallest chain first), and every edge
+                // between two items of the region whose chains that order puts the wrong way round
+                // -- an edge a cut cannot honour without splitting one of the two chains.
+                std::vector<int32_t> cutAt(region.chainCount, -1);
+                bool cutCycle = false;
+                {
+                    std::vector<uint32_t> waiting(region.chainCount, 0);
+                    for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+                        ++waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
+                    }
+                    std::vector<uint8_t> placed(region.chainCount, 0);
+                    uint32_t next = 0;
+                    for (uint32_t step = 0; step < region.chainCount; ++step) {
+                        int32_t pick = -1;
+                        for (uint32_t c = 0; c < region.chainCount; ++c) {
+                            if (placed[c] == 0 && waiting[c] == 0) {
+                                pick = static_cast<int32_t>(c);
+                                break;
+                            }
+                        }
+                        if (pick < 0) {
+                            cutCycle = true;
+                            break;
+                        }
+                        placed[static_cast<size_t>(pick)]       = 1;
+                        cutAt[static_cast<size_t>(pick)]        = static_cast<int32_t>(next++);
+                        const uint32_t from = static_cast<uint32_t>(pick);
+                        for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+                            if (plan.regionChainEdgeFrom[region.chainEdgeBegin + e] == from) {
+                                --waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
+                            }
+                        }
+                    }
+                }
+                std::string cutSeq;
+                for (uint32_t c = 0; c < region.chainCount; ++c) {
+                    if (c != 0) {
+                        cutSeq += ',';
+                    }
+                    cutSeq += std::to_string(cutAt[c]);
+                }
+                os << std::format(
+                    "PLANCHAINS cut={} cycle={} order={}\n",
+                    r,
+                    cutCycle ? "yes" : "no",
+                    cutSeq);
+
+                // What a reader needs to name the shape: each item's chain, the plan positions it
+                // covers, and its kind -- a branch item covers its head through its merge, so one
+                // item's range can hold another chain's item.
+                for (uint32_t k = 0; k < region.itemCount; ++k) {
+                    const auto &item = plan.items[plan.regionItems[region.itemBegin + k]];
+                    os << std::format(
+                        "PLANCHAINS item={}.{} chain={} span={}..{} kind={}\n",
+                        r,
+                        k,
+                        chainOfPlace[k],
+                        spans[k].begin,
+                        spans[k].end,
+                        kindName(item.kind));
+                }
+
+                // The edges between the region's items, named with the chains they join. A node a
+                // nested region owns is climbed to the item of this region that holds it, so an
+                // edge whose end is inside a branch or an arm is named too.
+                size_t checked  = 0;
+                size_t crossing = 0;
+                for (uint32_t k = 0; k < region.itemCount; ++k) {
+                    const auto &item    = plan.items[plan.regionItems[region.itemBegin + k]];
+                    const uint32_t toChain = chainOfPlace[k];
+                    for (size_t at = spans[k].begin; at <= spans[k].end && at < plan.topo.size(); ++at) {
+                        const auto to = plan.topo[at];
+                        for (const camel::execute::ExecutionPredecessor &predecessor :
+                             camel::execute::executionPredecessorsOf(*graph, to)) {
+                            const auto position = plan.topoIndexByRef[predecessor.node];
+                            if (position >= owners.size()) {
+                                continue;
+                            }
+                            uint32_t child     = owners[position].region;
+                            uint32_t fromPlace = owners[position].itemPlace;
+                            if (child == kNo || fromPlace == kNo) {
+                                continue;
+                            }
+                            // The item of this region that holds the edge's other end.
+                            while (child != r && child != kNo) {
+                                fromPlace = plan.regions[child].parentItem;
+                                child     = plan.regions[child].parent;
+                            }
+                            if (child != r || fromPlace == kNo || fromPlace >= region.itemCount) {
+                                continue;
+                            }
+                            const uint32_t fromChain = chainOfPlace[fromPlace];
+                            if (fromChain == toChain) {
+                                continue;
+                            }
+                            ++checked;
+                            const bool crosses = cutAt[fromChain] >= 0 && cutAt[toChain] >= 0 &&
+                                                 cutAt[fromChain] > cutAt[toChain];
+                            os << std::format(
+                                "PLANCHAINS edge={}.{} chain={}>{} cut={}>{} places={}>{} "
+                                "origin={}>{} kind={} crosses={}\n",
+                                r,
+                                k,
+                                fromChain,
+                                toChain,
+                                cutAt[fromChain],
+                                cutAt[toChain],
+                                position,
+                                at,
+                                graph->nodeOrigin(predecessor.node),
+                                graph->nodeOrigin(to),
+                                kindName(item.kind),
+                                crosses ? "yes" : "no");
+                            if (!crosses) {
+                                continue;
+                            }
+                            ++crossing;
+                            os << std::format(
+                                "PLANCHAINS blocked={} chain={}>{} cut={}>{} from={}.{} "
+                                "places={}>{} origin={}>{} kind={}\n",
+                                k,
+                                fromChain,
+                                toChain,
+                                cutAt[fromChain],
+                                cutAt[toChain],
+                                owners[position].region,
+                                fromPlace,
+                                position,
+                                at,
+                                graph->nodeOrigin(predecessor.node),
+                                graph->nodeOrigin(to),
+                                kindName(item.kind));
+                        }
+                    }
+                }
+                os << std::format(
+                    "PLANCHAINS edges={} checked={} crossing={}\n", r, checked, crossing);
             }
             if (region.chainCount > 1) {
                 ++forks;
