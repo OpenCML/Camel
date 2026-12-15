@@ -867,7 +867,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "the row it is without it",
          option("--loop-state").set(dumpLoopState) %
              "print, for every value of a loop's state, the decision the plan computes beside the "
-             "one the build wrote into the graph, and whether the two agree",
+             "form that decision names for the round's updates (the operator the node runs), and "
+             "whether the two agree",
          globalOps,
          opt_values("input", targetFiles) %
              "input file (optional if --input given; at least one required)");
@@ -975,9 +976,10 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 "the row it is without it",
             option("--loop-state").set(dumpLoopState) %
                 "print, for every value of a loop's state, the decision the plan computes beside "
-                "the one the build wrote into the graph (the operator the node runs), and whether "
-                "the two agree; a state whose inputs the plan cannot read is reported as such and "
-                "counted apart",
+                "the form that decision names for the round's updates (the operator the node "
+                "runs), and whether the two agree; a state whose chain the reading cannot follow "
+                "is "
+                "reported as such and counted apart",
             option("--gen", "--gene-code").set(geneCode) % "generate code from AST",
             (option("-p", "-P", "--pass-until") & integer("pass until", passUntil)) %
                 "pass until the given pass",
