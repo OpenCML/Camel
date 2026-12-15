@@ -2662,7 +2662,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         size_t round    = 0;
         size_t ran      = 0; // rounds this block started
         Frame *frame    = nullptr;
-        ::Array *kept   = nullptr;
         // Which round kept the round's value, not the value: the word itself is read out of the
         // block's frame at the merge, with the region held (see the merge below).
         bool foundRound = false;
@@ -2969,7 +2968,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             }
             if (keep && !eachGivesNothing) {
                 const RegionHeld kept(taskRegion);
-                block.kept = child->get<::Array *>(loop.stateSlot);
             }
         } catch (...) {
             block.error   = std::current_exception();
@@ -3073,12 +3071,13 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             won != nullptr,
             "Taskflow one-round join kept a value in a block whose frame is already given back.");
         const slot_t state = won->get<slot_t>(loop.stateSlot);
-        frame->set(loop.stateSlot, state);
         // The value was a worker's until this copy: the block's frame is given back below, and the
-        // mark is what tells every later write that it is not alone with the value.
+        // mark is what tells every later write that it is not alone with the value. It is made
+        // before the copy, so a writer never sees the copy without it.
         if (loop.stateSlot > 0) {
             markSlotHandedOver(state, won->typeAt<camel::core::type::Type>(loop.stateSlot));
         }
+        frame->set(loop.stateSlot, state);
         releaseFrames();
         return true;
     }
@@ -3089,10 +3088,10 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             if (block.frame == nullptr) {
                 continue;
             }
-            // The block's array is read from the block's own frame here, with the region held,
-            // not from `block.kept`: a worker takes that pointer outside every region and holds it
-            // across the whole flow, so a collection another worker starts meanwhile may move the
-            // array before this merge reads it.
+            // The block's array is read from the block's own frame here, with the region held --
+            // never from a pointer held across every region: a worker takes such a pointer outside
+            // every region and holds it across the whole flow, so a collection another worker
+            // starts meanwhile may move the array before this merge reads it.
             ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
             if (blockKept == nullptr) {
                 continue;
@@ -3459,6 +3458,33 @@ bool TaskflowExecSchedPass::startPendingCall(
     } else {
         camel::execute::fillFrameForIndirectCall(frame, callee, graph, item.node);
     }
+    // The activation runs on a worker, so the parameters copied into its frame above are held by
+    // two tasks from here on -- the caller's, in its own frame, and the worker's -- and neither of
+    // them may write through a value believing it is alone with it. The hand-out is marked where it
+    // is made, once per slot the fill wrote: the same mark a repetition's block frames get before
+    // they start. The two fills do not write the same slots: a functor's call writes the target's
+    // ports, a call through a value also writes the closure it carries -- and a slot nothing wrote
+    // must not be marked, since that would name a holder that does not exist.
+    const auto markHandedParam = [&](gc_node_ref_t ref) {
+        const auto *record = targetGraph->node(ref);
+        if (record == nullptr) {
+            return;
+        }
+        markSlotHandedOver(
+            callee->get<slot_t>(record->dataIndex),
+            callee->typeAt<camel::core::type::Type>(record->dataIndex));
+    };
+    for (const gc_node_ref_t ref : targetGraph->normPorts()) {
+        markHandedParam(ref);
+    }
+    for (const gc_node_ref_t ref : targetGraph->withPorts()) {
+        markHandedParam(ref);
+    }
+    if (node->kind != GCNodeKind::Func) {
+        for (const gc_node_ref_t ref : targetGraph->closureNodes()) {
+            markHandedParam(ref);
+        }
+    }
     // The activation counts itself on top of the calls open here, so the recursion limit is reached
     // at the same call whether it runs in place or on a worker (executeCallNode counts the same
     // way). The caller keeps counting it while it is out: a call the caller makes next is one
@@ -3563,12 +3589,13 @@ void TaskflowExecSchedPass::joinPendingCall(
     // must not run before the value exists.
     (void)camel::execute::runNode(camel::execute::siteOfNode(plan.graph, *frame, item.node), [&] {
         region.enter();
-        frame->set(pending.slot, value);
         // The activation ran on a worker: the value it returned is another task's until this copy,
-        // and the caller goes on with it here.
+        // and the caller goes on with it here. The mark is made before the copy, so a writer never
+        // sees the copy without it.
         if (pending.slot > 0) {
             markSlotHandedOver(value, frame->typeAt<camel::core::type::Type>(pending.slot));
         }
+        frame->set(pending.slot, value);
         if (callee != nullptr) {
             framePool_.release(callee);
         }
