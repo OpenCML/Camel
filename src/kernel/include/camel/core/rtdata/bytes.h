@@ -26,9 +26,6 @@ class BytesObject final : public Object {
     static BytesObject *adopt(mm::Block *block, size_t length, mm::IAllocator &allocator);
     std::string_view view() const;
     size_t size() const;
-    /// Whether the bytes live in a block of their own rather than in the object: such a value was
-    /// allocated as the object alone, so the bytes it holds are not bytes it was given.
-    bool isBlockBacked() const noexcept { return (length_ & kBlockFlag) != 0; }
     bool equals(const Object *other, const type::Type *type, bool deep = false) const override;
     Object *
     clone(mm::IAllocator &allocator, const type::Type *type, bool deep = false) const override;
@@ -39,14 +36,13 @@ class BytesObject final : public Object {
     mm::Block *heldBlock() const noexcept override;
 
   private:
-    /// A block-backed value marks it in the top bit of its length. The release derives the size it
-    /// takes back from this bit (mm/value_size.cpp, `sizeForFree`), and it has to be read after the
-    /// finalizer has run -- `finalize()` releases the block and clears the pointer, so
-    /// `heldBlock()` answers null for exactly the values whose payload was not inline.
-    static constexpr size_t kBlockFlag = size_t(1) << (sizeof(size_t) * 8 - 1);
     explicit BytesObject(size_t length, mm::Block *block);
     size_t length_;
-    /// Null when the bytes are inline (`data_`); otherwise the data block.
+    /// Null when the bytes are inline (`data_`); otherwise the data block. The pointer answers
+    /// which of the two the value was born from for as long as the value exists: the finalizer
+    /// hands the block to the deferred release queue rather than freeing it, so the sweep that
+    /// derives the payload size after the finalizer has run still reads this pointer, and the value
+    /// is released in that same sweep.
     mm::Block *block_ = nullptr;
     char data_[];
 };
