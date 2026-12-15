@@ -1,9 +1,8 @@
-# 226 failed in this layer; 5 taken in as known; 221 left in this table
+# 225 failed in this layer; 5 taken in as known; 220 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
-compile.generics	mismatch	assertion	output does not contain 'argument 3 has type 'float', but its parameter 'b: T' is 'int' here (T = int)'
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
