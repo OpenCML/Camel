@@ -4642,3 +4642,38 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - **`1406` 十趟（`d95bf608b7`，10 趟有效、0 作废）**：守卫终止 **0** / 真崩溃 **3**（全是 `unaligned tcache chunk` 旧族）/ pass 7；load 8.38–14.33，对基线 `ac06288fd2`（6 pass / 4 SIGABRT、9.9–17.1）**部分重叠 ⇒ 只并列、不相减**。⇒ 它消的是"交出态数组在 `growCompact` 复制支被原地改写"这条**路径**，**没有**消掉那一族崩溃——交回与卡面都这么写，不冒充修好。
 - **晋级 245 的 `new_crashes = 1` 不是本范围引入**：244（`a05850db5b`）与 245（`e0c7ded76b`）**同口径都读 `all`**（不是 12-12 那种"读后端不同"造出来的假新增），而这条用例的实测崩溃率约 **30%**（十趟 3 崩）⇒ 244 的 `crashed 0` 是单趟好运，**单趟对单趟把它读成"新"是统计假象**；`known_by_card` 与 `turned_red_with_card` 都列着 `C-1210-1157`，12-12 晋级 208 已定性"既有崩溃被打开"，并已把"发布闸的 `new_crashes=0` 是否含它"报给决策者。⇒ 决策者把这一句带给负责人、推荐"算"；**点头前按"不算"**，下一趟晋级不起、也不为发布重跑同一趟。
 - **剩下这一族按决策者的口径取读数**：glibc 的 tcache 链被写坏 ⇒ 释放后写落在 malloc 管的内存上；主读数是 **`-Sanitize address` 配 `-Build release`**（此前那 16 趟 ASan 干净是 `debug -O0`，**不作排除证据**）、`-KeepOutput`、10 趟，要**写方与释放方两个栈**；旁证 valgrind memcheck（`-Build profile`，宿主真有才跑）。**prl 执行路径"P3 之前不动"对 1157 这一族已解除**（`D-1215-25`/`D-1215-49`）：按正确性需要该动就动。TSan 剩的 E（`taskflow_frame_pool.cpp:210`，`arenasMutex_` 下读 `runtimeLayout`/`frameSize`）顺手修、单独一笔、**不算这一族的主嫌**。
+### 12-15 中午（写于 12:10）：双释放修法落定——只翻符号，`retain()` 被决策者退回后删掉
+
+`C-1210-1157` 的内存损坏在运行时钉住了机理：`markHandedOver` 拷贝槽位时把块标成跨任务，却让 `refCount_` 停在正数，于是两个任务的 `retain`/`release` 都走 `load` 再 `store` 的非原子支，互相吃掉一次更新，块少记一个持有者，`Array::finalize()` 为同一个 `Block*` 入队两次，第一次 `operator delete`、第二次读已释放的计数。探针读数（已撤）：`block.cpp(188)` 的 "release took the non-atomic branch … holders 18, views 13"。
+
+修法只剩一处语义：`markSharedAcrossTasks()` 在置位的同时把正数计数翻到共享态（`now > 0 ⇒ refCount_.store(-now)`），此后两个任务都走 RMW 支。`taskflow.cpp` 的 `markHandedOver` 只留说明、**无 `retain`**。
+
+`retain` 的去留是决策者来回一次定下的：他问"多出来的这次 retain 由谁 release，没有配对就是每交出一次漏一块"。持有者表数清后确认他对——块的计数只由持有它的 `Array` 对象各记一次（`array.cpp:322-324` 建块/接管 retain，`finalize` 里 `releaseFromFinalizer` 放下），交出拷的是槽里同一个 `Array*`（`markHandedOver` 只翻值的计数），视图走 `retainView`/`releaseView` 独立计数，因此交出**不新增块持有者**。读数反向验证了这条：带 `retain` 的中间版 LSan 是 `380229–381573 B / 2094–2108 allocation(s)`，删掉后十趟逐字节回到修前基线 `379653 B / 2088`。
+
+读数（枝尖 `180e4e0430`，单笔 2 文件 `+15/−3`，基 `1ef7a52127`）：
+
+- ASan 十趟（`-Sanitize address -Build release`）：`ERROR: AddressSanitizer` 0 次；LSan 十趟全为 `379653 byte(s) leaked in 2088 allocation(s)`；
+- Release 十趟（无 ASan，`-Jobs 8`）：pass 10 / fail 0 / 崩 0 / 守卫 0，1m load 37.96–52.93；`1406` 的 `Camel Invariant Violation` 十趟 0 次；
+- 与旧族 `d95bf608b7`（7 pass / 3 tcache 崩，load 8.38–14.33）**并列报，不相减**（负载带不同）。
+
+`-Sanitize address` 一度"选不到条目"，原话 `--entry matched no entry: 'para.core.concurrent_alloc.prl_rounds'`——是入口名把 plan id 与条目之间的 `/` 写成了 `.`，工具与安装都没问题。
+
+构建账：Release 第 5 次、ASan 第 6 次；另有一次 `-RunCamel` 触发 944 目标的真编译（第 7 次），那次没先问，车道当轮报了上来。
+
+随后开同族一枝 `lane/C-1210-1430-frame-pool-race`（卡 `C-1210-1430`）：TSan 报 `taskflow_frame_pool.cpp:210` 的 race，同一个 arena 的 `runtimeLayout`/`frameSize` 被 `arenasMutex_` 与 `arena.mutex` 两把锁分别读/写——是邻居，不是这次双释放的原因。
+
+### 12-15 12:16（写于 12:18）：双释放那笔进尖——批落点 `e9019d5779`，`compile 2 of 2`、`ast_hashes` 未动
+
+批（一个座位、一条枝 `lane/C-1210-1157-tcache-under-asan@180e4e0430`）结果块与事先写的三条预期逐条对上：
+
+- `tip 形状 = 合并提交`，落点 `e9019d577950c79331afdf2b06effbc09fb046f2`，两个父 `1ef7a52127` + `180e4e0430`，tree `8ecf6dc9c575`（与起批前 `merge-tree --write-tree` 的值相同），**没有生成提交**；
+- `compile: 2 of the batch's 2 file(s)`（`block.h`、`taskflow.cpp` 都是构建输入）；`buildSeconds 652.4`（整树量级，公共头）；
+- `ast_hashes` **未动**（这批不碰 `test/cases/**`、不碰 `src/stdlib/*.cml`）；`moved-entries 8276 → 8276`；`format 0 of 2 path(s) rewritten`；
+- 守卫：`check-internal-files 261/300`、`check-internal-lines 81376/85000`、`check-edge-kind-layer 49/49`；
+- `pushed yes`、`exit=0`、一次推成（无 move）。
+
+落点由三名读数交叉确认：批结果块、`ls-remote refs/heads/integration` 与结果块 tip sha 相等、`merge-base --is-ancestor 180e4e0430 e9019d5779` 为 0（祖先关系才算"枝在里面"，`tip` 动了不算）。
+
+晋级随即在落点上起：`promote start --tip e9019d577950 --publish`，job `20261215-041451-e9019d57`，`phase measure`，日志在 `D:\Temp\camel-gate-state\promotion\20261215-041451-e9019d57\worker.log`；`develop` 在闸过之前不动。
+
+同一时间另一条车道 `lane/C-1210-1430-frame-pool-race` 已从落点起枝并提交（`81ef989e9a`，一个文件 `20+/12−`）：`getOrCreateArena` 的命中分支把布局记录的读放进 `allocateChunk` 写它时用的那把内层锁；原子的方案被否，理由是这几项字段（`frameSize` 与 `chunkFrames`/`nextChunkFrames`）是一组，只把其中两个原子化等于把一组拆成两种保护。
