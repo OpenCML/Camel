@@ -310,8 +310,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             &&label_LGE,
             &&label_FGE,
             &&label_DGE,
+            &&label_LEN, // 58: its handler is written below the table
         };
-        dispatchTable[static_cast<size_t>(OpCode::LEN)] = &&label_LEN;
 
         // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole process):
         // when they are on, every entry of the dispatch table is redirected, once, to
