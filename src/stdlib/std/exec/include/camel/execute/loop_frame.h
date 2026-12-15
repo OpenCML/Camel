@@ -694,7 +694,20 @@ inline void joinEachRound(
     // the array's (a compact `i32[]` keeps four bytes an element), and only those two decide it
     // from the array type the way every other write of a value does.
 
-    if (loop.join == camel::runtime::ExecLoop::Join::Position && loop.cursorSlot == UINT32_MAX) {
+    const bool byPosition =
+        loop.join == camel::runtime::ExecLoop::Join::Position && loop.cursorSlot == UINT32_MAX;
+    // A value another name or another task can reach keeps its own storage: what this round writes
+    // goes into a copy, and the slot is given the copy, so the object the other reader holds is not
+    // rewritten under it. The copy is made from `arrayType`, which is where the element storage
+    // class comes from; a value this name alone holds is written in place as before.
+    if (!(byPosition ? value->writableInPlace() : value->appendableInPlace())) {
+        ::Array *copy = static_cast<::Array *>(
+            value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
+        value = copy;
+        frame.set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
+    }
+
+    if (byPosition) {
         value->setSlot(static_cast<uint64_t>(round), result, arrayType);
     } else {
         // `Keep`, and every space that is a stream: the elements arrive in the order the rounds

@@ -1044,6 +1044,21 @@ void Array::growCompact(uint64_t newCapacity) {
         camel::profile::arrayCopy(camel::profile::ArrayCopySite::GrowBlock, numel_, used);
     }
     Block *old = block_;
+    // A block that travelled to another task says the whole value is shared: the hand-out copies
+    // the slot, so two tasks hold this same Array object. Copying the payload is then not enough,
+    // because the fields written below -- `block_`, `dataPtr_`, `offset_`, `capacity_`, `view_`
+    // and the size the caller sets next -- are the same object's, and the other task reads them:
+    // the write races with that read. A write that finds itself here went ahead without asking,
+    // so it stops here and names the value.
+    GUARD(
+        old == nullptr || !old->sharedAcrossTasks(),
+        std::format(
+            "an Array whose block travelled to another task was rewritten in place: block {}, "
+            "new bytes {}, holders {}, views {}",
+            static_cast<const void *>(old),
+            newBytes,
+            old == nullptr ? 0 : old->refCount(),
+            old == nullptr ? 0 : old->viewCount()));
     block_     = block;
     dataPtr_    = block->data();
     offset_     = 0;
