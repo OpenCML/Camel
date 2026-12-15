@@ -4959,3 +4959,13 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - 23:49 **我的"停等判据"又太松一次（十二小时里第二次同型），这次记进规矩的口径里**：等 253 时我写的是"日志出现 `refused|verdict` 就醒"，结果 23:47:58 一秒就"醒"了——命中的是**用例输出里的** `Translation pass 'std::cpp' refused the graph` 与 `expected diagnostic RuntimeDiag::TranslationRefused`。**"refused" 在晋级日志里是常态词，不是判定词。**
   ⇒ 口径：**停等判据只能用工具自己的状态文件里的字段，或用行首锚定的判定行**。晋级这一趟的可核标记是 `D:\Temp\camel-gate-state\promotion\<job>\job.json` 的 `phase` 与 `phases`（此刻 `phase=measure`、`phases=[measure]`、`plan=feat.consistency.comprehension`）；**`phases` 出现第二个键**才是"阶段推进"。这与规则七十一（读数里掺进观测者）同族，但方向相反：那次是**筛进程时把观测者算进来**，这次是**筛日志时把被测输出算进来**。
 - 23:49 记一条晋级 253 的可查事实：`job.json.config` 的层命令是 `-Plan test/plans -Backends "{backends}" -Tier fast -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun`、`jobs 8`、`layerTimeout 7200`、`heartbeatLimit 180`；`publishCommand` 是 `git -C "{worktree}" push {remote} {sha}:refs/heads/{develop}` ⇒ **发布就是把被测尖直推 develop**（不经过 integration 的合并），所以"`develop` 前进"就是发布完成的硬读数。
+- 23:49 **`C-1210-1452` 关了，用的是"名下差"而不是"计数"**：`lane-misc` 的清单把它列成 A（唯一可关），但它自己注明"252 的 `vanished_reds` 是 0，所以严格按 252 不成立"。我自己把三份红表按**首两列取键、逐名比**核了一遍，读数支持这条卡关在**251**：
+  ```
+  条数          250 = 221   251 = 220   252 = 222
+  250 有 251 无   1 条：compile.generics mismatch      ← 与 251.record.json 的 vanished_reds 1 逐数吻合
+  251 有 252 无   0 条                                  ← 与 252.record.json 的 vanished_reds 0 逐数吻合
+  252 的 unattributed_reds = 恰好卡表那两行（plan_chains prl…、trans.cpp named_struct_types）⇒ 2/2 有卡
+  ```
+  ⇒ **方法论的一条**：`record.comparison.vanished_reds` 是**计数**、`unread_red_names` 才有名字，**`vanished` 只给数不给名**。所以"消失的是哪一条"要自己按名比，而**按名比出来的数必须与 record 的计数逐数吻合**——吻合了才是读数，不吻合就是切法错了（规矩八十九 ②）。这次两侧都吻合，所以这既是"卡关掉的依据"，也是"我的切法对"的验证，**一次读数两头用**。
+- 23:49 **一条红被六张卡认领时，唯一主卡是谁：卡表**（`lane-misc` 报：`trans.cpp/named_struct_types` 在卡表里是 `C-1210-1461`，而 784/1204-209/1204-272/1204-289/674/998 六张旧卡的卡面都写着认领它）。⇒ **口径不变且更硬**："认领只认卡表"是**排批与关卡的唯一依据**，旧卡改写成"同一条红的旧账"，**不另派活、不各修一遍**（同一处被两枝各修一遍是规则四十那条要提前认出的情形）。这六张的处置：**等 253 的 `vanished_reds` 里出现 `named_struct_types` 这个名字时一并关**（名字进 vanished 是关卡的字面条件，与 1452 同一条判据）；在那之前不动它们，只在卡面加一句指向 1461。
+- 23:49 **`internal/backlog.md` 的行尾没有 `|`**：行形状是 `| id | 来源 | 说明 | 判据 | 日期`——**末格写完就换行**，`parts=6` 正是"5 个竖线切出 6 段"。我按"末格后面还有一个 `|`"拼锚点，`Contains` 立刻 false、抛 `ANCHOR-NOT-FOUND`（写坏之前停住了，这是"先断言再写"的收益）。⇒ 改卡行前**先回读那一行的末 40 字符**，按原文尾巴拼锚点，不按印象拼。
