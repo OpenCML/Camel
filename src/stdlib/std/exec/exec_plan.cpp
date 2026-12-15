@@ -2488,13 +2488,19 @@ PlanBuildReport planBuildReport() {
     return report;
 }
 
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
-    (void)recordPlanBuilt(graph);
+namespace {
+
+/// The plan built in one order: the order the execution order gives when `order` is empty, and the
+/// order a caller names otherwise (`chainContiguousOrder`). Every column of the plan is filled from
+/// the order it is given, so a caller that names an order reads positions, tables and rows that are
+/// all the ones that order makes -- there is no second writer of any of them.
+std::unique_ptr<ExecPlan> buildPlanInOrder(
+    const GCGraph &graph, const CalleeGraphOf &calleeOf, const std::vector<gc_node_ref_t> &order) {
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
     plan->graph        = &graph;
-    plan->topo         = camel::execute::computeExecutionOrder(&graph);
+    plan->topo         = order.empty() ? camel::execute::computeExecutionOrder(&graph) : order;
 
     const size_t count        = plan->topo.size();
     const bool hasValueReturn =
@@ -2709,6 +2715,24 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
         plan->calleePortSlots.push_back(dataIndexOf(graph, portRef));
     }
     return plan;
+}
+
+} // namespace
+
+std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
+    (void)recordPlanBuilt(graph);
+    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, {});
+    // The linear order the cut names: one run per chain (`prl-single-path-spec.cn.md`, P1). A back
+    // end that emits the plan as one run reads a chain as a run of positions, so the plan is built
+    // again in that order rather than rearranged afterwards: every column a position indexes -- the
+    // step of a node, the branch table, the loop tables, the storage-reuse rows and the reference
+    // rows -- is then the one its own builder makes for that order, and no column is rewritten by
+    // hand. A graph whose order already is that one is built once: the reading says so.
+    std::vector<gc_node_ref_t> order;
+    if (!chainContiguousOrder(graph, *plan, order)) {
+        return plan;
+    }
+    return buildPlanInOrder(graph, calleeOf, order);
 }
 
 namespace {

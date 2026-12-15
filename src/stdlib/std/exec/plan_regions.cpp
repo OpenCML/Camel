@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <queue>
 #include <string>
 #include <utility>
 #include <vector>
@@ -542,6 +543,190 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
             static_cast<uint32_t>(plan.regionReducedFrom.size()) - region.reducedBegin;
     }
     plan.regionsBuilt = true;
+}
+
+namespace {
+
+/// The chains of a region in the order they run: the chain graph the cut already names
+/// (`regionChainEdgeFrom`/`To`, by the chain's place), and where that leaves a choice the chain the
+/// plan names first. The order the plan has is one of those orders -- the cut refuses the regions
+/// whose item graph no order covers -- so a set of runs always exists; a cycle would be a cut the
+/// plan did not make, and keeps the chains in the order the plan names them.
+std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::ExecRegion &region) {
+    const uint32_t chains = region.chainCount == 0 ? 1 : region.chainCount;
+    std::vector<std::vector<uint32_t>> successors(chains);
+    std::vector<uint32_t> waiting(chains, 0);
+    for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+        const uint32_t from = plan.regionChainEdgeFrom[region.chainEdgeBegin + e];
+        const uint32_t to   = plan.regionChainEdgeTo[region.chainEdgeBegin + e];
+        if (from >= chains || to >= chains) {
+            continue;
+        }
+        successors[from].push_back(to);
+        ++waiting[to];
+    }
+    std::vector<uint32_t> order;
+    order.reserve(chains);
+    std::priority_queue<uint32_t, std::vector<uint32_t>, std::greater<uint32_t>> ready;
+    for (uint32_t c = 0; c < chains; ++c) {
+        if (waiting[c] == 0) {
+            ready.push(c);
+        }
+    }
+    while (!ready.empty()) {
+        const uint32_t chain = ready.top();
+        ready.pop();
+        order.push_back(chain);
+        for (const uint32_t after : successors[chain]) {
+            if (--waiting[after] == 0) {
+                ready.push(after);
+            }
+        }
+    }
+    if (order.size() != chains) {
+        order.clear();
+        for (uint32_t c = 0; c < chains; ++c) {
+            order.push_back(c);
+        }
+    }
+    return order;
+}
+
+} // namespace
+
+bool chainContiguousOrder(
+    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order,
+    std::string *why) {
+    order.clear();
+    if (!plan.regionsBuilt || plan.regions.empty() || plan.topo.empty()) {
+        if (why != nullptr) {
+            *why = "the graph has no regions to run chain by chain";
+        }
+        return false;
+    }
+    const size_t blocks = graph.nodeCount();
+
+    // A step is one item's own place in the order: its node, or -- for a branch -- its PICK at the
+    // head, the items of each arm, and its PICK again where the arms meet. The steps are named
+    // chain after chain, which is what makes a chain one run of positions; a region whose items are
+    // totally ordered holds no chain columns and is one chain.
+    struct Step {
+        gc_node_ref_t node = kInvalidNodeRef;
+        uint32_t topology  = 0; // its place in the order the plan already has
+    };
+    std::vector<Step> steps;
+    steps.reserve(plan.topo.size());
+    std::function<void(uint32_t)> emitRegion = [&](uint32_t regionIdx) {
+        const ExecPlan::ExecRegion &region = plan.regions[regionIdx];
+        const auto emitItem                = [&](uint32_t itemIdx) {
+            const ExecPlan::ExecItem &item = plan.items[itemIdx];
+            if (item.kind != ExecPlan::ExecItemKind::Branch) {
+                steps.push_back({item.node, plan.topoIndexByRef[item.node]});
+                return;
+            }
+            const ExecBranch &branch = plan.branches[item.branch];
+            steps.push_back({branch.pick, branch.head});
+            for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                const uint32_t armRegion = plan.branchArmRegion[branch.armBegin + arm];
+                if (armRegion != ExecPlan::kNoRegion) {
+                    emitRegion(armRegion);
+                }
+            }
+            steps.push_back({branch.pick, branch.merge});
+        };
+        if (region.chainCount == 0) {
+            for (uint32_t place = 0; place < region.itemCount; ++place) {
+                emitItem(plan.regionItems[region.itemBegin + place]);
+            }
+            return;
+        }
+        for (const uint32_t c : chainsInRunOrder(plan, region)) {
+            const uint32_t begin = plan.regionChainStarts[region.chainBegin + c];
+            const uint32_t end   = plan.regionChainStarts[region.chainBegin + c + 1];
+            for (uint32_t k = begin; k < end; ++k) {
+                emitItem(plan.regionItems[region.itemBegin + plan.regionChains[k]]);
+            }
+        }
+    };
+    emitRegion(0);
+
+    // Every node of the order that names no step keeps its place against the step it stands before:
+    // a value or a port the plan elides, a merge, and a node in a range of a branch that no arm
+    // covers stay where the graph put them, so nothing that runs is moved across them and a reader
+    // of what they carry still comes after them.
+    std::vector<int64_t> stepAt(plan.topo.size(), -1);
+    for (size_t i = 0; i < steps.size(); ++i) {
+        if (steps[i].topology < stepAt.size()) {
+            stepAt[steps[i].topology] = static_cast<int64_t>(i);
+        }
+    }
+    std::vector<std::vector<gc_node_ref_t>> before(steps.size() + 1);
+    int64_t next = static_cast<int64_t>(steps.size());
+    for (size_t at = plan.topo.size(); at-- > 0;) {
+        if (stepAt[at] >= 0) {
+            next = stepAt[at];
+            continue;
+        }
+        before[static_cast<size_t>(next)].push_back(plan.topo[at]);
+    }
+    order.reserve(plan.topo.size());
+    for (size_t i = 0; i < steps.size(); ++i) {
+        order.insert(order.end(), before[i].begin(), before[i].end());
+        order.push_back(steps[i].node);
+    }
+    order.insert(order.end(), before[steps.size()].begin(), before[steps.size()].end());
+
+    // A run of the chains is an order only if the graph runs in it: every node after the nodes it
+    // waits for. The chains are cut along the item graph, which leaves out the written order
+    // between two halves of a divide, so the order the chains name can cross one of those edges;
+    // that order is not one a back end may walk, and the plan keeps the order it already had.
+    if (order.size() != plan.topo.size()) {
+        if (why != nullptr) {
+            *why = std::format(
+                "the chains name {} steps for {} nodes",
+                order.size(),
+                plan.topo.size());
+        }
+        order.clear();
+        return false;
+    }
+    std::vector<int64_t> place(blocks, -1);
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (order[i] < blocks) {
+            place[order[i]] = static_cast<int64_t>(i);
+        }
+    }
+    for (size_t i = 0; i < order.size(); ++i) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(graph, order[i])) {
+            if (predecessor.node >= blocks) {
+                continue;
+            }
+            if (place[predecessor.node] >= static_cast<int64_t>(i)) {
+                if (why != nullptr) {
+                    *why = std::format(
+                        "the node {} (origin {}) waits for {} (origin {}), which the order puts "
+                        "at {} after it at {}",
+                        order[i],
+                        graph.nodeOrigin(order[i]),
+                        predecessor.node,
+                        graph.nodeOrigin(predecessor.node),
+                        place[predecessor.node],
+                        i);
+                }
+                order.clear();
+                return false;
+            }
+        }
+    }
+    if (order == plan.topo) {
+        if (why != nullptr) {
+            *why = "the chains already run in the order the plan has";
+        }
+        order.clear();
+        return false;
+    }
+    return true;
 }
 
 } // namespace camel::runtime
