@@ -496,9 +496,14 @@ export const RULES = [
         check: ({ m, limits }) => {
             const g = readable(m.merged) && m.merged
             if (!g || g.mergedLocal.length <= limits.mergedLocal) return null
+            // The repository half of the reading is taken on its own beat, so the count can be older
+            // than the panel it sits on; the sentence says how old, and a reader who just cleaned up
+            // can tell a count from before the clean-up apart from one after it.
+            const age = Number.isFinite(m.at) ? Math.max(0, Math.round((Date.now() - m.at) / 1000)) : null
+            const taken = age === null ? '' : `，这一读在 ${age} 秒前`
             return {
                 key: String(g.mergedLocal.length),
-                text: `已合进 develop 却没删的本地分支 ${g.mergedLocal.length} 条（上限 ${limits.mergedLocal}），清掉（按清理那条铁律：先确认工作树干净、没有活会话在里面）。`,
+                text: `已合进 develop 却没删的本地分支 ${g.mergedLocal.length} 条（上限 ${limits.mergedLocal}${taken}），清掉（按清理那条铁律：先确认工作树干净、没有活会话在里面）。`,
             }
         },
     },

@@ -238,7 +238,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 
 ### 8.2 按类型的结构展开
 
-- `match type T { case 形状 => … }` 按类型的形状在实例化时选分支。形状词是 `struct`、`tuple`、`func`、`array`、`nullable`、`fallible`、`map`、`set` 八个，加通配 `_`；`case #标签` 选中贴了这个标签的类型；也可以按身份选（`case int`、`case MyStruct`）；`case E[...Dims]` 把数组拆成元素类型与维度包；`|` 连写几个模式；臂可以带守卫 `case 模式 when 谓词 =>`。从上往下试，第一条匹配且守卫为真的臂生效；一条都不生效是实例化处的编译错误；只有被选中的臂建图、做类型检查。它不是运行时的类型判断，图上不留分支节点。
+- `match type T { case 形状 => … }` 按类型的形状在实例化时选分支。形状词是 `struct`、`tuple`、`func`、`array`、`nullable`、`fallible`、`map`、`set` 八个，加通配 `_`；`case #标签` 选中贴了这个标签的类型；也可以按身份选（`case int`、`case MyStruct`）；`case E[...Dims]` 把数组拆成元素类型与维度包；`|` 连写几个模式；臂可以带守卫 `case 模式 when 谓词 =>`；守卫在实例化时求值，读得到这一实例已绑定的类型参数与 `constas` 参数（它们是实例的键，值已知），读不到普通参数（`WhenUnknownName`），在类型函数的体里与在函数的体里是同一条规则。从上往下试，第一条匹配且守卫为真的臂生效；一条都不生效是实例化处的编译错误；只有被选中的臂建图、做类型检查。它不是运行时的类型判断，图上不留分支节点。
 - `static for n, F in fields T do …` 把字段表展开成逐字段的代码：`n` 是编译期常量（结构体是字段名，元组是下标），`F` 是字段类型；`static for n, F, tags in fields T` 另绑定字段上全部标签。字段按规范顺序展开，空结构体、空元组展开零次。`static loop acc = init for … do …` 是编译期展开的折叠。`in` 之后可以是任何编译期能求出的序列：常量数组、实参是常量的 `range(a, b, step)`、`indices ts`、`fields T`。
 - `t.[n]` 是编译期字段访问，方括号里是编译期的值；键不是编译期常量是错误。
 - **推导式造同形的值**：`{ static for n, F in fields T do [n]: e }`、`( static for n, F in fields T do e )`、`T { static for n, _ in fields T do e }`；字段的类型取每轮交出的值的类型。
