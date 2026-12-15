@@ -141,11 +141,19 @@ class Block final {
     /// and a copy does not retain: the block under the value would still say one holder while two
     /// tasks hold it, and both would read `unique` (or `appendOnlyShared`) as yes and write in
     /// place over the other's data. The mark is one store at the hand-out and is never cleared --
-    /// a block that went to another task is not this thread's private storage again. It says
-    /// nothing about how many holders there are, only that the count is no longer the whole answer:
-    /// both questions above answer no, which is the conservative side they already had.
+    /// a block that went to another task is not this thread's private storage again.
+    ///
+    /// The count moves to its shared state with the mark: a positive count is one thread's holders
+    /// and is added to and dropped by a read and a separate store, which two tasks doing at once
+    /// lose one of; the shared state's drop is one read-modify-write, so both holders' drops count.
+    /// The shared state is written by the mark alone, before any other task holds the block, so the
+    /// read and store here cannot race with a holder.
     void markSharedAcrossTasks() noexcept {
         sharedAcrossTasks_.store(true, std::memory_order_release);
+        const int32_t now = refCount_.load(std::memory_order_acquire);
+        if (now > 0) {
+            refCount_.store(-now, std::memory_order_release);
+        }
     }
     bool sharedAcrossTasks() const noexcept {
         return sharedAcrossTasks_.load(std::memory_order_acquire);

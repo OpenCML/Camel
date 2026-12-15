@@ -2511,6 +2511,10 @@ camel::core::rtdata::Object *markHandedOver(
     }
     object->markSharedCount();
     if (camel::core::mm::Block *block = object->heldBlock()) {
+        // The slot copy shares this value, not the block: the block keeps the holders it had (this
+        // value among them, and its views), and each of them already holds a reference it drops in
+        // its own finalizer. What the hand-out changes is which state the count is in, so that
+        // those drops are counted when two tasks make them at once.
         block->markSharedAcrossTasks();
     }
     object->updateRefs(markHandedOver, type);
