@@ -4,10 +4,17 @@
  * sequence). `split(jvp(first_with_as_param(core)))` is the cut `grad` is made of; its forward half is
  * called at the point and answers `(value, lin)`, and `lin` holds the residuals in its closure.
  *
- * What stays alive is read as the data blocks of the allocator (`std::mem::blocks`), after the collector
- * has been run by allocating and dropping large temporaries, once before the call and once after it, with
- * `lin` still in use. The same reading after a plain forward call is the control: its result holds
- * nothing, so it must read 0. The call is run with `std::fvm` and the default collector.
+ * What stays alive is read as the data blocks of the allocator (`std::mem::blocks`), and each
+ * reading is the one of a collected heap: `blocksAfterCollection` asks `std::mem::collect()` for a
+ * full collection and reads the counters after the loop boundary it runs at, once around the call
+ * and once around a plain forward call, with `lin` still in use. `churn` fills the heap with the
+ * garbage a cut leaves behind, so the counters have something to collect. The same reading after a
+ * plain forward call is the control: its result holds nothing, so it must read 0. The call is run
+ * on each back end and with the default collector.
+ *
+ * The residual is a quantity read after a collection: a block whose owner nothing holds any more
+ * leaves the count when a collection runs, so the difference of two readings is what the live
+ * objects hold, not what the collector has yet to take back.
  *
  * Output: `RESIDUAL n=<rounds> live_blocks=<n> bytes=<n>` and `RESIDUAL forward_only live_blocks=<n> bytes=<n>`.
  */
@@ -48,6 +55,20 @@ func churn(rounds: int) => int sync {
     return total
 }
 
+/// The block counters after a full collection, as `(live, bytes)`.
+///
+/// A collection that was asked for runs at the next safepoint, and a loop's round boundary is a
+/// safepoint the four back ends all have -- so the read below is the amount after that collection.
+/// The loop runs two rounds for that reason: the boundary that runs the request is the one at the
+/// end of the first round, so the reading taken is the second round's, which is the last state the
+/// loop holds.
+func blocksAfterCollection() => (int, int) sync {
+    std::mem::collect()
+    let reads = loop i = 0, read = std::mem::blocks() while i < 2 do (i + 1, std::mem::blocks())
+    let (rounds, last) = if len(reads) == 0 then (0, std::mem::blocks()) else reads->last
+    return (last.live, last.bytes)
+}
+
 func main(n: int) => int sync {
     let m = {
         wh: reshape<[64, 64]>(ramp(4096, 0.001, -0.005, 13) as f64[]),
@@ -59,19 +80,19 @@ func main(n: int) => int sync {
     let seq = sequence(n)
     let fwd = split(jvp(first_with_as_param(core)))
     let c0 = churn(30)
-    let base = std::mem::blocks()
+    let (baseLive, baseBytes) = blocksAfterCollection()
     let (value, lin) = fwd(m, h0, seq)
     let c1 = churn(30)
-    let kept = std::mem::blocks()
-    println(`RESIDUAL n={} live_blocks={} bytes={}`->format<n, kept.live - base.live, kept.bytes - base.bytes>)
+    let (keptLive, keptBytes) = blocksAfterCollection()
+    println(`RESIDUAL n={} live_blocks={} bytes={}`->format<n, keptLive - baseLive, keptBytes - baseBytes>)
     let pullback = transpose(lin)
     let cotangent = pullback(1.0)
     println(`RESIDUAL pullback_read value={} cotangent_wo0={}`->format<value, cotangent.0.wo[0]>)
     let c2 = churn(30)
-    let base2 = std::mem::blocks()
+    let (base2Live, base2Bytes) = blocksAfterCollection()
     let again = core<m>(h0, seq)
     let c3 = churn(30)
-    let kept2 = std::mem::blocks()
-    println(`RESIDUAL forward_only live_blocks={} bytes={}`->format<kept2.live - base2.live, kept2.bytes - base2.bytes>)
+    let (kept2Live, kept2Bytes) = blocksAfterCollection()
+    println(`RESIDUAL forward_only live_blocks={} bytes={}`->format<kept2Live - base2Live, kept2Bytes - base2Bytes>)
     return 0
 }

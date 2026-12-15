@@ -1,0 +1,11 @@
+// `std::mem::collect()`: one collection where the program asks for it. A collection may only start
+// at a safepoint, so the call asks for one and the run takes it at its next boundary; the program
+// reads no counter, so the line says only that the call was made and the run reached its end.
+//
+// `std::cpp` writes a program that has no heap of the Camel runtime and refuses the operator for
+// that reason; test/plans/feat/mm/mem_blocks.plan.toml pins the words of that refusal.
+func main() => int sync {
+    std::mem::collect()
+    println("COLLECTED")
+    return 0
+}

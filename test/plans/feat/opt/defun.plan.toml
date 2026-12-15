@@ -434,20 +434,22 @@ timeout_ms = 10000
 [[tests]]
 name = "defun.stream.pull_lowered"
 build = ["release"]
-desc = "A call whose callee is a stream is the pull of the value the step function returns, and it is a call through a value of the family that names the step signature: the family is lowered instead of being left as written, the stream itself takes the enum's place, and the pull becomes one match on the tag -- so nothing is refused, the program prints what it printed without the pass, and no closure is left."
+desc = "The function value this program calls is the closure `twice` reaches through the value it was handed, and the pass lowers it: one family of type `(x: int) => int`, one value, both of its calls, nothing refused. The stream in the same program -- `loop ... while ...` in a stream position -- is a value, not a function that returns one, so no family names it: the type it hands out is a recipe read by `stream::collect`. No closure is left, and the program prints its two lines as written."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
 expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
-assert(lines.includes('DEFUNCTIONALIZE types=2 values=2 calls=2 refused=0'), 'every family is lowered and the pull is counted: ' + input.normalized.stdout)
-const family = /^DEFUNCTIONALIZE type='[(][)] => [(]int, int[.][.][)][?] pure' variant='__g_[0-9]+__' values=1 calls=1$/
-assert(lines.some((line) => family.test(line)), 'the stream step family is the one the pull counts against: ' + input.normalized.stdout)
+assert(lines.includes('DEFUNCTIONALIZE types=1 values=1 calls=2 refused=0'), 'the closure is lowered and both calls through it are counted: ' + input.normalized.stdout)
+const family = /^DEFUNCTIONALIZE type='[(]x: int[)] => int' variant='__g_[0-9]+__' values=1 calls=2$/
+assert(lines.some((line) => family.test(line)), 'the family is the closure `twice` calls: ' + input.normalized.stdout)
+const families = lines.filter((line) => line.startsWith('DEFUNCTIONALIZE type='))
+assert(!families.some((line) => line.includes('..')), 'a stream is not a function and holds no function, so no family names one: ' + families.join(' | '))
 assert(input.normalized.stderr === '', 'nothing is left as written: ' + input.normalized.stderr)
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
 assert(stats.closures === 0, 'no closure is left: ' + JSON.stringify(stats))
-assert(lines[lines.length - 1] === 'pull 6', 'the program prints what it printed without the pass: ' + lines[lines.length - 1])
+assert(JSON.stringify(lines.slice(-2)) === JSON.stringify(['18', '[1, 2, 3]']), 'the program prints what it printed without the pass: ' + lines.slice(-2).join(' | '))
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 15000
@@ -455,7 +457,7 @@ timeout_ms = 15000
 [[tests]]
 name = "defun.stream.pull_through_opt"
 build = ["release"]
-desc = "The optimizer's own pipeline lowers a pull: no call through a value and no closure is left after it, and the program prints the line it printed as written."
+desc = "The optimizer's own pipeline starts with the defunctionalizer, so what it hands out has no call through a value and no closure left. The stream the same program gives out is a value on either side of the pass -- it is read through `stream::collect` and never called -- and the two lines the program prints are the same with the pipeline as without it."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]
@@ -465,7 +467,7 @@ const lines = input.normalized.stdout.trim().split('\n')
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
 assert(stats.indirect_calls === 0, 'no call through a value is left: ' + JSON.stringify(stats))
 assert(stats.closures === 0, 'no closure is left: ' + JSON.stringify(stats))
-assert(lines[lines.length - 1] === 'pull 6', 'the program prints what it printed without the pass: ' + lines[lines.length - 1])
+assert(JSON.stringify(lines.slice(-2)) === JSON.stringify(['18', '[1, 2, 3]']), 'the program prints what it printed without the pass: ' + lines.slice(-2).join(' | '))
 assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.stderr)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]

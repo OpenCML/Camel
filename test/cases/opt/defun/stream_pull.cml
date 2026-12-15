@@ -1,9 +1,22 @@
-/// A program that pulls a stream: the loop's condition calls the stream's step function, so the
-/// call through the value is written with a stream where the function it reaches is, and its tag is
-/// only known where the pull runs.
+/**
+ * A function value the pass lowers, beside a stream that is not one. `twice` reaches the closure it
+ * was handed through the value itself -- `f(f(x))`, two calls whose callee is known only where they
+ * run -- so the pass has a family to lower here. The stream in the same program is a value: `loop ...
+ * while ...` in a stream position hands out the recipe of its rounds, and reading it back goes
+ * through `stream::collect`, never through a call. Both readings are printed, so the program answers
+ * the same whether or not the pass ran.
+ */
 import stream
 
-func main() sync {
-    let s = stream::from_array([1, 2, 3])
-    println('pull {}'->format<loop acc = 0 for x in s do acc + x>)
+func twice(f: (x: int) => int, x: int) => int {
+    return f(f(x))
+}
+
+func main() {
+    let triple = func (x: int) => int {
+        return x * 3
+    }
+    println(twice(triple, 2))
+    let counting: int.. = loop i = 0 while i < 3 do i + 1
+    println(counting->stream::collect)
 }
