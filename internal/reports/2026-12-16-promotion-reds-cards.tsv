@@ -1,0 +1,18 @@
+# The card that owns a red
+#
+# A red known because a card answers for its case is not new: the promotion compares a case with the
+# cards that own it, and the copies of an entry over several back ends
+# (`<plan id>/<entry>.<back end>`) are one case. Three columns, tab separated:
+#
+#   plan<TAB>entry<TAB>item
+#
+# `item` is the work item that owns the fix -- the card -- not a decision number (`D-...` is the decision
+# that asked for the work; `C-...` is the card that holds it). This table is the one place a card is
+# written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
+# so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
+#
+# Measured tip bd4cedd8e6a88910a23857f7f03a9d4f6ef8c340 (reading 2026-12-16-promotion-254):
+# one row per red this reading added, 2 of them. Every row names the card that owns the fix.
+# The table of the previous reading carried no rows: every claim on it had been met and taken off.
+compile.stream	stream.arm_error_keeps_its_diagnosis	C-1216-19
+modules.stdlib_registry	registry.no_env_switches	C-1216-18
