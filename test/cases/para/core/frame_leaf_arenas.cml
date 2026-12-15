@@ -1,0 +1,133 @@
+/**
+ * Twenty leaf graphs, each calling one builtin and returning nothing, called from four repetitions of
+ * ninety-six rounds: every leaf gets a frame arena of its own, is entered many times, and holds that
+ * arena's frame while it prints. A leaf that calls nothing but builtins is the graph the runtime
+ * builds with no static slots, so its static area is null for its whole life -- the shape whose
+ * per-graph record the frame pool fills while its arenas are already in use: `acquire`'s debug slot
+ * fill reads the record on the frame it just took, and the chunks of these arenas are made while the
+ * rounds are running, so that read has to survive the arena growing under it.
+ */
+
+func l1(x: int) {
+    x->println
+}
+
+func l2(x: int) {
+    x->println
+}
+
+func l3(x: int) {
+    x->println
+}
+
+func l4(x: int) {
+    x->println
+}
+
+func l5(x: int) {
+    x->println
+}
+
+func l6(x: int) {
+    x->println
+}
+
+func l7(x: int) {
+    x->println
+}
+
+func l8(x: int) {
+    x->println
+}
+
+func l9(x: int) {
+    x->println
+}
+
+func l10(x: int) {
+    x->println
+}
+
+func l11(x: int) {
+    x->println
+}
+
+func l12(x: int) {
+    x->println
+}
+
+func l13(x: int) {
+    x->println
+}
+
+func l14(x: int) {
+    x->println
+}
+
+func l15(x: int) {
+    x->println
+}
+
+func l16(x: int) {
+    x->println
+}
+
+func l17(x: int) {
+    x->println
+}
+
+func l18(x: int) {
+    x->println
+}
+
+func l19(x: int) {
+    x->println
+}
+
+func l20(x: int) {
+    x->println
+}
+
+func p1(k: int) => int {
+    l1(k)
+    l2(k + 1)
+    l3(k + 2)
+    l4(k + 3)
+    l5(k + 4)
+    return k
+}
+
+func p2(k: int) => int {
+    l6(k)
+    l7(k + 1)
+    l8(k + 2)
+    l9(k + 3)
+    l10(k + 4)
+    return k
+}
+
+func p3(k: int) => int {
+    l11(k)
+    l12(k + 1)
+    l13(k + 2)
+    l14(k + 3)
+    l15(k + 4)
+    return k
+}
+
+func p4(k: int) => int {
+    l16(k)
+    l17(k + 1)
+    l18(k + 2)
+    l19(k + 3)
+    l20(k + 4)
+    return k
+}
+
+func main() sync {
+    let first = each for k in 0 .. 96 do p1(k)
+    let second = each for k in 0 .. 96 do p2(k)
+    let third = each for k in 0 .. 96 do p3(k)
+    let fourth = each for k in 0 .. 96 do p4(k)
+    (len(first) + len(second) + len(third) + len(fourth))->println
+}
