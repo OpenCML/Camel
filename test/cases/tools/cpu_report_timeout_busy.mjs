@@ -46,7 +46,8 @@ const boundKilled =
         ? reading.counts.timedOut + reading.counts.notcomparable
         : null
 check(
-    'the run counts one case the bound ended',
+    `the run counts one case the bound ended (timedOut ${reading.counts ? reading.counts.timedOut : 'no summary'}, ` +
+        `notcomparable ${reading.counts ? reading.counts.notcomparable : 'no summary'})`,
     boundKilled === 1,
     reading.counts ? JSON.stringify(reading.counts) : 'no summary',
 )
@@ -71,26 +72,21 @@ if (loadClass === null) {
     // ratio would be reading the one number the record just said it cannot support.
     check('the record says whether the host could be read', false, JSON.stringify(summaryDoc && summaryDoc.load))
 } else if (loadClass.comparable) {
+    // The label carries the reading, so the line is there whether this check passes or fails: the
+    // figure, the bar, and the load the bar was allowed to be read under.
     const ratio = row && typeof row.child_ms === 'number' && row.child_ms > 0 ? row.cpu_ms / row.child_ms : null
-    // The line a person reading a passing run needs: the figure, the bar, and the load the bar was
-    // allowed to be read under. A run on a host above its core count prints the other line instead,
-    // so neither reading is silent about whether this measurement was taken.
-    console.log(
-        `  measured: cpu_ms/child_ms = ${ratio === null ? 'n/a' : ratio.toFixed(2)} >= 0.75 ` +
-            `(1m load ${loadClass.load1} on ${loadClass.nproc} cores)`,
-    )
     check(
-        'the figure says the case was working, not waiting',
+        `measured: cpu_ms/child_ms = ${ratio === null ? 'n/a' : ratio.toFixed(2)} >= 0.75 ` +
+            `(1m load ${loadClass.load1} on ${loadClass.nproc} cores)`,
         row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms >= row.child_ms * 0.75,
         row ? `cpu_ms ${row.cpu_ms} against child_ms ${row.child_ms}` : 'no row',
     )
 } else {
-    console.log(
-        `  not measured: the 0.75 share of the wall clock was not measured -- host load ` +
-            `${loadClass.load1} against ${loadClass.nproc} cores -- ${loadClass.sentence}`,
-    )
+    // Not a skip: the share is not a reading on this host, and the line says so in its own label;
+    // what is still asked is that the figure exists and that the verdict reads as this case.
     check(
-        'the figure is a figure taken on a host that cannot be read',
+        `not measured: the 0.75 share of the wall clock was not measured -- host load ` +
+            `${loadClass.load1} against ${loadClass.nproc} cores`,
         row &&
             typeof row.cpu_ms === 'number' &&
             row.cpu_ms > 0 &&

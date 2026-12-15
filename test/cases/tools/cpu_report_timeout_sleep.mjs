@@ -55,7 +55,8 @@ const boundKilled =
         ? reading.counts.timedOut + reading.counts.notcomparable
         : null
 check(
-    'the run counts one case the bound ended',
+    `the run counts one case the bound ended (timedOut ${reading.counts ? reading.counts.timedOut : 'no summary'}, ` +
+        `notcomparable ${reading.counts ? reading.counts.notcomparable : 'no summary'})`,
     boundKilled === 1,
     reading.counts ? JSON.stringify(reading.counts) : 'no summary',
 )
