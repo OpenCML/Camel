@@ -25,6 +25,23 @@ LivePools &livePools() {
     return *pools;
 }
 
+// The frame arenas that exist, by id, across every pool: a thread's list of a graph can outlive
+// the graph, and frames of an arena that was dropped are dropped rather than given back. Never
+// destroyed, for the reason the pools above are not.
+struct LiveArenas {
+    std::mutex mutex;
+    std::unordered_set<uint64_t> ids;
+};
+LiveArenas &liveArenas() {
+    static LiveArenas *arenas = new LiveArenas();
+    return *arenas;
+}
+
+uint64_t nextArenaId() {
+    static std::atomic<uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
+
 // How many frames a thread takes from the shared list of a graph at once, and how many it
 // keeps before it gives half of them back.
 constexpr size_t kLocalRefill = 16;
@@ -38,9 +55,11 @@ constexpr size_t kLocalMax    = 64;
 // graph behind a mutex, the workers that ran the same function (every element of a `map`)
 // queued for that mutex twice per call.
 struct TaskflowFramePool::LocalArena {
-    uint64_t poolId   = 0;
-    uintptr_t key     = 0;
-    GraphArena *arena = nullptr;
+    uint64_t poolId     = 0;
+    uint64_t arenaId    = 0;
+    uint64_t generation = 0;
+    uintptr_t key       = 0;
+    GraphArena *arena   = nullptr;
     std::vector<Frame *> free;
 };
 
@@ -81,9 +100,18 @@ TaskflowFramePool::~TaskflowFramePool() {
         livePools().ids.erase(poolId_);
     }
     for (auto &[_, arena] : arenas_) {
-        for (const GraphArena::Chunk &chunk : arena->chunks)
-            std::free(chunk.base);
+        freeChunks(*arena);
     }
+    for (auto &arena : retiredArenas_) {
+        freeChunks(*arena);
+    }
+}
+
+void TaskflowFramePool::freeChunks(GraphArena &arena) {
+    for (const GraphArena::Chunk &chunk : arena.chunks) {
+        std::free(chunk.base);
+    }
+    arena.chunks.clear();
 }
 
 uint64_t TaskflowFramePool::nextPoolId() {
@@ -113,57 +141,127 @@ void TaskflowFramePool::giveBack(LocalArena &local) {
     if (local.arena == nullptr || local.free.empty()) {
         return;
     }
-    // The pool may be gone (its memory with it): then there is nothing to give back to.
+    // The pool may be gone (its memory with it), and so may the arena: its graph was freed and the
+    // arena was dropped. Then there is nothing to give back to.
     std::scoped_lock live(livePools().mutex);
-    if (livePools().ids.contains(local.poolId)) {
-        std::scoped_lock lock(local.arena->mutex);
-        local.arena->freeFrames.insert(
-            local.arena->freeFrames.end(),
-            local.free.begin(),
-            local.free.end());
+    bool alive = livePools().ids.contains(local.poolId);
+    if (alive) {
+        std::scoped_lock arenas(liveArenas().mutex);
+        alive = liveArenas().ids.contains(local.arenaId);
+        if (alive) {
+            std::scoped_lock lock(local.arena->mutex);
+            local.arena->freeFrames.insert(
+                local.arena->freeFrames.end(),
+                local.free.begin(),
+                local.free.end());
+        }
     }
     local.free.clear();
 }
 
-TaskflowFramePool::LocalArena &TaskflowFramePool::localArena(camel::runtime::GCGraph *graph) {
+TaskflowFramePool::LocalArena &TaskflowFramePool::localArena(
+    camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout) {
     GUARD(graph != nullptr, "Runtime graph is null.");
-    // An arena lives as long as its pool; the pool is told apart by its id, not by its
-    // address. Only the first use of a graph on a thread (or the first after another graph
-    // took its place in the thread's table) takes locks.
-    const uintptr_t key = arenaKey(graph);
-    auto &entries       = threadCache().entries;
-    LocalArena &local   = entries[(key >> 4 ^ key >> 11 ^ key >> 18) % entries.size()];
-    if (local.poolId == poolId_ && local.key == key) [[likely]] {
+    // An arena lives as long as its graph; the graph is told apart from one that took its address
+    // later by the pool's generation, which moves when an arena is dropped. Only the first use of
+    // a graph on a thread (or the first after another graph took its place in the thread's table,
+    // or after a drop) takes locks.
+    const uintptr_t key       = arenaKey(graph);
+    const uint64_t generation = arenaGeneration_.load(std::memory_order_acquire);
+    auto &entries             = threadCache().entries;
+    LocalArena &local         = entries[(key >> 4 ^ key >> 11 ^ key >> 18) % entries.size()];
+    if (local.poolId == poolId_ && local.key == key && local.generation == generation) [[likely]] {
         return local;
     }
-    if (local.poolId == poolId_ && local.arena != nullptr) {
-        // Of this pool, which is alive: no need to ask.
-        std::scoped_lock lock(local.arena->mutex);
-        local.arena->freeFrames.insert(
-            local.arena->freeFrames.end(),
-            local.free.begin(),
-            local.free.end());
-        local.free.clear();
-    } else {
-        giveBack(local);
-    }
-    local.poolId = poolId_;
-    local.key    = key;
-    local.arena  = &getOrCreateArena(graph);
+    giveBack(local);
+    local.poolId      = poolId_;
+    local.generation  = generation;
+    local.key         = key;
+    GraphArena &arena = getOrCreateArena(graph, layout);
+    local.arena       = &arena;
+    local.arenaId     = arena.arenaId;
     return local;
 }
 
-TaskflowFramePool::GraphArena &TaskflowFramePool::getOrCreateArena(camel::runtime::GCGraph *graph) {
+TaskflowFramePool::GraphArena &TaskflowFramePool::getOrCreateArena(
+    camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout) {
     GUARD(graph != nullptr, "Runtime graph is null.");
     const uintptr_t key = arenaKey(graph);
     std::scoped_lock lock(arenasMutex_);
     auto it = arenas_.find(key);
     if (it == arenas_.end()) {
         auto arena          = std::make_unique<GraphArena>();
+        arena->arenaId      = nextArenaId();
         arena->runtimeGraph = graph;
-        it                  = arenas_.emplace(key, std::move(arena)).first;
+        {
+            std::scoped_lock alive(liveArenas().mutex);
+            liveArenas().ids.insert(arena->arenaId);
+        }
+        it = arenas_.emplace(key, std::move(arena)).first;
+        return *it->second;
     }
-    return *it->second;
+    GraphArena &arena = *it->second;
+    // The key is the graph's address, and an address is used again once the graph is freed. An
+    // arena is made for one graph's layout record and keeps the frame size that record gave it,
+    // and is never re-made for another one: a hit under a different record is a defect in whoever
+    // kept the arena alive, so it is reported with the two sizes instead of being rebuilt (a
+    // rebuild would leave the address just as reusable for the graph after this one).
+    const bool sameRecord =
+        arena.runtimeLayout == nullptr || layout == nullptr || arena.runtimeLayout == layout;
+    GUARD(
+        sameRecord,
+        std::format(
+            "The frame arena kept for the graph at {} was made for another graph: frame size {}, "
+            "layout record {}; this graph's frame size {}, record {}.",
+            static_cast<const void *>(graph),
+            arena.frameSize,
+            static_cast<const void *>(arena.runtimeLayout),
+            layout->frameSize,
+            static_cast<const void *>(layout)));
+    return arena;
+}
+
+bool TaskflowFramePool::retireArena(camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return true;
+    }
+    const uintptr_t key = arenaKey(graph);
+    uint64_t arenaId    = 0;
+    bool dropped        = false;
+    {
+        std::scoped_lock lock(arenasMutex_);
+        auto it = arenas_.find(key);
+        if (it == arenas_.end()) {
+            return true;
+        }
+        GraphArena &arena = *it->second;
+        {
+            std::scoped_lock frames(arena.mutex);
+            for (const GraphArena::Chunk &chunk : arena.chunks) {
+                for (size_t i = 0; i < chunk.frames; ++i) {
+                    auto *frame = reinterpret_cast<Frame *>(chunk.base + i * arena.frameSize);
+                    if (isActive(frame)) {
+                        // A task is still inside a frame of this arena: nothing is dropped now.
+                        return false;
+                    }
+                }
+            }
+        }
+        arenaId = arena.arenaId;
+        retiredArenas_.push_back(std::move(it->second));
+        arenas_.erase(it);
+        dropped = true;
+    }
+    if (dropped) {
+        {
+            std::scoped_lock alive(liveArenas().mutex);
+            liveArenas().ids.erase(arenaId);
+        }
+        // A thread's entry for this key is now stale: the next use looks the graph up again and
+        // gets an arena of its own, rather than the one made for the graph that held the address.
+        arenaGeneration_.fetch_add(1, std::memory_order_release);
+    }
+    return true;
 }
 
 void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
@@ -216,7 +314,7 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
 
 Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
-    LocalArena &local = localArena(layout->graph);
+    LocalArena &local = localArena(layout->graph, layout);
     if constexpr (camel::profile::kProfile) {
         ++camel::profile::counters::thread().frameTake;
     }
@@ -267,7 +365,7 @@ void TaskflowFramePool::release(Frame *frame) {
     GUARD(
         frame->runtimeGraph() != nullptr,
         "Taskflow runtime frame pool can only release frames bound to a runtime graph.");
-    LocalArena &local = localArena(frame->runtimeGraph());
+    LocalArena &local = localArena(frame->runtimeGraph(), frame->frameLayout());
     setActive(frame, false);
     local.free.push_back(frame);
     if constexpr (camel::profile::kProfile) {
@@ -290,7 +388,7 @@ void TaskflowFramePool::release(Frame *frame) {
 void TaskflowFramePool::warmup(camel::runtime::GCGraph *graph, size_t count) {
     if (count == 0)
         return;
-    GraphArena &arena = getOrCreateArena(graph);
+    GraphArena &arena = getOrCreateArena(graph, graph->frameLayout());
     std::scoped_lock lock(arena.mutex);
     if (arena.freeFrames.size() >= count)
         return;
