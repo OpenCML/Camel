@@ -4698,3 +4698,6 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
   读数：**TSan 十趟 `TaskflowFramePool::getOrCreateArena` 这个 race 0/10**，而**未修的基对照 3/3 全中**（read 在 `M0`、write 在 `M1`，正是卡面形状）⇒ 量具有灵敏度，这个 0 不是空数；**Release 十趟每趟 `pass 4 / fail 0`、40 次执行 0 崩**。与 `1157` 那批**只并列不相减**（那批 6 条/趟、debug、load 20–35；这批 4 条/趟、Release、load 38–47）。23 趟全真构建 596.2 s（`-NoBuild` 经核实不可用：本树无 `out/`、工具原文 `no install of these sources`、`exit 4`，没当读数写）。
 
   同一批读数里留下两条**不在本卡面内**的红，已另立卡：`C-1210-1435`（进程级 `installedRegionOpener()` 被每次 `runLinearBody` 写）与 `C-1210-1436`（`FastVMSchedPass::callBorrowed` 上的并发写）。两条都写明"别顺手改"。
+  `C-1210-1430` 落尖：落点 **`6bada22e58`**（父 = `232811756d` + 枝尖 `85c38e9dc8`），`tip 形状 = 合并提交`，落点 diff 只有 `src/stdlib/std/prl/taskflow_frame_pool.cpp` 的 `20+/12-`、生成物没被动。起批那一趟先撞了 `queue held by constas-any; NOT starting`（同一秒内 holder 变了），合并位按规矩不抢锁、重起一次，**没有两趟同时跑**。
+
+  落点之后的下一步是把 `1431` 交给同一条车道去判（`:363` 那一处只在 `#ifndef NDEBUG` 里，Release 构型编不进那段 ⇒ 必须在 Debug + TSan 下量，并用同批里 `setRegionOpener`/`callBorrowed` 那两条仍在响的红当活标尺）。
