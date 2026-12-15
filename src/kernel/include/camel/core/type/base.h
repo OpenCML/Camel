@@ -361,6 +361,26 @@ class Type {
     static Type *Ref();
 };
 
+/**
+ * The stream that stands where `position` reads a value, or nullptr.
+ *
+ * A stream is read one element at a time by the region that consumes it, so a place that reads a
+ * whole value has no answer for one: only a position declared as a stream (`T..`) takes a stream,
+ * while a type parameter `T`, an array `T[]` and every value type read a value (design reference
+ * repetition 5, docs/design/release/reference/repetition.cn.md). The position is whatever the
+ * place that reads it wrote -- the parameter of a call, a returned type, a field, an element -- so
+ * each such place asks this one question and none writes the comparison itself.
+ */
+inline Type *streamInValuePosition(Type *actual, Type *position) {
+    if (actual == nullptr || actual->code() != TypeCode::Stream) {
+        return nullptr;
+    }
+    if (position != nullptr && position->code() == TypeCode::Stream) {
+        return nullptr;
+    }
+    return actual;
+}
+
 /// What binding the dimension names of one argument did (design principles 5.4).
 enum class ExtentBinding {
     /// The parameter states no dimension names (or the actual type carries none the parameter

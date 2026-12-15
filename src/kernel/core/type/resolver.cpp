@@ -299,18 +299,16 @@ DeclaredFuncTypeResolver::DeclaredFuncTypeResolver(FunctionType *declared, std::
 
 Type *DeclaredFuncTypeResolver::streamWhereAValueIsRead(
     const type_vec_t &with, const type_vec_t &norm) const {
+    // Each argument stands in the position its parameter writes, and whether a stream may stand
+    // there is the type layer's question (`streamInValuePosition`): this walks the declaration and
+    // asks it, so the answer a call's parameters and a call's arguments get is the same answer.
     const auto first = [&](const type_vec_t &types, bool isWith) -> Type * {
         const size_t count = isWith ? funcType_->withTypesCount() : funcType_->normTypesCount();
         for (size_t i = 0; i < types.size() && i < count; ++i) {
-            Type *actual  = valueTypeOf(types[i]);
-            Type *pattern = isWith ? funcType_->withTypeAt(i) : funcType_->normTypeAt(i);
-            if (actual == nullptr || actual->code() != TypeCode::Stream) {
-                continue;
+            Type *position = isWith ? funcType_->withTypeAt(i) : funcType_->normTypeAt(i);
+            if (Type *stream = streamInValuePosition(valueTypeOf(types[i]), position)) {
+                return stream;
             }
-            if (pattern != nullptr && pattern->code() == TypeCode::Stream) {
-                continue;
-            }
-            return actual;
         }
         return nullptr;
     };

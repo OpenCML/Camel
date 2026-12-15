@@ -1836,24 +1836,18 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         return substituteExtentValues(pattern, extents);
     };
     const auto actualAt = [&](size_t i) { return valueTypeOf(typeAt(i)); };
-    // A stream does not stand where a value is read (design reference repetition 5,
-    // docs/design/release/reference/repetition.cn.md:107). The position this binder writes is the
-    // parameter, and a parameter whose pattern is not a stream is a value position: a bare type
-    // variable `T`, an array `T[]` and every value type read a value, while `s: T..` is a stream
-    // position and takes a stream. The refusal is made before the substitution, because afterwards
-    // `T` bound to the stream's own type looks exactly like the argument and the rule would have
-    // nothing left to compare. The place that consumes a stream says so in its signature (`T..`),
-    // and the program that wants a value writes `->collect` or a `loop` (the diagnostic's help).
+    // The parameter this call binds is the position each argument stands in, and whether a stream
+    // may stand there is the type layer's question (`streamInValuePosition`). The refusal is made
+    // before the substitution, because afterwards `T` bound to the stream's own type looks exactly
+    // like the argument and the rule would have nothing left to compare. The program that wants a
+    // value writes `->collect` or a `loop`, which the diagnostic's help says.
     for (size_t i = 0; i < withCount + normCount; ++i) {
         if (waiting[i]) {
             continue;
         }
-        Type *actual = actualAt(i);
-        if (actual == nullptr || actual->code() != TypeCode::Stream) {
-            continue;
-        }
+        Type *actual  = actualAt(i);
         Type *pattern = patternAt(i);
-        if (pattern != nullptr && pattern->code() == TypeCode::Stream) {
+        if (streamInValuePosition(actual, pattern) == nullptr) {
             continue;
         }
         const GCT::node_ptr_t &at = inputAt(i).expr != nullptr ? inputAt(i).expr : call;
