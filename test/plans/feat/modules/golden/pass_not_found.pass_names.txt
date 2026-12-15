@@ -36,7 +36,6 @@ std::nvm
 std::fvm
 std::fvm::bytecode
 std::fvm::linked_bytecode
-std::fvm::fork_mirror
 std::fvm::jit_asm
 std::fvm::jit_bin
 std::fvm::jit_rmir
@@ -56,5 +55,6 @@ std::cxx::dce
 std::cxx::order
 std::run
 test::declared
+test::fork_mirror
 test::invoke_twice
 test::params
