@@ -662,19 +662,21 @@ loop_start: {
             // recipe -- the graph, its version, the construct and the values captured out of it --
             // written into the node's own slot (design/release streams 2.4). The construct is
             // skipped from where it starts to the node it ends at, so none of its rounds runs here.
-            if (walk.producing == nullptr) {
-                const camel::runtime::ExecLoop *delivers =
-                    camel::execute::deliveringLoopAt(*currPlan, i);
-                if (delivers != nullptr) {
-                    camel::execute::writeRegionRecipe(
-                        *currFrame,
-                        *currPlan,
-                        *delivers,
-                        currProgram,
-                        currRuntimeGraph);
-                    tillPos = static_cast<size_t>(delivers->position) + 1;
-                    continue;
-                }
+            // The one repetition a walk produces is the one `producing` names, not "the walk
+            // produces nothing": another delivering repetition met by the same walk still hands on
+            // its recipe, and running its rounds there would leave the node's slot holding rounds,
+            // which a consumer refuses (it is not a recipe).
+            const camel::runtime::ExecLoop *delivers =
+                camel::execute::deliveringLoopAt(*currPlan, i);
+            if (delivers != nullptr && walk.producing != delivers) {
+                camel::execute::writeRegionRecipe(
+                    *currFrame,
+                    *currPlan,
+                    *delivers,
+                    currProgram,
+                    currRuntimeGraph);
+                tillPos = static_cast<size_t>(delivers->position) + 1;
+                continue;
             }
             // Opening a region consumption is this executor's own answer, given where it opens
             // one instead of installed for the whole program (stream_activity.h, loopBegin).

@@ -2326,17 +2326,15 @@ void TaskflowExecSchedPass::runLinearBody(
         // ends one of them is where it stops (below). It is recorded where the construct starts, so
         // that a later pull knows which repetition it is in the middle of and the walk stops at
         // that repetition's event instead of running on into the nodes behind it.
-        if (!shared.loops.empty() && walk != nullptr && walk->producing == nullptr) {
-            if (const camel::runtime::ExecLoop *delivers =
-                    camel::execute::deliveringLoopAt(shared, i);
-                delivers != nullptr) {
-                walk->producing = delivers;
-            }
-        }
-        if (!shared.loops.empty() && walk == nullptr) {
-            if (const camel::runtime::ExecLoop *delivers =
-                    camel::execute::deliveringLoopAt(shared, i);
-                delivers != nullptr) {
+        // The one repetition a walk produces is the one it started producing, not "the walk
+        // produces nothing": another delivering repetition met by the same walk hands on its recipe
+        // like any other, because running its rounds there would leave its own slot holding rounds,
+        // and a consumer refuses a value that is not a recipe.
+        if (!shared.loops.empty()) {
+            const camel::runtime::ExecLoop *delivers = camel::execute::deliveringLoopAt(shared, i);
+            const bool startsProducing = walk != nullptr && walk->producing == nullptr;
+            const bool isProducing     = walk != nullptr && walk->producing == delivers;
+            if (delivers != nullptr && !startsProducing && !isProducing) {
                 try {
                     camel::execute::writeRegionRecipe(
                         *frame,
@@ -2349,6 +2347,9 @@ void TaskflowExecSchedPass::runLinearBody(
                 }
                 tillPos = static_cast<size_t>(delivers->position) + 1;
                 continue;
+            }
+            if (startsProducing && delivers != nullptr) {
+                walk->producing = delivers;
             }
         }
         // A loop of the graph starts, tests its round, or ends one here (stepLoops). The round's

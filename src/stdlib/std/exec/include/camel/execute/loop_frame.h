@@ -270,9 +270,10 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
 CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
     slot_t spaceValue) {
-    // A space that is a stream holds one of `T..`'s two encodings: a recipe (a sequence or a
-    // region), or a value that is a function value, whose elements are made by calling it. The
-    // reader asks the value which it is; the plan has said only that the space is a stream.
+    // A space that is a stream holds one of `T..`'s two encodings: a recipe, which is a sequence
+    // (the elements already exist) or a region (a producer computes them by running). There is no
+    // third encoding: the reader asks the value which it is, and the plan has said only that the
+    // space is a stream.
     auto *stream = dynamic_cast<::Stream *>(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
