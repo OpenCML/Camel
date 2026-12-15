@@ -23,8 +23,7 @@ BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator
     if (copy.size() < mm::kInlineBlockBytes) {
         if (copy.size() > std::numeric_limits<size_t>::max() - sizeof(BytesObject))
             throw std::length_error("Bytes allocation size overflow");
-        auto *memory =
-            allocator.alloc(sizeof(BytesObject) + copy.size(), alignof(BytesObject));
+        auto *memory = allocator.alloc(BytesObject::allocSize(copy.size()), alignof(BytesObject));
         if (!memory)
             throw std::bad_alloc();
         auto *out = new (memory) BytesObject(copy.size(), nullptr);

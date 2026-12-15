@@ -36,7 +36,7 @@ const CollectionType *collectionTypeOf(const Type *type) {
 
 Table *Table::create(size_t size, size_t slotCount, mm::IAllocator &allocator) {
     GUARD(slotCount >= size, "A leaf has one or two slots per entry, and this leaf declares fewer slots than entries: two entries would share a slot and the second write would be read back as the first");
-    void *memory = allocator.alloc(sizeof(Table) + slotCount * sizeof(slot_t), alignof(Table));
+    void *memory = allocator.alloc(Table::allocSize(slotCount), alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }
@@ -49,7 +49,7 @@ Table *Table::createBranch(
     size_t count, size_t height, size_t size, size_t width, mm::IAllocator &allocator) {
     GUARD(height > 0 && count > 0 && count <= width, "Not the shape of a branch: a branch needs a positive height, at least one entry, and no more entries than its width, because the walk uses the count as the number of live arms");
     const size_t slotCount = 2 * width;
-    void *memory = allocator.alloc(sizeof(Table) + slotCount * sizeof(slot_t), alignof(Table));
+    void *memory           = allocator.alloc(Table::allocSize(slotCount), alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }

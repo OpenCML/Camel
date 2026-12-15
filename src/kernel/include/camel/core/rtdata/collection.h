@@ -63,6 +63,13 @@ class Table final : public Object {
     /// A leaf of `size` entries with `slotCount` slots, all null: at least `size` for a set and
     /// `2 * size` for a map; any more are room left unused at the end. The caller fills it
     /// before anything else can see it.
+    /// The bytes a node of `slotCount` slots takes: the class and one slot a slot.
+    static size_t allocSize(size_t slotCount) noexcept {
+        return sizeof(Table) + slotCount * sizeof(slot_t);
+    }
+    /// The bytes this node was allocated with.
+    size_t allocatedSize() const noexcept { return allocSize(slotCount()); }
+
     static Table *create(size_t size, size_t slotCount, camel::core::mm::IAllocator &allocator);
     /// A branch of `count` children at `height` (at least 1) holding `size` entries, with room
     /// for `width` children, all slots null. The caller fills it before anything else can see
