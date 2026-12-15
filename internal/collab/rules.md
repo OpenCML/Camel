@@ -1342,3 +1342,27 @@ header.h:113/115  static_assert(sizeof(ObjectHeader) == 16/8)     ← 这是**�
 `merge-batch` 的落点读数里，`ast_hashes` 与 `moved-entries` 是**整个批面**的合计：一个批里合了几条枝，就要把**每条枝动过的 `src/stdlib/*.cml` 与 `test/cases/**`** 都算进去。12-15 我给两个批的预判都错了：批 D 说"`moved-entries` 该不动"，实读 `1 added`（某支给一份计划加了条目）；批 E 说"`ast_hashes` 该动 1 行"，实读 **7 行**——多出来的四行是三处 `.cml`（含一条**新增**的用例文件）随支带进来的重录，其中我点名的那一行与车道自报的摘要值**逐字相同**，所以那四行不是"凭空多出来的行"。
 
 **口径**：① 派批时写"`ast_hashes`/`moved-entries` 预期怎么动"**必须写清这个预期是怎么数出来的**（哪几条枝、各动了几处 `.cml`、有没有新增/删除用例文件）；② 数不出来就写"**预期：按各支合计，具体行数以工具真值为准**"——**给一个能自证的三分法，比给一个结论安全**（与六十六同一条根）；③ 座位见实读与预判不同时，照它的老做法：**停下、贴 diff 原文、说明每行的归属**，**不许按派批人的话去凑**；④ 账记在派批的人头上，不记在座位。
+### 八十七之补：判一批的收场，读整份日志到 `=== end ===`，不拿首行快照当读数（12-15，我把 `exit=2` 读成"被终止"）
+
+批的启动器**先等构建队列**（`build queue free and stable`，两次读数隔 10 s），拿到格子才开始写正文。于是批刚起时日志只有头一行（本次 `124` 字节、`mtime` 就是起批那一刻），**几十分钟后它才继续写**。我按"字节数不变、`merge-batch` 进程数 0、`mtime` 停在起批时刻"判成"没有 exit 行的被终止"，而它其实已经**跑完并 `exit=2`**，末尾有 `=== end ===`。
+
+**口径**：① **判收场只认两样**：日志里有 `exit=<n>`、以及 `=== end ===` 在它之后；`mtime`、字节数、进程数都不是收场读数（进程 0 也可能是"起了但还在等队列"，日志不写就不涨）。② **看不到 `exit=` 时，先看日志最后一行是什么、以及文件有没有在增长**——两次采样间隔太短会把"还没开始写"读成"没写完"。③ 收场三种（八十七）与第四种（八十八）之外，**"规则性拒绝"也走 `exit=2`**：`it carries commits that change only generated files or records … which a lane does not commit` 这一句要能一眼认出，它的处置是**车主摘掉那一笔**，不是重起批。
+### 一百一十九、派批前先对该批可能"抬计数"的守卫做一次零构建预判（12-15，批 H 因此白编一趟 65.8 s）
+
+`merge-batch` 的守卫棘轮**在编完、跑完之后**才判，判到就整批退掉：
+
+```
+check-operator-uri-literals rose from 133 to 134 -- NEW FINDING: 1 above the tip it merged onto;
+the lane that raised it is lane/C-1210-1184-…
+nothing was pushed … merge-batch exit=2 / the seat is reset to <尖>
+```
+
+代价是一趟完整构建（本次 `builds 1, 65.798 s`、`totalSeconds 287.651`）换回一行"抬了 1"。而**这条是完全可以在派批之前零构建问出来的**：那条守卫是脚本，跑它就是读源码文本。
+
+**口径**：
+1. **派批前，把该批每条枝"新增了什么字符串/名字/登记项"过一遍**，对上哪条"只减不增"的守卫就**先跑那条守卫**（`node scripts/<guard>.mjs`，零构建），对照 `guard-count:` 行与该批分摊到的基线；
+2. **抬了就退给车主换写法，不许改基线**——本次正解是把 `uri == "std:struct/last_arr"` 换成形状判据 `shapeOfOperator(body->oper) == camel::ops::OperShape::LastElement`（`builtin.cpp:843` 的那个声明），它选中的集合与原字符串比较完全相同，而且本来就是守卫那条规则的本意（身份归算子表所有，业务文件不许拼 URI）；
+3. **判"等价"用零构建证据**：`declareShape` 是 `Record::shape` 的唯一写入点、`shapeOfOperator` 读的就是它 ⇒ 谓词集合相同；再跑一次整套 `guards.mjs`（`0 guard(s) above the baseline`）作总闸；
+4. **账记在派批的人头上**，不记在车主或座位——15 分钟能做完的预判没做，就要付一趟构建；
+5. 同族：`ast_hashes` / `moved-entries` 的预判也是零构建可算的（规则六十六、一百一十九与此同根：**能零构建判的，别让构建去发现**）。
+
