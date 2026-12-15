@@ -872,7 +872,8 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
 /// out the written order between two halves of a divide, and a run may not). The caller builds the
 /// plan again on the order this wrote; nothing here touches the plan.
 bool chainContiguousOrder(
-    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order);
+    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order,
+    std::string *why = nullptr);
 
 /// What a debug build prints when it finds a node the plan holds no entry for: how many plans this
 /// process built, and the graph the last one was built for (`buildExecPlan` records both). It says

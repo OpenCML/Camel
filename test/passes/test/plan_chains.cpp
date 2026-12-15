@@ -121,6 +121,15 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             plan.regions.size(),
             plan.forkPoints.size());
 
+        // What the plan's own cut says about this graph: whether the chains can be run one after
+        // another, and when they cannot, the node and the edge that stop it.
+        {
+            std::string why;
+            std::vector<camel::runtime::gc_node_ref_t> candidate;
+            const bool cut = camel::runtime::chainContiguousOrder(*graph, plan, candidate, &why);
+            os << std::format(
+                "PLANCHAINS chaincut ok={} why={}\n", cut ? "yes" : "no", why.empty() ? "-" : why);
+        }
 
         const std::vector<Owner> owners = ownersOf(plan);
         for (size_t r = 0; r < plan.regions.size(); ++r) {

@@ -595,9 +595,13 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
 } // namespace
 
 bool chainContiguousOrder(
-    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order) {
+    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order,
+    std::string *why) {
     order.clear();
     if (!plan.regionsBuilt || plan.regions.empty() || plan.topo.empty()) {
+        if (why != nullptr) {
+            *why = "the graph has no regions to run chain by chain";
+        }
         return false;
     }
     const size_t blocks = graph.nodeCount();
@@ -677,6 +681,12 @@ bool chainContiguousOrder(
     // between two halves of a divide, so the order the chains name can cross one of those edges;
     // that order is not one a back end may walk, and the plan keeps the order it already had.
     if (order.size() != plan.topo.size()) {
+        if (why != nullptr) {
+            *why = std::format(
+                "the chains name {} steps for {} nodes",
+                order.size(),
+                plan.topo.size());
+        }
         order.clear();
         return false;
     }
@@ -693,12 +703,26 @@ bool chainContiguousOrder(
                 continue;
             }
             if (place[predecessor.node] >= static_cast<int64_t>(i)) {
+                if (why != nullptr) {
+                    *why = std::format(
+                        "the node {} (origin {}) waits for {} (origin {}), which the order puts "
+                        "at {} after it at {}",
+                        order[i],
+                        graph.nodeOrigin(order[i]),
+                        predecessor.node,
+                        graph.nodeOrigin(predecessor.node),
+                        place[predecessor.node],
+                        i);
+                }
                 order.clear();
                 return false;
             }
         }
     }
     if (order == plan.topo) {
+        if (why != nullptr) {
+            *why = "the chains already run in the order the plan has";
+        }
         order.clear();
         return false;
     }
