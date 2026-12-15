@@ -94,6 +94,19 @@ Type *TypeCallType::evaluate(
             return nullptr;
         }
         auto *function = static_cast<TypeFunctionType *>(arguments.front());
+        // A `constas` parameter of the declaration is not a type argument: what a use writes for it
+        // is a value the application keeps beside its types (`valuesSpan`), so counting it among
+        // the types would refuse an application the use wrote correctly. The application stands as
+        // it is and the value a call binds computes it (`evaluateWithValues`, reached from
+        // `substituteTypeValues`).
+        if (!function->valueParamDefs().empty()) {
+            const size_t typeParams = function->params().size() - function->valueParamDefs().size();
+            if (arguments.size() != typeParams + 1) {
+                error = "it takes " + std::to_string(typeParams) + " type argument(s), and " +
+                        std::to_string(arguments.size() - 1) + " were given";
+            }
+            return nullptr;
+        }
         if (arguments.size() != function->params().size() + 1) {
             error = "it takes " + std::to_string(function->params().size()) +
                     " type argument(s), and " + std::to_string(arguments.size() - 1) +

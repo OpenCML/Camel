@@ -401,23 +401,21 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         std::shared_ptr<std::set<std::string>> bound;
         std::shared_ptr<std::set<std::string>> packs;
         std::shared_ptr<std::map<std::string, size_t>> uses;
-        // The `constas` parameters of the signature this visit is the signature of, beside the
-        // dimension names they are recorded with: a value argument written as one of them is a
-        // value the signature does not have until a call binds it, so a type function applied to
-        // it waits for the call instead of being computed here (visitSpecType).
-        std::set<std::string> constas;
+        // The `constas` parameters of the signature this visit is the signature of stay recorded
+        // beside the dimension names: a value argument written as one of them is a value the
+        // signature does not have until a call binds it, so a type function applied to it waits
+        // for the call instead of being computed here (visitSpecType). The body of the declaration
+        // names them too, so the record is kept past the signature (`Builder::visitFuncBody`).
         bool bind;
         explicit DimGuard(Builder &builder)
             : self(builder), names(builder.dimNames_), bound(builder.boundDims_),
-              packs(builder.dimPacks_), uses(builder.dimUses_),
-              constas(builder.signatureConstasNames_), bind(builder.dimBindAllowed_) {}
+              packs(builder.dimPacks_), uses(builder.dimUses_), bind(builder.dimBindAllowed_) {}
         ~DimGuard() {
-            self.dimNames_              = names;
-            self.boundDims_             = bound;
-            self.dimPacks_              = packs;
-            self.dimUses_               = uses;
-            self.signatureConstasNames_ = constas;
-            self.dimBindAllowed_        = bind;
+            self.dimNames_       = names;
+            self.boundDims_      = bound;
+            self.dimPacks_       = packs;
+            self.dimUses_        = uses;
+            self.dimBindAllowed_ = bind;
         }
     } dimGuard(*this);
     if (signature) {
@@ -425,6 +423,8 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         boundDims_ = std::make_shared<std::set<std::string>>();
         dimPacks_  = std::make_shared<std::set<std::string>>();
         dimUses_   = std::make_shared<std::map<std::string, size_t>>();
+        // The names recorded belong to the declaration this signature is the signature of.
+        signatureConstasNames_.clear();
     }
     dimBindAllowed_ = false;
     if (signature) {
