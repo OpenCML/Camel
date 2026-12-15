@@ -7494,9 +7494,30 @@ async function executePlans(plans, options, sharedVars, logDir) {
             // "killed at the bound, killed by a signal, or passed the second time" is read off the
             // row rather than off the console of a run minutes gone.
             entry.timing.signal = result.signal ?? null
+            // Everything that says why the case is what it is comes from the attempt that decided
+            // it: a row whose reason and output sizes were the first attempt's and whose flags were
+            // the second's read as "red: timeout, timed_out false", and a second attempt that ran to
+            // the end and failed an assertion was filed as a timeout. The slot fields (when the case
+            // held its slot, how long) stay the first attempt's: that is the schedule the layer paid.
+            // The first attempt's own reason and failure are kept beside it under `rerun`.
+            const firstReason = entry.timing.red_reason ?? null
+            const firstFailure = entry.timing.first_failure ?? null
+            entry.timing.red = isRedStatus(outcome.status)
+            entry.timing.red_reason =
+                entry.timing.red && typeof result.redReason === 'string' ? result.redReason : null
+            entry.timing.first_failure =
+                entry.timing.red && Array.isArray(outcome.failures) && outcome.failures.length > 0
+                    ? outcome.failures[0]
+                    : null
+            entry.timing.stdout_bytes = result.stdoutBytes ?? null
+            entry.timing.stderr_bytes = result.stderrBytes ?? null
+            entry.timing.timeout_progress = result.timeoutProgress ?? null
+            entry.timing.cpu_reason = result.cpuReason ?? null
             entry.timing.rerun = {
                 first_timed_out: first.timedOut === true,
                 first_signal: first.signal ?? null,
+                first_red_reason: firstReason,
+                first_failure: firstFailure,
                 status: outcome.status,
             }
             // The summary is where a timeout is read back, so it says which process the runner ended
