@@ -2469,12 +2469,10 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
 
 void releaseNodeChunk(GCNodeChunk *chunk) {
     if (chunk->shares.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-        // A chunk's layout is computed from its counts at allocation; the size it was allocated
-        // with is the size its block records, and the release states that until the chunk computes
-        // its own from what it holds.
-        const size_t payloadBytes = mm::headerOf(chunk)->objSize();
+        // A chunk's layout is computed from its counts at allocation; the length it was allocated
+        // with is the length its space recorded, and the release asks the space for it.
         chunk->~GCNodeChunk();
-        mm::graphSpace().free(chunk, payloadBytes);
+        mm::graphSpace().freeRecorded(chunk);
     }
 }
 

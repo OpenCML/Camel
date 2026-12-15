@@ -3,9 +3,9 @@
 
 #pragma once
 
+#include "camel/core/slot.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/debug.h"
-#include "header.h"
 
 #include <functional>
 #include <new>
@@ -22,6 +22,10 @@ class Object;
 namespace camel::core::mm {
 
 class Block;
+
+/// The Debug fill of a frame slot that was never given a value, written where a checked build
+/// reserves room for one.
+static constexpr slot_t kDebugUninitializedSlot = 0xDEADBEEFDEADBEEFULL;
 
 constexpr size_t KB = 1024;
 constexpr size_t MB = 1024 * KB;
@@ -46,6 +50,16 @@ class IAllocator {
     // the payload it is handing back; the allocator does not read it out of the object.
     virtual void free(void *payload, size_t payloadSize) = 0;
 
+    // Free a block whose length only this space knows: it recorded the length when it handed the
+    // block out, and the releasing code has nothing to state (a raw block holds no value whose
+    // kind would give one). A space that records nothing for a pointer does not answer this, and
+    // a space that records it refuses the pointer it never handed out rather than guessing a
+    // length -- a guess here is memory handed back with the wrong extent.
+    virtual void freeRecorded(void *payload) {
+        (void)payload;
+        throw std::runtime_error("freeRecorded() not implemented for this allocator");
+    }
+
     // Bulk clear (suitable for semispaces / bump-pointer allocators).
     virtual void reset() {
         throw std::runtime_error("reset() not implemented for this allocator");
@@ -64,11 +78,14 @@ class IAllocator {
     };
 
     // Iterate the blocks this space has handed out, as the space records them (read-only; do not
-    // free directly in the callback). A space whose payloads are values offers `iterateObjects`
-    // instead: a block is an address and a length, which is all a space that holds raw memory can
-    // say, and a caller that needs the object at the payload must get it from the entry that
-    // promises one.
-    virtual void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const {
+    // free directly in the callback): the payload address and the length of the block it sits in.
+    // The length is the space's own record -- there is no size written in front of a payload any
+    // more -- so a visitor never invents one from the bytes at the address. A space whose payloads
+    // are values offers `iterateObjects` instead: it hands the object itself, and the block's
+    // length comes from the value's kind.
+    virtual void
+    iterateAllocated(const std::function<void(void *payload, size_t blockBytes)> &visitor) const {
+        (void)visitor;
         throw std::runtime_error("iterateAllocated() not implemented for this allocator");
     };
 
@@ -109,25 +126,31 @@ class IAllocator {
 
 inline constexpr size_t alignUp(size_t n, size_t align) { return (n + align - 1) & ~(align - 1); }
 
-/// The one formula for a block's total size: the value's header plus its payload, rounded up to the
-/// slot alignment the allocators hand out at. The allocation paths (the bump pointer, the free
-/// list, the large-object space, the growing spaces) call this, and a second copy of the arithmetic
-/// is the defect this function exists to prevent: two copies of a rounding rule drift silently, and
-/// every caller that reads a size back has to agree with the one that wrote it.
+/// The one formula for a block's length: the payload rounded up to the slot alignment, and never
+/// shorter than one slot. The allocation paths (the bump pointer, the free list, the large-object
+/// space, the growing spaces) call this, and a second copy of the arithmetic is the defect this
+/// function exists to prevent: two copies of a rounding rule drift silently, and every caller
+/// that reads a length back has to agree with the one that wrote it. Nothing stands in front of
+/// the payload, so this is the payload itself and no header term appears in it.
 inline constexpr size_t totalFor(size_t payloadSize) {
-    return alignUp(sizeof(ObjectHeader) + payloadSize, alignof(slot_t));
+    return alignUp(payloadSize == 0 ? 1 : payloadSize, alignof(slot_t));
 }
 
-// Self-proof, so a copy of the arithmetic elsewhere fails to build rather than drifting:
-//   - a zero payload costs exactly one header, which is what makes an empty value's block no larger
-//     than its header;
-//   - one byte more costs one whole extra slot, so the rounding goes up and never truncates;
-//   - a header already fills whole slots (the header is 8 bytes, or 16 with the Debug sentinel), so
-//     the first two hold in both configurations and no payload size can land inside a header.
-static_assert(totalFor(0) == sizeof(ObjectHeader), "a zero payload is exactly one header");
+// Self-proof, so a copy of the arithmetic elsewhere fails to build rather than drifting, and so a
+// header coming back the front of a payload fails too:
+//   - a block is at least one slot even for an empty payload: a zero-length block would share its
+//     address with the next one, and a walk or a free list stepping by the block length would
+//     never advance;
+//   - a payload that fills whole slots pays exactly those slots, so no term for a header can be
+//     hiding in the formula;
+//   - one byte past a slot boundary pays one whole extra slot, so the rounding goes up and never
+//     truncates.
+static_assert(totalFor(0) == sizeof(slot_t), "an empty payload still takes one slot");
 static_assert(
-    totalFor(1) == sizeof(ObjectHeader) + alignof(slot_t), "one byte more pays one whole slot");
-static_assert(sizeof(ObjectHeader) % alignof(slot_t) == 0, "a header already fills whole slots");
+    totalFor(sizeof(slot_t)) == sizeof(slot_t),
+    "a payload of whole slots pays exactly those slots");
+static_assert(
+    totalFor(sizeof(slot_t) + 1) == 2 * sizeof(slot_t), "one byte more pays one whole slot");
 
 template <typename T> inline std::string formatAddress(T *ptr, bool half = false) {
     std::uintptr_t addr = reinterpret_cast<std::uintptr_t>(ptr);

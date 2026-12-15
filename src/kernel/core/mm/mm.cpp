@@ -310,7 +310,6 @@ GrowableFreeListAllocator &blockSpace() {
             8 * MB,
             selected != 0 ? selected : kDefaultBlockSpaceLimitBytes,
             {0, "--spaces block_mb="});
-        config.sizesFromHeaders = true;
         blockSpaceCreated.store(true, std::memory_order_release);
         return config;
     })());

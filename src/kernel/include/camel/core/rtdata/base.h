@@ -249,20 +249,6 @@ static_assert(sizeof(Object) == 24, "the value header is 16 bytes plus the check
 static_assert(sizeof(Object) == 16, "the value header is 16 bytes");
 #endif
 
-// The allocator's own word sits before that header and is not part of it: it records the block's
-// total size, and a check-mode build puts an eight-byte marker in front of the word, so an
-// allocated value takes the marker as well. These are the two numbers the assertions below name:
-// the check mode's prefix is 16 bytes, the shipping one is 8.
-#ifndef NDEBUG
-static_assert(
-    sizeof(Object) + sizeof(mm::ObjectHeader) == 40,
-    "a checked value plus the allocation prefix is 40 bytes");
-#else
-static_assert(
-    sizeof(Object) + sizeof(mm::ObjectHeader) == 24,
-    "a value plus the allocation prefix is 24 bytes");
-#endif
-
 template <typename T, typename U> inline bool isOfSameCls(const T *a, const U *b) noexcept {
     if (!a || !b)
         return false;

@@ -163,29 +163,9 @@ bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
         return false;
     }
 
-    ObjectHeader *header = headerOf(object);
-    if (!allocator.contains(header)) {
-        issues.push_back(makeIssue(
-            "Object payload points inside a free-list region but its header is outside",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            0,
-            reinterpret_cast<uintptr_t>(object)));
-        return true;
-    }
-    if (!header->isValid()) {
-        issues.push_back(makeIssue(
-            "Invalid object header",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            reinterpret_cast<uintptr_t>(header),
-            reinterpret_cast<uintptr_t>(object)));
-        return true;
-    }
+    // The block is its payload now, so a payload inside the region is inside its block: there is
+    // no separate record in front of it that could lie outside. What the space records is checked
+    // by validateAllocatedHeaders below, over every block it has handed out.
     return true;
 }
 
@@ -243,15 +223,18 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
 void GenerationalAllocatorWithGC::validateAllocatedHeaders(
     std::vector<HeapVerificationIssue> &issues, const GrowableFreeListAllocator &allocator,
     std::string_view regionName) const {
-    allocator.iterateAllocated([&](ObjectHeader *header) {
-        if (!header->isValid()) {
+    allocator.iterateAllocated([&](void *payload, size_t blockBytes) {
+        // The space's record is the only statement of a block's extent there is; a pointer the
+        // space no longer holds, or a length that is not a whole number of slots, is a record that
+        // drifted from what the allocation did.
+        if (!allocator.contains(payload) || blockBytes % alignof(slot_t) != 0) {
             issues.push_back(makeIssue(
-                "Invalid object header during region scan",
+                "A recorded block is outside the region or is not slot-aligned",
                 {},
                 {},
                 {},
                 std::string(regionName),
-                reinterpret_cast<uintptr_t>(header)));
+                reinterpret_cast<uintptr_t>(payload)));
             return;
         }
     });

@@ -59,10 +59,9 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
               .maxSegmentBytes = 256 * MB,
               // No limit of its own: the heap limit, when one is set, covers the elder and
               // the large-object space together (checkHeapLimitUnlocked).
-              .limitBytes       = static_cast<size_t>(1) << 46,
-              .limitEnv         = "",
-              .sizesFromHeaders = true,
-              .payloadIsValue   = true,
+              .limitBytes     = static_cast<size_t>(1) << 46,
+              .limitEnv       = "",
+              .payloadIsValue = true,
           }),
       largeObjSpace_("auto.large"), largeObjThreshold_(config.largeObjThreshold),
       largeObjMinBudget_(config.largeObjCollectionBudget),
@@ -704,8 +703,8 @@ void GenerationalAllocatorWithGC::clearMarks() {
     // runs from markPhase() alone, as its first statement, so every mark it clears is recomputed in
     // the same cycle before anything reads it -- clearing one too many changes no decision, and the
     // scan existed because clearing too few does. The address: isAllocated() is not about the bit,
-    // it is there because headerOf() on a freed address would read a header that has since been
-    // reused, and that read is the danger.
+    // it is there because a freed address may have been handed out again since, and the record
+    // no longer naming it is the difference between a stale pointer and a live object.
     std::vector<rtdata::Object *> unmarkedLedger;
     unmarkedLedger.reserve(markedSinceClear_.size());
     for (rtdata::Object *marked : markedSinceClear_) {
@@ -721,17 +720,17 @@ void GenerationalAllocatorWithGC::clearMarks() {
     // a survivor is reported, never repaired by clearing more.
     if (debugConfig_.checkMarks) {
         size_t survivors = 0;
-        graphSpace().iterateAllocated([&survivors](ObjectHeader *header) {
-            if (!payloadOf<rtdata::Object>(header)->marked()) {
+        graphSpace().iterateAllocated([&survivors](void *payload, size_t blockBytes) {
+            if (!static_cast<rtdata::Object *>(payload)->marked()) {
                 return;
             }
             ++survivors;
             if (survivors <= 8) {
                 std::fprintf(
                     stderr,
-                    "[gc] mark check: graph-space object survived the ledger: header=%p size=%zu\n",
-                    static_cast<void *>(header),
-                    header->size());
+                    "[gc] mark check: graph-space object survived the ledger: block=%p size=%zu\n",
+                    payload,
+                    blockBytes);
             }
         });
         std::fprintf(

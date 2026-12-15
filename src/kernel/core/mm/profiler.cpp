@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/mm.h"
-#include "camel/core/mm/alloc/header.h"
 #include "camel/core/mm/block.h"
 #include "camel/core/mm/value_size.h"
 #include "camel/core/rtdata/foreign.h"
@@ -23,16 +22,16 @@ namespace {
 
 /// The size a walked block occupies, from the source its space declares. A space that holds values
 /// reads the kind table (the design's replacement for the allocator's own size field); a space
-/// whose payloads are not values -- the meta space's arena blocks, the perm space's types -- reads
-/// the allocator's field, because those payloads have no kind. Which one a walk takes is the
-/// caller's statement about the space, not a guess from the bytes at the block's start.
-size_t walkedSize(ObjectHeader *header, bool holdsValues) {
+/// whose payloads are not values -- the meta space's arena blocks, the perm space's types -- has
+/// no kind to ask, and the length is the one its space recorded when it handed the block out.
+/// Which one a walk takes is the caller's statement about the space, not a guess from the bytes at
+/// the block's start.
+size_t walkedSize(void *payload, size_t blockBytes, bool holdsValues) {
     if (!holdsValues) {
-        return header->size();
+        return blockBytes;
     }
-    const auto *object = payloadOf<rtdata::Object>(header);
-    const auto size    = static_cast<size_t>(sizeForFree(object->kind(), object));
-    return size;
+    const auto *object = static_cast<const rtdata::Object *>(payload);
+    return static_cast<size_t>(sizeForFree(object->kind(), object));
 }
 
 } // namespace
@@ -48,13 +47,13 @@ static json bumpRegionToJson(const char *name, const BumpPointerAllocator &alloc
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        objectBytes += hdr->size();
+    alloc.iterateAllocated([&](void *payload, size_t blockBytes) {
+        objectBytes += blockBytes;
         ++objectCount;
         if (detailed)
             objects.push_back({
-                {"addr", reinterpret_cast<uintptr_t>(hdr)},
-                {"size", hdr->size()},
+                {"addr", reinterpret_cast<uintptr_t>(payload)},
+                {"size", blockBytes},
             });
     });
 
@@ -85,13 +84,13 @@ static json freeListRegionToJson(
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateAllocated([&](ObjectHeader *hdr) {
-        const size_t size = walkedSize(hdr, holdsValues);
+    alloc.iterateAllocated([&](void *payload, size_t blockBytes) {
+        const size_t size = walkedSize(payload, blockBytes, holdsValues);
         objectBytes += size;
         ++objectCount;
         if (detailed)
             objects.push_back({
-                {"addr", reinterpret_cast<uintptr_t>(hdr)},
+                {"addr", reinterpret_cast<uintptr_t>(payload)},
                 {"size", size},
             });
     });
@@ -395,7 +394,7 @@ std::string regionObjectsToJson(const char *regionName, size_t offset, size_t li
     std::vector<json> objects;
     size_t total   = 0;
     size_t skipped = 0;
-    alloc->iterateAllocated([&](ObjectHeader *hdr) {
+    alloc->iterateAllocated([&](void *payload, size_t blockBytes) {
         total++;
         if (skipped < offset) {
             skipped++;
@@ -403,8 +402,8 @@ std::string regionObjectsToJson(const char *regionName, size_t offset, size_t li
         }
         if (objects.size() < limit) {
             objects.push_back({
-                {"addr", reinterpret_cast<uintptr_t>(hdr)},
-                {"size", hdr->size()},
+                {"addr", reinterpret_cast<uintptr_t>(payload)},
+                {"size", blockBytes},
             });
         }
     });
