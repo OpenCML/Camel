@@ -364,6 +364,30 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+name = "frame_leaf_arenas.prl"
+desc = "Twenty leaf graphs that return nothing and call nothing but a builtin, entered five times a round from four repetitions of ninety-six rounds at sixteen workers: each printed number is a frame taken from and given back to that leaf's own arena, and the count of kept rounds comes last. The shape is the one whose per-graph record the frame pool fills while its arenas are in use -- a leaf is built with no static slots, so its static area is null for its whole life -- and this entry keeps the run itself: the reading that made the record's rewrite visible is a thread-sanitized run of this same case, which reports that write against the debug fill's read of it."
+kind = "behavior"
+case = "../../../cases/para/core/frame_leaf_arenas.cml"
+args = ["-t", "16", "${case}", "${run_prl}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+assert(input.exit_code === 0, `the run ends normally: exit ${input.exit_code}`)
+// One line per leaf call (twenty leaves, five calls a round, ninety-six rounds) and the count of kept
+// rounds last. The pool decides the order, so the lines are read by what they are, not by where they
+// stand: every printed value is a round plus an offset of at most four, and the last line is 384.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+assert(lines.length === 1921, `expected 1920 leaf lines and the kept count, got ${lines.length}`)
+assert(lines[1920] === '384', `expected the kept count 384 last, got ${lines[1920]}`)
+for (const line of lines.slice(0, 1920)) {
+    assert(/^[0-9]+$/.test(line), `a leaf line is not a number: ${line}`)
+    const value = Number(line)
+    assert(value >= 0 && value <= 100, `a leaf printed ${value}, outside the rounds and their offsets`)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
 name = "concurrent_alloc.prl_gc_stress"
 tier = "slow"
 desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: the array an `each` is filling on one worker survives a collection started by another, and the three lines are the ones the run without the collector prints."
