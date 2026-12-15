@@ -1,7 +1,8 @@
-# 244 failed in this layer; 5 taken in as known; 2 ended by the host and not reds here (0 passed once alone, 2 read as the window's, 0 unmeasured); 237 left in this table
+# 229 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 1 read as the window's, 0 unmeasured); 223 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
+benchmarks.smoke	benchmarks.rq3.rnn_residual	assertion	expect_stdout_matches: /^RESIDUAL n=10 live_blocks=52 bytes=26624$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
@@ -10,18 +11,12 @@ compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
-compile.stream	stream.fanout_effects	exit	expected exit 0, got exit 1
-compile.stream	stream.for_loop_fvm	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4, 6]
 [0, 2, 4, 6]
 642'
-compile.stream	stream.operator_for_not_a_plain_function	exit	expected exit 0, got exit 1
-compile.stream	stream.operator_for_user_type	exit	expected exit 0, got exit 1
 compile.stream	stream.probe_gir	exit	expected exit 0, got exit 1
 compile.stream	stream.probe_once	exit	expected exit 0, got exit 1
-compile.stream	stream.pull_order	exit	expected exit 0, got exit 1
-compile.stream	stream.stream_of_sequence	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
@@ -184,15 +179,6 @@ opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
-opt.splice_place	fanout_tuple.opt.fvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.opt.jit	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.opt.nvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.opt.prl	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.fvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.jit	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.nvm	exit	expected exit 0, got exit 1
-opt.splice_place	fanout_tuple.reference.prl	exit	expected exit 0, got exit 1
-para.core	concurrent_alloc.prl_rounds	signal	expected exit 0, got signal SIGABRT (rc=134, 671.58 ms)
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
