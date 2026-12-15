@@ -595,8 +595,8 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
 } // namespace
 
 bool chainContiguousOrder(
-    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order,
-    std::string *why) {
+    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order, std::string *why,
+    std::vector<uint32_t> *movedByRegion) {
     order.clear();
     if (!plan.regionsBuilt || plan.regions.empty() || plan.topo.empty()) {
         if (why != nullptr) {
@@ -652,22 +652,132 @@ bool chainContiguousOrder(
 
     // Every node of the order that names no step keeps its place against the step it stands before:
     // a value or a port the plan elides, a merge, and a node in a range of a branch that no arm
-    // covers stay where the graph put them, so nothing that runs is moved across them and a reader
-    // of what they carry still comes after them.
-    std::vector<int64_t> stepAt(plan.topo.size(), -1);
+    // covers stay where the graph put them, in the order the plan put them, so nothing that runs is
+    // moved across them and a reader of what they carry still comes after them. A step the chains
+    // move takes the nodes standing before it along, and one of those that waits for a step the
+    // chains moved later takes the first place after that step; a node the order leaves no place
+    // for keeps the plan's order, and the reason names it.
+    std::vector<int64_t> stepAt(plan.topo.size(), -1); // the place of the step a slot names
     for (size_t i = 0; i < steps.size(); ++i) {
         if (steps[i].topology < stepAt.size()) {
             stepAt[steps[i].topology] = static_cast<int64_t>(i);
         }
     }
-    std::vector<std::vector<gc_node_ref_t>> before(steps.size() + 1);
-    int64_t next = static_cast<int64_t>(steps.size());
-    for (size_t at = plan.topo.size(); at-- > 0;) {
+    // The bucket the plan's own order gives a node: the step it stands before.
+    std::vector<int64_t> bucket(plan.topo.size(), 0);
+    {
+        int64_t next = static_cast<int64_t>(steps.size());
+        for (size_t at = plan.topo.size(); at-- > 0;) {
+            if (stepAt[at] >= 0) {
+                next = stepAt[at];
+                continue;
+            }
+            bucket[at] = next;
+        }
+    }
+    // What a node waits for, and what waits for it, by slot. One pass over the graph's own edge
+    // reader: every kind of edge, and through nothing -- the two nodes are both nodes of the plan.
+    std::vector<std::vector<uint32_t>> waitsFor(plan.topo.size());
+    std::vector<std::vector<uint32_t>> waitsOn(plan.topo.size());
+    for (size_t at = 0; at < plan.topo.size(); ++at) {
+        for (const camel::execute::ExecutionPredecessor &predecessor :
+             camel::execute::executionPredecessorsOf(graph, plan.topo[at])) {
+            if (predecessor.node >= blocks) {
+                continue;
+            }
+            const uint32_t slot = plan.topoIndexByRef[predecessor.node];
+            if (slot >= plan.topo.size() || slot == at) {
+                continue;
+            }
+            waitsFor[at].push_back(slot);
+            waitsOn[slot].push_back(static_cast<uint32_t>(at));
+        }
+    }
+    const uint32_t noNode = kInvalidNodeRef;
+    // The earliest bucket a node may take and the latest, its cause on either side.
+    std::vector<int64_t> earliest(plan.topo.size(), 0);
+    std::vector<int64_t> latest(plan.topo.size(), static_cast<int64_t>(steps.size()));
+    std::vector<uint32_t> earliestAfter(plan.topo.size(), noNode);
+    std::vector<uint32_t> latestBefore(plan.topo.size(), noNode);
+    for (size_t at = 0; at < plan.topo.size(); ++at) {
         if (stepAt[at] >= 0) {
-            next = stepAt[at];
             continue;
         }
-        before[static_cast<size_t>(next)].push_back(plan.topo[at]);
+        earliest[at] = bucket[at];
+        for (const uint32_t slot : waitsFor[at]) {
+            const int64_t need = stepAt[slot] >= 0 ? stepAt[slot] + 1 : earliest[slot];
+            if (need > earliest[at]) {
+                earliest[at]      = need;
+                earliestAfter[at] = static_cast<uint32_t>(slot);
+            }
+        }
+    }
+    for (size_t at = plan.topo.size(); at-- > 0;) {
+        if (stepAt[at] >= 0) {
+            continue;
+        }
+        for (const uint32_t slot : waitsOn[at]) {
+            const int64_t limit = stepAt[slot] >= 0 ? stepAt[slot] : latest[slot];
+            if (limit < latest[at]) {
+                latest[at]       = limit;
+                latestBefore[at] = static_cast<uint32_t>(slot);
+            }
+        }
+    }
+    std::vector<std::vector<gc_node_ref_t>> before(steps.size() + 1);
+    uint32_t moved = 0;
+    for (size_t at = plan.topo.size(); at-- > 0;) {
+        if (stepAt[at] >= 0) {
+            continue;
+        }
+        if (earliest[at] > latest[at]) {
+            if (why != nullptr) {
+                const uint32_t waitedFor =
+                    earliestAfter[at] == noNode ? noNode : plan.topo[earliestAfter[at]];
+                const uint32_t waiting =
+                    latestBefore[at] == noNode ? noNode : plan.topo[latestBefore[at]];
+                if (earliestAfter[at] != noNode) {
+                    *why = std::format(
+                        "the node {} (origin {}) waits for {} (origin {}), which the order puts at "
+                        "{}, and {} (origin {}) waits for it at {}: the chains leave no place "
+                        "between them",
+                        plan.topo[at],
+                        graph.nodeOrigin(plan.topo[at]),
+                        waitedFor,
+                        graph.nodeOrigin(waitedFor),
+                        earliest[at] - 1,
+                        waiting,
+                        graph.nodeOrigin(waiting),
+                        latest[at]);
+                } else {
+                    // No step this node waits for -- the plan's own order is the thing that leaves
+                    // it no place, a node before it waiting for it.
+                    *why = std::format(
+                        "the node {} (origin {}) stands at {}, and {} (origin {}) waits for it at "
+                        "{}: the chains leave no place between them",
+                        plan.topo[at],
+                        graph.nodeOrigin(plan.topo[at]),
+                        bucket[at],
+                        waiting,
+                        graph.nodeOrigin(waiting),
+                        latest[at]);
+                }
+            }
+            order.clear();
+            return false;
+        }
+        const int64_t place = std::min(std::max(bucket[at], earliest[at]), latest[at]);
+        if (place != bucket[at]) {
+            ++moved;
+            if (movedByRegion != nullptr && place < static_cast<int64_t>(steps.size())) {
+                const gc_node_ref_t following = steps[static_cast<size_t>(place)].node;
+                if (following < plan.regionOf.size() &&
+                    plan.regionOf[following] != ExecPlan::kNoRegion) {
+                    ++(*movedByRegion)[plan.regionOf[following]];
+                }
+            }
+        }
+        before[static_cast<size_t>(place)].push_back(plan.topo[at]);
     }
     order.reserve(plan.topo.size());
     for (size_t i = 0; i < steps.size(); ++i) {
@@ -679,7 +789,37 @@ bool chainContiguousOrder(
     // A run of the chains is an order only if the graph runs in it: every node after the nodes it
     // waits for. The chains are cut along the item graph, which leaves out the written order
     // between two halves of a divide, so the order the chains name can cross one of those edges;
-    // that order is not one a back end may walk, and the plan keeps the order it already had.
+    // that order is not one a back end may walk, and the plan keeps the order it already had. The
+    // two ends say whether each names a step, which is what tells a node that was left where the
+    // plan had it from a place the chains gave it.
+    const auto namesStep = [&](gc_node_ref_t node) {
+        if (node >= plan.topoIndexByRef.size()) {
+            return false;
+        }
+        const uint32_t slot = plan.topoIndexByRef[node];
+        return slot < stepAt.size() && stepAt[slot] >= 0;
+    };
+    // Where a node sits in the plan: the region that holds it and the item's place there. A node
+    // that names no step has neither, and says so.
+    const auto whereOf = [&](gc_node_ref_t node, uint32_t &regionOut, uint32_t &itemOut) {
+        regionOut = ExecPlan::kNoRegion;
+        itemOut   = ExecPlan::kNoRegion;
+        if (node >= plan.regionOf.size()) {
+            return;
+        }
+        const uint32_t r = plan.regionOf[node];
+        if (r == ExecPlan::kNoRegion || r >= plan.regions.size()) {
+            return;
+        }
+        regionOut                          = r;
+        const ExecPlan::ExecRegion &region = plan.regions[r];
+        for (uint32_t k = 0; k < region.itemCount; ++k) {
+            if (plan.items[plan.regionItems[region.itemBegin + k]].node == node) {
+                itemOut = k;
+                return;
+            }
+        }
+    };
     if (order.size() != plan.topo.size()) {
         if (why != nullptr) {
             *why = std::format(
@@ -704,13 +844,26 @@ bool chainContiguousOrder(
             }
             if (place[predecessor.node] >= static_cast<int64_t>(i)) {
                 if (why != nullptr) {
+                    uint32_t regionOfNode = 0;
+                    uint32_t itemOfNode   = 0;
+                    uint32_t regionOfPred = 0;
+                    uint32_t itemOfPred   = 0;
+                    whereOf(order[i], regionOfNode, itemOfNode);
+                    whereOf(predecessor.node, regionOfPred, itemOfPred);
                     *why = std::format(
-                        "the node {} (origin {}) waits for {} (origin {}), which the order puts "
-                        "at {} after it at {}",
+                        "the node {} (origin {}, step={}, region {}, item {}) waits for {} (origin "
+                        "{}, step={}, region {}, item {}), which the order puts at {} after it at "
+                        "{}",
                         order[i],
                         graph.nodeOrigin(order[i]),
+                        namesStep(order[i]) ? "yes" : "no",
+                        regionOfNode,
+                        itemOfNode,
                         predecessor.node,
                         graph.nodeOrigin(predecessor.node),
+                        namesStep(predecessor.node) ? "yes" : "no",
+                        regionOfPred,
+                        itemOfPred,
                         place[predecessor.node],
                         i);
                 }
@@ -721,10 +874,20 @@ bool chainContiguousOrder(
     }
     if (order == plan.topo) {
         if (why != nullptr) {
-            *why = "the chains already run in the order the plan has";
+            *why = std::format(
+                "the chains already run in the order the plan has, and moved {} of {} nodes that "
+                "name no step",
+                moved,
+                plan.topo.size() - steps.size());
         }
         order.clear();
         return false;
+    }
+    if (why != nullptr) {
+        *why = std::format(
+            "moved {} of {} nodes that name no step",
+            moved,
+            plan.topo.size() - steps.size());
     }
     return true;
 }
