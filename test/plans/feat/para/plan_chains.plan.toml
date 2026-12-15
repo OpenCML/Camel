@@ -1,0 +1,52 @@
+tier = "fast"
+
+# P1 of `internal/work/release-0-3-0/prl-single-path-spec.cn.md` (L381): the plan's linear order is
+# arranged chain by chain, so a back end that emits the plan as one run reads a chain as a run of
+# positions and no other chain's step stands inside it. `test::plan_chains` prints what the region
+# model says of every graph: the chain of each item, in the plan's order, and whether the order
+# really is the plan's own.
+#
+# The case below reads one region of `map_ordered_effects`: `region=0 items=9 chains=4` prints
+# `seq=0,0,1,1,1,2,3,3,3`, a run per chain (the execution order the plan is built from interleaves
+# them: `seq=0,0,1,1,2,1,3,3,3`). It is read across the four back ends, which is the other half of the
+# criterion: the plan's order is the one every back end walks, and they agree on the result.
+
+# A region whose chains are only contiguous across an edge the item graph leaves out on purpose (the
+# written order between two self-call halves) keeps the order the plan is built in and prints
+# `ok=no`; the case below reads a program whose regions do not.
+
+[[tests]]
+name = "prl.plan_chains_are_runs"
+kind = "behavior"
+tier = "fast"
+desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and one per chain. Every region of this program names its chains in runs: the plan's linear order is arranged chain by chain where the graph's edge order allows it, and these regions allow it. Read on the four back ends: the plan is the order they all walk, and they agree on the result."
+case = "../../../cases/para/core/map_ordered_effects.cml"
+args = ["${case}", "test::plan_chains", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const summary = lines.filter((line) => line.startsWith('PLANCHAINS summary '))
+assert(summary.length === 1, `no summary line: ${input.normalized.stdout.slice(0, 2000)}`)
+assert(summary[0].includes('ok=yes'), `a region names its chains out of runs: ${summary[0]}`)
+assert(summary[0].includes('interleaved=0'), `a region names its chains out of runs: ${summary[0]}`)
+const regions = lines.filter((line) => line.startsWith('PLANCHAINS region='))
+assert(regions.length >= 1, `the plan named no region: ${input.normalized.stdout.slice(0, 2000)}`)
+let forks = 0
+for (const line of regions) {
+  assert(line.includes('sorted=yes'), `the region's items are not in the plan's order: ${line}`)
+  const seq = / seq=([0-9,]*)$/.exec(line)
+  assert(seq !== null, `no chain column: ${line}`)
+  const chains = seq[1].split(',').map((name) => Number(name))
+  const runs = chains.filter((name, at) => at === 0 || name !== chains[at - 1])
+  assert(new Set(runs).size === runs.length, `a chain is named in two runs: ${line}`)
+  const declared = / chains=(\d+) /.exec(line)
+  if (declared !== null && Number(declared[1]) > 1) { forks += 1 }
+}
+assert(forks >= 1, `no region of this plan holds more than one chain, so nothing here is read: ${summary[0]}`)
+}
+"""
