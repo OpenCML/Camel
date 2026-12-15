@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 247,
-  "tip": "d43259dd9bf011bd7f35925c75af3a1d55cb5562",
+  "promotion": 250,
+  "tip": "1a153b79f8602aa07d21fec63f6134425858e7db",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cpp/operator_rules.h (cpp), src/compile/src/gct/builder_func.cpp (shared) and 3 more changed)",
-    "note": "1154 entries of the fast layer declare more than one back end (3892 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1154,
-    "copies": 3892,
+    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/kernel/core/mm/gen.cpp (shared), src/kernel/core/mm/growable.cpp (shared) changed)",
+    "note": "1156 entries of the fast layer declare more than one back end (3900 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1156,
+    "copies": 3900,
     "names": [
       "fvm",
       "inline_fvm",
@@ -489,15 +489,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 460,
-    "hash": "ccf2fad0afd9d8c7cf5a7efc74735cba94519759a3191be2684575caaecb8b20"
+    "hash": "d4ca6a5a1fe98c3164cd13871a71cfd6d1a0fa29ea15321d41a29551c5964c15"
   },
   "jobs": 8,
-  "measured_at": "2026-12-15T07:28:18.473Z",
+  "measured_at": "2026-12-15T13:25:37.804Z",
   "readings": {
-    "total": 8424,
-    "pass": 8130,
-    "fail": 224,
-    "red": 224,
+    "total": 8432,
+    "pass": 8141,
+    "fail": 221,
+    "red": 221,
     "not_run": 0,
     "skip": 65,
     "known": 5,
@@ -511,75 +511,52 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-15-promotion-246-reds.tsv",
+    "against": "2026-12-15-promotion-249-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round"
-    ],
+    "unattributed_reds": [],
     "vanished_reds": 2,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "benchmarks.smoke benchmarks.rq3.rnn_residual"
+    ],
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-15-promotion-247-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-15-promotion-250-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
-        "reason": "the re-run ended fail"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-15-promotion-247-reds.tsv",
-  "red_table_rows": 224,
-  "durations_file": "internal/reports/2026-12-15-promotion-247-durations.tsv",
-  "durations_on": "record/promotion-247-d43259dd9bf0",
-  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-247-reds.tsv",
-  "new_red_names": [
-    "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round"
+  "missing_cases": [
+    "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+    "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round"
   ],
-  "merges_in_range": [
-    "d43259dd9b Merge lane/C-1210-1417-typecall-value-arguments into integration",
-    "edc70e505c Merge lane/C-1210-1428-kind-switch-outside-home into integration",
-    "ecbfe94ec5 Merge lane/C-1210-1422-verdict-enum-and-help into integration",
-    "e55b3fdc2d docs: the reference says what a match type guard can read, and the merged-branch reminder says how old its count is",
-    "eb83ef47eb docs: the frame pool fix names its landing and its readings, the type call card says what the reference decides about a constas value in a guard, and the arena retirement plan records why it waits",
-    "e017c4fa50 docs: the frame pool fix names its landing, the item names the three branches in flight, and the three small lanes are listed",
-    "6bada22e58 Merge lane/C-1210-1430-frame-pool-race into integration",
-    "232811756d docs: the frame pool fix is recorded as handed back, and two races the thread report left get their own cards",
-    "3eac6a53fa docs: the item branch list names only the branches that still exist, so the channel can read the item",
-    "7b0c3c07fb docs: the release history gains the published promotion and the landed bound-kill case, and the card names its landing",
-    "eef0162b6e Merge lane/C-1210-1433-count-the-bound-kill into integration",
-    "87d9dc1b5d Merge record/promotion-246-b12100a0d65a into integration"
-  ],
-  "cards_read_at": "066b41733605e68f1c0fc9c44590c1f5b6cddb41",
+  "red_table": "internal/reports/2026-12-15-promotion-250-reds.tsv",
+  "red_table_rows": 221,
+  "durations_file": "internal/reports/2026-12-15-promotion-250-durations.tsv",
+  "durations_on": "record/promotion-250-1a153b79f860",
+  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-250-reds.tsv",
+  "cards_read_at": "1a153b79f8602aa07d21fec63f6134425858e7db",
   "cards_at_publish": {
-    "read_at": "066b41733605e68f1c0fc9c44590c1f5b6cddb41",
-    "known_by_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round",
-        "card": "C-1210-1419"
-      }
-    ],
+    "read_at": "1a153b79f8602aa07d21fec63f6134425858e7db",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
-  "pushed_develop_sha": "d43259dd9bf011bd7f35925c75af3a1d55cb5562",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "44144307e4f084babeb2e8e403b662408ba0da35",
+  "pushed_develop_sha": "1a153b79f8602aa07d21fec63f6134425858e7db",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
