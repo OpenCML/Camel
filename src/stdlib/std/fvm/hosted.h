@@ -48,9 +48,12 @@ class FastVMHostImage {
     }
     /// What an interpreter is constructed over.
     bytecode_vec_t &codes() { return codes_; }
+    /// The image as a reading sees it: where each graph's bytecode sits in `codes()`.
+    std::span<const BytecodeIndex> graphs() const { return graphs_; }
 
   private:
     bytecode_vec_t codes_;
+    std::vector<BytecodeIndex> graphs_;
     std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;
 };
 

@@ -73,6 +73,42 @@ inline bool isPickDispatchJump(bytecode_vec_t &codes, size_t index) {
     return false;
 }
 
+/// Whether control at `curr` reaches `next` by falling through: every instruction in between is a
+/// chain mark (FORK, JOINCHAIN, ENDCHAIN). A chain mark is a boundary and nothing else -- at P = 1
+/// the three pass straight through -- and an image carries one only when its compile asked for the
+/// fork points, so for every image without them this is the "is the next instruction" test, and
+/// for the one image with them it is that test read through the boundaries.
+inline bool fallsThroughTo(const bytecode_vec_t &codes, size_t curr, size_t next) {
+    if (next <= curr || curr >= codes.size()) {
+        return false;
+    }
+    for (size_t pc = curr + codes[curr].opsize; pc < next; pc += codes[pc].opsize) {
+        const OpCode opcode = codes[pc].opcode;
+        if (opcode != OpCode::FORK && opcode != OpCode::JOINCHAIN && opcode != OpCode::ENDCHAIN) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The instruction control falls into `index` from, chain marks looked through, for the same
+/// reason: "does anything fall into this instruction" has one answer whether a mark stands in
+/// between or not, and the image without marks is the one the answer was written for.
+/// Returns `index` when nothing precedes the instruction (`findPrev`'s own convention).
+inline size_t findPrevThroughChainMarks(bytecode_vec_t &codes, size_t index) {
+    size_t prev = findPrev(codes, index);
+    while (prev != index &&
+           (codes[prev].opcode == OpCode::FORK || codes[prev].opcode == OpCode::JOINCHAIN ||
+            codes[prev].opcode == OpCode::ENDCHAIN)) {
+        const size_t before = findPrev(codes, prev);
+        if (before == prev) {
+            break;
+        }
+        prev = before;
+    }
+    return prev;
+}
+
 /**
  * If this JUMP's target is another JUMP, fold the chain:
  * remove the skipped middle JUMP so the first JUMP targets the final destination.
@@ -140,8 +176,10 @@ class JumpToNextStrategy : public IOptimizeStrategy {
         Bytecode &bc = codes[curr];
         size_t next  = bc.fastop[0];
 
-        // Target is fall-through; the JUMP is redundant
-        if (next == curr + 1) {
+        // Target is fall-through; the JUMP is redundant. A chain mark before the target is fallen
+        // through the same way the jump falls on it: the jump is removed all the same, and an
+        // image without chain marks is unaffected.
+        if (fallsThroughTo(codes, curr, next)) {
             removeop(codes, curr, pcOrigins);
             redirect(codes, curr, -1, pcOrigins);
 
@@ -208,7 +246,7 @@ class JoinCleanupStrategy : public IOptimizeStrategy {
             size_t next = nbc.fastop[0];
             if (next == curr) {
                 // JUMP targets this JOIN: check whether the previous insn is TAIL or RETN
-                size_t prev   = findPrev(codes, j);
+                size_t prev   = findPrevThroughChainMarks(codes, j);
                 Bytecode &pbc = codes[prev];
 
                 // After TAIL/RETN this JUMP is unreachable; remove it
@@ -227,7 +265,7 @@ class JoinCleanupStrategy : public IOptimizeStrategy {
 
         // No JUMP targets this JOIN and nothing falls through into it (every arm returned):
         // it is unreachable. A JOIN reached by fall-through still writes the branch's value.
-        const size_t prev = findPrev(codes, curr);
+        const size_t prev = findPrevThroughChainMarks(codes, curr);
         const bool fallsThrough =
             prev == curr || !(codes[prev].opcode == OpCode::TAIL ||
                               codes[prev].opcode == OpCode::RETN ||

@@ -26,7 +26,7 @@ export const TRANSLATE = new Set([
   'std::agir', 'std::argir', 'std::jgir',
   'std::cml', 'std::cpp', 'std::cpp::module_file', 'std::cpp::inspect',
   'std::topo_node_seq', 'std::tfdump',
-  'std::fvm::bytecode', 'std::fvm::linked_bytecode',
+  'std::fvm::bytecode', 'std::fvm::linked_bytecode', 'std::fvm::fork_mirror',
   'std::fvm::jit_asm', 'std::fvm::jit_bin',
   'std::fvm::jit_rmir', 'std::fvm::jit_mir',
   'onnx::export',

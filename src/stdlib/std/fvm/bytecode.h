@@ -127,10 +127,10 @@ enum class OpCode : uint8_t {
     // the chain taken, it waits for it and continues after ENDCHAIN. ENDCHAIN ends a segment that
     // another thread runs. JOINCHAIN is not JOIN above: that one merges the arms of a branch.
     //
-    // Their operands (the chain's entry, the continuation) belong to the emitter that writes them;
-    // no image holds one of these yet. A number is what an image carries, so these three are
-    // appended after the last instruction: every instruction that came before them keeps the
-    // number it had.
+    // Their operands (the chain's entry, the continuation) belong to the emitter that writes them,
+    // and only an image whose compile asked for the fork points holds one. A number is what an
+    // image carries, so these three are appended after the last instruction: every instruction
+    // that came before them keeps the number it had.
     FORK,
     JOINCHAIN,
     ENDCHAIN,
@@ -144,9 +144,14 @@ static_assert(
     "image already carries is renumbered: the dispatch table and every image are indexed by that "
     "number.");
 
-/// The instructions that jump to the pc in their operands (getJumpTargetPc).
+/// The instructions that name a pc in their operands (getJumpTargetPc): the two jumps, a loop's
+/// test, and the two chain instructions. FORK names the head of the chain it offers and JOINCHAIN
+/// the place a thread goes on at when its chain was taken; both are graph-relative before linking
+/// and absolute after, as a jump is, so whatever moves an instruction and moves the jumps with it
+/// moves these too.
 inline bool hasJumpTarget(OpCode opcode) {
-    return opcode == OpCode::JUMP || opcode == OpCode::LTST || opcode == OpCode::LEND;
+    return opcode == OpCode::JUMP || opcode == OpCode::LTST || opcode == OpCode::LEND ||
+           opcode == OpCode::FORK || opcode == OpCode::JOINCHAIN;
 }
 
 inline bool hasDynamicOperands(OpCode opcode) {

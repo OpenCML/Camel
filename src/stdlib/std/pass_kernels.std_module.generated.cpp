@@ -32,6 +32,7 @@ std::size_t installAll() {
     camelRegisterPass_devirtualizeKernel();
     camelRegisterPass_fastVmJitKernel();
     camelRegisterPass_fastVmKernel();
+    camelRegisterPass_forkMirrorKernel();
     camelRegisterPass_gcBlocksKernel();
     camelRegisterPass_gcConfigKernel();
     camelRegisterPass_gcForeignResourceKernel();
