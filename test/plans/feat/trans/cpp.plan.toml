@@ -888,3 +888,14 @@ expect_stdout_contains = ["cost__g_1"]
 expect_output_not_contains = ["lambda(", "TranslationRefused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "refuses_a_stream_type"
+desc = "A stream type (`T..`) is a recipe, and the source this pass writes has no way to hold one: a program whose parameter is a stream is refused with a reason that names the stream type, rather than the type going unspelled and the program being refused somewhere else."
+kind = "negative"
+case = "../../../cases/compile/stream/arms_consume_once.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 1
+expect_stderr_contains = ["std::cpp has no spelling for a stream type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
