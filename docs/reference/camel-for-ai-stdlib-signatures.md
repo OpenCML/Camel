@@ -19,10 +19,11 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 90 name(s)
+**`Built-in functions`** — no import — 91 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
+std::mem::collect: () => void
 int: (x: i32) => int
 int: (x: int) => int
 int: (x: f32) => int
