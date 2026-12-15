@@ -51,3 +51,18 @@ slot_t __builtin__mem_blocks__(ArgsView &with, ArgsView &norm, camel::core::cont
         structType);
     return rtdata::toSlot(result);
 }
+
+slot_t
+__builtin__mem_collect__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
+    (void)with;
+    (void)norm;
+    (void)ctx;
+    // One full collection, asked for here and run at the next safepoint of the scheduler that
+    // reached this call. The request, not the collection: a collection started where the caller
+    // happens to stand would free objects under C++ code still holding them (gen.h, atSafepoint_),
+    // and whether an operator call is such a point differs between the back ends. The collection
+    // drains the deferred releases with it (gen.cpp, majorGC), so a reading of the counters taken
+    // after the safepoint is the one of a collected heap.
+    camel::core::mm::autoSpace().requestMajorCollection("std::mem::collect()");
+    return NullSlot;
+}

@@ -35,3 +35,15 @@ expect_output_contains = ["a program std::cpp writes has", "not available on thi
 expect_output_not_contains = ["yet", "has no translation"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "blocks.mem_collect.not_available_in_cpp"
+desc = "`std::cpp` writes a program that has no heap of the Camel runtime, so `std::mem::collect()` is not available on that target: the refusal says the boundary of the target, and it does not say the translation is still to be written -- a capability the target lacks is not a gap in the pass."
+kind = "negative"
+case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 1
+expect_output_contains = ["a program std::cpp writes has", "not available on this target"]
+expect_output_not_contains = ["yet", "has no translation"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

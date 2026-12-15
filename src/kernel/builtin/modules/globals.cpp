@@ -2186,6 +2186,12 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         OperatorGroup::create(
             "std::mem::blocks",
             {{"std:op/mem_blocks", StaticFuncTypeResolver::create({}, {}, memBlocksStructType())}}),
+        // `std::mem::collect()`: one full collection, run where the program asks for it, so the
+        // reading `blocks()` gives next is the one of a collected heap. A measurement entry
+        // beside the counters, with no result of its own.
+        OperatorGroup::create(
+            "std::mem::collect",
+            {{"std:op/mem_collect", StaticFuncTypeResolver::create({}, {}, Type::Void())}}),
         // ======= Macros =======
         OperatorGroup::create(
             "__cmp__",

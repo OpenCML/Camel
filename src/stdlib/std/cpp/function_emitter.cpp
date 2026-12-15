@@ -1117,6 +1117,16 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 "no runtime block space of its own: the counters are not available on this target",
                 describeFunction(g)));
     }
+    if (uri == "std:op/mem_collect") {
+        refuse(
+            g,
+            ref,
+            std::format(
+                "{} runs a collection of the Camel runtime's heap, and a program std::cpp writes "
+                "has "
+                "no runtime heap of its own: the collection is not available on this target",
+                describeFunction(g)));
+    }
     // `s[k]` with a struct on the left: the field the name denotes
     // (src/kernel/builtin/operators/ops.cpp, reachable through a declaration of the built-in
     // `:op/idx_str`, which is what the interpreter reads a field through). A record is a C++
