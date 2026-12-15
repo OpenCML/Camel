@@ -71,6 +71,14 @@ if (loadClass === null) {
     // ratio would be reading the one number the record just said it cannot support.
     check('the record says whether the host could be read', false, JSON.stringify(summaryDoc && summaryDoc.load))
 } else if (loadClass.comparable) {
+    const ratio = row && typeof row.child_ms === 'number' && row.child_ms > 0 ? row.cpu_ms / row.child_ms : null
+    // The line a person reading a passing run needs: the figure, the bar, and the load the bar was
+    // allowed to be read under. A run on a host above its core count prints the other line instead,
+    // so neither reading is silent about whether this measurement was taken.
+    console.log(
+        `  measured: cpu_ms/child_ms = ${ratio === null ? 'n/a' : ratio.toFixed(2)} >= 0.75 ` +
+            `(1m load ${loadClass.load1} on ${loadClass.nproc} cores)`,
+    )
     check(
         'the figure says the case was working, not waiting',
         row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms >= row.child_ms * 0.75,
@@ -78,8 +86,8 @@ if (loadClass === null) {
     )
 } else {
     console.log(
-        `  not measured: host load ${loadClass.load1} against ${loadClass.nproc} cores -- ` +
-            `${loadClass.sentence}`,
+        `  not measured: the 0.75 share of the wall clock was not measured -- host load ` +
+            `${loadClass.load1} against ${loadClass.nproc} cores -- ${loadClass.sentence}`,
     )
     check(
         'the figure is a figure taken on a host that cannot be read',
