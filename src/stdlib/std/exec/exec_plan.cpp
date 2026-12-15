@@ -531,11 +531,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.layout =
             each ? camel::runtime::LoopLayout{0, 0} : camel::runtime::LoopView(graph, ref).layout();
         if (!each) {
-            // Which region ends a round. The kind of exit it makes -- one value, or a run the
-            // collection joins element by element -- is that region's own record (`GCRegionExit`,
-            // the builder wrote it there), so the plan names the region and a reader asks the graph
-            // for the kind instead of keeping a copy of the answer beside the counts.
-            loop.bodyRegion = bodyRegion;
+            // Which region ends a round, and -- read here once, where the graph is in hand -- which
+            // kind of exit the round makes: one value, or a run the collection joins element by
+            // element (the builder wrote the kind into that region's record, `GCRegionExit`). The
+            // driver reads the answer off this record; a round is the hot path and does not ask the
+            // graph again for a fact its plan was built with.
+            loop.bodyRegion   = bodyRegion;
+            loop.handsOutARun = view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
         }
         if (!each && loop.collectionCount != 0) {
             // How the collection slots are read is a question about storage, asked of the frozen
@@ -553,13 +555,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // A round that hands out a run puts a whole array in the slot's place, so the cell a
             // slot read only at its end would keep is the run and not its last element: such a
             // slot keeps every element the rounds handed out (`LoopLayout::lastOnlyCollections`).
-            // The kind of exit is the body region's record, asked here where the graph is in hand
-            // and not carried in the layout.
-            loop.layout.lastOnlyCollections =
-                loop.bodyRegion != 0 &&
-                        view.region(loop.bodyRegion).exit == camel::graph::RegionExit::Spread
-                    ? 0
-                    : readers.lastOnly;
+            loop.layout.lastOnlyCollections = loop.handsOutARun ? 0 : readers.lastOnly;
         }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.

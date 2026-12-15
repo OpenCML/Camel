@@ -109,11 +109,14 @@ struct ExecLoop {
     uint32_t condEnd         = 0;
     uint32_t stateCount      = 0;     // k
     uint32_t collectionCount = 0;     // s
-    /// The region the LOOP's body is in. That region's record holds the kind of exit a round
-    /// makes (`GCRegionExit`: one value, or a run the collection joins element by element), and a
-    /// reader asks the graph for it there instead of keeping the answer beside these counts. 0 for
-    /// an EACH, which has no state and no collection slot for a run to be joined into.
+    /// The region the LOOP's body is in, and the kind of exit a round makes: one value, or a run
+    /// the collection joins element by element (`GCRegionExit`, which the builder wrote into that
+    /// region's record). The kind is read once here, where the graph is in hand, and the driver
+    /// reads it off this record: a round is the hot path, and asking the graph again each round
+    /// would re-answer a question the plan already answered. 0 and false for an EACH, which has no
+    /// state and no collection slot for a run to be joined into.
     uint32_t bodyRegion = 0;
+    bool handsOutARun   = false;
     /// The two counts above as the layout the graph answers, taken from `LoopView` where the plan
     /// is built: the run-time side takes a component's place out of one record, as the graph side
     /// does, instead of adding the offset itself.

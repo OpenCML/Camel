@@ -15,9 +15,7 @@
 namespace camel::core::rtdata {
 BytesObject::BytesObject(size_t length, mm::Block *block)
     : Object(camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject))),
-      // The bit says which of the two allocations this value was born from, and the finalizer
-      // cannot take it away the way it takes `block_`.
-      length_(block != nullptr ? (length | kBlockFlag) : length), block_(block) {}
+      length_(length), block_(block) {}
 BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator) {
     // Snapshot first: the source may be a GC value, and both the allocation below and the
     // block creation can move it at a safepoint.
@@ -54,7 +52,7 @@ BytesObject *BytesObject::adopt(mm::Block *block, size_t length, mm::IAllocator 
 std::string_view BytesObject::view() const {
     return {block_ != nullptr ? reinterpret_cast<const char *>(block_->data()) : data_, size()};
 }
-size_t BytesObject::size() const { return length_ & ~kBlockFlag; }
+size_t BytesObject::size() const { return length_; }
 bool BytesObject::equals(const Object *other, const type::Type *, bool) const {
     return isOfSameCls(this, other) && view() == static_cast<const BytesObject *>(other)->view();
 }
@@ -77,9 +75,11 @@ void BytesObject::print(std::ostream &os, const type::Type *) const {
 }
 void BytesObject::updateRefs(const RefRelocator &, const type::Type *) {}
 void BytesObject::finalize() noexcept {
+    // The block is handed to the deferred release queue, which runs after the collection: the sweep
+    // that derives this value's payload size from `heldBlock()` reads the pointer after the
+    // finalizer has run, and the value itself is released in that same sweep.
     if (block_ != nullptr) {
         block_->releaseFromFinalizer();
-        block_ = nullptr;
     }
 }
 mm::Block *BytesObject::heldBlock() const noexcept { return block_; }
