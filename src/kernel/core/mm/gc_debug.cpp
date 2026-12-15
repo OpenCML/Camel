@@ -158,8 +158,7 @@ void GenerationalAllocatorWithGC::throwIfVerificationFailed(
 
 bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
     const GrowableFreeListAllocator &allocator, rtdata::Object *object, std::string_view regionName,
-    AllocRegion expectedRegion, std::vector<HeapVerificationIssue> &issues,
-    std::string_view path) const {
+    std::vector<HeapVerificationIssue> &issues, std::string_view path) const {
     if (!allocator.contains(object)) {
         return false;
     }
@@ -186,16 +185,6 @@ bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
             reinterpret_cast<uintptr_t>(header),
             reinterpret_cast<uintptr_t>(object)));
         return true;
-    }
-    if (header->region() != expectedRegion) {
-        issues.push_back(makeIssue(
-            "Object header region tag does not match owning allocator",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            reinterpret_cast<uintptr_t>(header),
-            reinterpret_cast<uintptr_t>(object)));
     }
     return true;
 }
@@ -240,13 +229,7 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
     if (!object) {
         return true;
     }
-    if (autoRegionContainsPayload(
-            elderGenSpace_,
-            object,
-            "auto.elder",
-            AllocRegion::ElderGen,
-            issues,
-            path) ||
+    if (autoRegionContainsPayload(elderGenSpace_, object, "auto.elder", issues, path) ||
         autoRegionContainsPayload(largeObjSpace_, object, issues, path)) {
         return true;
     }
@@ -259,7 +242,7 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
 
 void GenerationalAllocatorWithGC::validateAllocatedHeaders(
     std::vector<HeapVerificationIssue> &issues, const GrowableFreeListAllocator &allocator,
-    std::string_view regionName, AllocRegion expectedRegion) const {
+    std::string_view regionName) const {
     allocator.iterateAllocated([&](ObjectHeader *header) {
         if (!header->isValid()) {
             issues.push_back(makeIssue(
@@ -270,15 +253,6 @@ void GenerationalAllocatorWithGC::validateAllocatedHeaders(
                 std::string(regionName),
                 reinterpret_cast<uintptr_t>(header)));
             return;
-        }
-        if (header->region() != expectedRegion) {
-            issues.push_back(makeIssue(
-                "Object header region tag does not match owning allocator",
-                {},
-                {},
-                {},
-                std::string(regionName),
-                reinterpret_cast<uintptr_t>(header)));
         }
     });
 }
@@ -320,7 +294,7 @@ GenerationalAllocatorWithGC::verifyHeapUnlocked() {
             makeIssue("Elder-generation free-list structure is invalid", {}, {}, {}, "auto.elder"));
     }
 
-    validateAllocatedHeaders(issues, elderGenSpace_, "auto.elder", AllocRegion::ElderGen);
+    validateAllocatedHeaders(issues, elderGenSpace_, "auto.elder");
     validateAllocatedHeaders(issues, largeObjSpace_);
 
     struct PendingTrace {

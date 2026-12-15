@@ -249,10 +249,10 @@ static_assert(sizeof(Object) == 24, "the value header is 16 bytes plus the check
 static_assert(sizeof(Object) == 16, "the value header is 16 bytes");
 #endif
 
-// The allocator's own word sits before that header and is not part of it: the size, the age, the
-// mark, the forwarding state and the region are read from the prefix, so an allocated value takes
-// the prefix as well. These two numbers are what a move of the prefix or of the header has to keep
-// naming: the check mode's prefix is 16 bytes, the shipping one is 8.
+// The allocator's own word sits before that header and is not part of it: it records the block's
+// total size, and a check-mode build puts an eight-byte marker in front of the word, so an
+// allocated value takes the marker as well. These are the two numbers the assertions below name:
+// the check mode's prefix is 16 bytes, the shipping one is 8.
 #ifndef NDEBUG
 static_assert(
     sizeof(Object) + sizeof(mm::ObjectHeader) == 40,

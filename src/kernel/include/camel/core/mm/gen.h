@@ -293,14 +293,6 @@ class GenerationalAllocatorWithGC : public IAllocator {
     reportFatalCollectionFailure(CollectionKind kind, std::string_view reason);
 
     // ============================================================================
-    // Allocation region tag
-    // ============================================================================
-    enum AllocRegion {
-        ElderGen, // Elder space: every object below the large-object threshold
-        LargeObj, // Large-object space: payloads above the threshold
-    };
-
-    // ============================================================================
     // Elder space — free list, mark-sweep
     // ============================================================================
     // FreeList manages fragmentation; good density, slower allocation than bump.
@@ -441,8 +433,8 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     bool autoRegionContainsPayload(
         const GrowableFreeListAllocator &allocator, rtdata::Object *object,
-        std::string_view regionName, AllocRegion expectedRegion,
-        std::vector<HeapVerificationIssue> &issues, std::string_view path) const;
+        std::string_view regionName, std::vector<HeapVerificationIssue> &issues,
+        std::string_view path) const;
 
     bool autoRegionContainsPayload(
         const LargeObjectAllocator &allocator, rtdata::Object *object,
@@ -454,7 +446,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     void validateAllocatedHeaders(
         std::vector<HeapVerificationIssue> &issues, const GrowableFreeListAllocator &allocator,
-        std::string_view regionName, AllocRegion expectedRegion) const;
+        std::string_view regionName) const;
 
     void validateAllocatedHeaders(
         std::vector<HeapVerificationIssue> &issues, const LargeObjectAllocator &allocator) const;
