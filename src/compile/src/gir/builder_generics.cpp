@@ -3050,6 +3050,18 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // The body keeps the `on nodes` tags of the generic declaration: they are the same for
         // every instance, and they were resolved once (tagFactsOf remembers by node).
         const TagFacts tags = tagFactsOf(tmpl->func, camel::core::tag::Func);
+        // A type function the body applies to a `constas` parameter (`match type Bag<T, const n>`)
+        // is settled while the body is built, and settling it folds the guards its declaration
+        // writes: the values the call binds answer for them, the same values the result type is
+        // computed with.
+        std::unordered_map<std::string, data_ptr_t> bodyGuardValues;
+        for (const auto &[name, held] : constas) {
+            if (held.data != nullptr &&
+                std::dynamic_pointer_cast<PrimaryData<bool>>(held.data) != nullptr) {
+                bodyGuardValues[name] = held.data;
+            }
+        }
+        GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
         buildFuncBody(tmpl->func, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
@@ -3227,6 +3239,13 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
 Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     if (type == nullptr) {
         return nullptr;
+    }
+    // A type the body writes may apply a type function to a `constas` parameter of the declaration
+    // (`match type Bag<T, const n>`): the value is the instance's, the same one the result type is
+    // computed with, so the application is settled before the type is read any further instead of
+    // standing as a call.
+    if (!constasBindings_.empty()) {
+        type = resolveConstasValueApplications(type, constasBindings_, at);
     }
     // `typeof e` is a placeholder the front end made: the type layer holds a type variable named
     // `typeof#<n>`, and the expression the type layer knows nothing about is the tree's, under

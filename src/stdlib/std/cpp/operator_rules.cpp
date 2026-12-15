@@ -40,29 +40,33 @@ std::string OperatorCall::operand(size_t i) const {
 namespace {
 
 /// The plan's answer for an update, as the tag the standalone runtime takes (`rt::Reuse`,
-/// camel/standalone/array.h). The words are the reading's (`updateVerdictOf`,
-/// camel/runtime/storage_reuse.h), and this is the only place they are spelled for the generated
-/// code, so a row of `camel inspect --copies` and the argument of the call it describes cannot
-/// drift. `declared` -- an operator that only claims it reuses its operand -- is the block's count
-/// here too: the claim *is* that the leaf asks the array, which is what such a declaration promises
+/// camel/standalone/array.h). The verdict is the reading's (`updateVerdictOf`,
+/// camel/runtime/storage_reuse.h), and this is the only place it is named for the generated code,
+/// so a row of `camel inspect --copies` and the argument of the call it describes cannot drift.
+/// `Declared` -- an operator that only claims it reuses its operand -- is the block's count here
+/// too: the claim *is* that the leaf asks the array, which is what such a declaration promises
 /// (design principles 10.5).
 std::string reuseTag(OperatorCall &call) {
-    const std::string_view word = call.reuseWord();
-    if (word == "in-place") {
+    const std::optional<camel::runtime::UpdateVerdict> verdict = call.reuseVerdict();
+    if (!verdict.has_value()) {
+        // The node is not an update: asking the block is the answer that never writes storage
+        // another value holds.
+        return "rt::Reuse::ByCount";
+    }
+    switch (*verdict) {
+    case camel::runtime::UpdateVerdict::InPlace:
         return "rt::Reuse::InPlace";
-    }
-    if (word == "copied") {
+    case camel::runtime::UpdateVerdict::Copied:
+    case camel::runtime::UpdateVerdict::Undecided:
+        // `Copied`: the plan proved the copy. `Undecided`: the plan holds the node and decided
+        // nothing -- the copying form allocates the result by construction, and that is what the
+        // runtime entry does with `Copy`. The reading keeps the two apart; the call this rule
+        // writes is the same one, because the two rows describe one run and the form is the same.
         return "rt::Reuse::Copy";
+    case camel::runtime::UpdateVerdict::ByCount:
+    case camel::runtime::UpdateVerdict::Declared:
+        break;
     }
-    // `undecided`: the plan holds the node and decided nothing -- the copying form allocates the
-    // result by construction, and that is what the runtime entry does with `Copy`. The reading's
-    // two words stay apart; the call this rule writes is the same one, because the two rows
-    // describe one run and the form is the same.
-    if (word == "undecided") {
-        return "rt::Reuse::Copy";
-    }
-    // `by-count`, and the empty word of a node the plan has nothing to say about: asking the block
-    // is the answer that never writes storage another value holds.
     return "rt::Reuse::ByCount";
 }
 

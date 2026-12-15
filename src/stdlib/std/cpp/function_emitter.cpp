@@ -959,9 +959,9 @@ namespace {
 class NodeCall final : public OperatorCall {
   public:
     NodeCall(
-        std::string uri, std::string reuse, std::vector<CppValue> norm, std::vector<CppValue> with,
-        std::vector<const Type *> normTypes, std::vector<const Type *> withTypes,
-        std::vector<bool> withConstant, const Type *result,
+        std::string uri, std::optional<camel::runtime::UpdateVerdict> reuse,
+        std::vector<CppValue> norm, std::vector<CppValue> with, std::vector<const Type *> normTypes,
+        std::vector<const Type *> withTypes, std::vector<bool> withConstant, const Type *result,
         std::function<std::string(RuntimeDiag, const std::vector<std::string> &)> site,
         std::function<std::string()> place, std::function<std::string()> bridgeOperator,
         std::function<std::string(const Type *)> cppType,
@@ -989,11 +989,11 @@ class NodeCall final : public OperatorCall {
     std::string bridgeOperator() override { return bridgeOperator_(); }
     std::string cppType(const Type *type) const override { return cppType_(type); }
     std::string fieldName(size_t argIndex) override { return fieldName_(argIndex); }
-    std::string_view reuseWord() const override { return reuse_; }
+    std::optional<camel::runtime::UpdateVerdict> reuseVerdict() const override { return reuse_; }
 
   private:
     std::string uri_;
-    std::string reuse_;
+    std::optional<camel::runtime::UpdateVerdict> reuse_;
     std::vector<CppValue> norm_, with_;
     std::vector<const Type *> normTypes_, withTypes_;
     std::vector<bool> withConstant_;
@@ -1072,13 +1072,13 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     if (lowerHigherOrder(frame, ref, uri, out) || lowerFail(frame, ref, uri, out)) {
         return;
     }
-    // The operator this node runs, as the plan names it, and the plan's answer for the node in the
-    // words `camel inspect --copies` prints. The decision was made once, in the plan
+    // The operator this node runs, as the plan names it, and the plan's answer for the node (the
+    // reading's `UpdateVerdict`). The decision was made once, in the plan
     // (`planStorageReuse`, docs/design/arrays-memory/README.cn.md 4.3.1); a back end that decided
     // again would be a second place, so this emitter asks for both answers instead: the form to
-    // call (`ExecPlan::operatorUriFor`) and the word to hand the runtime entry (the reading's
-    // `UpdateVerdict`). They read the same `storageReuseAt`, so the call and the reading cannot
-    // name different answers for one node.
+    // call (`ExecPlan::operatorUriFor`) and the verdict to hand the runtime entry. They read the
+    // same `storageReuseAt`, so the call and the reading cannot name different answers for one
+    // node.
     const auto *operatorBody = g->nodeBodyAs<GCOperBody>(ref);
     const bool namesAnOperator =
         operatorBody != nullptr && operatorBody->oper != camel::core::kNoOper &&
@@ -1088,9 +1088,6 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
         namesAnOperator ? g->execPlan().operatorUriFor(ref) : std::string(uri);
     const std::optional<camel::runtime::UpdateVerdict> reuse =
         namesAnOperator ? updateVerdictOf(g->execPlan(), ref) : std::nullopt;
-    const std::string_view reuseWord =
-        reuse.has_value() ? std::string_view(camel::runtime::updateVerdictWord(*reuse))
-                          : std::string_view();
     const OperatorRule *rule = findOperatorRule(running);
     // `std::mem::blocks()` reads the runtime's own block space, which is an introspection of this
     // runtime: a program std::cpp writes has no block space of the runtime at all, so on this
@@ -1252,7 +1249,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     }
     NodeCall call(
         uri,
-        std::string(reuseWord),
+        reuse,
         std::move(norm),
         std::move(with),
         std::move(normTypes),
