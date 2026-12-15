@@ -212,10 +212,128 @@ static bytecode_vec_t compileRuntimeGraph(
         }
     }
 
+    // The fork points of the image: the plan cuts a region's items into chains, and a region with
+    // more than one chain is a place an idle thread can be given work (the single execution path's
+    // first kind of fork point). The plan already lays the chains out one after another in its own
+    // linear order, so the image needs nothing from here but the boundaries.
+    //
+    // One fork point, in the order the design gives it: a fork for each chain the thread offers,
+    // the thread's own chain, then for each offered chain its join, the chain, and the end of its
+    // segment.
+    //
+    //   FORK B(k-1) .. FORK B1   ; pushed in the reverse of the order the chains are laid out, so
+    //                            ; that the joins meet them in that order (last pushed, first met)
+    //   <chain 0>                ; the chain the thread runs itself
+    //   JOINCHAIN cont1 <chain 1> ENDCHAIN
+    //   ...
+    //   JOINCHAIN cont(k-1) <chain k-1> ENDCHAIN
+    //   cont:                    ; where a thread whose chain was taken waits and goes on
+    //
+    // At P = 1 no marker is pushed, so a fork is straight through into chain 0, a join is straight
+    // through into the chain it would have waited for, and ENDCHAIN ends nobody's segment: the
+    // image runs the order the plan has. `emitForkPoints` is the request's, and it is the only
+    // difference between the image the parallel scheduler compiles and the one std::fvm and
+    // std::jit compile.
+    struct ChainMark {
+        OpCode op = OpCode::FORK;
+        /// The place whose pc the instruction names (FORK: the chain's head; JOINCHAIN: where a
+        /// thread goes on). The pc is not known until the walk reaches that place.
+        std::optional<size_t> targetPlace;
+    };
+    unordered_map<size_t, vector<ChainMark>> chainMarksAt;
+    unordered_map<size_t, vector<size_t>> chainMarksNamed; // place -> instructions naming it
+    if (opt.emitForkPoints && plan.regionsBuilt) {
+        // The place in the plan of a region item, and the place just after it: a branch item is
+        // its head through its merge, so the instruction after it is the one after the merge.
+        const auto placeSpan = [&](const camel::runtime::ExecPlan &p,
+                                   uint32_t itemIndex) -> std::optional<std::pair<size_t, size_t>> {
+            const auto nodeRef = p.items[itemIndex].node;
+            if (nodeRef >= p.topoIndexByRef.size()) {
+                return std::nullopt;
+            }
+            const size_t head = p.topoIndexByRef[nodeRef];
+            if (p.items[itemIndex].kind == camel::runtime::ExecPlan::ExecItemKind::Branch) {
+                const auto &branch = p.branches[p.items[itemIndex].branch];
+                return std::pair<size_t, size_t>{head, static_cast<size_t>(branch.merge) + 1};
+            }
+            return std::pair<size_t, size_t>{head, head + 1};
+        };
+        for (const auto &region : plan.regions) {
+            if (region.chainCount < 2) {
+                // One chain, or a region that runs inline: no fork point, nothing to emit.
+                continue;
+            }
+            vector<size_t> heads, conts;
+            bool usable = true;
+            for (uint32_t c = region.chainBegin; c < region.chainBegin + region.chainCount; ++c) {
+                const uint32_t from = plan.regionChainStarts[c];
+                const uint32_t to   = plan.regionChainStarts[c + 1];
+                if (from >= to) {
+                    usable = false;
+                    break;
+                }
+                const auto head =
+                    placeSpan(plan, plan.regionItems[region.itemBegin + plan.regionChains[from]]);
+                const auto last =
+                    placeSpan(plan, plan.regionItems[region.itemBegin + plan.regionChains[to - 1]]);
+                if (!head || !last) {
+                    usable = false;
+                    break;
+                }
+                heads.push_back(head->first);
+                conts.push_back(last->second);
+            }
+            if (!usable || heads.size() < 2) {
+                // A region this walk cannot place in the plan emits no fork point rather than one
+                // at a guessed pc: an image that runs the order it already has is correct, and a
+                // marker at the wrong boundary is not.
+                continue;
+            }
+            // The chain laid out first is the thread's own; the others are offered, the last one
+            // pushed first.
+            for (size_t c = heads.size(); c-- > 1;) {
+                chainMarksAt[heads[0]].push_back({OpCode::FORK, heads[c]});
+            }
+            for (size_t c = 1; c < heads.size(); ++c) {
+                chainMarksAt[heads[c]].push_back({OpCode::JOINCHAIN, conts[c]});
+                chainMarksAt[conts[c]].push_back({OpCode::ENDCHAIN, std::nullopt});
+            }
+        }
+    }
+
+    // The marks that stand before a place's first instruction, and the pcs that name that place.
+    // Called at the top of the walk for each place, and once more after the last place: a fork
+    // point at a region's exit stands before the exit's instruction, which is RETN's.
+    const auto emitChainMarksAt = [&](size_t place) {
+        if (auto marks = chainMarksAt.find(place); marks != chainMarksAt.end()) {
+            for (const ChainMark &mark : marks->second) {
+                const size_t index = bytecodes.size();
+                appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+                if (mark.targetPlace) {
+                    chainMarksNamed[*mark.targetPlace].push_back(index);
+                }
+            }
+            chainMarksAt.erase(marks);
+        }
+        if (auto named = chainMarksNamed.find(place); named != chainMarksNamed.end()) {
+            // After the marks above, so a chain's head is the instruction a thread starts at and
+            // not the join that waits for it.
+            for (const size_t index : named->second) {
+                bytecodes[index].fastop[0] = as_index(bytecodes.size());
+            }
+            chainMarksNamed.erase(named);
+        }
+    };
+
     for (size_t i = 0; i < topoSortedIndices.size(); ++i) {
         const auto runtimeNodeIndex = topoSortedIndices[i];
         const auto *record          = graph->node(runtimeNodeIndex);
         GUARD(record != nullptr, "Runtime topo node is missing runtime metadata.");
+
+        // Before this place's own instructions: the chain marks that stand at the boundary, and
+        // the pcs that name this place (a fork naming the head of the chain it offers here, a join
+        // naming the place it goes on at).
+        emitChainMarksAt(i);
 
         size_t currIdx             = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
@@ -685,6 +803,13 @@ static bytecode_vec_t compileRuntimeGraph(
         }
     }
 
+    // A fork point at the last item of a region that also ends the graph: its exit instruction is
+    // RETN, so the mark stands just before it.
+    emitChainMarksAt(topoSortedIndices.size());
+    GUARD(
+        chainMarksAt.empty() && chainMarksNamed.empty(),
+        "A chain mark names a place the walk never reaches: the fork point would run wrong.");
+
     appendBytecode(
         bytecodes,
         OpCode::RETN,
@@ -961,6 +1086,8 @@ LinkedBytecodeResult compileAndLinkGraphs(
         } break;
         case OpCode::LTST:
         case OpCode::LEND:
+        case OpCode::FORK:
+        case OpCode::JOINCHAIN:
         case OpCode::JUMP: {
             // Graph-relative before, absolute from here on .
             setJumpTargetPc(&bc, getJumpTargetPc(&bc) + offsetMap.at(info.runtimeGraph));
