@@ -10136,7 +10136,14 @@ None: choice: whether the stream is collected or read by a loop is the writer's 
 A stream is read one element at a time by the region that consumes it; a value position reads a whole value at once. To read the stream's elements as one value, write '->collect' to build the array, or write a 'loop' that reads the stream. 'println(xs->map<f>)' is refused, and 'println(xs->map<f>->collect)' is legal (design reference repetition 5).
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/stream/value_position.cml`, run as `camel test/cases/compile/stream/value_position.cml`)
+
+```camel
+func main() sync {
+    let s = stream([1, 2, 3])
+    println(s)
+}
+```
 
 ### ExitInUnusedBranch
 
