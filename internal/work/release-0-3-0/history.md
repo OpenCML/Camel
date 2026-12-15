@@ -4677,3 +4677,16 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 晋级随即在落点上起：`promote start --tip e9019d577950 --publish`，job `20261215-041451-e9019d57`，`phase measure`，日志在 `D:\Temp\camel-gate-state\promotion\20261215-041451-e9019d57\worker.log`；`develop` 在闸过之前不动。
 
 同一时间另一条车道 `lane/C-1210-1430-frame-pool-race` 已从落点起枝并提交（`81ef989e9a`，一个文件 `20+/12−`）：`getOrCreateArena` 的命中分支把布局记录的读放进 `allocateChunk` 写它时用的那把内层锁；原子的方案被否，理由是这几项字段（`frameSize` 与 `chunkFrames`/`nextChunkFrames`）是一组，只把其中两个原子化等于把一组拆成两种保护。
+
+12-15 下午，246 的 10 条新增红收窄成两批因。**8 条是 `1406`**（`0c4d9e4770`，`lane/C-1210-1406-grow-copies-when-shared`）在 `joinEachRound` 的 by-position 支上加的"先问 `writableInPlace`、否则 clone 一份副本并把槽指向副本"——并行 each 按位置收集时，每个块各写自己那份副本、父数组里各块负责的格子留 0，正是 `[294880, 249840, 0, 0, 127812, …]`。判别读数是三段同形的读数：`e2886be30b`（1406 之前）8 绿 2 红、`1ef7a52127`（1406 之后）8 红、撤回后（`32c341948c`）8 绿 2 红。
+
+规则随之改正（`D-1215-65`）：一个已交出的 `Array` 不许做结构性改动（append、grow、换块、改 numel 或 capacity），**在已有长度内按计划分好的位置写元素是允许的**。修法只动 `loop_frame.h` 一处：by-position 支恢复原地 `setSlot`、守卫收窄成"位置 < 长度"；`Keep` 与 append 支保持"问 `appendableInPlace`、否则换新值"；`block.cpp` 的 `grow` 守卫与 `array.cpp` 的 `growCompact` 守卫都保留（那是结构性的守卫，1406 加对了）。
+
+修法枝 `lane/C-1210-1432-collect-by-position-in-place` @ `32c341948c` 于 13:18 已在 integration 上：落点 `94a448f834`，`tip 形状 = 合并提交`、生成步无产物，`ls-remote` 的尖与它相等、`merge-base --is-ancestor 32c341948c 94a448f834` 为 0。
+
+另 2 条 `feat.tools.cpu_report_termination` 在 `1ef7a52127`、`e2886be30b`、`32c341948c` 三处都红且一字不差 ⇒ 与 1406 不同因，摘出另立 `C-1210-1433`。两条用例由 `1405`（`52c4755edc`）新加，244 的尖上没有这份计划（`cat-file -e` rc=128）⇒ "244 里不红"是因为名字不存在；1405 之后 `run-tests.mjs` 的三笔改动里，唯一碰输出捕获的 `13768d5bcb` 只改"写不写日志文件"与参数解析（它的说明自陈不改运行与判定），解释不了 `expected exit 0, got exit 1`；用例自己印的 `ok`/`FAIL` 行待取。
+
+物证枝：`lane/C-1210-1157-tcache-count-holders` @ `cf2ceb7192`（在 `markHandedOver` 里补一次 `retain`）判死——A 点先证明父提交 `1ef7a52127` 已经红，它即便有效也证明不了任何事——改名 `evidence/C-1210-1157-tcache-count-holders`，sha 不动、不交、不删。
+  晋级 246 于 13:34 出账、13:44 发布：`develop` 从 `a05850db5b` 到 `b12100a0d6`（318 笔）。`record.comparison` 的字面值是 `new_reds 0`、`new_crashes 0`、`vanished_reds 14`、`unread_reds 0`、`unattributed_reds 0`、`unjudgeable_reds 0`，`against` 是 `2026-12-15-promotion-244-reds.tsv`。这一趟的第一次 `publish` 被钩子拒了，原话是 `pre-push: refusing to push refs/heads/develop from this tree … merge worktree: D:\Projects\Camel`——`D:\Projects\Camel-wt\publish` 里那份被忽略的本地设置是旧副本，`mergeWorktree` 还指着主检出，于是推送的那棵树不许推自己。只改那一个键（改成发布树自己）之后，同一个 job 再跑 `publish --job` 即 `exit 0`，`ls-remote` 的 `develop` 与它相等。工具把这一趟编成 246 而不是 247，理由是 245 的 record 里没写它推过的 develop、不算基线。
+  
+  `C-1210-1433` 的用例侧修法于 13:46 落尖：`lane/C-1210-1433-count-the-bound-kill @ f6a6eac68a` 合进 `eef0162b6e`（基 `87d9dc1b5d`，也就是晋级 246 记录那笔文档）。形状是 `tip 形状 = 合并提交`、无生成步提交，面只有 `test/cases/tools/cpu_report_timeout_busy.mjs` 与 `…_sleep.mjs` 两个文件（`68+/9-`），两者都不是构建输入。判据改成读 `counts.timedOut` 与 `counts.notcomparable` 两格之和；`busy` 那条的 `0.75` 与 `0.75 量到了` 那一行仍要在负载可比的机器上量，构建机（32 核、1m load 43–56）与工作站（Windows，没有 CPU 报告那条路）都给不出，故先试工作站上的 WSL2，探针先读它自己的 `/proc/loadavg`。
