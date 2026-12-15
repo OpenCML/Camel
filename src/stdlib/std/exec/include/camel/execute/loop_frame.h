@@ -26,10 +26,12 @@
 #include "camel/execute/loop_driver.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <utility>
 
 namespace camel::execute {
@@ -696,11 +698,20 @@ inline void joinEachRound(
 
     const bool byPosition =
         loop.join == camel::runtime::ExecLoop::Join::Position && loop.cursorSlot == UINT32_MAX;
-    // A value another name or another task can reach keeps its own storage: what this round writes
-    // goes into a copy, and the slot is given the copy, so the object the other reader holds is not
-    // rewritten under it. The copy is made from `arrayType`, which is where the element storage
-    // class comes from; a value this name alone holds is written in place as before.
-    if (!(byPosition ? value->writableInPlace() : value->appendableInPlace())) {
+    // The value another name or another task can reach keeps its own storage when this round adds
+    // to it: appending changes the value's length, and the slot is given the copy, so the object
+    // the other reader holds is not rewritten under it. Writing an element at a position the value
+    // already has is not such a change -- the length stays, and the positions are the ones the plan
+    // gave on the value the parent started -- so a by-position round writes in place.
+    if (byPosition) {
+        GUARD(
+            static_cast<uint64_t>(round) < value->numel(),
+            std::format(
+                "A by-position round writes at position {} of a loop value of length {}: the "
+                "positions are planned within the length the value has",
+                round,
+                value->numel()));
+    } else if (!value->appendableInPlace()) {
         ::Array *copy = static_cast<::Array *>(
             value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
         value = copy;
