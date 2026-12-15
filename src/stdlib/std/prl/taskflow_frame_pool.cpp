@@ -3,6 +3,9 @@
 
 #include "taskflow.h"
 
+#include "camel/utils/assert.h"
+#include "camel/utils/log.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -99,6 +102,24 @@ TaskflowFramePool::~TaskflowFramePool() {
         std::scoped_lock lock(livePools().mutex);
         livePools().ids.erase(poolId_);
     }
+#ifndef NDEBUG
+    // The invariant both lists rest on reads them once more at the end: no frame of the pool is
+    // still active, and no frame of a dropped arena was marked after the drop's scan. Every mark is
+    // made without the arena's lock, so a mark landing after a scan is only visible in a read like
+    // this one. A build without assertions has neither the read nor the line after it.
+    for (auto &[_, arena] : arenas_) {
+        assertNoActiveFrames(*arena);
+    }
+    for (auto &arena : retiredArenas_) {
+        assertNoActiveFrames(*arena);
+    }
+    CAMEL_LOG_DEBUG_S(
+        "TaskflowFramePool",
+        "pool {}: read {} live and {} dropped arena(s) for frames left active",
+        poolId_,
+        arenas_.size(),
+        retiredArenas_.size());
+#endif
     for (auto &[_, arena] : arenas_) {
         freeChunks(*arena);
     }
@@ -106,6 +127,27 @@ TaskflowFramePool::~TaskflowFramePool() {
         freeChunks(*arena);
     }
 }
+
+#ifndef NDEBUG
+void TaskflowFramePool::assertNoActiveFrames(const GraphArena &arena) {
+    // The invariant the pool rests on: nothing of the arena is in use. Every mark is made without
+    // the arena's lock, so this is what reads the arena once more, at the end, when no thread of
+    // the pass is left to take a frame -- a frame active here was marked after the arena's drop
+    // could have scanned it, which is exactly the ordering the drop's flag exists to refuse.
+    for (const GraphArena::Chunk &chunk : arena.chunks) {
+        for (size_t i = 0; i < chunk.frames; ++i) {
+            auto *frame = reinterpret_cast<Frame *>(chunk.base + i * arena.frameSize);
+            ASSERT(
+                !isActive(frame),
+                std::format(
+                    "A dropped frame arena holds an active frame (frame {} of a chunk of {}): the "
+                    "frame was marked active after the drop's scan.",
+                    i,
+                    chunk.frames));
+        }
+    }
+}
+#endif
 
 void TaskflowFramePool::freeChunks(GraphArena &arena) {
     for (const GraphArena::Chunk &chunk : arena.chunks) {
@@ -129,12 +171,20 @@ uintptr_t TaskflowFramePool::arenaKey(camel::runtime::GCGraph *graph) {
 // (traceActiveFrames). A set of the active frames of each graph cost a hash insert and an
 // erase per call, under the graph's mutex.
 bool TaskflowFramePool::isActive(Frame *frame) {
-    return std::atomic_ref<Frame *>(frame->next_).load(std::memory_order_relaxed) != nullptr;
+    return std::atomic_ref<Frame *>(frame->next_).load(std::memory_order_seq_cst) != nullptr;
 }
 
 void TaskflowFramePool::setActive(Frame *frame, bool active) {
+    // The mark and the arena's drop flag are the two locations of one handshake: a thread marks a
+    // frame here and then reads the flag, and the drop raises the flag and then reads the frames.
+    // Both pairs are seq_cst so that the two sides cannot each miss the other -- a mark the scan
+    // did not see while its thread also did not see the flag would leave a frame marked active in
+    // a dropped arena, and a relaxed pair permits exactly that interleaving. Clearing the mark is
+    // not part of the handshake and stays relaxed.
     std::atomic_ref<Frame *>(frame->next_)
-        .store(active ? frame : nullptr, std::memory_order_relaxed);
+        .store(
+            active ? frame : nullptr,
+            active ? std::memory_order_seq_cst : std::memory_order_relaxed);
 }
 
 void TaskflowFramePool::giveBack(LocalArena &local) {
@@ -245,14 +295,31 @@ bool TaskflowFramePool::retireArena(camel::runtime::GCGraph *graph) {
         GraphArena &arena = *it->second;
         {
             std::scoped_lock frames(arena.mutex);
+            // Raised before the scan, and put down again when the scan finds a frame in use: a
+            // thread marks a frame active without this lock, so a mark that lands after the scan
+            // below would be invisible to it, and the arena would be dropped with that frame --
+            // and with the graph the frame names -- still in use. `acquire` reads this after every
+            // mark and takes the mark back when it is up (see there); the flag and the frames are
+            // read and written in the same order on the two sides (`isActive`/`setActive`) so that
+            // neither side can miss the other.
+            arena.retiring.store(true, std::memory_order_seq_cst);
+            bool inUse = false;
             for (const GraphArena::Chunk &chunk : arena.chunks) {
                 for (size_t i = 0; i < chunk.frames; ++i) {
                     auto *frame = reinterpret_cast<Frame *>(chunk.base + i * arena.frameSize);
                     if (isActive(frame)) {
-                        // A task is still inside a frame of this arena: nothing is dropped now.
-                        return false;
+                        inUse = true;
+                        break;
                     }
                 }
+                if (inUse) {
+                    break;
+                }
+            }
+            if (inUse) {
+                // A task is still inside a frame of this arena: nothing is dropped now.
+                arena.retiring.store(false, std::memory_order_seq_cst);
+                return false;
             }
         }
         arenaId = arena.arenaId;
@@ -332,50 +399,66 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
 
 Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
-    LocalArena &local = localArena(layout->graph, layout);
     if constexpr (camel::profile::kProfile) {
         ++camel::profile::counters::thread().frameTake;
     }
-    if (local.free.empty()) {
-        if constexpr (camel::profile::kProfile) {
-            ++camel::profile::counters::thread().frameListEmpty;
+    for (;;) {
+        LocalArena &local = localArena(layout->graph, layout);
+        if (local.free.empty()) {
+            if constexpr (camel::profile::kProfile) {
+                ++camel::profile::counters::thread().frameListEmpty;
+            }
+            GraphArena &arena = *local.arena;
+            std::scoped_lock lock(arena.mutex);
+            if (arena.freeFrames.empty())
+                allocateChunk(arena, 1);
+            const size_t take = std::min(arena.freeFrames.size(), kLocalRefill);
+            local.free.assign(
+                arena.freeFrames.end() - static_cast<std::ptrdiff_t>(take),
+                arena.freeFrames.end());
+            arena.freeFrames.resize(arena.freeFrames.size() - take);
         }
-        GraphArena &arena = *local.arena;
-        std::scoped_lock lock(arena.mutex);
-        if (arena.freeFrames.empty())
-            allocateChunk(arena, 1);
-        const size_t take = std::min(arena.freeFrames.size(), kLocalRefill);
-        local.free.assign(
-            arena.freeFrames.end() - static_cast<std::ptrdiff_t>(take),
-            arena.freeFrames.end());
-        arena.freeFrames.resize(arena.freeFrames.size() - take);
-    }
-    Frame *frame = local.free.back();
-    local.free.pop_back();
-    // The frame's header is the pool's: the layout it was made with, at the offset every frame of
-    // this chunk has (`Frame::layoutOffset`). A frame whose header names another layout was
-    // written past its tail by the frame before it on the chunk -- `dynamicArea_` is the frame's
-    // flexible tail, so one slot too many lands in the header of the next frame, and every read
-    // after that resolves the frame's slots through a layout of another graph. The take is where
-    // it is caught: the store that did it is the defect, and this says which frame took the damage.
-    GUARD(
-        frame->frameLayout() == layout,
-        std::format(
-            "Taskflow frame taken for graph '{}' carries another layout (frame {}, carried {}, "
-            "asked {}): a frame of this chunk was written past its last slot",
-            layout->graph->name(),
-            static_cast<const void *>(frame),
-            static_cast<const void *>(frame->frameLayout()),
-            static_cast<const void *>(layout)));
+        Frame *frame = local.free.back();
+        local.free.pop_back();
+        // The frame's header is the pool's: the layout it was made with, at the offset every frame
+        // of this chunk has (`Frame::layoutOffset`). A frame whose header names another layout was
+        // written past its tail by the frame before it on the chunk -- `dynamicArea_` is the
+        // frame's flexible tail, so one slot too many lands in the header of the next frame, and
+        // every read after that resolves the frame's slots through a layout of another graph. The
+        // take is where it is caught: the store that did it is the defect, and this says which
+        // frame took the damage.
+        GUARD(
+            frame->frameLayout() == layout,
+            std::format(
+                "Taskflow frame taken for graph '{}' carries another layout (frame {}, carried {}, "
+                "asked {}): a frame of this chunk was written past its last slot",
+                layout->graph->name(),
+                static_cast<const void *>(frame),
+                static_cast<const void *>(frame->frameLayout()),
+                static_cast<const void *>(layout)));
 #ifndef NDEBUG
-    std::fill_n(
-        frame->slotBase(),
-        local.arena->runtimeDataType->size(),
-        camel::core::mm::kDebugUninitializedSlot);
+        std::fill_n(
+            frame->slotBase(),
+            local.arena->runtimeDataType->size(),
+            camel::core::mm::kDebugUninitializedSlot);
 #endif
-    clearGcSlots(frame);
-    setActive(frame, true);
-    return frame;
+        clearGcSlots(frame);
+        setActive(frame, true);
+        // The mark above is not under the arena's lock, and the drop's scan is: a mark that lands
+        // after that scan would leave the arena dropped with this frame -- and the graph the frame
+        // names -- in use. The arena raises its flag before that scan, so the mark is ordered
+        // against it here: put the frame back as free and look the graph up again. That is the same
+        // arena when the scan found a frame in use and dropped nothing (and then the frame is taken
+        // again with the flag down), the arena made for whatever holds the graph's address when the
+        // drop went through. This read and the mark above are seq_cst, as the scan and the flag
+        // are, so neither side can miss the other (see `setActive`).
+        if (local.arena->retiring.load(std::memory_order_seq_cst)) [[unlikely]] {
+            setActive(frame, false);
+            local.free.push_back(frame);
+            continue;
+        }
+        return frame;
+    }
 }
 
 void TaskflowFramePool::release(Frame *frame) {

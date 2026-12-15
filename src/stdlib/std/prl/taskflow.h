@@ -75,6 +75,12 @@ class TaskflowFramePool {
         ::Tuple *staticArea{nullptr};
         size_t chunkFrames{0};     // Frames of a full chunk.
         size_t nextChunkFrames{0}; // Frames of the next chunk: doubles up to chunkFrames.
+        // Raised under `mutex` before the scan that decides a drop, and put down when that scan
+        // finds a frame in use. A frame is marked active without this lock; a thread reads this
+        // after its mark and takes the mark back when it is up, so a frame marked after the scan
+        // is never carried into the drop with the arena. The flag and the frame marks are seq_cst
+        // on both sides, so the scan and the marking thread cannot each miss the other.
+        std::atomic<bool> retiring{false};
         // Guards the two lists below. Taken when a thread's own list of the graph runs empty
         // or over (LocalArena), not per call.
         std::mutex mutex;
@@ -93,6 +99,9 @@ class TaskflowFramePool {
     static void giveBack(LocalArena &local);
     static bool isActive(Frame *frame);
     static void setActive(Frame *frame, bool active);
+#ifndef NDEBUG
+    static void assertNoActiveFrames(const GraphArena &arena);
+#endif
     LocalArena &
     localArena(camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout);
     GraphArena &
