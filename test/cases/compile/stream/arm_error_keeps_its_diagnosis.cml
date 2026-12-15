@@ -1,9 +1,10 @@
 /**
- * A stream read in one arm of a branch and again in the other: a stream is a value, so each arm
- * that a path reaches runs it on its own, and the two reads are legal together. When the second arm
- * is given up because of a mistake in it, the mistake is what the writer has to see, and nothing
- * about the stream hides it.
+ * A stream read in one arm of a branch and again in the other: each arm that a path reaches runs
+ * it on its own, so the two reads are legal together. When the second arm is given up because of a
+ * mistake in it, the mistake is what the writer has to see, and nothing about the stream hides it.
  */
+
+import stream
 
 func count(n: int) => int.. {
     return step(n)
@@ -18,9 +19,9 @@ func step(n: int) => () => (int, int..)? {
 func main() sync {
     let s = count(2)
     if true then {
-        println(loop acc = 0 for x in s do acc + x)
+        println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
     } else {
-        println(loop acc = 0 for x in s do acc + x)
+        println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
         println(nowhere_name)
     }
 }
