@@ -84,6 +84,7 @@ if (changedFiles.length === 0) {
         bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
         pin: readPin(repoRoot),
         rangesOf,
+        cwd: repoRoot,
         check: true,
     })
     if (wouldRewrite === null) {
@@ -100,5 +101,6 @@ if (changedFiles.length === 0) {
         bin: process.env.CAMEL_CLANG_FORMAT || 'clang-format',
         pin: readPin(repoRoot),
         rangesOf,
+        cwd: repoRoot,
     })
 }

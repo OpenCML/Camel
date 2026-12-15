@@ -4,7 +4,7 @@
 // `formatWithPin` in check mode: it judges the changed lines with `--dry-run -Werror`, writes nothing,
 // and answers with the files the formatter would rewrite -- or null when no pinned formatter is here,
 // because "could not judge" is not "nothing to rewrite". The formatter is a stand-in script that
-// reports its version, and in a dry run fails for a file whose name says it is unformatted.
+// reports its version, and in a dry run fails for a file that holds two spaces in a row.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,7 +31,7 @@ fs.writeFileSync(
         "if (args.includes('--version')) { console.log('clang-format version 22.1.0'); process.exit(0) }",
         "const file = args[args.length - 1]",
         "if (args.includes('-i')) { require('fs').appendFileSync(file, '// formatted\\n'); process.exit(0) }",
-        "if (args.includes('--dry-run')) process.exit(file.includes('unformatted') ? 1 : 0)",
+        "if (args.includes('--dry-run')) process.exit((await import('node:fs')).readFileSync(file, 'utf8').includes('  ') ? 1 : 0)",
         'process.exit(0)',
     ]
         .join('\n')
@@ -63,6 +63,17 @@ check('check mode writes nothing', fs.readFileSync(clean, 'utf8') === 'int a;\n'
 
 const wrongPin = formatWithPin([clean], { bin, pin: 19, rangesOf, check: true, ...quiet })
 check('with no formatter of the pinned major, check mode answers null, not an empty list', wrongPin === null, JSON.stringify(wrongPin))
+
+// The file names are the judged tree's, relative to it: the answer must not depend on where the
+// caller stands. A same-named file in the caller's directory is formatted and must not be read.
+const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'clang-format-check-cwd-'))
+fs.writeFileSync(path.join(elsewhere, 'unformatted.cpp'), 'int b;\n')
+const callerDir = process.cwd()
+process.chdir(elsewhere)
+const relative = formatWithPin(['unformatted.cpp'], { bin, pin: 22, rangesOf, check: true, cwd: dir, ...quiet })
+process.chdir(callerDir)
+fs.rmSync(elsewhere, { recursive: true, force: true })
+check('a relative name is judged in the tree named by cwd, not in the directory the caller stands in', Array.isArray(relative) && relative.length === 1, JSON.stringify(relative))
 
 const written = formatWithPin([unformatted], { bin, pin: 22, rangesOf, ...quiet })
 check('without check the formatter still rewrites in place', written === true && fs.readFileSync(unformatted, 'utf8').includes('// formatted'))
