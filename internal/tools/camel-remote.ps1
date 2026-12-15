@@ -612,6 +612,10 @@ param(
     # Diagnostic build: assertion stack traces on (`npm run build -- --stack-trace`). Off by default;
     # **its readings do not decide green or red** -- use it to read a trace, then rebuild without it.
     [switch]$StackTrace,
+    # A passing case keeps what it printed, as a failing one does (`--keep-output` of the runner). For a
+    # reading that counts how often a case fails: the failing runs alone are a numerator without a
+    # denominator. Off by default; it changes what is written, not what is run or judged.
+    [switch]$KeepOutput,
     # Print the transfer's own breakdown: one line naming every segment between the run's start and
     # the host's `__CAMEL_REMOTE_SYNCED__`, and one naming what travelled. The verdict line splits a
     # run into transfer / build / plan, and "the transfer took 18 s" is a number a reader cannot act
@@ -1103,7 +1107,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy') |
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'KeepOutput') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2500,7 +2504,7 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
-        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
         $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2518,7 +2522,7 @@ if ($InstallHostBareGuard) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'Clean', 'Cancel', 'CancelCheckout'
+        'Clean', 'Cancel', 'CancelCheckout', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($guardAlsoGiven).Count -gt 0) {
         $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -4056,6 +4060,7 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
+    if ($KeepOutput) { $tierArg += ' --keep-output' }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
     # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
