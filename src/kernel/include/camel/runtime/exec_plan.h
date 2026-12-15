@@ -859,6 +859,21 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
 /// goes to (`calleeOf`), and which operators take a piece is the operator table's answer.
 void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf);
 
+/// The nodes of `plan` in the order the cut names them: the items of each region chain after chain,
+/// with a branch's head, its arms and its merge kept around the arm regions they hold, and every
+/// node that is not an item (a value or a port the plan elides, a merge, a node in a range no arm
+/// covers) left where it stands against the item it comes before. In that order each chain is one
+/// run of positions, which is what a back end that emits the plan as one run reads
+/// (`prl-single-path-spec.cn.md`, P1: the linear order is arranged chain by chain).
+///
+/// Writes nothing and returns false -- leaving `order` empty -- when the plan holds no regions,
+/// when the order the plan already has is that one, or when the order the chains name is not one
+/// the graph runs in (a chain order that would put a node before one it waits for: the cut leaves
+/// out the written order between two halves of a divide, and a run may not). The caller builds the
+/// plan again on the order this wrote; nothing here touches the plan.
+bool chainContiguousOrder(
+    const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order);
+
 /// What a debug build prints when it finds a node the plan holds no entry for: how many plans this
 /// process built, and the graph the last one was built for (`buildExecPlan` records both). It says
 /// which shape the fault has -- a plan never made for this graph, or a plan made for another one --
