@@ -677,8 +677,8 @@ compile.static_expansion	match_type_tag_selects_marked_types	C-1210-1377
 transforms	transpose_refuses_a_nonlinear_operator	C-1210-1376
 transforms	transpose_refuses_maximum	C-1210-1376
 consistency.values	value.higher_order.prl	C-1210-1432
-feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	C-1210-1432
-feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_waiting_case	C-1210-1432
+feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	C-1210-1433
+feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_waiting_case	C-1210-1433
 linear.loops	loops.reduce_element_view.prl	C-1210-1432
 modules.array_reduction_kernels	array_reduction_kernels.prl	C-1210-1432
 modules.array_sum_rounding	array_sum_rounding.prl	C-1210-1432
