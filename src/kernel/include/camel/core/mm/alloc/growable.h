@@ -109,9 +109,7 @@ struct GrowableSpaceConfig {
     size_t limitBytes      = 1 * GB; // Total over all segments.
     const char *limitEnv   = ""; // The option that sets limitBytes, in MB (`--spaces block_mb`):
                                  // the diagnostic names it when the space runs out.
-    // Free-list spaces only: read the size of a freed block from its header and keep no table
-    // of sizes (see FreeListAllocator). For spaces that only a collector frees.
-    bool sizesFromHeaders = false;
+
     // Free-list spaces only: whether the payloads are `rtdata::Object` values, whose size a release
     // derives from the kind and the value's own fields (no value records a size). Default false
     // means the payloads are raw memory (data blocks): there is no object at the payload, and the
@@ -186,9 +184,13 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     /// checked against the block's header instead of being asked of a value. A value is released
     /// through `free`; see `FreeListAllocator::releaseReservation`.
     void releaseReservation(void *payload, size_t payloadSize);
+    /// The release of a raw block whose length the segment that handed it out recorded; see
+    /// FreeListAllocator::freeRecorded.
+    void freeRecorded(void *payload) override;
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
-    void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;
+    void iterateAllocated(
+        const std::function<void(void *payload, size_t blockBytes)> &visitor) const override;
     void iterateObjects(const std::function<void(rtdata::Object *)> &visitor) const override;
     /// Whether `payload` is a block the space handed out and has not freed.
     bool isAllocated(void *payload) const {
@@ -228,7 +230,8 @@ class GrowableBumpAllocator final : public IAllocator, public detail::GrowableSp
     void free(void *payload, size_t payloadSize) override;
     size_t available() const override;
     bool contains(void *ptr) const override;
-    void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;
+    void iterateAllocated(
+        const std::function<void(void *payload, size_t blockBytes)> &visitor) const override;
 
     size_t segmentCount() const { return segmentCount_.load(std::memory_order_acquire); }
     const BumpPointerAllocator &segment(size_t index) const {

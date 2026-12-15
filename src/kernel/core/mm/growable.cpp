@@ -205,11 +205,7 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     const size_t segmentBytes  = nextSegmentBytes(blockBytes, count);
     FreeListAllocator *segment = nullptr;
     try {
-        segment = new FreeListAllocator(
-            segmentBytes,
-            config_.name,
-            config_.sizesFromHeaders,
-            config_.payloadIsValue);
+        segment = new FreeListAllocator(segmentBytes, config_.name, config_.payloadIsValue);
     } catch (const std::bad_alloc &) {
         throwHostExhausted(blockBytes);
     }
@@ -244,6 +240,12 @@ FreeListAllocator *GrowableFreeListAllocator::segmentOf(void *ptr) const {
         }
     }
     return nullptr;
+}
+
+void GrowableFreeListAllocator::freeRecorded(void *payload) {
+    FreeListAllocator *segment = segmentOf(payload);
+    GUARD(segment != nullptr, "freeRecorded() was given a pointer this space does not hold");
+    segment->freeRecorded(payload);
 }
 
 void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
@@ -311,7 +313,7 @@ size_t GrowableFreeListAllocator::available() const {
 }
 
 void GrowableFreeListAllocator::iterateAllocated(
-    const std::function<void(ObjectHeader *)> &visitor) const {
+    const std::function<void(void *payload, size_t blockBytes)> &visitor) const {
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     for (size_t i = 0; i < count; ++i) {
         segments_[i].load(std::memory_order_acquire)->iterateAllocated(visitor);
@@ -425,7 +427,7 @@ bool GrowableBumpAllocator::contains(void *ptr) const {
 }
 
 void GrowableBumpAllocator::iterateAllocated(
-    const std::function<void(ObjectHeader *)> &visitor) const {
+    const std::function<void(void *payload, size_t blockBytes)> &visitor) const {
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     for (size_t i = 0; i < count; ++i) {
         segments_[i].load(std::memory_order_acquire)->iterateAllocated(visitor);

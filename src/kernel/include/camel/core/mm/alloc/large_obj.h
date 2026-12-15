@@ -11,16 +11,18 @@
  * them to the system allocator and faulting fresh pages back in dominated the
  * cost of medium-sized allocations.
  *
- * A block is the object: no allocator header stands in front of the payload, so
- * the size a block holds is the size its kind states, and a walk hands the
- * objects themselves to its visitor. What a header would have recorded -- the
- * capacity a block was taken with -- is kept beside the block, in the table of
- * blocks this space has handed out, which the release path consults anyway.
+ * A block is the object: nothing stands in front of the payload, so the size a
+ * block holds is the size its kind states, and a walk hands the objects
+ * themselves to its visitor. The space records which blocks it has handed out
+ * (the pointer is the whole record); the capacity a block was taken with is
+ * derived from that size again when the block goes back, by the same size class
+ * the allocation used.
  */
 
 #pragma once
 
 #include "allocator.h"
+#include "camel/core/mm/value_size.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
@@ -36,6 +38,7 @@
 #include <mutex>
 #include <new> // for ::operator new / ::operator delete
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::core::mm {
@@ -46,8 +49,8 @@ class LargeObjectAllocator : public IAllocator {
 
     ~LargeObjectAllocator() override {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const auto &entry : allocated_) {
-            releaseBlock(entry.first);
+        for (void *payload : allocated_) {
+            releaseRecorded(payload);
         }
         allocated_.clear();
         dropCachedBlocks();
@@ -67,7 +70,7 @@ class LargeObjectAllocator : public IAllocator {
             }
         });
         void *const block = acquireBlock(capacity);
-        allocated_.emplace(block, capacity);
+        allocated_.insert(block);
         EXEC_WHEN_DEBUG({
             if (debugRegion_) {
                 invokePostAllocHook(AllocEvent{block, capacity, debugRegion_});
@@ -86,20 +89,14 @@ class LargeObjectAllocator : public IAllocator {
         if (LIKELY(it == allocated_.end())) {
             return;
         }
-        EXEC_WHEN_DEBUG({
-            GUARD(
-                it->second == sizeClass(payloadSize),
-                "The payload size stated at release does not match the block that was handed out");
-        });
-        const size_t capacity = it->second;
         allocated_.erase(it);
-        recycleBlock(payload, capacity);
+        recycleBlock(payload, sizeClass(payloadSize));
     }
 
     void reset() override {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const auto &entry : allocated_) {
-            releaseBlock(entry.first);
+        for (void *payload : allocated_) {
+            releaseRecorded(payload);
         }
         allocated_.clear();
         dropCachedBlocks();
@@ -125,15 +122,8 @@ class LargeObjectAllocator : public IAllocator {
             if (it == allocated_.end()) {
                 continue;
             }
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    it->second == sizeClass(request.payloadSize),
-                    "The payload size stated at release does not match the block that was handed "
-                    "out");
-            });
-            const size_t capacity = it->second;
             allocated_.erase(it);
-            recycleBlock(request.payload, capacity);
+            recycleBlock(request.payload, sizeClass(request.payloadSize));
         }
     }
 
@@ -141,15 +131,16 @@ class LargeObjectAllocator : public IAllocator {
     /// a visitor and no size to read from one: the visitor reads the size from the object's kind.
     void iterateObjects(const std::function<void(rtdata::Object *)> &visitor) const override {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const auto &entry : allocated_) {
-            visitor(static_cast<rtdata::Object *>(entry.first));
+        for (void *payload : allocated_) {
+            visitor(static_cast<rtdata::Object *>(payload));
         }
     }
 
     /// The interface's header visitor, which this space cannot serve: a block here has no header.
     /// Refuses in every build -- a walk that quietly visited nothing would read as a space holding
     /// nothing, and the sweep would then count every large object dead.
-    void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override {
+    void iterateAllocated(
+        const std::function<void(void *payload, size_t blockBytes)> &visitor) const override {
         (void)visitor;
         std::fprintf(
             stderr,
@@ -189,6 +180,15 @@ class LargeObjectAllocator : public IAllocator {
         releaseBlock(block);
     }
 
+    /// Give back a block the space recorded, when the caller holds the pointer and not the length:
+    /// the block's value states its own size, so the capacity comes from the kind by the same size
+    /// class the allocation used. Only the container's own reclaim (reset, the destructor) is
+    /// such a caller -- a release of a value states its size and goes through free.
+    void releaseRecorded(void *payload) {
+        auto *object = static_cast<rtdata::Object *>(payload);
+        recycleBlock(payload, sizeClass(sizeForFree(object->kind(), object)));
+    }
+
     static void releaseBlock(void *block) {
         ::operator delete(block, std::align_val_t(alignof(slot_t)));
     }
@@ -204,9 +204,10 @@ class LargeObjectAllocator : public IAllocator {
     }
 
     const char *debugRegion_{nullptr}; // Used for debug hooks.
-    /// The blocks this space has handed out, and the capacity each was taken with -- the number a
-    /// header in front of the payload would have recorded.
-    std::unordered_map<void *, size_t> allocated_;
+    /// The blocks this space has handed out. The pointer is the whole record: the capacity a
+    /// block was taken with is the size class its value's size gives, both at allocation and at
+    /// release.
+    std::unordered_set<void *> allocated_;
     std::unordered_map<size_t, std::vector<void *>> cachedBlocks_; // capacity -> free blocks
     size_t cachedBytes_ = 0;
     mutable std::mutex mutex_;

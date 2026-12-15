@@ -8,7 +8,6 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 #include "camel/utils/log.h"
-#include "header.h"
 
 #ifndef NDEBUG
 #include "camel/core/mm/debug_hook.h"
@@ -22,8 +21,9 @@
 #include <cstring> // for std::memset
 #include <memory>
 #include <mutex>
-#include <thread>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 
 namespace camel::core::mm {
 
@@ -79,14 +79,16 @@ class BumpPointerAllocator : public IAllocator {
         }
 
         // ASAN: the bytes above the old top are poisoned; this block is being handed out, so take
-        // the poison off before the header and the caller's payload are written into it
-        // (`asan_region.h`).
+        // the poison off before the caller's payload is written into it (`asan_region.h`).
         asan_region::unpoison(currentTop, total_size);
 
-        // Install the object header and store the aligned total size.
-        installHeader(currentTop, total_size);
-
-        std::byte *result = currentTop + sizeof(ObjectHeader);
+        // The block is its payload: nothing is written in front of it, so the space records the
+        // length it handed out -- the only answer a release or a walk has.
+        std::byte *result = currentTop;
+        {
+            std::lock_guard<std::mutex> lock(recordsMutex_);
+            blocks_.push_back(BlockRecord{result, total_size});
+        }
 
         EXEC_WHEN_DEBUG({
             CAMEL_LOG_DEBUG_S(
@@ -129,17 +131,22 @@ class BumpPointerAllocator : public IAllocator {
         withExclusiveAccess([&] {
             GUARD(containsUnlocked(payload), "Pointer does not belong to this allocator");
 
-            // While both numbers exist -- the size the releasing code states and the size the
-            // allocator wrote into the header -- a release site whose statement has drifted is
-            // caught here rather than corrupting the block handed out next.
-            EXEC_WHEN_DEBUG({
+            // The record this space keeps is the only answer a release has; a statement that
+            // disagrees with it is caught here rather than rolling the top back past a block the
+            // space did not hand out at that length.
+            {
+                std::lock_guard<std::mutex> lock(recordsMutex_);
+                GUARD(!blocks_.empty(), "Free pointer was not allocated by this allocator");
                 GUARD(
-                    totalFor(payloadSize) == headerOf(payload)->size(),
-                    "The payload size stated at release does not match the block's header");
-            });
+                    blocks_.back().payload == payload &&
+                        blocks_.back().bytes == totalFor(payloadSize),
+                    "The payload size stated at release does not match the block the allocation "
+                    "recorded");
+                blocks_.pop_back();
+            }
 
-            // Roll top_ back to the object header position.
-            auto *newTop = reinterpret_cast<std::byte *>(payload) - sizeof(ObjectHeader);
+            // Roll top_ back to where the block starts: the block is its payload.
+            auto *newTop = reinterpret_cast<std::byte *>(payload);
 
             EXEC_WHEN_DEBUG({
                 auto *oldTop = top_.load(std::memory_order_relaxed);
@@ -181,6 +188,10 @@ class BumpPointerAllocator : public IAllocator {
     void reset() override {
         withExclusiveAccess([&] {
             begin_ = start_;
+            {
+                std::lock_guard<std::mutex> lock(recordsMutex_);
+                blocks_.clear();
+            }
             // ASAN: after a reset nothing is handed out; the whole space goes back under the
             // shadow, and `alloc` takes the poison off the blocks it hands out.
             asan_region::poison(start_, capacity());
@@ -200,7 +211,7 @@ class BumpPointerAllocator : public IAllocator {
 
     size_t capacity() const { return static_cast<size_t>(end_ - start_); }
 
-    // Bytes held by blocks (headers included).
+    // Bytes held by the blocks, each block being its payload.
     size_t used() const {
         return static_cast<size_t>(top_.load(std::memory_order_acquire) - begin_);
     }
@@ -219,21 +230,15 @@ class BumpPointerAllocator : public IAllocator {
     std::byte *top() const { return top_.load(std::memory_order_acquire); }
     std::byte *end() const { return end_; }
 
-    void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override {
+    void iterateAllocated(
+        const std::function<void(void *payload, size_t blockBytes)> &visitor) const override {
         withExclusiveAccess([&] {
-            std::byte *current     = begin_;
+            std::lock_guard<std::mutex> lock(recordsMutex_);
             std::byte *topSnapshot = top_.load(std::memory_order_relaxed);
-            while (current < topSnapshot) {
-                ObjectHeader *header = reinterpret_cast<ObjectHeader *>(current);
-
-                // Validate the header.
-                size_t obj_size = header->size();
-                GUARD(obj_size >= sizeof(ObjectHeader), "Invalid object size");
-                GUARD(obj_size % alignof(slot_t) == 0, "Object size not aligned");
-                GUARD(current + obj_size <= topSnapshot, "Object extends beyond top");
-
-                visitor(header);
-                current += obj_size;
+            for (const BlockRecord &block : blocks_) {
+                GUARD(block.bytes % alignof(slot_t) == 0, "Object size not aligned");
+                GUARD(block.payload + block.bytes <= topSnapshot, "Object extends beyond top");
+                visitor(block.payload, block.bytes);
             }
         });
     }
@@ -259,6 +264,10 @@ class BumpPointerAllocator : public IAllocator {
         swap(buffer_, other.buffer_);
         swap(start_, other.start_);
         swap(begin_, other.begin_);
+        {
+            std::scoped_lock recordsLock(recordsMutex_, other.recordsMutex_);
+            blocks_.swap(other.blocks_);
+        }
         std::byte *thisTop  = top_.load(std::memory_order_relaxed);
         std::byte *otherTop = other.top_.load(std::memory_order_relaxed);
         top_.store(otherTop, std::memory_order_relaxed);
@@ -270,6 +279,14 @@ class BumpPointerAllocator : public IAllocator {
     }
 
   private:
+    /// One block this space has handed out: where its payload is, and how long the block is. The
+    /// space records it when it hands the block out, because nothing in front of the payload states
+    /// the length and a release or a walk has no other answer.
+    struct BlockRecord {
+        std::byte *payload = nullptr;
+        size_t bytes       = 0;
+    };
+
     size_t capacity_;
     const char *debugRegion_{nullptr}; // Used for debug hooks; nullptr means no hook.
     std::unique_ptr<slot_t[]> buffer_;
@@ -278,6 +295,8 @@ class BumpPointerAllocator : public IAllocator {
     std::byte *begin_;
     std::atomic<std::byte *> top_;
     std::byte *end_;
+    std::vector<BlockRecord> blocks_;
+    mutable std::mutex recordsMutex_;
     mutable std::atomic<bool> exclusiveMode_{false};
     mutable std::atomic<size_t> activeOps_{0};
     mutable std::mutex exclusiveMutex_;

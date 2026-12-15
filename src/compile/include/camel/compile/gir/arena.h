@@ -5,7 +5,6 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/allocator.h"
-#include "camel/core/mm/alloc/header.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>
@@ -120,12 +119,13 @@ class GraphArena {
         const char *debugType   = nullptr;
     };
     struct Block {
-        std::byte *basePayload              = nullptr;
-        std::byte *payload                  = nullptr;
-        camel::core::mm::ObjectHeader *meta = nullptr;
-        size_t used                         = 0;
-        size_t rawCapacity                  = 0;
-        size_t capacity                     = 0;
+        std::byte *basePayload = nullptr;
+        std::byte *payload     = nullptr;
+        size_t used            = 0;
+        // The length the block was taken with, which is what the space gave it and what goes back
+        // to the space: the arena's own record, since nothing in front of the payload states it.
+        size_t rawCapacity = 0;
+        size_t capacity    = 0;
     };
     // A block is at least this large, each further block of a region doubles, up to the
     // maximum. The minimum is small on purpose: every graph that owns a constant object or a
@@ -144,9 +144,7 @@ class GraphArena {
     const std::vector<Block> &blocksOf(Region region) const {
         return region == Region::Draft ? draftBlocks_ : frozenBlocks_;
     }
-    std::vector<camel::core::mm::ObjectHeader *> &headersOf(Region region) {
-        return region == Region::Draft ? draftHeaders_ : frozenHeaders_;
-    }
+
     size_t &nextBlockBytesOf(Region region) {
         return region == Region::Draft ? nextDraftBlockBytes_ : nextFrozenBlockBytes_;
     }
@@ -159,22 +157,18 @@ class GraphArena {
         const size_t rawCapacity = requestBytes + kGuardBytes_ * 2;
         // Throws mm::MemoryExhausted when the meta space is at its limit.
         void *basePayload    = camel::core::mm::metaSpace().alloc(rawCapacity, alignof(slot_t));
-        auto *header         = camel::core::mm::headerOf(static_cast<std::byte *>(basePayload));
         std::byte *payload   = static_cast<std::byte *>(basePayload) + kGuardBytes_;
         const size_t userCap = rawCapacity - kGuardBytes_ * 2;
         std::memset(static_cast<std::byte *>(basePayload), kGuardPattern_, kGuardBytes_);
         std::memset(payload + userCap, kGuardPattern_, kGuardBytes_);
         auto &blocks = blocksOf(region);
-        auto &heads  = headersOf(region);
         blocks.push_back(
             Block{
                 .basePayload = static_cast<std::byte *>(basePayload),
                 .payload     = payload,
-                .meta        = header,
                 .used        = 0,
                 .rawCapacity = rawCapacity,
                 .capacity    = userCap});
-        heads.push_back(header);
         metrics_.blockCount++;
         nextBytes = std::min(kMaxBlockBytes_, requestBytes * 2);
         return blocks.back();
@@ -257,7 +251,6 @@ class GraphArena {
     }
     void releaseRegion(Region region, bool recycleMemory = true) {
         auto &blocks = blocksOf(region);
-        auto &heads  = headersOf(region);
         if (region == Region::Draft) {
             metrics_.draftFreedBytes += usedInRegion(Region::Draft);
             runTrackedDestructors(draftTrackedDtors_);
@@ -302,16 +295,12 @@ class GraphArena {
             EXEC_WHEN_DEBUG(
                 ASSERT(meta.validate(), "metaSpace is corrupted after GraphArena recycle."));
         }
-        if (!heads.empty()) {
-            heads.clear();
-        }
         blocks.clear();
     }
 
     std::vector<Block> draftBlocks_;
     std::vector<Block> frozenBlocks_;
-    std::vector<camel::core::mm::ObjectHeader *> draftHeaders_;
-    std::vector<camel::core::mm::ObjectHeader *> frozenHeaders_;
+
     size_t nextDraftBlockBytes_;
     size_t nextFrozenBlockBytes_;
     RegionAllocator draftAllocator_;

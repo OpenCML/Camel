@@ -29,7 +29,7 @@
 ### 0.1 槽与对象头
 
 - 槽 `slot_t` 是 `uint64_t`，`NullSlot = 0`（`src/kernel/include/camel/core/slot.h:5-7`）。没有标签位：标量按位存、指针转成整数存（`camel/core/rtdata/base.h:136-196`），一个槽装的是什么只由静态类型决定（`camel/core/type/base.h` 的 `isGCTraced`）。半精度放低 16 位；复数装箱（`rtdata/complex.h:26`）。
-- 值对象的基类 `rtdata::Object`（`rtdata/base.h:70`）只有虚表指针，虚函数是 `equals`、`clone`、`print`、`onMoved`、`updateRefs`、`finalize`、`heldBlock`；没有类型指针、没有计数。分配器在对象前面放一个 `ObjectHeader`（`camel/core/mm/alloc/header.h:23`，Release 下 8 字节：48 位大小或转发地址、4 位年龄、标记位、转发位、4 位区号）。
+- 值对象的基类 `rtdata::Object`（`rtdata/base.h:70`）只有虚表指针，虚函数是 `equals`、`clone`、`print`、`onMoved`、`updateRefs`、`finalize`、`heldBlock`；没有类型指针、没有计数。**分配器不在对象前面放任何东西**：值对象本身就是块，块长由 `totalFor(载荷尺寸)` 求（见"约定"一节），对象的头（`rc`/`kind`/`flags`/`aux`）与虚表指针都在对象自己的开头。
 - 对象不知道自己的类型：追踪时由引用它的一方把类型传下来（`updateRefs(relocate, type)`，例如元组按 `TupleType` 的槽码找引用，`rtdata/tuple.h:377-389`）。相等、打印、转换先按 `TypeCode` 分派，再调对象的虚函数（`core/rtdata/equality.cpp:35`、`print.cpp:103`、`conv.cpp:65`）。
 
 ### 0.2 值的种类与布局
@@ -487,10 +487,12 @@ V2 的口径：（丁）按尺寸释放——每种值怎样算出自己的尺�
 
 - **释放者传"载荷尺寸"**：`free(void *payload, size_t payloadSize)`，`payload` 指向值对象本身。
 - **`total` 只许有一个公式、一份代码**：头文件里一个 `inline size_t totalFor(size_t payloadSize)`，
-  `total = alignUp(sizeof(ObjectHeader) + payloadSize, alignof(slot_t))`。
+  `total = alignUp(max(payloadSize, 1), alignof(slot_t))`——**只由载荷尺寸算，不加任何头的字节**。
   **alloc 用它、free 用它、走块（`iterateAllocated` / 校验扫描）也用它**——不许 alloc 里写一遍、free 里写一遍。
-- 对象头 8 字节只放 `rc/kind/flags/aux`，**块大小不再记在任何前置字节里**；Debug 下头仍是 16 字节（哨兵 8），
-  所以 `sizeof(ObjectHeader)` 由配置决定，`totalFor` 是唯一读它的地方。
+- 值对象本身就是块，**块长不记在任何前置字节里**（也没有前置字节）：对象的头只放 `rc`/`kind`/`flags`/`aux`，
+  它在对象自己的开头；`sizeof(Object)` 由配置决定（Release 16、Debug 24，多出的 8 字节是哨兵），`totalFor` 里没有它的项。
+- **原始块的长度由所属空间记，值的尺寸只从 `kind` 求**：尺寸只有一个权威——值问 `kind`，raw 块问它所属的空间。
+- **空闲链空间的块不小于它的结**：`freeListBlockBytes(p) = max(totalFor(p), 2 * sizeof(slot_t))`，这是**空间自己的下限**（一个空出来的块要装得下空闲链的结），**不改值的占位、不改 `totalFor`**，别的空间种类不因此多付。
 - `kind` 在头里 ⇒ `free` 之前仍属于这个块，**释放者读 `kind` 是安全的**；只有把 `kind` 放进载荷才有生命周期问题。
 - **容器自己回收时也问 `kind`**（12-14 决策者裁定）：`LargeObjectAllocator` 的析构与 `reset()` 只握着块头、手里没有载荷尺寸 ⇒ 按 `sizeForKind(对象)` 求，**与清扫侧同一个尺寸权威**，不在集合里另记一份尺寸。
 - **raw 块的长度由所属空间记**（决策者裁定）：meta、perm、graph 这些空间的块里没有值、没有 `kind` 可问，块长只在分配那一刻知道 ⇒ **由所属空间自己记一份**（`free_list` 的 `allocatedSizes_` 即这个形状；perm 的 bump 空间另记一份）。记录**只在空间里一处**，不放块旁边、也不让调用方另存。"尺寸只有一个权威"约束的是**值**：值的尺寸只从 `kind` 求，raw 块的长度只从所属空间求。
