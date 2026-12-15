@@ -255,6 +255,50 @@ check(
     `exit ${r.status}: ${r.out.slice(-600)}`,
 )
 
+// A case the bound ended on its first attempt and that ran to the end and failed an assertion on the
+// second: the row says why the case is red by the attempt that decided it -- an assertion, not a
+// timeout -- and keeps the first attempt's reason under `rerun`.
+{
+    const stepDir = fs.mkdtempSync(path.join(path.dirname(WORK), 'plan-launch-rerun-'))
+    const step = path.join(stepDir, 'step.mjs').split(path.sep).join('/')
+    const marker = path.join(stepDir, 'marker').split(path.sep).join('/')
+    fs.writeFileSync(
+        step,
+        "import fs from 'node:fs'\nconst marker = process.argv[2]\n" +
+            "if (!fs.existsSync(marker)) { fs.writeFileSync(marker, 'first'); setTimeout(() => {}, 60000) }\n" +
+            "else console.log('RESIDUAL live_blocks=8')\n",
+    )
+    r = run([
+        '[[tests]]', 'name = "times_out_then_fails"', 'kind = "behavior"', 'tool = "node"',
+        `args = ${JSON.stringify([step, marker])}`, 'expect_exit = 0',
+        'expect_stdout_contains = ["RESIDUAL live_blocks=7"]', 'timeout_ms = 1500', '',
+    ])
+    const summaryFile = (() => {
+        const stack = [path.join(WORK, 'results')]
+        while (stack.length) {
+            const dir = stack.pop()
+            if (!fs.existsSync(dir)) continue
+            for (const name of fs.readdirSync(dir)) {
+                const full = path.join(dir, name)
+                if (name === 'summary.json') return full
+                if (fs.statSync(full).isDirectory()) stack.push(full)
+            }
+        }
+        return null
+    })()
+    const row = summaryFile
+        ? (JSON.parse(fs.readFileSync(summaryFile, 'utf8')).test_timings || []).find((one) => one.test === 'times_out_then_fails')
+        : null
+    check(
+        'a re-run that ran to the end and failed an assertion is filed as an assertion, with the first attempt kept under rerun',
+        row && row.status === 'fail' && row.red_reason === 'assertion' && row.timed_out === false &&
+            /RESIDUAL live_blocks=7/.test(row.first_failure || '') &&
+            row.rerun && row.rerun.first_timed_out === true && row.rerun.first_red_reason === 'timeout',
+        JSON.stringify(row),
+    )
+    fs.rmSync(stepDir, { recursive: true, force: true })
+}
+
 fs.rmSync(WORK, { recursive: true, force: true })
 console.log(`plan-launch: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
