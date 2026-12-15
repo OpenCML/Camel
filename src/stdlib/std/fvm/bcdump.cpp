@@ -16,15 +16,8 @@ BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os
     os << "[index] opcode (opsize) [self] | [fastops] | <with> (norm) | extra\n";
 
     for (auto *g : allGraphs) {
-        auto bytecodes = compile(
-            context_,
-            *program,
-            g,
-            {
-                .enableTailCallDetection = true,
-                .enableInlineOperators   = true,
-                .optimizationStrategies  = OptimizationStrategyCode::All,
-            });
+        auto bytecodes = compile(context_, *program, g, kCompileStrategy);
+
         os << g->mangledName() << ":\n";
 
         int maxwidth = computeWidth(bytecodes.size());
@@ -44,15 +37,7 @@ BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os
 const camel::runtime::Program *
 LinkedBytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
-    auto linked = compileAndLink(
-        context_,
-        *program,
-        graph,
-        {
-                               .enableTailCallDetection = true,
-                               .enableInlineOperators   = true,
-                               .optimizationStrategies  = OptimizationStrategyCode::All,
-        });
+    auto linked = compileAndLink(context_, *program, graph, kCompileStrategy);
 
     os << "[index] opcode (opsize) [self] | [fastops] | <with> (norm) | extra\n";
 

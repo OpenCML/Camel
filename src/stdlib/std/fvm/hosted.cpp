@@ -8,18 +8,6 @@
 using namespace camel::core::context;
 using namespace camel::core::error;
 
-namespace {
-
-// The strategy of std::fvm (fastvm.cpp): a graph runs the same bytecode whichever scheduler
-// reaches it.
-const CompileStrategy kHostedCompileStrategy{
-    .enableTailCallDetection = true,
-    .enableInlineOperators   = true,
-    .optimizationStrategies  = OptimizationStrategyCode::All,
-};
-
-} // namespace
-
 FastVmSafepointHook &fastVmSafepointHook() noexcept {
     thread_local FastVmSafepointHook hook;
     return hook;
@@ -46,7 +34,7 @@ void FastVMHostImage::build(
         context,
         program,
         graphs,
-        kHostedCompileStrategy,
+        kCompileStrategy,
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
         0);
     codes_   = std::move(linked.codes);
