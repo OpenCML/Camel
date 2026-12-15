@@ -8454,6 +8454,11 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # existed and whose file is missing, and it names every place the file was looked for.
         Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: run {0} has no {1} under {2}/{0} (looked in plan/, late/ and the run root) and none under {3}/{0}; nothing was fetched" -f
             $runName, $fetchSuffix, $readingsRoot, $remoteLogRoot)
+        # A passing case writes its text only under -KeepOutput, and -FromThisRun reads this call's own
+        # run: a `pass/` file asked for without the switch was never written, whatever an earlier run kept.
+        if ($fetchSuffix -like 'pass/*' -and -not $KeepOutput) {
+            Write-Host '[camel-remote] -FetchFile -FromThisRun: a passing case keeps its text only when the run that measured it had -KeepOutput, and this call did not -- give -KeepOutput and -FetchFile in the one call that runs the plan'
+        }
         $code = 2
     } else {
         $fetchTarget = Join-Path (Join-Path $Path "test/results/fetched/$runName") ($fetchSuffix -replace '/', '\')
