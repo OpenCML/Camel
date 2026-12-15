@@ -372,6 +372,43 @@ Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const 
     return function->apply(typeArguments, forms);
 }
 
+std::string describeTypeWithValues(const Type *type) {
+    if (type == nullptr) {
+        return {};
+    }
+    if (type->code() != TypeCallType::typeCode()) {
+        return type->toString();
+    }
+    const auto *call                        = static_cast<const TypeCallType *>(type);
+    const std::span<const TypeValue> values = call->valuesSpan();
+    if (values.empty()) {
+        return type->toString();
+    }
+    // The text `toString` writes, with the values written the way the declaration and every use
+    // write them: `Buf<f32, const 4>` rather than `Buf<f32, 4>`.
+    const std::string &name             = call->name();
+    const std::span<Type *const> params = call->paramsSpan();
+    if (name == kExpandName || name.starts_with(kLengthsTag)) {
+        return type->toString();
+    }
+    const bool functional = name == kTypeApplyName && !params.empty() &&
+                            params.front() != nullptr &&
+                            params.front()->code() == TypeCode::TypeFunc;
+    std::string text   = functional
+                             ? static_cast<const TypeFunctionType *>(params.front())->name() + "<"
+                             : (name == kPackName ? std::string("pack") : name) + "<";
+    const size_t first = name == kTypeApplyName ? 1 : 0;
+    for (size_t i = first; i < params.size(); ++i) {
+        text += (i > first ? ", " : "");
+        text += params[i] != nullptr ? params[i]->toString() : std::string("?");
+    }
+    for (size_t i = 0; i < values.size(); ++i) {
+        text += (params.size() > first || i > 0 ? ", " : "");
+        text += "const " + values[i].toString();
+    }
+    return text + ">";
+}
+
 std::string TypeCallType::toString() const {
     if (*name_ == kExpandName) {
         return "..." + (params_[0] != nullptr ? params_[0]->toString() : std::string("?"));
