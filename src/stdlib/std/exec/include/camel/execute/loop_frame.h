@@ -568,6 +568,16 @@ eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecL
     return valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Void;
 }
 
+/// Whether the round that just ended hands its element out: a round whose condition did not hold
+/// was jumped over by `loopTest` and kept nothing, so the node's value still holds the round before
+/// it, and only a round the condition held makes an element of its own. A repetition without a
+/// condition makes one every round. Asked where a repetition delivers its rounds as a stream: the
+/// pull that ends the walk reads this before handing the round's value out.
+inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    return !loop.hasCond ||
+           camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
+}
+
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
 /// (the iteration space decides how many there are) and each round writes its own position; `Keep`
 /// starts it empty and appends the elements the rounds keep.
@@ -733,15 +743,11 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         if (loop.cursorSlot != UINT32_MAX) {
             // The space is a stream: open the consumption this construct will read through. The
-            // element itself is pulled where the round starts -- `loopTest`, or the guard of an
-            // EACH with a condition, which runs before the condition -- so nothing is read here
-            // except when the condition's ports have to name the first round before it runs.
+            // element itself is pulled where the round starts -- `loopTest` for an EACH without a
+            // condition, and for an EACH with one the guard before the condition, which pulls the
+            // round's element and binds the condition's ports (loopTest) -- so nothing is read
+            // here: a pull here as well would take two elements for one round and drop the first.
             detail::openStreamConsumption(frame, loop);
-            if (loop.hasCond && !detail::pullEachRound(frame, loop, 0)) {
-                // The space is over before a round ran: the same stop `loopTest` writes when it
-                // runs out, which the guard reads before the condition would run on nothing.
-                frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{-1}));
-            }
         } else if (!loop.intervalIterates) {
             auto *array = eachIterableArray(frame, loop);
             requireFirstDimension(array, loop.origin);
@@ -934,7 +940,16 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
         return true;
     }
     if (loop.iterates) {
-        frame.set(loop.slots[first], element);
+        if (each && loop.cursorSlot != UINT32_MAX) {
+            // The element of a round over a stream was pulled into the body's port (the guard's
+            // test, or the test that pulled it for an EACH without a condition). The ports the
+            // condition reads are bound from it here, as a counted space binds them, so a condition
+            // about the round's number -- or about a component of a space written as several
+            // sequences -- reads this round and not the one before it.
+            detail::bindEachRound(frame, loop, static_cast<size_t>(round), 0, loop.condPortCount);
+        } else {
+            frame.set(loop.slots[first], element);
+        }
         if (loop.indexPortSlot != 0) {
             // The body's second port is the round's index (an EACH; a LOOP's body has no such
             // port): the round number itself, which is what `map` and `filter` hand their element
@@ -983,12 +998,14 @@ inline bool loopEnd(
                 camel::core::context::FrameActivities::close(&frame, loop.cursorSlot + component);
             }
         }
-        if (loop.join == camel::runtime::ExecLoop::Join::Keep &&
+        if (loop.join == camel::runtime::ExecLoop::Join::Keep && !loop.delivers &&
             !detail::eachGivesNothing(frame, loop)) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
             // when its rounds are over. An EACH whose value is `void` kept nothing and has no array
-            // to trim -- its rounds wrote no value at all.
+            // to trim -- its rounds wrote no value at all -- and one that delivers its rounds as a
+            // stream has no array either: its slot holds one round's element at a time, and the
+            // consumer's pulls are what read them.
             frame.get<::Array *>(loop.stateSlot)
                 ->shrinkToFit(frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot));
         }
@@ -1122,9 +1139,14 @@ inline size_t stepLoops(
         const uint32_t index                 = code / 3;
         const camel::runtime::ExecLoop &loop = plan.loops[index];
         const auto event                     = static_cast<ExecLoopEvent>(code % 3);
-        // The guard of an EACH with a condition (ExecLoop::guard) tests the first round only: a
-        // round after it is found missing where the one before it ends (loopEnd).
-        if (loop.guard && resumedHere != kNoLoop && plan.loops[resumedHere].guardIndex == index) {
+        // The guard of an EACH with a condition (ExecLoop::guard) tests the round the repetition
+        // resumes at: a round after the first is found missing where the one before it ends
+        // (loopEnd) when the space is counted, and the ports a condition reads are bound there. A
+        // space that is pulled has neither: its element exists only when the round asks for one,
+        // and the guard's test is what asks -- so the guard is not passed over for such a
+        // repetition, or the round would run on the element of the round before it.
+        if (loop.guard && resumedHere != kNoLoop && plan.loops[resumedHere].guardIndex == index &&
+            plan.loops[resumedHere].cursorSlot == UINT32_MAX) {
             continue;
         }
         // Going back to the start of a round of a loop is not starting or testing the loops
