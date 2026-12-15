@@ -163,11 +163,10 @@ struct ExecLoop {
     /// construct *delivers* its sequence as a stream instead of collecting it into an array
     /// (`streams note 1.1`). It is read from the type of the node's value, so the graph keeps no
     /// flag for it and nothing writes it: a graph that delivers answers a `Stream`, and one that
-    /// collects answers an array or nothing. While the two encodings of a stream coexist, the
-    /// reading is narrowed to the one that makes a value a recipe -- the step machine the other
-    /// encoding hands out is a tuple holding the stream and its flag, never a `T..` -- and when
-    /// that encoding is deleted the narrowing goes with it, because the field keeps meaning what it
-    /// says here.
+    /// collects answers an array or nothing. The node's own type is the whole question: a value
+    /// whose type is a stream is a delivery, and a value of any other type -- an array, a tuple, a
+    /// struct, nothing -- is not one, so the field is read off the type alone and no reader of it
+    /// has to ask what form the value holds.
     bool delivers = false;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
