@@ -3516,6 +3516,7 @@ c5f6740005fdb911 ok test/cases/linear/runtime/var_read_before_write.cml
 4e5d401c53db3d11 ok test/cases/mm/blocks.cml
 f675a58e4fe4e5ef ok test/cases/mm/complex.cml
 16aa83f4af725f1e ok test/cases/mm/mem_blocks.cml
+31ba3429c79059da ok test/cases/mm/mem_collect.cml
 671f62f87d933ccd ok test/cases/mm/capacity/perm_query_types.cml
 b70ed975fed5efb5 ok test/cases/mm/gc/alloc_small.cml
 07de707e7087f8c2 ok test/cases/mm/gc/build_tree.cml
