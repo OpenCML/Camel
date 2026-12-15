@@ -189,6 +189,7 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
     void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;
+    void iterateObjects(const std::function<void(rtdata::Object *)> &visitor) const override;
     /// Whether `payload` is a block the space handed out and has not freed.
     bool isAllocated(void *payload) const {
         FreeListAllocator *segment = segmentOf(payload);

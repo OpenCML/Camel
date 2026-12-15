@@ -419,9 +419,8 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
             0,
             {});
     }
-    // A large block has no allocator header: what names a large object is the kind it states, and
-    // the type table, which is keyed by header, never holds one (`autoHeaderForPayload` answers
-    // nullptr for it).
+    // A large block has no allocator header: what names a large object is the kind it states. The
+    // type table holds the elder space's objects, so no entry here stands for one of these.
     // Large objects never exhaust a space, so pace their reclamation by volume:
     // once the budget is spent, ask for a major collection at the next safepoint. The request is
     // made once per pending collection, as allocElderUnlocked() makes it: a program whose arrays
@@ -454,8 +453,9 @@ void *GenerationalAllocatorWithGC::allocElderUnlocked(size_t payloadSize, size_t
     void *ptr = elderGenSpace_.alloc(payloadSize, align);
     elderBytesSinceSweep_ += payloadSize;
     stats_.elderBytesAllocated += payloadSize;
-    auto *header = headerOf(ptr);
-    objectTypes_.erase(header);
+    // The space may hand out an address a dead object used; a stale entry would name the new object
+    // with the dead one's type.
+    objectTypes_.erase(static_cast<rtdata::Object *>(ptr));
     if (UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
         pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderExhausted);
@@ -619,17 +619,6 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
     sweepLargeObjects();
 }
 
-ObjectHeader *GenerationalAllocatorWithGC::autoHeaderForPayload(rtdata::Object *object) const {
-    if (!object) {
-        return nullptr;
-    }
-    if (elderGenSpace_.contains(object)) {
-        return headerOf(object);
-    }
-    return nullptr;
-}
-
-
 bool GenerationalAllocatorWithGC::isPreciseGCType(const type::Type *objectType) {
     return objectType && objectType->isGCTraced() && objectType->code() != type::TypeCode::Ref;
 }
@@ -638,18 +627,20 @@ void GenerationalAllocatorWithGC::recordObjectTypeUnlocked(
     rtdata::Object *object, const type::Type *objectType) {
     // The table serves the heap verifier (and is a fallback for a remembered owner that came
     // without a layout). Filling it costs a hash insertion per object marked or promoted, so
-    // it is filled only once verification has been asked for.
+    // it is filled only once verification has been asked for. Its key is the object: the space that
+    // holds it is the one that can say whether it is an elder object at all.
     if (!recordLayouts_ || !isPreciseGCType(objectType) || !object) {
         return;
     }
 
-    if (ObjectHeader *header = autoHeaderForPayload(object)) {
-        objectTypes_[header] = objectType;
+    if (elderGenSpace_.contains(object)) {
+        objectTypes_[object] = objectType;
     }
 }
 
-const type::Type *GenerationalAllocatorWithGC::knownObjectTypeUnlocked(ObjectHeader *header) const {
-    auto it = objectTypes_.find(header);
+const type::Type *
+GenerationalAllocatorWithGC::knownObjectTypeUnlocked(rtdata::Object *object) const {
+    auto it = objectTypes_.find(object);
     return it == objectTypes_.end() ? nullptr : it->second;
 }
 
@@ -659,15 +650,6 @@ void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<rtdata::Obje
             continue;
         }
         object->finalize();
-    }
-}
-
-void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<ObjectHeader *> &objects) {
-    for (ObjectHeader *header : objects) {
-        if (!header) {
-            continue;
-        }
-        payloadOf<rtdata::Object>(header)->finalize();
     }
 }
 
@@ -710,9 +692,7 @@ void GenerationalAllocatorWithGC::markPhase() {
 }
 
 void GenerationalAllocatorWithGC::clearMarks() {
-
-    elderGenSpace_.iterateAllocated(
-        [](ObjectHeader *header) { payloadOf<rtdata::Object>(header)->unmark(); });
+    elderGenSpace_.iterateObjects([](rtdata::Object *object) { object->unmark(); });
     largeObjSpace_.iterateObjects([](rtdata::Object *object) { object->unmark(); });
 
     // The marks a root path cannot reach: markObject recorded every object it marked, and an object
@@ -795,9 +775,6 @@ void GenerationalAllocatorWithGC::markObject(rtdata::Object *obj, const type::Ty
         if (!current)
             continue;
 
-        void *payload        = reinterpret_cast<void *>(current);
-        ObjectHeader *header = headerOf(payload);
-
         if (current->marked())
             continue;
 
@@ -821,16 +798,15 @@ void GenerationalAllocatorWithGC::markObject(rtdata::Object *obj, const type::Ty
 }
 
 void GenerationalAllocatorWithGC::sweepOldGen() {
-    std::vector<ObjectHeader *> unreachable;
+    std::vector<rtdata::Object *> unreachable;
     size_t liveBlockBytes          = 0;
     const uint64_t sweepGeneration = blockSweepGeneration_++;
 
     size_t survived     = 0;
     size_t valuesWalked = 0;
-    elderGenSpace_.iterateAllocated(
+    elderGenSpace_.iterateObjects(
         [&unreachable, &liveBlockBytes, sweepGeneration, &survived, &valuesWalked](
-            ObjectHeader *header) {
-            auto *object = payloadOf<rtdata::Object>(header);
+            rtdata::Object *object) {
             ++valuesWalked;
 #ifndef NDEBUG
             // Every object in this space is a value, so its kind states its size: a kind nobody
@@ -841,13 +817,13 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
                 "a value in the elder space states no kind");
 #endif
             if (!object->marked()) {
-                unreachable.push_back(header);
+                unreachable.push_back(object);
             } else {
                 ++survived;
                 // The blocks the survivors still hold: only a major collection can release
                 // them, so they are the base of the next promoted-block budget. A block can be
                 // reached through several views; count it once, by identity.
-                Block *block = payloadOf<rtdata::Object>(header)->heldBlock();
+                Block *block = object->heldBlock();
                 if (block != nullptr && block->claimSweepGeneration(sweepGeneration)) {
                     liveBlockBytes += block->bytes();
                 }
@@ -869,9 +845,8 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
     // longer matches the allocation never takes the wrong number of bytes out of the space.
     std::vector<FreeRequest> release;
     release.reserve(unreachable.size());
-    for (ObjectHeader *header : unreachable) {
-        objectTypes_.erase(header);
-        auto *object = payloadOf<rtdata::Object>(header);
+    for (rtdata::Object *object : unreachable) {
+        objectTypes_.erase(object);
         release.push_back(FreeRequest{object, sizeForFree(object->kind(), object)});
     }
     elderGenSpace_.freeBulk(release);

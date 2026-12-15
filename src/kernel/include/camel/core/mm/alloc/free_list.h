@@ -20,10 +20,10 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <stdexcept>
 
 namespace camel::core::mm {
 
@@ -404,6 +404,49 @@ class FreeListAllocator : public IAllocator {
 
                 visitor(header);
                 current += obj_size;
+            }
+        }
+
+        GUARD(current == end_, "Did not reach end");
+        GUARD(fb == nullptr, "Free list not fully consumed");
+    }
+
+    /// The same walk, handing over the values this space holds. Its answer to "how long is this
+    /// block" is the one the release states: the size the value's kind gives, rounded by
+    /// `totalFor`. A block goes out only at exactly that length (`alloc`), and the release check
+    /// compares the same two numbers in every build, so the step agrees with the allocation for
+    /// every live value.
+    void iterateObjects(const std::function<void(rtdata::Object *)> &visitor) const override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::byte *current = start_;
+        FreeBlock *fb      = freeList_;
+
+        while (LIKELY(current < end_)) {
+            if (UNLIKELY(fb && reinterpret_cast<std::byte *>(fb) == current)) {
+                GUARD(fb->size >= sizeof(FreeBlock), "Free block too small");
+                GUARD(fb->size % alignof(slot_t) == 0, "Free block not aligned");
+                GUARD(current + fb->size <= end_, "Free block out of bounds");
+
+                current += fb->size;
+                fb = fb->next;
+            } else {
+                GUARD(
+                    !fb || reinterpret_cast<std::byte *>(fb) > current,
+                    "Free list ordering error");
+
+                auto *object = payloadOf<rtdata::Object>(reinterpret_cast<ObjectHeader *>(current));
+                const size_t step = totalFor(sizeForFree(object->kind(), object));
+
+                GUARD(step % alignof(slot_t) == 0, "Object size not aligned");
+                GUARD(current + step <= end_, "Object out of bounds");
+                if (fb) {
+                    GUARD(
+                        current + step <= reinterpret_cast<std::byte *>(fb),
+                        "Object overlaps with free block");
+                }
+
+                visitor(object);
+                current += step;
             }
         }
 
