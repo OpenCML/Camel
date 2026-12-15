@@ -1280,14 +1280,21 @@ class Builder {
     // The source text of the expression `expr` when it is short and on one line; empty
     // otherwise. For diagnostics that suggest source text.
     std::string sourceTextOf(const GCT::node_ptr_t &expr) const;
-    // `type` as a diagnostic should name it, when it can still hold a `typeof` placeholder. The
-    // type layer knows the placeholder as the type variable `typeof#<n>` -- an internal number,
-    // which says nothing to whoever wrote the program and, followed by the brackets of an
-    // enclosing array, reads as an array of nothing. `written` is the tree the type was written
-    // in, so each placeholder is printed as `typeof(<the expression written there>)`; where the
-    // tree or the expression cannot be reached the number stays, as `typeof(#<n>)`, and the
-    // brackets that remain are an enclosing array's own.
-    std::string describeTypeOfPlaceholders(const Type *type, const GCT::Tree *written) const;
+    // `type` as a diagnostic should name it: an application's values are the instance's, written
+    // the way the source writes them (`Out2<int, const true>`), and a `typeof` placeholder the type
+    // layer knows as the type variable `typeof#<n>` -- an internal number, which says nothing to
+    // whoever wrote the program and, followed by the brackets of an enclosing array, reads as an
+    // array of nothing -- is printed as `typeof(<the expression written there>)`. `written` is the
+    // tree the type was written in; where the tree or the expression cannot be reached the number
+    // stays, as `typeof(#<n>)`, and the brackets that remain are an enclosing array's own.
+    // `bindingNote`, when given, receives the names whose value the instance settled and the values
+    // themselves (`k = true`), or stays empty when the type holds nothing an instance answered:
+    // reading `Out2<int, const true>` and `Out2<T, k>` in one report, a reader has to be told which
+    // of the two is what.
+    std::string describeTypeForReport(
+        const Type *type, const GCT::Tree *written,
+        const std::map<std::string, camel::core::type::TypeValue> &values,
+        std::string *bindingNote = nullptr) const;
     // The position of the whole expression `expr`: its own span and those of everything below
     // it. A folded expression's own origin covers only its last operand, so a value it computes
     // to that does not fit its type is reported at the whole expression (design principles
@@ -2394,6 +2401,12 @@ class Builder {
     /// Returns `type` itself when nothing in it waited for a value.
     Type *resolveConstasValueApplications(
         Type *type, const ConstasValues &constas, const GCT::node_ptr_t &at);
+    /// What a call's `constas` values are to the type layer: a number is the extent its name stands
+    /// for, a bool is what a case's guard asks about. `forGuards`, when given, receives the data of
+    /// the values a guard can read, beside the values themselves.
+    std::map<std::string, camel::core::type::TypeValue> constasValueBindings(
+        const ConstasValues &constas,
+        std::unordered_map<std::string, data_ptr_t> *forGuards = nullptr) const;
     /// The graphs whose declaration has a `when` condition, with its source text.
     std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> whenClauses_;
 

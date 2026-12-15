@@ -1739,14 +1739,17 @@ std::string typeBindingsToString(const type_bindings_t &bindings) {
     return result;
 }
 
-Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &values) {
+Type *substituteTypeValues(
+    Type *type, const std::map<std::string, TypeValue> &values, bool compute,
+    std::vector<std::pair<std::string, TypeValue>> *used) {
     if (type == nullptr || values.empty()) {
         return type;
     }
     // A deferred application (`$type_function`) is where a declaration's result type waits for the
     // value a call binds: the name becomes the value, and the application is computed as soon as
     // every value it waits for is known. A name `values` does not bind stays -- another call binds
-    // it -- and the application stays as the type it is (`TypeCallType::evaluateWithValues`).
+    // it -- and the application stays as the type it is (`TypeCallType::evaluateWithValues`). A
+    // caller that only names the type (`compute` false) keeps the application and its values.
     if (type->code() == TypeCallType::typeCode()) {
         auto *call                            = static_cast<TypeCallType *>(type);
         const std::span<const TypeValue> held = call->valuesSpan();
@@ -1766,6 +1769,9 @@ Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &v
                 } else {
                     resolved.push_back(found->second);
                     changed = true;
+                    if (used != nullptr) {
+                        used->emplace_back(value.parameter, found->second);
+                    }
                 }
                 continue;
             }
@@ -1774,7 +1780,7 @@ Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &v
         if (!changed) {
             return type;
         }
-        if (complete) {
+        if (complete && compute) {
             if (Type *computed = call->evaluateWithValues(resolved)) {
                 return computed;
             }
@@ -1784,12 +1790,12 @@ Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &v
     switch (type->code()) {
     case TypeCode::Array: {
         auto *array = static_cast<ArrayType *>(type);
-        Type *elem  = substituteTypeValues(array->elemType(), values);
+        Type *elem  = substituteTypeValues(array->elemType(), values, compute, used);
         return elem == array->elemType() ? type : array->withElementType(elem);
     }
     case TypeCode::Stream: {
         auto *stream = static_cast<StreamType *>(type);
-        Type *elem   = substituteTypeValues(stream->elemType(), values);
+        Type *elem   = substituteTypeValues(stream->elemType(), values, compute, used);
         return elem == stream->elemType() ? type : StreamType::create(elem);
     }
     case TypeCode::Tuple: {
@@ -1798,7 +1804,7 @@ Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &v
         std::vector<Type *> types;
         types.reserve(tuple->size());
         for (Type *elem : tuple->types()) {
-            types.push_back(substituteTypeValues(elem, values));
+            types.push_back(substituteTypeValues(elem, values, compute, used));
             changed |= types.back() != elem;
         }
         if (!changed) {
@@ -1820,7 +1826,7 @@ Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &v
         std::vector<Type *> params;
         params.reserve(applied->paramsSpan().size());
         for (Type *param : applied->paramsSpan()) {
-            params.push_back(substituteTypeValues(param, values));
+            params.push_back(substituteTypeValues(param, values, compute, used));
             changed |= params.back() != param;
         }
         return changed ? applied->cloneWithParams(params) : type;
