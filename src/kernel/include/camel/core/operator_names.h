@@ -212,6 +212,13 @@ inline constexpr std::string_view kStreamOperatorUri = "std:op/stream";
 inline constexpr std::string_view kAccessOperatorUri    = "std:op/access";
 inline constexpr std::string_view kAccessKeyOperatorUri = "std:op/access_key";
 
+/// The collection of the runtime's heap a program asks for with `std::mem::collect()`, the
+/// measurement entry declared beside the block counters (`stdlib/prelude.cml`). The call answers
+/// nothing: it asks for a collection, taken up at the caller's next safepoint, so a reading of the
+/// counters after it sees a collected heap. A program `std::cpp` writes has no runtime heap of its
+/// own, so the emitter refuses this operator by name instead of emitting a call.
+inline constexpr char kMemCollectOperatorUri[] = "std:op/mem_collect";
+
 /// The plain operator a compound assignment follows: `__add__` for `__assn_add__`; nullopt
 /// for any other group.
 std::optional<std::string_view> plainGroupOfCompoundAssignment(std::string_view group);

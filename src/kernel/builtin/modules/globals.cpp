@@ -2191,7 +2191,8 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // beside the counters, with no result of its own.
         OperatorGroup::create(
             "std::mem::collect",
-            {{"std:op/mem_collect", StaticFuncTypeResolver::create({}, {}, Type::Void())}}),
+            {{camel::core::kMemCollectOperatorUri,
+              StaticFuncTypeResolver::create({}, {}, Type::Void())}}),
         // ======= Macros =======
         OperatorGroup::create(
             "__cmp__",

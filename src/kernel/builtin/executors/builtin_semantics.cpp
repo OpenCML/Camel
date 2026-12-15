@@ -676,7 +676,9 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // holds any more, so the blocks the counters count change. The access is a write of the same
     // ambient state the counters are read from -- that is what orders a reading taken after it
     // against it, and what keeps it from being hoisted, folded or dropped.
-    table.declareResources("std:op/mem_collect", externalAmbient("mm", AccessMode::Write));
+    table.declareResources(
+        camel::core::kMemCollectOperatorUri,
+        externalAmbient("mm", AccessMode::Write));
     // `:macro/cmp` is pure and declared in the pure list of `registerBuiltinOperatorTraits`: its
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/src/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function

@@ -3,6 +3,7 @@
 
 #include "function_emitter.h"
 
+#include "camel/core/operator_names.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
@@ -1117,7 +1118,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 "no runtime block space of its own: the counters are not available on this target",
                 describeFunction(g)));
     }
-    if (uri == "std:op/mem_collect") {
+    if (uri == camel::core::kMemCollectOperatorUri) {
         refuse(
             g,
             ref,

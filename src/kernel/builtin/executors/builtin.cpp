@@ -891,7 +891,7 @@ void registerBuiltinOperatorTraits() {
     // The collection changes the heap the counters count: two calls with the same arguments can
     // leave different counters behind them, so the call must not be folded, merged or dropped as
     // a pure one, and it is ordered against the readings it is asked for.
-    registry.set("std:op/mem_collect", {.pure = false});
+    registry.set(camel::core::kMemCollectOperatorUri, {.pure = false});
     // The in-place element set of a path assignment (Builder::pathAssignmentOf) writes the
     // array it is given and returns it; it changes nothing outside the program's own
     // values, and an index out of bounds is a fault.
