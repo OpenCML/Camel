@@ -413,9 +413,10 @@ void validateRuntimeLoopInterface(
         // of exit the body region records (`GCRegionExit`, so nothing here guesses at it from the
         // types): such a round hands out the whole array its slot's tape is made of, and the tape
         // takes that run's elements, one per element appended. A round that hands out one value
-        // hands out exactly an element of the tape, and is still held to that. The record is read
-        // where it is stored and the answer is not kept: this check and the driver's reading are
-        // two readers of one record, not two copies of it.
+        // hands out exactly an element of the tape, and is still held to that. This check holds the
+        // graph, so it asks the record itself; the plan reads the same record once where it is built
+        // (`ExecLoop::handsOutARun`) and the driver reads the answer off the plan, because a round
+        // does not ask again what its plan was built with.
         const GCRegion *bodyRecord = graph->region(bodyRegion);
         const bool handsOutARun = bodyRecord != nullptr && bodyRecord->exit == GCRegionExit::Spread;
         for (size_t c = 0; c < s; ++c) {
