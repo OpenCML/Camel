@@ -788,7 +788,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mismatch"
-desc = "One variable, two arguments of different types: the variable is bound at its first position in the signature and the other argument is then held to it; the diagnostic names the argument, the parameter and the binding."
+desc = "One variable, two arguments of different types: the variable is bound at its first position in the signature and the other argument is then held to it; the diagnostic names the argument, the parameter as the bound instance writes it, and the binding."
 kind = "negative"
 case = "../../../cases/compile/generics/err_mismatch.cml"
 args = ["${case}"]
@@ -796,7 +796,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 17
-expect_output_contains = ["argument 3 has type 'float', but its parameter 'b: T' is 'int' here (T = int)"]
+expect_output_contains = ["argument 3 has type 'float', but its parameter 'b: int' is 'int' here (T = int)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
