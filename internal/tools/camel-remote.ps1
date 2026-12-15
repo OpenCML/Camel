@@ -4143,7 +4143,10 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # different build.
     $buildWords = ''
     if ($StackTrace) { $buildWords += ' --stack-trace' }
-    if ($Sanitize) { $buildWords += " --sanitize '$Sanitize'" }
+    # Unquoted on purpose: the build command is placed inside the single-quoted `bash -c '...'` of the
+    # host script, where a quote of its own would end that string. The value is one of the words
+    # `-Sanitize` accepts (`thread`, `address`), so it needs none.
+    if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
     $buildTail = if ($buildWords) { " --$buildWords" } else { '' }
     $stackTraceFlag = if ($StackTrace) { '1' } else { '0' }
     $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
@@ -6317,6 +6320,11 @@ if [ '$NoBuild' = 'True' ]; then
         printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
         echo '[camel-remote] the full comparison for one of those paths: node scripts/build-info.js check --install <path> --root <this checkout>'
         echo "[camel-remote] -NoBuild reads a build of this tree's own sources: run the same command with -Build once, and this case has an install to read"
+        # The search reads one kind of install: an instrumented one (out/sanitize-<value>) is not a
+        # candidate unless the run names it, so "none found" here is about plain installs only.
+        if [ -z '$Sanitize' ]; then
+            echo '[camel-remote] an instrumented install (out/sanitize-thread, out/sanitize-address) is not searched by a run without -Sanitize: the same command with -Sanitize <value> reads it'
+        fi
         echo '__CAMEL_REMOTE_STALE_BINARY__'
         exit 4
     fi

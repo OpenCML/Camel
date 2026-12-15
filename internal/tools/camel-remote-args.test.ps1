@@ -299,7 +299,9 @@ Check 'the sanitizer list exists once, beside the other two' (($script:CamelHost
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $remoteText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
 Check 'camel-remote takes -Sanitize with the two sanitizers and no other value' ($remoteText -match "\[ValidateSet\('', 'thread', 'address'\)\]\[string\]\`$Sanitize") 'the -Sanitize parameter is not in camel-remote.ps1'
-Check 'the build command carries --sanitize' ($remoteText.Contains("--sanitize '`$Sanitize'")) 'the build command does not pass --sanitize'
+# Unquoted: the build command sits inside the host script's single-quoted `bash -c '...'`, where a
+# quote of its own would end that string.
+Check 'the build command carries --sanitize, unquoted' ($remoteText.Contains("--sanitize `$Sanitize`"") -and -not $remoteText.Contains("--sanitize '`$Sanitize'")) 'the build command does not pass --sanitize, or quotes it inside the single-quoted bash -c'
 Check 'the install is out/sanitize-<value>, decided once' ($remoteText.Contains('$verifyTag = if ($Sanitize) { "sanitize-$Sanitize" }')) 'the verifyTag does not follow -Sanitize'
 Check 'the host script exports the same value for the build and for the stamp check' ($remoteText.Contains("export CAMEL_SANITIZE='`$Sanitize'")) 'the host script does not export CAMEL_SANITIZE'
 $commonText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/common.js'))
