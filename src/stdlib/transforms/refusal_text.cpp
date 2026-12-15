@@ -87,7 +87,7 @@ constexpr TransformWords wordsOf(TransformName which) {
 /// The ways a `Rule` refusal's lookup answered nothing, as a value. The walk records the log's word
 /// for it (`TransposeRefusal::lookup`); which ways there are is the walk's question, and how each
 /// is said to a reader is this file's -- so the spelling is read once, here.
-enum class LookupWord { None, NoSuchFamily, NoRule, NoTangentSpace, Unbound };
+enum class LookupWord { None, NoSuchFamily, NoRule, NoTangentSpace, Unbound, NoLengthInHand };
 
 LookupWord lookupWordOf(std::string_view word) {
     if (word == "no-such-family") {
@@ -101,6 +101,9 @@ LookupWord lookupWordOf(std::string_view word) {
     }
     if (word == "unbound") {
         return LookupWord::Unbound;
+    }
+    if (word == "no-length-in-hand") {
+        return LookupWord::NoLengthInHand;
     }
     return LookupWord::None;
 }
@@ -333,6 +336,26 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
                         : "the family holds no rule for `" + refusal.uri +
                               "`; `transpose` is for linear functions, so take the gradient "
                               "with `vjp`";
+                break;
+            case LookupWord::NoLengthInHand:
+                // The one key that is missing for a reason a program can act on, and the reason is
+                // not "nobody wrote the law": the transposition of `last(xs)` is `ct` at the last
+                // position of an array of zeros whose length is `len(xs)`, and that length is a
+                // value of the forward side -- a transposition is handed the cotangent and no
+                // forward value (design principles 4.3), while `T[]` carries no length in its type
+                // (5.4). So no law can be written for it, and the sentence says what is missing
+                // rather than sending a reader to write one. `vjp` is where the length is in hand:
+                // the forward half of the read states it (`jvp_last_arr` passes `len(xs)`).
+                found =
+                    refusal.uri.empty()
+                        ? std::string(
+                              "the family holds no rule for that operator, and the one such a "
+                              "rule would need is the array's length, which the reverse side is "
+                              "not handed: take the gradient with `vjp`, which states it")
+                        : "the family holds no rule for `" + refusal.uri +
+                              "`, and the one such a rule would need is the array's length, "
+                              "which the reverse side is not handed: take the gradient with "
+                              "`vjp`, which states it";
                 break;
             case LookupWord::None:
                 found = "the walk recorded no reason for the lookup";
