@@ -3462,21 +3462,22 @@ expect_exit = 0
 expect_stdout_exact = "4.0\n1.0\n4.0\n1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# A loop decides its own rounds when its condition reads the loop's state: `s` halves while it is
-# above 1.0, so how many rounds there were is a value the rounds computed, not a constant the graph
-# holds. The transpose refuses such a loop by name today -- it can re-run a pull and count the pulls
-# when the condition reads only the pull's own control, and it does not replay the body -- and the
-# refusal is what this entry pins, with the origin it names and the reason it gives. The reading is
+# A loop that iterates no sequence has no round count the transpose can read. A loop whose rounds
+# the data decides is counted from the tape `split` hands the reverse side (that half iterates the
+# tape), and the step machine that once carried a stream's state through a `while` is gone with
+# the generator state machine (`streams-core-spec.cn.md` 0.2 and 5: the pull encoding goes with
+# it). So the transpose refuses a loop that iterates nothing by name, with the origin it names and
+# the reason it gives: a count taken from anywhere else would be another loop's. The reading is
 # the same class of skip the other loop refusals use (`skip=state`), so a reader comparing the two
 # sees one shape of refusal and not two.
 [[tests]]
 name = "transpose_loop_condition_reads_state"
-desc = "A loop whose condition reads the loop's own state is refused by name: `halve(x)` halves `s` while it is above 1.0, so the round count is a value the rounds produced and not a constant. The reading is `TRANSPOSE function=halve skip=state` with the loop's node and the origin the round was written at, and the reason names what is missing -- recomputing those rounds means replaying the body -- rather than answering a cotangent from a count that is not the loop's."
+desc = "A loop that iterates nothing is refused by name: `halve(x)` halves `s` while it is above 1.0, so how many rounds there were is a value the rounds produced, and a transpose taken directly has no tape to read it from. The reading is `TRANSPOSE function=halve skip=state` with the loop's node and the origin the round was written at, and the reason names what is missing -- the rounds of a loop are counted from the sequence it iterates, and this loop iterates none -- rather than answering a cotangent from a count that is not the loop's."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_condition_reads_state.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["TRANSPOSE function=halve skip=state node=", "origin=0", "why=this-version-does-not-yet-recompute-the-rounds-of-a-loop-whose-condition-reads-a-state", "transpose has no transpose for this function"]
+expect_output_contains = ["TRANSPOSE function=halve skip=state node=", "origin=0", "why=this-version-counts-the-rounds-of-a-loop-from-the-sequence-it-iterates-and-this-one-iterates-none", "transpose has no transpose for this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
