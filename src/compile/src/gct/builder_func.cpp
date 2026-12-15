@@ -88,6 +88,10 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     // variable in this signature; visitFuncType puts them into the scope it just pushed.
     headTypeVarTypes_ = std::make_shared<std::unordered_map<std::string, Type *>>();
     writtenHeadVars_.clear();
+    // The `constas` names the enclosing declaration recorded stop at this declaration: its own
+    // signature records its own, and its body gets those back when it is done
+    // (`BodyDimensionScope`).
+    const std::set<std::string> enclosingConstas = signatureConstasNames_;
     signatureVisit_ = true;
     declSignature_  = isDecl;
     openSignature_  = true;
@@ -262,21 +266,31 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     // declaration or a nested function type pushes a scope of its own, so these are not visible
     // inside it either.
     const std::shared_ptr<std::set<std::string>> enclosingNames = dimNames_;
+    // A `constas` parameter of this signature is a value the body names: a type the body writes
+    // that applies a type function to it (`Bag<T, const n>`) is read the way the return type is,
+    // with the name standing for the value a call gives.
+    const std::set<std::string> bodyConstas = signatureConstasNames_;
     struct BodyDimensionScope {
         Builder &self;
         std::shared_ptr<std::set<std::string>> outerNames;
         std::shared_ptr<std::set<std::string>> outerPacks;
+        std::set<std::string> outerConstas;
         bool outerBindAllowed;
         ~BodyDimensionScope() {
-            self.dimNames_       = std::move(outerNames);
-            self.dimPacks_       = std::move(outerPacks);
-            self.dimBindAllowed_ = outerBindAllowed;
+            self.dimNames_              = std::move(outerNames);
+            self.dimPacks_              = std::move(outerPacks);
+            self.signatureConstasNames_ = std::move(outerConstas);
+            self.dimBindAllowed_        = outerBindAllowed;
         }
     } bodyDimensionScope{
         *this,
         std::exchange(dimNames_, std::make_shared<std::set<std::string>>()),
         std::exchange(dimPacks_, std::make_shared<std::set<std::string>>()),
+        enclosingConstas,
         std::exchange(dimBindAllowed_, false)};
+    // The body names this signature's `constas` parameters the way the return type does; the
+    // enclosing declaration's names come back when the body is done (`BodyDimensionScope`).
+    signatureConstasNames_ = bodyConstas;
     for (const bool declared : {false, true}) {
         const std::span<Type *const> params =
             declared ? funcType->withTypesSpan() : funcType->normTypesSpan();
