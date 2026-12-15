@@ -180,13 +180,80 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
                 }
                 seq += std::to_string(chainOfPlace[k]);
             }
+            // The chain graph the cut names for this region, by the chains' places: an edge says the
+            // chain on its left runs before the one on its right, and it is what a run of the chains
+            // must not cross. A cycle in it is a set of chains no order can run one after another.
+                        std::vector<int32_t> cutAt(region.chainCount, -1);
+            bool cutCycle = false;
+            {
+                std::vector<uint32_t> waiting(region.chainCount, 0);
+                for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+                    ++waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
+                }
+                std::vector<uint8_t> placed(region.chainCount, 0);
+                uint32_t next = 0;
+                for (uint32_t step = 0; step < region.chainCount; ++step) {
+                    int32_t pick = -1;
+                    for (uint32_t c = 0; c < region.chainCount; ++c) {
+                        if (placed[c] == 0 && waiting[c] == 0) {
+                            pick = static_cast<int32_t>(c);
+                            break;
+                        }
+                    }
+                    if (pick < 0) {
+                        cutCycle = true;
+                        break;
+                    }
+                    placed[static_cast<size_t>(pick)]       = 1;
+                    cutAt[static_cast<size_t>(pick)]        = static_cast<int32_t>(next++);
+                    const uint32_t from = static_cast<uint32_t>(pick);
+                    for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
+                        if (plan.regionChainEdgeFrom[region.chainEdgeBegin + e] == from) {
+                            --waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
+                        }
+                    }
+                }
+            }
+            // How many pairs of chains interleave: two chains interleave when one's places start
+            // inside the other's and end after it. Chains that are runs of the region's order
+            // interleave with none, so the count is what a reader compares with zero.
+            std::vector<size_t> firstPlace(chains, kNo);
+            std::vector<size_t> lastPlace(chains, kNo);
+            for (uint32_t k = 0; k < region.itemCount; ++k) {
+                const uint32_t c = chainOfPlace[k];
+                if (firstPlace[c] == kNo) {
+                    firstPlace[c] = k;
+                }
+                lastPlace[c] = k;
+            }
+            uint32_t crosses = 0;
+            for (uint32_t a = 0; a < chains; ++a) {
+                if (firstPlace[a] == kNo) {
+                    continue;
+                }
+                for (uint32_t b = a + 1; b < chains; ++b) {
+                    if (firstPlace[b] == kNo) {
+                        continue;
+                    }
+                    const bool aInside = firstPlace[a] < firstPlace[b] && firstPlace[b] <= lastPlace[a] &&
+                                         lastPlace[a] < lastPlace[b];
+                    const bool bInside = firstPlace[b] < firstPlace[a] && firstPlace[a] <= lastPlace[b] &&
+                                         lastPlace[b] < lastPlace[a];
+                    if (aInside || bInside) {
+                        ++crosses;
+                    }
+                }
+            }
             os << std::format(
-                "PLANCHAINS region={} depth={} items={} chains={} sorted={} seq={}\n",
+                "PLANCHAINS region={} depth={} items={} chains={} sorted={} crosses={} cycle={} "
+                "seq={}\n",
                 r,
                 region.depth,
                 region.itemCount,
                 chains,
                 sorted ? "yes" : "no",
+                crosses,
+                cutCycle ? "yes" : "no",
                 seq);
 
             // Each chain's items, in place order: a chain is a run of `seq`.
@@ -247,37 +314,6 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
                 // its own region edges allow (a Kahn walk, smallest chain first), and every edge
                 // between two items of the region whose chains that order puts the wrong way round
                 // -- an edge a cut cannot honour without splitting one of the two chains.
-                std::vector<int32_t> cutAt(region.chainCount, -1);
-                bool cutCycle = false;
-                {
-                    std::vector<uint32_t> waiting(region.chainCount, 0);
-                    for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
-                        ++waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
-                    }
-                    std::vector<uint8_t> placed(region.chainCount, 0);
-                    uint32_t next = 0;
-                    for (uint32_t step = 0; step < region.chainCount; ++step) {
-                        int32_t pick = -1;
-                        for (uint32_t c = 0; c < region.chainCount; ++c) {
-                            if (placed[c] == 0 && waiting[c] == 0) {
-                                pick = static_cast<int32_t>(c);
-                                break;
-                            }
-                        }
-                        if (pick < 0) {
-                            cutCycle = true;
-                            break;
-                        }
-                        placed[static_cast<size_t>(pick)]       = 1;
-                        cutAt[static_cast<size_t>(pick)]        = static_cast<int32_t>(next++);
-                        const uint32_t from = static_cast<uint32_t>(pick);
-                        for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
-                            if (plan.regionChainEdgeFrom[region.chainEdgeBegin + e] == from) {
-                                --waiting[plan.regionChainEdgeTo[region.chainEdgeBegin + e]];
-                            }
-                        }
-                    }
-                }
                 std::string cutSeq;
                 for (uint32_t c = 0; c < region.chainCount; ++c) {
                     if (c != 0) {
