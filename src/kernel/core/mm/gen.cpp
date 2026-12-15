@@ -419,9 +419,9 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
             0,
             {});
     }
-    // A large block has no allocator header: no region tag is stamped on one, and the type table,
-    // which is keyed by header, never holds a large object (`autoHeaderForPayload` answers nullptr
-    // for one).
+    // A large block has no allocator header: what names a large object is the kind it states, and
+    // the type table, which is keyed by header, never holds one (`autoHeaderForPayload` answers
+    // nullptr for it).
     // Large objects never exhaust a space, so pace their reclamation by volume:
     // once the budget is spent, ask for a major collection at the next safepoint. The request is
     // made once per pending collection, as allocElderUnlocked() makes it: a program whose arrays
@@ -521,11 +521,11 @@ void GenerationalAllocatorWithGC::collectAtSafepointUnlocked(
             break;
         }
     } catch (...) {
-        // A collection that throws stops half way: the haven has been swapped, some objects carry
-        // forwarding pointers and the remembered set has been rewritten. The heap is not a heap
+        // A collection that throws stops half way: some of its steps have run and some have not, so
+        // the marks, the ledger and what the spaces hold no longer agree. The heap is not a heap
         // any more, and the exception travels into ordinary fault handling (`attempt`, a macro
         // evaluation, a per-element fault boundary) as if the program could go on.
-        // The one thing a half-relocated heap can say is that it stopped, so it is fatal here, and
+        // The one thing a half-collected heap can say is that it stopped, so it is fatal here, and
         // the diagnostics of the process can name what was being collected.
         reportFatalCollectionFailure(kind, reason);
     }

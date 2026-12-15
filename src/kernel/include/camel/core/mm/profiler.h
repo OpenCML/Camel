@@ -28,9 +28,9 @@ std::string summaryToText();
 std::string regionMemoryRawToJson(const char *regionName, size_t offset, size_t limit);
 
 // Object view: return the object list for a region, paginated by [offset, offset+limit).
-// Returns JSON: { "region", "objects": [ { "addr", "size", "age", "region" }, ... ], "total",
-// "hasMore" }. Implemented only for bump-type regions; other types return an empty list
-// (reserved for architecture work).
+// Returns JSON: { "region", "objects": [ { "addr", "size" }, ... ], "total", "hasMore" }, where a
+// "size" is the bytes of the block at that address. Implemented only for bump-type regions; other
+// types return an empty list (reserved for architecture work).
 std::string regionObjectsToJson(const char *regionName, size_t offset, size_t limit);
 
 } // namespace profiler
