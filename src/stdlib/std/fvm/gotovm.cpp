@@ -311,6 +311,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             &&label_FGE,
             &&label_DGE,
             &&label_LEN, // 58: its handler is written below the table
+
+            // The chain instructions (bytecode.h): appended after LEN, so every index above this
+            // line is the index it was.
+            &&label_FORK,      // 59
+            &&label_JOINCHAIN, // 60
+            &&label_ENDCHAIN,  // 61
         };
 
         // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole process):
@@ -395,6 +401,36 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
 
         NEXT();
+        NEXT();
+    }
+
+    // The chain instructions, at P = 1 (bytecode.h says what they are and what their operands will
+    // be). No marker is ever pushed here, so there is no chain to offer and none to wait for:
+    // FORK falls through into the chain this thread runs itself, JOINCHAIN finds the chain still
+    // here and runs it in place, ENDCHAIN ends no segment of anybody else's. Each one only moves
+    // the program counter on, which is what keeps the single-threaded path the order the plan has
+    // plus three dispatch steps. What a thread that took a chain does with them is P4's.
+    label_FORK: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
+        NEXT();
+    }
+
+    label_JOINCHAIN: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
+        NEXT();
+    }
+
+    label_ENDCHAIN: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
         NEXT();
     }
 

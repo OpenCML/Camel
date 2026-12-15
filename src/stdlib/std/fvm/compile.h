@@ -19,6 +19,14 @@ struct CompileStrategy {
     bool enableInlineOperators   = false;
     bool enableInlineArrayOperators = true;
 
+    /// Whether the image is to carry the chain instructions (bytecode.h: FORK, JOINCHAIN,
+    /// ENDCHAIN). A fork point is a question only a scheduler with idle threads has an answer for:
+    /// `std::fvm` and `std::jit` leave it off and run the graph as it is written, and the parallel
+    /// scheduler's host image (hosted.cpp) is the one request that sets it. Nothing writes the
+    /// three yet -- the emitter is the next slice; what this settles is which request carries the
+    /// question, so that the two callers that must not ask it are readable in one place.
+    bool emitForkPoints = false;
+
     // optimization strategies to apply
     OptimizationStrategyCode optimizationStrategies = OptimizationStrategyCode::None;
     /// The pass this compile is done for, so a refusal it raises says who refused: a refusal that

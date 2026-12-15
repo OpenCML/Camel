@@ -116,7 +116,33 @@ enum class OpCode : uint8_t {
     DGE,
 
     LEN,
+
+    // The chain instructions of the single execution path. A chain is a run of the plan's order
+    // that an idle thread may take; the plan says where the chains are, and a fork point is a
+    // question only a scheduler with idle threads has an answer for, so std::fvm and std::jit
+    // never ask for these. In P = 1 no marker is ever pushed and all three only fall through, so
+    // the image runs exactly the order the plan has, at the cost of three dispatch steps.
+    // FORK offers the chain that starts at its target to an idle thread. JOINCHAIN is the mark the
+    // chain's own thread meets again: the chain still here (nothing took it), it runs it in place;
+    // the chain taken, it waits for it and continues after ENDCHAIN. ENDCHAIN ends a segment that
+    // another thread runs. JOINCHAIN is not JOIN above: that one merges the arms of a branch.
+    //
+    // Their operands (the chain's entry, the continuation) belong to the emitter that writes them;
+    // no image holds one of these yet. A number is what an image carries, so these three are
+    // appended after the last instruction: every instruction that came before them keeps the
+    // number it had.
+    FORK,
+    JOINCHAIN,
+    ENDCHAIN,
 };
+
+static_assert(
+    static_cast<uint8_t>(OpCode::FORK) == static_cast<uint8_t>(OpCode::LEN) + 1 &&
+        static_cast<uint8_t>(OpCode::JOINCHAIN) == static_cast<uint8_t>(OpCode::LEN) + 2 &&
+        static_cast<uint8_t>(OpCode::ENDCHAIN) == static_cast<uint8_t>(OpCode::LEN) + 3,
+    "The chain instructions are appended after the last instruction, so that no instruction an "
+    "image already carries is renumbered: the dispatch table and every image are indexed by that "
+    "number.");
 
 /// The instructions that jump to the pc in their operands (getJumpTargetPc).
 inline bool hasJumpTarget(OpCode opcode) {

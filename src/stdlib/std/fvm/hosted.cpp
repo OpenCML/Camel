@@ -30,11 +30,16 @@ void FastVMHostImage::build(
     if (graphs.empty()) {
         return;
     }
-    auto linked = compileAndLinkGraphs(
+    // The one request that asks for the chain instructions: this compile is done for the parallel
+    // scheduler, whose idle threads are the only ones that can take a chain. std::fvm and std::jit
+    // ask through compileStrategyNamed and leave the question alone.
+    CompileStrategy request = kCompileStrategy;
+    request.emitForkPoints  = true;
+    auto linked             = compileAndLinkGraphs(
         context,
         program,
         graphs,
-        kCompileStrategy,
+        request,
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
         0);
     codes_   = std::move(linked.codes);
