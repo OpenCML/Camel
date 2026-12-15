@@ -3033,6 +3033,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             // source, not of the graph -- and it is what the program keeps its graphs by, so it is
             // recorded beside the owner.
             program_->rootSubGraphOwners_[graph.get()] = unit_;
+            noteUnitBuilt(unit_);
             const auto declarer                        = program_->units_.find(tmpl->module.get());
             program_->rootSubGraphDeclarers_[graph.get()] =
                 declarer != program_->units_.end() ? declarer->second.get() : unit_;

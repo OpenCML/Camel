@@ -1312,55 +1312,117 @@ bool Builder::buildLibraryEntry(
 }
 
 // ---- The units' graphs become one program ----
-void Builder::linkUnits() {
-    if (program_ == nullptr) {
+void Builder::noteUnitBuilt(const ModuleUnit *unit) {
+    if (program_ == nullptr || unit == nullptr) {
         return;
     }
-    std::vector<ProgramState::UnitBuild> rows;
-    rows.reserve(program_->linkOrder_.size());
-    std::uint32_t base       = 0;
-    std::uint32_t graphs     = 0;
-    std::uint32_t mismatched = 0;
-    std::uint32_t firstWrong = 0;
-    bool hasWrong            = false;
-    for (const ModuleUnit *unit : program_->linkOrder_) {
-        std::vector<std::uint32_t> ids;
-        for (const auto &ownership : program_->rootSubGraphOwners_) {
-            if (ownership.second != unit || ownership.first == nullptr) {
-                continue;
-            }
-            ids.push_back(
-                static_cast<std::uint32_t>(camel::runtime::toValue(ownership.first->graphId())));
+    for (const ModuleUnit *seen : program_->linkOrder_) {
+        if (seen == unit) {
+            return;
         }
-        std::sort(ids.begin(), ids.end());
-        ProgramState::UnitBuild row;
-        row.built        = unit != nullptr && !unit->failed;
-        row.failed       = unit != nullptr && unit->failed;
-        row.firstGraphId = base;
-        row.graphCount   = static_cast<std::uint32_t>(ids.size());
-        for (std::size_t offset = 0; offset < ids.size(); ++offset) {
-            if (ids[offset] != base + static_cast<std::uint32_t>(offset)) {
-                ++mismatched;
-                if (!hasWrong) {
-                    firstWrong = ids[offset];
-                    hasWrong   = true;
-                }
-            }
-        }
-        graphs += row.graphCount;
-        base += row.graphCount;
-        rows.push_back(row);
     }
-    program_->unitBuilds_ = std::move(rows);
-    CAMEL_LOG_INFO_S(
-        "UnitLink",
-        "units {}; graph ids {}; not at base + local {}; first such id {}",
-        program_->unitBuilds_.size(),
-        graphs,
-        mismatched,
-        hasWrong ? firstWrong : 0);
+    program_->linkOrder_.push_back(unit);
 }
 
+void Builder::linkUnits() {
+    if (program_ == nullptr || program_->rootGraph_ == nullptr) {
+        return;
+    }
+    // Every graph the program numbers, by the id the build gave it. A graph the build made before
+    // any unit was in force -- the root graph, what the operator library makes -- belongs to no
+    // unit: the numbering therefore starts with a stretch no unit owns, and a unit's stretch
+    // begins after it. That stretch is a row like the others, which is bookkeeping and not an
+    // exemption: every id the program has is in exactly one row.
+    std::map<std::uint32_t, const ModuleUnit *> ownerOfGraph;
+    std::uint32_t highest = 0;
+    ownerOfGraph.emplace(
+        static_cast<std::uint32_t>(camel::runtime::toValue(program_->rootGraph_->graphId())),
+        nullptr);
+    for (const auto &ownership : program_->rootSubGraphOwners_) {
+        if (ownership.first == nullptr) {
+            continue;
+        }
+        const auto id =
+            static_cast<std::uint32_t>(camel::runtime::toValue(ownership.first->graphId()));
+        ownerOfGraph[id] = ownership.second;
+        highest          = std::max(highest, id);
+    }
+    // The rows: a maximal stretch of consecutive ids that one unit (or no unit) holds.
+    std::vector<ProgramState::UnitBuild> rows;
+    std::map<const ModuleUnit *, std::size_t> stretchesOf;
+    std::uint32_t unowned    = 0;
+    const std::uint32_t span = highest + 1;
+    for (std::uint32_t id = 0; id < span; ++id) {
+        const auto found        = ownerOfGraph.find(id);
+        const ModuleUnit *owner = found != ownerOfGraph.end() ? found->second : nullptr;
+        const bool continues    = !rows.empty() && rows.back().owner == owner &&
+                                  rows.back().firstGraphId + rows.back().graphCount == id;
+        if (!continues) {
+            ProgramState::UnitBuild row;
+            row.owner        = owner;
+            row.built        = owner != nullptr && !owner->failed;
+            row.failed       = owner != nullptr && owner->failed;
+            row.firstGraphId = id;
+            rows.push_back(row);
+            if (owner != nullptr) {
+                ++stretchesOf[owner];
+            }
+        }
+        ++rows.back().graphCount;
+        if (owner == nullptr) {
+            ++unowned;
+        }
+    }
+    // A unit that appears in two stretches has its ids split by another unit's -- the numbering is
+    // not one stretch per unit, which is the premise the renumbering rests on.
+    std::uint32_t split = 0;
+    for (const auto &stretch : stretchesOf) {
+        if (stretch.second > 1) {
+            ++split;
+        }
+    }
+    program_->unitBuilds_ = std::move(rows);
+    // What the rows account for, against what the outline says the segments hold. The unit rows and
+    // the unowned row are read apart: the segment outline counts the graphs a segment holds, and a
+    // graph no unit owns -- the root graph and what the build made before a unit was in force -- is
+    // not in a segment, so it is neither added to the units' sum nor left out of the report. The
+    // verdict is written out rather than left to be taken by subtraction: `yes` is the reading that
+    // the numbering of the units is the numbering of the segments.
+    std::uint32_t unitIds = 0;
+    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
+        if (row.owner != nullptr) {
+            unitIds += row.graphCount;
+        }
+    }
+    const SegmentOutline outline = segmentOutline();
+    std::uint32_t segmentGraphs  = 0;
+    for (const auto &segment : outline.graphs) {
+        segmentGraphs += segment.second;
+    }
+    std::uint32_t covered = 0;
+    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
+        covered += row.graphCount;
+    }
+    const bool exactlyOnce      = program_->unitBuilds_.empty() ? covered == 0 : covered == span;
+    const bool unitsAreSegments = unitIds == segmentGraphs;
+    CAMEL_LOG_INFO_S(
+        "UnitLink",
+        "units {}; unit ids {} == segment graphs {} {}; unowned ids {} ({} = {} + {}); id ranges "
+        "cover 0..{} exactly once {}; unit graphs not at base + local {}; units split across "
+        "stretches {}",
+        stretchesOf.size(),
+        unitIds,
+        segmentGraphs,
+        unitsAreSegments ? std::string("yes") : std::string("no"),
+        unowned,
+        span,
+        unitIds,
+        unowned,
+        span == 0 ? 0 : span - 1,
+        exactlyOnce ? std::string("true") : std::string("false"),
+        split,
+        split);
+}
 void Builder::freezeProgram() {
     program_->programGraphs_.clear();
     if (program_->rootGraph_ == nullptr) {
@@ -1370,7 +1432,6 @@ void Builder::freezeProgram() {
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         program_->programGraphs_.push_back(graph);
     }
-    linkUnits();
     program_->programFrozen_ = true;
 }
 
@@ -1424,9 +1485,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         order.push_back(&unit);
     };
     visitUnit(entry);
-    // The order the bodies were built in, kept for the numbering the whole program takes
-    // (`linkUnits`): a unit's graph ids follow the units before it in this order.
-    program_->linkOrder_ = order;
 
     const auto inError = [](const ModuleUnit *unit) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
@@ -1695,7 +1753,9 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         claimRootNodesFromSource(firstNode);
         // The tables are complete here and this is the last moment the whole program is in them:
         // the prunings below drop the graphs the program does not run and the imported module's
-        // own.
+        // own. It is also the first moment the program is whole, so it is where the units' ids are
+        // read as one numbering (`linkUnits`): the report right below reads the same tables.
+        linkUnits();
         reportUnitOwnership();
     }
     if (ok) {

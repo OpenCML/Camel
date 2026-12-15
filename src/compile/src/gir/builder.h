@@ -277,6 +277,11 @@ class Builder {
     // module asks for it.
     struct PendingIgnoredWrite;
     struct ModuleUnit;
+
+    /// Records that `unit` has just been given a graph, and with it the first id it was handed:
+    /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).
+    void noteUnitBuilt(const ModuleUnit *unit);
+
     // A top-level declaration of a module that is built when first needed (step two): a value
     // declaration (`let`/`var`, one or several names) or a function.
     enum class BuildState { Declared, Building, Built, Failed };
@@ -4613,14 +4618,19 @@ class Builder {
         // know them apart from a graph a unit wrote.
         std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
         // ---- How a unit's graphs become the program's ----
-        // The units in the order their bodies were built (`buildFrom`: a unit after the units it
-        // imports, the entry last). That is the order a graph id is handed out in
-        // (`context.graphIds().allocate()`), so it is the order the numbering of the whole program
-        // takes: a unit's ids are `base + local`, `base` being what the units before it gave.
-        std::vector<ModuleUnit *> linkOrder_;
+        // The units in the order a graph id was first handed out for them (`noteUnitBuilt`), which
+        // is the order the numbering of the whole program takes: a unit's ids are `base + local`,
+        // `base` being what the units before it gave. It is the build order and not the order the
+        // units are declared in: a unit built on demand -- the prelude is one -- comes first here
+        // though nothing imports it, and `unitOrder_` stays the declaration order for its readers.
+        std::vector<const ModuleUnit *> linkOrder_;
         // What each unit's build left behind, one row per `linkOrder_` entry and in that order.
         // `firstGraphId` is the `base` the unit's ids start at and `graphCount` how many it gave.
         struct UnitBuild {
+            // The unit this stretch of ids belongs to, or nullptr for the stretch no unit owns --
+            // the graphs the build made before a unit was in force. Either way the stretch is a
+            // row, so every id the program has is in exactly one of them.
+            const ModuleUnit *owner    = nullptr;
             bool built                 = false;
             bool failed                = false;
             std::uint32_t firstGraphId = 0;
