@@ -57,60 +57,31 @@ uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
             static_cast<int>(kind));
         std::abort();
     }
-    // The kind's entry is the class's `sizeof`; what the class's payload adds is the value's own
-    // fields. Each line below is the total the one allocation site for that kind asked for, so a
-    // release takes back exactly the block it was given.
-    const uint32_t fixed = sizeForKind(kind);
+    // Each class states the bytes it was allocated with, and this asks the class: the same answer
+    // the allocation site asked for, so no formula is written twice.
     switch (kind) {
     case rtdata::ValueKind::String:
-        // String::create: sizeof(String) + length + the terminator.
-        return static_cast<uint32_t>(fixed + static_cast<const String *>(object)->size() + 1);
-    case rtdata::ValueKind::Bytes: {
-        // BytesObject::from: bytes under kInlineBlockBytes live in the object, and the object is
-        // the `sizeof` alone once a longer one was given a block (BytesObject::adopt). The block
-        // pointer answers which, and the finalizer leaves it in place: it hands the block to the
-        // deferred release, so the block is still there when this reads the pointer.
-        const auto *bytes = static_cast<const rtdata::BytesObject *>(object);
-        return bytes->heldBlock() != nullptr ? fixed : static_cast<uint32_t>(fixed + bytes->size());
-    }
-    case rtdata::ValueKind::ArrayData: {
-        // Array::createCompact: sizeof(Array) + the extent and stride tables (two words a rank)
-        // + the inline bytes the array was created with. Those bytes stay in the allocation after
-        // the array grows into a block (`growCompact` keeps the object), so they stay in the
-        // answer as well.
-        const auto *array = static_cast<const Array *>(object);
+        return static_cast<uint32_t>(static_cast<const String *>(object)->allocatedSize());
+    case rtdata::ValueKind::Bytes:
         return static_cast<uint32_t>(
-            fixed + array->rank() * 2 * sizeof(int64_t) + array->inlineBytes());
-    }
+            static_cast<const rtdata::BytesObject *>(object)->allocatedSize());
+    case rtdata::ValueKind::ArrayData:
     case rtdata::ValueKind::ArraySlots:
-        // Array::createSlotsRank: sizeof(Array) + the extent and stride tables.
-        return static_cast<uint32_t>(
-            fixed + static_cast<const Array *>(object)->rank() * 2 * sizeof(int64_t));
+        return static_cast<uint32_t>(static_cast<const Array *>(object)->allocatedSize());
     case rtdata::ValueKind::SlotStore:
-        // FixedArray::create: sizeof(FixedArray) + one slot an element.
-        return static_cast<uint32_t>(
-            fixed + static_cast<const FixedArray *>(object)->size() * sizeof(slot_t));
+        return static_cast<uint32_t>(static_cast<const FixedArray *>(object)->allocatedSize());
     case rtdata::ValueKind::Tuple:
-        // Tuple::create: sizeof(Tuple) + one slot a field.
-        return static_cast<uint32_t>(
-            fixed + static_cast<const Tuple *>(object)->size() * sizeof(slot_t));
+        return static_cast<uint32_t>(static_cast<const Tuple *>(object)->allocatedSize());
     case rtdata::ValueKind::Struct:
-        // Struct::create: sizeof(Struct) + one slot a field.
-        return static_cast<uint32_t>(
-            fixed + static_cast<const Struct *>(object)->size() * sizeof(slot_t));
+        return static_cast<uint32_t>(static_cast<const Struct *>(object)->allocatedSize());
     case rtdata::ValueKind::Enum:
-        // Variant::create: sizeof(Variant) + one slot a field.
         return static_cast<uint32_t>(
-            fixed + static_cast<const rtdata::Variant *>(object)->fieldCount() * sizeof(slot_t));
+            static_cast<const rtdata::Variant *>(object)->allocatedSize());
     case rtdata::ValueKind::Table:
-        // Table::create and Table::createBranch: sizeof(Table) + the slots the node was allocated
-        // with, which a padded leaf states with its shape rather than with its entry count.
-        return static_cast<uint32_t>(
-            fixed + static_cast<const rtdata::Table *>(object)->slotCount() * sizeof(slot_t));
+        return static_cast<uint32_t>(static_cast<const rtdata::Table *>(object)->allocatedSize());
     default:
-        // A kind whose value is its class's `sizeof`: every other kind in the table, fixed by
-        // construction and checked at the allocation site.
-        return fixed;
+        // A kind whose value is its class's `sizeof`: every other kind in the table.
+        return sizeForKind(kind);
     }
 }
 

@@ -19,6 +19,14 @@ class String;
 namespace camel::core::rtdata {
 class BytesObject final : public Object {
   public:
+    /// An inline value of `length` bytes takes the class and the bytes it carries.
+    static size_t allocSize(size_t length) noexcept { return sizeof(BytesObject) + length; }
+    /// The bytes this value was allocated with. A value adopted from a block holds its bytes
+    /// there, so its allocation is the class alone: two answers, and this is where they part.
+    size_t allocatedSize() const noexcept {
+        return heldBlock() != nullptr ? sizeof(BytesObject) : allocSize(size());
+    }
+
     static BytesObject *from(std::string_view bytes, mm::IAllocator &allocator);
     /// A Bytes value over `block`'s bytes. Ownership of the caller's reference transfers to
     /// the value; the block is released from the GC finalizer. `length` may be shorter than

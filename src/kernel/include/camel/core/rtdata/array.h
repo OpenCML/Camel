@@ -70,10 +70,15 @@ class FixedArray : public rtdata::Object {
     FixedArray &operator=(const FixedArray &) = delete;
 
     // Static creation method.
+    /// The bytes a value of `size` elements takes: the class and one slot an element.
+    static size_t allocSize(size_t size) noexcept {
+        return sizeof(FixedArray) + size * sizeof(slot_t);
+    }
+    /// The bytes this value was allocated with.
+    size_t allocatedSize() const noexcept { return allocSize(size()); }
+
     static FixedArray *create(size_t size, camel::core::mm::IAllocator &allocator) {
-        size_t headerSize = sizeof(FixedArray);
-        size_t dataSize   = size * sizeof(slot_t);
-        size_t totalSize  = headerSize + dataSize;
+        size_t totalSize = allocSize(size);
 
         void *memory = allocator.alloc(totalSize, alignof(FixedArray));
         if (!memory)
@@ -375,6 +380,21 @@ class Array : public rtdata::Object {
     /// part of the allocation for good: `growCompact` moves the data into a block but keeps the
     /// object, so the trailing area stays and a release has to count it (mm/value_size.cpp,
     /// `sizeForFree`).
+    /// The bytes a slots array of `rank` dimensions takes: the class and the extent and stride
+    /// tables (two words a rank).
+    static size_t allocSizeSlots(size_t rank) noexcept {
+        return sizeof(Array) + rank * 2 * sizeof(int64_t);
+    }
+    /// The same tables plus the bytes the array was created with, which stay in the allocation
+    /// after it grows into a block: a second answer, not the one above with a term added.
+    static size_t allocSizeCompact(size_t rank, size_t inlineBytes) noexcept {
+        return allocSizeSlots(rank) + inlineBytes;
+    }
+    /// The bytes this array was allocated with.
+    size_t allocatedSize() const noexcept {
+        return isCompact() ? allocSizeCompact(rank(), inlineBytes()) : allocSizeSlots(rank());
+    }
+
     uint32_t inlineBytes() const { return inlineBytes_; }
     int64_t dim(size_t index) const {
         GUARD(
