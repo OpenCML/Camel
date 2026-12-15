@@ -779,8 +779,20 @@ static bytecode_vec_t compileRuntimeGraph(
         for (size_t i = 0; i < loopPcs.size(); ++i) {
             // A loop whose events are not all in this image (an elided event, a plan row with no
             // instruction) has no pc to hand out: it is left out rather than given a placeholder.
+            // Said out loud when the loop delivers a stream: the place after its End is what the
+            // run skips the construct with, so a loop dropped here is one the run cannot deliver,
+            // and the drop is stated where the event went missing rather than left to the guard
+            // that asks for the place later.
             if (begun[i] && ended[i]) {
                 localLoopPcs->push_back(loopPcs[i]);
+            } else if (plan.loops[i].delivers) {
+                CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Loop {} delivers a stream and has no place in the image (begin {}, end {}): "
+                    "the run cannot skip its construct",
+                    i,
+                    static_cast<bool>(begun[i]),
+                    static_cast<bool>(ended[i]));
             }
         }
     }

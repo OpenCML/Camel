@@ -436,9 +436,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // is the recipe of its rounds, not the rounds (design/release streams 2.1 and 2.4). The
         // recipe goes into the construct's own slot and the run leaves the whole construct for the
         // instruction after its End -- the rounds keep their instructions, and a consumption of the
-        // stream enters them in a frame of its own (`openRegion`). A run that is itself a
-        // producer's does start its construct: that is the one place its rounds begin.
-        if (producing == nullptr && bc->loopPayload()->delivers) {
+        // stream enters them in a frame of its own (`openRegion`). The one construct a producer's
+        // run does start is the one it produces, and `producing` names that construct rather than
+        // "some producer is running": another delivering construct met in the same run still hands
+        // on its recipe -- running its rounds there instead would leave its slot holding rounds,
+        // and a consumer refuses a value that is not a recipe.
+        if (bc->loopPayload()->delivers && bc->loopPayload() != producing) {
             const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
             const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
             camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
