@@ -206,18 +206,26 @@ TaskflowFramePool::GraphArena &TaskflowFramePool::getOrCreateArena(
     // and is never re-made for another one: a hit under a different record is a defect in whoever
     // kept the arena alive, so it is reported with the two sizes instead of being rebuilt (a
     // rebuild would leave the address just as reusable for the graph after this one).
-    const bool sameRecord =
-        arena.runtimeLayout == nullptr || layout == nullptr || arena.runtimeLayout == layout;
-    GUARD(
-        sameRecord,
-        std::format(
-            "The frame arena kept for the graph at {} was made for another graph: frame size {}, "
-            "layout record {}; this graph's frame size {}, record {}.",
-            static_cast<const void *>(graph),
-            arena.frameSize,
-            static_cast<const void *>(arena.runtimeLayout),
-            layout->frameSize,
-            static_cast<const void *>(layout)));
+    //
+    // The layout record and the frame size are filled when the arena's first chunk is made, under
+    // the arena's own lock, and the answer here has to be the one those chunks were made with: the
+    // two reads are taken under the same lock as the write, in the order the pool takes its two
+    // locks elsewhere.
+    {
+        std::scoped_lock frames(arena.mutex);
+        const bool sameRecord =
+            arena.runtimeLayout == nullptr || layout == nullptr || arena.runtimeLayout == layout;
+        GUARD(
+            sameRecord,
+            std::format(
+                "The frame arena kept for the graph at {} was made for another graph: frame size "
+                "{}, layout record {}; this graph's frame size {}, record {}.",
+                static_cast<const void *>(graph),
+                arena.frameSize,
+                static_cast<const void *>(arena.runtimeLayout),
+                layout->frameSize,
+                static_cast<const void *>(layout)));
+    }
     return arena;
 }
 
