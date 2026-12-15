@@ -171,6 +171,20 @@ fold, merge or drop it.
 
 - Example: `std::mem::blocks().live` gives `0 when no block is alive`
 
+#### `std::mem::collect`
+
+```camel
+std::mem::collect: () => void
+```
+
+Asks for a full collection of the heap, which the caller's next safepoint runs: the counters
+`blocks()` reads after that are the ones of a collected heap, so a block whose owner nothing
+holds any more has left the count. Measuring only -- no value a program holds says anything
+different after it. The call is not pure for the same reason `blocks()` is not: it changes
+process state.
+
+- Example: `std::mem::collect()` gives `blocks() then reads the count after a collection`
+
 ### Conversions
 
 Numeric types are never converted implicitly; these functions do it. There is one conversion
