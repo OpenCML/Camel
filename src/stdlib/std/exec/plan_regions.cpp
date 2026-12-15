@@ -22,8 +22,6 @@
 #include <format>
 #include <functional>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -374,119 +372,14 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         return waitsFor[ref];
     };
 
-    // The halves of a divide-and-conquer recursion are siblings whose values do not feed each
-    // other, and a graph with no heavy body is otherwise light: the language says such halves run
-    // concurrently (design 3.6, the `reduce` tree), so two self calls of this graph that feed
-    // neither each other and receive a piece of a value are worth a task each. Granularity above
-    // that split is the depth ceiling's business, not this test's: a recursion with one call, or a
-    // chain where one call feeds the next, still feeds the other call and stays light, and so does
-    // a recursion that passes scalars (`fib`), whose per-call work does not shrink with anything.
-    //
-    // "Feed" means a value or a control input. The statement order (`Sync`) and an edge that only
-    // orders (`Order`) say which of two items runs first, not which reads whose result: the two
-    // calls of `let lhs = ... ; let rhs = ...` are halves even though the block writes them in
-    // sequence, and the order edge between them must not then chain them either.
-    std::unordered_map<gc_node_ref_t, std::unordered_set<gc_node_ref_t>> feeds;
-    for (gc_node_ref_t ref : topo) {
-        for (const camel::execute::ExecutionPredecessor &predecessor :
-             camel::execute::executionPredecessorsOf(mutableGraph, ref)) {
-            if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Sync ||
-                predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Order) {
-                continue;
-            }
-            feeds[predecessor.node].insert(ref);
-        }
-    }
-    // The pairs of calls this rule split (both directions), so that the order edge between them
-    // can be left out of the item graph below.
-    std::unordered_set<uint64_t> halvedPairs;
-    const auto pairKey = [](gc_node_ref_t from, gc_node_ref_t to) {
-        return (static_cast<uint64_t>(from) << 32) | static_cast<uint64_t>(to);
-    };
-    // A divide hands each half a piece of a value: a `map` or a `reduce` splits its collection, and
-    // each half receives a piece of it -- that is what this reads, and it reads it for the item
-    // graph's edges only: which items are ordered against each other is structure, and it does not
-    // change with the machine.
-    const auto takesAPiece = [&](gc_node_ref_t callRef) {
-        for (const camel::execute::ExecutionPredecessor &predecessor :
-             camel::execute::executionPredecessorsOf(mutableGraph, callRef)) {
-            if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
-                continue;
-            }
-            if (predecessor.node >= blocks) {
-                continue;
-            }
-            const camel::graph::NodeRef piece = predecessor.node;
-            if (mutableGraph.view().kindOf(piece) != camel::graph::NodeKind::Oper ||
-                !mutableGraph.view().isOperRecord(piece)) {
-                continue;
-            }
-            const camel::core::OperId oper = mutableGraph.view().operatorOf(piece);
-            // The core's slice node, asked as the fact it is: a call that receives a slice of a
-            // value receives a piece of it, and the piece is what makes a divide worth two tasks.
-            if (table.subscriptFormOf(oper) == camel::ops::SubscriptForm::Slice) {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (size_t s = 0; s < works.size(); ++s) {
-        const RegionWork &work = works[s];
-        const size_t n         = work.items.size();
-        std::vector<uint32_t> selfCalls;
-        for (size_t i = 0; i < n; ++i) {
-            const ExecPlan::ExecItem &item = plan.items[work.items[i]];
-            if (item.kind != ExecPlan::ExecItemKind::Call) {
-                continue;
-            }
-            const GCNode *node = item.node < blocks ? mutableGraph.node(item.node) : nullptr;
-            if (node == nullptr || node->kind != GCNodeKind::Func) {
-                continue; // an indirect call is worth a task whether or not it recurses
-            }
-            const GCGraph *callee = calleeOf ? calleeOf(graph, item.node) : nullptr;
-            if (callee == &graph) {
-                selfCalls.push_back(static_cast<uint32_t>(i));
-            }
-        }
-        if (selfCalls.size() < 2) {
-            continue;
-        }
-        // Which self calls feed which: two that feed neither way are halves that can run at the
-        // same time.
-        std::unordered_set<gc_node_ref_t> reached;
-        std::vector<gc_node_ref_t> stack;
-        for (const uint32_t from : selfCalls) {
-            reached.clear();
-            const gc_node_ref_t fromNode = plan.items[work.items[from]].node;
-            reached.insert(fromNode);
-            stack.assign(1, fromNode);
-            while (!stack.empty()) {
-                const gc_node_ref_t at = stack.back();
-                stack.pop_back();
-                if (auto it = feeds.find(at); it != feeds.end()) {
-                    for (const gc_node_ref_t next : it->second) {
-                        if (reached.insert(next).second) {
-                            stack.push_back(next);
-                        }
-                    }
-                }
-            }
-            for (const uint32_t other : selfCalls) {
-                if (other == from) {
-                    continue;
-                }
-                const gc_node_ref_t otherNode = plan.items[work.items[other]].node;
-                if (reached.contains(otherNode)) {
-                    continue;
-                }
-                if (!takesAPiece(fromNode) || !takesAPiece(otherNode)) {
-                    continue; // a scalar recursion: nothing is divided, the calls are ordered
-                }
-                halvedPairs.insert(pairKey(fromNode, otherNode));
-                halvedPairs.insert(pairKey(otherNode, fromNode));
-            }
-        }
-    }
+    // No edge is taken out of the item graph below, and this is the place to say why: a `Sync`
+    // edge is the statement order a `sync` block declares and an `Order` edge is a conflict on one
+    // resource (design 3.4 and 3.3), so both are what the program says happens in that order, and a
+    // plan that dropped one to buy a second task would be scheduling over the program instead of
+    // over its graph. A divide whose halves are each worth a task is written in a body that does
+    // not order them -- `benchmarks/parallel/cases/merge_sort.cml` writes the two recursive calls
+    // of a split in a function that is not `sync`, with nothing between them -- and the same divide
+    // written in a `sync` body says, by that word, that the two halves run in the order written.
 
     // Every edge orders two items of the innermost region that contains both of its ends.
     for (size_t s = 0; s < works.size(); ++s) {
@@ -502,18 +395,6 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
             continue;
         }
         for (gc_node_ref_t input : collectWaits(ref)) {
-            // Two halves of a recursion are independent by value, so the record of the block's
-            // statement order between them must not chain them: it says which is written first,
-            // not which reads whose result. A value or a control input between them is kept.
-            if (halvedPairs.contains(pairKey(input, ref))) {
-                bool fed = false;
-                if (auto it = feeds.find(input); it != feeds.end()) {
-                    fed = it->second.contains(ref);
-                }
-                if (!fed) {
-                    continue;
-                }
-            }
             ItemLoc from = loc[input];
             ItemLoc to   = loc[ref];
             while (depthOf(from) > depthOf(to)) {
