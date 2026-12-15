@@ -71,6 +71,6 @@ Camel Invariant Violation:
 ## 六、落笔时的尖
 
 ```
-integration  见下一次推送后的 ls-remote          （本页随文档批推出）
+integration  de5d4f1ecf   （本页随文档批推出，其合并提交见 ls-remote）
 develop      a05850db5
 ```
