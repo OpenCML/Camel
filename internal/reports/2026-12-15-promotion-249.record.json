@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 246,
-  "tip": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
+  "promotion": 249,
+  "tip": "44144307e4f084babeb2e8e403b662408ba0da35",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl) and 19 more changed)",
+    "why": "all (because src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/compile/include/camel/compile/gir/arena.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_diagnostics.cpp (shared), src/compile/src/gir/builder_generics.cpp (shared) and 6 more changed)",
     "note": "1154 entries of the fast layer declare more than one back end (3892 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1154,
     "copies": 3892,
@@ -489,15 +489,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 460,
-    "hash": "ccf2fad0afd9d8c7cf5a7efc74735cba94519759a3191be2684575caaecb8b20"
+    "hash": "0ab30676de46d6ce27d3eaed486cc2d34d05a49b98cc79269236163401fdd6e4"
   },
   "jobs": 8,
-  "measured_at": "2026-12-15T05:34:45.389Z",
+  "measured_at": "2026-12-15T12:03:33.057Z",
   "readings": {
-    "total": 8424,
-    "pass": 8128,
-    "fail": 226,
-    "red": 225,
+    "total": 8425,
+    "pass": 8130,
+    "fail": 225,
+    "red": 224,
     "not_run": 0,
     "skip": 65,
     "known": 5,
@@ -515,65 +515,25 @@
     "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-15-promotion-244-reds.tsv",
+    "against": "2026-12-15-promotion-248-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 14,
+    "unattributed_reds": [
+      "compile.generics mismatch"
+    ],
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual",
-        "card": "C-1210-1077"
-      },
-      {
-        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
-        "card": "C-1210-1433"
-      },
-      {
-        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_waiting_case",
-        "card": "C-1210-1433"
-      },
-      {
-        "case": "gpu.block_residency adam_three_rounds_cuda",
-        "card": "C-1210-1280"
-      },
-      {
-        "case": "gpu.block_residency adam_zero_rounds_cuda",
-        "card": "C-1210-1273"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual",
-        "card": "C-1210-1077"
-      },
-      {
-        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
-        "card": "C-1210-1433"
-      },
-      {
-        "case": "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_waiting_case",
-        "card": "C-1210-1433"
-      },
-      {
-        "case": "gpu.block_residency adam_three_rounds_cuda",
-        "card": "C-1210-1280"
-      },
-      {
-        "case": "gpu.block_residency adam_zero_rounds_cuda",
-        "card": "C-1210-1273"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-15-promotion-246-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-15-promotion-249-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -599,26 +559,51 @@
     "load_induced": [
       {
         "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
-        "cpu_ms": 15548.862,
-        "wall_ms": 20016,
-        "share": 0.7768
+        "cpu_ms": 9001.912,
+        "wall_ms": 20094.8,
+        "share": 0.448
       }
     ],
     "unmeasured": []
   },
-  "red_table": "internal/reports/2026-12-15-promotion-246-reds.tsv",
-  "red_table_rows": 225,
-  "durations_file": "internal/reports/2026-12-15-promotion-246-durations.tsv",
-  "durations_on": "record/promotion-246-b12100a0d65a",
-  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-246-reds.tsv",
-  "cards_read_at": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
+  "red_table": "internal/reports/2026-12-15-promotion-249-reds.tsv",
+  "red_table_rows": 224,
+  "durations_file": "internal/reports/2026-12-15-promotion-249-durations.tsv",
+  "durations_on": "record/promotion-249-44144307e4f0",
+  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-249-reds.tsv",
+  "new_red_names": [
+    "compile.generics mismatch"
+  ],
+  "merges_in_range": [
+    "44144307e4 Merge fsh-dev into integration",
+    "276dc4fd09 Merge lane/C-1210-1446-retire-scan-covers-a-late-active-frame into integration",
+    "95551abbd8 Merge lane/C-1210-1447-print-the-instances-type-with-its-bindings into integration",
+    "765224ea2b internal: the order a requested collection runs in, the release-build guard the frame pool now keeps, and the layout readings the prefix fix carries",
+    "fdd663689f Merge the batch built at bc46be4cb01b: lane/C-1210-1379-s1b-2-1-the-prefix-leftovers-leave",
+    "d9eca53572 internal: the guard the frame-pool fix must keep in a release build, and the branches the open lanes are on",
+    "02a6fe0edf internal: cards for the measurement entry and the array test surface, and the frame-pool hand-back",
+    "12550b07d4 internal: the instance-shape hand-back, the words a commit message may not carry, and an empty standing lane that refuses a batch",
+    "b9553882be internal: the residual card records what settles its reading point and that no collection entry exists",
+    "9d37de1cc0 internal: the hand-back of the size-authority work and the four probes behind the residual card",
+    "6f1d0c6581 internal: the card for the residual reading that depends on when a collection runs, and the evidence branch it leaves behind",
+    "5623c964f0 internal: which local branches the cleanup took, which wait for their worktrees, and the item list that follows",
+    "620683b47c internal: the 18:00 reading of this item and the record of what the publish of the measured tip cost",
+    "b2c78fb2c3 internal: the promotion reading of the measured tip, the two branch names the size-authority work and the frame-pool fix are taking, and the first observable red of the block count",
+    "a0e949dab1 Merge record/promotion-248-ded7be8dbfea into integration"
+  ],
+  "cards_read_at": "4f324f2f5aaffb4fe637ebd9e89bef9f0fe2bfad",
   "cards_at_publish": {
-    "read_at": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
-    "known_by_card": [],
+    "read_at": "4f324f2f5aaffb4fe637ebd9e89bef9f0fe2bfad",
+    "known_by_card": [
+      {
+        "case": "compile.generics mismatch",
+        "card": "C-1210-1452"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a05850db5be0764a041cad322cf38ee6070960dc",
-  "pushed_develop_sha": "b12100a0d65a1edec8a6aa85d5a710ee3e11ab62",
+  "develop_before": "ded7be8dbfea5463090620808d3c0b32736a7b82",
+  "pushed_develop_sha": "44144307e4f084babeb2e8e403b662408ba0da35",
   "published_by": "promote.mjs publish, after the measurement"
 }
