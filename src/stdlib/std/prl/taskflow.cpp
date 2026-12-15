@@ -3085,6 +3085,16 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     if (keep && !eachGivesNothing) {
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame->get<::Array *>(loop.stateSlot);
+        // A value another name or another task can reach keeps its own storage: the merged blocks
+        // are appended to a copy, and the slot is given the copy, so the object the other reader
+        // holds is not rewritten under it. One copy for the whole merge -- every append below goes
+        // to it -- and a value this name alone holds is appended to in place as before.
+        if (!value->appendableInPlace()) {
+            ::Array *copy = static_cast<::Array *>(
+                value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
+            value = copy;
+            frame->set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
+        }
         for (const Block &block : blockRecords) {
             if (block.frame == nullptr) {
                 continue;
