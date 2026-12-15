@@ -1,9 +1,10 @@
-# 231 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 1 read as the window's, 0 unmeasured); 225 left in this table
+# 230 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 1 read as the window's, 0 unmeasured); 224 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual	assertion	expect_stdout_matches: /^RESIDUAL n=10 live_blocks=52 bytes=26624$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
+compile.generics	mismatch	assertion	output does not contain 'argument 3 has type 'float', but its parameter 'b: T' is 'int' here (T = int)'
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -49,8 +50,6 @@ defun	defun.stream.pull_lowered	assertion	verification exited 1
 defun	defun.stream.pull_through_opt	assertion	verification exited 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
-feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
-feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_waiting_case	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
