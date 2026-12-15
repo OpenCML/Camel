@@ -5003,3 +5003,33 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - 23:59 **卡表清空（30 行 → 28 行，数据 0 行）**：两行随它们认领的红一起作废。这是那条"绿了之后删掉卡表里那一行"的落地，判据是**修复已落尖**（`bfc1b8ba28` 就是落点），不是"我觉得修好了"。**注意表在文档枝上是删了、在整合尖上还在**——它随文档批进尖；下一趟晋级读到的会是空表，空表不挡任何东西（发布闸只问"新红有没有卡"）。
 - 23:58 **批三的起批式子成立**（`ls-remote develop == bfc1b8ba28`，两条尖同 sha），已通知座位 1 起 `s1b2`；`record/promotion-253-bfc1b8ba2857` 已推，**integration 不再被晋级占用**。
 - 23:59 **一条口径上的自我提醒**：253 的主层日志里 `[FAIL]` 有 220 行、而 `[SUMMARY] fail 220`，两者吻合——**对得上才拿它当读数**；同一份日志后面还有 `gpu-plans` 那一趟的 `[FAIL]`（`GpuScopeUnsupported` 的"没跑"），它**不进** fail 220（工具自己写着 "its reading is the run's gpu entry … the run's exit code does not come from it"）。**同一个文件里两次不同的计数混在一起时，按段读，不按全文 `Select-String` 数**——我第一遍按全文数到 242，多出来的 22 条就是 gpu 那一段。
+
+## 一轮到此刻（报点前一小时）
+
+**落尖**：文档批以合并形状推上 `integration`（15 笔 `internal:` + 一笔文书笔 + 合并提交），尖上卡表清成 28 行、数据 0 行；钩子原文 `check-process-traces-commits … 0 with traces`、`moved-entries 8280 → 8280`。推前核过"与 integration 的差异只有 `internal/`"，推后 `ls-remote` 核了公开位置。
+
+**结掉的两条红，性质要按新证据读**：晋级 253 的 `vanished_reds 2` 里，一条是修好的，另一条（prl 与 nvm 的 stdout 不一致）**其实是判据本身做不到**——同一二进制连跑两趟 `8/8` → `7/8`，差异只在程序自己的 `println` 元素，用例注释自己写着并行调度下元素函数的效应顺序不定。处置是**纠正判据**（`backends_agree` 去掉 `stdout_normalized`、留 `exit_code` 与 `stderr_normalized`、`desc` 写理由），不是改绿。第二条独立证据来自另一条车道的定点读数：两后端前 82 行逐字相同、第一处不同是程序自己的 `println` 序列、同一多重集不同顺序。
+
+**卡**：新开两行。一行记"同一种迭代空间两条合成路"（决策者点的那一步：先落 `loop_frame.h` 那一臂，落地后量计数分量能不能也走同一条，能则退掉一条路）；一行记"注入打不红的成因在别处"——值块逐块归还只有两处 `freeBulk`，能逼出回收的用例在编译期就红，所以"能编得过 + 能走到回收"的探针在这棵树上不存在；完成条件写成"那条用例迁完、13 条转绿后重跑一次得 SIGABRT"，在那之前记"不可得"，不许换第三个用例去凑。
+
+**枝与队列**：三条枝已交回、按批排（删前缀那一笔在编；值位置那一笔要先把两笔"只改生成物"的提交摘掉，两处生成物的期望 blob 已写进落点判据；链内顺序那一笔在等）。值位置那一笔的交回里还有一条判断要留档：`moved` 计数此刻没有见证——遍读到的计划已被按割序重建，所以"搬动"看不见，见证件另开一件，判据不删。
+
+**我自己的两处错**（都记在派工的人头上）：
+1. 要求车道的 `-Build` 跑看到 `the install read is a … build` 那一行——那句话只在 `-NoBuild` 分支打印，构建跑结构上不会有；是我把"每趟 `-NoBuild` 找到安装后印"读宽了。等价证据是 `build configuration: … -Build …` 与构建完成行。
+2. 让车道 `reset --soft` 到一个 sha，而那个 sha 在它枝的上游 66 笔、不是祖先——照做会把 29 个别人的文件删回去。**`reset --soft` 的基要用这条枝自己的 `merge-base`**，不是最新的尖。## 12-16 00:31 – 00:46：`s1b2` 落地、`race` 的四条判据从"能红"做到"红得对"
+
+**批三（`s1b2`）落地**：`15496a5dde → 7479b64bbb`，`exit=0`、`pushed yes`、`merged 1`、`builds 1 / 1000.0 s`、`compile 15 of 17`、`moved-entries 8280 → 8281`（`mm.blocks/blocks.release_record_check_aborts`）、`ast_hashes` 不动。`tip 形状 = = 生成步空合并`（合并提交 `5f22b1fc34` → 生成步提交 `36a575663b` → 两父空合并 `7479b64bbb`，生成步产物是 `coverage-table.json` 597+/597−）。守卫段无抬升。这枝碰分配器，所以"真跑一条命令"的证据在**生成步**（宿主上跑 `camel-for-ai --write` 与 `check-ast-hashes`，`RUN_EXIT=0`），不是只有"编过了"。
+
+**`C-1210-1281` 交回：它自己引入了一条崩溃，停新功能先修**。新例 `stream.loop_paired_stream_space` 在 nvm/jit 绿（`35\n` 精确命中）、**fvm SIGABRT**（`TupleType::typeAt` 越界，`composite/tuple.h:125`），更重的是把基线里 `exit 1` 的 `stream.probe_once` 变成了 SIGABRT——**新增崩溃为 0 是发布闸**。预批第 4、5 次构建（先修回归取三格读数，再验整层 + `ast_hashes` 同一笔）。它的共用头 diff 69 行（+48/−21）逐块理由我看过，接受但带条件：修回归只改产生越界那一处、不扩大这一臂的动作面。
+
+**死诊断那一条，我先核再开卡**：`SemanticDiag::LoopSpaceHasNoPullPath` 在**尖上还活着**（唯一发射点 `builder_control.cpp:4209`），只有 1281 的枝上才只剩枚举/文案/登记表 —— 所以"没有发射点"是**那枝上的读数**，不是尖上的。开卡 `C-1216-3`：等 1281 落尖后删枚举 + 文案 + registry 行，两页生成物由合并批重生成，并核 `err_space_several_sequences.cml` 是否成孤儿用例。
+
+**`C-1216-4`（`race`/`find`）：四条判据从"绿"变成"会红"**。设计页在 `evaluation/concurrency.cn.md:87/:89`（`:89` 赢家 = 最先完成且交出非 `null` 的那一轮、错误值是普通值、赢家出现之前有故障则以该故障结束；`:87` 决出赢家后其余轮不再开始）。四条各有注入红文：`0→1`（null 不赢）、`value 7999998000007`（错误值是值）、`expected exit 1, got exit 0`（故障传播）、`32 round(s) started … the stop did not happen`（提前结束计数，只有 `prl diag=true` 印这行）。**最值钱的一条读数**：一线程下 `fastest` 退化成 `first`，胜者是"已回答者中索引最小"的那个 ⇒ 只对调两臂**耗时**的注入**不被这条路读到**（条目照样绿）——这是"结构托着"，处置是**换覆盖**，不是改判据。
+
+**`C-1216-6` 审计：能红 ≠ 红得对**。把每条断言翻成一句主张再去设计页找对应句，四条里 1 条**钉现状**（`race_reports_the_earlier_round` 钉"多轮故障报程序序更早"，而 `:89` 只说"以该故障结束"）、2 条**配置与描述不符**（`race_an_error_value_is_a_value` 是 `cores = 1` 却在 `desc` 里声称 `prl` 读完成序；`race_counts_the_rounds_it_starts` 跑 4 线程而 `desc` 讲 1 线程、靠 `burn` 耗时差保 `100`）、1 条允许集偏宽（`{100..131}` 接受"未启动轮的值"，今天不会出现，记录不收紧）。开 `C-1216-8`（配置服从描述 + 补 8 线程副本，两种序必须分得开）。
+
+**裁定 `D-1216-2`**：不把"程序序更早"写进设计，改的是用例断言——`race` 按完成取首（`design-principles.cn.md:220`），程序序择一是 `find` 的规则，搬过来就把两种汇合方式混成一种；几轮故障同时被看到时报哪个**不规定**。落地：断言改成"报的是赢家出现前某一轮的故障、不是赢家之后才发生的故障"，删掉那句、条目改名 + `moved-entries` 一行；实现里若专为 `race` 写了按下标择一，先报后删（可能与 `find` 共用）。
+
+**队列**：批三✅ → 批四 `1460`（在编）→ 批八 `race` 的那笔 `desc`（不编整树，`103f3f2480`，一遍里两笔压成一笔、树里不留卡号）→ 批五 `1454` → 批六 `1456` → 批七 `p3-emitter`（`dfc4cc486e`，13 文件、`compile 10 of 13`、`pass_not_found` 59→60 行；jit 侧只有"构造论证 + fvm dump 0 条 MIRROR"，按构造论证写，不补 dump）。
+
+**我自己的三处错**：① 给车道的点名口令推荐了通配 `*race*`，害它在通配与条目名上白花**两次构建**（此后定成"点名一律抄 `name =` 行"）；② 给一张卡的用例清单里写了**不存在的条目名**（`comprehension.find_zero_is_a_value`，真名 `each.a_zero_is_a_value`），被车道当场纠出；③ 早前 `reset --soft` 的基给成最新尖（已由车道自己用 `merge-base` 纠正）。前两条的共同形状：**口令里的名字与开关都是待核断言**。
