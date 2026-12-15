@@ -612,6 +612,16 @@ param(
     # Diagnostic build: assertion stack traces on (`npm run build -- --stack-trace`). Off by default;
     # **its readings do not decide green or red** -- use it to read a trace, then rebuild without it.
     [switch]$StackTrace,
+    # Instrumented build: `thread` (ThreadSanitizer) or `address` (AddressSanitizer), passed to the
+    # build script as `--sanitize <value>` and installed into its own `out/sanitize-<value>` --
+    # never over `out/latest`, because an instrumented binary is a different build and the next
+    # plain run must not read it as the release one. The value also reaches the build stamp
+    # (`scripts/common.js: buildOptions` records `CAMEL_SANITIZE`), so a `-NoBuild` run without this
+    # switch is refused the instrumented install by fingerprint rather than reusing it, and one with
+    # it looks in `out/sanitize-<value>`. Off by default; **its readings do not decide green or
+    # red**, as with `-StackTrace`: an instrumented build is slower, and a failure it reports is
+    # the instrument's to read first.
+    [ValidateSet('', 'thread', 'address')][string]$Sanitize = '',
     # Print the transfer's own breakdown: one line naming every segment between the run's start and
     # the host's `__CAMEL_REMOTE_SYNCED__`, and one naming what travelled. The verdict line splits a
     # run into transfer / build / plan, and "the transfer took 18 s" is a number a reader cannot act
@@ -648,7 +658,8 @@ param(
     # allocation shim's settings and the other forensic tools' (names starting with `CAMEL_ALLOCSHIM_`)
     # and the test runner's own timeout scale (`CAMEL_TEST_TIMEOUT_SCALE`, the exact name and no other);
     # the two lists are in `camel-remote-args.ps1` and any other name is refused. `-Env A=1,B=2` is two
-    # words.
+    # words. `TSAN_OPTIONS` and `ASAN_OPTIONS` are accepted **only under `-Sanitize`**: they tune the
+    # instrument this run built, and without the instrument there is nothing for them to configure.
     [string[]]$Env = @(),
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
@@ -1036,6 +1047,8 @@ $switchWords = @(
 if ($AsMerge) { $switchWords += 'AsMerge=' }
 elseif ($Changed) { $switchWords += 'Changed=' }
 else { $switchWords += "Plan=$(@($Plan) -join ',')" }
+if ($Sanitize) { $switchWords += "Sanitize=$Sanitize" }
+if ($StackTrace) { $switchWords += 'StackTrace=' }
 if ($NoBuild) { $switchWords += 'NoBuild=' }
 if ($AllowStale) { $switchWords += 'AllowStale=' }
 if ($Kind) { $switchWords += "Kind=$Kind" }
@@ -1400,7 +1413,7 @@ $AstDrop = @(Split-CamelArgList -Values $AstDrop)
 $Entry = @(Split-CamelArgList -Values $Entry)
 $hostEnvText = ''
 if ($Env.Count -gt 0) {
-    $hostEnv = Get-CamelEnvAssignments -Values $Env
+    $hostEnv = Get-CamelEnvAssignments -Values $Env -Sanitizer:([bool]$Sanitize)
     if ($hostEnv.Problem) {
         Write-Host "[camel-remote] $($hostEnv.Problem)"
         exit 2
@@ -2066,16 +2079,23 @@ if ($null -ne $loadStart) {
 }
 
 
-# The install the plan will actually use: `-Build debug` makes the plan runner read out/debug and
-# every other run reads out/latest. The -NoBuild guard checks that
-# directory (H149), so a named build moves the guard with the plan: `-Build debug` reads out/debug,
-# and a guard still checking out/latest would accept a Debug install nobody verified.
-$verifyTag = if ($Build -eq 'debug') { 'debug' } else { 'latest' }
+# An instrumented build is not the install `-Build` names: `-Sanitize thread` writes
+# `out/sanitize-thread` (scripts/collect-out.js takes the tag from `CAMEL_SANITIZE`), so the guard,
+# the plan and the checkers all follow the tag this run builds. That is also what keeps a plain run
+# from ever reading an instrumented install: its own tag is out/latest or out/debug.
+$verifyTag = if ($Sanitize) { "sanitize-$Sanitize" } elseif ($Build -eq 'debug') { 'debug' } else { 'latest' }
+# The install `CAMEL_HOME` names for the host: the default out/latest, except for an instrumented
+# run, whose install is the tag above. `CAMEL_HOME` is what the checkers read (the plan reaches its
+# install by `--camel`, from `CAMEL_PLAN_INSTALL`), and it is exported twice below -- once before the
+# build and again after the slot tree replaces `R` -- so this is the one place the name is decided.
+$homeTag = if ($Sanitize) { $verifyTag } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
 # the guard refuse a Release install sitting in out/debug too. out/latest holds Release *and*
 # RelWithDebInfo, and a run that names no build reuses whichever of the two is there, so naming a
-# configuration on its behalf would refuse a correct install.
+# configuration on its behalf would refuse a correct install. A sanitized tag decides nothing either
+# (`out/sanitize-thread` can hold any of the three configurations), so there the configuration this
+# run named is the claim the guard is given.
 # It is named again when the caller names the build (`-Build`/`-Config`): that is the one case where
 # the header's claim is an assertion rather than the tool's fallback, so the guard can answer it -- an
 # install of the other configuration is refused by name (`Get-CamelBinaryBuildRefusal` beside
@@ -2086,7 +2106,7 @@ $script:buildClaimNamed = $script:namedBuild -or $script:namedConfig
 # What the install's own stamp said, when the guard printed a difference of configuration: the refusal
 # below quotes the two lines instead of repeating "sources, options or configuration".
 $script:guardStampConfig = ''
-$guardConfig = if ($verifyTag -eq 'debug') { '--config Debug' } elseif ($script:buildClaimNamed) { "--config $Config" } else { '' }
+$guardConfig = if ($verifyTag -eq 'debug') { '--config Debug' } elseif ($Sanitize -or $script:buildClaimNamed) { "--config $Config" } else { '' }
 $guardArgs = if ($AllowStale) { "--allow-stale $guardConfig" } else { $guardConfig }
 
 $Path = (Resolve-Path $Path).Path
@@ -4061,8 +4081,10 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
     # nothing: the RelWithDebInfo build collects into out/latest (scripts/collect-out.js), which is
     # the install the runner's own choice names, so `--build profile` would name a directory the
-    # runner does not know -- and it does not need to.
-    $buildArg = if ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
+    # runner does not know -- and it does not need to. An instrumented run passes nothing either and
+    # for a stronger reason: its install is `out/sanitize-<value>`, a name the runner has never heard
+    # of, so the plan reaches it by path (`CAMEL_PLAN_INSTALL`, exported in the host script) instead.
+    $buildArg = if ($Sanitize) { '' } elseif ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
     # The back ends this run asks the runner to keep, said on this side, because two of the three ways
     # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
     # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
@@ -4107,11 +4129,19 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     if ($planArgs -and -not $planBaseSha) {
         Write-Host '[camel-remote] no base for change-scoped checks; they read HEAD~1'
     }
-    # `-StackTrace` is the one entry point of a diagnostic build: it passes `--stack-trace` to build.js, which
-# adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
-# a diagnostic build is a different build.
-$stackTraceArg = if ($StackTrace) { ' -- --stack-trace' } else { '' }
-$buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$stackTraceArg" } else { "npm run build$stackTraceArg" }
+    # `-StackTrace` and `-Sanitize` are the two entry points of a build that is not the ordinary
+    # one, and each reaches the build script as its own word: `--stack-trace`, which records
+    # `CAMEL_STACK_TRACE=1` in the build's environment and in its stamp (nothing in `scripts/` read
+    # the flag before this, so a run that named it looked exactly like an ordinary one), and
+    # `--sanitize <value>`, which builds an instrumented tree into `out/sanitize-<value>`. Leave
+    # both off for any reading that decides green or red: a diagnostic or instrumented build is a
+    # different build.
+    $buildWords = ''
+    if ($StackTrace) { $buildWords += ' --stack-trace' }
+    if ($Sanitize) { $buildWords += " --sanitize '$Sanitize'" }
+    $buildTail = if ($buildWords) { " --$buildWords" } else { '' }
+    $stackTraceFlag = if ($StackTrace) { '1' } else { '0' }
+    $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
     # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide
@@ -5964,7 +5994,18 @@ echo "[camel-remote] libstdc++: a current build carries libs/libstdc++.so.6 and 
 # CMAKE_BUILD_PARALLEL_LEVEL is not set here. It is the width the build got from the pool, and that is
 # only known after the pool has handed it out: a flat 24 for every run is how two lawful builds filled
 # 48 compile jobs on a 32-core host (load 88).
-export CAMEL_HOME="`$R/out/latest"
+export CAMEL_HOME="`$R/out/$homeTag"
+# The build's own two names, exported for every run of this script rather than left to the login
+# shell: the build script reads ``CAMEL_SANITIZE`` (the tag it collects into and the stamp it writes)
+# and ``CAMEL_STACK_TRACE`` (a diagnostic build is a different build), and the -NoBuild guard reads
+# the same two when it compares an install's stamp with the tree -- a guard whose environment differed
+# from the build's would refuse an install that is in fact this tree's. ``off``/``0`` is the ordinary
+# build to ``scripts/common.js`` and nothing at all to ``CMakeLists.txt``.
+export CAMEL_SANITIZE='$Sanitize'
+export CAMEL_STACK_TRACE='$stackTraceFlag'
+# The plan is pointed at the instrumented install below, once the slot's tree has a name: an install
+# under out/sanitize-<value> is not the tag the runner names by default, and the name depends on the
+# tree the build wrote into, not on the checkout this script started from.
 # The plan's scratch is not named here: it follows the **test slot** (see "the test slot" below), so
 # two runs of one lane in two test slots write their scratch under different roots and neither reads
 # the other's half-written case. Naming it per checkout here was the one name a slot tree could not
@@ -6662,7 +6703,13 @@ if [ '$NoBuild' != 'True' ]; then
     R="`$slot_tree"
     export R
     cd "`$R" || exit 2
-    export CAMEL_HOME="`$R/out/latest"
+    export CAMEL_HOME="`$R/out/$homeTag"
+    # The runner is never told ``--build sanitize-<value>``: that name is this tool's, not the
+    # runner's, and it would be widened by every step that reads a --build value. The install is
+    # passed by path instead, and the path is the slot's -- the tree the build wrote into.
+    if [ -n '$Sanitize' ]; then
+        export CAMEL_PLAN_INSTALL="`$R/out/$verifyTag"
+    fi
     [ -n "`${CCACHE_BASEDIR:-}" ] && export CCACHE_BASEDIR="`$R"
     phase_mark slot-tree
     # A cache remembers absolute paths, and this checkout can be one build older than the file such a

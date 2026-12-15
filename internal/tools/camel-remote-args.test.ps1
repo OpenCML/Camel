@@ -277,6 +277,37 @@ Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $env
 $runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
 Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
 
+# --- -Sanitize: the two instrument settings, and the build it names -------------------
+# `-Env` reaches the test, not the build, so the sanitizer's own settings are only usable in a run
+# that built one: without `-Sanitize` there is no instrumented install for `TSAN_OPTIONS` to reach,
+# and accepting the name there would be exactly the silent no-op the list exists to prevent. The
+# other direction matters just as much: an unlisted name stays refused even with the switch.
+$envNoSanitizer = Get-CamelEnvAssignments -Values @('TSAN_OPTIONS=halt_on_error=0')
+Check 'TSAN_OPTIONS is refused without -Sanitize, and the refusal keeps its own words' ($envNoSanitizer.Problem -like '*not allowed*' -and $envNoSanitizer.Problem -notlike '*instrument this run built*' -and $envNoSanitizer.Text -eq '') $envNoSanitizer.Problem
+$envSanitizer = Get-CamelEnvAssignments -Values @('TSAN_OPTIONS=halt_on_error=0') -Sanitizer
+Check 'TSAN_OPTIONS reaches the host under -Sanitize, value whole' ($envSanitizer.Problem -eq '' -and $envSanitizer.Text -eq "TSAN_OPTIONS='halt_on_error=0' ") $envSanitizer.Text
+$envAsan = Get-CamelEnvAssignments -Values @('ASAN_OPTIONS=detect_leaks=1') -Sanitizer
+Check 'ASAN_OPTIONS reaches the host under -Sanitize' ($envAsan.Problem -eq '' -and $envAsan.Text -eq "ASAN_OPTIONS='detect_leaks=1' ") $envAsan.Text
+$envSanitizerOther = Get-CamelEnvAssignments -Values @('PATH=/x') -Sanitizer
+Check '-Sanitize does not widen the list to other names' ($envSanitizerOther.Problem -like '*PATH*' -and $envSanitizerOther.Text -eq '') $envSanitizerOther.Problem
+$envSanitizerRefusal = Get-CamelEnvAssignments -Values @('CAMEL_TEST_FOO=2') -Sanitizer
+Check 'and its refusal says the two instrument names are extra, not a prefix' ($envSanitizerRefusal.Problem -like '*TSAN_OPTIONS*' -and $envSanitizerRefusal.Problem -like '*ASAN_OPTIONS*' -and $envSanitizerRefusal.Problem -like '*starting with CAMEL_ALLOCSHIM_*') $envSanitizerRefusal.Problem
+Check 'the sanitizer list exists once, beside the other two' (($script:CamelHostEnvSanitizer -join ',') -eq 'TSAN_OPTIONS,ASAN_OPTIONS') ($script:CamelHostEnvSanitizer -join ',')
+
+# The switch and the places its name has to reach, read from the files themselves: a tool that
+# accepted `-Sanitize` and built an ordinary tree would answer every reading with the wrong install.
+$repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$remoteText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
+Check 'camel-remote takes -Sanitize with the two sanitizers and no other value' ($remoteText -match "\[ValidateSet\('', 'thread', 'address'\)\]\[string\]\`$Sanitize") 'the -Sanitize parameter is not in camel-remote.ps1'
+Check 'the build command carries --sanitize' ($remoteText.Contains("--sanitize '`$Sanitize'")) 'the build command does not pass --sanitize'
+Check 'the install is out/sanitize-<value>, decided once' ($remoteText.Contains('$verifyTag = if ($Sanitize) { "sanitize-$Sanitize" }')) 'the verifyTag does not follow -Sanitize'
+Check 'the host script exports the same value for the build and for the stamp check' ($remoteText.Contains("export CAMEL_SANITIZE='`$Sanitize'")) 'the host script does not export CAMEL_SANITIZE'
+$commonText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/common.js'))
+Check 'buildOptions records CAMEL_SANITIZE in the env section the hash covers' ($commonText.Contains('CAMEL_SANITIZE: sanitizerName(process.env.CAMEL_SANITIZE)')) 'buildOptions does not record CAMEL_SANITIZE'
+$collectText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/collect-out.js'))
+Check 'collect-out writes out/sanitize-<value> and never out/latest for it' ($collectText.Contains('return name === ''off'' ? base : `sanitize-${name}`')) 'collect-out does not name the instrumented install'
+Check '-StackTrace now reaches the stamp too, so a diagnostic build is told apart' ($commonText.Contains('CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE)')) 'buildOptions does not record CAMEL_STACK_TRACE'
+
 # --- -AsMerge: the tree the merge would have, made here, and read on the host ----------
 # The tip moves every few minutes, so "the branch must already contain the tip" cannot be met and is not
 # asked for: a branch behind the tip reads the merge of itself onto the tip, made by the helper as a

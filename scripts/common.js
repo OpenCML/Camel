@@ -855,8 +855,10 @@ export function sourceFingerprint(root = BASEDIR) {
 // `fingerprint.hash`, and `-NoBuild` would reuse the no-JIT binary for a JIT tree: the readings
 // looked normal and answered a question the tree never asked.
 //
-// Only what changes the artifact is recorded. In: the option values a build passes as `-D`, the two
-// environment overrides `cmake/Options.cmake` honours, the platform (an `add_platform_option` value
+// Only what changes the artifact is recorded. In: the option values a build passes as `-D`, the
+// four environment overrides `cmake/Options.cmake` honours (`CAMEL_TARGET_ARCH`, `CAMEL_SKIP_PYTHON`
+// and the two a build script sets for one build, `CAMEL_SANITIZE` and `CAMEL_STACK_TRACE`), the
+// platform (an `add_platform_option` value
 // becomes a different macro per processor, so `ENABLE_FASTVM_JIT=ON` compiles differently on x64
 // and on arm64) and the compiler selection the build scripts pass. Out, on purpose: timestamps,
 // absolute paths, the user name, the ccache launcher (a cache returns the same bytes it was given)
@@ -867,6 +869,76 @@ export const BUILD_OPTIONS_VERSION = 1
 /** `CAMEL_SKIP_PYTHON` as `cmake/Options.cmake` reads it: case-sensitive, the same four spellings. */
 export function envFlagOn(value) {
     return typeof value === 'string' && /^(1|ON|YES|TRUE)$/.test(value)
+}
+
+/**
+ * The sanitizer a build is instrumented with, as a name: `off` for an ordinary build, `thread` for
+ * ThreadSanitizer, `address` for AddressSanitizer. The name is what one build asks for and is never
+ * written into the tree's settings: a build script's `--sanitize <value>` reaches the configure
+ * through this environment variable and stops there.
+ *
+ * An unknown name is an error, not a fallback. A build that was asked to be instrumented and
+ * compiled an ordinary binary is read by the next run as the instrumented one, so a typo is refused
+ * here (`CMakeLists.txt` refuses it again at configure, for a build that skips the scripts).
+ *
+ * @param {string} [value] - the variable's value; defaults to this process's
+ * @returns {'off'|'thread'|'address'}
+ */
+export function sanitizerName(value = process.env.CAMEL_SANITIZE) {
+    const name = String(value ?? '')
+        .trim()
+        .toLowerCase()
+    if (name === '' || name === 'off') {
+        return 'off'
+    }
+    if (name === 'thread' || name === 'address') {
+        return name
+    }
+    throw new Error(
+        `CAMEL_SANITIZE='${value}' is not a sanitizer this build knows: name OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer)`
+    )
+}
+
+/**
+ * The words a build script takes of its own, applied to this process for that build:
+ *
+ *   `--sanitize <OFF|thread|address>`  instrumented build, recorded as `CAMEL_SANITIZE`
+ *   `--stack-trace`                    the flag `camel-remote.ps1 -StackTrace` sends, `CAMEL_STACK_TRACE`
+ *
+ * Both travel as the environment the build and its stamp read, so each names *this* build and
+ * neither is written into `.camel-opts.json` -- a one-off instrumented build leaves the tree's
+ * settings as it found them, and the install it wrote is refused by a build that asked for the
+ * other value (`scripts/build-info.js check` compares the recorded environment).
+ *
+ * A word this function does not know is refused rather than passed on: `npm run debug -- --sanitze
+ * thread` must not build an ordinary tree.
+ *
+ * @param {string[]} [argv] - the script's own arguments; defaults to `process.argv.slice(2)`
+ * @returns {{sanitize: string, stackTrace: boolean}}
+ */
+export function applyBuildWords(argv = process.argv.slice(2)) {
+    let sanitize = 'off'
+    let stackTrace = false
+    for (let at = 0; at < argv.length; at += 1) {
+        const word = argv[at]
+        if (word === '--stack-trace') {
+            stackTrace = true
+            continue
+        }
+        if (word === '--sanitize' || word.startsWith('--sanitize=')) {
+            const value = word === '--sanitize' ? argv[(at += 1)] : word.slice('--sanitize='.length)
+            sanitize = sanitizerName(value)
+            continue
+        }
+        throw new Error(
+            `unknown word '${word}': a build script takes --sanitize <OFF|thread|address> and --stack-trace`
+        )
+    }
+    process.env.CAMEL_SANITIZE = sanitize
+    if (stackTrace) {
+        process.env.CAMEL_STACK_TRACE = '1'
+    }
+    return { sanitize, stackTrace }
 }
 
 /**
@@ -920,13 +992,26 @@ export function buildOptions(root = BASEDIR) {
         // `-march` for libcamel; the variable wins over the cache for one configure run.
         CAMEL_TARGET_ARCH: process.env.CAMEL_TARGET_ARCH || 'native',
         // Forces `CAMEL_ENABLE_PYTHON` off at configure time, above every cache value.
-        CAMEL_SKIP_PYTHON: envFlagOn(process.env.CAMEL_SKIP_PYTHON) ? '1' : '0'
+        CAMEL_SKIP_PYTHON: envFlagOn(process.env.CAMEL_SKIP_PYTHON) ? '1' : '0',
+        // The instrumented build's own name: `off` is the ordinary build, and a `-NoBuild` run
+        // reads an install built with another value as a different build (the flags are not the
+        // artifact's bytes, so nothing else in this hash would tell the two apart).
+        CAMEL_SANITIZE: sanitizerName(process.env.CAMEL_SANITIZE),
+        // `--stack-trace`: a diagnostic build is a different build, so it is recorded rather than
+        // left implicit. It carries `1` or `0` like the flag above it.
+        CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE) ? '1' : '0'
     }
     if (env.CAMEL_TARGET_ARCH !== 'native') {
         overrides.push(`CAMEL_TARGET_ARCH=${env.CAMEL_TARGET_ARCH}`)
     }
     if (env.CAMEL_SKIP_PYTHON !== '0') {
         overrides.push('CAMEL_SKIP_PYTHON=1')
+    }
+    if (env.CAMEL_SANITIZE !== 'off') {
+        overrides.push(`CAMEL_SANITIZE=${env.CAMEL_SANITIZE}`)
+    }
+    if (env.CAMEL_STACK_TRACE !== '0') {
+        overrides.push('CAMEL_STACK_TRACE=1')
     }
     const platform = `${process.platform}/${process.arch}`
     const compilerFlags = getCmakeClangFlags()

@@ -5,7 +5,7 @@ import { execSync, spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, BASEDIR, removeDir } from './common.js'
+import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, logFail, BASEDIR, removeDir, applyBuildWords } from './common.js'
 import { getCmakeOptionFlags } from './cmake-opts.js'
 
 const isWin = process.platform === 'win32'
@@ -463,5 +463,14 @@ export default function main(opts = {}) {
 
 const thisFile = fileURLToPath(import.meta.url)
 if (path.resolve(process.argv[1] || '') === thisFile) {
+    // `--sanitize <OFF|thread|address>` and `--stack-trace`: the script's own words, applied to this
+    // build's environment and never to `.camel-opts.json`. Read only here and not in `main()`,
+    // because `pypi-rollup.js` imports `main` as its build step and its arguments are its own.
+    try {
+        applyBuildWords()
+    } catch (err) {
+        logFail(err.message)
+        process.exit(2)
+    }
     main()
 }

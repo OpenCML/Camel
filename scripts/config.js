@@ -49,8 +49,21 @@ function getSessionValue(opt, sessionOpts, baselineOpts) {
     return sessionOpts[opt.name] ?? getBaselineValue(opt, baselineOpts)
 }
 
+/** An option whose values are names (`CAMEL_SANITIZE`): the menu cycles them, it does not toggle. */
+function isNamedOption(opt) {
+    return Array.isArray(opt.values) && opt.values.length > 0
+}
+
 function toggleOption(opt, sessionOpts, baselineOpts) {
     const curr = getSessionValue(opt, sessionOpts, baselineOpts)
+    if (isNamedOption(opt)) {
+        // A named value cycles through the names `cmake/options.json` lists, wrapping at the end.
+        // Writing ON/OFF over `thread` would save a sanitizer the build does not know, so the two
+        // states a boolean option has are not this option's states.
+        const at = opt.values.findIndex((value) => String(value).toLowerCase() === String(curr).toLowerCase())
+        sessionOpts[opt.name] = opt.values[(at + 1) % opt.values.length]
+        return
+    }
     sessionOpts[opt.name] = curr === 'ON' ? 'OFF' : 'ON'
 }
 
@@ -70,7 +83,7 @@ function renderMenu(opts, baselineOpts, sessionOpts, selected) {
 
     opts.forEach((opt, i) => {
         const session = getSessionValue(opt, sessionOpts, baselineOpts)
-        const marker = session === 'ON' ? '[*]' : '[ ]'
+        const marker = isNamedOption(opt) ? `[${session}]` : session === 'ON' ? '[*]' : '[ ]'
         const modified = changed.has(opt.name)
         const namePart = modified ? `${colors.yellow}${opt.name}${colors.reset}` : opt.name
         const line = `  ${marker} ${namePart}${colors.dim} - ${opt.description}${colors.reset}`

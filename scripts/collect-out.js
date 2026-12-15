@@ -26,6 +26,7 @@ import {
     getGitTagsAtHead,
     logStep,
     logDone,
+    logFail,
     logWarn,
     moduleCmoFiles,
     outArtifactRoot,
@@ -34,6 +35,7 @@ import {
     outArtifactInclude,
     outArtifactPython,
     outArtifactStdlib,
+    sanitizerName,
     writeBuildInfo
 } from './common.js'
 import { CXX_RUNTIME_LIBRARY, cxxRuntimeVerdict } from './cxx-runtime-guard.mjs'
@@ -46,6 +48,31 @@ const CONFIG_MAP = {
     build: { config: 'Release', tag: 'latest' },
     debug: { config: 'Debug', tag: 'debug' },
     profile: { config: 'RelWithDebInfo', tag: 'latest' }
+}
+
+/**
+ * The directory this collect writes, when the build was instrumented: `out/sanitize-thread` or
+ * `out/sanitize-address`, never `out/latest`. A sanitizer's install carries different bytes and a
+ * different runtime (`libtsan`/`libasan`), so it is not the install an ordinary run reads: the
+ * separate directory keeps the instrumented binary out of the path a `-NoBuild` run resolves, and
+ * `out/latest` from being overwritten by a build nobody reads as the release one.
+ *
+ * `CAMEL_SANITIZE` is the environment `--sanitize <value>` put there for this build (`common.js:
+ * applyBuildWords`), so the tag follows the build rather than a second argument a caller could
+ * disagree with.
+ *
+ * @param {string} base - the directory the configuration alone names
+ * @returns {string}
+ */
+function sanitizeTag(base) {
+    let name
+    try {
+        name = sanitizerName()
+    } catch (err) {
+        logFail(err.message)
+        process.exit(2)
+    }
+    return name === 'off' ? base : `sanitize-${name}`
 }
 
 function ensureDir(dir) {
@@ -720,4 +747,4 @@ const entry = CONFIG_MAP[arg]
 if (!entry) {
     logWarn(`Unknown config "${arg}", using Release. Valid: build, debug, profile`)
 }
-collect(entry ? entry.config : CONFIG_MAP.build.config, entry ? entry.tag : CONFIG_MAP.build.tag)
+collect(entry ? entry.config : CONFIG_MAP.build.config, sanitizeTag(entry ? entry.tag : CONFIG_MAP.build.tag))
