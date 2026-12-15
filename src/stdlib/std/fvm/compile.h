@@ -19,12 +19,43 @@ struct CompileStrategy {
     bool enableInlineOperators   = false;
     bool enableInlineArrayOperators = true;
 
+    /// Whether the image is to carry the chain instructions (bytecode.h: FORK, JOINCHAIN,
+    /// ENDCHAIN). A fork point is a question only a scheduler with idle threads has an answer for:
+    /// `std::fvm` and `std::jit` leave it off and run the graph as it is written, and the parallel
+    /// scheduler's host image (hosted.cpp) is the one request that sets it. Nothing writes the
+    /// three yet -- the emitter is the next slice; what this settles is which request carries the
+    /// question, so that the two callers that must not ask it are readable in one place.
+    bool emitForkPoints = false;
+
     // optimization strategies to apply
     OptimizationStrategyCode optimizationStrategies = OptimizationStrategyCode::None;
     /// The pass this compile is done for, so a refusal it raises says who refused: a refusal that
     /// names another pass is a reading that sends the next person to the wrong file.
     std::string_view passName;
 };
+
+/// The one compile strategy. Every caller of the compiler asks the same questions, so that a graph
+/// runs the same bytecode whichever scheduler reaches it: `std::fvm` and `std::jit` (fastvm.cpp),
+/// the parallel scheduler's host image (hosted.cpp), and the dump pass in this directory
+/// (bcdump.cpp). The three JIT dump passes (jit/dump/) still write these three fields themselves;
+/// folding them in belongs to that file group's change, not this one. A field that differs per
+/// caller is a claim about the image, not a preference: the page that wants one
+/// (`prl-single-path-spec`, P3) says so before it is added here, and a caller that only needs to
+/// say who is asking uses compileStrategyNamed below.
+inline constexpr CompileStrategy kCompileStrategy{
+    .enableTailCallDetection = true,
+    .enableInlineOperators   = true,
+    .optimizationStrategies  = OptimizationStrategyCode::All,
+};
+
+/// The one strategy, carrying the name of the pass that asks for the compile: `passName` is what a
+/// refusal raised inside the compiler names (see the field's comment above), and it is the only
+/// thing a caller is allowed to change.
+inline CompileStrategy compileStrategyNamed(std::string_view passName) {
+    CompileStrategy strategy = kCompileStrategy;
+    strategy.passName        = passName;
+    return strategy;
+}
 
 struct BytecodeIndex {
     size_t offset;

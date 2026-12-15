@@ -138,6 +138,13 @@ std::string to_string(const OpCode &op) {
     case OpCode::DGE:
         return " DGE";
 
+    case OpCode::FORK:
+        return "FORK";
+    case OpCode::JOINCHAIN:
+        return "JOINCHAIN";
+    case OpCode::ENDCHAIN:
+        return "ENDCHAIN";
+
     default:
         throw std::runtime_error("Unknown OpCode encountered.: the dispatch reached a case no handler covers");
         return "UNKNOWN";

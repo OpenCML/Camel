@@ -538,12 +538,6 @@ void FastVMSchedPass::populateMarkedCallFrame(
 
 namespace {
 
-const CompileStrategy kFastVmCompileStrategy{
-    .enableTailCallDetection = true,
-    .enableInlineOperators   = true,
-    .optimizationStrategies  = OptimizationStrategyCode::All,
-};
-
 // Graphs created while the program runs are compiled into the same bytecode vector, which the
 // interpreter and the JIT address by pointer while frames are active: it must never move. Its
 // capacity is reserved up front (untouched pages cost no memory).
@@ -555,11 +549,8 @@ void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
     const camel::profile::PhaseScope timed("fvm:bytecode");
-    auto linked = compileAndLink(context_, program, runtimeRoot, ([this] {
-                                     CompileStrategy s = kFastVmCompileStrategy;
-                                     s.passName        = config_.passName;
-                                     return s;
-                                 }()));
+    auto linked =
+        compileAndLink(context_, program, runtimeRoot, compileStrategyNamed(config_.passName));
     codeSpace_  = std::make_shared<CodeSpace>();
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
@@ -603,11 +594,7 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
             context_,
             programs_.of(graph),
             graph,
-            ([this] {
-                CompileStrategy s = kFastVmCompileStrategy;
-                s.passName        = config_.passName;
-                return s;
-            }()),
+            compileStrategyNamed(config_.passName),
             fastVmEntryPcOf,
             at,
             /*registerOrigins=*/false);
@@ -620,11 +607,7 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         context_,
         programs_.of(graph),
         graph,
-        ([this] {
-            CompileStrategy s = kFastVmCompileStrategy;
-            s.passName        = config_.passName;
-            return s;
-        }()),
+        compileStrategyNamed(config_.passName),
         fastVmEntryPcOf,
         at);
     if (inGap) {
