@@ -67,11 +67,11 @@ uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
         return static_cast<uint32_t>(fixed + static_cast<const String *>(object)->size() + 1);
     case rtdata::ValueKind::Bytes: {
         // BytesObject::from: bytes under kInlineBlockBytes live in the object, and the object is
-        // the `sizeof` alone once a longer one was given a block (BytesObject::adopt). The bit that
-        // says which, not `heldBlock()`: the finalizer has run by the time a sweep asks, and it
-        // clears the block pointer of exactly the values whose bytes were not inline.
+        // the `sizeof` alone once a longer one was given a block (BytesObject::adopt). The block
+        // pointer answers which, and the finalizer leaves it in place: it hands the block to the
+        // deferred release, so the block is still there when this reads the pointer.
         const auto *bytes = static_cast<const rtdata::BytesObject *>(object);
-        return bytes->isBlockBacked() ? fixed : static_cast<uint32_t>(fixed + bytes->size());
+        return bytes->heldBlock() != nullptr ? fixed : static_cast<uint32_t>(fixed + bytes->size());
     }
     case rtdata::ValueKind::ArrayData: {
         // Array::createCompact: sizeof(Array) + the extent and stride tables (two words a rank)
