@@ -839,7 +839,16 @@ bool chainContiguousOrder(
             place[order[i]] = static_cast<int64_t>(i);
         }
     }
+    // A node that names two steps -- a branch's PICK, once where the branch opens and once where
+    // its arms meet -- is listed twice and runs at the second of them. An edge into it is read
+    // against the place it runs at: the node does not wait from the place where the arms have not
+    // run yet, and the edges it waits on are data, sync and order (`executionPredecessorsOf`), not
+    // the control edges that hold an arm under its branch. The place of every other node is its
+    // only one, so nothing is skipped for them and a real violation is still refused.
     for (size_t i = 0; i < order.size(); ++i) {
+        if (order[i] < blocks && place[order[i]] != static_cast<int64_t>(i)) {
+            continue;
+        }
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(graph, order[i])) {
             if (predecessor.node >= blocks) {
