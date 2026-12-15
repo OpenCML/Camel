@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 249,
-  "tip": "44144307e4f084babeb2e8e403b662408ba0da35",
+  "promotion": 252,
+  "tip": "776ff4bb02d5ad79823f07efc15cadc6a7c5295d",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/compile/include/camel/compile/gir/arena.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_diagnostics.cpp (shared), src/compile/src/gir/builder_generics.cpp (shared) and 6 more changed)",
-    "note": "1154 entries of the fast layer declare more than one back end (3892 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1154,
-    "copies": 3892,
+    "why": "all (because src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/bytecode.cpp (fvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 3 more changed)",
+    "note": "1157 entries of the fast layer declare more than one back end (3904 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1157,
+    "copies": 3904,
     "names": [
       "fvm",
       "inline_fvm",
@@ -403,6 +403,7 @@
       "test/plans/feat/para/core.plan.toml",
       "test/plans/feat/para/fork_points.plan.toml",
       "test/plans/feat/para/handoff.plan.toml",
+      "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
       "test/plans/feat/para/prl_stats.plan.toml",
@@ -488,16 +489,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 460,
-    "hash": "0ab30676de46d6ce27d3eaed486cc2d34d05a49b98cc79269236163401fdd6e4"
+    "count": 461,
+    "hash": "270714b26af7a983522d103fc71486ccae748cee97a66524fd8bc85a50e6c32d"
   },
   "jobs": 8,
-  "measured_at": "2026-12-15T12:03:33.057Z",
+  "measured_at": "2026-12-15T15:18:45.326Z",
   "readings": {
-    "total": 8425,
-    "pass": 8130,
-    "fail": 225,
-    "red": 224,
+    "total": 8436,
+    "pass": 8144,
+    "fail": 222,
+    "red": 222,
     "not_run": 0,
     "skip": 65,
     "known": 5,
@@ -508,22 +509,19 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 0,
-    "hung": 0,
-    "load_induced": 1,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-15-promotion-248-reds.tsv",
+    "against": "2026-12-15-promotion-251-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 2,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "compile.generics mismatch"
+      "plan_chains prl.plan_chains_are_runs.prl",
+      "trans.cpp named_struct_types"
     ],
     "vanished_reds": 0,
     "unread_reds": 0,
@@ -533,77 +531,54 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-15-promotion-249-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-15-promotion-252-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [],
-    "hung": [],
-    "load_induced": [
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round",
-        "cpu_ms": 9001.912,
-        "wall_ms": 20094.8,
-        "share": 0.448
-      }
-    ],
-    "unmeasured": []
-  },
-  "red_table": "internal/reports/2026-12-15-promotion-249-reds.tsv",
-  "red_table_rows": 224,
-  "durations_file": "internal/reports/2026-12-15-promotion-249-durations.tsv",
-  "durations_on": "record/promotion-249-44144307e4f0",
-  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-249-reds.tsv",
+  "red_table": "internal/reports/2026-12-15-promotion-252-reds.tsv",
+  "red_table_rows": 222,
+  "durations_file": "internal/reports/2026-12-15-promotion-252-durations.tsv",
+  "durations_on": "record/promotion-252-776ff4bb02d5",
+  "next_promotion_compares_against": "internal/reports/2026-12-15-promotion-252-reds.tsv",
   "new_red_names": [
-    "compile.generics mismatch"
+    "plan_chains prl.plan_chains_are_runs.prl",
+    "trans.cpp named_struct_types"
   ],
   "merges_in_range": [
-    "44144307e4 Merge fsh-dev into integration",
-    "276dc4fd09 Merge lane/C-1210-1446-retire-scan-covers-a-late-active-frame into integration",
-    "95551abbd8 Merge lane/C-1210-1447-print-the-instances-type-with-its-bindings into integration",
-    "765224ea2b internal: the order a requested collection runs in, the release-build guard the frame pool now keeps, and the layout readings the prefix fix carries",
-    "fdd663689f Merge the batch built at bc46be4cb01b: lane/C-1210-1379-s1b-2-1-the-prefix-leftovers-leave",
-    "d9eca53572 internal: the guard the frame-pool fix must keep in a release build, and the branches the open lanes are on",
-    "02a6fe0edf internal: cards for the measurement entry and the array test surface, and the frame-pool hand-back",
-    "12550b07d4 internal: the instance-shape hand-back, the words a commit message may not carry, and an empty standing lane that refuses a batch",
-    "b9553882be internal: the residual card records what settles its reading point and that no collection entry exists",
-    "9d37de1cc0 internal: the hand-back of the size-authority work and the four probes behind the residual card",
-    "6f1d0c6581 internal: the card for the residual reading that depends on when a collection runs, and the evidence branch it leaves behind",
-    "5623c964f0 internal: which local branches the cleanup took, which wait for their worktrees, and the item list that follows",
-    "620683b47c internal: the 18:00 reading of this item and the record of what the publish of the measured tip cost",
-    "b2c78fb2c3 internal: the promotion reading of the measured tip, the two branch names the size-authority work and the frame-pool fix are taking, and the first observable red of the block count",
-    "a0e949dab1 Merge record/promotion-248-ded7be8dbfea into integration"
+    "776ff4bb02 internal: the evening report, the batch shapes of the day, and the two rulings it earned",
+    "e335cd9301 Merge lane/release-0-3-0-prl-single-path-p3-one-image into integration",
+    "704b7b6c45 internal: the two places the order still puts a node before the one it waits for, and the chain order that reads the edges it was missing",
+    "924a3aa765 Merge fsh-dev into integration",
+    "f77b20e79f internal: two cards closed, the order that is not an import order, and one correction",
+    "a3d42ef190 internal: the landing of the linear order, the four re-hung cards, and the rule the tree never states",
+    "a3b3255263 Merge the batch built at be283c92857b: lane/release-0-3-0-prl-single-path-p1-linear-order",
+    "161a640d0e internal: the promotion that came back clean, four lanes for the refill, the red table grouped by cause, and the step T4 cannot take yet",
+    "006f8f890d Merge record/promotion-251-db0d881fdadc into integration"
   ],
-  "cards_read_at": "4f324f2f5aaffb4fe637ebd9e89bef9f0fe2bfad",
+  "cards_read_at": "a201107a9b060c9a6a27171255ac3011fa505f99",
   "cards_at_publish": {
-    "read_at": "4f324f2f5aaffb4fe637ebd9e89bef9f0fe2bfad",
+    "read_at": "a201107a9b060c9a6a27171255ac3011fa505f99",
     "known_by_card": [
       {
-        "case": "compile.generics mismatch",
-        "card": "C-1210-1452"
+        "case": "plan_chains prl.plan_chains_are_runs.prl",
+        "card": "C-1210-1463"
+      },
+      {
+        "case": "trans.cpp named_struct_types",
+        "card": "C-1210-1461"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "ded7be8dbfea5463090620808d3c0b32736a7b82",
-  "pushed_develop_sha": "44144307e4f084babeb2e8e403b662408ba0da35",
+  "develop_before": "db0d881fdadc411d527f829c61409499907e525a",
+  "pushed_develop_sha": "776ff4bb02d5ad79823f07efc15cadc6a7c5295d",
   "published_by": "promote.mjs publish, after the measurement"
 }

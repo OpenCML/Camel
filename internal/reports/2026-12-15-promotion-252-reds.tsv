@@ -1,10 +1,8 @@
-# 230 failed in this layer; 5 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 1 read as the window's, 0 unmeasured); 224 left in this table
+# 227 failed in this layer; 5 taken in as known; 222 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual	assertion	expect_stdout_matches: /^RESIDUAL n=10 live_blocks=52 bytes=26624$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
-compile.generics	mismatch	assertion	output does not contain 'argument 3 has type 'float', but its parameter 'b: T' is 'int' here (T = int)'
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -46,8 +44,6 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
-defun	defun.stream.pull_lowered	assertion	verification exited 1
-defun	defun.stream.pull_through_opt	assertion	verification exited 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
@@ -180,6 +176,7 @@ opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
+plan_chains	prl.plan_chains_are_runs.prl	assertion	differs from prl.plan_chains_are_runs.nvm: stdout_normalized
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
@@ -198,6 +195,7 @@ split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contai
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
+trans.cpp	named_struct_types	assertion	stdout does not contain 'Point{lit::record_4.x, lit::record_4.y}'
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 trans.cpp	narrow_mean	exit	expected exit 0, got exit 1
 trans.cpp	narrow_reductions	exit	expected exit 0, got exit 1
