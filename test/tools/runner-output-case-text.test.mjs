@@ -98,6 +98,8 @@ test('a reading keeps its output even when it passes, and a verification comes w
 
 test('the rule is one list: three text files for a red case, two more when it verified', () => {
     assert.deepEqual(caseTextFiles('pass', {}), []);
+    // `--keep-output`: a reading that counts failures needs what the passing runs printed too.
+    assert.deepEqual(caseTextFiles('pass', {}, { keepOutput: true }), ['stdout.txt', 'stderr.txt', 'output.txt']);
     assert.deepEqual(caseTextFiles('pass', { benchmark: { mean_ms: 1 } }), ['stdout.txt', 'stderr.txt', 'output.txt']);
     assert.deepEqual(caseTextFiles('fail', {}), ['stdout.txt', 'stderr.txt', 'output.txt']);
     assert.deepEqual(caseTextFiles('fail', { verification: {} }), [

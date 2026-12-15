@@ -340,11 +340,14 @@ export function formatRetention(report) {
  * (`result.benchmark`), whose numbers a person compares between two runs. Everything else gets the
  * verdict and the timing only, which `meta.json` already carries.
  *
+ * `--keep-output` keeps a green case's text as well: a reading that counts how often a case crashes
+ * needs what the passing runs printed too, or it has a numerator and no denominator.
+ *
  * Returns the file names to write, so the caller has one list to follow rather than a condition per
  * file. `verify_*` is included only when the case ran a verification.
  */
-export function caseTextFiles(status, result = {}) {
-    if (status === 'pass' && !result.benchmark) return []
+export function caseTextFiles(status, result = {}, { keepOutput = false } = {}) {
+    if (status === 'pass' && !result.benchmark && !keepOutput) return []
     const files = ['stdout.txt', 'stderr.txt', 'output.txt']
     if (result.verification) files.push('verify_stdout.txt', 'verify_stderr.txt')
     return files

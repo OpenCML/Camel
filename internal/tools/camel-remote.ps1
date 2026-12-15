@@ -612,6 +612,10 @@ param(
     # Diagnostic build: assertion stack traces on (`npm run build -- --stack-trace`). Off by default;
     # **its readings do not decide green or red** -- use it to read a trace, then rebuild without it.
     [switch]$StackTrace,
+    # A passing case keeps what it printed, as a failing one does (`--keep-output` of the runner). For a
+    # reading that counts how often a case fails: the failing runs alone are a numerator without a
+    # denominator. Off by default; it changes what is written, not what is run or judged.
+    [switch]$KeepOutput,
     # Instrumented build: `thread` (ThreadSanitizer) or `address` (AddressSanitizer), passed to the
     # build script as `--sanitize <value>` and installed into its own `out/sanitize-<value>` --
     # never over `out/latest`, because an instrumented binary is a different build and the next
@@ -1116,7 +1120,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy') |
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'KeepOutput') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2520,7 +2524,7 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
-        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
         $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2538,7 +2542,7 @@ if ($InstallHostBareGuard) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'Clean', 'Cancel', 'CancelCheckout'
+        'Clean', 'Cancel', 'CancelCheckout', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($guardAlsoGiven).Count -gt 0) {
         $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -4076,6 +4080,7 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
+    if ($KeepOutput) { $tierArg += ' --keep-output' }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
     # the debug layer. Empty is nothing, and the runner's choice stands. `-Build profile` passes
@@ -4138,7 +4143,10 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # different build.
     $buildWords = ''
     if ($StackTrace) { $buildWords += ' --stack-trace' }
-    if ($Sanitize) { $buildWords += " --sanitize '$Sanitize'" }
+    # Unquoted on purpose: the build command is placed inside the single-quoted `bash -c '...'` of the
+    # host script, where a quote of its own would end that string. The value is one of the words
+    # `-Sanitize` accepts (`thread`, `address`), so it needs none.
+    if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
     $buildTail = if ($buildWords) { " --$buildWords" } else { '' }
     $stackTraceFlag = if ($StackTrace) { '1' } else { '0' }
     $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
@@ -6312,6 +6320,11 @@ if [ '$NoBuild' = 'True' ]; then
         printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
         echo '[camel-remote] the full comparison for one of those paths: node scripts/build-info.js check --install <path> --root <this checkout>'
         echo "[camel-remote] -NoBuild reads a build of this tree's own sources: run the same command with -Build once, and this case has an install to read"
+        # The search reads one kind of install: an instrumented one (out/sanitize-<value>) is not a
+        # candidate unless the run names it, so "none found" here is about plain installs only.
+        if [ -z '$Sanitize' ]; then
+            echo '[camel-remote] an instrumented install (out/sanitize-thread, out/sanitize-address) is not searched by a run without -Sanitize: the same command with -Sanitize <value> reads it'
+        fi
         echo '__CAMEL_REMOTE_STALE_BINARY__'
         exit 4
     fi
