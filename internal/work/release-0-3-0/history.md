@@ -4947,3 +4947,12 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - 23:44 **晋级 253 起跑**（23:43:26，job `20261215-154328-bfc1b8ba`，被测尖 `bfc1b8ba28`）：第一条判据是**核 `trans.cpp named_struct_types` 是否进 `vanished_reds`**（`C-1210-1461` 只认这个字面值）。第一条日志已有 `this slot's build belongs to another tree … clearing it and building` ⇒ **槽共享时进场先恢复是常态，不是异常**。**晋级在跑期间不动 integration**（发布要把 `record/` 枝合回 integration，此刻我推文档批会撞它）。
 - 23:44 **枝尖第三次过期，口径固定下来**：`lane/release-0-3-0-s1b2-prefix-types-removed` 我在 40 分钟里给过 `53e4ebcb01 → 486f8ff016 → a1cc282765` 三个 sha，**每给一次就过期一次**（车道在换底重做 + 改那条坏 `args`）。⇒ **给合并位的口令一律写"枝尖以 `git rev-parse refs/heads/<枝>` 现读为准，我给的 sha 只是'交活那一刻的数'"**；座位起批前自核并把核到的 sha 报回来（座位 1 已经这么做，规则六十三的处置正确）。
 - 23:44 队列现状（零构建读数）：本地 `lane/` 枝 11 条，**未合 3 条**——`C-1210-1454`（`ca39ef9ee4`）、`C-1210-1460`（`8dd38eb66e`）、`s1b2-prefix-types-removed`（`a1cc282765`）；`1456` 与 `p3-emitter` 还没有提交，`1461` 与 `t4` 已落尖。已派：座位 2 在 253 跑的时候排"队列表"（未合枝的枝尖/三点面/树脏否 + 批序建议），座位 1 停着等批三，`lane-misc` 做**卡的去留清单**（A 可关 / B 待问 / C 该留，只认 `record.comparison` 字面值，不许两张表相减）。
+- 23:48 **`s1b2` 的坏 `args` 已改对，我零构建核到了**：`a1cc282765:test/plans/feat/mm/blocks.plan.toml:145` 现在是
+  `args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=20", "--arg", "temp=10000", "${run_fvm}"]`
+  与 `gc_pacing.plan.toml:52` 的整词写法逐字一致（只把 `200/100000` 收成 `20/10000`）⇒ **那条永久条目现在测的是分配器那条 `SIGABRT`，不是编译错**。枝尖第三次变（`53e4ebcb01 → 486f8ff016 → a1cc282765`），已换底到 `bfc1b8ba28`、1 笔提交、树 `porcelain 0`。
+- 23:48 **三条未合枝的零构建读数（我给批口令的预判依据，落点仍以工具真值为准）**：
+  - `C-1210-1454` @ `ca39ef9ee4`，基 `21b91187c5`，1 笔，4 文件 `+250/−22`，构建输入 2、`test/plans` 1 ⇒ 树 `prl-single-path` `porcelain 0`（活已完，可排）。
+  - `C-1210-1460` @ `8dd38eb66e`，基 `161a640d0e`（**旧基，落后两批**），2 笔，11 文件 `+171/−6`，构建输入 5、`test/cases` 1、`test/plans` 2 ⇒ 树 `stream-value` `porcelain 0`。
+  - `s1b2` @ `a1cc282765`，基 `bfc1b8ba28`，1 笔，17 文件 `+466/−474`，构建输入 **15**、`test/plans` 1 ⇒ 预测 `compile: 15 of 17`、`moved-entries 8280→8281`、`ast_hashes` 不动、守卫不抬。
+- 23:48 **批三派给座位 1，口令带三条这次学到的形状**：① 起批条件是**可核式子** `ls-remote develop == bfc1b8ba28`（晋级 253 的 publish 落定），不是"尖动了"（八十五）；② 起批前贴**工具 blob**（`HEAD:scripts/merge-batch.mjs` 与 `refs/remotes/origin/integration:...` 相同，一百一十一）；③ 起批前先跑一次**整套 `guards.mjs`**（零构建预判，一百一十九），出现 `rose from N to M` 就停手贴原文。**`--lane` 里的 sha 一律写"以 `rev-parse` 现读为准"**（六十三：这条枝一路给了三个 sha，每给一次过期一次）。
+- 23:48 **我自己给 253 起了后台等待（写了在等什么）**：等 `ls-remote develop` 从 `776ff4bb02` 变成 `bfc1b8ba28`，或晋级日志出现 `refused|verdict`；两者任一即醒，醒时报两条尖 + 日志尾 30 条匹配行。**不按负载开停、不自己重跑**（`D-1215-11`）。
