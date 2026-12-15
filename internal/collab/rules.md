@@ -1337,3 +1337,8 @@ header.h:113/115  static_assert(sizeof(ObjectHeader) == 16/8)     ← 这是**�
 `scripts/merge-batch.mjs` 的 `parseArgs` 认的只有：`--seat --lane --lanes --records-branch --build --build-config --red-exit --build-timeout --remote --integration --base --no-fetch --stack-on --stack-from --stack-wait --stack-poll --push --allow-revert --atomic`。**`fsh-dev` 不是开关，是一条 lane**——按 `--lane fsh-dev@<sha>` 传（历史里 `fsh-dev@63088ca905` 与另外三条一起 `merged 4`），名字不带 `lane/` 前缀时工具按 `refs/remotes/origin/<branch>` 解析。
 
 **口径**：① **口令里出现工具没见过的开关，算派工缺陷，记在派工的人头上**（这次是我的，且座位照我的错口令做了两趟）；② 写开关名之前**读一眼那个工具的 `parseArgs`/参数表**（`git show <尖>:scripts/<tool>`，零成本），比让座位试一次便宜；③ `exit=2` 且无 `[SUMMARY]` 是"**没跑**"，不算批失败、不算红/绿，但**日志留着当证据**，新一趟换日志名别覆盖；④ 与"派工里写的数一律当推算"（五十五）、"`-DryRun` 不是空跑"、"`-NoBuild` 会删符号链接"同一条根：**工具的行为、参数形状、副作用都是待核断言，不是常识**；⑤ 这一族最省的核法：**开关名出现在口令里时，同时把工具那一行参数表贴进口令**，两边一比就知道。
+### 一百一十九、派批时"生成物该动几行"要按**各支合计**算，不能按"我记得的那一行"算（12-15，一晚两次同族）
+
+`merge-batch` 的落点读数里，`ast_hashes` 与 `moved-entries` 是**整个批面**的合计：一个批里合了几条枝，就要把**每条枝动过的 `src/stdlib/*.cml` 与 `test/cases/**`** 都算进去。12-15 我给两个批的预判都错了：批 D 说"`moved-entries` 该不动"，实读 `1 added`（某支给一份计划加了条目）；批 E 说"`ast_hashes` 该动 1 行"，实读 **7 行**——多出来的四行是三处 `.cml`（含一条**新增**的用例文件）随支带进来的重录，其中我点名的那一行与车道自报的摘要值**逐字相同**，所以那四行不是"凭空多出来的行"。
+
+**口径**：① 派批时写"`ast_hashes`/`moved-entries` 预期怎么动"**必须写清这个预期是怎么数出来的**（哪几条枝、各动了几处 `.cml`、有没有新增/删除用例文件）；② 数不出来就写"**预期：按各支合计，具体行数以工具真值为准**"——**给一个能自证的三分法，比给一个结论安全**（与六十六同一条根）；③ 座位见实读与预判不同时，照它的老做法：**停下、贴 diff 原文、说明每行的归属**，**不许按派批人的话去凑**；④ 账记在派批的人头上，不记在座位。
