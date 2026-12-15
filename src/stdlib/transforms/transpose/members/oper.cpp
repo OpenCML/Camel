@@ -13,6 +13,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"
+#include "camel/runtime/oper_shape.h"
 #include "operand_direction.h"
 #include "transpose/walk_member.h"
 
@@ -131,7 +132,17 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // and `no-length-in-hand` is the word `refusal_text.cpp` says in a sentence. Every other
         // operator keeps the index's own word: `unbound` says the key had nothing, which is true of
         // this one too and is not the edit a reader makes.
-        const bool lengthIsTheMissingFact = uri == "std:struct/last_arr";
+        //
+        // Which operator the read is comes from its record and not from the letters of its URI: the
+        // shape `LastElement` is stated once, where the operator is registered beside the
+        // implementation it names (`src/kernel/builtin/executors/builtin.cpp#declareShape`), and an
+        // operator's identity is the table's and the declarations' that fill it
+        // (architecture section 7). A URI spelled here would be a second place that knows an
+        // operator by name -- the reading `check-operator-uri-literals` keeps out of a business
+        // file -- and it would stop matching the day the operator's record stopped saying what kind
+        // of read it is.
+        const bool lengthIsTheMissingFact =
+            camel::runtime::shapeOfOperator(body->oper) == camel::ops::OperShape::LastElement;
         const char *reason =
             !holdsCotangent     ? "no-tangent-space"
             : !rule.has_value() ? (lengthIsTheMissingFact ? "no-length-in-hand" : "unbound")
