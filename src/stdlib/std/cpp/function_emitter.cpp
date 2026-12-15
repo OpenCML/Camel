@@ -3,6 +3,7 @@
 
 #include "function_emitter.h"
 
+#include "camel/core/operator_names.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
@@ -1115,6 +1116,16 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 "{} reads the block counters of the Camel runtime, and a program std::cpp writes "
                 "has "
                 "no runtime block space of its own: the counters are not available on this target",
+                describeFunction(g)));
+    }
+    if (uri == camel::core::kMemCollectOperatorUri) {
+        refuse(
+            g,
+            ref,
+            std::format(
+                "{} runs a collection of the Camel runtime's heap, and a program std::cpp writes "
+                "has "
+                "no runtime heap of its own: the collection is not available on this target",
                 describeFunction(g)));
     }
     // `s[k]` with a struct on the left: the field the name denotes

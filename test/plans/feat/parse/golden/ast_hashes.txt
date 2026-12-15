@@ -734,7 +734,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-ff43f4f7abdc63b3 ok src/stdlib/prelude.cml
+2d5a2ab0f3f66437 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -3516,6 +3516,7 @@ c5f6740005fdb911 ok test/cases/linear/runtime/var_read_before_write.cml
 4e5d401c53db3d11 ok test/cases/mm/blocks.cml
 f675a58e4fe4e5ef ok test/cases/mm/complex.cml
 16aa83f4af725f1e ok test/cases/mm/mem_blocks.cml
+31ba3429c79059da ok test/cases/mm/mem_collect.cml
 671f62f87d933ccd ok test/cases/mm/capacity/perm_query_types.cml
 b70ed975fed5efb5 ok test/cases/mm/gc/alloc_small.cml
 07de707e7087f8c2 ok test/cases/mm/gc/build_tree.cml
