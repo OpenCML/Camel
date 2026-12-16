@@ -29,12 +29,26 @@
  * another order and so get other program numbers; and a container written with the body and read
  * back. The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * container's answer stays `RecordOnly` -- the record and the unit's bytes are there, and the
- * loading half that would take them is not in this tree.
+ * loading half that would take them is not wired into the cache yet. The same check then compiles a
+ * small unit in process, freezes two of its function graphs into a body, loads them into a new
+ * program and compares the loaded graphs with the source graphs in `std::jgir canonical=true` form.
  *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
 
+#include "camel/compile/cache/unit_body_load.h"
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/core/context/context.h"
+#include "camel/core/error/diagnostics.h"
+#include "camel/core/module/userdef.h"
+#include "camel/init.h"
+#include "camel/parse/parse.h"
+#include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/graph_block.h"
+#include "camel/runtime/install.h"
+#include "camel/runtime/program.h"
+#include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
 
@@ -46,8 +60,12 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
+#include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -114,6 +132,201 @@ UnitRecord recordOfTheUnit() {
 
 } // namespace
 
+/// The loading half: compile a unit in process, freeze two of its function graphs into one body,
+/// load the body into a new program and compare the loaded graphs with the source graphs in the
+/// canonical form two graphs are compared in.
+void checkLoadedGraphs(const std::filesystem::path &root) {
+    std::cout << "== the loading half\n";
+    camel::ScopedRuntime runtime;
+    camel::boot();
+    camel_install_compiler_provider();
+
+    const std::filesystem::path libPath  = root / "unitload_lib.cml";
+    const std::filesystem::path mainPath = root / "unitload_main.cml";
+    {
+        std::ofstream lib(libPath, std::ios::binary | std::ios::trunc);
+        lib << "func u_twice(x: int) => int { return x + x }\n"
+               "export func u_quad(x: int) => int { return u_twice(u_twice(x)) }\n";
+    }
+    {
+        std::ofstream mainFile(mainPath, std::ios::binary | std::ios::trunc);
+        mainFile << "import { u_quad } from unitload_lib\n"
+                    "func main() sync { println(u_quad(1)) }\n";
+    }
+
+    const std::string libText  = camel::utils::pathToUtf8(libPath);
+    const std::string mainText = camel::utils::pathToUtf8(mainPath);
+    const std::string entryDir = camel::utils::pathToUtf8(root);
+    auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+        "camel-unitcache", mainText);
+    auto parser = std::make_shared<camel::parse::CamelParser>(diagnostics);
+    auto context = camel::core::context::Context::create(
+        camel::core::context::EntryConfig{
+            .entryDir = entryDir,
+            .entryFile = mainText,
+            .searchPaths = camel::utils::buildModuleSearchPaths(entryDir),
+        },
+        camel::core::error::DiagsConfig{});
+    auto mainModule = std::make_shared<camel::core::module::UserDefinedModule>(
+        camel::utils::moduleNameOfFile(mainText), mainText, context, parser);
+    context->setMainModule(mainModule);
+    std::ifstream sourceFile(mainPath);
+    if (!sourceFile) {
+        check(false, "the unit's source file can be opened");
+        return;
+    }
+    parser->parse(sourceFile);
+    sourceFile.close();
+    camel::core::module::compileForLoad(mainModule, camel::core::module::CompileStage::Done);
+    if (!mainModule->loaded()) {
+        diagnostics->dump(std::cerr, false);
+        check(false, "the unit's source compiles");
+        return;
+    }
+    check(true, "the unit's source compiles");
+
+    const camel::runtime::Program *source = context->runtimeProgram();
+    const std::vector<camel::runtime::GCGraph *> sourceGraphs = source->graphs();
+    for (const camel::runtime::GCGraph *graph : sourceGraphs) {
+        std::cout << "source graph " << graph->name() << " (id "
+                  << camel::runtime::toValue(graph->id()) << ")\n";
+    }
+    auto findSourceGraph = [&](std::string_view name) -> camel::runtime::GCGraph * {
+        camel::runtime::GCGraph *found = nullptr;
+        for (camel::runtime::GCGraph *graph : sourceGraphs) {
+            if (graph->name().find(name) == std::string::npos) {
+                continue;
+            }
+            if (found != nullptr) {
+                return nullptr;
+            }
+            found = graph;
+        }
+        return found;
+    };
+    camel::runtime::GCGraph *twice = findSourceGraph("u_twice");
+    camel::runtime::GCGraph *quad  = findSourceGraph("u_quad");
+    check(
+        twice != nullptr && quad != nullptr,
+        "the source program holds the unit's two function graphs");
+    if (twice == nullptr || quad == nullptr || source->root() == nullptr) {
+        return;
+    }
+
+    const std::vector<camel::runtime::GCGraph *> selected = {twice, quad};
+    std::vector<const camel::runtime::GCGraph *> selectedConst = {twice, quad};
+    camel::runtime::GraphBlockEncodeContext encodeContext;
+    encodeContext.unitGraphs = std::span<const camel::runtime::GCGraph *const>(
+        selectedConst.data(), selectedConst.size());
+    encodeContext.unitRoot = source->root();
+
+    std::vector<std::string> blocks;
+    bool encodedAll = true;
+    for (camel::runtime::GCGraph *graph : selected) {
+        const camel::runtime::GraphBlockEncoding encoded =
+            camel::runtime::encodeGraphBlock(*graph, encodeContext);
+        if (!encoded.encoded) {
+            std::cout << "     encode of " << graph->name() << " said: " << encoded.detail << '\n';
+            encodedAll = false;
+            break;
+        }
+        blocks.push_back(encoded.bytes);
+    }
+    check(
+        encodedAll,
+        "the unit's two function graphs freeze into graph blocks");
+    if (!encodedAll) {
+        return;
+    }
+
+    camel::compile::cache::UnitBody body;
+    body.unit         = "unitload_lib";
+    body.segmentCount = 1;
+    bool allCalleesLocal = true;
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        camel::compile::cache::UnitBodyGraph unitGraph;
+        unitGraph.localId = static_cast<std::uint32_t>(i);
+        unitGraph.segment = 0;
+        unitGraph.block   = blocks[i];
+        for (const camel::runtime::GraphId callee : selected[i]->refs()) {
+            std::size_t local = selected.size();
+            for (std::size_t j = 0; j < selected.size(); ++j) {
+                if (selected[j]->id() == callee) {
+                    local = j;
+                    break;
+                }
+            }
+            if (local == selected.size()) {
+                std::cout << "     graph " << selected[i]->name() << " refers to graph "
+                          << camel::runtime::toValue(callee)
+                          << ", which is not one of the two unit graphs\n";
+                allCalleesLocal = false;
+                break;
+            }
+            unitGraph.callees.push_back({false, static_cast<std::uint32_t>(local), ""});
+        }
+        if (!allCalleesLocal) {
+            break;
+        }
+        body.graphs.push_back(std::move(unitGraph));
+    }
+    check(
+        allCalleesLocal,
+        "every graph reference of the two graphs names a graph of this unit");
+
+    const camel::compile::cache::UnitBodyEncoding bodyWritten =
+        camel::compile::cache::encodeUnitBody(body);
+    camel::compile::cache::UnitBody bodyRead;
+    std::string bodyWhy;
+    const bool bodyDecoded = bodyWritten.encoded &&
+                             camel::compile::cache::decodeUnitBody(
+                                 bodyWritten.bytes, bodyRead, bodyWhy);
+    check(
+        bodyDecoded,
+        "the two graphs' body is written and decoded");
+    if (!bodyDecoded) {
+        std::cout << "     body said: " << (bodyWritten.encoded ? bodyWhy : bodyWritten.detail)
+                  << '\n';
+        return;
+    }
+
+    // The target is a program of the same context's graph space: binding a graph into a
+    // manager-owned program is what gives the graph the fact store validation reads its control
+    // regions from. A Program made on the stack outside a context has no such store.
+    camel::runtime::Program &target = *context->reserveProgram();
+    const camel::compile::cache::UnitBodyLoadResult loaded =
+        camel::compile::cache::loadUnitBodyIntoProgram(
+            bodyRead, camel::runtime::GraphId{1}, target);
+    if (!loaded.loaded) {
+        std::cout << "     load said: " << loaded.detail << '\n';
+    }
+    check(loaded.loaded, "the body loads into a new program");
+    if (!loaded.loaded || loaded.graphs.size() != selected.size()) {
+        return;
+    }
+
+    const char *names[] = {"u_twice", "u_quad"};
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        const std::string sourceCanonical =
+            dumpCanonicalRuntimeGraph(*source, selected[i]);
+        const std::string loadedCanonical =
+            dumpCanonicalRuntimeGraph(target, loaded.graphs[i]);
+        std::cout << "source graph " << names[i] << ": " << sourceCanonical.size()
+                  << " canonical bytes, sha256 "
+                  << camel::utils::sha256Hex(sourceCanonical) << '\n';
+        std::cout << "loaded graph " << names[i] << ": " << loadedCanonical.size()
+                  << " canonical bytes, sha256 "
+                  << camel::utils::sha256Hex(loadedCanonical) << '\n';
+        check(
+            selected[i]->name() == loaded.graphs[i]->name(),
+            std::string("graph ") + names[i] + ": the loaded graph keeps its name");
+        check(
+            sourceCanonical == loadedCanonical,
+            std::string("graph ") + names[i] +
+                ": source and loaded canonical bytes are identical");
+    }
+}
+
 /// One unit body, twice through the format, then twice through a program's numbering, then once
 /// through a container.
 ///
@@ -123,8 +336,8 @@ UnitRecord recordOfTheUnit() {
 /// container count a payload and check it. Second, that a callee of another unit is stored as that
 /// unit's key and an id, so that naming the same two units in another order lands every callee on
 /// the same graph: the program numbers move with the unit's base, the identity does not. Third, that
-/// a container carrying the body reads it back unchanged and still answers `RecordOnly`, because no
-/// loading half is in this tree.
+/// a container carrying the body reads it back unchanged and still answers `RecordOnly`, because the
+/// loading half is not wired into the cache.
 int checkBody() {
     std::cout << "== the body's bytes\n";
     camel::compile::cache::UnitBody body;
@@ -222,7 +435,7 @@ int checkBody() {
         "each");
 
     // A container that carries the body: what a compiler with a unit to write would leave beside the
-    // source. The read answers `RecordOnly`, because the loading half is not here.
+    // source. The read answers `RecordOnly`, because the loading half is not wired into the cache.
     const std::filesystem::path root = scratchRoot();
     std::filesystem::create_directories(root);
     const std::string source = writeSource(root);
@@ -250,8 +463,10 @@ int checkBody() {
         "the body read out of the container is the body written, byte for byte");
     check(
         carried.outcome == UnitCacheOutcome::RecordOnly,
-        "a container with a body is a record and not a hit: no loading half is in this tree");
-    check(!camel::compile::cache::unitBodyLoadable(), "no loading half is in this tree");
+        "a container with a body is still a record and not a hit: the loading half is not wired");
+    check(
+        !camel::compile::cache::unitBodyLoadable(),
+        "the cache still does not take a body");
     check(
         carried.recordPresent &&
             camel::compile::cache::renderUnitRecord(carried.record) ==
@@ -272,6 +487,8 @@ int checkBody() {
         camel::compile::cache::writeUnitCache(keys, recordOfTheUnit(), "not a unit body");
     check(!refused.written, "a body that is not this format is not written");
     std::cout << "     write said: " << refused.detail << '\n';
+
+    checkLoadedGraphs(root);
 
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
