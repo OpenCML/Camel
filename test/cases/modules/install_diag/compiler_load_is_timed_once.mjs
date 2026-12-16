@@ -3,8 +3,9 @@
  * Installing the compiler is one phase of the run, and it is timed once.
  *
  * `installCompilerIfNeeded()` opens a `compiler_load` scope around the single call to the provider
- * that `camel::boot()` handed over, and nothing else in the tree opens a scope of that name. So the
- * `--time-phases` report is a reading of the install itself:
+ * that the host handed over with `camel_install_compiler_provider()`; `camel::boot()` installs the
+ * kernel and the standard library and hands over nothing. Nothing else in the tree opens a scope
+ * of that name, so the `--time-phases` report is a reading of the install itself:
  *
  *   * exactly one `compiler_load` row -- two would mean the install ran twice, and none would mean
  *     it is not timed (the row is also not opened per read of the service, which is a hot path);

@@ -3736,6 +3736,18 @@
           "plan": "test/plans/feat/compile/tags.plan.toml",
           "added": true,
           "why": "`module` is no longer a position a tag may be declared for, and the parser refuses the word where the `on` list is read. The removal takes this new negative with it."
+        },
+        {
+          "new": "modules.install_diag/install_diag.a_compiler_only_host_compiles_the_prelude_and_a_program",
+          "plan": "test/plans/feat/modules/install_diag.plan.toml",
+          "added": true,
+          "why": "The compiler's install entry is the only one the host calls: `camel_install_compiler()` installs the kernel's three entries and the compiler, and the case compiles the prelude and a program written in Camel without the standard library. It is the direct reading; the nearest existing entry installed the kernel's entries and the compiler by hand and then expected a pass to fail for the missing reference executor."
+        },
+        {
+          "new": "modules.install_diag/install_diag.an_empty_program_reports_the_loads_it_makes",
+          "plan": "test/plans/feat/modules/install_diag.plan.toml",
+          "added": true,
+          "why": "`camel` on an empty program writes the shortest phase report there is: one `compiler_load` row and the loads the prelude and the context make. The case lists those sets, so the compiler's install and the modules beyond it are read from the run rather than named from the design."
         }
       ]
 }

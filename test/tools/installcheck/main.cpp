@@ -38,6 +38,12 @@
  *                                  needs the reference executor the standard library's entry
  *                                  registers, so the report is what a host without that executor
  *                                  gets instead of a call into nothing.
+ *   camel-installcheck --compiler-only <program>
+ *                                  the compiler's entry is the only install entry the host calls:
+ *                                  so the kernel's three entries and the compiler are in and the
+ *                                  standard library is not, and a program written in Camel is
+ *                                  compiled with the prelude -- the reading is that a host with
+ *                                  the kernel's registrations alone can build both.
  *   camel-installcheck --manifest
  *                                  the three paths a consumer takes, each printed as the list it
  *                                  installs: the host's start-up (the kernel's three entries, then
@@ -76,6 +82,8 @@
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 #include "camel/std/install.h"
+#include "camel/utils/install_layout.h"
+#include "camel/utils/phase_timer.h"
 // The pipeline's way to a pass written in Camel is the name-to-pass resolution, which the executor
 // layer declares to the pass table's own callers rather than to a host: this tool is one of those
 // callers, so it reaches the header where the resolution is declared (`src/kernel/execute`, on the
@@ -88,6 +96,7 @@
 #include "stdlib/std/registrations.gen.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -216,42 +225,77 @@ int useNamedCamelPass(const std::string &modulePath, const std::string &function
 
 /// Counts the calls to the provider, so that "installed once" is a number and not an impression.
 std::atomic<int> providerCalls{0};
+/// The concurrent install holds the first caller inside the provider until the second has asked;
+/// every other mode leaves the gate closed.
+std::atomic<bool> providerGate{false};
+std::atomic<bool> providerEntered{false};
+std::atomic<bool> providerRelease{false};
 
 void countedProvider() {
     providerCalls.fetch_add(1);
+    if (providerGate.load(std::memory_order_acquire)) {
+        providerEntered.store(true, std::memory_order_release);
+        while (!providerRelease.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
     camel_install_compiler();
 }
 
-/// Two threads ask for the compiler at the same time, with nothing installed yet: the double check
-/// under the loader lock is what makes the provider run once, and both callers see one loader.
+/// Two threads ask for the compiler before it is installed: the first is held in the provider while
+/// the second asks, so both are in `installCompilerIfNeeded()` before the service exists; the
+/// double check under the loader lock is what makes the provider run once, and both callers see one
+/// loader. The phase recorder follows the thread that opens the phase (`phase_timer.h#enableRecording`), so
+/// the first caller is the one that enables recording; the phase row is therefore the install
+/// itself and not a scope opened on a thread the recorder ignores.
 int useConcurrentInstall() {
     camel::boot();
     camel::core::module::setCompilerProvider(&countedProvider);
-    std::atomic<bool> go{false};
+    providerGate.store(true, std::memory_order_release);
+    providerEntered.store(false, std::memory_order_release);
+    providerRelease.store(false, std::memory_order_release);
     bool firstLoader = false;
     bool secondLoader = false;
+    std::atomic<bool> secondAsked{false};
     std::thread first([&] {
-        while (!go.load(std::memory_order_acquire)) {
-        }
+        camel::utils::phase::enableRecording();
         firstLoader = camel::core::module::installCompilerIfNeeded();
     });
+    while (!providerEntered.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
     std::thread second([&] {
-        while (!go.load(std::memory_order_acquire)) {
-        }
+        secondAsked.store(true, std::memory_order_release);
         secondLoader = camel::core::module::installCompilerIfNeeded();
     });
-    go.store(true, std::memory_order_release);
+    while (!secondAsked.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    // Give the second caller time to reach the loader lock while the provider is still running;
+    // the readings do not depend on it (both callers return true either way), but the overlap is
+    // what makes "asked while the install was running" true of this run and not only of its code.
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    providerRelease.store(true, std::memory_order_release);
     first.join();
     second.join();
+    providerGate.store(false, std::memory_order_release);
 
+    int compilerLoadRows   = 0;
+    bool compilerLoadDetail = false;
+    for (const auto &row : camel::utils::phase::snapshot()) {
+        if (row.name != "compiler_load") continue;
+        ++compilerLoadRows;
+        if (!row.detail.empty()) compilerLoadDetail = true;
+    }
     const auto *service = camel::core::module::compilerService();
     std::cout << "provider calls: " << providerCalls.load() << "\n";
     std::cout << "first caller: " << (firstLoader ? "installed" : "missing") << "\n";
     std::cout << "second caller: " << (secondLoader ? "installed" : "missing") << "\n";
     std::cout << "service: " << (service != nullptr && service->complete() ? "whole" : "absent")
               << "\n";
+    std::cout << "compiler_load rows: " << compilerLoadRows << "\n";
     return (providerCalls.load() == 1 && firstLoader && secondLoader && service != nullptr &&
-            service->complete())
+            service->complete() && compilerLoadRows == 1 && !compilerLoadDetail)
                ? 0
                : 1;
 }
@@ -360,6 +404,70 @@ int printManifest() {
               << " first=" << (first ? "installed" : "missing")
               << " second=" << (second ? "installed" : "missing") << "\n";
     return first && second && providerCalls.load() == 1 ? 0 : 1;
+}
+
+/// A host whose only install call is the compiler's: `camel_install_compiler()` installs the
+/// kernel's three entries and the compiler, so the kernel's registrations are there and the
+/// standard library's are not. A program written in Camel is compiled the way a host compiles the
+/// file it was given: the prelude is declared and the program's graph is built, with no report.
+int useCompilerOnly(const std::string &programPath) {
+    camel_install_compiler();
+    std::cout << "step: only the compiler's entry called\n";
+    try {
+        camel::core::context::EntryConfig config = configAround(programPath);
+        config.entryFile                          = programPath;
+        // The prelude is installed with the standard library, not beside the program: the context
+        // is given the module roots the command line would give it, so a host that installed the
+        // compiler and not the standard library still finds the declaration file. Installing the
+        // standard library's registrations and finding its declaration file are different acts.
+        const auto roots = camel::utils::buildModuleSearchPaths(directoryOf(programPath));
+        config.searchPaths.insert(config.searchPaths.end(), roots.begin(), roots.end());
+        auto context =
+            camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
+        const bool kernelProtocol = context->execMgr().findWithoutImport(":op/itol").has_value();
+        const bool stdProtocol    = context->execMgr().findWithoutImport("std:op/add_i").has_value();
+        std::cout << "kernel: " << (kernelProtocol ? "installed" : "missing") << "\n";
+        std::cout << "std: " << (stdProtocol ? "installed" : "absent") << "\n";
+        auto module = std::make_shared<camel::core::module::UserDefinedModule>(
+            moduleNameOf(programPath), programPath, context);
+        context->setMainModule(module);
+        camel::core::module::compileForLoad(module, camel::core::module::CompileStage::Done);
+        const auto prelude = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(
+            context->preludeModule());
+        if (module->diagnostics()->hasErrors()) {
+            module->diagnostics()->dump(std::cout, /*json=*/false);
+            // A failed build reports the prelude's errors at the import that needed it; the
+            // prelude's own report names the declaration that was refused, so print it beside the
+            // import's error.
+            if (prelude != nullptr && prelude->diagnostics() != nullptr &&
+                prelude->diagnostics()->hasErrors()) {
+                prelude->diagnostics()->dump(std::cout, /*json=*/false);
+            }
+            return 1;
+        }
+        // The prelude is declared with every program: `checkPreludeDeclarations()` compiles it to
+        // Declared, and building the program builds its graph as well. "compiled" reads that
+        // declaration and that no error was recorded for it.
+        const bool preludeCompiled = prelude != nullptr && prelude->diagnostics() != nullptr &&
+                                     !prelude->diagnostics()->hasErrors() &&
+                                     prelude->stage() >= camel::core::module::CompileStage::Declared;
+        if (!preludeCompiled && prelude != nullptr && prelude->diagnostics() != nullptr &&
+            prelude->diagnostics()->hasErrors()) {
+            prelude->diagnostics()->dump(std::cout, /*json=*/false);
+        }
+        std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
+        const camel::runtime::Program *program = context->runtimeProgram();
+        std::cout << "program: "
+                  << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
+                  << "\n";
+        return (kernelProtocol && !stdProtocol && preludeCompiled && program != nullptr &&
+                program->root() != nullptr)
+                   ? 0
+                   : 1;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
 }
 
 /// A host that installs the kernel's entries and the compiler, and never the standard library: a
@@ -475,6 +583,8 @@ int main(int argc, char **argv) {
         const std::string argument = argv[i];
         if (argument == "--install") {
             installFirst = true;
+        } else if (argument == "--compiler-only" && i + 1 < argc) {
+            return useCompilerOnly(argv[++i]);
         } else if (argument == "--without-compiler" && i + 1 < argc) {
             return useWithoutCompiler(argv[++i]);
         } else if (argument == "--concurrent-install") {

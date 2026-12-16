@@ -21,7 +21,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 **Internal — errors** (`InternalDiag`) — 2
 
-| `KernelHasNoCompiler` | This process has no compiler: a host hands the compiler's provider to camel::boot() before it loads a module written in Camel. |
+| `KernelHasNoCompiler` | This process has no compiler: camel::boot() installs the kernel and the standard library, and a host hands the compiler's provider over with camel_install_compiler_provider() before the first module written in Camel is loaded. |
 | `UnknownInternalError` | An error has occurred: {0}. |
 
 **Lexical — errors** (`LexicalDiag`) — 5

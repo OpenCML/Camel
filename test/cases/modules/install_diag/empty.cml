@@ -1,0 +1,7 @@
+/**
+ * The simplest program there is: a `main` that does nothing and names no library of its own.
+ * Running it is a host's start-up and the program's own load, so the phase report of the run
+ * carries only the loads every program has.
+ */
+func main() sync {
+}
