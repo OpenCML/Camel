@@ -18,7 +18,12 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/execute/pass/base.h"
+#include "camel/runtime/stream_constructs.h"
 #include "camel/utils/type.h"
+
+#include <sstream>
+#include <string>
 
 namespace camel::autodiff {
 
@@ -209,6 +214,17 @@ class GradResolver final : public type::FuncTypeResolver {
     bool requiresNoAux_;
 };
 
+/// The `opt::fuse` stage's caller: a failure keeps the error value here and this kernel falls back
+/// to the unfused graph, so the stream refusal below names what fusion could not reduce. A graph
+/// with no stream is not refused for a fusion that did not run.
+class GradFusionCaller final : public ::GraphIRPass {
+  public:
+    using ::GraphIRPass::GraphIRPass;
+    const camel::runtime::Program *apply(const camel::runtime::Program *, std::ostream &) override {
+        return nullptr;
+    }
+};
+
 /// The four transforms share one body: `grad(f)` is `gradFunction` with no value and no aux, and
 /// `with_grad`, `grad(has_aux: true)` and `with_grad(has_aux: true)` are the other three flags.
 slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
@@ -216,10 +232,45 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "autodiff: grad needs a function value");
     }
+    // The fusion stage can run a library pass with safepoints while this kernel reads the function,
+    // its graph and its program as raw slots. Nothing moves until the gradient graph and its value
+    // are made; the allocation is bounded by the graphs the pass and the gradient build.
+    camel::core::mm::NoCollectionScope noCollection;
+
+    // Every derivative reads only fused streams (streams note 2.10/R7). Fusion is the library pass
+    // `opt::fuse` (stdlib/opt.cml), the same stage the C++ optimizer runs; the entry runs it here
+    // so a function that was never put through `std::opt` still presents a fused graph to the
+    // gradient build. The pass fuses per graph, so a helper function the stream calls is reached.
+    const camel::runtime::Program *program = function->program();
+    const camel::runtime::GCGraph *graph   = function->graph();
+    {
+        std::ostringstream sink;
+        GradFusionCaller caller(ctx.shared_from_this());
+        const PassRunResult fused =
+            applyRegisteredPass(program, "opt::fuse", ctx.shared_from_this(), sink, &caller);
+        if (fused.program != nullptr && fused.changed) {
+            if (const camel::runtime::GCGraph *next = fused.program->graph(graph->id());
+                next != nullptr) {
+                program = fused.program;
+                graph   = next;
+            }
+        }
+    }
+    // What is left after fusion is a stream construct no derivative can read. The refusal names
+    // the construct and the fact that fusion did not reduce it; the message is raised at this
+    // entry, where the derivative was asked.
+    if (const auto stream = camel::runtime::firstStreamConstruct(*graph); stream.found()) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::string("autodiff: grad cannot differentiate ") + stream.construct +
+                ": the stream is not fused -- fusion left its delivering construct or its stream "
+                "iteration space in the graph, and a derivative reads only fused streams (streams "
+                "note 2.10/R7)");
+    }
     const auto gradient = buildGradientGraph(
         ctx.shared_from_this(),
-        function->program(),
-        function->graph(),
+        program,
+        const_cast<camel::runtime::GCGraph *>(graph),
         withValue,
         hasAux);
     // The gradient graph keeps f's closure: it reads the same captured values.

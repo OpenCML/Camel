@@ -1,0 +1,24 @@
+// `grad` through a stream that the fusion step leaves in the graph: a while-form producer and a
+// for consumer that reads its rounds' value. The derivative entry fuses first and then refuses the
+// stream construct by name; until the stream chain's fusion lands, the positive `xs->stream->
+// map<f>->fold` comparison is the same refusal shape, not a gradient computed over a stream.
+
+import { grad } from autodiff
+
+with <w: float>
+func through_stream(x: float) => float {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    let total = loop acc = 0 for y in p do sync {
+        println(`c${y}`)
+        acc + y
+    }
+    return w * x + float(total->last)
+}
+
+func main() sync {
+    let d = grad(through_stream)<2.0>(3.0)
+    println(`[grad] ${d}`)
+}

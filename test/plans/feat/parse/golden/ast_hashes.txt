@@ -3685,6 +3685,7 @@ e7cce3812dac861c ok test/cases/modules/autodiff/grad_refuse_tuple.cml
 868edbdc5f4a7e42 ok test/cases/modules/autodiff/grad_specialized_callee.cml
 f11dd2597efc44c8 ok test/cases/modules/autodiff/grad_struct_all_discrete.cml
 198b8ca53bc808e6 ok test/cases/modules/autodiff/grad_through_as.cml
+f76ac08665dd6121 ok test/cases/modules/autodiff/grad_through_stream.cml
 a2f7822cee72c506 ok test/cases/modules/autodiff/grad_tuple_discrete_member.cml
 82082415b6293d83 ok test/cases/modules/autodiff/grad_tuple_read.cml
 5c2a8f7be68220ea ok test/cases/modules/autodiff/grad_unexpanded_inline.cml

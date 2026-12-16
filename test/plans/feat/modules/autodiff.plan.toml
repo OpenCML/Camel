@@ -3841,3 +3841,20 @@ case = "../../../cases/modules/autodiff/jvp_discrete/string.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["`jvp` takes a function whose result has a tangent space", "which has none"]
+
+# C4: `grad` (and `with_grad`, which shares `gradFunction`) runs the library fusion stage at its
+# entry and then refuses a stream construct fusion left in the graph, by name. The while-form
+# stream producer and the for consumer that reads its value are not a shape the 0.3.0 primitive
+# fuses (the consumer has a state value); until the stream chain's fusion lands this is the
+# refusal, not a gradient over a stream (streams note 2.10/R7).
+[[tests]]
+name = "grad_through_stream.refused_by_name"
+desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop refuses at the entry: the library fusion stage runs first, leaves the construct because the consumer's value is read, and the derivative refuses the unfused stream by name (`a stream-delivering loop`) and says why. The program does not run its `main` body or print a gradient."
+kind = "negative"
+case = "../../../cases/modules/autodiff/grad_through_stream.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["autodiff: grad cannot differentiate a stream-delivering loop", "the stream is not fused", "streams note 2.10/R7"]
+expect_stdout_not_contains = ["[grad]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
