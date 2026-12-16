@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 261,
-  "tip": "b7985535b995b95a5b4c2b5c3eccd7871de24353",
+  "promotion": 264,
+  "tip": "53e2c767a7e5f53da3c04b069ab52353e5589685",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/bytecode.cpp (fvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm) and 66 more changed)",
-    "note": "1163 entries of the fast layer declare more than one back end (3926 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1163,
-    "copies": 3926,
+    "why": "all (because src/stdlib/std/cpp/standalone_bridge.cpp (cpp), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gir/builder_call.cpp (shared) and 18 more changed)",
+    "note": "1178 entries of the fast layer declare more than one back end (3984 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1178,
+    "copies": 3984,
     "names": [
       "fvm",
       "inline_fvm",
@@ -86,11 +86,14 @@
       "test/plans/feat/compile/index_axis.plan.toml",
       "test/plans/feat/compile/inferred_resources.plan.toml",
       "test/plans/feat/compile/int_compare.plan.toml",
+      "test/plans/feat/compile/join/join.plan.toml",
       "test/plans/feat/compile/lambda_inference.plan.toml",
       "test/plans/feat/compile/lambda_tuple_param.plan.toml",
       "test/plans/feat/compile/literal_context.plan.toml",
       "test/plans/feat/compile/literals.plan.toml",
       "test/plans/feat/compile/long_expression.plan.toml",
+      "test/plans/feat/compile/loop_filter.plan.toml",
+      "test/plans/feat/compile/loop_value_stateless.plan.toml",
       "test/plans/feat/compile/loop_value_states.plan.toml",
       "test/plans/feat/compile/match_guard.plan.toml",
       "test/plans/feat/compile/match_type_array.plan.toml",
@@ -257,6 +260,7 @@
       "test/plans/feat/modules/definitions.plan.toml",
       "test/plans/feat/modules/dpack5.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
+      "test/plans/feat/modules/fold_family.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
       "test/plans/feat/modules/graph.plan.toml",
       "test/plans/feat/modules/graph_edits.plan.toml",
@@ -310,11 +314,13 @@
       "test/plans/feat/modules/resources.plan.toml",
       "test/plans/feat/modules/rewrite_function.plan.toml",
       "test/plans/feat/modules/rules.plan.toml",
+      "test/plans/feat/modules/rules_calls.plan.toml",
       "test/plans/feat/modules/rules_conditions.plan.toml",
       "test/plans/feat/modules/rules_differential.plan.toml",
       "test/plans/feat/modules/rules_libraries.plan.toml",
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
+      "test/plans/feat/modules/rules_statement_blocks.plan.toml",
       "test/plans/feat/modules/selected_protection.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
       "test/plans/feat/modules/stdlib_faults.plan.toml",
@@ -396,6 +402,7 @@
       "test/plans/feat/opt/screens.plan.toml",
       "test/plans/feat/opt/special_values.plan.toml",
       "test/plans/feat/opt/splice_place.plan.toml",
+      "test/plans/feat/opt/stream_fuse.plan.toml",
       "test/plans/feat/opt/struct_keyed_access.plan.toml",
       "test/plans/feat/opt/sync_chain.plan.toml",
       "test/plans/feat/opt/unread_gate.plan.toml",
@@ -482,6 +489,7 @@
       "test/plans/feat/transforms/loop_gradient.plan.toml",
       "test/plans/feat/transforms/nested.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
+      "test/plans/feat/transforms/stream_entry.plan.toml",
       "test/plans/feat/transforms/vmap_rows.plan.toml",
       "test/plans/gpu/block_residency.plan.toml",
       "test/plans/gpu/hotspot.plan.toml",
@@ -492,16 +500,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 464,
-    "hash": "171b2255b512e5ceaebbdd534fca37093e8868b164c061a319ee7b9c319cf873"
+    "count": 472,
+    "hash": "c13303e73a591130ca9deb47a7b7043d81165167444683fdf5f1d6961dfe5034"
   },
   "jobs": 8,
-  "measured_at": "2026-12-16T15:58:01.855Z",
+  "measured_at": "2026-12-16T22:47:52.670Z",
   "readings": {
-    "total": 8513,
-    "pass": 8160,
-    "fail": 282,
-    "red": 278,
+    "total": 8692,
+    "pass": 8348,
+    "fail": 273,
+    "red": 273,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -515,103 +523,38 @@
     ],
     "crashed": 1,
     "hung": 0,
-    "load_induced": 4,
+    "load_induced": 0,
     "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-16-promotion-260-reds.tsv",
+    "against": "2026-12-17-promotion-263-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 39,
+    "unattributed_reds": [
+      "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable"
+    ],
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "compile.atomic atomic.block_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.inlined_runs_on_prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.list_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.prl_evaluates_the_block_where_it_takes_the_locks",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "consistency.comprehension each.linear_way_on_one_worker.prl",
-        "card": "C-1216-66"
-      },
-      {
-        "case": "mm.writings rules.from_functions",
-        "card": "C-1216-67"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "compile.atomic atomic.block_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.inlined_runs_on_prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.list_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.prl_evaluates_the_block_where_it_takes_the_locks",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "consistency.comprehension each.linear_way_on_one_worker.prl",
-        "card": "C-1216-66"
-      },
-      {
-        "case": "mm.writings rules.from_functions",
-        "card": "C-1216-67"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-16-promotion-261-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-17-promotion-264-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 4,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "compile.stream/stream.take_terminates",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.fvm",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.jit",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.prl",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
   "host_fate": {
     "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
@@ -625,72 +568,40 @@
       }
     ],
     "hung": [],
-    "load_induced": [
-      {
-        "case": "compile.stream/stream.take_terminates",
-        "cpu_ms": 13082.659,
-        "wall_ms": 20045.3,
-        "share": 0.6527
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.fvm",
-        "cpu_ms": 11057.367,
-        "wall_ms": 20313.1,
-        "share": 0.5443
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.jit",
-        "cpu_ms": 16907.355,
-        "wall_ms": 20048.6,
-        "share": 0.8433
-      },
-      {
-        "case": "modules.stream_library/stream_library.values.prl",
-        "cpu_ms": 11686.764,
-        "wall_ms": 20078,
-        "share": 0.5821
-      }
-    ],
+    "load_induced": [],
     "unmeasured": []
   },
-  "red_table": "internal/reports/2026-12-16-promotion-261-reds.tsv",
-  "red_table_rows": 278,
-  "durations_file": "internal/reports/2026-12-16-promotion-261-durations.tsv",
-  "durations_on": "record/promotion-261-b7985535b995",
-  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-261-reds.tsv",
-  "cards_read_at": "b7985535b995b95a5b4c2b5c3eccd7871de24353",
+  "red_table": "internal/reports/2026-12-17-promotion-264-reds.tsv",
+  "red_table_rows": 273,
+  "durations_file": "internal/reports/2026-12-17-promotion-264-durations.tsv",
+  "durations_on": "record/promotion-264-53e2c767a7e5",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-264-reds.tsv",
+  "new_red_names": [
+    "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable"
+  ],
+  "merges_in_range": [
+    "53e2c767a7 Add morning report, cards for the new reds, and item records after the rules and split-library merge",
+    "cd479426af generated files checked and regenerated on the merged tree",
+    "67f9a67352 Merge lane/release-0-3-0-libcamel-split-s3 into integration",
+    "d8c1372fd7 Merge lane/release-0-3-0-rules-3a into integration",
+    "b1f6d41566 Record the two guard findings that stopped the batch and the state of the reports before the rerun",
+    "7b81ac74c7 Add the morning report, the value-representation page and the work items behind the new cards, and retire the older promotion card tables",
+    "6602dc07ee Merge record/promotion-263-e45c9ee4175c into integration",
+    "939ffc41f3 Record the cards for the seven reds promotion 263 found and the work items behind them"
+  ],
+  "cards_read_at": "47d3c88911934c62e89d244745694bfe21d8d190",
   "cards_at_publish": {
-    "read_at": "b7985535b995b95a5b4c2b5c3eccd7871de24353",
+    "read_at": "47d3c88911934c62e89d244745694bfe21d8d190",
     "known_by_card": [
       {
-        "case": "compile.atomic atomic.block_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.inlined_runs_on_prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.list_runs_the_same.prl",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "compile.atomic atomic.prl_evaluates_the_block_where_it_takes_the_locks",
-        "card": "C-1216-65"
-      },
-      {
-        "case": "consistency.comprehension each.linear_way_on_one_worker.prl",
-        "card": "C-1216-66"
-      },
-      {
-        "case": "mm.writings rules.from_functions",
-        "card": "C-1216-67"
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+        "card": "C-1216-113"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "1396d58a83c442dd44eb9d59da2b87a54c5c10b9",
-  "pushed_develop_sha": "b7985535b995b95a5b4c2b5c3eccd7871de24353",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "e45c9ee4175c46063a8f0a02a1068d4a5b244bfd",
+  "pushed_develop_sha": "53e2c767a7e5f53da3c04b069ab52353e5589685",
+  "published_by": "promote.mjs publish, after the measurement"
 }
