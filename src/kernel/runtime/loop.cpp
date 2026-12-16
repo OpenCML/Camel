@@ -51,6 +51,55 @@ namespace {
 
 std::string typeText(const Type *type) { return type ? type->toString() : std::string("none"); }
 
+/// Where a LOOP's state begins, in the node's inputs and in each region's ports. A space written
+/// as several sequences with a stream is handed over as the tuple it is written as, its shortest
+/// counted component is linked after the space as the rounds' upper bound, and its body takes the
+/// round's number and one port per stream component before the state. The two offsets keep that
+/// bound out of the state count and the stream ports out of the state's ports; a space without a
+/// stream field takes its state directly after the space and its count is the same.
+struct LoopNodeShape {
+    size_t iterableAt       = 0;
+    size_t streamFields     = 0;
+    size_t stateCount       = 0;
+    size_t capExtra         = 0;
+    size_t stateInputOffset = 0;
+    size_t bodyStateOffset  = 0;
+};
+
+LoopNodeShape
+loopNodeShapeOf(const GraphView &view, gc_node_ref_t node, LoopKind kind, RegionId bodyRegion) {
+    LoopNodeShape shape;
+    shape.iterableAt = loopHasIterable(kind) ? 1 : 0;
+    const auto norm  = view.inputs(node, PortGroup::Normal);
+    if (shape.iterableAt == 1 && !norm.empty()) {
+        const Type *space = view.typeOf(norm.front());
+        if (space != nullptr && space->code() == TypeCode::Tuple &&
+            view.loopFormOf(node).iterableForm != camel::core::LoopIterableForm::Interval) {
+            const auto *spaceTuple = static_cast<const TupleType *>(space);
+            for (size_t field = 0; field < spaceTuple->size(); ++field) {
+                Type *fieldType = spaceTuple->typeAt(field);
+                if (fieldType != nullptr && fieldType->code() == TypeCode::Stream) {
+                    ++shape.streamFields;
+                }
+            }
+        }
+    }
+    shape.stateCount = norm.size() - shape.iterableAt;
+    if (shape.streamFields > 0) {
+        const auto ports = view.regionParameters(bodyRegion);
+        if (ports.size() >= 1 + shape.streamFields) {
+            const size_t fromPorts = ports.size() - 1 - shape.streamFields;
+            if (shape.stateCount == fromPorts + 1 || shape.stateCount == fromPorts) {
+                shape.capExtra   = shape.stateCount - fromPorts;
+                shape.stateCount = fromPorts;
+            }
+        }
+    }
+    shape.stateInputOffset = shape.iterableAt + shape.capExtra;
+    shape.bodyStateOffset  = shape.streamFields > 0 ? 1 + shape.streamFields : shape.iterableAt;
+    return shape;
+}
+
 } // namespace
 
 LoopView::LoopView(const GCGraph &graph, gc_node_ref_t node)
@@ -86,8 +135,11 @@ void LoopView::adopt() {
         }
     }
     GUARD(bodyRegion_ != 0, "A LOOP node has no body region.");
-    stateCount_ = view_.inputs(node_, PortGroup::Normal).size() - (loopHasIterable(kind_) ? 1 : 0);
-    layout_     = LoopLayout{stateCount_, collectionCount_};
+    const LoopNodeShape shape = loopNodeShapeOf(view_, node_, kind_, bodyRegion_);
+    stateCount_               = shape.stateCount;
+    stateInputOffset_         = shape.stateInputOffset;
+    bodyStateOffset_          = shape.bodyStateOffset;
+    layout_                   = LoopLayout{stateCount_, collectionCount_};
 }
 
 Type *LoopView::valueType() const {
@@ -126,7 +178,7 @@ std::optional<gc_node_ref_t> LoopView::iterable() const {
 
 gc_node_ref_t LoopView::initialState(size_t j) const {
     GUARD(j < stateCount_, "LoopView: no such value of the state.");
-    return view_.inputs(node_, PortGroup::Normal)[j + (loopHasIterable(kind_) ? 1 : 0)];
+    return view_.inputs(node_, PortGroup::Normal)[j + stateInputOffset_];
 }
 
 gc_node_ref_t LoopView::condStateParam(size_t j) const {
@@ -143,8 +195,7 @@ std::optional<gc_node_ref_t> LoopView::bodyElementParam() const {
 
 gc_node_ref_t LoopView::bodyStateParam(size_t j) const {
     GUARD(j < stateCount_, "LoopView: no such body parameter.");
-    const size_t at = j + (loopHasIterable(kind_) ? 1 : 0);
-    return view_.regionParameters(bodyRegion_)[at];
+    return view_.regionParameters(bodyRegion_)[j + bodyStateOffset_];
 }
 
 std::vector<gc_node_ref_t> LoopView::regionNodes() const {
@@ -296,37 +347,16 @@ void validateRuntimeLoopInterface(
     // counted component -- the rounds' upper bound -- right after the space, so the state begins
     // one value later. Which the body's ports say: the round's number, one port per stream
     // component, then one per state. A space of counted sequences only is the interval form and
-    // takes no bound.
-    uint32_t streamFields = 0;
-    if (iterableAt == 1) {
-        Type *space = graph->node(norm.front())->dataType();
-        if (space != nullptr && space->code() == TypeCode::Tuple &&
-            graph->loopIterableFormOf(node) != camel::core::LoopIterableForm::Interval) {
-            const auto *spaceTuple = static_cast<const TupleType *>(space);
-            for (size_t field = 0; field < spaceTuple->size(); ++field) {
-                Type *fieldType = spaceTuple->typeAt(field);
-                if (fieldType != nullptr && fieldType->code() == TypeCode::Stream) {
-                    ++streamFields;
-                }
-            }
-        }
-    }
-    size_t k        = norm.size() - iterableAt;
-    size_t capExtra = 0;
-    if (streamFields > 0) {
-        const size_t ports = graph->regionPorts(bodyRegion).size();
-        if (ports >= 1 + streamFields) {
-            const size_t fromPorts = ports - 1 - streamFields;
-            if (k == fromPorts + 1 || k == fromPorts) {
-                capExtra = k - fromPorts;
-                k        = fromPorts;
-            }
-        }
-    }
+    // takes no bound. `LoopView` reads the same shape, so the check and the view cannot disagree
+    // about where the state begins.
+    const LoopNodeShape shape = loopNodeShapeOf(graph->view(), node, kind, bodyRegion);
+    const size_t streamFields = shape.streamFields;
+    const size_t k            = shape.stateCount;
+    const size_t capExtra     = shape.capExtra;
     // The body's ports for a space of several sequences: the round's number, one per stream
     // component, then the state's; every other space's body takes the element and the state.
     const size_t bodyPortCount = streamFields > 0 ? 1 + streamFields + k : iterableAt + k;
-    const size_t statePortBase = streamFields > 0 ? 1 + streamFields : iterableAt;
+    const size_t statePortBase = shape.bodyStateOffset;
     const size_t m = graph->withInputsOf(node).size();
 
     // The ports of the two parts: the element (body) and the k values of the state, as the ports

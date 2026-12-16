@@ -1282,6 +1282,34 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
+name = "stream.loop_paired_stream_space.graph_state"
+desc = "The graph and the plan count the same states for the loop whose space is several sequences with a stream: the shortest counted component's upper bound is linked after the space, and it is not a state; the body's stream ports are not state ports either. `test::loop_inputs` prints the graph's count and the plan's record and layout side by side, so the main graph's paired loop has `state=1`, `plan_state=1` and `plan_layout_state=1`, and the same run still prints `[13, 35]`. The reading turns red on the graph side if the bound is counted as a state (it would say `state=2` while the plan says 1), and on the plan side if the layout the plan keeps is not the loop's shape; the run itself aborts on a state the plan does not give the loop."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
+args = ["${case}", "test::loop_inputs", "std::nvm"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'test::loop_inputs exited 0: ' + input.exit_code + ' ' + said)
+  const rows = input.normalized.stdout.split('\n').filter(l => l.startsWith('LOOP_INPUTS '))
+  const main = rows.find(l => l.includes(' graph=main '))
+  assert(main !== undefined, 'the main graph has a LOOP_INPUTS row: ' + said)
+  assert(main.includes(' kind=for '), 'the paired loop is the for loop: ' + main)
+  const value = name => {
+    const token = main.split(' ').find(w => w.startsWith(name + '='))
+    return token === undefined ? null : Number(token.slice(name.length + 1))
+  }
+  assert(value('state') === 1, 'the graph counts one state: ' + main)
+  assert(value('plan_state') === 1, 'the plan counts one state: ' + main)
+  assert(value('plan_layout_state') === 1, 'the plan layout counts one state: ' + main)
+  assert(input.normalized.stdout.includes('[13, 35]'), 'the same run still prints the loop value: ' + said)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
 name = "stream.probe_once"
 desc = "A repetition whose space is a tuple holding a stream, run as it stands: the reading says whether the space builds and what a run does with it."
 kind = "behavior"

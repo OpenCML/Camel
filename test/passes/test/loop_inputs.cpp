@@ -9,6 +9,7 @@
 
 #include "camel/core/type.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/exec_plan.h"
 #include "camel/runtime/loop.h"
 #include "camel/graph/oper_shape.h"
 
@@ -57,15 +58,32 @@ LoopInputsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             const LoopView view(*graph, loop);
             const std::vector<gc_node_ref_t> captures = view.externalInputs(false);
             const std::vector<gc_node_ref_t> withConstants = view.externalInputs(true);
+            // The plan's record for this loop, found by the position it gives the node, so the
+            // graph's state count and the plan's can be read side by side.
+            const ExecPlan &plan = graph->execPlan();
+            size_t planStateCount = 0;
+            size_t planLayoutState = 0;
+            for (const ExecLoop &record : plan.loops) {
+                if (record.guard || record.position >= plan.topo.size() ||
+                    plan.topo[record.position] != loop) {
+                    continue;
+                }
+                planStateCount  = record.stateCount;
+                planLayoutState = record.layout.stateCount;
+                break;
+            }
             os << std::format(
-                "LOOP_INPUTS graph={} loop={} kind={} state={} with={} captures={} constants={}\n",
+                "LOOP_INPUTS graph={} loop={} kind={} state={} with={} captures={} constants={} "
+                "plan_state={} plan_layout_state={}\n",
                 graph->name(),
                 loop,
                 camel::core::loopKindName(view.kind()),
                 view.stateCount(),
                 graph->withInputsOf(loop).size(),
                 captures.size(),
-                withConstants.size() - captures.size());
+                withConstants.size() - captures.size(),
+                planStateCount,
+                planLayoutState);
             for (const gc_node_ref_t ref : captures) {
                 printInput(os, "input", false, *graph, ref);
             }
