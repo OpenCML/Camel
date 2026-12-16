@@ -729,3 +729,10 @@ node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …
 - `std::opt` 的 `rules` 默认值是 `[]`（额外的规则）；读参数默认值时\"写成函数名再调用\"那条特殊路随规则引擎地基删掉。
 - `atomic` 的图表示是 `EACH` 体里的 `Atomic` 区域；提交检查核它只出现在 `EACH` 的体里。
 - 资源纳入类型：问同一性的地方带资源，问可用性的地方走子类型，只有按形状归族的地方不看资源；提交的声明签名比对走子类型。
+
+### 12-16 批十一 11b 前后四条（踩过才写的）
+
+- **`moved-entries` 的"换名"按条目名算，不按 map 行**：`1281` 把 `loops.err_space_several_sequences` 换成 `loops.space_several_sequences`，`check-moved-entries` 报 `added 2 / removed 1 / moved 0`，而 `moved-entries.json` 无 diff（8288→8289）。⇒ 派批预判 `moved-entries` 时按"这批各支有没有加/删/改条目名"逐支数；"map 没动"不等于"不动"，`moved 0` 也不等于没变化。
+- **车道换底撞生成物冲突：取新尖那份、本笔不带生成物**（规则十八/三十一的换底版）。`lane-oper-guard` 在 `42c805d824` 换底时唯一冲突是 `test/selection/coverage-table.json`（批十一 11b 重录过）⇒ `git checkout --theirs <生成物>` + `git add` + `--continue`，不手解、不在车道上重算；`coverage-table --check` 在该树红是预期，写"交批重录"。
+- **新 parse 用例也会走 Formatter 的生成步**：`camel-parsecheck dump/fmtcheck/hashes` 的 `dump` 走 `Formatter::writtenAsPack()`，`loop … for (x, y)` 的元组头让 `fmt.cpp` 的 `NK::LoopExpr` 分支取 `cst::IdentDef` 为空而 SIGSEGV；批十一的生成步因此 `exit=2`。⇒ 改文法/加 parse 语料要在同枝对最小复现跑 `camel-parsecheck dump/fmtcheck/hashes` 三条 rc=0，并落成常驻用例（`D-1216-16`）；Formatter 与 `syntax_index` 的 Binding 声明两面都要一起修。
+- **换了底就没有旧的零构建安装**：换底把别的枝的构建输入带进来后，旧尖的 Debug 安装一律指纹不符（`changed since the build: 20/44 source files`），`-NoBuild` 的零构建计划读数在新尖取不到。⇒ 派"零构建判据"时要写明"若新尖无匹配安装，取不到就写取不到/由批出"，或预先批准 1 次构建；**不许把旧尖读数写成新尖读数**。
