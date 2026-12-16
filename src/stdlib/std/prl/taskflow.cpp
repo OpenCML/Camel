@@ -2273,8 +2273,18 @@ void TaskflowExecSchedPass::runLinearBody(
     std::optional<camel::execute::AtomicGuard> held;
     uint32_t heldRegion   = 0;
     const auto identityOf = [&](gc_node_ref_t ref) -> const void * {
-        auto *handle = camel::core::rtdata::fromSlot<camel::core::rtdata::ForeignResourceObject *>(
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(
             frame->get<slot_t>(dataIndexOf(graph, ref)));
+        if (object == nullptr) {
+            return nullptr;
+        }
+        // A `Ref<T>` handle is the kernel's Ref box itself: its copies name the same box, so the
+        // box is the resource a block locks. A foreign handle locks the resource its control block
+        // names; a handle whose resource has gone is not a lock target.
+        if (object->kind() == camel::core::rtdata::ValueKind::Ref) {
+            return object;
+        }
+        auto *handle = dynamic_cast<camel::core::rtdata::ForeignResourceObject *>(object);
         return handle == nullptr || handle->disposed() ? nullptr : handle->resource();
     };
 

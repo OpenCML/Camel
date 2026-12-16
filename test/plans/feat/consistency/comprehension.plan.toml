@@ -1342,16 +1342,17 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.linear_way_on_one_worker"
-desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
+desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. The scheduler's node-by-node walk is the one that writes it; on the single-threaded path `std::prl` runs the same bytecode as `std::fvm` (`docs/design/release/internals/prl.cn.md`) and writes no such sentence, so this entry turns the bytecode hand-off off with `bytecode=false`, the opt-out the hand-off keeps, to read the scheduler's walk. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}", "std::prl bytecode=false diag=true"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // The side of the decision the counted entries refuse: the repetition could not be cut, and the line
-// says the pool is what took the blocks away. `--threads 1` makes it certain on every machine.
+// says the pool is what took the blocks away. The bytecode hand-off is off so the scheduler's walk
+// runs; `--threads 1` makes the pool reading certain on every machine.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
