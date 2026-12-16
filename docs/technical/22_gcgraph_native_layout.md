@@ -312,8 +312,9 @@ points to is in the table.
 The entries are `GraphId`s, not pointers: a frozen graph says
 which graphs it refers to and no more. The graph an id names is what the `Program`
 the graph is read in holds under it (`Program::graph(id)`; the accessors
-`calleeOf`, `loopCondOf`, `loopBodyOf`, `outerOf`, `dependencies`, `subGraphs`,
-`staticGraphRefs`). A caller that executes, compiles or rewrites a graph
+`calleeOf`, `outerOf`, `dependencies`, `subGraphs`, `staticGraphRefs`, `ruleGraphs`). A loop names
+no graph: its condition, filter and body are regions of the graph it is written in
+(`camel/runtime/loop.h`). A caller that executes, compiles or rewrites a graph
 therefore has a `Program` in hand: a pass has the one it is given, an activation
 the program of the function value it was called through (`Function::program()`),
 a draft the one it was decoded against (`GraphDraft::program()`). A graph does not
@@ -324,10 +325,10 @@ the collector section of `docs/cli.md`). A graph a transformation
 makes outside every commit (a gradient built while the program runs) is a `Program` on top of
 the one it was made over; it lives as long as a function value of it does.
 
-The payload of a draft `FUNC` and `LOOP` node is the same index (`GCFuncRef`,
-`GCLoopRef`) into the draft's own table `GraphDraft::payloadGraphs()`, whose entries are
-`GraphId`s. The encoder builds the frozen table from the graphs the nodes and the static
-values name and rewrites each index through the graph id.
+The payload of a draft `FUNC` node is the index of its callee in the draft's own table
+`GraphDraft::payloadGraphs()`, whose entries are `GraphId`s; a `LOOP` node's payload is its form
+(`GCLoopRef`), not a graph reference. The encoder builds the frozen table from the graphs the
+nodes and the static values name and rewrites each index through the graph id.
 
 ## 12. Branch arms
 

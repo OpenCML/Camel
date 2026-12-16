@@ -207,7 +207,7 @@ reports an error instead of exhausting the stack.
 6. The production in `docs/language/08` (`scripts/check-grammar.mjs` fails until it is there).
 
 Nothing else changes: no tables to regenerate, no prediction to re-check. For an expression form
-(`loop … while … { }` as an operand) step 3 is a `case` in `parseExpr` or `parsePrimary`
+(`loop … while … do …` as an operand) step 3 is a `case` in `parseExpr` or `parsePrimary`
 instead.
 
 ### The minus, and `&` `|` beside `&&` `||` 
@@ -230,57 +230,58 @@ turn them into branches (the GCT builder compiles them as `|` and `&` until then
 function reads them: a type expression has no operators at all, so `&` and `|` between two types
 are the expression's operators, and `A & B` where a type is expected is a syntax error.
 
-### The `loop` expression (provisional notation)
+### The `loop` expression
 
 ```
-loopExpr  : 'loop' loopState '=' logicalOrExpr (loopFor loopWhile? | loopWhile) stmtBlock
-loopState : identDef | parentIdents
-loopFor   : 'for' identDef 'in' logicalOrExpr
+loopExpr  : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
+         | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
+loopState : identDef (':' typeExpr)? '=' logicalOrExpr
+loopFor   : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 loopWhile : 'while' logicalOrExpr
+loopIf    : 'if' logicalOrExpr
+loopBody  : spreadValue | blockExpr
 ```
 
-`loop` and `while` are keywords. The CST node `LoopExpr` has the children `loop`, the state
-(`IdentDef` or `ParentIdents`), `=`, the first value, `LoopFor`?, `LoopWhile`?, `StmtBlock`. The AST
-node is `AST::LoopExprLoad` (`parse/include/camel/parse/ast/data.h`), which the next stage is to turn
-into the `LOOP` node of the graph:
+`loop` and `while` are keywords. The CST node `LoopExpr` has the children the production writes:
+`loop`, one or more `LoopState` (each `identDef`, an optional `:` and `typeExpr`, `=`, a
+`logicalOrExpr`) or none when the head opens with `for`, an optional `LoopFor` (`for`, `identDef`
+or `enumTuplePattern`, `in`, `logicalOrExpr`), optional `LoopWhile` and `LoopIf`, `do`, and a
+`loopBody` (`RestValue` for `...e`, or what a `blockExpr` parses to: a `StmtBlock` or an
+expression). The AST node is `AST::LoopExprLoad`
+(`parse/include/camel/parse/ast/data.h`), whose next stage is the `LOOP` node of the graph:
 
 | | |
 |---|---|
-| `state()` | the names of the state: one for `loop acc = …`, several for `loop (i, acc) = …` |
-| `isTuple()` | whether the state was written as a tuple pattern |
-| `binder()`, `hasFor()` | the name `for` binds each round; empty without `for` |
-| child 0, Data | the first value of the state; evaluated once, outside the scope of the names |
-| child 1, Optional Data | the sequence of `for`; evaluated once, outside that scope; empty without `for` |
-| child 2, Optional Data | the condition of `while`; state names and binder in scope; empty without `while` |
-| child 3, StmtBlock | the body; same scope; its value is the state of the next round |
+| `state()`, `isTuple()` | the names of the state in order (empty when the head has no state); `isTuple()` when there is more than one |
+| `stateTypes()` | the type written for each state, empty where that state writes none |
+| `binders()`, `hasFor()` | the names the round's element is given (empty without `for`; one per component of a tuple pattern), and whether there is a `for` |
+| child 0, Repeated Data | the first values of the state, evaluated once, outside the scope of the state names and of the binders; none when there is no state |
+| child 1, Optional Data | the sequence of `for`, evaluated once, outside that scope; empty without `for` |
+| child 2, Optional Data | the condition of `while`, evaluated before the round, with the state names in scope (not the binders); empty without `while` |
+| child 3, Optional Data | the filter of `if`: present only with an `if`; evaluated after the condition holds and the element is taken, with the state names and the binders in scope; a round whose filter does not hold runs no body, leaves the state where it was and hands out no value |
+| child 3 or 4, StmtBlock | the body; child 3 without `if`, 4 with it; evaluated each round with the state names and the binders in scope; with a state its value is the state of the next round, a k-tuple when k > 1; without one it is the value the round hands out |
 
-The value of the expression is the last state. With both clauses a round runs while an element
-is left and the condition holds. The GCT builder turns it into the `LOOP` node
-(`src/compile/src/gct/builder_expr.cpp#Builder::visitLoopExpr`), and [39](39_loops.md) describes the node
-and how each back end runs it; the formatter, the syntax index (scopes and bindings) and the
-editor grammar know the form.
+A head declares a state or opens with `for`, and it writes at least one of `for`, `while`, `if`
+(`parseLoop`); only `for` may open a head with no state. The parser counts `if` as a clause, so a
+state head with only `if` passes syntax, although the language requires `for` or `while` (design
+principles 3.10 and the language reference). The GCT builder turns it into the `LOOP` node
+(`src/compile/src/gct/builder_expr.cpp#Builder::visitLoopExpr`), and [39](39_loops.md) describes
+the node and how each back end runs it; the formatter, the syntax index (scopes and bindings) and
+the editor grammar know the form.
 
-What the notation leaves awkward or open (for the language author):
+Three details of the syntax are worth remembering:
 
-1. **The body block and struct literals.** The body is always a block, so `{ x: 1 }` after the
-   head is a block whose first statement fails at the `:`; a struct state needs `{ { x: 1 } }`.
-   Elsewhere (`if` arms, lambda bodies) `{ name: …` is read as a struct literal; here the block
-   was preferred because the body is mandatory and most states are not structs.
-2. **Where the first value, the sequence and the condition end.** They end at `for`, `while` or
-   `{`. A `{` never continues an operator expression, so there is no ambiguity as long as they
-   are operator expressions; `if`, `match`, a lambda with an expression body, and `??` (whose
-   right side is a whole expression) would swallow the `{` or the keyword, so the three are
-   restricted to `logicalOrExpr` and anything else goes in parentheses. `loop a = x ?? 0 while …`
-   therefore reads the `??` operand as `0`, then expects the clause: it works, but only because
-   the right side of `??` stops at `while`; `loop a = x ?? if c then 1 else 2 while …` does not.
-3. **`loop` and `while` as keywords** take two common names away. 18 files of the repository (57 places)
-   named a function `loop` (the usual name of a tail-recursive helper); they were renamed to `spin`.
-4. **A loop without a state** (`loop for x in xs { println(x) }`) is not in the notation: the
-   rule says effects are iterated with `foreach`.
-5. **A tuple state of one name**, `loop (a,) = …`, is accepted and distinguished from
-   `loop a = …` (`isTuple()`); whether it should be is not said.
-6. `loop … for x in xs while c`: the order `for` then `while` is fixed; `while … for …` is a
-   syntax error.
+1. **Where the head expressions end.** The first values, the sequence, the condition and the
+   filter are each a `logicalOrExpr`; a `for`, `while`, `if` or `do` ends the expression before
+   it, and a comma starts another state only when a name and `=` or `:` follow. An `if`, `match`,
+   assignment or lambda with an expression body in one of those positions goes in parentheses.
+2. **The order of the clauses is fixed.** `for`, then `while`, then `if`; a clause in another
+   order is a syntax error. A head with no state must open with `for`, so `loop while … do …`
+   and `loop if … do …` are syntax errors; in the parser a state may be followed by any non-empty
+   subset of the three clauses.
+3. **`loop` and `while` as keywords** take two common names away. 18 files of the repository
+   (57 places) named a function `loop` (the usual name of a tail-recursive helper); they were
+   renamed to `spin`.
 
 ## 5. The tree
 
