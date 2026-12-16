@@ -115,7 +115,7 @@ verify_script = '''
   assert(lines.length > 0, 'the tool printed a reading: ' + said)
   const fields = lines.map(l => l.split(' '))
   const updates = fields.filter(f => f.length === 4)
-  const summaries = fields.filter(f => f.length === 12 && f[2] === 'updates')
+  const summaries = fields.filter(f => f.length === 14 && f[2] === 'updates')
   const noPlan = fields.filter(f => f.length === 3 && f[2] === 'no-plan')
   assert(updates.length + summaries.length + noPlan.length === lines.length,
     'every line is an update row, a graph summary or a no-plan: ' + lines.join(' | '))
@@ -145,7 +145,7 @@ verify_script = '''
   assert(reuse.length > 0, 'both readings are printed: ' + said)
   const observed = reuse.filter(l => l.startsWith('REUSE observed '))
   assert(observed.length === 1, 'the observed line is printed once: ' + said)
-  const summaries = copies.map(l => l.split(' ')).filter(f => f.length === 12 && f[2] === 'updates')
+  const summaries = copies.map(l => l.split(' ')).filter(f => f.length === 14 && f[2] === 'updates')
   assert(summaries.length > 0, 'the copies reading still summarises its graphs: ' + said)
 }
 '''
