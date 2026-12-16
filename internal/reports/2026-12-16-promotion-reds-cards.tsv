@@ -11,7 +11,9 @@
 # written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
 # so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
 #
-# Measured tip bd548983a8b38a34401e04775eb6878b3f85bd20 (reading 2026-12-16-promotion-257):
-# no new red. The two rows of the previous reading (opt.e9 rc03_seed30.opt, rc15_seed52.opt; both
-# owned by C-1216-28, whose fix landed in batch 16) turned green and their claims were taken off.
-# Zero rows. The next reading compares against 2026-12-16-promotion-257-reds.tsv.
+# Measured tip 1396d58a83c442dd44eb9d59da2b87a54c5c10b9 (reading 2026-12-16-promotion-259):
+# one row for the red this reading added, 1 of them. It names the card that owns the fix: the
+# stream lane's new helper names GraphDraft directly in builder_helpers.h, and that card removes
+# the direct connection (or records why it stays). The table of the previous reading carried
+# zero rows. The next reading compares against 2026-12-16-promotion-259-reds.tsv.
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1216-49
