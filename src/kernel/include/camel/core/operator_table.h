@@ -720,9 +720,10 @@ class OperatorTable {
     /// Declares that the operator is written to see a failed `T!` in one of its inputs and decide
     /// what it means: the operators a program's `!!` arm and its `case error` case are written
     /// with, which read the error arm instead of computing on the value. One fact, stated where
-    /// the operator is registered, and the run reads the declaration rather than the name: a node
-    /// whose input carries a failure does not execute unless its operator says it was written for
-    /// one (`camel/execute/operator_call.h`, `faultAmongInputs`).
+    /// the operator is registered, and the run reads the declaration rather than the name: a failed
+    /// input keeps an operator from running unless its position is one the chosen signature
+    /// declares `T!`, or the operator says it was written for one (`camel/execute/operator_call.h`,
+    /// `faultAmongInputs`).
     void declareHandlesFaults(std::string_view uri, bool handles = true);
 
     /// Whether the operator was declared to see a failed input (declareHandlesFaults).

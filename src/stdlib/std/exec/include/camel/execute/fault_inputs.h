@@ -61,6 +61,12 @@ bool inputPositionTakesFailure(
     const camel::runtime::ExecPlan &plan, const camel::core::context::Frame *frame,
     camel::runtime::gc_node_ref_t node, bool with, size_t index);
 
+/// Whether the input's producer wrote a value that can be a failure: only an input whose producer's
+/// declared type has a failed form holds one. Both the gate (`faultAmongInputs`) and the JIT's
+/// blocker scan (`collectBlockers`) ask this, so which inputs can carry a failure is not two
+/// statements of it.
+bool inputMayHoldFailure(const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t input);
+
 /// The failure an input of `node` carries that the node does not see at its position, with the
 /// plan's slot for the node's own value, or nothing when every failed input arrives at a position
 /// the consumer reads as `T!` (or no input carries one). The first such input in the order the

@@ -337,13 +337,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         }
 
         // A call asks the gate before it is entered (camel/execute/operator_call.h, `runNode`): an
-        // input that carries a failure is written into the call's slot and the rows the plan has at
-        // the call's position run for it, and the callee is never entered -- the boundary, the
-        // frame and the JIT entry of the three call instructions (label_CALL, label_FUNC,
-        // label_TAIL) are all behind this question. Answers whether the gate answered the call, and
-        // with which failure. The tail call's value is the activation's value, so its caller hands
-        // it back through `leaveActivationWith` below rather than falling through to the call's
-        // target.
+        // input that carries a failure the callee does not take at that position is written into
+        // the call's slot and the rows the plan has at the call's position run for it, and the
+        // callee is never entered -- the boundary, the frame and the JIT entry of the three call
+        // instructions (label_CALL, label_FUNC, label_TAIL) are all behind this question. Answers
+        // whether the gate answered the call, and with which failure. The tail call's value is the
+        // activation's value, so its caller hands it back through `leaveActivationWith` below
+        // rather than falling through to the call's target.
         const auto callInputFailure = [&](slot_t &failure) -> bool {
             const auto site = camel::execute::siteOfSlot(
                 *currFrame,
@@ -720,8 +720,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A call through a function value asks the gate first: its args can carry a failure, and
-        // then the callee is not entered (the failure is in the call's slot and its rows ran).
+        // A call through a function value asks the gate first: its args can carry a failure the
+        // callee's parameter at that position does not take, and then the callee is not entered
+        // (the failure is in the call's slot and its rows ran).
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             NEXT();
@@ -809,9 +810,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A direct call asks the gate first: an arg that carries a failure keeps the callee from
-        // being entered, boundary, frame and JIT included (the call's slot holds the failure and
-        // its rows ran).
+        // A direct call asks the gate first: an arg that carries a failure the callee's parameter
+        // at that position does not take keeps the callee from being entered, boundary, frame and
+        // JIT included (the call's slot holds the failure and its rows ran).
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             NEXT();
@@ -981,9 +982,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A tail call asks the same gate: an arg that carries a failure keeps the callee -- and
-        // the frame replacement below -- from happening, and the activation's value is the
-        // failure, handed to the caller the way label_RETN hands a value back.
+        // A tail call asks the same gate: an arg that carries a failure the callee does not take at
+        // that position keeps the callee -- and the frame replacement below -- from happening, and
+        // the activation's value is the failure, handed to the caller the way label_RETN hands a
+        // value back.
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             if (currFrame == rootActiveFrame) {
