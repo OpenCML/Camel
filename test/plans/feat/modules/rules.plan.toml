@@ -515,12 +515,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.value_facts_join_across_calls"
-desc = "A `fact` is a value fact of the program's call structure. `add_one` is called with 5 and 7, directly and through `via`, so its parameter joins the actuals to 7 and its `a + 1` adds to 7; `via`'s parameter is 7 and its call result is the exit fact of `add_one`. `choose` is an `if` over two value arms, so the values pass the fact through to the branch result. The report sums the fact over every node of each function: `add_one` 15, `via` 14, and `choose` the sum of its parameters' actuals and its branches."
+desc = "A `fact` is a value fact of the program's call structure. `add_one` is called with 5 and 7, directly and through `via`, so its parameter joins the actuals to 7 and its `a + 1` adds to 7; `via`'s parameter is 7 and its call result is the exit fact of `add_one`. `choose` is an `if` over two value arms, so the values pass the fact through to the branch result: its parameters are 0, 10 and 20 and its result joins the arms to 20. The report sums the fact over every node of each function: `add_one` 15, `via` 14, and `choose` 50."
 kind = "behavior"
 case = "../../../cases/modules/rules/fact_cross_calls.cml"
 args = ["${case}", "fact_cross_calls::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["add_one 15 via 14 choose "]
+expect_stdout_contains = ["add_one 15 via 14 choose 50\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

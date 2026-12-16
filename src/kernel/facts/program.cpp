@@ -1479,9 +1479,13 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
         }
     }
 
-    // Keep the answers, not the solver's bottom/top markers: a value at the top is absence.
+    // A shape at the top is a shape the bound never made: it stays stored, as it was before user
+    // values joined the solve. A constant at the top and a user value at the top mean no value; the
+    // query has no answer rather than a stored top.
     for (const auto &[key, value] : values) {
-        if (!value) {
+        const bool userTop =
+            !value && std::find(userKinds.begin(), userKinds.end(), key.kind) != userKinds.end();
+        if (!value && (key.kind == constant || userTop)) {
             continue;
         }
         state.values[key] = value;
