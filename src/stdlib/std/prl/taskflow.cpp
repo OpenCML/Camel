@@ -3648,26 +3648,39 @@ void TaskflowExecSchedPass::joinPendingCall(
         throw;
     }
     taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
-    // The value is copied into the caller frame inside the region and the activation's frame is
-    // given back after it: until then the activation's return slot is the root that keeps the value
-    // alive while the caller walks on (a collection may run between the worker's last write and
-    // this join). The rows of the call's position run here, not at the hand-out: the give-back of a
-    // box a closure carries is laid where the closure is last read -- the call's position -- and
-    // must not run before the value exists.
-    (void)camel::execute::runNode(camel::execute::siteOfNode(plan.graph, *frame, item.node), [&] {
-        region.enter();
-        // The activation ran on a worker: the value it returned is another task's until this copy,
-        // and the caller goes on with it here. The mark is made before the copy, so a writer never
-        // sees the copy without it.
-        if (pending.slot > 0) {
-            markSlotHandedOver(value, frame->typeAt<camel::core::type::Type>(pending.slot));
-        }
-        frame->set(pending.slot, value);
+    // The rows of the call's position run here, not at the hand-out: the give-back of a box a
+    // closure carries is laid where the closure is last read -- the call's position -- and must not
+    // run before the value exists. `runNode` answers a call one of whose inputs carries a failure
+    // itself: it writes that failure into the call's slot and runs the rows, and the lambda below
+    // (the copy into the caller and its mark) does not run. The activation's frame therefore goes
+    // back after the rows have run, whether that lambda ran or not -- the copy into the caller's
+    // frame is what keeps the value alive until the frame is given back (a collection may run
+    // between the worker's last write and this join), and where the lambda is skipped the failure
+    // is already in the call's slot.
+    const auto releaseCallee = [this, callee] {
         if (callee != nullptr) {
             framePool_.release(callee);
         }
-        return pending.slot == 0 ? NullSlot : frame->get<slot_t>(pending.slot);
-    });
+    };
+    try {
+        (void)camel::execute::runNode(
+            camel::execute::siteOfNode(plan.graph, *frame, item.node),
+            [&] {
+                region.enter();
+                // The activation ran on a worker: the value it returned is another task's until
+                // this copy, and the caller goes on with it here. The mark is made before the copy,
+                // so a writer never sees the copy without it.
+                if (pending.slot > 0) {
+                    markSlotHandedOver(value, frame->typeAt<camel::core::type::Type>(pending.slot));
+                }
+                frame->set(pending.slot, value);
+                return pending.slot == 0 ? NullSlot : frame->get<slot_t>(pending.slot);
+            });
+    } catch (...) {
+        releaseCallee();
+        throw;
+    }
+    releaseCallee();
 }
 
 void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, PendingCall &pending) {
