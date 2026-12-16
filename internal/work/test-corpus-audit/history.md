@@ -24,3 +24,11 @@
 
 - `lane-misc` 完成 task-43 只读部分（0 修改、未构建）：全文 `D:\Temp\corpus-audit\task-43-a-readonly-handback.md`。57 处/30 文件映射（当前实际行号）；43 条目/3 计划仍对得上；旧 loop 3 条确认、2 处 `static_loop` 待语言 owner、step 3 改 2 撤回；docs 5 处旧代码块 + 漏项（`release/evaluation/concurrency.cn.md:89`、`release/principles.cn.md:70,193-195`、`release/repetition/*`、`release/internals/prl.cn.md:67`、`release/graph-model/model.cn.md:112`、`release/principles.cn.md:68,174,175,218` 等；语言 `02`/`08` 由 `check-grammar` 生成不能手改）；R1 `race_non_null_arm_wins` 无 1:1 等价（退役重写或最小条件改+改名，待裁）；R2 `race_reports_the_fault_before_the_winner_not_the_lowest_round` 需 S3 实测 840 轮/块结构；本批不改名（无 moved-entries 新增）；歧义句 `loops.effects` 归批 B；`showcase/s1-stream-fib/fib.cml:18` yield 未动点名。
 - **阻塞**：`each arrived`/`->first`/`first`/`first_of`/`EachJoin::Arrived` 属 S3 未落（`D-1216-36` ②，`lane-stream-s3-fuse`，先清单）；批 A 迁移等 S3 落尖后另派（落时保留 loop-stream-delivery 批 2 的 len/loop 迁移；它先落）。`lane-misc` 转 ⑤。
+
+## 2026-12-16T17:50+08:00 协调者：批 B 落地、批 C/D 与批 A 现状
+
+- **批 B（task-44）落地**：`94a03e8cd0` → `e27c8db28d`（lane merge `070aca5438` 第二父 `9dbf91e1c7` → 生成提交 `8b99c1d1cc` → tip merge `e27c8db28d`）；纯测试批（12 个 `test/plans/**`），`builds 0`、未跑测试；生成步重算 coverage-table（`inputs.plans` 哈希）与 reports README 索引；`lane/test-corpus-audit-b-desc` 已合可清。
+- **批 A**：只读部分已交（task-43，57 处/30 文件映射）；迁移等 S3 (`each arrived`/`->first`/`first` 等) 落尖后另派。
+- **批 C（② 实现细节 102 条/39 计划）**：待人工裁（报告 §3）；未开。
+- **批 D（⑥ 重复）**：报告 §7 A 6 组/13 文件（含 benchmarks 的 gru/lenet/mlp 族、transformer 族、`autodiff.cml`==`para.cml`、comprehension 一对）；**等 1412 批 3（benchmarks 63 处迁移）落尖**再派，避免同文件撞；C/D 顺序与是否现在开已报决策者。
+- **报告修正**：§5 ④/⑤ 重叠数 6 条 → 5 条（审计车道核数；本批改）。
