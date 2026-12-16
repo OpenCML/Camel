@@ -19,13 +19,21 @@
 
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/core/frame_layout.h"
+#include "camel/core/operator_table.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/storage_reuse.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <format>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace camel::runtime {
 namespace {
@@ -109,6 +117,125 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
     // fills the field, it fills it with an `ExecPlan`, and it is the reason frame_layout.h can name
     // the plan only as `const void` (that header cannot include this one).
     return *static_cast<const ExecPlan *>(borrowed);
+}
+
+std::optional<StorageReuse> ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
+    const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
+    if (index == kNotInPlan || index >= storageReuseAt.size()) {
+        return std::nullopt;
+    }
+    return storageReuseAt[index];
+}
+
+size_t ExecPlan::storageReuseCount(StorageReuse decision) const {
+    return static_cast<size_t>(std::count(storageReuseAt.begin(), storageReuseAt.end(), decision));
+}
+
+std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
+    const GCNode *face = graph != nullptr ? graph->node(ref) : nullptr;
+    const bool unnamed = face != nullptr &&
+                         graph->view().kindOf(ref) == camel::graph::NodeKind::Oper &&
+                         face->hasPayload() &&
+                         (graph->nodeBodyAs<GCOperBody>(ref)->oper == camel::core::kNoOper ||
+                          graph->nodeBodyAs<GCOperBody>(ref)->oper >=
+                              camel::core::OperatorTable::instance().size() ||
+                          graph->nodeBodyAs<GCOperBody>(ref)->uri().data() == nullptr);
+    if (face == nullptr || graph->view().kindOf(ref) != camel::graph::NodeKind::Oper ||
+        !face->hasPayload() || unnamed) {
+        // The plan names the operator of an OPER node, and a node that has none has no URI to
+        // give: answering an empty one, or reading a payload that is not there, would run
+        // something nobody wrote. It is a fault of whatever built the graph, said with the graph
+        // and the node so that it can be found.
+        throw std::runtime_error(
+            std::format(
+                "execution plan: node {} of graph '{}' is asked for the operator it names, and it "
+                "is {}",
+                ref,
+                graph != nullptr ? graph->name() : std::string("?"),
+                face == nullptr                  ? std::string("not a node of the graph")
+                : face->kind != GCNodeKind::Oper ? std::format(
+                                                       "a node of kind {}, not an operator",
+                                                       static_cast<int>(face->kind))
+                : unnamed                        ? std::format(
+                                                       "an operator node that names no operator (operator id {})",
+                                                       graph->nodeBodyAs<GCOperBody>(ref)->oper)
+                          : std::string("an operator node with no payload")));
+    }
+    const auto *body                                = graph->nodeBodyAs<GCOperBody>(ref);
+    const std::string_view declared                 = body->uri();
+    const auto &table                               = camel::core::OperatorTable::instance();
+    const std::optional<StorageReuse> decidedInPlan = storageReuseOf(ref);
+#ifndef NDEBUG
+    if (!decidedInPlan.has_value()) {
+        // A node the plan has no entry for is a graph the plan does not cover; a debug build says
+        // so instead of running a form nobody decided. The line carries what separates the two
+        // shapes of that fault: how many plans this process built and for which graph. Zero builds
+        // means the plan was never made for the graph being run; a build for another graph means
+        // the run is reading a plan keyed on the wrong graph object.
+        const PlanBuildReport built = planBuildReport();
+        throw std::runtime_error(
+            std::format(
+                "execution plan: graph '{}' node {} has no entry in this plan (the plan holds {} "
+                "node(s); {} plan(s) built in this process, the last for graph '{}'). A back end "
+                "was about to run a node the plan never saw, and with no entry it would run the "
+                "form the node names and be read as a copying decision.",
+                graph->name(),
+                ref,
+                topo.size(),
+                built.count,
+                built.graph));
+    }
+#endif
+    const StorageReuse decided = decidedInPlan.value_or(StorageReuse::None);
+    // The two forms an update has, and the two swaps:
+    //
+    //   * an *in-place* form runs itself, which asks the array at run time
+    //     (Array::writableInPlace). The plan answers Copy only where it proved the storage must
+    //     not be reused, and then the plain (copying) form runs instead.
+    //   * the *copying* form of the same operator runs the in-place form only where the plan
+    //     handed it the value it was given -- the decision is a proof that the value has no other
+    //     reader ( `planStorageReuse`). With no decision (StorageReuse::None) it runs
+    //     the URI it names and allocates, which is the safe answer and what the reading calls
+    //     `copied`: swapping on "not Copy" would make every undecided append and sort write in
+    //     place, and the reading would still say `copied` -- the two would disagree about the same
+    //     node, which is how a measured reading and a run can stop describing one table.
+    if (const auto plain = table.plainForm(declared); plain.has_value()) {
+        return decided == StorageReuse::Copy ? std::string(*plain) : std::string(declared);
+    }
+    if (const auto form = table.inPlaceForm(declared); form.has_value()) {
+        return decided == StorageReuse::Input || decided == StorageReuse::ByArrayCount
+                   ? *form
+                   : std::string(declared);
+    }
+    return std::string(declared);
+}
+
+namespace {
+
+/// How many plans this process built, and the graph the last one was built for. A debug build
+/// prints it beside "this node has no entry in the plan", so the two shapes of that fault can be
+/// told apart without a second reading: zero builds means the plan being run was never made for
+/// the graph being run, and a build for another graph means the run is reading a plan keyed on
+/// the wrong graph object. Nothing in a release build reads it, and no plan holds it.
+std::atomic<uint64_t> gPlansBuilt{0};
+std::mutex gPlanBuildMutex;
+std::string gLastPlanGraph;
+
+} // namespace
+
+std::string recordPlanBuilt(const GCGraph &graph) {
+    const std::lock_guard<std::mutex> guard(gPlanBuildMutex);
+    gPlansBuilt.fetch_add(1, std::memory_order_relaxed);
+    gLastPlanGraph = graph.name();
+    return gLastPlanGraph;
+}
+
+PlanBuildReport planBuildReport() {
+    const std::lock_guard<std::mutex> guard(gPlanBuildMutex);
+    PlanBuildReport report;
+    report.count = gPlansBuilt.load(std::memory_order_relaxed);
+    report.graph = gLastPlanGraph.empty() ? std::string("(none)") : gLastPlanGraph;
+    return report;
 }
 
 } // namespace camel::runtime
