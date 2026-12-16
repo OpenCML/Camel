@@ -573,12 +573,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     if (funcType != nullptr) {
         currentUnit()->nativeOperatorSignatures.emplace(name, funcType);
     }
+    const bool preludeDeclaration =
+        context_->preludeModule() != nullptr && currentUnit()->module == context_->preludeModule();
     // The prelude's declaration file declares the built-in operators, whose rules the core
     // computes: the declaration gives each rule it names the parameter types every call is held
     // to, and declares nothing of its own. The URI is exact on both sides: a rule of the group is
     // claimed by the declaration that names it, and nothing else.
-    if (context_->preludeModule() != nullptr &&
-        currentUnit()->module == context_->preludeModule()) {
+    if (preludeDeclaration) {
         bool claimed = false;
         auto rules   = program_->builtinRulesByName_.find(name);
         if (rules == program_->builtinRulesByName_.end()) {
@@ -602,9 +603,12 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
         // A declaration of an operator no rule of the group has yet is the rule itself: its
         // resolver is the declaration (design principles 6.4), and it joins the built-in group at
-        // export. The operator's kernel and facts must be there, as for any declaration.
+        // export. The prelude's declarations name the kernel's built-in operators, whose facts the
+        // kernel's entry registers in the operator table: that table is the registration the
+        // prelude is checked against. The `std` protocol's executor, which answers the same
+        // operators at run time, belongs to the standard library, and a host that installs only
+        // the compiler compiles the prelude without it.
         const bool ownRule = !claimed && uri.find('*') == std::string::npos &&
-                             context_->execMgr().findWithoutImport(uri).has_value() &&
                              camel::core::OperatorTable::instance().find(uri).has_value();
         if (!claimed && !ownRule) {
             diags_->of(SemanticDiag::NativeDeclarationNotLoaded)
@@ -620,8 +624,10 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     }
     // The declaration is the signature of an operator of a loaded module: an operator no executor
     // answers cannot be called, and a mistake of the declaration (a wrong module, a typo) must be
-    // reported where it is written rather than when the call runs (step 1).
-    if (!context_->execMgr().findWithoutImport(uri).has_value()) {
+    // reported where it is written rather than when the call runs (step 1). The prelude's own
+    // declarations are the kernel's built-in operators, whose facts the operator table carries;
+    // their executor is the standard library's and is not needed to compile them.
+    if (!preludeDeclaration && !context_->execMgr().findWithoutImport(uri).has_value()) {
         diags_->of(SemanticDiag::NativeDeclarationNotLoaded)
             .atOrigin(gct->origin())
             .commit(name, uri);
