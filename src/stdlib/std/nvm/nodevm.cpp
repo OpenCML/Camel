@@ -1167,8 +1167,9 @@ loop_start: {
                     walk.position = resume - 1;
                     continue;
                 }
-                const slot_t element = currFrame->get<slot_t>(walk.producing->stateSlot);
-                walk.position        = resume;
+                const slot_t element = currFrame->get<slot_t>(
+                    camel::execute::detail::roundValueSlotOf(*walk.producing));
+                walk.position = resume;
                 return WalkOutcome{WalkAnswer::Yielded, element};
             }
             if (resume != camel::execute::kNoLoopJump) {
@@ -1515,8 +1516,34 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
 
         void resume() override {
             ProducerDepth depth(*owner_);
-            outcome_ = owner_->run(walk_);
-            started_ = true;
+            try {
+                outcome_ = owner_->run(walk_);
+                started_ = true;
+            } catch (const RuntimeFault &fault) {
+                // The producer's round runs inside the consumer's pull, but a fault it raises is
+                // the producer's: the place the program was standing is the producer's node, not
+                // the consumer's node that asked for the element. Keep a place the fault already
+                // names (a fault a construct placed itself), and otherwise put the producer's
+                // cached origin on it so the report does not name the consumer's graph.
+                ExecutionSiteHint hint = fault.hint();
+                if (hint.cachedOrigin == camel::source::kInvalidOriginId &&
+                    walk_.runtimeGraph != nullptr && walk_.faultNodeRef != kInvalidNodeRef) {
+                    if (const uint64_t origin =
+                            walk_.runtimeGraph->nodeOrigin(walk_.faultNodeRef)) {
+                        hint.cachedOrigin = static_cast<camel::source::origin_id_t>(origin);
+                    }
+                }
+                throw RuntimeFault(
+                    fault.diag(),
+                    fault.formatArgs(),
+                    fault.detail(),
+                    fault.cause(),
+                    hint,
+                    fault.policy(),
+                    fault.carried(),
+                    fault.kind(),
+                    fault.notes());
+            }
         }
         bool done() const override { return started_ && outcome_.answer != WalkAnswer::Yielded; }
         bool delivered(slot_t &element) const override {

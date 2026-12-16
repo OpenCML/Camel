@@ -604,7 +604,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     JUMP();
                 }
                 producerDelivered_ = true;
-                producerElement_   = currFrame->get<slot_t>(producing->stateSlot);
+                producerElement_ =
+                    currFrame->get<slot_t>(camel::execute::detail::roundValueSlotOf(*producing));
                 producerResumePc_  = getJumpTargetPc(bc);
             } else {
                 producerDelivered_ = false;
