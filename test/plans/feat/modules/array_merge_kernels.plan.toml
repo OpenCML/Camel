@@ -19,7 +19,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "array_merge_kernels.paths"
-desc = "In that run `std::profile` counts each element type's own kernel apart: `merge_sorted` runs the kernel of `i32` six times, of `int` once, of `f32` twice and of `float` five times, so the call is answered by the kernel and not by the body (which would show `array:sort_*` and `array:argsort_*` rows and no `merge_sorted` row)."
+desc = "In that run `std::profile` counts each element type's own kernel apart: `merge_sorted` runs the kernel of `i32` six times, of `int` once, of `f32` twice and of `float` five times, so the call is answered by the kernel and not by the body (which would show `array:sort_*` and `array:argsort_*` rows and no `merge_sorted` row). The counts are read in a profile build; a release build records none, so there the entry asserts the line naming that they were not recorded."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/array_merge_kernels.cml"
 args = ["${case}", "std::profile top=0 json=\"${test_tmp}/profile.json\"", "std::nvm"]

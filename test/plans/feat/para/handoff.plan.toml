@@ -33,7 +33,7 @@ expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 [[tests]]
 name = "shapes.prl_counts"
 tier = "slow"
-desc = "Under std::prl the serial graphs of the program did run as bytecode, on more than one thread: the statistics line of the hand-off (std::prl gc_stats=1) shows compiled graphs, hosted calls and interpreters."
+desc = "Under std::prl the serial graphs of the program did run as bytecode: in a profile build the statistics line of the hand-off (std::prl gc_stats=1) shows the compiled graphs, hosted calls and interpreters, and this entry asserts that at least seven graphs compiled and that hosted calls were made. In a release build the statistics line is not written, and the entry asserts the refusal line instead."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
@@ -55,7 +55,7 @@ assert(Number(m[3]) > 0, 'no hosted call was made')
 [[tests]]
 name = "shapes.prl_off"
 tier = "slow"
-desc = "std::prl bytecode=false switches the hand-off off: the statistics line says so, and the output is the same."
+desc = "std::prl bytecode=false switches the hand-off off: in a profile build the statistics line says so, and the output starts with the same lines the other runs print. In a release build the statistics line is not written; the entry asserts the refusal line instead and still checks that prefix."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
 expect_exit = 0
@@ -370,7 +370,7 @@ verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.one_thread"
-desc = "The same reading at one worker. A pool of one has no thread that is not the caller, so the reservation can never hold: every scope that reaches the question runs in place, and nothing is taken or forced. The line is written, not skipped -- what it says is that the rule answered, not that the run had nothing to ask."
+desc = "The same reading at one worker. A pool of one has no thread that is not the caller, so the reservation can never hold: every scope that reaches the question runs in place, and nothing is taken or forced. In a profile build the line is written, not skipped -- what it says is that the rule answered, not that the run had nothing to ask; in a release build it is not written, and the entry asserts the refusal line instead."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -409,7 +409,7 @@ verify_timeout_ms = 60000
 [[tests]]
 name = "grain.mask_is_the_process_own"
 cores = 4
-desc = "The width reading is the case's own, taken from the process rather than inferred from outside it. The entry declares `cores = 4`, so its process starts pinned to four cores; `std::prl stats=true` makes the run print the granularity line with `mask=<c>` -- the cores the process may run on, read by the process from its own affinity -- and this entry asserts `mask` is the four it was pinned to and that `workers` is no larger than it. The runner's `[INFO] cores=<declared> mask=<reported>` line copies this number and does not measure again, so the two lines agree because there is one reading, not because two agree. A run that could not be pinned reads a wider mask and the assertion names it."
+desc = "The width reading is the case's own, taken from the process rather than inferred from outside it. The entry declares `cores = 4`, so its process starts pinned to four cores; `std::prl stats=true` makes the run print the granularity line with `mask=<c>` -- the cores the process may run on, read by the process from its own affinity -- and this entry asserts `mask` is the four it was pinned to and that `workers` is no larger than it. The runner's `[INFO] cores=<declared> mask=<reported>` line copies this number and does not measure again, so the two lines agree because there is one reading, not because two agree. A run that could not be pinned reads a wider mask and the assertion names it. The width reading is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
