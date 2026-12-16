@@ -871,7 +871,7 @@ desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm"]
-args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {

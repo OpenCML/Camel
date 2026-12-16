@@ -1887,8 +1887,8 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 42d2409c81969c3b ok test/cases/compile/ref/ref_closure_in_container_control.cml
 37e5990f4209bfaa ok test/cases/compile/ref/ref_content_survives.cml
 4f1c0971795a576e ok test/cases/compile/ref/ref_float.cml
-0452b01c077e866a ok test/cases/compile/ref/ref_fold_takes_its_initial.cml
-a26afa422e6bf97b ok test/cases/compile/ref/ref_foreach_gives_back.cml
+414b33844b1e9a64 ok test/cases/compile/ref/ref_fold_takes_its_initial.cml
+3d4fc831663c7e82 ok test/cases/compile/ref/ref_foreach_gives_back.cml
 aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 b9ecd536c1168918 ok test/cases/compile/ref/ref_one_box_two_names.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
