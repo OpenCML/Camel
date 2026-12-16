@@ -2785,8 +2785,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     }
 
     region.enter();
-    // The value starts once, here: positions for `Position`, an empty array for `Keep` and
-    // `Arrived`, the null slot for the two one-round joins.
+    // The value starts once, here: positions for a joining `Position`, an empty array for a
+    // collecting join or a round that spreads a run, the null slot for the two one-round joins.
     camel::execute::detail::startEachValue(*frame, loop);
     // The repetition is over as far as the walk is concerned: it resumes at the node that ends it,
     // whose End event closes the loop on the stop written here (loopEnd's `round < 0` branch), so
@@ -2798,7 +2798,12 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         return true;
     }
 
-    const bool collects = loop.join == ExecLoop::Join::Keep || loop.join == ExecLoop::Join::Arrived;
+    // A `Position` whose round spreads a run is a collection too: each block appends the run's
+    // elements to its own array, and the merge appends those arrays in round order. Without it the
+    // blocks append to the parent's array at once, and appendSlot moves or drops entries.
+    const bool collects = loop.join == ExecLoop::Join::Keep ||
+                          loop.join == ExecLoop::Join::Arrived ||
+                          (loop.join == ExecLoop::Join::Position && loop.handsOutARun);
     const bool oneRound = eachJoinsOneRound(loop.join);
     // A walk whose body gives no value keeps nothing: the value is `void`, so no block starts an
     // array for it and the merge has nothing to join. The type the plan puts on the value's slot is
