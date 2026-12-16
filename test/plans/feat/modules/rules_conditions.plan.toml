@@ -113,7 +113,7 @@ kind = "behavior"
 case = "../../../cases/modules/rules/fact_capture_target.cml"
 args = ["${case}", "fact_capture::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "depth  35002\n4\n"
+expect_stdout_exact = "depth  35005\n4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

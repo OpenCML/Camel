@@ -50,8 +50,8 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/enum.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/facts/facts.h"
 #include "camel/runtime/draft_session.h"
-#include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
@@ -137,13 +137,13 @@ struct Definition {
     std::vector<Clause> clauses;
 };
 
-/// The descriptions by key (and declaration), and the keys whose fact kind is registered.
+/// The descriptions by key (and declaration), and the fact kind of each.
 std::mutex descriptionsMutex;
 std::unordered_map<std::string, std::shared_ptr<Definition>> descriptions;
-std::unordered_set<std::string> registeredKinds;
-std::unordered_map<std::string, camel::runtime::fact::KindId> factKindIds;
+std::unordered_map<std::string, camel::facts::KindId> factKindIds;
 
-/// The value of a fact, stored in the context's fact store (design graph-store: a node-level fact).
+/// The value of a fact, as the kind carries it: a scalar slot and the type that reads it. The
+/// kind is a user fact of the program's call structure (the framework's `user.fact.<key>`).
 struct FactValue {
     uint64_t value = 0;
     uint8_t code   = 0;
@@ -243,12 +243,23 @@ struct Source {
     }
 };
 
+/// A local computation that reached a value the running solve has not reached yet (or one it
+/// knows is top). `fact.cpp`'s compute catches these: the first asks the solve to come back, the
+/// second gives the top of the kind.
+struct FactSolvePending {};
+struct FactSolveTop {};
+
 /// One evaluation of a fact over one source, with the values already computed.
 struct Frame {
     const Definition *definition = nullptr;
     Source source;
     camel::core::context::Context *context = nullptr;
     std::unique_ptr<NodeVMSchedPass> vm;
+    /// Whether this evaluation is one node's local computation in a value solve, and which node
+    /// and kind it is. A dependency below the root is then read from the solve, not recomputed.
+    bool solverValues               = false;
+    camel::facts::KindId solverKind = camel::facts::kNoKind;
+    gc_node_ref_t solverRoot        = camel::runtime::kInvalidNodeRef;
     std::unordered_map<uint32_t, slot_t> memo;
     std::unordered_set<uint32_t> active;
     /// The arguments of the query, as the call needs them: rebuilt before every call, because a
@@ -409,6 +420,26 @@ slot_t evaluateDerived(Frame &frame, gc_node_ref_t ref) {
 slot_t evaluate(Frame &frame, gc_node_ref_t ref) {
     if (ref == camel::runtime::kInvalidNodeRef) {
         return frame.initialValue();
+    }
+    // Inside a value solve, the fact of a dependency below the node being computed is the value
+    // the solve has for it. This is what carries call results and parameters across calls into a
+    // fact that reads its operands, including the operands of an operator no case matches.
+    if (frame.solverValues && ref != frame.solverRoot && frame.source.graph != nullptr) {
+        std::shared_ptr<const void> value;
+        const camel::facts::ProgramValueState state = camel::facts::programValueOf(
+            frame.solverKind,
+            *frame.source.graph,
+            static_cast<camel::facts::NodeId>(ref),
+            value);
+        if (state == camel::facts::ProgramValueState::Value) {
+            return static_cast<const FactValue *>(value.get())->value;
+        }
+        if (state == camel::facts::ProgramValueState::Top) {
+            throw FactSolveTop{};
+        }
+        if (state == camel::facts::ProgramValueState::Unknown) {
+            throw FactSolvePending{};
+        }
     }
     if (const auto found = frame.memo.find(ref); found != frame.memo.end()) {
         return found->second;
@@ -745,19 +776,104 @@ std::shared_ptr<Definition> buildDefinition(
     return definition;
 }
 
-camel::runtime::fact::KindId factKindOf(const std::string &key, const std::string &identity) {
+camel::facts::KindId factKindOf(
+    const std::string &key, const std::string &identity,
+    const std::shared_ptr<Definition> &definition, camel::core::context::Context &ctx) {
     std::lock_guard lock(descriptionsMutex);
     const std::string kindKey = key + "@" + identity;
     if (const auto found = factKindIds.find(kindKey); found != factKindIds.end()) {
         return found->second;
     }
-    const camel::runtime::fact::KindId kind = camel::runtime::fact::registerKind(
-        camel::runtime::fact::KindSpec<FactValue>{
+    // The kind's own id is what its local computation puts in the frame, so a dependency below
+    // the node being computed reads this solve's value of the fact. The holder is filled before
+    // the kind can be asked for a value.
+    auto kindId = std::make_shared<camel::facts::KindId>(camel::facts::kNoKind);
+    std::weak_ptr<camel::core::context::Context> weakCtx = ctx.shared_from_this();
+
+    const auto combine = [weakCtx, definition](
+                             std::size_t functionIndex,
+                             const FactValue &left,
+                             const FactValue &right) -> std::optional<FactValue> {
+        auto context = weakCtx.lock();
+        if (!context) {
+            return std::nullopt;
+        }
+        Frame frame;
+        frame.definition     = definition.get();
+        frame.context        = context.get();
+        frame.vm             = std::make_unique<NodeVMSchedPass>(context);
+        const slot_t args[2] = {left.value, right.value};
+        const slot_t value   = frame.call(functionIndex, args);
+        return FactValue{value, left.code};
+    };
+
+    const camel::facts::KindId kind = camel::facts::registerKind(
+        camel::facts::Kind<FactValue>{
             .key        = "user.fact." + kindKey,
             .owner      = "user",
-            .dependency = camel::runtime::fact::Dependency::Node,
-            .print      = [](const FactValue &fact) { return factText(fact); },
+            .cls        = camel::facts::Class::Derived,
+            .scope      = camel::facts::Scope::Node,
+            .dependence = camel::facts::Dependence::CallStructure,
+            .compute    = [weakCtx, definition, kindId](
+                              std::span<const camel::facts::Anchor>
+                                  anchors,
+                              const camel::facts::GraphAccess &,
+                              camel::facts::ReadLog &log) -> std::optional<FactValue> {
+                auto context = weakCtx.lock();
+                if (!context || anchors.size() != 1 || anchors[0].graph == nullptr) {
+                    return std::nullopt;
+                }
+                const Program *program = context->programOfRuntimeGraph(*anchors[0].graph);
+                if (program == nullptr) {
+                    return std::nullopt;
+                }
+                const camel::runtime::GraphId graphId =
+                    camel::runtime::graphIdentity(*anchors[0].graph);
+                GCGraph *graph = program->graph(graphId);
+                if (graph == nullptr) {
+                    return std::nullopt;
+                }
+                Source source;
+                source.program = program;
+                source.graph   = graph;
+                source.graphId = graphId;
+                Frame frame;
+                frame.definition   = definition.get();
+                frame.source       = source;
+                frame.context      = context.get();
+                frame.vm           = std::make_unique<NodeVMSchedPass>(context);
+                frame.solverValues = true;
+                frame.solverKind   = *kindId;
+                frame.solverRoot   = static_cast<gc_node_ref_t>(anchors[0].node);
+                struct RestoresCurrent {
+                    Frame *previous;
+                    ~RestoresCurrent() { currentFrame = previous; }
+                } restore{currentFrame};
+                currentFrame = &frame;
+                try {
+                    const slot_t value = evaluate(frame, frame.solverRoot);
+                    return FactValue{value, static_cast<uint8_t>(definition->factType->code())};
+                } catch (const FactSolvePending &) {
+                    log.defer();
+                    return std::nullopt;
+                } catch (const FactSolveTop &) {
+                    return std::nullopt;
+                } catch (const err::FactQueryNoValue &) {
+                    return std::nullopt;
+                }
+            },
+            .join =
+                [combine, definition](const FactValue &left, const FactValue &right) {
+                    return combine(definition->join, left, right);
+                },
+            .meet =
+                [combine, definition](const FactValue &left, const FactValue &right) {
+                    return combine(definition->meet, left, right);
+                },
+            .top   = []() -> std::optional<FactValue> { return std::nullopt; },
+            .print = [](const FactValue &fact) { return factText(fact); },
         });
+    *kindId = kind;
     factKindIds.emplace(kindKey, kind);
     return kind;
 }
@@ -874,17 +990,21 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     const Program *program  = fromDraft ? nullptr : first->program();
     const camel::runtime::GraphId graphId =
         fromDraft ? camel::runtime::GraphId::Invalid : first->graph();
-    if (currentFrame != nullptr && currentFrame->definition->key == key &&
-        currentFrame->definition->identity == identity) {
-        const bool sameSource = fromDraft
-                                    ? currentFrame->source.transaction == transaction
-                                    : currentFrame->source.program == program &&
-                                          currentFrame->source.graph == program->graph(graphId);
-        if (sameSource) {
-            gc_node_ref_t anchor = camel::runtime::kInvalidNodeRef;
-            return evaluateQuery(*currentFrame, parts, anchor);
-        }
+    Source source;
+    if (fromDraft) {
+        source.transaction = transaction;
+    } else {
+        source.program = program;
+        source.graphId = graphId;
+        source.graph   = program->graph(graphId);
     }
+    const bool sameSource =
+        currentFrame != nullptr && (fromDraft ? currentFrame->source.transaction == transaction
+                                              : currentFrame->source.program == program &&
+                                                    currentFrame->source.graph == source.graph);
+    const bool sameCurrent = sameSource && currentFrame->definition->key == key &&
+                             currentFrame->definition->identity == identity;
+
     std::shared_ptr<Definition> definition;
     {
         std::lock_guard lock(descriptionsMutex);
@@ -899,16 +1019,60 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
         std::lock_guard lock(descriptionsMutex);
         descriptions.emplace(key + "@" + identity, definition);
     }
-    const camel::runtime::fact::KindId kind = factKindOf(key, identity);
+    const camel::facts::KindId kind = factKindOf(key, identity, definition, ctx);
 
-    Source source;
-    if (fromDraft) {
-        source.transaction = transaction;
-    } else {
-        source.program = program;
-        source.graphId = graphId;
-        source.graph   = program->graph(graphId);
+    // A frozen query in a running solve reads the solve's value for the queried node. The one
+    // exception is a query of the very node whose local computation is running: that is the cycle
+    // of a fact, and the current frame's `initial` is its answer.
+    bool localOnly = fromDraft;
+    if (!fromDraft && parts.size() == 1 && source.graph != nullptr &&
+        camel::facts::programValueSolving()) {
+        const bool selfRoot =
+            sameCurrent && currentFrame->solverValues && currentFrame->solverRoot == parts[0];
+        if (!selfRoot) {
+            std::shared_ptr<const void> value;
+            const camel::facts::ProgramValueState state = camel::facts::programValueOf(
+                kind,
+                *source.graph,
+                static_cast<camel::facts::NodeId>(parts[0]),
+                value);
+            if (state == camel::facts::ProgramValueState::Value) {
+                return static_cast<const FactValue *>(value.get())->value;
+            }
+            if (state == camel::facts::ProgramValueState::Top) {
+                throw FactSolveTop{};
+            }
+            if (state == camel::facts::ProgramValueState::Unknown) {
+                throw FactSolvePending{};
+            }
+            localOnly = state == camel::facts::ProgramValueState::NotInSolve;
+        }
     }
+    if (sameCurrent) {
+        gc_node_ref_t anchor = camel::runtime::kInvalidNodeRef;
+        return evaluateQuery(*currentFrame, parts, anchor);
+    }
+
+    // A single-value query of a frozen graph is one of the program's value facts: the call-
+    // structure solve rooted at the program's entry answers it. A draft, a multi-parameter query
+    // and a query from inside a solve for a kind that solve does not carry stay local.
+    if (!fromDraft && !localOnly && parts.size() == 1 && source.graph != nullptr &&
+        program != nullptr && program->root() != nullptr) {
+        auto scope = ctx.factsStore().beginProgramScope(*program->root());
+        if (scope && scope.covers(*source.graph)) {
+            const camel::facts::Anchor factAnchor{
+                source.graph,
+                static_cast<camel::facts::NodeId>(parts[0])};
+            const std::span<const camel::facts::Anchor> anchors(&factAnchor, 1);
+            std::shared_ptr<const void> value = ctx.factsStore().getValue(kind, anchors);
+            if (value) {
+                return static_cast<const FactValue *>(value.get())->value;
+            }
+            throw err::FactQueryNoValue(
+                std::format("the fact '{}' has no value for this node", key));
+        }
+    }
+
     Frame frame;
     frame.definition     = definition.get();
     frame.source         = source;
@@ -932,17 +1096,6 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     } restore{currentFrame};
     currentFrame      = &frame;
     const slot_t fact = evaluateQuery(frame, parts, anchor);
-
-    if (!fromDraft) {
-        const camel::runtime::fact::Anchor factAnchor{source.program, source.graph, anchor};
-        FactValue stored{fact, static_cast<uint8_t>(definition->factType->code())};
-        try {
-            ctx.facts().put<FactValue>(kind, factAnchor, stored);
-        } catch (const std::exception &) {
-            // A kind registered by another module under the same name: the value is still
-            // answered, it is just not stored.
-        }
-    }
     return fact;
 }
 

@@ -4348,9 +4348,10 @@ b2f8813572df3f02 ok test/cases/modules/rules/fact_at_type_argument_target.cml
 7b44a1c6f337cb43 ok test/cases/modules/rules/fact_capture_target.cml
 11ae7fe2025d085b no test/cases/modules/rules/fact_case_binds_nothing.cml
 82a408beb518fbaa no test/cases/modules/rules/fact_const_case_without_type.cml
+11e2e76ea7592da5 ok test/cases/modules/rules/fact_cross_calls.cml
 5cde69f9c509661c ok test/cases/modules/rules/fact_generic_no_type_arguments.cml
 b44b1334acbf7cbb ok test/cases/modules/rules/fact_legal_forms.cml
-063a8fba9340e37f ok test/cases/modules/rules/fact_lib.cml
+e8ecd37b43cb724b ok test/cases/modules/rules/fact_lib.cml
 7e8e8a3e032c0cbb no test/cases/modules/rules/fact_no_cases.cml
 cacd13f1cdca082e no test/cases/modules/rules/fact_no_default.cml
 fc6b1657392f031c no test/cases/modules/rules/fact_no_join.cml
