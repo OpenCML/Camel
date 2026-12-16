@@ -22,7 +22,7 @@ func main() sync {
         a = a + i
         b = b * 2
         i + 1
-    })->stream::collect
+    })->collect
     let final = states->last
     println(final.1)
     println(final.2)

@@ -12,5 +12,5 @@ import stream
 
 func main() sync {
     let counting: int.. = loop i = 0 while i < 3 do i + 1
-    println((each for x in counting do x + 1)->stream::collect)
+    println((each for x in counting do x + 1)->collect)
 }

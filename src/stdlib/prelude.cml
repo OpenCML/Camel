@@ -1035,6 +1035,17 @@ export func fold::<U, T>(xs: T) => U when is_array::<T>() || is_same::<T, Range>
     return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last
 }
 
+/// The running results of a stream: position k is the state after the first k+1 elements are
+/// applied to init, so init itself is not a position and an empty stream has no position. The
+/// stream must end: a stream without end never returns.
+/// @example stream([1, 2, 3])->scan<func (acc: int, x: int) => int { acc + x }, 0>->collect    // [1, 3, 6]
+with <f: (acc: A, x: T) => A, init: A>
+export func scan::<T, A>(s: T..) => A.. {
+    // The space is a stream, so the loop hands the stream of its states, one per element: a
+    // consumer's round reads one state, and no conversion stands between the two.
+    return loop acc = init for x in s do f(acc, x)
+}
+
 /// How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
 /// place a range is counted, read from the record's own three fields (design principles 4.2). The
 /// count is not taken from an array: a range is a value, so measuring it would be a walk of integers
@@ -1100,6 +1111,19 @@ export func last::<T>(s: T..) => T {
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
     return (s as T[])->last_or<dflt>
+}
+
+/// All the elements of a stream, as an array. The stream must end: a stream without end never
+/// returns.
+/// @example stream([1, 2, 3])->collect    // [1, 2, 3]
+/// @example stream([] as int[])->collect    // []
+export func collect::<T>(s: T..) => T[] {
+    // The elements as they arrive, taken into an array: the conversion is the one thing this
+    // library cannot say for itself -- that the positions of this stream are a value here, taken as
+    // they come, rather than read one at a time -- and the graph builder makes it the repetition
+    // that fills the array. No round of a stream leaves a state behind, so the loop below cannot:
+    // the array is the conversion's answer, and a stream with no element makes an array with none.
+    return s as T[]
 }
 
 /// The part of x from start up to, not including, end along one axis, taking every step-th
@@ -1186,6 +1210,24 @@ with <f: (item: T) => bool>
 export func filter::<T>(xs: T[]) => T[] when is_array::<T[]>() {
     return each for x in xs if f(x) do x
 }
+
+/// f applied to every position of a stream: one position in, one position out, in the order the
+/// stream hands them out. The stream is driven as the consumer asks for positions.
+/// @example stream([1, 2, 3])->map<func (x: int) { x * 2 }>->collect    // [2, 4, 6]
+with <f: (x: T) => U>
+export func map::<T, U>(s: T..) => U.. {
+    return each for x in s do f(x)
+}
+
+/// The positions of a stream for which pred holds, in order: a position whose element pred refuses
+/// is left out and leaves no position behind. The stream is driven as the consumer asks for
+/// positions.
+/// @example stream([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect    // [2, 4]
+with <pred: (x: T) => bool>
+export func filter::<T>(s: T..) => T.. {
+    return each for x in s if pred(x) do x
+}
+
 /// The element of `xs` that position `i` takes: the element itself when `xs` holds one, the `i`th one
 /// otherwise. One value standing for a whole array is the same value at every position -- the reading
 /// an elementwise operator makes of an operand of one row -- and `select` is the one array function
