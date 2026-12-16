@@ -7,8 +7,13 @@
  * The kind is an ordinary value fact of the store: anchored on one node, derived, with the
  * compute/join/meet/top laws that let the shared program solver propagate it across parameters and
  * calls. It adds no store and no second fixed point. The transfer it performs is stated by the
- * operator table (`RangeTransfer`), and the operators this version understands are the four
- * arithmetic operations and the sign-clearing absolute value; everything else is `all()`.
+ * operator table (`RangeTransfer`): arithmetic, the min/max and floor/truncating integer divisions
+ * and remainders that the table declares, bitwise and shifting operations, and scalar numeric
+ * conversions. An operation the table does not declare, or whose bounds cannot be derived, is
+ * `all()`. A while/for state is joined from its initial value and the body's next value, and the
+ * body's state port is narrowed by the loop condition. Ordering comparisons declared in the table
+ * (`RangeComparison`) likewise narrow a branch arm or a loop state by the condition that selects
+ * it; shared nodes keep the range their own definition gives them.
  *
  * `Interval` covers `i32`, `i64`, `f32` and `f64`. Integer bounds are exact `i64` values; a result
  * that does not fit the node's integer type is the top. Floating bounds are stored as `double` but

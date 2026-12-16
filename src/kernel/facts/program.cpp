@@ -1012,6 +1012,10 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
     // instead of the round limit. A kind without a widening law keeps its plain join unchanged.
     constexpr std::uint32_t kWidenAfter = 3;
     std::unordered_map<ProgramValueKey, std::uint32_t, ProgramValueKeyHash> changeCounts;
+    // Set after the ascending rounds have reached a fixed point. A kind that states `narrow` then
+    // takes the value its operands give at that fixed point, descending from the top a widening
+    // left. A kind without `narrow` keeps its value.
+    bool narrowingActive = false;
 
     const auto joinPrevious = [&](const ProgramValueKey &key,
                                   bool present,
@@ -1023,6 +1027,26 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
         const auto it        = values.find(key);
         if (it == values.end()) {
             return std::pair<bool, std::shared_ptr<const void>>{true, candidate};
+        }
+        if (narrowingActive) {
+            if (!info.narrow) {
+                return std::pair<bool, std::shared_ptr<const void>>{true, it->second};
+            }
+            std::shared_ptr<const void> narrowed =
+                info.narrow(it->second.get(), candidate ? candidate.get() : nullptr);
+            if (!narrowed) {
+                return std::pair<bool, std::shared_ptr<const void>>{true, it->second};
+            }
+            // A narrowing step may only descend: a candidate that is not below the old value is
+            // not a post-fixed point of the round and leaves the old value alone.
+            if (it->second && info.join && info.equal) {
+                const std::shared_ptr<const void> hull =
+                    info.join(it->second.get(), narrowed.get());
+                if (!hull || !info.equal(it->second.get(), hull.get())) {
+                    return std::pair<bool, std::shared_ptr<const void>>{true, it->second};
+                }
+            }
+            return std::pair<bool, std::shared_ptr<const void>>{true, std::move(narrowed)};
         }
         if (!it->second) {
             return std::pair<bool, std::shared_ptr<const void>>{true, nullptr};
@@ -1429,6 +1453,26 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
                                 joinValue(info, acc, sourceValue->second);
                             }
                             if (!pending && acc.has) {
+                                // A kind that narrows may know more about a pass-through node than
+                                // the join of its sources: a branch value can be read under the
+                                // condition that selects each arm. The computed value can only
+                                // tighten the join, so the two meet.
+                                if (info.narrow && info.meet && info.compute) {
+                                    ReadLog log;
+                                    const Anchor anchor{function.graph, node};
+                                    std::shared_ptr<const void> computed = info.compute(
+                                        std::span<const Anchor>(&anchor, 1),
+                                        graphs,
+                                        log);
+                                    if (!log.deferred() && computed) {
+                                        const std::shared_ptr<const void> met =
+                                            info.meet(acc.value.get(), computed.get());
+                                        if (met) {
+                                            acc.value       = met;
+                                            localReads[key] = log.take();
+                                        }
+                                    }
+                                }
                                 const auto next = joinPrevious(key, true, acc.value);
                                 apply(key, next.first, next.second, changed);
                             }
@@ -1491,6 +1535,19 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
                 break;
             }
         }
+
+        // Descending phase: at the fixed point the ascending rounds reached, a kind that states
+        // `narrow` takes the value its operands give there, so a value a widening had lifted to
+        // the top can come back down. Rounds stop when nothing moves; a kind without a narrowing
+        // law is left as the ascending rounds left it.
+        narrowingActive             = true;
+        constexpr int kNarrowRounds = 64;
+        for (int round = 0; round < kNarrowRounds; ++round) {
+            if (!runUserRound()) {
+                break;
+            }
+        }
+        narrowingActive = false;
     }
 
     // A shape at the top is a shape the bound never made: it stays stored, as it was before user
