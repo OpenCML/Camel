@@ -933,7 +933,9 @@ struct ValueUses {
 };
 void planValueUses(
     const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
-void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses);
+void planRefRows(
+    const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
+    const std::vector<uint32_t> &forkReturnAt);
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 
 /// Whether the value `value` is one this graph **made**, so that handing it to an update can be a
@@ -1246,6 +1248,163 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         loop.handedStates =
             camel::runtime::loopStatesHandingOverTheirFirstValue(graph, plan.topo[loop.position]);
     }
+    // A fork group is a region's chains or a repetition body's chains. Where a value is read by
+    // two of the group's chains, the plan proves Copy for every update of it inside the group and
+    // moves the value's give-back rows to the group's join. The top-level region records the
+    // group for the reading but keeps its rows where they are (`returnAt == topo.size()`); its
+    // join rows are the P3 hand-off.
+    plan.forkShared.clear();
+    plan.forkSharedChains.clear();
+    plan.forkSharedUpdates.clear();
+    std::vector<uint32_t> forkReturnAt(count, UINT32_MAX);
+    struct ForkGroup {
+        bool loop         = false;
+        uint32_t index    = 0;
+        uint32_t returnAt = 0;
+        std::vector<std::vector<uint32_t>> chains; // topo positions
+    };
+    std::vector<ForkGroup> groups;
+    for (uint32_t r = 0; r < plan.regions.size(); ++r) {
+        const ExecPlan::ExecRegion &region = plan.regions[r];
+        if (region.chainCount < 2) {
+            continue;
+        }
+        ForkGroup group;
+        group.loop     = false;
+        group.index    = r;
+        group.returnAt = static_cast<uint32_t>(count);
+        if (region.parent >= 0) {
+            const ExecPlan::ExecRegion &parent = plan.regions[static_cast<size_t>(region.parent)];
+            if (region.parentItem < parent.itemCount) {
+                const uint32_t parentItem = plan.regionItems[parent.itemBegin + region.parentItem];
+                const ExecPlan::ExecItem &item = plan.items[parentItem];
+                if (item.kind == ExecPlan::ExecItemKind::Branch &&
+                    item.branch < plan.branches.size()) {
+                    group.returnAt = plan.branches[item.branch].merge;
+                }
+            }
+        }
+        group.chains.resize(region.chainCount);
+        for (uint32_t c = 0; c < region.chainCount; ++c) {
+            const uint32_t begin = plan.regionChainStarts[region.chainBegin + c];
+            const uint32_t end   = plan.regionChainStarts[region.chainBegin + c + 1];
+            for (uint32_t k = begin; k < end; ++k) {
+                const uint32_t itemIndex =
+                    plan.regionItems[region.itemBegin + plan.regionChains[k]];
+                const gc_node_ref_t node = plan.items[itemIndex].node;
+                const uint32_t position  = node < plan.topoIndexByRef.size()
+                                               ? plan.topoIndexByRef[node]
+                                               : ExecPlan::kNotInPlan;
+                if (position < count) {
+                    group.chains[c].push_back(position);
+                }
+            }
+        }
+        groups.push_back(std::move(group));
+    }
+    for (const ExecPlan::PlanForkPoint &point : plan.forkPoints) {
+        if (point.chainCount < 2 ||
+            point.chainBegin + point.chainCount > plan.forkPointChainStarts.size() - 1) {
+            continue;
+        }
+        ForkGroup group;
+        group.loop     = true;
+        group.index    = point.loopIndex;
+        group.returnAt = point.position;
+        group.chains.resize(point.chainCount);
+        for (uint32_t c = 0; c < point.chainCount; ++c) {
+            const uint32_t begin = plan.forkPointChainStarts[point.chainBegin + c];
+            const uint32_t end   = plan.forkPointChainStarts[point.chainBegin + c + 1];
+            for (uint32_t k = begin; k < end; ++k) {
+                const uint32_t position = plan.forkPointChainItems[k];
+                if (position < count) {
+                    group.chains[c].push_back(position);
+                }
+            }
+        }
+        groups.push_back(std::move(group));
+    }
+    for (const ForkGroup &group : groups) {
+        std::vector<uint32_t> chainAt(count, UINT32_MAX);
+        for (uint32_t c = 0; c < group.chains.size(); ++c) {
+            for (uint32_t position : group.chains[c]) {
+                chainAt[position] = c;
+            }
+        }
+        for (size_t value = 0; value < valueUses.usesAt.size(); ++value) {
+            const std::vector<uint32_t> &uses = valueUses.usesAt[value];
+            if (uses.size() < 2) {
+                continue;
+            }
+            std::vector<uint32_t> inGroup;
+            std::vector<uint32_t> chainList;
+            std::vector<uint8_t> seen(group.chains.size(), 0);
+            for (uint32_t position : uses) {
+                if (position >= count || chainAt[position] == UINT32_MAX) {
+                    continue;
+                }
+                inGroup.push_back(position);
+                const uint32_t c = chainAt[position];
+                if (seen[c] == 0) {
+                    seen[c] = 1;
+                    chainList.push_back(c);
+                }
+            }
+            if (chainList.size() < 2) {
+                continue;
+            }
+            std::sort(chainList.begin(), chainList.end());
+            ExecPlan::ForkShared record;
+            record.value      = static_cast<gc_node_ref_t>(value);
+            record.region     = group.loop ? ExecPlan::kNoRegion : group.index;
+            record.loopIndex  = group.loop ? group.index : UINT32_MAX;
+            record.returnAt   = group.returnAt;
+            record.chainBegin = static_cast<uint32_t>(plan.forkSharedChains.size());
+            for (uint32_t c : chainList) {
+                plan.forkSharedChains.push_back(c);
+            }
+            record.chainCount  = static_cast<uint32_t>(chainList.size());
+            record.updateBegin = static_cast<uint32_t>(plan.forkSharedUpdates.size());
+            for (uint32_t position : inGroup) {
+                const gc_node_ref_t update = plan.topo[position];
+                const GCNode *node         = graph.node(update);
+                if (node == nullptr ||
+                    graph.view().kindOf(update) != camel::graph::NodeKind::Oper) {
+                    continue;
+                }
+                const auto *body = graph.nodeBodyAs<GCOperBody>(update);
+                if (body == nullptr) {
+                    continue;
+                }
+                const std::string_view uri = body->uri();
+                if (!table.plainForm(uri).has_value() && !table.inPlaceForm(uri).has_value()) {
+                    continue; // declared-only reuse has no form the plan can switch
+                }
+                const auto norm = graph.normInputsOf(update);
+                const gc_node_ref_t given =
+                    norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
+                if (given == kInvalidNodeRef || given >= valueUses.carried.size()) {
+                    continue;
+                }
+                const auto &sources = valueUses.carried[given];
+                if (std::find(sources.begin(), sources.end(), static_cast<gc_node_ref_t>(value)) ==
+                    sources.end()) {
+                    continue;
+                }
+                const auto known = std::find(
+                    plan.forkSharedUpdates.begin() + record.updateBegin,
+                    plan.forkSharedUpdates.end(),
+                    update);
+                if (known != plan.forkSharedUpdates.end()) {
+                    continue;
+                }
+                plan.forkSharedUpdates.push_back(update);
+            }
+            record.updateCount =
+                static_cast<uint32_t>(plan.forkSharedUpdates.size()) - record.updateBegin;
+            plan.forkShared.push_back(record);
+        }
+    }
     // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
     // storage of the value they are given, updates left to the array's own count, and updates that
     // copy. Counted from the column once every decision is in it, so the three numbers describe the
@@ -1256,7 +1415,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         plan.storageReuseCount(StorageReuse::Copy));
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
-    planRefRows(graph, plan, valueUses);
+    planRefRows(graph, plan, valueUses, forkReturnAt);
     checkLoopBodyRanges(graph, plan);
 }
 
@@ -1880,7 +2039,9 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept {
 /// is written out in the header; the placement of the rows is what the last-use column is for: a
 /// reference packed into another value comes back where that value's own last use is, so the column
 /// is the one answer both tables read.
-void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
+void planRefRows(
+    const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
+    const std::vector<uint32_t> &forkReturnAt) {
     const size_t count        = plan.topo.size();
     const size_t nodeCount    = graph.nodeCount();
     const auto &carried       = uses.carried;
@@ -2008,7 +2169,12 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             // exits, and neither one's exit is the other's.
             const auto exit =
                 counted ? loopRepeatingOver(plan, idx, landingAt) : std::optional<uint32_t>{};
-            const uint32_t at = exit ? *exit : landingAt;
+            // A fork group holds the value through the group's join: two of its chains read it
+            // while they may run at once, so a use inside the group returns the reference only
+            // there. A top-level group keeps its per-use rows (its join row is P3's).
+            const uint32_t joinAt =
+                usePosition < forkReturnAt.size() ? forkReturnAt[usePosition] : UINT32_MAX;
+            const uint32_t at = joinAt != UINT32_MAX ? joinAt : (exit ? *exit : landingAt);
             // `packed` marks a give-back that comes due when the value the use was packed into
             // dies: the row is laid at that value's last use, and the read that packs it in is a
             // holder the plan keeps until then.
@@ -2719,10 +2885,6 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
     buildLoopTables(graph, *plan);
-    // The storage plan and the references that come back are one walk
-    // (the last use is computed by the storage walk, not written twice), so the second
-    // table is filled from inside the first and has no call of its own here.
-    planStorageReuse(graph, *plan, calleeOf);
     // The regions of the graph and the chains inside them: the cut a back end that runs a graph as
     // a task graph reads. Worked out here, once, for every back end, from the columns above --
     // which piece of the graph one activation runs, which of its nodes are the items of that piece
@@ -2731,8 +2893,14 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     // The fork points of the repetitions: a round is a region the plan orders again and again, and
     // the region model above covers one activation, so what a scheduler reads about the rounds --
     // the chains of a body and whether the rounds may be arranged freely -- is worked out here,
-    // once (exec_plan.h, `PlanForkPoint`; camel/execute/fork_points.h).
+    // once (exec_plan.h, `PlanForkPoint`; camel/execute/fork_points.h). The chains are made before
+    // storage reuse so the reuse walk can prove a shared value's updates Copy and lay its rows at
+    // the group's join.
     planForkPoints(graph, *plan);
+    // The storage plan and the references that come back are one walk
+    // (the last use is computed by the storage walk, not written twice), so the second
+    // table is filled from inside the first and has no call of its own here.
+    planStorageReuse(graph, *plan, calleeOf);
     // The graph's LOOP nodes, as one fact of the plan: the bytecode hand-off asks the plan instead
     // of walking the nodes (handoff.cpp). `loops` is not that fact -- it holds the repetitions the
     // region model covers, and a guard record is a LOOP node it leaves out -- so this asks the

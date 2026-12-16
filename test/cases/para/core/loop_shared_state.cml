@@ -1,0 +1,18 @@
+/**
+ * One loop state read by two chains of the same round.
+ *
+ * The state `xs` is read by `len(xs)` and by `xs->append<0>`; those two reads sit in different
+ * chains of the body, so a round would write the array in place while the other chain still read
+ * the old value. The plan's answer is that the append copies; the reading `inspect --copies`
+ * shows the plan's decision for that update.
+ *
+ * The other state `i` advances the condition, and `total` keeps the lengths so both body chains
+ * feed the next state. `xs` has length 4 at the end and `total` is 0 + 1 + 2 + 3.
+ */
+func main() sync {
+    let (xs, i, total) = loop xs = [] as int[], i = 0 as int, total = 0 as int while i < 4 do {
+        let n = len(xs)
+        (xs->append<0>, i + 1, total + n)
+    }
+    println(xs, total)
+}

@@ -35,10 +35,9 @@ bool isElidedNode(GCNodeKind kind) { return kind == GCNodeKind::Data || kind == 
 /// One repetition's body while it is being read: its items by their place in the body's list, the
 /// edges between them, and the chains cut along those edges.
 struct BodyWork {
-    std::vector<uint32_t> items;                // the topo index of each item
-    std::vector<std::vector<uint32_t>> next;    // place -> the places after it
-    std::vector<std::vector<uint32_t>> reduced; // the same, transitively reduced
-    std::vector<std::vector<uint32_t>> chains;  // the places of one chain, in the list's order
+    std::vector<uint32_t> items;               // the topo index of each item
+    std::vector<std::vector<uint32_t>> next;   // place -> the places after it
+    std::vector<std::vector<uint32_t>> chains; // the places of one chain, in the list's order
     bool sequential = true;
 };
 
@@ -46,6 +45,9 @@ struct BodyWork {
 
 void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
     plan.forkPoints.clear();
+    plan.forkPointChainItems.clear();
+    plan.forkPointChainStarts.clear();
+    plan.forkPointChainStarts.push_back(0);
     if (plan.loops.empty()) {
         return;
     }
@@ -112,56 +114,43 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
                 work.next[from].push_back(static_cast<uint32_t>(place));
             }
         }
-        for (auto &list : work.next) {
-            std::sort(list.begin(), list.end());
-            list.erase(std::unique(list.begin(), list.end()), list.end());
-        }
+        ChainCut cut    = cutChains(work.next);
+        work.sequential = cut.sequential;
+        work.chains     = std::move(cut.chains);
 
-        // Totally ordered: every item is ordered before the one after it.
-        work.sequential = true;
-        for (size_t i = 0; i + 1 < work.items.size(); ++i) {
-            if (!std::binary_search(
-                    work.next[i].begin(),
-                    work.next[i].end(),
-                    static_cast<uint32_t>(i + 1))) {
-                work.sequential = false;
-                break;
-            }
-        }
-        work.reduced = work.next;
-        if (!work.sequential && work.items.size() <= 4096) {
-            // Transitive reduction, so a chain is one chain even where the graph also carries the
-            // edges its own path implies.
-            camel::execute::reduceImpliedSuccessors(work.reduced);
-        }
-        if (work.sequential) {
-            work.chains.emplace_back();
-            for (uint32_t i = 0; i < work.items.size(); ++i) {
-                work.chains.back().push_back(i);
-            }
-        } else {
-            const size_t n = work.items.size();
-            std::vector<uint32_t> predCount(n, 0);
-            std::vector<uint32_t> onlyPred(n, kNo);
-            for (size_t i = 0; i < n; ++i) {
-                for (uint32_t succ : work.reduced[i]) {
-                    ++predCount[succ];
-                    onlyPred[succ] = static_cast<uint32_t>(i);
+        // Two chains that write one slot cannot run beside each other: the body is one chain and
+        // gets no fork point, but the conflict stays readable.
+        std::vector<ChainWriteConflict> conflicts;
+        if (!cut.sequential && work.chains.size() > 1) {
+            std::vector<std::vector<gc_node_ref_t>> chainNodes(work.chains.size());
+            for (size_t c = 0; c < work.chains.size(); ++c) {
+                for (uint32_t place : work.chains[c]) {
+                    chainNodes[c].push_back(topo[bodyTopo[place]]);
                 }
             }
-            std::vector<uint32_t> chainOf(n, kNo);
-            for (size_t i = 0; i < n; ++i) {
-                if (predCount[i] == 1 && work.reduced[onlyPred[i]].size() == 1) {
-                    chainOf[i] = chainOf[onlyPred[i]];
-                } else {
-                    chainOf[i] = static_cast<uint32_t>(work.chains.size());
-                    work.chains.emplace_back();
-                }
-                work.chains[chainOf[i]].push_back(static_cast<uint32_t>(i));
-            }
+            conflicts = chainWriteConflicts(graph, chainNodes);
+        }
+        if (!conflicts.empty()) {
+            point.sequential          = true;
+            point.bodyChains          = 1;
+            point.widestChain         = point.bodyItems;
+            point.chainWriteConflicts = std::move(conflicts);
+            point.canSplit            = false;
+            point.why                 = "the body's chains write the same slot";
+            plan.forkPoints.push_back(std::move(point));
+            continue;
         }
 
-        point.sequential  = work.sequential;
+        point.sequential = work.sequential;
+        point.chainBegin = static_cast<uint32_t>(plan.forkPointChainStarts.size() - 1);
+        point.chainCount = static_cast<uint32_t>(work.chains.size());
+        for (const auto &chain : work.chains) {
+            for (uint32_t place : chain) {
+                plan.forkPointChainItems.push_back(topo[bodyTopo[place]]);
+            }
+            plan.forkPointChainStarts.push_back(
+                static_cast<uint32_t>(plan.forkPointChainItems.size()));
+        }
         point.bodyChains  = static_cast<uint32_t>(work.chains.size());
         point.widestChain = 0;
         for (const auto &chain : work.chains) {
@@ -207,6 +196,17 @@ void printForkPoints(const ExecPlan &plan, std::FILE *out) {
             std::fprintf(out, " why=\"%s\"", point.why.c_str());
         }
         std::fputc('\n', out);
+        for (const ChainWriteConflict &conflict : point.chainWriteConflicts) {
+            std::fprintf(
+                out,
+                "FORKPOINT conflict loop=%u slot=%d chains=%u,%u nodes=%u,%u\n",
+                point.loopIndex,
+                static_cast<int>(conflict.slot),
+                conflict.firstChain,
+                conflict.secondChain,
+                static_cast<uint32_t>(conflict.first),
+                static_cast<uint32_t>(conflict.second));
+        }
     }
     if (plan.forkPoints.empty()) {
         std::fprintf(

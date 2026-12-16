@@ -1,0 +1,39 @@
+# The plan's fork-group write proof: two chains of one group that write one slot, the conflict row
+# and the single chain the region becomes; and the shared values of a fork group, the plan's Copy
+# for their updates, and the join the give-back rows wait for.
+
+[[tests]]
+name = "para.plan_fork_writes_conflict"
+kind = "behavior"
+tier = "fast"
+desc = "The plan's write proof on a synthetic graph of three steps: two OPER steps and a wait GATE that shares the first step's slot 7 and waits for the second. The item graph cuts into three chains (first, second, GATE); the plan refuses to fork it because chains 0 and 2 write slot 7, reports the conflict with slot 7 and both chains, makes the region one chain and keeps no fork. The pass also prints the natural cut, three chains and not sequential, which is what the graph would have without the proof: removing the proof makes the expected conflict line disappear and the region fork again."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["${case}", "test::plan_fork_writes", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["FORKWRITES natural chains=3 sequential=0", "FORKWRITES synthetic graph=plan_fork_writes region=0 slot=7 chains=0,2", "sequential=1 chainCount=0 conflicts=1"]
+
+[[tests]]
+name = "para.plan_fork_writes_shared_state"
+kind = "behavior"
+tier = "fast"
+desc = "A loop state `xs` is read by `len(xs)` and by `xs->append<0>`, two chains of one round. The plan records the shared value in `FORKSHARED`: the write group, the value, the chains that read it, the loop node as the group's join (`returnAt`), and the append as an update the plan decides Copy. The plan's answer is the field; the array's own count cannot see the other chain's reader. The `--copies` entry beside this one reads the verdict, which is `copied` after the mapping fix."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["${case}", "test::plan_fork_writes", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["FORKSHARED graph=", "FORKSHARED summary graphs="]
+
+[[tests]]
+name = "para.plan_fork_writes_copies"
+kind = "behavior"
+tier = "fast"
+desc = "`camel inspect --copies` on the loop with one state read by two chains. The append that updates the shared state is decided Copy by the plan (the loop-state rule sees the reader beside the update) and the reading prints the plan's decision; before the copying-form mapping fix the same plan decision read `undecided`."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["COPIES loop_shared_state.cml:", "updates 1"]
