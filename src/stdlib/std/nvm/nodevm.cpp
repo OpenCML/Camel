@@ -217,55 +217,53 @@ NodeVMSchedPass::~NodeVMSchedPass() = default;
 //   - T already owns tailLow or tailHigh (mutual recursion, e.g. branch arms):
 //     bind arguments into that frame and switch to it; nothing is released.
 //   - A free position exists directly above currFrame: acquire T there.
-//   - Otherwise stage the arguments in scratch, release the tail frames that
-//     are not needed (top first), and acquire T in the freed position.
-// Self recursion rebinds the current frame through the same staging path.
+//   - Otherwise let the caller stage what the source frame still holds, release
+//     the tail frames that are not needed (top first), and acquire T in the freed
+//     position.
+// Self recursion rebinds the current frame through the same staging path. A call
+// through a function value stages its arguments before this choice, so releasing
+// the source frame cannot lose them.
 //
 // On exit (normal or exceptional) tailHigh, tailLow, and rootFrame are released
 // in that order.
 // =============================================================================
 
+template <typename Bind, typename StageBeforeRelease>
 Frame *NodeVMSchedPass::tailCallFrame(
     camel::runtime::GCGraph *target, Frame *rootFrame, Frame *source, Frame *&tailLow,
-    Frame *&tailHigh, const camel::runtime::ExecPlan *layout,
-    std::span<const runtime_data_idx_t> argSlots) {
+    Frame *&tailHigh, Bind &&bind, StageBeforeRelease &&stageBeforeRelease) {
     // Existing live frame for the target: self recursion or an alternating
     // partner (branch arms). rootFrame qualifies too; it is reused, never released.
     for (Frame *candidate : {source, tailHigh, tailLow, rootFrame}) {
         if (candidate != nullptr && candidate->graph() == target) {
-            bindDirectCallFrameSlots(source, candidate, layout, argSlots, callArgScratch_);
+            bind(candidate);
             return candidate;
         }
     }
     // A free position directly above the source frame.
     if (source == rootFrame && tailLow == nullptr) {
         tailLow = framePool_.acquire(target->frameLayout());
-        bindDirectCallFrameSlots(source, tailLow, layout, argSlots, callArgScratch_);
+        bind(tailLow);
         return tailLow;
     }
     if (source == tailLow && tailHigh == nullptr) {
         tailHigh = framePool_.acquire(target->frameLayout());
-        bindDirectCallFrameSlots(source, tailHigh, layout, argSlots, callArgScratch_);
+        bind(tailHigh);
         return tailHigh;
     }
     if (source == tailLow) {
         // Replace the partner above the source; the source itself stays live.
         framePool_.release(tailHigh);
         tailHigh = framePool_.acquire(target->frameLayout());
-        bindDirectCallFrameSlots(source, tailHigh, layout, argSlots, callArgScratch_);
+        bind(tailHigh);
         return tailHigh;
     }
-    // The source is rootFrame with tail frames above it, or tailHigh: stage the
-    // arguments, drop both tail frames (top first), and start over above root.
-    callArgScratch_.resize(argSlots.size());
-    for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
-        callArgScratch_[argIndex] = source->get<slot_t>(argSlots[argIndex]);
-    }
+    // The source is rootFrame with tail frames above it, or tailHigh: let the caller copy what it
+    // still needs out of the source, drop both tail frames (top first), and start over above root.
+    stageBeforeRelease();
     releaseTailFrames(tailLow, tailHigh);
     tailLow = framePool_.acquire(target->frameLayout());
-    for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
-        tailLow->set(layout->calleePortSlots[argIndex], callArgScratch_[argIndex]);
-    }
+    bind(tailLow);
     return tailLow;
 }
 
@@ -890,6 +888,68 @@ loop_start: {
                     camel::core::error::throwUnmaterializedCallTarget();
                 }
 
+                // A call through a function value takes the same tail position rule as a direct
+                // one; its target is known only now. The entry's own call of main and a target
+                // whose exit keeps a fault boundary get an activation of their own, so those fall
+                // through to the ordinary call below. Every other tail call replaces this
+                // activation; the entry layer and target boundary are the two runtime exceptions.
+                const camel::runtime::Program *targetProgram = func->program();
+                if (currPlan->isTailCallAt(i) && currRecursionDepth_ > 1 &&
+                    targetProgram != nullptr &&
+                    funcRuntimeGraph->exitBehavior() !=
+                        camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                        "NodeVM",
+                        "Optimizing tail call through a function value for node [{}/{}] graph={}: "
+                        "ref={}",
+                        i + 1,
+                        currNodes.size(),
+                        currRuntimeGraph->name(),
+                        nodeRef));
+                    Frame *lastFrame = currFrame;
+                    // Read the arguments and closure before choosing a frame: choosing may release
+                    // this one, and a source-to-target fill in place would alias its own values.
+                    camel::execute::StagedIndirectCall staged = camel::execute::stageIndirectCall(
+                        lastFrame,
+                        currRuntimeGraph,
+                        nodeRef,
+                        funcRuntimeGraph);
+                    if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+                        observer->tailCall();
+                    }
+                    tillPos = kNoPosition;
+                    skipPos = kNoPosition;
+                    enclosingArms.clear();
+                    // A producer makes no tail call; if the walk is one anyway, the call ends the
+                    // segment it was producing instead of carrying its state into another graph.
+                    walk.producing = nullptr;
+
+                    if (funcRuntimeGraph != currRuntimeGraph) {
+                        // Switch to the callee graph and its topo sequence. The program may differ
+                        // even when the graph version is shared, and a direct callee is read in the
+                        // function value's program.
+                        currRuntimeGraph = funcRuntimeGraph;
+                        currPlan         = &currRuntimeGraph->execPlan();
+                        currRecordsOf    = currPlan->nodesOfTopo();
+                        currRecords      = currRecordsOf.data();
+                        currOpers        = resolvedOpersOf(*currPlan);
+                        currNodes        = currPlan->topo;
+                    }
+                    currProgram = targetProgram;
+                    currFrame   = tailCallFrame(
+                        funcRuntimeGraph,
+                        rootFrame,
+                        lastFrame,
+                        tailLow,
+                        tailHigh,
+                        [&](Frame *dest) {
+                            camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
+                        },
+                        [] {});
+                    walk.position = 0;
+                    goto loop_start;
+                }
+
                 requireRecursionRoom(currRuntimeGraph);
                 // A call into a callee whose exit turns faults into errors crosses that boundary:
                 // what it answers is the exit's value, boxed at the type the exit hands on, or
@@ -974,6 +1034,7 @@ loop_start: {
                     enclosingArms.clear();
 
                     const auto argSlots = currPlan->directCallArgSlotsOf(i);
+                    const auto *layout  = &runtimeTarget->execPlan();
                     if (runtimeTarget != currRuntimeGraph) {
                         // Switch to the callee graph and its topo sequence.
                         currRuntimeGraph = runtimeTarget;
@@ -983,15 +1044,40 @@ loop_start: {
                         currOpers        = resolvedOpersOf(*currPlan);
                         currNodes        = currPlan->topo;
                     }
-                    const auto *layout = &runtimeTarget->execPlan();
-                    currFrame          = tailCallFrame(
+                    // A binder that reads the source frame is safe only while that frame lives; the
+                    // selection below may release it. Stage in that one case, and bind from the
+                    // staged values afterwards. Every other path still binds straight from source.
+                    bool argsStaged = false;
+                    currFrame       = tailCallFrame(
                         runtimeTarget,
                         rootFrame,
                         lastFrame,
                         tailLow,
                         tailHigh,
-                        layout,
-                        argSlots);
+                        [&](Frame *dest) {
+                            if (!argsStaged) {
+                                bindDirectCallFrameSlots(
+                                    lastFrame,
+                                    dest,
+                                    layout,
+                                    argSlots,
+                                    callArgScratch_);
+                                return;
+                            }
+                            for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
+                                dest->set(
+                                    layout->calleePortSlots[argIndex],
+                                    callArgScratch_[argIndex]);
+                            }
+                        },
+                        [&] {
+                            callArgScratch_.resize(argSlots.size());
+                            for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
+                                callArgScratch_[argIndex] =
+                                    lastFrame->get<slot_t>(argSlots[argIndex]);
+                            }
+                            argsStaged = true;
+                        });
                     // The callee's graph is entered at its own first node: the position is the
                     // walk's, and this walk is leaving the graph it had reached in the middle of.
                     walk.position = 0;

@@ -356,8 +356,10 @@ class ExecPlan {
     /// version of the callee is the one the program the graph is run in holds
     /// (Program::graph): a version shared by several programs has callees that differ.
     std::vector<GraphId> directCallTargetIds;
-    /// Per topo index: the FUNC node's value is the graph's result and nothing but forwarding
-    /// follows it (a tail call), or it feeds a tail merge through forwarding.
+    /// Per topo index: the call there (a FUNC or a CALL) is the graph's result and nothing but
+    /// forwarding follows it (a tail call), or it feeds a tail merge through forwarding. The names
+    /// keep their direct-call spelling because the fields predate calls through function values;
+    /// `isTailCallAt` is the rule readers ask and covers both spellings.
     std::vector<uint8_t> directCallTailEligible;
     std::vector<uint8_t> directCallFeedsTailBranch;
     /// Per topo index: the call at that position crosses a fault boundary -- its callee's exit
@@ -412,7 +414,7 @@ class ExecPlan {
         gc_node_ref_t node = kInvalidNodeRef;
         uint32_t branch    = 0; // an index into `branches`, for a Branch item
         ExecItemKind kind  = ExecItemKind::Leaf;
-        bool tailCall      = false; // a FUNC in tail position (`isTailCall`)
+        bool tailCall      = false; // a call (FUNC or CALL) in tail position (`isTailCall`)
         bool afterTail     = false; // skipped once the tail call has run
         bool leaveAfter    = false; // an operator of a module: the region is left after it
     };
@@ -549,8 +551,8 @@ class ExecPlan {
     /// tail value, or feeds a tail merge through forwarding, replaces the rest of the graph (a
     /// tail call). This is the one rule every back end uses.
     bool tailAnchorOk = false;
-    /// The FUNC nodes in tail position (by node reference, sorted): the tail value itself and the
-    /// calls that feed a tail merge.
+    /// The calls in tail position (by node reference, sorted): the tail value itself and the calls
+    /// that feed a tail merge, whether written as a FUNC or through a function value as a CALL.
     std::vector<gc_node_ref_t> tailCalls;
     bool isTailCall(gc_node_ref_t ref) const {
         return std::binary_search(tailCalls.begin(), tailCalls.end(), ref);
@@ -558,8 +560,9 @@ class ExecPlan {
     /// The call at `topo` index `topoIndex` is in tail position: `directCallTailEligible` and
     /// `directCallFeedsTailBranch` are the two halves of the rule `tailAnchorOk` describes -- the
     /// call is the graph's tail value, or it ends an arm of a tail branch -- and a back end asks
-    /// the rule here instead of combining the two fields itself. `tailCalls` is their union by node
-    /// reference, for the callers that hold a node rather than a position in `topo`.
+    /// the rule here instead of combining the two fields itself. Both spellings, a FUNC and a CALL,
+    /// take the same position rule. `tailCalls` is their union by node reference, for the callers
+    /// that hold a node rather than a position in `topo`.
     bool isTailCallAt(size_t topoIndex) const {
         return directCallTailEligible[topoIndex] != 0 || directCallFeedsTailBranch[topoIndex] != 0;
     }

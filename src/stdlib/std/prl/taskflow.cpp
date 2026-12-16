@@ -2029,7 +2029,11 @@ void TaskflowExecSchedPass::runItems(
             break;
         }
         case ItemKind::Call:
-            if (item.tailCall) {
+            // Temporary gate for the structured walk: the plan now marks a CALL in tail position,
+            // but the tail hand-off below resolves only a FUNC. A CALL runs as an ordinary call
+            // here until the structured walk gains its CALL tail path; the linear walk already
+            // checks Func and not Call. Remove this gate with that path.
+            if (item.tailCall && graph->view().kindOf(item.node) == camel::graph::NodeKind::Func) {
                 tailNode.store(item.node, std::memory_order_release);
                 break;
             }

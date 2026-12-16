@@ -2876,38 +2876,48 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
             plan->branchArmTails.push_back(armEntries.tail(branch.pick, arm));
         }
     }
+    // A graph whose exit behavior turns faults into errors answers at its own exit, so the
+    // activation of that graph is the boundary that decides them. A tail call rewrites the frame it
+    // runs in: handing this frame to a call would erase the boundary of a body that keeps one, so a
+    // graph that is such a boundary makes no tail call from its own body.
+    const bool keepsItsOwnBoundary =
+        graph.exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t ref = plan->topo[idx];
         const GCNode *node      = graph.node(ref);
         if (node) {
             plan->dataIndexByRef[ref] = node->dataIndex;
         }
-        plan->directCallArgOffsets[idx]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-        if (!node || graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+        plan->directCallArgOffsets[idx] = static_cast<uint32_t>(plan->directCallArgSlots.size());
+        if (!node) {
             continue;
         }
-        plan->directCallTargetIds[idx] = graph.calleeIdOf(ref);
-        ASSERT(
-            plan->directCallTargetIds[idx] != kInvalidGraphId,
-            "A direct FUNC target must be materialized into runtime metadata.");
-        for (gc_node_ref_t argRef : graph.normInputsOf(ref)) {
-            plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+        const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+        if (kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Call) {
+            continue;
         }
-        for (gc_node_ref_t argRef : graph.withInputsOf(ref)) {
-            plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+        const bool isFunc = kind == camel::graph::NodeKind::Func;
+        if (isFunc) {
+            plan->directCallTargetIds[idx] = graph.calleeIdOf(ref);
+            ASSERT(
+                plan->directCallTargetIds[idx] != kInvalidGraphId,
+                "A direct FUNC target must be materialized into runtime metadata.");
+            for (gc_node_ref_t argRef : graph.normInputsOf(ref)) {
+                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            }
+            for (gc_node_ref_t argRef : graph.withInputsOf(ref)) {
+                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            }
         }
-        // A graph whose exit behavior turns faults into errors answers at its own exit, so the
-        // activation of that graph is the boundary that decides them. A tail call rewrites the
-        // frame it runs in: handing this frame to a call would erase the boundary of a body that
-        // keeps one, so a graph that is such a boundary makes no tail call from its own body.
-        const bool keepsItsOwnBoundary =
-            graph.exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
         // A call into a graph whose exit behavior turns faults into errors lands in that graph's
         // own activation, which is where the boundary is read: running the call as a tail call
         // would make the callee continue in this frame instead, and the boundary of the callee
         // would have no activation of its own to answer at. Such a call is an ordinary call, and
-        // the result it hands back keeps it in tail position only as a value.
-        const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+        // the result it hands back keeps it in tail position only as a value. A FUNC node names
+        // its callee, so the plan settles this here; a CALL node reaches its graph only when it
+        // runs, so there the boundary is the back end's to ask after it resolves the target. The
+        // caller's own boundary above stays a plan fact for both spellings.
+        const GCGraph *callee = isFunc && calleeOf ? calleeOf(graph, ref) : nullptr;
         const bool callsIntoBoundary =
             callee != nullptr &&
             callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
@@ -2915,7 +2925,8 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
             anchorOk && !keepsItsOwnBoundary && !callsIntoBoundary && (ref == plan->tailValueRef);
         plan->directCallFeedsTailBranch[idx] =
             std::find(tailBranchArmValues.begin(), tailBranchArmValues.end(), ref) !=
-            tailBranchArmValues.end();
+                tailBranchArmValues.end() &&
+            !(kind == camel::graph::NodeKind::Call && keepsItsOwnBoundary);
     }
     plan->tailAnchorOk = anchorOk;
     if (anchorOk) {

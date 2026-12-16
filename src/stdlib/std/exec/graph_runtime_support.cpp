@@ -1512,23 +1512,23 @@ void fillFrameForDirectInvoke(
     bind.epoch  = directInvokeBindEpoch.load(std::memory_order_relaxed);
 }
 
-void fillFrameForIndirectCall(
-    Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex) {
-    if (from == nullptr || dest == nullptr) {
+StagedIndirectCall stageIndirectCall(
+    Frame *from, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex,
+    camel::runtime::GCGraph *targetGraph) {
+    if (from == nullptr) {
         throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
     }
     if (callerGraph == nullptr) {
         throw std::runtime_error("Caller runtime graph is null in runtime indirect call binding.");
     }
-    auto *targetGraph = dest->graph();
     if (targetGraph == nullptr) {
-        throw std::runtime_error(
-            "Destination frame is missing runtime graph in runtime indirect call binding.");
+        throw std::runtime_error("Target runtime graph is null in runtime indirect call binding.");
     }
     if (callerGraph->node(callNodeIndex) == nullptr) {
         throw std::runtime_error("Indirect call node record is null.");
     }
 
+    StagedIndirectCall staged;
     const auto callerNormInputs = callerGraph->normInputsOf(callNodeIndex);
     const auto targetNormPorts  = targetGraph->normPorts();
     if (callerNormInputs.size() != targetNormPorts.size()) {
@@ -1542,16 +1542,19 @@ void fillFrameForIndirectCall(
                 targetGraph->name(),
                 targetNormPorts.size()));
     }
+    const auto callerWithInputs   = callerGraph->withInputsOf(callNodeIndex);
+    const auto targetClosureNodes = targetGraph->closureNodes();
+    staged.writes.reserve(
+        callerNormInputs.size() + callerWithInputs.size() + targetClosureNodes.size());
     for (size_t i = 0; i < callerNormInputs.size(); ++i) {
         const auto *argRecord  = callerGraph->node(callerNormInputs[i]);
         const auto *portRecord = targetGraph->node(targetNormPorts[i]);
         if (argRecord == nullptr || portRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call norm argument/port record is null.");
         }
-        dest->set(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
+        staged.writes.emplace_back(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
     }
 
-    const auto callerWithInputs = callerGraph->withInputsOf(callNodeIndex);
     if (callerWithInputs.empty()) {
         throw std::runtime_error(
             "CALL node must have function input in runtime indirect call binding.");
@@ -1575,7 +1578,7 @@ void fillFrameForIndirectCall(
         callerWithInputs.size(),
         targetNormPorts.size(),
         targetGraph->withPorts().size(),
-        targetGraph->closureNodes().size());
+        targetClosureNodes.size());
 
     // Indirect calls reserve with-input slot 0 for the callee function object itself.
     // Any remaining caller with-inputs are explicit with-arguments and must be copied
@@ -1599,13 +1602,12 @@ void fillFrameForIndirectCall(
         if (argRecord == nullptr || portRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call with argument/port record is null.");
         }
-        dest->set(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
+        staged.writes.emplace_back(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
     }
 
-    Tuple *closure                = func ? func->tuple() : nullptr;
-    const auto targetClosureNodes = targetGraph->closureNodes();
+    Tuple *closure = func ? func->tuple() : nullptr;
     if (targetClosureNodes.empty()) {
-        return;
+        return staged;
     }
     if (closure == nullptr) {
         throw std::runtime_error("Indirect call closure tuple is null.");
@@ -1624,8 +1626,36 @@ void fillFrameForIndirectCall(
         if (closureRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call closure node record is null.");
         }
-        dest->set(closureRecord->dataIndex, closure->get<slot_t>(i));
+        staged.writes.emplace_back(closureRecord->dataIndex, closure->get<slot_t>(i));
     }
+    return staged;
+}
+
+void fillFrameFromStagedIndirectCall(Frame *dest, const StagedIndirectCall &staged) {
+    if (dest == nullptr) {
+        throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
+    }
+    for (const auto &[slot, value] : staged.writes) {
+        dest->set(slot, value);
+    }
+}
+
+void fillFrameForIndirectCall(
+    Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex) {
+    if (from == nullptr || dest == nullptr) {
+        throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
+    }
+    if (callerGraph == nullptr) {
+        throw std::runtime_error("Caller runtime graph is null in runtime indirect call binding.");
+    }
+    auto *targetGraph = dest->graph();
+    if (targetGraph == nullptr) {
+        throw std::runtime_error(
+            "Destination frame is missing runtime graph in runtime indirect call binding.");
+    }
+    const StagedIndirectCall staged =
+        stageIndirectCall(from, callerGraph, callNodeIndex, targetGraph);
+    fillFrameFromStagedIndirectCall(dest, staged);
 }
 
 } // namespace camel::execute
