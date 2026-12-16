@@ -847,11 +847,22 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
     // the answer here is the one the validator and the back ends read, not a second walk that
     // has to be kept in step with it.
     info->regions = std::make_shared<const camel::runtime::ControlRegions>(*gImpl);
+    const auto *source = ctx_ ? ctx_->sourceContext().get() : nullptr;
+    // The node a loop body builds for the value it hands on is derived from the body's own
+    // source, not from an expression written on a line. The body's region has the same source:
+    // its derived origin's parent is the body node both derive from.
+    std::unordered_set<origin_t> loopBodySources;
     // The ports of the condition and of the body of a loop are named as the loop declares them;
     // a name of a port is there while the code runs in its region.
     std::unordered_map<gc_node_ref_t, uint32_t> portRegion;
     for (uint32_t r = 1; r < gImpl->regionCount(); ++r) {
         const GCRegion *region = gImpl->region(r);
+        if (region->kind == GCRegionKind::LoopBody && region->origin != 0 && source != nullptr) {
+            if (const auto *record = source->origin(static_cast<origin_t>(region->origin));
+                record != nullptr && record->parent != 0) {
+                loopBodySources.insert(record->parent);
+            }
+        }
         if (region->kind != GCRegionKind::LoopCond && region->kind != GCRegionKind::LoopBody) {
             continue;
         }
@@ -878,6 +889,12 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             node.kind     = n->kind;
             node.slot     = n->dataIndex;
             node.origin   = gImpl->nodeOrigin(node.ref);
+            if (source != nullptr && node.origin != 0 && !loopBodySources.empty()) {
+                if (const auto *record = source->origin(node.origin);
+                    record != nullptr && loopBodySources.count(record->parent) != 0) {
+                    info->loopBodyValueOrigins.insert(node.origin);
+                }
+            }
             node.loc      = loc(node.origin);
             node.function = functionOf(node.loc);
             node.executes = camel::execute::nodeStepFactsOf(n->kind).isStep;

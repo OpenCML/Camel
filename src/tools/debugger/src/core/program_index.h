@@ -155,6 +155,10 @@ struct GraphInfo {
     /// (The hand-rolled copy of this walk that stood here is gone: the tree is a fact of the
     /// graph, `core.controlRegions`, and a second builder was a second answer to one question.)
     std::shared_ptr<const camel::runtime::ControlRegions> regions;
+    /// Origins of the values a loop body hands on. These nodes are built at the body's own source
+    /// and carry the body's first line, but they run after the body's last line; entering that
+    /// first line at the end of a round would enter it twice for the one visit of the round.
+    std::unordered_set<origin_t> loopBodyValueOrigins;
 
     /// A name declared in control region `region` is there while the code runs in `region` or
     /// in a region inside it, as the names of a block are.
