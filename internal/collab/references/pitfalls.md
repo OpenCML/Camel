@@ -736,3 +736,10 @@ node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …
 - **车道换底撞生成物冲突：取新尖那份、本笔不带生成物**（规则十八/三十一的换底版）。`lane-oper-guard` 在 `42c805d824` 换底时唯一冲突是 `test/selection/coverage-table.json`（批十一 11b 重录过）⇒ `git checkout --theirs <生成物>` + `git add` + `--continue`，不手解、不在车道上重算；`coverage-table --check` 在该树红是预期，写"交批重录"。
 - **新 parse 用例也会走 Formatter 的生成步**：`camel-parsecheck dump/fmtcheck/hashes` 的 `dump` 走 `Formatter::writtenAsPack()`，`loop … for (x, y)` 的元组头让 `fmt.cpp` 的 `NK::LoopExpr` 分支取 `cst::IdentDef` 为空而 SIGSEGV；批十一的生成步因此 `exit=2`。⇒ 改文法/加 parse 语料要在同枝对最小复现跑 `camel-parsecheck dump/fmtcheck/hashes` 三条 rc=0，并落成常驻用例（`D-1216-16`）；Formatter 与 `syntax_index` 的 Binding 声明两面都要一起修。
 - **换了底就没有旧的零构建安装**：换底把别的枝的构建输入带进来后，旧尖的 Debug 安装一律指纹不符（`changed since the build: 20/44 source files`），`-NoBuild` 的零构建计划读数在新尖取不到。⇒ 派"零构建判据"时要写明"若新尖无匹配安装，取不到就写取不到/由批出"，或预先批准 1 次构建；**不许把旧尖读数写成新尖读数**。
+
+### 12-16 晋级 255 被拒与 255 读数四条
+
+- **新红的卡表在尖上，发布读"当时尖"**：晋级 255 `verdict: new red` 拒发布；工具不重测——在 integration 尖上开卡、把 `internal/reports/<日期>-promotion-reds-cards.tsv` 重写成该趟读数（旧读数已转绿的卡取掉），推尖后用同一 job `promote.mjs publish --job <id>`（读尖上卡表重新判、不重跑）。新增崩溃则先修崩溃，不为发布重跑碰运气。
+- **被拒的晋级不会自己落记录**：`start --publish` 在有新红时跳过 publish 阶段，`record/promotion-255-…` 枝与 `promotion/255` 标签都没建，record/reds/durations 只在 job 目录 `reports/` 下；报"未发布"时把 `develop`/`integration` 都没动、无 tag、无 record 枝一起写原文。`publish --job` 成功后才补记录与标签。
+- **读数头的 `dirty: 1` 可能来自槽里上一趟的未跟踪探针**：`restored … to <sha>: discarding N change(s): test/plans/tmp_1xxx/` 与 `[TREE] … were already uncommitted when this run started, not this run's` 点名它；tracked 源码不动，读数不因此作废，但交回里要写明 dirty 是哪一项；**探针用完同趟删，跨趟残留会污染下一趟的读数头**。
+- **钉常量序数的期望很脆**：`trans` 的 `Point{lit::record_3.x, lit::record_3.y}` 是发射器按遍历序给的常量名；这趟图里多出一个未被引用的 `lit::array`（`shaped({record_3×3})`）与 `record_3{0,0}`，`w as Point` 就从 `record_3` 被顶到 `record_4`。⇒ 看到"未被引用的 `lit::` 常量"要当死常量/序数漂移查；定期望前先确认那个常量该不该在，不拿改期望盖过去。
