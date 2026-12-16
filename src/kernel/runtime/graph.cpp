@@ -515,9 +515,9 @@ template <typename T> void pushUnique(std::vector<T> &items, T value) {
     }
 }
 
-/// The regions of a graph are a tree rooted at the body, every node is in one of them, and the
-/// nodes a region names are nodes of the graph. (Which nodes may read which is checked once
-/// control regions exist.)
+/// The regions of a graph are a tree rooted at the body, every node is in one of them, the nodes a
+/// region names are nodes of the graph, and a control region's result is one of them. (Which nodes
+/// may read which is checked once control regions exist.)
 void validateRuntimeRegions(const GCGraph *graph) {
     const gc_cnt_t count = graph->regionCount();
     const auto bad       = [&](std::string_view what, uint32_t region) {
@@ -557,6 +557,15 @@ void validateRuntimeRegions(const GCGraph *graph) {
         // node owns the way a LOOP owns its two -- the rounds are its, and so are the regions they
         // run in).
         const bool control = isControlRegionKind(region.kind);
+        // A control region is run as a whole and yields a value, so its result is a node of the
+        // graph. An annotation region yields nothing on its own and may name no result (`inGraph`
+        // reads `kInvalidNodeRef` as "none", which is right there); a control region whose result
+        // liveness dropped must not pass as one with no result. A loop filter's result is read from
+        // the region rather than through a LOOP input, so nothing downstream asks for it until the
+        // run does.
+        if (control && region.result == kInvalidNodeRef) {
+            bad("whose result is not a node of the graph", r);
+        }
         if (control != (region.owner != kInvalidNodeRef)) {
             bad("whose owner does not fit its kind", r);
         }
