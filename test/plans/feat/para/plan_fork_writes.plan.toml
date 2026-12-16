@@ -1,0 +1,39 @@
+# The plan's fork-group write proof: two chains of one group that write one slot, the conflict row
+# and the single chain the region becomes; and the shared values of a fork group, the plan's Copy
+# for their updates, and the join the give-back rows wait for.
+
+[[tests]]
+name = "para.plan_fork_writes_conflict"
+kind = "behavior"
+tier = "fast"
+desc = "The plan's write proof on a graph of three steps: two OPER steps and a wait GATE that shares the first step's slot 7 and waits for the second. The gate is the shape `draft.cpp#addGateNode` builds for a wait: it takes the waited-on value's slot and a sync input to the step it waits for. A real wait reaches `planRegions` only with an arrivesLater operator, and `planRegions` refuses a graph with such a wait (`time:until` today) because a region runs each node through to its value in place; the real wait-GATE shape therefore cannot reach the region cut. This entry builds the same three-step Oper/Oper/GATE `ExecPlan` directly, with an ordinary Oper as the waited-on step, so the write proof sees the GATE's shared slot. The item graph cuts into three chains (first, second, GATE); the plan refuses to fork it because chains 0 and 2 write slot 7, reports the conflict with slot 7 and both chains, makes the region one chain and keeps no fork. The pass also prints the natural cut, three chains and not sequential, which is what the graph would have without the proof: removing the proof makes the expected conflict line disappear and the region fork again."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["${case}", "test::plan_fork_writes", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["FORKWRITES natural chains=3 sequential=0", "FORKWRITES synthetic graph=plan_fork_writes region=0 slot=7 chains=0,2", "sequential=1 chainCount=0 conflicts=1"]
+
+[[tests]]
+name = "para.plan_fork_writes_shared_state"
+kind = "behavior"
+tier = "fast"
+desc = "An `each` whose round has two chains reading one array: one chain appends to `base`, the other takes its length. The plan cuts the loop body into chains 0 and 1, records the shared value in `FORKSHARED` with the loop node as the group's join (`returnAt=13`), the two chains, and the append as an update the plan decides `copy`; that Copy is the plan's answer for the update, and the give-back rows for the value wait for the loop node. An array's own count cannot see the other chain's reader; the plan's fields are the proof."
+case = "../../../cases/para/core/each_shared_array.cml"
+args = ["${case}", "test::plan_fork_writes", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["FORKSHARED graph=main loop=0 value=2 returnAt=13 chains=0,1 updates=8:copy", "FORKSHARED summary graphs=2 records=1"]
+
+[[tests]]
+name = "para.plan_fork_writes_copies"
+kind = "behavior"
+tier = "fast"
+desc = "`camel inspect --copies` on the loop whose state `xs` is read by `len(xs)` and updated by `xs->append<0>` in one round. The same graph read before the plan's Copy proof printed, verbatim, `COPIES loop_shared_state.cml:14:20 append undecided` and `COPIES collect updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1`. That old row is the array's own answer reached before the plan's Copy: it cannot be the proof, because the array's count sees holders and cannot see that another chain of the same round reads the value `xs` holds while the append writes it; only the plan sees both chains. The current plan fields are the proof: the loop-state rule answers `plan=copying why=beside` (`LOOPSTATE loop_shared_state.cml:13:20 state 0 plan=copying form=copying initial=reused agree=yes why=beside`); the copying-form row now reads the plan's answer `copied`; and this graph's loop-body group is recorded as plan facts: `FORKSHARED graph=collect loop=0 value=6 returnAt=20 chains=0,2 updates=9:copy` names the shared value, the two chains, the loop node as `returnAt`, and the append update the plan decides `copy` (`FORKSHARED summary graphs=3 records=2`). The plan's Copy is what `ExecPlan::operatorUriFor` runs. The array's own count is still asked only for the other plan rows, those whose answer is `undecided` or `by-count`; this case has none of those, and the `--copies` vocabulary keeps them apart from `copied`."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["COPIES loop_shared_state.cml:14:20 append copied", "COPIES collect updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0"]

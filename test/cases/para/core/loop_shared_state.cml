@@ -1,0 +1,22 @@
+/**
+ * One loop state read by two chains of the same round.
+ *
+ * `collect` appends to its array state `xs` and also reads `len(xs)` in the other state's next
+ * value. Those two reads sit in different chains of the body, so a round would write the array in
+ * place while the other chain still read the old value. The plan's answer is that the append
+ * copies; the reading `inspect --copies` shows the plan's decision for that update.
+ *
+ * The other state `i` advances the condition and carries the length, so both body chains feed the
+ * next state. `xs` has length 3 at the end and `i` is 6.
+ */
+func collect() => (int[], int) {
+    let (xs, i) = (loop xs = [] as int[], i = 0 as int while i < 4 do {
+        (xs->append<0>, i + 1 + len(xs))
+    })->last
+    return (xs, i)
+}
+
+func main() sync {
+    let (xs, i) = collect()
+    println(xs, i)
+}

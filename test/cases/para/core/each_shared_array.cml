@@ -1,0 +1,11 @@
+/**
+ * An `each` whose round reads one array from two chains: one chain appends to it, the other
+ * takes its length. The array is the round's shared value; the plan answers the append Copy
+ * and gives the value back at the each node.
+ */
+
+func main() sync {
+    let base = ([] as int[])->append<1>
+    let rounds = each for i in 0 .. 4 do (base->append<i>, len(base))
+    println(len(rounds))
+}

@@ -33,16 +33,12 @@ timeout_ms = 20000
 # writes the in-place form for a statement whose `var` is still a cell, and declines where there is
 # no cell to take the array out of.
 #
-# The four `v = v->sort` rebindings are the old value's last use, so they are the four updates the
-# plan must place on the input's storage; the six `sort(...)` calls above them leave their argument
-# live -- `input` prints `s_i`, `s_l`, `s_f` and `s_d` after the sorts, and the two floats are
-# sorted twice -- so those may stay copies.
-#
-# The reading: `COPIES main updates 10 in-place 4 by-count 0 declared 0 copied 6` -- the four
-# `v = v->sort` rebindings handed the storage they were given, the six sorts whose argument is
-# printed afterwards still copying -- so all three assertions are met (`updates === 10`,
-# `in-place + by-count >= 4`, `copied <= 6`). The same mechanism is read on a second program by
-# `new_values.sort_rebinding.copies`.
+# The four `v = v->sort` rebindings are the old value's last use, but the arrays these sorts take
+# start from literals, and a constant read is no longer given a build-time copy (design principles
+# 3.5): the plan answers Copy for all ten sort sites and may not write the constant's storage in
+# place. The reading: `COPIES main updates 10 in-place 0 by-count 0 declared 0 copied 10 undecided
+# 0` -- all ten sorts copy, the four rebindings included. The same mechanism is read on a second
+# program by `new_values.sort_rebinding.copies`.
 #
 # The values this program prints are pinned by `array_sort_kernels` above (four back ends, exact
 # stdout, the `in_place` line among them), so this entry does not repeat the "the sort is still
@@ -50,7 +46,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "array_sort_kernels.paths"
-desc = "`camel inspect --copies` on that program: the plan's verdict on each `sort` is a reuse decision, and the four `v = v->sort` rebindings are the old value's last use, so they are `in-place` or `by-count` (design principles 10.5) while the six `sort(...)` calls whose argument is printed afterwards may copy. In-place is the execution plan's reuse decision and not the front end's: a `var` is a name for values, so no cell holds the array for a statement-shape rewrite to take out (design principles 3.5). The values the same program prints are `array_sort_kernels`'s, four back ends and exact stdout."
+desc = "`camel inspect --copies` on that program: the plan's verdict on each `sort` is a reuse decision, and all ten sort sites read `copied`: the arrays start from literals, a constant read is not given a build-time copy, so the plan answers Copy and may not write the constant's storage in place -- the four `v = v->sort` rebindings included. In-place is the execution plan's reuse decision and not the front end's: a `var` is a name for values, so no cell holds the array for a statement-shape rewrite to take out (design principles 3.5). The values the same program prints are `array_sort_kernels`'s, four back ends and exact stdout."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/array_sort_kernels.cml"
 args = ["inspect", "--copies", "${case}"]
@@ -75,12 +71,10 @@ verify_script = """
     // moved is where it is decided.
     assert(inPlace === 0 && byCount === 0,
         `no sort over a static-area constant may reuse its storage in place: ${tally}`)
-    // The plan decided nothing about any of the ten (`undecided`): none of them is a decision to
-    // copy, the slot is empty and the copying form allocates by construction. `copied` counts the
-    // updates the plan proved must allocate and is 0 here; the two columns together are the ten
-    // slots the reading asked the plan about.
-    assert(copied === 0 && undecided === updates,
-        `all ten sorts ask the plan for a copy of the constant's storage, and the plan decided none: ${tally}`)
+    // The plan answers Copy for all ten: none may reuse the constant's storage, so the reading's
+    // `copied` column counts every slot the plan was asked about and `undecided` is empty.
+    assert(copied === updates && undecided === 0,
+        `all ten sorts are answered Copy for the constant's storage: ${tally}`)
     assert(copied + undecided + inPlace + byCount + declared === updates,
         `the tally adds up: ${tally}`)
 }

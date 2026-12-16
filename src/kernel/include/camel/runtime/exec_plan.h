@@ -326,6 +326,16 @@ enum class ExecLoopEvent : uint8_t {
     End,   // the LOOP node: take the next state and go back to `begin`, or leave
 };
 
+/// Two chains of one group that write the same data slot. The group's cut refuses to fork where
+/// this is non-empty (the write is in place and the other chain could still read the old value).
+struct ChainWriteConflict {
+    gc_slot_idx_t slot   = 0;
+    gc_node_ref_t first  = kInvalidNodeRef;
+    gc_node_ref_t second = kInvalidNodeRef;
+    uint32_t firstChain  = 0;
+    uint32_t secondChain = 0;
+};
+
 class ExecPlan {
   public:
     /// The live nodes in the order they run (every node after its inputs; an arm of a branch is
@@ -416,6 +426,9 @@ class ExecPlan {
         uint32_t edgeBegin = 0, edgeCount = 0;           // into `regionEdgeFrom`/`regionEdgeTo`
         uint32_t reducedBegin = 0, reducedCount = 0;     // into `regionReducedFrom`/`To`
         uint32_t chainEdgeBegin = 0, chainEdgeCount = 0; // into `regionChainEdgeFrom`/`To`
+        /// Two chains of this region write one slot. The region is then `sequential`, holds no
+        /// chains and gets no fork point; these rows stay readable.
+        std::vector<ChainWriteConflict> chainWriteConflicts;
     };
     static constexpr uint32_t kNoRegion = UINT32_MAX;
     std::vector<ExecItem> items;     // every item of every region, in the order they are made
@@ -481,8 +494,40 @@ class ExecPlan {
         /// Why the answer is what it is: empty when the rounds may split, otherwise what refuses
         /// them.
         std::string why;
+        /// The chains this body was cut into, into `forkPointChainStarts`/`forkPointChainItems`:
+        /// one chain when the body is sequential, none when it was not cut (empty body, or a write
+        /// conflict below).
+        uint32_t chainBegin = 0, chainCount = 0;
+        /// Two of the body's chains write one slot. The body is then `sequential`, has one chain
+        /// and gets no fork point; these rows stay readable.
+        std::vector<ChainWriteConflict> chainWriteConflicts;
     };
     std::vector<PlanForkPoint> forkPoints;
+    /// The body chains of every fork point, as topo positions. A body's chains are contiguous in
+    /// these tables, starting at its `chainBegin`; `forkPointChainStarts` has a sentinel.
+    std::vector<uint32_t> forkPointChainItems;
+    std::vector<uint32_t> forkPointChainStarts;
+
+    /// ---- The values a fork group shares and the updates it defends ----------------------------
+    //
+    // A fork group is a region's chains or a repetition body's chains. A value used by two of its
+    // chains is read by both while they may run at once. The plan's answer is Copy for every
+    // update of that value inside the group (storageReuseAt), and the value's give-back rows wait
+    // for the group's join: the loop node for a body, the arm's merge for a region arm, and the
+    // graph's end for the top level. `returnAt == topo.size()` names that last join.
+    struct ForkShared {
+        gc_node_ref_t value = kInvalidNodeRef;
+        /// Exactly one of these names the group: `region` for a region's chains, `loopIndex` for
+        /// a repetition body's. The top-level region is region 0.
+        uint32_t region     = kNoRegion;
+        uint32_t loopIndex  = UINT32_MAX;
+        uint32_t returnAt   = 0;
+        uint32_t chainBegin = 0, chainCount = 0;   // into `forkSharedChains` (chain indexes)
+        uint32_t updateBegin = 0, updateCount = 0; // into `forkSharedUpdates` (node refs)
+    };
+    std::vector<ForkShared> forkShared;
+    std::vector<uint32_t> forkSharedChains;
+    std::vector<gc_node_ref_t> forkSharedUpdates;
 
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
@@ -1030,6 +1075,24 @@ class CountedBoxesBracket {
     uint64_t made_     = 0;
     uint64_t reported_ = 0;
 };
+
+/// One cut of an item list into chains, shared by a region's items and a repetition body's items so
+/// that the two cannot drift. `next` is the item graph by place in the list; the helper sorts and
+/// deduplicates it. A totally ordered list is one chain and has no reduced table; otherwise the
+/// reduced table, the chains and the chain edges are the same answer the region columns hold.
+struct ChainCut {
+    bool sequential = true;
+    std::vector<std::vector<uint32_t>> reduced;
+    std::vector<std::vector<uint32_t>> chains;
+    std::vector<std::pair<uint32_t, uint32_t>> chainEdges;
+};
+ChainCut cutChains(std::vector<std::vector<uint32_t>> &next);
+
+/// The chains that write one data slot, as the graph records it: a GATE shares its input's slot and
+/// counts as a write of it, so a wait that orders one chain against another is a conflict there.
+/// `chains` holds node references; a Data/Port node, or a node with no slot, is not a write.
+std::vector<ChainWriteConflict>
+chainWriteConflicts(const GCGraph &graph, const std::vector<std::vector<gc_node_ref_t>> &chains);
 
 /// TEST-ONLY: builds the loop tables of `plan` again from `plan.topo`, exactly as buildExecPlan
 /// does once (buildLoopTables), so that a test pass that reorders a plan's `topo` gets the tables

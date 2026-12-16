@@ -25,10 +25,104 @@
 #include <optional>
 #include <queue>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace camel::runtime {
+
+ChainCut cutChains(std::vector<std::vector<uint32_t>> &next) {
+    ChainCut cut;
+    const size_t n = next.size();
+    for (auto &list : next) {
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+    }
+    // Totally ordered: each item is ordered before the one that follows it.
+    for (size_t i = 0; i + 1 < n; ++i) {
+        if (!std::binary_search(next[i].begin(), next[i].end(), static_cast<uint32_t>(i + 1))) {
+            cut.sequential = false;
+            break;
+        }
+    }
+    if (cut.sequential) {
+        if (n != 0) {
+            cut.chains.emplace_back();
+            cut.chains.back().reserve(n);
+            for (size_t i = 0; i < n; ++i) {
+                cut.chains.back().push_back(static_cast<uint32_t>(i));
+            }
+        }
+        return cut;
+    }
+    // Transitive reduction, so that a chain is recognised as one even when the graph also carries
+    // the edges its path implies.
+    cut.reduced = next;
+    if (n <= 4096) {
+        camel::execute::reduceImpliedSuccessors(cut.reduced);
+    }
+    std::vector<uint32_t> predCount(n, 0);
+    std::vector<uint32_t> onlyPred(n, UINT32_MAX);
+    for (size_t i = 0; i < n; ++i) {
+        for (uint32_t succ : cut.reduced[i]) {
+            ++predCount[succ];
+            onlyPred[succ] = static_cast<uint32_t>(i);
+        }
+    }
+    std::vector<uint32_t> chainOf(n, UINT32_MAX);
+    for (size_t i = 0; i < n; ++i) {
+        if (predCount[i] == 1 && cut.reduced[onlyPred[i]].size() == 1) {
+            chainOf[i] = chainOf[onlyPred[i]];
+        } else {
+            chainOf[i] = static_cast<uint32_t>(cut.chains.size());
+            cut.chains.emplace_back();
+        }
+        cut.chains[chainOf[i]].push_back(static_cast<uint32_t>(i));
+    }
+    for (size_t i = 0; i < n; ++i) {
+        for (uint32_t succ : cut.reduced[i]) {
+            if (chainOf[i] != chainOf[succ]) {
+                cut.chainEdges.emplace_back(chainOf[i], chainOf[succ]);
+            }
+        }
+    }
+    std::sort(cut.chainEdges.begin(), cut.chainEdges.end());
+    cut.chainEdges.erase(
+        std::unique(cut.chainEdges.begin(), cut.chainEdges.end()),
+        cut.chainEdges.end());
+    return cut;
+}
+
+std::vector<ChainWriteConflict>
+chainWriteConflicts(const GCGraph &graph, const std::vector<std::vector<gc_node_ref_t>> &chains) {
+    std::vector<ChainWriteConflict> conflicts;
+    std::unordered_map<int32_t, std::pair<uint32_t, gc_node_ref_t>> firstWriter;
+    for (uint32_t c = 0; c < chains.size(); ++c) {
+        for (gc_node_ref_t ref : chains[c]) {
+            const GCNode *node = graph.node(ref);
+            if (node == nullptr || node->kind == GCNodeKind::Data ||
+                node->kind == GCNodeKind::Port || node->dataIndex <= 0) {
+                continue;
+            }
+            const auto found = firstWriter.find(node->dataIndex);
+            if (found == firstWriter.end()) {
+                firstWriter.emplace(node->dataIndex, std::make_pair(c, ref));
+                continue;
+            }
+            if (found->second.first == c) {
+                continue;
+            }
+            ChainWriteConflict conflict;
+            conflict.slot        = node->dataIndex;
+            conflict.first       = found->second.second;
+            conflict.second      = ref;
+            conflict.firstChain  = found->second.first;
+            conflict.secondChain = c;
+            conflicts.push_back(conflict);
+        }
+    }
+    return conflicts;
+}
 
 namespace {
 
@@ -46,6 +140,7 @@ struct RegionWork {
     std::vector<std::vector<uint32_t>> reduced; // the same, transitively reduced
     std::vector<std::vector<uint32_t>> chains;  // the places of one chain, in the list's order
     std::vector<std::pair<uint32_t, uint32_t>> chainEdges;
+    std::vector<ChainWriteConflict> conflicts;
     bool sequential = true;
 };
 
@@ -425,65 +520,29 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
     // free or it is not). What the plan states, and all it states, is the shape: which items are
     // ordered against which, and whether that order is total.
     for (RegionWork &work : works) {
-        const size_t n = work.items.size();
-        for (auto &list : work.next) {
-            std::sort(list.begin(), list.end());
-            list.erase(std::unique(list.begin(), list.end()), list.end());
-        }
-        // Totally ordered: each item is ordered before the one that follows it.
-        work.sequential = true;
-        for (size_t i = 0; i + 1 < n; ++i) {
-            if (!std::binary_search(
-                    work.next[i].begin(),
-                    work.next[i].end(),
-                    static_cast<uint32_t>(i + 1))) {
-                work.sequential = false;
-                break;
-            }
-        }
-        if (work.sequential) {
-            continue;
-        }
-        // Transitive reduction, so that a chain is recognised as one even when the graph also
-        // carries the edges its path implies.
-        work.reduced = work.next;
-        if (n <= 4096) {
-            camel::execute::reduceImpliedSuccessors(work.reduced);
-        }
-        // Whether anything here can run beside anything else is what the chains say: one chain
-        // means the order is total.
-        std::vector<uint32_t> predCount(n, 0);
-        std::vector<uint32_t> onlyPred(n, kNo);
-        for (size_t i = 0; i < n; ++i) {
-            for (uint32_t succ : work.reduced[i]) {
-                ++predCount[succ];
-                onlyPred[succ] = static_cast<uint32_t>(i);
-            }
-        }
-        std::vector<uint32_t> chainOf(n, kNo);
-        std::vector<std::vector<uint32_t>> chainIndex;
-        for (size_t i = 0; i < n; ++i) {
-            if (predCount[i] == 1 && work.reduced[onlyPred[i]].size() == 1) {
-                chainOf[i] = chainOf[onlyPred[i]];
-            } else {
-                chainOf[i] = static_cast<uint32_t>(work.chains.size());
-                work.chains.emplace_back();
-                chainIndex.emplace_back();
-            }
-            work.chains[chainOf[i]].push_back(static_cast<uint32_t>(i));
-            chainIndex[chainOf[i]].push_back(static_cast<uint32_t>(i));
-        }
-        for (size_t i = 0; i < n; ++i) {
-            for (uint32_t succ : work.reduced[i]) {
-                if (chainOf[i] != chainOf[succ]) {
-                    work.chainEdges.emplace_back(chainOf[i], chainOf[succ]);
+        ChainCut cut    = cutChains(work.next);
+        work.sequential = cut.sequential;
+        // Two chains that write one slot cannot run beside each other: the region is one chain
+        // and holds no fork point, but the conflict stays readable.
+        if (!cut.sequential && cut.chains.size() > 1) {
+            std::vector<std::vector<gc_node_ref_t>> chainNodes(cut.chains.size());
+            for (size_t c = 0; c < cut.chains.size(); ++c) {
+                for (uint32_t place : cut.chains[c]) {
+                    chainNodes[c].push_back(plan.items[work.items[place]].node);
                 }
             }
+            work.conflicts = chainWriteConflicts(graph, chainNodes);
         }
-        std::sort(work.chainEdges.begin(), work.chainEdges.end());
-        work.chainEdges.erase(
-            std::unique(work.chainEdges.begin(), work.chainEdges.end()),
-            work.chainEdges.end());
+        if (!work.conflicts.empty()) {
+            work.sequential = true;
+            work.chains.clear();
+            work.reduced.clear();
+            work.chainEdges.clear();
+        } else if (!work.sequential) {
+            work.chains     = std::move(cut.chains);
+            work.reduced    = std::move(cut.reduced);
+            work.chainEdges = std::move(cut.chainEdges);
+        }
     }
 
     // The columns, region by region: its items in the list's order, its chains, the two edge
@@ -497,6 +556,7 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         region.parentItem = work.parentItem;
         region.depth      = work.depth;
         region.sequential = work.sequential;
+        region.chainWriteConflicts = work.conflicts;
         region.itemBegin  = static_cast<uint32_t>(plan.regionItems.size());
         region.itemCount  = static_cast<uint32_t>(work.items.size());
         for (uint32_t itemIdx : work.items) {
