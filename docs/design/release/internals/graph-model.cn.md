@@ -31,7 +31,7 @@
 - `EACH`：`GCEachRef`，各轮结果的汇合方式 `EachJoin`（`collect`、`keep`、`first`、`fastest`）与迭代空间的形式；
 - `CALL`：`GCCallBody`。
 
-`DATA`、`PORT`、`GATE` 没有负载。种类是否带负载、带多大，由种类表回答（`kindFactsOf(kind).bodyBytes`），封印检查据此要求带负载的种类必须有负载。
+`DATA`、`PORT`、`GATE`、`JOIN` 没有负载。`JOIN` 也没有自己的输入：各段读什么由段里的节点记着，各段是它拥有的区域。种类是否带负载、带多大，由种类表回答（`kindFactsOf(kind).bodyBytes`），封印检查据此要求带负载的种类必须有负载。
 
 **图一级的数组**在 `GCGraphNativePayload`：区域表 `regionTable` 与各区域的形参 `regionPorts`、三组端口（`normPorts`、`withPorts`、闭包 `closure`）与流的本地端口 `localPorts`、写法日志 `writings`、入口、出口、输出与返回节点。另有引用表（`refs()`，按角色标记被调、嵌套、静态函数值、规则、派生来源）、静态数据区与帧布局（`FrameLayout`）。`GCGraph::flags()` 的位记录三件事：有多种写法、是 `#impl` 函数的语义体、出口遇到故障时怎样处理（`GraphExitBehavior`，两位）。
 
@@ -41,7 +41,7 @@
 
 ## 3. 节点种类表与端口组
 
-存下来的种类是 `GCNodeKind`（`src/kernel/graph/include/camel/graph/stored_kinds.h`），数值是图格式的一个字节，从不改号，也不复用：已经删掉的种类留着空号并写明去处。读图的人看到的是十种节点 `NodeKind`（`graph_view.h`：`Data`、`Port`、`Oper`、`Func`、`Call`、`Bind`、`Pick`、`Loop`、`Gate`、`Each`），两者的对应在 `src/kernel/graph/node_kind_table.h#kStoredKinds` 写一次，`nodekind.cpp` 把它暴露成 Camel 的枚举 `NodeKind`。
+存下来的种类是 `GCNodeKind`（`src/kernel/graph/include/camel/graph/stored_kinds.h`），数值是图格式的一个字节，从不改号，也不复用：已经删掉的种类留着空号并写明去处。读图的人看到的是十一种节点 `NodeKind`（`graph_view.h`：`Data`、`Port`、`Oper`、`Func`、`Call`、`Bind`、`Pick`、`Loop`、`Gate`、`Each`、`Join`），两者的对应在 `src/kernel/graph/node_kind_table.h#kStoredKinds` 写一次，`nodekind.cpp` 把它暴露成 Camel 的枚举 `NodeKind`。
 
 端口组只在 `node_kind_table.h#kindInfo` 里声明一次。一个种类按"普通"与"上下文"两段输入各列出它的组：组名、个数（定数或"其余全部"）、是否带条件。例如 `CALL` 的普通段是 `Args`、上下文段先是被调的函数值 `Callee`（一个）再是 `ContextArgs`；`PICK` 的普通段是选择子 `Selector` 与每臂一个结果 `ArmResults`；`LOOP` 依循环形式有 `Iterable`、`InitialState`、`BodyResult`、`CondResult`、`RoundPort`；`EACH` 是 `Spaces` 与 `RoundResults`；`GATE` 是值 `Value` 与区域的写 `RegionWrites`。读者用组名取（`portsOf(view, node, PortGroupId::Callee)`），不数位置。两条规则让组的起点是常数偏移：定数的组排在"其余全部"的组之前；有条件的组由一个 `PortShape` 一次决定。表里还写每个种类拥有哪些区域（`ownsRegions`、`regions`），`GraphDraft::eraseNode` 等据此在节点离开时带走它的区域（`ownsControlRegions`）。加一个种类或端口组，编译会在所有按种类分支的 `switch` 处停下，那些 `switch` 就是要补的地方。
 
@@ -50,13 +50,13 @@
 区域是同一张图里的一块，与外层共用帧。存的记录是 `GCRegion`（定长，无填充字节，按字节比较与散列），含：
 
 - `kind`（`GCRegionKind`）与 `parent`；区域 0 是函数体；
-- 控制区域有 `owner`（拥有它的 `PICK`、`LOOP`、`EACH` 节点）与 `index`（第几条臂）；
+- 控制区域有 `owner`（拥有它的 `PICK`、`LOOP`、`EACH`、`JOIN` 节点）与 `index`（第几条臂，或 `JOIN` 的第几段）；
 - `result`：区域交出的值所在的节点；
 - 形参端口的起点与个数（`regionPorts`），与形参的名字和类型 `params`；
 - 标签集合 `attrs`、源码位置 `origin`；
 - 内联区域另记被内联的函数与调用点。
 
-种类：`Arm`、`LoopCond`、`LoopBody`、`EachBody`、`EachCond` 是**控制区域**，随拥有它的节点整体执行或不执行（`isControlRegionKind`）；`Inline`（内联来的函数体）、`Block`（带标签或装饰器的块）、`Atomic`（`do atomic` 的块，记它取的资源）只记来历与资源，不改执行，读者看穿它们；`Dead` 是被删区域的位置。读图的人看到的 `RegionKind` 比存的少：`Block`、`Atomic`、`Dead` 的种类在视图里读成 `Root`，它们的父区域、拥有者与出口照常回答（`region_kind_table.h`）。
+种类：`Arm`、`LoopCond`、`LoopBody`、`EachBody`、`EachCond`、`JoinSegment` 是**控制区域**，随拥有它的节点整体执行或不执行（`isControlRegionKind`）；`Inline`（内联来的函数体）、`Block`（带标签或装饰器的块）、`Atomic`（`do atomic` 的块，记它取的资源）只记来历与资源，不改执行，读者看穿它们；`Dead` 是被删区域的位置。`JOIN` 的各段按 `index` 排：前一段交出完，下一段才开始。读图的人看到的 `RegionKind` 比存的少：`Block`、`Atomic`、`Dead` 的种类在视图里读成 `Root`，它们的父区域、拥有者与出口照常回答（`region_kind_table.h`）。
 
 可见性规则写在 `GCGraph::regionIsVisibleFrom`：一个节点可以读它自己所在区域及外层区域里的节点与端口；区域的拥有者只可以读该区域的出口 `result`。分支与循环的区域不变量由提交检查（`commit.cn.md` 第 3 节）。
 

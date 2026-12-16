@@ -6,6 +6,8 @@
 
 读这一篇的人，要么是在给 JIT 加一类可编译的字节码，要么是在核对机器码与解释器的行为差异。字节码本身见 [fvm.cn.md](fvm.cn.md)。
 
+**含节点 `JOIN` 的图不经机器码。** 它在 `std::fvm` 的入口就按退路交给 `std::nvm`（[fvm.cn.md](fvm.cn.md) 第 2 节），因此也不会进这里的编译队列。
+
 代码在 `src/stdlib/std/fvm/jit/`：`mir/`（中间表示）、`regalloc/`（寄存器分配）、`backend/`（编译单位、后端接口、`x64/` 的编码）、`runtime/`（辅助函数与 `JitContext`）、`tier/`（何时编译）、`dump/`（各阶段的打印）。
 
 ## 2. 两种代码

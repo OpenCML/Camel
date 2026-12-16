@@ -13,7 +13,7 @@
 - **位置**：`begin`（条件区域的第一个位置，一轮的开头）、`condEnd`（条件结束、"测试"发生的位置）、`position`（`LOOP`/`EACH` 节点本身，一轮在此结束）。条件区域的节点是 `[begin, condEnd)`，体的节点是 `[condEnd, position)`。
 - **事件**：计划按位置登记三种事件，`loopEventsAt(i)` 列出位置 `i` 上要先做的事件，外层循环在前。`Begin` 是循环开始，`Test` 是条件（如果有）跑完之后判断停不停、并绑定体的端口，`End` 是体跑完之后取下一轮的状态、回到一轮开头或离开。
 - **状态与收集**：`stateCount`（k，状态值个数）、`collectionCount`（s，每轮收集的值个数，对应原则 3.10 的收集输出）、`layout`（`LoopLayout`：某个分量在循环的值里、在体的结果里的下标，运行时从一个记录里取，不自己加偏移）。
-- **端口与槽位**：`slots` 依次是状态的初值、条件的端口（k 个，有条件时）、体的端口（先元素、后 k 个状态）；`stateSlot`、`bodyResultSlot`、`condResultSlot`、`roundSlot`（已做轮数，停止后为 -1）。
+- **端口与槽位**：`slots` 依次是状态的初值、条件的端口（k 个，有条件时）、体的端口（先元素、后 k 个状态）；`stateSlot`、`bodyResultSlot`、`condResultSlot`、`roundSlot`（已做轮数，停止后为 -1）。交出流、且体的一轮交出一串时 `handsOutARun` 为真；`runCursorSlot` 记流 run 这次消费在帧的活动表里的下标（数组 run 不占槽，直接从轮值里按索引取）。
 - **迭代空间**：`iterates` 表示一轮取一个元素；空间是数组时 `iterableSlot` 持有它，一轮按轮号取元素；空间是整数区间时 `intervalIterates` 为真，两个界各是一个槽或常量，一轮取 `from + 轮号`，从来不造出区间的数组。迭代空间是流时在 `cursorSlot` 里放这次消费的游标（[streams.cn.md](streams.cn.md)）。
 - **状态按分量保存**：体末尾是一个只有 `LOOP` 节点读的元组构造、且每个分量都是体自己算的值时，计划把状态记成 k 个分量（`stateComponents`、`stateSlots`），每轮直接写体自己的槽，不再造元组；循环的值（元组）在开始时造出、结束时按分量更新。这个元组构造在计划里标成不执行（`elidedAt`）。
 - **`EACH`** 是同一条链去掉状态、加一个汇合方式 `join`：`Position`（第 i 轮的结果是值的第 i 个元素）、`Keep`（条件成立的轮才保留结果，保持原来的顺序，带 `if` 的推导式）；取一个的两种 `First`（按位置，下标最小的命中）与 `Fastest`（按完成，最先完成的轮），为"重复后面只接 `->first`"的情形提供命中即停。`EACH` 的体可以声明第二个端口 `indexPortSlot` 接收轮号。带 `if` 的 `EACH` 有一条只为测试迭代空间还有没有下一轮的守卫记录（`guard`、`guardIndex`），放在所有重复之后，避免条件读到没人绑定的端口。
@@ -25,6 +25,7 @@
 - `loopBegin`：把轮数置 0，造出第一个状态（`startLoopState`：k 个值时是元组，收集时是"状态加 s 个收集数组"一个元组，收集数组只追加不复制）；`EACH` 则造出值的数组并绑定第一轮条件的端口。数组迭代空间在这里检查一次它真是数组、有第一维、是宿主元素（`eachIterableArray`、`requireFirstDimension`），之后每一轮不再检查。
 - `loopTest`：先看条件（`while`、`for … while` 的条件结果为假就停），再取下一个元素；数组按轮号取（`loopRoundValue`，按端口声明的类型决定交元素本身还是少一维的行），区间按界算。停止时把轮数写成 -1 并返回真。`EACH` 的条件只决定这一轮产不产生结果：不成立的轮返回真让解释器跳到结束这一轮的节点，轮数不动。否则把元素、轮号（若体声明了）与状态绑到体的端口。
 - `loopEnd`：轮数为 -1 时是离开：`Keep` 的数组收紧容量、按分量保存的状态写回循环的值，并执行计划放在此处的引用归还行（`applyRefEntriesForLoopExit`，这是 `LOOP` 节点位置上唯一运行一次的东西）。否则是一轮结束：`LOOP` 取体的结果为下一个状态并追加收集值（`takeLoopRound`），`EACH` 把这一轮的结果按汇合方式写进值（`joinEachRound`），取一个的汇合在拿到结果后把轮数置 -1 并按离开处理；然后轮数加一，通知后端"这一轮结束了"（`roundDone`，后端在这里放安全点与上限），为下一轮绑定条件的端口，返回真。
+  - **一轮交出一串时**：`delivers && handsOutARun` 的 `LOOP` 不调用 `takeLoopRound`，`EACH` 的 `joinEachRound` 也只把这一轮的结果放进 `roundValueSlot` 而不收集。体已经把这一轮的状态与 run 写好；`loopEnd` 照常把轮数加一、走法站到下一轮，run 留在 `roundValueSlot` 里；活动在让走法继续下一轮之前把 run 的元素逐个交出去（数组 run 按轮号取，流 run 在 `runCursorSlot` 开一次消费，见 [streams.cn.md](streams.cn.md)）。空 run 不交元素，条件跳过的轮不交。
 
 写进收集数组可能耗尽内存，报告点在循环（`loopRoundSafepoint` 把这一轮结束处的 `MemoryExhausted` 改报在循环上），因为收集数组是循环跨轮保留的唯一的值。
 
