@@ -5167,7 +5167,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         (spreadRunType->code() == TypeCode::Stream || streamRecipeSpace || !hasIterable);
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
-// out one sequence per state, and a struct state hands out a sequence of the struct. A head of
+    // out one sequence per state, and a struct state hands out a sequence of the struct. A head of
     // no state hands out what its body gives, one position a round; a body whose value is void
     // gives no position and the loop hands nothing out. The space and the form decide the shape the
     // sequence takes (design/release reference `repetition` 3.3): an array of the states (or of
@@ -5326,7 +5326,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // round made instead: the rounds' runs join in round order and the loop's value is that one
     // sequence, which the plan collects in one slot (spreadBody).
     node_handle_t loopValue = nullptr;
-if (spreadBody) {
+    if (spreadBody) {
         // The array run's sequence is the collection slot; a stream run's value is the recipe
         // itself, as a delivering loop's value is (`design/release streams 2.4`).
         loopValue = spreadDeliversStream

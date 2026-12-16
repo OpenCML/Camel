@@ -1839,8 +1839,8 @@ graph builder, which gives the condition and the body their own graphs.
 */
 node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     ENTER("LoopExpr");
-    const auto &load      = ast->loadAs<AST::LoopExprLoad>();
-    const auto &condAst   = ast->optAtAs<AST::DataLoad>(2);
+    const auto &load    = ast->loadAs<AST::LoopExprLoad>();
+    const auto &condAst = ast->optAtAs<AST::DataLoad>(2);
     // The filter child is there only with an `if` (LoopExprLoad): the first values are one Repeated
     // child however many state names the head has, so the node has four children without a filter
     // and five with it. The body is child 3 or 4; reading the count keeps a loop without `if`

@@ -35,7 +35,8 @@ bool isControl(camel::graph::RegionKind kind) {
     // this tree's nesting read back.
     return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
            kind == camel::graph::RegionKind::LoopBody ||
-           kind == camel::graph::RegionKind::LoopFilter || kind == camel::graph::RegionKind::EachBody ||
+           kind == camel::graph::RegionKind::LoopFilter ||
+           kind == camel::graph::RegionKind::EachBody ||
            kind == camel::graph::RegionKind::EachCond ||
            kind == camel::graph::RegionKind::JoinSegment;
 }

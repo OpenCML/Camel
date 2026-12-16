@@ -296,7 +296,7 @@ struct BytecodeHeader {                  // 16 bytes
     /// LBEG's cut flag: the loop's rounds may be split between threads. Only a compile that asked
     /// for fork points writes it; std::fvm and std::jit leave it zero.
     static constexpr uint8_t kLoopCuttable = 1u << 0;
-/// CALL's tail flag: the plan put this call through a function value in tail position. The
+    /// CALL's tail flag: the plan put this call through a function value in tail position. The
     /// interpreter and the JIT driver ask the target's exit behavior and the entry level at run
     /// time before reusing the activation, since a function value does not name its graph.
     static constexpr uint8_t kTailCall = 1u << 0;

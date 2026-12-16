@@ -578,8 +578,8 @@ void validateRuntimeLoopInterface(
         }
         expectedValue = TupleType::create(std::move(valueTypes));
     }
-if (!deliversBodyValue && (bodyExit == nullptr || (s == 0 ? !expected->assignableFrom(bodyExit)
-                                                               : !expected->equals(bodyExit)))) {
+    if (!deliversBodyValue && (bodyExit == nullptr || (s == 0 ? !expected->assignableFrom(bodyExit)
+                                                              : !expected->equals(bodyExit)))) {
         loopFails(
             graph,
             node,
@@ -595,7 +595,7 @@ if (!deliversBodyValue && (bodyExit == nullptr || (s == 0 ? !expected->assignabl
         // element type, which is the state this check already compares. Whether a loop may deliver
         // follows from its form and its space; the builder decides it, and the value type it wrote
         // is the one statement of the decision -- so this check reads the type instead of asking
-// for a flag beside it. A round that hands out a run (`...`) is the one exception to
+        // for a flag beside it. A round that hands out a run (`...`) is the one exception to
         // "delivering means nothing is collected": its body carries the run in the one slot after
         // the states, so the layout is still present, but the node's value is the stream of that
         // run's elements, not the slot's tuple. A head of no state has no state to hand on: the
@@ -610,12 +610,11 @@ if (!deliversBodyValue && (bodyExit == nullptr || (s == 0 ? !expected->assignabl
                 "it collects values into arrays and hands out a stream, and a repetition's own "
                 "value is one or the other");
         }
-const bool elementAgrees =
+        const bool elementAgrees =
             element != nullptr &&
-            (deliversBodyValue
-                 ? (bodyExit != nullptr && bodyExit->code() != TypeCode::Void &&
-                    element->assignableFrom(bodyExit))
-                 : (streamRun || element->equals(expectedValue)));
+            (deliversBodyValue ? (bodyExit != nullptr && bodyExit->code() != TypeCode::Void &&
+                                  element->assignableFrom(bodyExit))
+                               : (streamRun || element->equals(expectedValue)));
         if (!elementAgrees) {
             loopFails(
                 graph,

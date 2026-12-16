@@ -2010,7 +2010,7 @@ struct DraftLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return draft.regionPortsOf(region);
     }
-std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
         return draft.view().regionsOwnedBy(ref);
     }
     gc_node_ref_t regionResultOf(uint32_t region) const {
@@ -2075,7 +2075,7 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return graph.regionPorts(region);
     }
-std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
         return graph.view().regionsOwnedBy(ref);
     }
     gc_node_ref_t regionResultOf(uint32_t region) const {
