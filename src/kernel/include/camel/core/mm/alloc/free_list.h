@@ -28,17 +28,15 @@
 namespace camel::core::mm {
 
 #ifndef NDEBUG
-/// Whether a value space writes its record one byte short. It exists only so that the comparison
-/// at the release can be shown to fail: a test sets `CAMEL_ALLOCSHIM_SHORT_RECORD` and expects the
-/// process to stop at the release of the first value, with the two numbers printed. Nothing in the
-/// shipping build reads it -- the whole function is inside `#ifndef NDEBUG` -- and it is never an
-/// answer to a question about the heap. The name carries the shim prefix because that is the one
-/// channel the gate's `-Env` carries into a test run (`internal/tools/camel-remote-args.ps1`); a
-/// name of its own could not be handed to a reading at all.
-inline bool shortRecordForTest() {
-    static const bool enabled = std::getenv("CAMEL_ALLOCSHIM_SHORT_RECORD") != nullptr;
-    return enabled;
-}
+/// How many bytes a value space writes its record short by, when a test asks for it: the record of
+/// a block's length says that length minus this, so the comparison at the release can be shown to
+/// fail instead of being taken on trust. The `test::short_record` pass sets it, and it stays zero
+/// unless that pass is named. The shipping build derives the size and keeps no second copy of it,
+/// so nothing there reads this -- the whole switch is inside `#ifndef NDEBUG` -- and it is never an
+/// answer to a question about the heap.
+size_t shortRecordBytesForTest() noexcept;
+/// Set that number. The one caller is the test pass that carries the switch.
+void setShortRecordBytesForTest(size_t bytes) noexcept;
 #endif
 
 /// The length of a block a free-list space hands out: the common rounding (`totalFor`) with this
@@ -152,11 +150,11 @@ class FreeListAllocator : public IAllocator {
                 // -- a check, never an answer.
                 if (!payloadIsValue_ || kRecordValueBlocks) {
 #ifndef NDEBUG
-                    // One byte short when a test asks for it, so that the comparison at the release
+                    // Short by the number a test asked for, so that the comparison at the release
                     // can be shown to fail instead of being taken on trust. A raw space's record is
                     // an answer, not a copy, so the shift is only ever made to a value space's.
-                    const size_t recorded =
-                        (payloadIsValue_ && shortRecordForTest()) ? allocSize - 1 : allocSize;
+                    const size_t shortBy  = payloadIsValue_ ? shortRecordBytesForTest() : 0;
+                    const size_t recorded = allocSize - shortBy;
 #else
                     const size_t recorded = allocSize;
 #endif

@@ -246,6 +246,37 @@ const BUILTIN_MODULE_LINE = /^[ \t]*CAMEL_BUILTIN_MODULE\(\s*([A-Za-z_]\w*)\s*,\
 /// One preprocessor opening, closing or alternate branch.
 const CONDITION = /^\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b/
 
+/// The preprocessor guard in effect on each line of `text`, read from its `#if`/`#ifdef` lines:
+/// `debug-off` for `#ifndef NDEBUG`, `debug-on` for `#ifdef NDEBUG`, `other` for a condition this
+/// reader cannot carry, and nothing outside one. An alternate branch (`#else`, `#elif`) is `other`:
+/// the registration under it is in neither the guard's build nor the one it excludes. A line that
+/// closes a guard has it removed before its own state is recorded.
+export function guardsByLine(text) {
+    const guards = []
+    const open = []
+    for (const line of text.split('\n')) {
+        if (CONDITION.test(line)) {
+            if (/^\s*#\s*endif\b/.test(line)) open.pop()
+            else if (/^\s*#\s*(else|elif)\b/.test(line)) {
+                if (open.length > 0) open[open.length - 1] = 'other'
+            } else if (/^\s*#\s*ifndef\s+NDEBUG\b/.test(line)) open.push('debug-off')
+            else if (/^\s*#\s*ifdef\s+NDEBUG\b/.test(line)) open.push('debug-on')
+            else open.push('other')
+        }
+        guards.push([...open])
+    }
+    return guards
+}
+
+/// The guard a registration's table carries, from the guards in effect where it is written:
+/// `debug-off` or `debug-on`; `null` outside any guard; `other` for a condition a table cannot carry.
+export function guardOf(conditions) {
+    if (conditions.includes('other')) return 'other'
+    if (conditions.includes('debug-off')) return 'debug-off'
+    if (conditions.includes('debug-on')) return 'debug-on'
+    return null
+}
+
 /// The built-in module factories (`CAMEL_BUILTIN_MODULE`) the sources under `dir` write, with the
 /// protocol each answers, the file it is written in, and the condition it is written under.
 ///
@@ -258,40 +289,22 @@ export function builtinModulesUnder(dir) {
     const found = []
     for (const rel of sourcesUnder(dir, [])) {
         const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
-        const conditions = []
-        let lineNumber = 0
-        for (const line of text.split('\n')) {
-            lineNumber += 1
-            if (CONDITION.test(line)) {
-                if (/^\s*#\s*endif\b/.test(line)) conditions.pop()
-                else if (/^\s*#\s*(else|elif)\b/.test(line)) {
-                    // A macro under an alternate branch is under a condition this collector cannot
-                    // name, so it is not one it may carry.
-                    if (conditions.length > 0) conditions[conditions.length - 1] = 'other'
-                } else if (/^\s*#\s*ifndef\s+NDEBUG\b/.test(line)) conditions.push('debug-off')
-                else if (/^\s*#\s*ifdef\s+NDEBUG\b/.test(line)) conditions.push('debug-on')
-                else conditions.push('other')
-                continue
-            }
+        const guards = guardsByLine(text)
+        const lines = text.split('\n')
+        for (let index = 0; index < lines.length; index += 1) {
+            const line = lines[index]
+            if (CONDITION.test(line)) continue
             const match = BUILTIN_MODULE_LINE.exec(line)
             if (!match) continue
-            if (conditions.includes('other')) {
+            const guard = guardOf(guards[index])
+            if (guard === 'other') {
                 throw new Error(
-                    `[registrations] ${rel}:${lineNumber}: a CAMEL_BUILTIN_MODULE is written under a ` +
+                    `[registrations] ${rel}:${index + 1}: a CAMEL_BUILTIN_MODULE is written under a ` +
                         `condition that is not \`#ifndef NDEBUG\` or \`#ifdef NDEBUG\`; the generated ` +
                         `table carries the condition, so it carries those two and no other`
                 )
             }
-            found.push({
-                name: match[1],
-                protocol: match[2],
-                file: rel,
-                guarded: conditions.includes('debug-off')
-                    ? 'debug-off'
-                    : conditions.includes('debug-on')
-                      ? 'debug-on'
-                      : null,
-            })
+            found.push({ name: match[1], protocol: match[2], file: rel, guarded: guard })
         }
     }
     return found

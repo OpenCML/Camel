@@ -125,16 +125,17 @@ timeout_ms = 60000
 # The release check can be turned red, and that is asserted rather than hoped for. A value space in
 # the checked build keeps the length of every block it hands out beside the block
 # (`FreeListAllocator`'s `allocatedSizes_`), and the release compares the size the value's kind
-# derives against it; `CAMEL_ALLOCSHIM_SHORT_RECORD` makes the allocation write that record one byte
-# short, so the first release of a value must stop with both numbers, naming the kind. A check no
-# reading can turn red is not a check: without this entry the comparison is only ever seen passing.
+# derives against it; the `test::short_record` pass makes the allocation write that record short by
+# its `short_by` parameter, so the first release of a value must stop with both numbers, naming the
+# kind. A check no reading can turn red is not a check: without this entry the comparison is only ever
+# seen passing.
 # A value is released when a collection sweeps it, not when a program ends (the spaces free whole
 # segments then), so the case is one that asks for collections: it makes and drops temporary values
 # over a number of steps. The abort stops the run at the first value the sweep releases.
 #
 # The build is the checked one for the same reason as the two entries above: the comparison is
-# `#ifndef NDEBUG` (the shipping build derives the size and keeps no second copy of it), and no plan
-# sets the variable, so a Release run of this plan skips the entry instead of reading a difference in
+# `#ifndef NDEBUG` (the shipping build derives the size and keeps no second copy of it) and the pass
+# exists only there, so a Release run of this plan skips the entry instead of reading a difference in
 # the build as a difference in the heap.
 [[tests]]
 name = "blocks.release_record_check_aborts"
@@ -142,8 +143,7 @@ desc = "The checked build's record of a block's length is written one byte short
 build = ["debug"]
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
-args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=20", "--arg", "temp=10000", "${run_fvm}"]
-envs = ["CAMEL_ALLOCSHIM_SHORT_RECORD=1"]
+args = ["${case}", "test::short_record short_by=1", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=20", "--arg", "temp=10000", "${run_fvm}"]
 expect_stderr_contains = ["The size derived for the released value of kind"]
 expect_signal = "SIGABRT"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
