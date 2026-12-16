@@ -1281,8 +1281,8 @@ bool Builder::reachOfIterable(
 
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
-    std::vector<std::string> *valueKeys,
-    std::vector<camel::core::sem::AccessMode> *valueModes) const {
+    std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
+    std::optional<draft_node_ref_t> regionOwner) const {
     // A body whose reach is being measured already: the call that asked for it again stands inside
     // the very measurement it would start, so measuring it would measure the same statements until
     // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value
@@ -1340,7 +1340,26 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         if (!draft.alive(*only) || !walkNode(*only)) {
             return std::nullopt;
         }
-    } else {
+    }
+    if (regionOwner.has_value()) {
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            // A region's nodes are the operations it runs; its owner node is the operation that
+            // starts it and is walked above (or by the whole-body loop below), not a member.
+            for (uint32_t region = draft.nodeRegion(id); region != 0;
+                 region          = draft.region(region).parent) {
+                if (draft.region(region).owner == *regionOwner) {
+                    if (!walkNode(id)) {
+                        return std::nullopt;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    if (!only.has_value() && !regionOwner.has_value()) {
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             if (draft.alive(id) && !walkNode(id)) {
                 return std::nullopt;
@@ -1429,11 +1448,13 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
         resources = valueStream->resources();
         resolved  = true;
     } else if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop) {
-        // Only this producer node's reach, not the body's: a function that merely hands a stream
-        // on reaches nothing itself while the stream still carries its source's resources.
+        // Pulling a returned repetition runs the regions it owns, so its stream reaches what its
+        // input pull reaches (the node itself) and what those regions do. Other statements of the
+        // function are outside this producer and are not part of the stream.
         const bool outer             = measuredThroughOpenCallee_;
         measuredThroughOpenCallee_   = false;
-        const auto measured          = footprintOf(graph.get(), nodeIdOf(value));
+        const auto measured =
+            footprintOf(graph.get(), nodeIdOf(value), nullptr, nullptr, nodeIdOf(value));
         const bool throughOpenCallee = measuredThroughOpenCallee_;
         measuredThroughOpenCallee_   = outer;
         if (!throughOpenCallee && measured.has_value() && measured->params.empty() &&

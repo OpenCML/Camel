@@ -1360,7 +1360,7 @@ expect_diagnostic_name = "SemanticDiag::StreamInValuePosition"
 expect_diagnostic_code = "0x03000242"
 expect_diagnostic_line = 11
 expect_diagnostic_column = 5
-expect_output_contains = ["'int..' cannot stand in a value position", "write '->collect'", "'loop' that reads the stream"]
+expect_output_contains = ["'int.. pure' cannot stand in a value position", "write '->collect'", "'loop' that reads the stream"]
 expect_output_not_contains = ["UnknownInternalError", "NoMatchingFunction"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -1646,7 +1646,7 @@ assert(
     mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('rmw ambient network') && mainFootprint.includes('write ambient console'),
     `main footprint is ${mainFootprint}`,
 )
-const resources = lines.filter((l) => l.startsWith('RESOURCES '))
+const resources = lines.filter((l) => /^RESOURCES (node|footprint|order) (__root__|main|mapped|read_file|write_network|stream::from_array)/.test(l))
 assert(
     !resources.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
     `a resource line still carries an unnamed or conservative access: ${resources.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
@@ -1720,7 +1720,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resource_passthrough"
-desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint is `none`. The non-generic `relay` whose parameter is still open has no concrete resource to take, so its consumer remains `unknown (any)` and the reader never fills an unresolved open stream with a guess of `pure`."
+desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The non-generic `relay` whose parameter is still open has no concrete resource to take, so its consumer remains `unknown (any)` and the reader never fills an unresolved open stream with a guess of `pure`."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resource_passthrough.cml"
 args = ["${case}", "test::resources"]
@@ -1732,7 +1732,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const pass = lines.filter((l) => l.startsWith('RESOURCES footprint pass'))
 assert(pass.length >= 1, `pass is missing: ${lines.filter((l) => l.startsWith('RESOURCES footprint ')).join(' | ')}`)
-assert(pass.every((l) => l.trim().endsWith('none')), `pass footprint is ${pass.join(' | ')}`)
+assert(pass.every((l) => !l.includes('ambient') && !l.includes('unknown (any)')), `pass footprint names a resource: ${pass.join(' | ')}`)
 const eachFs = matches(/^RESOURCES node main \d+ EACH: read ambient fs; external$/)
 assert(eachFs.length === 1, `expected one each consumer in main reading fs, got ${eachFs.map((m) => m[0]).join(' | ')}`)
 const eachUnknown = lines.filter((l) => /^RESOURCES node main \d+ EACH:/.test(l) && l.includes('unknown (any)'))

@@ -3139,16 +3139,20 @@ class Builder {
     // `nullopt` when something in the body cannot be placed at all -- a resource the walk cannot
     // name, which the measurement records as reaching anything rather than as reaching nothing.
     // With `only`, one node's own reach, which is what tells apart a use the clause names from one
-    // it does not.
+    // it does not. With `regionOwner`, the nodes of every region that owner owns (through nested
+    // regions) are walked too: the operations a repetition runs belong to the repetition's reach
+    // while its own node says only what pulling its iterable reaches.
     std::optional<camel::core::sem::ResourceSignature> footprintOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys                   = nullptr,
-        std::vector<camel::core::sem::AccessMode> *valueModes = nullptr) const;
+        std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
+        std::optional<draft_node_ref_t> regionOwner           = std::nullopt) const;
     // A function or generic instance whose exit type is an open stream (design/release streams 4):
     // its resource variable is resolved from the value it returns, not from what defining the
     // function reaches. A returned stream parameter or already concrete stream carries its own
-    // resources; a returned `each`/`loop` stream is measured at that node alone. A return through a
-    // branch join, or through a value whose own type is still open, keeps the open signature.
+    // resources; a returned `each`/`loop` stream is measured at that node and in the regions it
+    // owns, because pulling it runs those operations. A return through a branch join, or through a
+    // value whose own type is still open, keeps the open signature.
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
