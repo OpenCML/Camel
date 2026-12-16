@@ -17,6 +17,8 @@
 - **`compile`**（`compile.cpp`）：对一张图，读它的计划，按序为每个位置发指令。`CompileStrategy` 有三项：是否识别尾调用（`enableTailCallDetection`，`std::fvm` 开）、是否把算子内联成算术与比较指令（`enableInlineOperators`，开）、是否内联数组算子（`enableInlineArrayOperators`，开），外加一个窥孔优化的开关集。
 - **`compileAndLink`、`compileAndLinkFrom`、`compileAndLinkGraphs`**：把可达的图编好，把调用的目标与跳转链接成绝对地址。`...From` 用于运行中才出现的图（例如运行时构造的梯度），把它们编进已有的镜像：已经有入口的图用已知入口，新图放在给定的基址之后。`...Graphs` 只编给定的那些图，给只把部分图当字节码执行的宿主用（第 7 节）。
 - **一张图一个版本一份字节码**：第一次执行一个版本时编译（`compileLate`），之后复用；版本被回收时，它在镜像里的那一段（`CodeLease`）还给代码空间，源源不断造新图的程序不会把镜像撑满。
+- **含节点 `JOIN` 的图走参考执行器**：`FastVMSchedPass` 在开始前看可达图的执行计划；只要有一张图的 `joins` 非空，就把整个程序交给 `std::nvm`（`applyFrom` 也是）。`std::jit` 经同一入口，`std::prl` 在自己的入口做同样的判断。字节码没有节点 `JOIN` 的段指令；这条退路让四个后端共用一份参考语义。
+- **两个 `JOIN` 不是一回事**：字节码里的 `JOIN` 指令（第 3 节）是分支的尾，从各臂的结果里取一个；图模型的 `JOIN` 节点是按段依次交出的结构。上面这条退路针对的是节点。
 
 ## 3. 指令集
 
