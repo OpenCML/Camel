@@ -1270,8 +1270,9 @@ loop_start: {
             observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, nullptr, &position);
         }
 
-        // A call whose input carries a failure does not run (camel/execute/operator_call.h,
-        // `runNode`): for an operator that question is asked inside `callOperator`; for a call it
+        // A call whose input carries a failure the callee does not take at that position does not
+        // run (camel/execute/operator_call.h, `runNode`): for an operator that question is asked
+        // inside `callOperator`; for a call it
         // is asked here, before the callee is entered, because `node_done` below is after the call
         // ran. The same `runNode` writes the failure into the call's slot and runs the rows the
         // plan has at its position, and the walk goes on with the node after the call, which

@@ -3193,7 +3193,8 @@ namespace camel::execute {
 // call through a value), an operator asks the parameter its chosen signature names, and every
 // other node reads the value at its own type. The same rule answers the JIT's blocker scan
 // (`collectBlockers`), so which calls machine code may enter and which the gate lets through are
-// not two statements of it.
+// not two statements of it; which input slots can hold a failure at all is `inputMayHoldFailure`
+// below, read by the gate and by that scan alike.
 bool inputPositionTakesFailure(
     const camel::runtime::ExecPlan &plan, const camel::core::context::Frame *frame,
     camel::runtime::gc_node_ref_t node, bool with, size_t index) {
@@ -3276,6 +3277,23 @@ bool inputPositionTakesFailure(
     return true;
 }
 
+bool inputMayHoldFailure(
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t input) {
+    const camel::runtime::GCGraph *graph = plan.graph;
+    if (graph == nullptr || input == camel::runtime::kInvalidNodeRef ||
+        input >= plan.dataIndexByRef.size()) {
+        return false;
+    }
+    // Only a type with a failed form can hold one: the failure is read out of the slot the
+    // producer wrote, and a slot of any other type is a value, not a tagged pair.
+    const camel::runtime::GCNode *producer = graph->node(input);
+    if (producer == nullptr) {
+        return false;
+    }
+    return camel::core::type::asFallible(
+               const_cast<camel::core::type::Type *>(producer->dataType())) != nullptr;
+}
+
 std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
@@ -3301,15 +3319,7 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
             bool with) -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
         for (size_t at = 0; at < inputs.size(); ++at) {
             const camel::runtime::gc_node_ref_t input = inputs[at];
-            const camel::runtime::GCNode *producer = graph->node(input);
-            if (producer == nullptr || input >= plan.dataIndexByRef.size()) {
-                continue;
-            }
-            // Only a type with a failed form can hold one: the failure is read out of the slot the
-            // producer wrote, and a slot of any other type is a value, not a tagged pair.
-            const camel::core::type::Type *type = producer->dataType();
-            if (camel::core::type::asFallible(const_cast<camel::core::type::Type *>(type)) ==
-                nullptr) {
+            if (!inputMayHoldFailure(plan, input)) {
                 continue;
             }
             const camel::runtime::gc_data_idx_t inputSlot = plan.dataIndexByRef[input];

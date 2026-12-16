@@ -139,20 +139,17 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
     // gate before the call is asked. For a direct call the plan read the callee's parameters off
     // the callee (`ExecPlan::directCallParamFallible`), the answer the gate uses; a call through
     // a function value names its callee only when it runs, so a failure on one of its inputs is
-    // not shown to be the callee's to see, and the call stays held back.
+    // not shown to be the callee's to see, and the call stays held back. Which inputs can hold a
+    // failure and which positions take one are the gate's two questions (`fault_inputs.h`,
+    // `inputMayHoldFailure`, `inputPositionTakesFailure`); the scan asks them and keeps no
+    // statement of its own.
     const camel::runtime::ExecPlan &plan = unit.runtimeGraph->execPlan();
-    const auto producerIsFallible        = [&](camel::runtime::gc_node_ref_t input) {
-        const camel::runtime::GCNode *producer = unit.runtimeGraph->node(input);
-        return producer != nullptr &&
-               camel::core::type::asFallible(
-                   const_cast<camel::core::type::Type *>(producer->dataType())) != nullptr;
-    };
     const auto holdsFailureTheCalleeDoesNotTake = [&](camel::runtime::gc_node_ref_t ref,
                                                       bool with,
                                                       std::span<const camel::runtime::gc_node_ref_t>
                                                           inputs) {
         for (size_t at = 0; at < inputs.size(); ++at) {
-            if (producerIsFallible(inputs[at]) &&
+            if (camel::execute::inputMayHoldFailure(plan, inputs[at]) &&
                 !camel::execute::inputPositionTakesFailure(plan, nullptr, ref, with, at)) {
                 return true;
             }

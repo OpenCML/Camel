@@ -1711,8 +1711,9 @@ slot_t TaskflowExecSchedPass::evalGraph(
         }
         tailNode.store(kInvalidNodeRef, std::memory_order_relaxed);
 
-        // A tail call whose input carries a failure does not run either: the callee is not entered
-        // and this graph's frame is not replaced (camel/execute/operator_call.h, `runNode`). The
+        // A tail call whose input carries a failure the callee does not take at that position does
+        // not run either: the callee is not entered and this graph's frame is not replaced
+        // (camel/execute/operator_call.h, `runNode`). The
         // failure goes into the call's slot and its rows run, and the graph's answer -- its tail
         // value -- is the failure. Both walks that reach this loop (the structured walk and
         // `runLinearBody`) store their tail node here, so the gate is shared by the two.
@@ -3508,8 +3509,9 @@ bool TaskflowExecSchedPass::startPendingCall(
     PendingCall &pending) {
     GCGraph *graph     = plan.graph;
     const GCNode *node = requireNode(graph, item.node);
-    // A call whose input carries a failure does not run (camel/execute/operator_call.h, `runNode`):
-    // asked here, before the call is handed out, so no frame is filled for it and the callee is
+    // A call whose input carries a failure the callee does not take at that position does not run
+    // (camel/execute/operator_call.h, `runNode`): asked here, before the call is handed out, so no
+    // frame is filled for it and the callee is
     // never entered. The hand-out is refused, and the walk's inline path asks the same gate and
     // writes the failure into the call's slot and runs its rows (`executeCallNodeWithRows`).
     if (camel::execute::faultOfInputs(camel::execute::siteOfNode(graph, *frame, item.node))
@@ -3676,7 +3678,8 @@ void TaskflowExecSchedPass::joinPendingCall(
     // The rows of the call's position run here, not at the hand-out: the give-back of a box a
     // closure carries is laid where the closure is last read -- the call's position -- and must not
     // run before the value exists. `runNode` answers a call one of whose inputs carries a failure
-    // itself: it writes that failure into the call's slot and runs the rows, and the lambda below
+    // the callee does not take at that position itself: it writes that failure into the call's slot
+    // and runs the rows, and the lambda below
     // (the copy into the caller and its mark) does not run. The activation's frame therefore goes
     // back after the rows have run, whether that lambda ran or not -- the copy into the caller's
     // frame is what keeps the value alive until the frame is given back (a collection may run
