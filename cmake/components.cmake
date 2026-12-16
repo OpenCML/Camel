@@ -152,7 +152,7 @@ function(camel_component_products)
                     set_target_properties(camel-${_name} PROPERTIES
                         INSTALL_RPATH "$ORIGIN;$ORIGIN/../libs"
                         BUILD_RPATH "$ORIGIN;$ORIGIN/../libs")
-                    target_link_options(camel-${_name} PRIVATE "-Wl,-Bsymbolic-functions")
+                    target_link_options(camel-${_name} PRIVATE "-Wl,-Bsymbolic-functions" "-Wl,--no-undefined")
                 endif()
             endif()
         endforeach()

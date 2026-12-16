@@ -20,14 +20,7 @@
 块名取核心抽象第 9 节的五处：`kernel`、`parse`、`compile`、`lib/<模块>`、`tools`。
 一个块的构建目标只把**下层**的头文件放进包含路径；`lib/<模块>` 之间只有声明过的依赖可以互相引用。
 
-**构建口径的块名比这张表的「块」列更细，其中三块在表里没有行。**
-`cmake/layout-blocks.cmake` 把 `kernel` 拆成六块，层序就是：`kernel_utils`、`kernel_core`、
-`kernel_ops`、`kernel_facts`、`kernel_graph`、`kernel_runtime`。`kernel/ops/`（`camel/ops/operator_record.h`）、
-`kernel/facts/`（`camel/facts/facts.h`）与 `kernel/graph/`（`graph_view.h`、`draft_view.h`、
-`gc_graph_view.h`）是阶段 2.2 新建的纯头目录，**表 A、表 B 没有对应的搬家行**，
-于是搬家脚本的 `blockOfTarget` 仍把这三个目录算成 `kernel_core`，脚本也不会产出这三个块：
-它们在生成物里是手加的，`scripts/layout-move.mjs`（before the layout move）的 `LAYERS`、`deriveRoots`、`treesFor` 三处还
-不认识它们。**重新生成这个文件前先把这三行补进表、再改脚本，否则重新生成会把手加的三块删掉。**
+**构建口径的块名比这张表的「块」列更细。** 构建按 `cmake/components.json` 的三块 `kernel`、`std`、`compiler`、模块与使用方组织，不再按表里的搬家用名；`kernel` 内部再按同表的 `layers` 分六层：`utils`、`core`、`ops`、`graph`、`facts`、`rest`。层序与公开头的根只写在表里，`cmake/layout-blocks.cmake` 从它派生每个目标的包含根与链接依赖，`cmake/components.cmake` 从它生成三块与全宿主的构建目标；`scripts/layout-move.mjs` 只管目标目录的搬家，不再另存一份层表。表 A、表 B 是搬家对照，不是构建表；构建边界以 `cmake/components.json` 与 `scripts/check-layer-includes.mjs` 为准。
 
 ## 表 A：顶层对照（50 行 = 工作树根的 50 个条目）
 

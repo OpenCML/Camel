@@ -8,10 +8,11 @@
 // links this object statically through `camel-host`; it does not link `camel-compiler`, and a
 // process that runs programs without compiling one never loads it.
 //
-// The kernel is found by the address of one of its own entries, not by the caller executable:
-// the executable and the kernel library can sit in different directories, and the compiler is
-// installed beside the kernel. `camel_install_compiler` is looked up by name after the load, so
-// the compiler library is not a link input of this object.
+// The kernel is found as the loaded library, not through the caller executable: on ELF systems by
+// the address of one of its entries, on Windows by the name it is loaded under. The executable and
+// the kernel library can sit in different directories, and the compiler is installed beside the
+// kernel. `camel_install_compiler` is looked up by name after the load, so the compiler library is
+// not a link input of this object.
 
 #include "camel/runtime/install.h"
 #include "camel/std/install.h"
@@ -54,8 +55,9 @@ std::string compilerBesideKernel() {
     if (bytes <= 1) {
         return {};
     }
-    std::string result(static_cast<size_t>(bytes - 1), '\0');
+    std::string result(static_cast<size_t>(bytes), '\0');
     WideCharToMultiByte(CP_UTF8, 0, name.c_str(), -1, result.data(), bytes, nullptr, nullptr);
+    result.resize(static_cast<size_t>(bytes - 1));
     return result;
 #else
     Dl_info info{};
