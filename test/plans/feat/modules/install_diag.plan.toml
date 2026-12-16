@@ -104,13 +104,17 @@ expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row from camel", "none from camel-pr"]
 timeout_ms = 60000
 # An empty program: the host's start-up installs the kernel and the standard library, the first
-# module written in Camel installs the compiler, and the program's own load adds only what the
-# prelude and the context make. The report is the shortest phase report `camel` produces; the case
-# lists its load sets, so every row beyond the compiler's is read and accounted for.
+# module written in Camel installs the compiler, and the program's own load leaves the report's load
+# sets as the built run gives them -- `import`, `cmo_load` and `library` empty, and the built-in
+# module `""` alone. The prelude and the `types` module it imports are `.cml` declarations compiled
+# into the program (the `parse`, `gct` and `declare` rows), so they are neither a C++ module import,
+# a `.cmo` load nor a library; the built-in module is the globals module the context is made with,
+# which the kernel's built-in entry registers. The case pins the sets, so a new load for the empty
+# program changes one and fails.
 
 [[tests]]
 name = "install_diag.an_empty_program_reports_the_loads_it_makes"
-desc = "`camel` runs an empty program and writes its phase report: exactly one `compiler_load` row, and the report's import, `cmo_load`, library and built-in module sets are the loads of the simplest program, listed in the case's output so every row beyond the compiler's is read and accounted for."
+desc = "`camel` runs an empty program and writes its phase report: exactly one `compiler_load` row nested at depth 2, the `import`, `cmo_load` and `library` sets empty, and the built-in module `\"\"` alone in the `builtin_module` set. The prelude and the `types` module it imports are `.cml` declarations compiled into the program (not a C++ module import, a `.cmo` load or a library), and `\"\"` is the globals module the context is made with, so every row beyond the compiler's is read and accounted for."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/install_diag/empty_program_install_list.mjs"

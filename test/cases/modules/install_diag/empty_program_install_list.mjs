@@ -2,19 +2,22 @@
 /**
  * An empty program is the smallest run there is, and its report lists the loads it made.
  *
- * The host's start-up installs the kernel and the standard library; the compiler is installed the
- * first time a module written in Camel is loaded, so that install is the report's single
- * `compiler_load` row. The other load rows are the ones the program's own load makes: the prelude
- * is declared with every program and imports the module it names, and the context is made with the
- * built-in module the empty name stands for. The program names no library of its own, so the report
- * is short enough to list in full:
+ * The host's start-up installs the kernel and the standard library (`camel::boot()`); the compiler
+ * is installed the first time a module written in Camel is loaded, so that install is the report's
+ * single `compiler_load` row. The report's load sets are the ones the program's own load leaves:
  *
- *   import          the modules imported while the program loads
- *   cmo_load        the `.cmo` modules loaded from the install root
- *   library         the modules written in Camel compiled for this program
- *   builtin_module  the built-in module the empty name stands for
+ *   import          no C++ module is loaded while the program loads: the prelude and the `types`
+ *                   module it imports are `.cml` declarations compiled into the program (their work
+ *                   is the `parse`, `gct` and `declare` rows), not C++ modules loaded by
+ *                   `Context::importModule`;
+ *   cmo_load        no `.cmo` is loaded from the install root for this program;
+ *   library         no module is compiled as a library: the entry is compiled as a program;
+ *   builtin_module  the built-in module the empty name stands for (`""`, the globals module): the
+ *                   context is made with it, and the kernel's built-in entry registers it, so it is
+ *                   one of the three the host installed and not a fourth.
  *
- * The sets are printed in the PASS line and asserted here; the row that installs the compiler is
+ * The sets and the install row's depth are pinned below, not just printed: a new module loaded for
+ * the empty program, or a `.cmo` load, changes one and fails this case. The compiler's row is
  * checked separately, because it is the one the host's first use of a module written in Camel
  * opens.
  *
@@ -73,11 +76,30 @@ if (row.detail !== '') {
     )
     process.exit(1)
 }
+// The entry module is built while the host's start-up and context scopes are open: the install is
+// a step of building that first module, not of the start-up installs themselves.
+if (row.depth !== 2) {
+    console.log(
+        `FAIL the 'compiler_load' row is nested at depth ${row.depth}, not 2: the install is the entry module's construction inside the start-up and context scopes`
+    )
+    process.exit(1)
+}
 
-const names = ['import', 'cmo_load', 'library', 'builtin_module']
+const expected = {
+    import: [],
+    cmo_load: [],
+    library: [],
+    builtin_module: [''],
+}
 const sets = {}
-for (const name of names) {
+for (const name of Object.keys(expected)) {
     sets[name] = [...new Set(phases.filter((p) => p.name === name).map((p) => p.detail))].sort()
+    if (JSON.stringify(sets[name]) !== JSON.stringify(expected[name])) {
+        console.log(
+            `FAIL the report's '${name}' loads are ${JSON.stringify(sets[name])}, not ${JSON.stringify(expected[name])}: the empty program's load set is pinned here`
+        )
+        process.exit(1)
+    }
 }
 console.log(`observed loads: ${JSON.stringify(sets)}`)
 console.log(

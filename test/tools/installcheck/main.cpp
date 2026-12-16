@@ -82,6 +82,7 @@
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 #include "camel/std/install.h"
+#include "camel/utils/install_layout.h"
 #include "camel/utils/phase_timer.h"
 // The pipeline's way to a pass written in Camel is the name-to-pass resolution, which the executor
 // layer declares to the pass table's own callers rather than to a host: this tool is one of those
@@ -244,7 +245,7 @@ void countedProvider() {
 /// Two threads ask for the compiler before it is installed: the first is held in the provider while
 /// the second asks, so both are in `installCompilerIfNeeded()` before the service exists; the
 /// double check under the loader lock is what makes the provider run once, and both callers see one
-/// loader. The phase recorder follows the thread that opens the phase (`phase_timer.h:29-30`), so
+/// loader. The phase recorder follows the thread that opens the phase (`phase_timer.h#enableRecording`), so
 /// the first caller is the one that enables recording; the phase row is therefore the install
 /// itself and not a scope opened on a thread the recorder ignores.
 int useConcurrentInstall() {
@@ -415,6 +416,12 @@ int useCompilerOnly(const std::string &programPath) {
     try {
         camel::core::context::EntryConfig config = configAround(programPath);
         config.entryFile                          = programPath;
+        // The prelude is installed with the standard library, not beside the program: the context
+        // is given the module roots the command line would give it, so a host that installed the
+        // compiler and not the standard library still finds the declaration file. Installing the
+        // standard library's registrations and finding its declaration file are different acts.
+        const auto roots = camel::utils::buildModuleSearchPaths(directoryOf(programPath));
+        config.searchPaths.insert(config.searchPaths.end(), roots.begin(), roots.end());
         auto context =
             camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
         const bool kernelProtocol = context->execMgr().findWithoutImport(":op/itol").has_value();
