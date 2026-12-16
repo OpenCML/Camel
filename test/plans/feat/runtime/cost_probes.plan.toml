@@ -132,6 +132,11 @@ assert(
 }
 """
 
+# Snapshot: the exact `[commit-check-count]` field names and layout, and the sentence that names
+# the profile-only counters as absent, are a diagnostic snapshot of the commit report, not a
+# semantic requirement. The semantic claims are that `commit_check_counts=true` prints the counts
+# in a build that keeps them (with a published graph and at least one checked entry), and that a
+# build whose counters are compiled out prints no such line and says why.
 [[tests]]
 name = "cost_probes.commit_counts_when_asked"
 desc = "commit_check_counts=true: the commit prints the line with the counts it names; a build whose counters are compiled out prints none."

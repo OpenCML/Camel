@@ -52,6 +52,12 @@ assert(input.normalized.stderr === '', 'no warning without passes: ' + input.nor
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
+# Snapshot: the exact `DEFUNCTIONALIZE types=...`/per-family report lines, the `GRAPH_STATS`
+# counting fields and the generated `__g_<n>__` variant names are a diagnostic snapshot of the pass
+# report, not a semantic requirement. The semantic claims are that the program's values form two
+# families (the one-argument family with three variants, `negate` and `square` among them, the
+# two-argument family with one), that no closure is added, that only the shell's call through a
+# value is left and that one match is built per family, with the program printing what it printed.
 [[tests]]
 name = "defun.higher_order.lowered"
 build = ["release"]
@@ -82,6 +88,11 @@ assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
+# Snapshot: the exact `DEFUNCTIONALIZE types=1 values=2 calls=1 refused=0` report line and the
+# `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic requirement.
+# The semantic claims are that the closure is lowered into one family of two variants (its captures
+# become the variant's data), that no closure remains, that only the shell's call through a value is
+# left and that one match is built, with the program printing what it printed.
 [[tests]]
 name = "defun.captured.lowered"
 build = ["release"]
@@ -133,6 +144,11 @@ expect_exit = 0
 expect_stdout_contains = ["HIGHER ORDER named=16 lambda=104 pairs=[10, 40, 90] taken=25 other=-5"]
 timeout_ms = 15000
 
+# Snapshot: the exact `DEFUNCTIONALIZE types=0 values=0 calls=0 refused=1` and refusal record text,
+# the warning sentence and its `RuntimeDiag` suffix are a diagnostic snapshot of the pass report,
+# not a semantic requirement. The semantic claims are that the family reached through a higher-order
+# operator is refused as a whole, its closure is kept, the warning names the function type and the
+# reason, and the program prints what it printed.
 [[tests]]
 name = "defun.native_map.kept"
 desc = "A higher-order operator calls what it is given inside the operator (zip and map here), so a function value handed to one is not a call this pass can see: that family is refused as a whole, the closure is still there, the program prints the same line, and the warning names the type and the reason."
@@ -175,6 +191,11 @@ assert(lines[1] === 'VALUE TAG a=5 b=11', lines[1])
 normalizers = ["strip_ansi"]
 timeout_ms = 8000
 
+# Snapshot: the exact two `DEFUNCTIONALIZE` report lines and the `GRAPH_STATS` counts are a
+# diagnostic snapshot of the pass report, not a semantic requirement. The semantic claims are that
+# the one-valued function type is one variant with no data, that its one call becomes a direct call
+# (the counts move from two direct calls to three, with one call through a value left for the
+# shell), that no closure or dispatch branch is added, and that the program prints what it printed.
 [[tests]]
 name = "defun.value_tag.tag"
 desc = "The pass gives the one-valued function type the enum form (one variant, no data) and turns its one call into a direct call: the counts move from 2 direct / 1 indirect to 3 direct / 1 indirect (the one left is the shell's call of the entry function), no closure and no branch is added, and the program prints the same line."
@@ -208,6 +229,11 @@ expect_stdout_exact = "FAMILY a=42\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
+# Snapshot: the exact `DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0` summary and the per-family
+# report fields, including variant names, are a diagnostic snapshot of the pass report, not a
+# semantic requirement. The semantic claims are that `() => void` and `() => int` are two families,
+# that both single-function families are rewritten with nothing refused, and that only the shell's
+# call through a value is left, with no closure added and the program printing what it printed.
 [[tests]]
 name = "defun.family_shape.by_structure"
 desc = "A family is the signatures with the same parameters and result, not the ones that are assignable: `() => void` and `() => int` are two families, and both single-function families are rewritten with nothing refused; before the change the assignability closure put those two results in one family, which then stood for two functions and the pass refused it. `(x: int) => int` and its `pure` spelling stay one family, which `defun.value_tag.tag` pins at `types=1`."
@@ -242,6 +268,11 @@ expect_stdout_exact = "DISPATCH p=11 q=12 r=30\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
+# Snapshot: the exact `DEFUNCTIONALIZE` summary and family report lines (including the generated
+# `__g_<n>__` variant names) and the `GRAPH_STATS` counts are a diagnostic snapshot of the pass
+# report, not a semantic requirement. The semantic claims are that the three functions of one family
+# become one enum with three variants, that one match dispatches the call, that no closure remains
+# and that only the shell's call through a value is left, with the program printing its numbers.
 [[tests]]
 name = "defun.closure_dispatch.lowered"
 build = ["release"]
@@ -278,6 +309,12 @@ expect_stdout_exact = "FOLD folded=12 dispatched=12\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
+# Snapshot: the exact `DEFUNCTIONALIZE` summary and family line (including the generated variant
+# name) and the `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic
+# requirement. The semantic claims are that the call whose callee is the written value folds without
+# a match and that the call through the single-variant family is dispatched directly, so no branch
+# is added, no closure remains, only the shell's call through a value is left, and the program
+# prints the same two numbers.
 [[tests]]
 name = "defun.fold_and_dispatch.folded"
 build = ["release"]
@@ -431,6 +468,11 @@ expect_output_not_contains = ["[defun] dispatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
+# Snapshot: the exact `DEFUNCTIONALIZE` report lines, the generated variant name and the
+# `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic requirement.
+# The semantic claims are that the closure reached through the value `twice` calls is lowered as one
+# family with both calls, that the stream is a value and no family names it, that no closure
+# remains, and that the program prints its two lines.
 [[tests]]
 name = "defun.stream.pull_lowered"
 build = ["release"]
