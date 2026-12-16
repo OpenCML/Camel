@@ -41,10 +41,10 @@
 #include "camel/core/operator_table.h"
 
 #include "camel/graph/graph.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/fact_slots.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_placement.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/utils/escape.h"
 

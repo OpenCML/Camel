@@ -7,7 +7,7 @@
 #include "camel/core/source/manager.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/pass/registration.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 namespace {
 

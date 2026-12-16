@@ -76,7 +76,7 @@ NodeRoleRegistry::NodeRoleRegistry() {
          }});
     // Where branch arms meet: every arm must produce the type the branch carries. The merge and the
     // PICK are one node -- a branch is one node that owns its arms and whose value is the value of
-    // the arm taken (`camel/runtime/node_kind.h`, `NodeKind::Pick`) -- so the node the arms meet at
+    // the arm taken (`camel/graph/node_kind.h`, `NodeKind::Pick`) -- so the node the arms meet at
     // is the node that owns them, and this role belongs to it. The role asks that node whatever its
     // arms are: a PICK that has lost its arms is still a branch, that is a reading of a degraded
     // graph, and this role is an annotation on a dump, not a fact anything runs by.

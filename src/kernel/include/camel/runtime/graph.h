@@ -33,9 +33,9 @@
  * 5. Hot-path data stays plain; cold debug metadata lives elsewhere (GCGraphDebugRecord).
  *
  * The node kinds (`GCNodeKind`, and the id and offset types) are declared in
- * `camel/runtime/node_kind.h`, and the placement questions a pass asks of a node (`nodeMayFault`,
+ * `camel/graph/node_kind.h`, and the placement questions a pass asks of a node (`nodeMayFault`,
  * `graph::is_chain_statement`, `castMayFault`, `shapesAreFixed`) in
- * `camel/runtime/graph_placement.h`: this file holds the graph's layout, those two hold what is
+ * `camel/graph/graph_placement.h`: this file holds the graph's layout, those two hold what is
  * asked of a node, and a change to a question recompiles the TUs that ask it rather than every TU
  * that holds a graph.
  */
@@ -53,9 +53,9 @@
 #include "camel/core/symbol.h"
 #include "camel/core/type/intern.h"
 #include "camel/graph/graph.h"
+#include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kinds.h"
 #include "camel/runtime/fact_slots.h"
-#include "camel/runtime/node_kind.h"
 #include "camel/utils/assert.h"
 
 #include "camel/core/operator_names.h"

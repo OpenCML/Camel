@@ -23,6 +23,8 @@
 | `camel/core/*.h`（根级） | `camel::core` | ModifierSet、operator 相关、GlobalConfig、DebugBreakpoint 等 |
 | `camel/core/graph_id.h` | `camel::runtime`（例外） | `GraphId`、`GraphIdAllocator` 是值类型，下移到 `camel/core/` 时保留原命名空间；改名单独成批 |
 | `camel/core/frame_layout.h` | `camel::runtime`（例外） | `FrameLayout` 是帧的布局记录，下移到 `camel/core/` 时保留原命名空间；改名单独成批 |
+| `camel/graph/node_kind.h` | `camel::runtime`（例外） | 节点引用与节点种类的事实表下移到 `camel/graph/` 时保留原命名空间；改名单独成批 |
+| `camel/graph/graph_placement.h` | `camel::runtime`（例外） | 节点放置问题下移到 `camel/graph/` 时保留原命名空间；改名单独成批 |
 | `camel/parse/*`（非 ast） | `camel::parse` | Parser、CST 相关 |
 | `camel/parse/ast/*` | `camel::parse::ast` | AST 节点与 Builder |
 | `camel/compile/gir/*` | `camel::compile::gir` | 图 IR、Graph、Node 等 |

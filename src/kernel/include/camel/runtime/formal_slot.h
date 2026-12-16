@@ -6,7 +6,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/slot.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 namespace camel::runtime {
 

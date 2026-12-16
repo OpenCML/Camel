@@ -16,7 +16,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_placement.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"

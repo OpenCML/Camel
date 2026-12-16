@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 namespace camel::transforms {
 

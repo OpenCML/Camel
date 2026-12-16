@@ -232,7 +232,7 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
 }
 
 /// A kind a graph can hold, in one row: the number the payload stores
-/// (`camel/runtime/node_kind.h`), the kind the view gives it, the word a reading prints for it, and
+/// (`camel/graph/node_kind.h`), the kind the view gives it, the word a reading prints for it, and
 /// the name the language's `NodeKind` gives it.
 ///
 /// The rows are in the order the language lists `NodeKind`'s variants, so a row's position is the

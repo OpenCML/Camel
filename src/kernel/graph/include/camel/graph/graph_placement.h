@@ -19,13 +19,15 @@
  * The four terms taken together -- may the node be dropped, moved, merged or left without an order
  * edge -- are not stated here: they are the fact layer's `core.arrangeable`
  * (`camel/facts/arrangeable.h`, `nodeIsFreelyArrangeable`), which reads these answers as its terms.
+ * The header lives in the graph layer with the kinds it names; its namespace stays `camel::runtime`
+ * until a later rename (docs/technical/12_namespace_convention.md).
  */
 
 #pragma once
 
 #include "camel/core/oper_id.h"
 #include "camel/core/oper_shape.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 namespace camel::core::type {
 class Type;

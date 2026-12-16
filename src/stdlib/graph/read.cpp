@@ -31,6 +31,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/canonical.h"
@@ -39,7 +40,6 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -736,7 +736,7 @@ slot_t freshResultKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// Whether running the node can raise a fault where it is written (`nodeMayFault`,
-/// camel/runtime/graph_placement.h): the fact that decides whether a statement nobody reads may
+/// camel/graph/graph_placement.h): the fact that decides whether a statement nobody reads may
 /// still be dropped. It is asked with the shapes the types state, the way the C++ sweep asks it, so
 /// an elementwise operator over fully fixed shapes is one that cannot fail.
 slot_t mayFaultKernel(ArgsView &, ArgsView &norm, Context &) {
