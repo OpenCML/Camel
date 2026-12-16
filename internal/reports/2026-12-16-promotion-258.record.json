@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 255,
-  "tip": "68692b4223f732e219db9bc774fa2ceace49dae5",
+  "promotion": 258,
+  "tip": "3e98e15e64b0d549ba40785e27e3b6d97bfc7f55",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/plan_regions.cpp (exec), src/compile/semantic/syntax_index.cpp (shared), src/compile/src/gir/builder.h (shared) and 6 more changed)",
+    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cpp/operator_rules.h (cpp), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/plan_regions.cpp (exec) changed)",
     "note": "1160 entries of the fast layer declare more than one back end (3914 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1160,
     "copies": 3914,
@@ -405,6 +405,7 @@
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
+      "test/plans/feat/para/plan_fork_writes.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
       "test/plans/feat/para/prl_stats.plan.toml",
       "test/plans/feat/para/work_pool.plan.toml",
@@ -489,16 +490,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 461,
-    "hash": "2bbef4f98fed2ee352c596a2643fffea842a63d80cb0e6a37fca7c354061cfc6"
+    "count": 462,
+    "hash": "64acc51df6bbbd5fde846624c97f5ac283c9957b90759895757784ce9ff0746c"
   },
   "jobs": 8,
-  "measured_at": "2026-12-16T04:07:39.073Z",
+  "measured_at": "2026-12-16T09:06:27.943Z",
   "readings": {
-    "total": 8452,
-    "pass": 8163,
-    "fail": 218,
-    "red": 218,
+    "total": 8458,
+    "pass": 8170,
+    "fail": 217,
+    "red": 217,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -512,17 +513,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-16-promotion-254-reds.tsv",
+    "against": "2026-12-16-promotion-257-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "trans.cpp named_struct_types"
-    ],
-    "vanished_reds": 5,
+    "unattributed_reds": [],
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -530,7 +529,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-16-promotion-255-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-16-promotion-258-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -541,48 +540,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "linear.loops/loops.err_space_several_sequences"
-  ],
-  "red_table": "internal/reports/2026-12-16-promotion-255-reds.tsv",
-  "red_table_rows": 218,
-  "durations_file": "internal/reports/2026-12-16-promotion-255-durations.tsv",
-  "durations_on": "record/promotion-255-68692b4223f7",
-  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-255-reds.tsv",
-  "new_red_names": [
-    "trans.cpp named_struct_types"
-  ],
-  "merges_in_range": [
-    "68692b4223 generated files checked and regenerated on the merged tree",
-    "b4a3a5d198 Merge fsh-dev into integration",
-    "86968983f0 Merge lane/C-1216-12-loop-for-a-tuple-pattern-in-the-formatter into integration",
-    "3fa637dea8 Merge lane/C-1210-1281-loop-pull-space into integration",
-    "5a60ff1ebe Merge lane/C-1216-15-the-chains-crossing-and-the-cycle into integration",
-    "fc683378b3 Merge lane/C-1216-6-fork-mirror-is-a-test-pass into integration",
-    "bdc44c76cd Merge lane/C-1216-19-arm-error-case-under-the-new-diagnosis into integration",
-    "cd00a6f4d7 Merge lane/C-1216-16-one-predicate-for-a-stream-in-a-value-position into integration",
-    "6399a83252 Merge lane/C-1210-1276-chunks-hands-out-its-segments into integration",
-    "3ed5eeba25 internal: the night's landing records and the two branches still in flight",
-    "ffc3066514 Merge the batch built at 6ec75457be72: lane/C-1210-1454-chain-order-placement, lane/C-1216-18-env-switch-in-the-ledger",
-    "2630c5bcc4 Merge the release item's list of the branches still in flight and the night's landing records",
-    "e037813a5e Merge fsh-dev into integration",
-    "02312acd22 Merge lane/release-0-3-0-t4-unit-renumber into integration",
-    "d1408956d2 Merge record/promotion-254-bd4cedd8e6a8 into integration",
-    "de12d7b431 Bring the card table that names the owners of the two reds the last reading added, and the two work items that hold them, onto the tip"
-  ],
-  "cards_read_at": "d0d408ab543f986b371db1927a660c5b915ae600",
+  "red_table": "internal/reports/2026-12-16-promotion-258-reds.tsv",
+  "red_table_rows": 217,
+  "durations_file": "internal/reports/2026-12-16-promotion-258-durations.tsv",
+  "durations_on": "record/promotion-258-3e98e15e64b0",
+  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-258-reds.tsv",
+  "cards_read_at": "3e98e15e64b0d549ba40785e27e3b6d97bfc7f55",
   "cards_at_publish": {
-    "read_at": "d0d408ab543f986b371db1927a660c5b915ae600",
-    "known_by_card": [
-      {
-        "case": "trans.cpp named_struct_types",
-        "card": "C-1216-23"
-      }
-    ],
+    "read_at": "3e98e15e64b0d549ba40785e27e3b6d97bfc7f55",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "bd4cedd8e6a88910a23857f7f03a9d4f6ef8c340",
-  "pushed_develop_sha": "68692b4223f732e219db9bc774fa2ceace49dae5",
+  "develop_before": "bd548983a8b38a34401e04775eb6878b3f85bd20",
+  "pushed_develop_sha": "3e98e15e64b0d549ba40785e27e3b6d97bfc7f55",
   "published_by": "promote.mjs publish, after the measurement"
 }
