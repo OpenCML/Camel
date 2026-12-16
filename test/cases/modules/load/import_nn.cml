@@ -1,0 +1,12 @@
+/**
+ * Imports `nn` and calls one tensor operator; the neural-network module brings the tensor module
+ * with it.
+ */
+
+import nn
+import tensor
+
+func main() sync {
+    let a = tensor::ones::<f32>([2, 2])
+    println(tensor::sum(a))
+}
