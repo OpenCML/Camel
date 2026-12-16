@@ -57,7 +57,8 @@ expect_stdout_contains = ["PASS one 'compiler_load' row"]
 timeout_ms = 60000
 # Two things a host can do wrong with the install entries, each read from its own side: no
 # compiler (kernel and standard library installed, a module written in Camel asked for) and two
-# threads asking for the compiler at the same moment. A host that installed nothing at all is the
+# threads asking for the compiler before it is installed, the second while the first is still in
+# the provider. A host that installed nothing at all is the
 # first case of this plan, which reads the report `Context::create` gives it. The reports are the
 # catalogue's own codes, so a case that passed because something else failed cannot pass here.
 
@@ -76,7 +77,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "install_diag.two_threads_install_the_compiler_once"
-desc = "Two threads ask for the compiler at the same moment with nothing installed: the provider runs once, both callers find it installed, the service they find is whole, and the phase record holds exactly one `compiler_load` row. The provider's count and the report's row are both read, not inferred from the absence of a crash."
+desc = "Two threads ask for the compiler before it is installed, the second while the first is still in the provider: the provider runs once, both callers find it installed, the service they find is whole, and the phase record holds exactly one `compiler_load` row. The provider's count and the report's row are both read, not inferred from the absence of a crash."
 kind = "behavior"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"

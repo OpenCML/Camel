@@ -95,6 +95,7 @@
 #include "stdlib/std/registrations.gen.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -223,36 +224,60 @@ int useNamedCamelPass(const std::string &modulePath, const std::string &function
 
 /// Counts the calls to the provider, so that "installed once" is a number and not an impression.
 std::atomic<int> providerCalls{0};
+/// The concurrent install holds the first caller inside the provider until the second has asked;
+/// every other mode leaves the gate closed.
+std::atomic<bool> providerGate{false};
+std::atomic<bool> providerEntered{false};
+std::atomic<bool> providerRelease{false};
 
 void countedProvider() {
     providerCalls.fetch_add(1);
+    if (providerGate.load(std::memory_order_acquire)) {
+        providerEntered.store(true, std::memory_order_release);
+        while (!providerRelease.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
     camel_install_compiler();
 }
 
-/// Two threads ask for the compiler at the same time, with nothing installed yet: the double check
-/// under the loader lock is what makes the provider run once, and both callers see one loader.
+/// Two threads ask for the compiler before it is installed: the first is held in the provider while
+/// the second asks, so both are in `installCompilerIfNeeded()` before the service exists; the
+/// double check under the loader lock is what makes the provider run once, and both callers see one
+/// loader. The phase recorder follows the thread that opens the phase (`phase_timer.h:29-30`), so
+/// the first caller is the one that enables recording; the phase row is therefore the install
+/// itself and not a scope opened on a thread the recorder ignores.
 int useConcurrentInstall() {
-    // Recording the phase lets the same run read how many times the install was opened, beside
-    // the provider's own count.
-    camel::utils::phase::enableRecording();
     camel::boot();
     camel::core::module::setCompilerProvider(&countedProvider);
-    std::atomic<bool> go{false};
+    providerGate.store(true, std::memory_order_release);
+    providerEntered.store(false, std::memory_order_release);
+    providerRelease.store(false, std::memory_order_release);
     bool firstLoader = false;
     bool secondLoader = false;
+    std::atomic<bool> secondAsked{false};
     std::thread first([&] {
-        while (!go.load(std::memory_order_acquire)) {
-        }
+        camel::utils::phase::enableRecording();
         firstLoader = camel::core::module::installCompilerIfNeeded();
     });
+    while (!providerEntered.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
     std::thread second([&] {
-        while (!go.load(std::memory_order_acquire)) {
-        }
+        secondAsked.store(true, std::memory_order_release);
         secondLoader = camel::core::module::installCompilerIfNeeded();
     });
-    go.store(true, std::memory_order_release);
+    while (!secondAsked.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    // Give the second caller time to reach the loader lock while the provider is still running;
+    // the readings do not depend on it (both callers return true either way), but the overlap is
+    // what makes "asked while the install was running" true of this run and not only of its code.
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    providerRelease.store(true, std::memory_order_release);
     first.join();
     second.join();
+    providerGate.store(false, std::memory_order_release);
 
     int compilerLoadRows   = 0;
     bool compilerLoadDetail = false;
@@ -406,9 +431,12 @@ int useCompilerOnly(const std::string &programPath) {
         }
         const auto prelude = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(
             context->preludeModule());
+        // The prelude is declared with every program: `checkPreludeDeclarations()` compiles it to
+        // Declared, and as a module that is not the entry it is not taken further here (a non-main
+        // module is built with the program it belongs to). "compiled" is that declaration pass.
         const bool preludeCompiled = prelude != nullptr && prelude->diagnostics() != nullptr &&
                                      !prelude->diagnostics()->hasErrors() &&
-                                     prelude->stage() >= camel::core::module::CompileStage::GCT;
+                                     prelude->stage() >= camel::core::module::CompileStage::Declared;
         std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
         const camel::runtime::Program *program = context->runtimeProgram();
         std::cout << "program: "
