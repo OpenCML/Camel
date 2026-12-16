@@ -2037,6 +2037,10 @@ void Builder::buildFuncBody(
             }
             measuredThroughOpenCallee_ = false;
         }
+        // The value a function returns carries the resources its pull reaches: an open stream
+        // return takes them from the returned stream parameter, call result, or producer node,
+        // while the function's own resources stay what its body reaches.
+        resolveOpenReturnStream(graph);
         if (recorder_) {
             recorder_->functionBuilt(
                 gct->origin(),

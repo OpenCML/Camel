@@ -1,0 +1,17 @@
+// An open stream function instantiated over a pure stream and a pure callback resolves to a
+// stream that promises no resource; reading it has no unnamed or conservative access.
+import stream
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+with <f: (x: T) => T>
+func mapped::<T>(s: T..) => T.. {
+    return each for x in s do f(x)
+}
+
+func main() {
+    let a = stream::from_array([1, 2])->mapped<inc>
+    each for x in a do println(x)
+}

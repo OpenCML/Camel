@@ -1,0 +1,24 @@
+// A stream function that only returns its stream parameter reaches nothing itself: defining it
+// is pure while the returned stream keeps the resources its argument names. Resolving the exit
+// from the function's own footprint would erase those resources. A stream whose parameter is
+// still open has no resource to fill from and stays conservative.
+import stream
+
+func lines(n: int) => int.. uses fs {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func pass::<T>(s: T..) => T.. {
+    return s
+}
+
+func relay(s: int..) => int.. {
+    return s
+}
+
+func main() {
+    let a = pass(lines(3))
+    each for x in a do println(x)
+    let b = relay(stream::from_array([7, 8]))
+    each for x in b do println(x)
+}
