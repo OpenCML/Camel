@@ -94,6 +94,6 @@ case = "../../../cases/linear/loops/arm_loops.cml"
 args = ["${case}", "test::arm_loop_regions", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["ARM_LOOP_REGIONS refused", "breaks the branch-arm invariant", "is in arm 0 of PICK", "is a region of the body (region 0)", "the condition and the body of a loop are regions of where the loop is", "then 6"]
+expect_stdout_contains = ["ARM_LOOP_REGIONS refused", "breaks the branch-arm invariant", "is in arm 0 of PICK", "is a region of the body (region 0)", "the condition, the filter and the body of a loop are regions of where the loop is", "then 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
