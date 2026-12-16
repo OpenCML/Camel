@@ -705,7 +705,8 @@ Block FunctionEmitter::lowerSequenceBody(
         out.push_back(
             Stmt::line(
                 hasValue ? std::format(
-                               "return rt::tailValue({});",
+                               "return rt::tailValue<{}>({});",
+                               current_->result,
                                withoutParentheses(valueOf(frame, result).text))
                          : std::string("return rt::tailValue();")));
         break;
@@ -2043,7 +2044,8 @@ std::optional<std::string> FunctionEmitter::functionValue(
         body = std::format("return {}(depth{}{});", name->second, args, captured);
     } else {
         body = std::format(
-            "return rt::tailValue(static_cast<{}>(rt::tailRun({}(depth{}{}))));",
+            "return rt::tailValue<{}>(static_cast<{}>(rt::tailRun({}(depth{}{}))));",
+            *wantedResult,
             *wantedResult,
             name->second,
             args,
@@ -2413,7 +2415,12 @@ bool FunctionEmitter::lowerCallValue(
             boundaryBody.push_back(Stmt::line("return rt::tailValue();"));
         } else {
             boundaryBody.push_back(
-                Stmt::line(std::format("return rt::tailValue({}({}));", fnName, callArgs)));
+                Stmt::line(
+                    std::format(
+                        "return rt::tailValue<{}>({}({}));",
+                        current_->result,
+                        fnName,
+                        callArgs)));
         }
         boundaryGuard.arms.emplace_back(fnName + ".opensBoundary()", std::move(boundaryBody));
         out.push_back(std::move(boundaryGuard));
