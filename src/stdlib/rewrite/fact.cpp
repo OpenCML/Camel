@@ -1054,8 +1054,10 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     }
 
     // A single-value query of a frozen graph is one of the program's value facts: the call-
-    // structure solve rooted at the program's entry answers it. A draft, a multi-parameter query
-    // and a query from inside a solve for a kind that solve does not carry stay local.
+    // structure solve rooted at the program's entry answers it when that solve has a value for the
+    // node. A draft, a multi-parameter query, a query from inside a solve for a kind that solve
+    // does not carry, and a node the solve has no value for (for example, a function value whose
+    // parameters the call structure cannot name) stay local: the fact's own clauses still answer.
     if (!fromDraft && !localOnly && parts.size() == 1 && source.graph != nullptr &&
         program != nullptr && program->root() != nullptr) {
         auto scope = ctx.factsStore().beginProgramScope(*program->root());
@@ -1068,8 +1070,6 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
             if (value) {
                 return static_cast<const FactValue *>(value.get())->value;
             }
-            throw err::FactQueryNoValue(
-                std::format("the fact '{}' has no value for this node", key));
         }
     }
 
