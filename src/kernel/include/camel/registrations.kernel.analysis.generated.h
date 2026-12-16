@@ -41,10 +41,18 @@ namespace camel::facts {
 ::camel::facts::KindId arrangeableKind(); // src/kernel/facts/facts.cpp
 } // namespace camel::facts
 
+namespace camel::facts {
+::camel::facts::KindId targetsKind(); // src/kernel/facts/program_kinds.cpp
+} // namespace camel::facts
+
+namespace camel::facts {
+::camel::facts::KindId callsKind(); // src/kernel/facts/program_kinds.cpp
+} // namespace camel::facts
+
 namespace camel::registrations::kernel {
 
 /// The number of fact kinds this table carries.
-constexpr ::std::size_t factKindCount() { return 6; }
+constexpr ::std::size_t factKindCount() { return 8; }
 
 /// Registers every fact kind this table carries, in the order the macros are written, and returns how
 /// many that was. Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
@@ -57,6 +65,8 @@ inline ::std::size_t installFactKinds() {
     ::camel::facts::instanceKind();
     ::camel::facts::reorderKind();
     ::camel::facts::arrangeableKind();
+    ::camel::facts::targetsKind();
+    ::camel::facts::callsKind();
     return factKindCount();
 }
 

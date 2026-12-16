@@ -1,0 +1,1067 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The program level of the fact store: a scope's fixed point, the snapshot a pinned scope reads,
+ * and the public `ProgramScope` and `Store::beginProgramScope`.
+ *
+ * The solve is one fixed point per scope, with two lands. The value land says what function each
+ * function-typed node may hold: a function constant, a closure or a gate over one is known to the
+ * owner's resolver, a parameter is the join of the actuals of the call sites that pass it, and a
+ * call's result is the join of the exits of the functions it may run, through a known function or
+ * through the call operation. The call land says which call sites exist and which functions they
+ * may run; it is read off the value land each round, and the two are iterated until nothing moves.
+ * A value that escapes to code the call structure cannot name (or an unknown value) makes the call
+ * land unknown for everyone; a function no call site names and no unknown caller reaches has its
+ * parameters at the top, because this scope is not its only possible caller.
+ *
+ * Everything the solve reads it snapshots when the scope begins: the set of nodes each graph had,
+ * so a node made after the solve is recognised, and the values it computed. A pinned read of a
+ * program fact answers from the snapshot, never through the general store path -- which may
+ * recompute, and so would answer a value the solve did not use. The same values are also stored
+ * under `Dependence::CallStructure`, stamped with the call structure's hash and the summaries the
+ * function's facts were derived from, so a read outside a scope can be answered and revalidated
+ * from what the scope solved.
+ */
+
+#include "program_internal.h"
+
+#include "camel/core/oper_shape.h"
+#include "camel/core/type/base.h"
+#include "camel/facts/core_kinds.h"
+#include "camel/graph/graph_view.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace camel::facts {
+
+// ---- the pinned scopes of a thread ------------------------------------------------------------
+
+std::vector<ProgramPin> &programPins() {
+    static thread_local std::vector<ProgramPin> pins;
+    return pins;
+}
+
+std::shared_ptr<ProgramState> pinnedStateFor(const Store &store, std::uint64_t identity) {
+    auto &pins = programPins();
+    for (auto it = pins.rbegin(); it != pins.rend(); ++it) {
+        if (it->store != &store || !it->state || it->state->dead) {
+            continue;
+        }
+        if (it->state->covers(identity)) {
+            return it->state;
+        }
+    }
+    return nullptr;
+}
+
+// ---- ProgramScope ----------------------------------------------------------------------------
+
+ProgramScope::ProgramScope(
+    std::shared_ptr<ProgramState> state, Store *store,
+    std::function<std::uint64_t(const graph::Graph &)> identity)
+    : state_(std::move(state)), store_(store), identity_(std::move(identity)) {}
+
+ProgramScope::ProgramScope(ProgramScope &&other) noexcept
+    : state_(std::move(other.state_)), store_(other.store_), identity_(std::move(other.identity_)) {
+    other.store_ = nullptr;
+}
+
+ProgramScope &ProgramScope::operator=(ProgramScope &&other) noexcept {
+    if (this != &other) {
+        if (store_ != nullptr && state_) {
+            store_->endProgramScope(*this);
+        }
+        state_       = std::move(other.state_);
+        store_       = other.store_;
+        identity_    = std::move(other.identity_);
+        other.store_ = nullptr;
+    }
+    return *this;
+}
+
+ProgramScope::~ProgramScope() {
+    if (store_ != nullptr && state_) {
+        store_->endProgramScope(*this);
+    }
+}
+
+bool ProgramScope::covers(const graph::Graph &function) const {
+    if (!state_ || !identity_) {
+        return false;
+    }
+    const std::uint64_t identity = identity_(function);
+    return identity != 0 && state_->covers(identity);
+}
+
+std::optional<Calls> ProgramScope::callsOf(const graph::Graph &function) const {
+    if (!state_ || !identity_) {
+        return std::nullopt;
+    }
+    const std::uint64_t identity = identity_(function);
+    if (identity == 0) {
+        return std::nullopt;
+    }
+    const auto it = state_->calls.find(identity);
+    return it == state_->calls.end() ? std::nullopt : std::optional<Calls>(it->second);
+}
+
+std::vector<ProgramCallSite> ProgramScope::callSitesOf(const graph::Graph &function) const {
+    std::vector<ProgramCallSite> out;
+    if (!state_ || !identity_) {
+        return out;
+    }
+    const std::uint64_t identity = identity_(function);
+    if (identity == 0 || !state_->covers(identity)) {
+        return out;
+    }
+    for (const ProgramCallSite &site : state_->sites) {
+        if (site.unknown ||
+            std::find(site.callees.begin(), site.callees.end(), identity) != site.callees.end()) {
+            out.push_back(site);
+        }
+    }
+    return out;
+}
+
+std::optional<Targets> ProgramScope::targetsOf(const graph::Graph &function, NodeId node) const {
+    if (!state_ || !identity_) {
+        return std::nullopt;
+    }
+    const std::uint64_t identity = identity_(function);
+    if (identity == 0) {
+        return std::nullopt;
+    }
+    const auto functions = state_->targets.find(identity);
+    if (functions == state_->targets.end()) {
+        return std::nullopt;
+    }
+    const auto value = functions->second.find(node);
+    return value == functions->second.end() ? std::nullopt : std::optional<Targets>(value->second);
+}
+
+bool ProgramScope::unknownCallers(const graph::Graph &function) const {
+    if (!state_ || !identity_) {
+        return true;
+    }
+    const std::uint64_t identity = identity_(function);
+    if (identity == 0) {
+        return true;
+    }
+    return state_->globalUnknown || state_->unknownCallers.contains(identity);
+}
+
+// ---- the solver ------------------------------------------------------------------------------
+
+namespace {
+
+constexpr std::uint64_t kHashSeed = 1469598103934665603ULL;
+
+struct Hasher {
+    std::uint64_t state = kHashSeed;
+
+    void byte(std::uint8_t value) {
+        state ^= value;
+        state *= 1099511628211ULL;
+    }
+    void add(std::uint64_t value) {
+        for (int i = 0; i < 8; ++i) {
+            byte(static_cast<std::uint8_t>((value >> (i * 8)) & 0xffu));
+        }
+    }
+    void add(bool value) { byte(value ? 1 : 0); }
+    std::uint64_t finish() const { return state == 0 ? 1 : state; }
+};
+
+void hashTargets(Hasher &hasher, const Targets &targets) {
+    hasher.add(targets.unknown);
+    hasher.add(static_cast<std::uint64_t>(targets.functions.size()));
+    for (const std::uint64_t function : targets.functions) {
+        hasher.add(function);
+    }
+}
+
+Targets bottomTargets() { return Targets{{}, false}; }
+Targets topTargets() { return Targets{{}, true}; }
+
+bool isFunctionValue(const graph::GraphView &view, graph::NodeRef ref) {
+    const camel::core::type::Type *type = view.typeOf(ref);
+    return type != nullptr && type->code() == camel::core::type::TypeCode::Function;
+}
+
+void normalize(Targets &targets) {
+    std::sort(targets.functions.begin(), targets.functions.end());
+    targets.functions.erase(
+        std::unique(targets.functions.begin(), targets.functions.end()),
+        targets.functions.end());
+}
+
+/// The join of two target sets: a choice among alternatives. Settled here, in the same shape as
+/// the kind's own `join`, so a fact the solve stores and a fact the kind computes outside a scope
+/// agree.
+Targets joinTargets(const Targets &left, const Targets &right) {
+    if (left.unknown || right.unknown) {
+        return topTargets();
+    }
+    Targets out = left;
+    out.functions.insert(out.functions.end(), right.functions.begin(), right.functions.end());
+    normalize(out);
+    return out;
+}
+
+struct Site {
+    std::uint64_t caller = 0;
+    graph::NodeRef node  = graph::kNoNode;
+    std::vector<std::uint64_t> callees;
+    bool unknown = false;
+
+    bool operator==(const Site &) const = default;
+};
+
+struct Function {
+    std::uint64_t identity       = 0;
+    const graph::Graph *graph    = nullptr;
+    const graph::GraphView *view = nullptr;
+    std::vector<graph::NodeRef> nodes;
+    /// The targets of each function-typed node, bottom when nothing reaches it yet.
+    std::map<NodeId, Targets> targets;
+    /// The function is an entry of the scope: unknown code may call it with unknown arguments.
+    bool external = false;
+    /// A function value of this function escaped to code the call structure cannot see.
+    bool unknownCalled = false;
+    /// No call site names this function and no unknown caller reaches it: its parameters are top.
+    bool forceTop = false;
+};
+
+struct Program {
+    std::map<std::uint64_t, Function> functions;
+    std::vector<Site> sites;
+    std::unordered_map<std::uint64_t, const graph::Graph *> knownGraphs;
+    bool globalUnknown = false;
+};
+
+std::uint64_t knowGraph(Program &program, const GraphAccess &graphs, const graph::Graph *graph) {
+    if (graph == nullptr || !graphs.identity) {
+        return 0;
+    }
+    const std::uint64_t identity = graphs.identity(*graph);
+    if (identity != 0) {
+        program.knownGraphs[identity] = graph;
+    }
+    return identity;
+}
+
+void addFunction(Program &program, const GraphAccess &graphs, std::uint64_t identity) {
+    if (program.functions.contains(identity)) {
+        return;
+    }
+    const auto known = program.knownGraphs.find(identity);
+    if (known == program.knownGraphs.end() || known->second == nullptr || !graphs.view) {
+        return;
+    }
+    const graph::GraphView *view = graphs.view(*known->second);
+    if (view == nullptr) {
+        return;
+    }
+    Function function;
+    function.identity = identity;
+    function.graph    = known->second;
+    function.view     = view;
+    for (const graph::NodeRef ref : view->nodes()) {
+        function.nodes.push_back(ref);
+    }
+    for (const graph::NodeRef ref : function.nodes) {
+        if (isFunctionValue(*view, ref)) {
+            function.targets.emplace(ref, bottomTargets());
+        }
+    }
+    program.functions.emplace(identity, std::move(function));
+}
+
+/// The targets of one node, from the current state of the fixed point. A node the round cannot
+/// answer yet is bottom (nothing known) when a later round can still add to it.
+Targets
+candidateFor(Program &program, Function &function, graph::NodeRef ref, const GraphAccess &graphs) {
+    const graph::GraphView &view = *function.view;
+    const graph::NodeKind kind   = view.kindOf(ref);
+
+    const auto targetsAt = [&](graph::NodeRef node) -> const Targets * {
+        const auto it = function.targets.find(node);
+        return it == function.targets.end() ? nullptr : &it->second;
+    };
+
+    // The actuals of the call sites that pass a parameter of this function.
+    const auto parameter = [&](std::size_t index) -> Targets {
+        if (function.external || function.forceTop || function.unknownCalled ||
+            program.globalUnknown) {
+            return topTargets();
+        }
+        Targets out = bottomTargets();
+        bool any    = false;
+        for (const Site &site : program.sites) {
+            if (site.unknown) {
+                return topTargets();
+            }
+            if (std::find(site.callees.begin(), site.callees.end(), function.identity) ==
+                site.callees.end()) {
+                continue;
+            }
+            any               = true;
+            const auto caller = program.functions.find(site.caller);
+            if (caller == program.functions.end()) {
+                return topTargets();
+            }
+            const std::span<const graph::NodeRef> actuals =
+                caller->second.view->inputs(site.node, graph::PortGroup::Normal);
+            if (index >= actuals.size()) {
+                return topTargets();
+            }
+            if (!isFunctionValue(*caller->second.view, actuals[index])) {
+                return topTargets();
+            }
+            const Targets *actual = nullptr;
+            const auto it         = caller->second.targets.find(actuals[index]);
+            if (it != caller->second.targets.end()) {
+                actual = &it->second;
+            }
+            out = actual == nullptr ? topTargets() : joinTargets(out, *actual);
+        }
+        return any ? out : bottomTargets();
+    };
+
+    const auto exitOf = [&](std::uint64_t calleeIdentity) -> std::optional<Targets> {
+        const auto callee = program.functions.find(calleeIdentity);
+        if (callee == program.functions.end() || callee->second.view == nullptr) {
+            return std::nullopt;
+        }
+        // The exit node is the value node itself (the GIR EXIT is a drawing of it): a
+        // function's own exit is the node whose type the caller receives.
+        const graph::NodeRef exit = callee->second.view->exit();
+        if (exit == graph::kNoNode || !isFunctionValue(*callee->second.view, exit)) {
+            return Targets{{}, false};
+        }
+        const auto it = callee->second.targets.find(exit);
+        if (it == callee->second.targets.end()) {
+            return Targets{{}, false};
+        }
+        return it->second;
+    };
+
+    const auto joinSideEffectFree = [&](std::span<const graph::NodeRef> sources) -> Targets {
+        Targets out = bottomTargets();
+        bool any    = false;
+        for (const graph::NodeRef source : sources) {
+            if (!isFunctionValue(view, source)) {
+                continue;
+            }
+            any                  = true;
+            const Targets *value = targetsAt(source);
+            if (value == nullptr) {
+                return topTargets();
+            }
+            out = joinTargets(out, *value);
+        }
+        return any ? out : topTargets();
+    };
+
+    switch (kind) {
+    case graph::NodeKind::Data:
+    case graph::NodeKind::Bind: {
+        if (graphs.functionTarget) {
+            if (const graph::Graph *target = graphs.functionTarget(*function.graph, ref)) {
+                if (const std::uint64_t identity = knowGraph(program, graphs, target);
+                    identity != 0) {
+                    return Targets{{identity}, false};
+                }
+            }
+        }
+        return topTargets();
+    }
+    case graph::NodeKind::Port: {
+        const auto ports = view.ports(graph::PortGroup::Normal);
+        for (std::size_t i = 0; i < ports.size(); ++i) {
+            if (ports[i] == ref) {
+                return parameter(i);
+            }
+        }
+        // A context or capture parameter is not an actual of the call: what the runtime binds to
+        // it is not in this scope's call structure.
+        return topTargets();
+    }
+    case graph::NodeKind::Func: {
+        if (!graphs.callee) {
+            return topTargets();
+        }
+        const graph::Graph *calleeGraph = graphs.callee(*function.graph, ref);
+        const std::uint64_t identity    = knowGraph(program, graphs, calleeGraph);
+        if (identity == 0) {
+            return topTargets();
+        }
+        if (!program.functions.contains(identity)) {
+            return bottomTargets();
+        }
+        const std::optional<Targets> value = exitOf(identity);
+        return value ? *value : bottomTargets();
+    }
+    case graph::NodeKind::Call: {
+        const std::span<const graph::NodeRef> with = view.inputs(ref, graph::PortGroup::Context);
+        if (with.empty() || !isFunctionValue(view, with[0])) {
+            return topTargets();
+        }
+        const Targets *callees = targetsAt(with[0]);
+        if (callees == nullptr || callees->unknown) {
+            return topTargets();
+        }
+        Targets out = bottomTargets();
+        for (const std::uint64_t callee : callees->functions) {
+            if (!program.functions.contains(callee)) {
+                continue;
+            }
+            const std::optional<Targets> value = exitOf(callee);
+            if (value) {
+                out = joinTargets(out, *value);
+            }
+        }
+        return out;
+    }
+    case graph::NodeKind::Gate:
+        return joinSideEffectFree(view.inputs(ref, graph::PortGroup::Normal));
+    case graph::NodeKind::Pick:
+        return joinSideEffectFree(view.armResultsOf(ref));
+    case graph::NodeKind::Oper: {
+        // A conversion, a clone, an entering or a refining carries a function value unchanged:
+        // the same function becomes the value with the node's type. Every other operator makes a
+        // value the analysis cannot name.
+        const camel::ops::OperShape shape = view.shapeOf(ref);
+        if (shape == camel::ops::OperShape::Conversion || shape == camel::ops::OperShape::Clone ||
+            shape == camel::ops::OperShape::Entering || shape == camel::ops::OperShape::Refining) {
+            return joinSideEffectFree(view.inputs(ref, graph::PortGroup::Normal));
+        }
+        return topTargets();
+    }
+    default:
+        if (view.branchOf(ref) != graph::kNoNode) {
+            return joinSideEffectFree(view.armResultsOf(ref));
+        }
+        return topTargets();
+    }
+}
+
+/// A function-typed value that is not forwarded to a call's actuals, a call's callee operand, or a
+/// pass-through node may be called by code this analysis does not see: it escapes.
+bool valueEscapes(
+    const graph::GraphView &view, graph::NodeRef node, graph::NodeRef exitNode, bool external) {
+    const auto normalEscapes = [&]() {
+        for (const graph::NodeRef user : view.users(node, graph::PortGroup::Normal)) {
+            if (user == exitNode) {
+                // A function's own return value is read by its callers, whose call results this
+                // analysis follows; only an entry's return value leaves the program. The value a
+                // caller receives is the call's result node, which is what escapes if it escapes.
+                if (!external) {
+                    continue;
+                }
+                return true;
+            }
+            const graph::NodeKind kind = view.kindOf(user);
+            if (kind == graph::NodeKind::Call || kind == graph::NodeKind::Func) {
+                continue;
+            }
+            if (kind == graph::NodeKind::Gate || kind == graph::NodeKind::Pick ||
+                view.branchOf(user) != graph::kNoNode || view.branchOf(node) != graph::kNoNode) {
+                continue;
+            }
+            if (kind == graph::NodeKind::Oper) {
+                const camel::ops::OperShape shape = view.shapeOf(user);
+                if (shape == camel::ops::OperShape::Conversion ||
+                    shape == camel::ops::OperShape::Clone ||
+                    shape == camel::ops::OperShape::Entering ||
+                    shape == camel::ops::OperShape::Refining) {
+                    continue;
+                }
+            }
+            return true;
+        }
+        return false;
+    };
+    if (normalEscapes()) {
+        return true;
+    }
+    for (const graph::NodeRef user : view.users(node, graph::PortGroup::Context)) {
+        const graph::NodeKind kind = view.kindOf(user);
+        if (kind == graph::NodeKind::Call) {
+            const auto with = view.inputs(user, graph::PortGroup::Context);
+            if (!with.empty() && with[0] == node) {
+                continue; // the callee operand is the call site's own question
+            }
+        }
+        // A captured value, a `with` argument, a bind target: it leaves the value path this
+        // analysis follows.
+        return true;
+    }
+    return false;
+}
+
+void findEscapes(Program &program, bool &changed) {
+    const bool wasGlobal = program.globalUnknown;
+    for (auto &[identity, function] : program.functions) {
+        if (function.view == nullptr) {
+            continue;
+        }
+        for (const auto &[node, targets] : function.targets) {
+            const bool atExit = function.external && node == function.view->exit();
+            if (!atExit &&
+                !valueEscapes(*function.view, node, function.view->exit(), function.external)) {
+                continue;
+            }
+            if (targets.unknown) {
+                program.globalUnknown = true;
+                continue;
+            }
+            for (const std::uint64_t callee : targets.functions) {
+                const auto it = program.functions.find(callee);
+                if (it != program.functions.end() && !it->second.unknownCalled) {
+                    it->second.unknownCalled = true;
+                    changed                  = true;
+                }
+            }
+        }
+    }
+    if (program.globalUnknown != wasGlobal) {
+        changed = true;
+    }
+}
+
+std::vector<Site> computeSites(Program &program, const GraphAccess &graphs) {
+    std::vector<Site> sites;
+    for (auto &[identity, function] : program.functions) {
+        if (function.view == nullptr) {
+            continue;
+        }
+        for (const graph::NodeRef ref : function.nodes) {
+            const graph::NodeKind kind = function.view->kindOf(ref);
+            if (kind == graph::NodeKind::Func) {
+                const graph::Graph *callee =
+                    graphs.callee ? graphs.callee(*function.graph, ref) : nullptr;
+                const std::uint64_t calleeIdentity = knowGraph(program, graphs, callee);
+                if (calleeIdentity == 0) {
+                    sites.push_back(Site{identity, ref, {}, true});
+                } else {
+                    sites.push_back(Site{identity, ref, {calleeIdentity}, false});
+                }
+                continue;
+            }
+            if (kind != graph::NodeKind::Call) {
+                continue;
+            }
+            const std::span<const graph::NodeRef> with =
+                function.view->inputs(ref, graph::PortGroup::Context);
+            if (with.empty() || !isFunctionValue(*function.view, with[0])) {
+                sites.push_back(Site{identity, ref, {}, true});
+                continue;
+            }
+            const auto callees = function.targets.find(with[0]);
+            if (callees == function.targets.end()) {
+                // A function-typed callee always has a targets slot; a missing one can only be a
+                // node this round has not reached, so leave the site out until it is seen.
+                continue;
+            }
+            if (callees->second.unknown) {
+                sites.push_back(Site{identity, ref, {}, true});
+                continue;
+            }
+            if (callees->second.functions.empty()) {
+                // A call through a value known to hold no function runs nothing.
+                continue;
+            }
+            sites.push_back(Site{identity, ref, callees->second.functions, false});
+        }
+    }
+    return sites;
+}
+
+void runFixedPoint(Program &program, const GraphAccess &graphs) {
+    bool changed = true;
+    for (int round = 0; changed && round < 100000; ++round) {
+        changed = false;
+
+        std::vector<Site> sites = computeSites(program, graphs);
+        if (sites != program.sites) {
+            program.sites = std::move(sites);
+            changed       = true;
+        }
+        const bool wasGlobal = program.globalUnknown;
+        for (const Site &site : program.sites) {
+            if (site.unknown) {
+                program.globalUnknown = true;
+            }
+        }
+        if (program.globalUnknown != wasGlobal) {
+            changed = true;
+        }
+
+        findEscapes(program, changed);
+
+        std::vector<std::uint64_t> discovered;
+        for (auto &[identity, function] : program.functions) {
+            if (function.view == nullptr) {
+                continue;
+            }
+            // The values of the nodes, propagated within the function until nothing moves: this is
+            // what lets a gate, a pick, a conversion or a clone over a parameter see the
+            // parameter's value, and what carries a call's result to the node that reads it.
+            bool local = true;
+            for (int pass = 0; local && pass < 10000; ++pass) {
+                local = false;
+                for (const graph::NodeRef ref : function.nodes) {
+                    if (!isFunctionValue(*function.view, ref)) {
+                        continue;
+                    }
+                    const Targets candidate = candidateFor(program, function, ref, graphs);
+                    const Targets joined    = joinTargets(function.targets[ref], candidate);
+                    if (joined != function.targets[ref]) {
+                        function.targets[ref] = joined;
+                        local                 = true;
+                        changed               = true;
+                    }
+                }
+            }
+            for (const auto &[node, targets] : function.targets) {
+                for (const std::uint64_t target : targets.functions) {
+                    if (!program.functions.contains(target) &&
+                        program.knownGraphs.contains(target)) {
+                        discovered.push_back(target);
+                    }
+                }
+            }
+        }
+        // A direct FUNC call reaches its callee even when its result is not a function value: the
+        // callee is part of the scope's call structure either way.
+        for (const Site &site : program.sites) {
+            for (const std::uint64_t callee : site.callees) {
+                if (!program.functions.contains(callee) && program.knownGraphs.contains(callee)) {
+                    discovered.push_back(callee);
+                }
+            }
+        }
+        std::sort(discovered.begin(), discovered.end());
+        discovered.erase(std::unique(discovered.begin(), discovered.end()), discovered.end());
+        for (const std::uint64_t identity : discovered) {
+            if (!program.functions.contains(identity)) {
+                addFunction(program, graphs, identity);
+                changed = true;
+            }
+        }
+    }
+}
+
+std::size_t knownSiteCount(const Program &program, std::uint64_t function) {
+    std::size_t count = 0;
+    for (const Site &site : program.sites) {
+        if (site.unknown) {
+            continue;
+        }
+        if (std::find(site.callees.begin(), site.callees.end(), function) != site.callees.end()) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+bool recursiveFunction(const Program &program, std::uint64_t start) {
+    std::vector<std::uint64_t> work;
+    std::unordered_set<std::uint64_t> seen;
+    for (const Site &site : program.sites) {
+        if (site.caller == start && !site.unknown) {
+            work.insert(work.end(), site.callees.begin(), site.callees.end());
+        }
+    }
+    while (!work.empty()) {
+        const std::uint64_t current = work.back();
+        work.pop_back();
+        if (current == start) {
+            return true;
+        }
+        if (!seen.insert(current).second) {
+            continue;
+        }
+        for (const Site &site : program.sites) {
+            if (site.caller == current && !site.unknown) {
+                work.insert(work.end(), site.callees.begin(), site.callees.end());
+            }
+        }
+    }
+    return false;
+}
+
+struct Marks {
+    std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> callers;
+    std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> callees;
+};
+
+Marks buildMarks(const Program &program) {
+    Marks marks;
+    for (const auto &[identity, function] : program.functions) {
+        (void)function;
+        marks.callers[identity];
+        marks.callees[identity];
+    }
+    for (const Site &site : program.sites) {
+        if (site.unknown) {
+            continue;
+        }
+        auto &callees = marks.callees[site.caller];
+        callees.insert(callees.end(), site.callees.begin(), site.callees.end());
+        for (const std::uint64_t callee : site.callees) {
+            marks.callers[callee].push_back(site.caller);
+        }
+    }
+    for (auto &[identity, callers] : marks.callers) {
+        (void)identity;
+        std::sort(callers.begin(), callers.end());
+        callers.erase(std::unique(callers.begin(), callers.end()), callers.end());
+    }
+    for (auto &[identity, callees] : marks.callees) {
+        (void)identity;
+        std::sort(callees.begin(), callees.end());
+        callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
+    }
+    return marks;
+}
+
+std::shared_ptr<ProgramState> buildState(
+    Program &program, const GraphAccess &graphs, std::uint64_t root, KindId targetsKindId,
+    KindId callsKindId) {
+    auto state           = std::make_shared<ProgramState>();
+    state->root          = root;
+    state->globalUnknown = program.globalUnknown;
+
+    const Marks marks = buildMarks(program);
+
+    std::unordered_map<std::uint64_t, Calls> calls;
+    for (const auto &[identity, function] : program.functions) {
+        Calls callFacts;
+        callFacts.sites = knownSiteCount(program, identity);
+        // A function no site names was settled as a possible unknown caller's callee (`forceTop`):
+        // its parameters are at the top, and its callers are not all known either.
+        callFacts.exact = !program.globalUnknown && !function.external && !function.unknownCalled &&
+                          !function.forceTop;
+        callFacts.recursive = recursiveFunction(program, identity);
+        calls[identity]     = callFacts;
+    }
+
+    // The summary of a function: what its body holds as function values, and the calls it makes
+    // and receives. A caller that read this function's answer is stale when this hash moves.
+    for (const auto &[identity, function] : program.functions) {
+        Hasher hasher;
+        for (const auto &[node, targets] : function.targets) {
+            hasher.add(static_cast<std::uint64_t>(node));
+            hashTargets(hasher, targets);
+        }
+        const Calls &callFacts = calls.at(identity);
+        hasher.add(callFacts.sites);
+        hasher.add(callFacts.exact);
+        hasher.add(callFacts.recursive);
+        hasher.add(function.external);
+        hasher.add(function.unknownCalled);
+        hasher.add(program.globalUnknown);
+        state->summaries[identity] = hasher.finish();
+    }
+
+    // The call structure: every call site and every function value it may run.
+    {
+        std::vector<Site> ordered = program.sites;
+        std::sort(ordered.begin(), ordered.end(), [](const Site &left, const Site &right) {
+            if (left.caller != right.caller) {
+                return left.caller < right.caller;
+            }
+            if (left.node != right.node) {
+                return left.node < right.node;
+            }
+            if (left.unknown != right.unknown) {
+                return left.unknown < right.unknown;
+            }
+            return left.callees < right.callees;
+        });
+        Hasher hasher;
+        for (const Site &site : ordered) {
+            hasher.add(site.caller);
+            hasher.add(static_cast<std::uint64_t>(site.node));
+            hasher.add(site.unknown);
+            hasher.add(static_cast<std::uint64_t>(site.callees.size()));
+            for (const std::uint64_t callee : site.callees) {
+                hasher.add(callee);
+            }
+        }
+        for (const auto &[identity, function] : program.functions) {
+            for (const auto &[node, targets] : function.targets) {
+                hasher.add(identity);
+                hasher.add(static_cast<std::uint64_t>(node));
+                hashTargets(hasher, targets);
+            }
+        }
+        hasher.add(program.globalUnknown);
+        state->callStructure = hasher.finish();
+    }
+
+    for (const auto &[identity, function] : program.functions) {
+        state->graphObjects[identity] = function.graph;
+        state->versions[identity] =
+            graphs.version && function.graph != nullptr ? graphs.version(*function.graph) : 0;
+        std::unordered_set<NodeId> nodes;
+        for (const graph::NodeRef ref : function.nodes) {
+            nodes.insert(static_cast<NodeId>(ref));
+        }
+        state->nodes[identity] = std::move(nodes);
+        state->calls[identity] = calls.at(identity);
+        state->targets[identity] =
+            std::unordered_map<NodeId, Targets>(function.targets.begin(), function.targets.end());
+        if (function.external || function.unknownCalled) {
+            state->unknownCallers.insert(identity);
+        }
+        if (program.globalUnknown) {
+            state->unknownCallers.insert(identity);
+        }
+
+        // The stamp of every fact anchored on this function: the call structure and the summaries
+        // of this function, its callers and its callees. A caller of this function read the value
+        // this function hands back; a callee's summary is read through its exit.
+        std::vector<std::uint64_t> functions;
+        functions.push_back(identity);
+        functions.insert(
+            functions.end(),
+            marks.callers.at(identity).begin(),
+            marks.callers.at(identity).end());
+        functions.insert(
+            functions.end(),
+            marks.callees.at(identity).begin(),
+            marks.callees.at(identity).end());
+        std::sort(functions.begin(), functions.end());
+        functions.erase(std::unique(functions.begin(), functions.end()), functions.end());
+        Reads reads;
+        reads.callDependent = true;
+        reads.callStructure = state->callStructure;
+        for (const std::uint64_t named : functions) {
+            reads.summaries.push_back(SummaryRead{named, state->summaries.at(named)});
+        }
+        reads.summaries.erase(
+            std::unique(
+                reads.summaries.begin(),
+                reads.summaries.end(),
+                [](const SummaryRead &left, const SummaryRead &right) {
+                    return left.graph == right.graph;
+                }),
+            reads.summaries.end());
+        state->functionReads[identity] = std::move(reads);
+
+        for (const auto &[node, targets] : function.targets) {
+            const ProgramValueKey key{targetsKindId, identity, node};
+            state->values[key] = std::make_shared<const Targets>(targets);
+        }
+        const ProgramValueKey key{callsKindId, identity, kWholeGraph};
+        state->values[key] = std::make_shared<const Calls>(calls.at(identity));
+    }
+
+    for (const Site &site : program.sites) {
+        state->sites.push_back(
+            ProgramCallSite{
+                site.caller,
+                static_cast<NodeId>(site.node),
+                site.callees,
+                site.unknown});
+    }
+    return state;
+}
+
+std::shared_ptr<ProgramState> solveProgram(
+    const GraphAccess &graphs, const graph::Graph &root,
+    std::span<const graph::Graph *> externalEntries) {
+    Program program;
+    const std::uint64_t rootIdentity = knowGraph(program, graphs, &root);
+    if (rootIdentity == 0) {
+        return nullptr;
+    }
+    addFunction(program, graphs, rootIdentity);
+    if (program.functions.contains(rootIdentity)) {
+        program.functions.at(rootIdentity).external = true;
+    }
+    for (const graph::Graph *entry : externalEntries) {
+        if (entry == nullptr || entry == &root) {
+            continue;
+        }
+        const std::uint64_t identity = knowGraph(program, graphs, entry);
+        if (identity == 0) {
+            continue;
+        }
+        addFunction(program, graphs, identity);
+        if (program.functions.contains(identity)) {
+            program.functions.at(identity).external = true;
+        }
+    }
+
+    runFixedPoint(program, graphs);
+
+    // A function no call site names and no unknown caller reaches: this scope is not its only
+    // caller, so its parameters are unknown. Settling that can make more values unknown, so the
+    // fixed point runs again until no function is left without a caller.
+    for (int round = 0; round < 100000; ++round) {
+        bool settled = false;
+        for (auto &[identity, function] : program.functions) {
+            if (function.forceTop || function.external || function.unknownCalled ||
+                program.globalUnknown) {
+                continue;
+            }
+            if (knownSiteCount(program, identity) == 0) {
+                function.forceTop = true;
+                settled           = true;
+            }
+        }
+        if (!settled) {
+            break;
+        }
+        runFixedPoint(program, graphs);
+    }
+
+    return buildState(program, graphs, rootIdentity, targetsKind(), callsKind());
+}
+
+} // namespace
+
+// ---- the store's program scope ---------------------------------------------------------------
+
+ProgramScope Store::beginProgramScope(
+    const graph::Graph &root, std::span<const graph::Graph *> externalEntries) {
+    std::lock_guard<std::mutex> solveLock(programMutex_);
+    if (!graphs_.view || graphs_.view(root) == nullptr) {
+        return {};
+    }
+    const std::uint64_t rootIdentity = graphs_.identity ? graphs_.identity(root) : 0;
+    if (rootIdentity == 0) {
+        return {};
+    }
+    std::shared_ptr<ProgramState> state;
+    if (externalEntries.empty()) {
+        // The default scope is solved once per graph: a read outside a scope, or a second scope
+        // over the same root, uses the solve that is still fresh.
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto solved = programs_.find(rootIdentity);
+        if (solved != programs_.end() && solved->second && solved->second->root == rootIdentity &&
+            solved->second->fresh(graphs_)) {
+            state = solved->second;
+        }
+    }
+    if (!state) {
+        state = solveProgram(graphs_, root, externalEntries);
+    }
+    if (!state) {
+        return {};
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        // The scope that was solved before for this root is replaced whole: what the new solve
+        // does not hold (a node that ceased to be a function value, a function that is no longer
+        // reached) must not be answered from the old scope.
+        for (auto it = entries_.begin(); it != entries_.end();) {
+            const KindInfo &info = kindInfo(it->first.kind);
+            const bool oldRoot =
+                info.program && !it->second.empty() && it->second[0].programRoot == state->root;
+            if (!oldRoot) {
+                ++it;
+                continue;
+            }
+            for (const Entry &entry : it->second) {
+                clearSlotsOfLocked(it->first.kind, entry);
+            }
+            it = entries_.erase(it);
+        }
+
+        for (const auto &[key, value] : state->values) {
+            const auto graph = state->graphObjects.find(key.graph);
+            if (graph == state->graphObjects.end() || graph->second == nullptr) {
+                continue;
+            }
+            const Anchor anchor{graph->second, key.node};
+            const std::span<const Anchor> anchors(&anchor, 1);
+
+            const std::uint64_t revision = graphs_.version ? graphs_.version(*graph->second) : 0;
+
+            Entry entry;
+            entry.anchors      = {anchor};
+            entry.value        = value;
+            entry.versions     = {VersionMark{key.graph, revision}};
+            entry.reads        = state->functionReads.at(key.graph);
+            entry.epoch        = 0;
+            entry.target       = 0;
+            entry.programRoot  = state->root;
+            entry.readsCovered = true;
+
+            Entry *slot  = nullptr;
+            auto &bucket = entries_[Key{key.kind, key.graph, anchor.node}];
+            for (auto &existing : bucket) {
+                if (existing.anchors.size() == 1 && existing.anchors[0].node == anchor.node &&
+                    existing.anchors[0].graph == anchor.graph) {
+                    slot = &existing;
+                    break;
+                }
+            }
+            if (slot != nullptr) {
+                *slot = std::move(entry);
+                publishProgramSlot(key.kind, slot->anchors, slot->value.get());
+            } else {
+                bucket.push_back(std::move(entry));
+                publishProgramSlot(key.kind, bucket.back().anchors, bucket.back().value.get());
+            }
+            named_.insert(anchor.graph);
+            counts_.puts++;
+        }
+        programs_[state->root] = state;
+    }
+
+    programPins().push_back(ProgramPin{this, state});
+    return ProgramScope(std::move(state), this, graphs_.identity);
+}
+
+void Store::endProgramScope(ProgramScope &scope) {
+    auto &pins = programPins();
+    for (auto it = pins.rbegin(); it != pins.rend(); ++it) {
+        if (it->store == this && it->state == scope.state_) {
+            pins.erase(std::next(it).base());
+            return;
+        }
+    }
+}
+
+void Store::invalidateProgramsLocked() {
+    for (auto &[root, state] : programs_) {
+        (void)root;
+        if (state) {
+            state->dead = true;
+        }
+    }
+    programs_.clear();
+}
+
+void Store::invalidateProgramsOfLocked(std::uint64_t identity) {
+    for (auto it = programs_.begin(); it != programs_.end();) {
+        if (it->second && it->second->covers(identity)) {
+            it->second->dead = true;
+            it               = programs_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+} // namespace camel::facts

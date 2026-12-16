@@ -34,6 +34,8 @@
 #include "camel/facts/facts.h"
 #include "camel/facts/registration.h"
 
+#include "program_internal.h"
+
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/core_values.h"
 
@@ -67,6 +69,13 @@ std::uint64_t declarationEpochNow() {
     return ops::Registry::instance().epoch() + core::OperatorTable::instance().declarationEpoch();
 }
 
+/// Whether a kind's value is owned by a program scope's snapshot. A program kind and every
+/// call-dependent kind read the one fixed point; the scope installs their values and is the only
+/// place they are stored from, so a read under a pin does not store a second copy beside it.
+bool scopeOwns(const KindInfo &info) {
+    return info.program || info.dependence == Dependence::CallStructure;
+}
+
 } // namespace
 
 namespace {
@@ -98,6 +107,39 @@ void checkKind(const KindInfo &info) {
     }
     if (!info.print) {
         reject(info.key, "a kind must say how its values are printed");
+    }
+    // The value laws of a kind that propagates across calls: a choice is the join of its
+    // alternatives, two equivalent writings agree on the meet, and an unknown is the top. All
+    // three or none, and instead of a merge: what a union of parts is and what two writings of one
+    // value agree on are different questions.
+    const bool anyValueLaw = info.join || info.meet || info.top;
+    if (anyValueLaw) {
+        if (!(info.join && info.meet && info.top)) {
+            reject(
+                info.key,
+                "a kind states join, meet and top together: the value of a choice, the value two "
+                "equivalent writings agree on, and the value of an unknown");
+        }
+        if (info.merges || info.merge) {
+            reject(
+                info.key,
+                "a kind states join, meet and top instead of a merge: a union of parts and an "
+                "agreement of two writings are different laws");
+        }
+    }
+    if (info.program) {
+        if (info.cls != Class::Derived) {
+            reject(
+                info.key,
+                "a program-level fact is derived: it is solved from the program's calls and "
+                "function values, not read from the graph");
+        }
+        if (info.dependence != Dependence::CallStructure) {
+            reject(
+                info.key,
+                "a program-level fact depends on the call structure: its stamp must hold the call "
+                "structure and the summaries it read");
+        }
     }
     if (info.cls == Class::Content) {
         // The graph's content: read from the view each time, never stored, so it states no law
@@ -445,6 +487,20 @@ Reads ReadLog::take() {
                 return left.in == right.in && left.name == right.name && left.holds == right.holds;
             }),
         taken.names.end());
+    std::sort(
+        taken.summaries.begin(),
+        taken.summaries.end(),
+        [](const SummaryRead &left, const SummaryRead &right) {
+            return std::tie(left.graph, left.version) < std::tie(right.graph, right.version);
+        });
+    taken.summaries.erase(
+        std::unique(
+            taken.summaries.begin(),
+            taken.summaries.end(),
+            [](const SummaryRead &left, const SummaryRead &right) {
+                return left.graph == right.graph && left.version == right.version;
+            }),
+        taken.summaries.end());
     return taken;
 }
 
@@ -512,7 +568,9 @@ std::vector<Store *> liveStoreList() {
 
 } // namespace
 
-GraphAccess frozenGraphs(std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee) {
+GraphAccess frozenGraphs(
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee,
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget) {
     return GraphAccess{
         .view = [](const graph::Graph &graph) { return &graph.view(); },
         .identity =
@@ -531,6 +589,9 @@ GraphAccess frozenGraphs(std::function<const graph::Graph *(const graph::Graph &
         // The owner's answer, when it gave one: a graph does not know its program, so the walk
         // across a call asks whoever holds the graphs (facts.h, GraphAccess::callee).
         .callee = std::move(callee),
+        // Which graph a function value denotes: the owner's answer for the same reason, because a
+        // graph does not know its program (facts.h, GraphAccess::functionTarget).
+        .functionTarget = std::move(functionTarget),
         // The graph's own slots: written and cleared by the store, read by whoever has the graph
         // (camel/runtime/fact_slots.h). A draft keeps none, and these writes land nowhere.
         .setSlot = [](const graph::Graph &graph,
@@ -679,6 +740,10 @@ bool Store::aliveLocked(const graph::Graph *graph) const {
     return alive_.find(graph) != alive_.end();
 }
 
+void Store::publishProgramSlot(KindId kind, std::span<const Anchor> anchors, const void *value) {
+    publishSlot(graphs_, kind, kindInfo(kind).scope, anchors, value);
+}
+
 void Store::clearSlotsOfLocked(KindId kind, const Entry &entry) {
     for (const Anchor &anchor : entry.anchors) {
         // A graph that has ended is not cleared through: its slot went with it, and the entry that
@@ -724,6 +789,9 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
         return;
     }
     std::lock_guard lock(mutex_);
+    // A graph of a solved scope ended: the state cannot be read through it any more. The sweep
+    // below removes the entries that name the graph in any anchor.
+    invalidateProgramsOfLocked(identity);
     // Nothing of this store names the graph and it was never told about it: there is no entry to
     // drop and no slot of this store to clear, so the sweep below would visit every entry to find
     // that out.
@@ -808,6 +876,7 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
 }
 Store::~Store() {
     removeLiveStore(this);
+    invalidateProgramsLocked();
     // A graph may outlive the store (the store goes with its context; a frozen graph can be freed
     // after it). Every slot this store published is cleared while the values it names are still
     // its own -- after this body they are released with the entries, and a slot left behind would
@@ -857,6 +926,43 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
         return nullptr;
     }
 
+    // A call-dependent fact is not validated by the versions of its anchored graph alone: its
+    // stamp holds the call structure and the summaries it was derived from. The state it was
+    // solved under is the one a pinned scope holds (the innermost one that covers the anchor), or
+    // the default scope rooted at the anchor's graph. A value that is not the exact snapshot of
+    // that state is not this fact, even when the hashes happen to match: a scope's answer is the
+    // one its fixed point used, and a different scope may have made the same function's parameter
+    // unknown for a reason the hash mentions only as the scope's input.
+    const KindInfo &info = kindInfo(kind);
+    if (info.dependence == Dependence::CallStructure) {
+        std::shared_ptr<ProgramState> state = pinnedStateFor(*this, identity);
+        if (!state) {
+            const auto solved = programs_.find(identity);
+            if (solved != programs_.end()) {
+                state = solved->second;
+            }
+        }
+        bool valid = state && !state->dead && state->fresh(graphs_) && it->programRoot != 0 &&
+                     it->programRoot == state->root && state->readsHold(it->reads);
+        if (valid && scopeOwns(info)) {
+            const auto snapshot =
+                state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
+            valid = snapshot != state->values.end() && snapshot->second == it->value;
+        }
+        if (valid) {
+            status = Status::Valid;
+            return &*it;
+        }
+        clearSlotsOfLocked(kind, *it);
+        list.erase(it);
+        if (list.empty()) {
+            entries_.erase(bucket);
+        }
+        status = Status::Stale;
+        ++counts_.stale;
+        return nullptr;
+    }
+
     // The stamp: a few integer comparisons.
     const auto versions = versionsOf(anchors, graphs_);
     bool current        = versions.size() == it->versions.size();
@@ -874,8 +980,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // The precise rule: the graph's content moved, but the owner versions what this fact reported
     // reading and every one of those is unchanged, so the answer still holds. The entry keeps its
     // value and its stamp moves with the graph, so the next read is a plain hit.
-    const KindInfo &info = kindInfo(kind);
-    bool readsHold       = false;
+    bool readsHold = false;
     if (info.dependence == Dependence::Reported && it->readsCovered &&
         !(it->nodeMarks.empty() && it->regionMarks.empty())) {
         readsHold = true;
@@ -967,6 +1072,29 @@ Store::getValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t targ
         ReadLog log;
         return info.compute ? info.compute(anchors, graphs_, log) : nullptr;
     }
+    if (scopeOwns(info)) {
+        // A pinned scope answers its own snapshot, and answers it even when an inner scope has
+        // replaced the store's entries since: the fixed point the outer computation is using is
+        // the one its scope solved. A node the snapshot does not hold has no answer here; the
+        // local computation is what `obtain` falls back to.
+        const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
+        if (const auto state = pinnedStateFor(*this, identity); state && state->covers(identity)) {
+            const auto it = state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
+            return it == state->values.end() ? nullptr : it->second;
+        }
+        // Outside a scope a program fact is the default scope rooted at its own graph. The scope
+        // ends with this read; its solve stays in the store for the next reader while it is fresh.
+        ProgramScope defaultScope = beginProgramScope(*anchors[0].graph);
+        if (defaultScope) {
+            if (const auto state = pinnedStateFor(*this, identity);
+                state && state->covers(identity)) {
+                const auto it =
+                    state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
+                return it == state->values.end() ? nullptr : it->second;
+            }
+        }
+        return nullptr;
+    }
     std::lock_guard lock(mutex_);
     Status status;
     if (Entry *entry = find(kind, anchors, target, status)) {
@@ -979,10 +1107,20 @@ Store::getValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t targ
 
 std::shared_ptr<const void>
 Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t target) {
+    const KindInfo &info = kindInfo(kind);
+    // A read outside a program scope holds the default scope for the whole read, so a local
+    // computation of a node the snapshot does not hold is still an answer the pinned scope owns
+    // and not a second fact stored beside it.
+    ProgramScope defaultScope;
+    if (scopeOwns(info) && !anchors.empty() && anchors[0].graph != nullptr && graphs_.identity) {
+        const std::uint64_t scopeIdentity = identityOf(graphs_, *anchors[0].graph);
+        if (scopeIdentity != 0 && !pinnedStateFor(*this, scopeIdentity)) {
+            defaultScope = beginProgramScope(*anchors[0].graph);
+        }
+    }
     if (std::shared_ptr<const void> value = getValue(kind, anchors, target)) {
         return value;
     }
-    const KindInfo &info = kindInfo(kind);
     if (!info.compute) {
         return nullptr;
     }
@@ -1004,6 +1142,14 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
         // An access without an owner has no identity either (facts.h, GraphAccess): this read still
         // answers, and what it computed is not stored -- a fact that cannot be keyed cannot be
         // found again.
+        return value;
+    }
+    if (scopeOwns(info) && pinnedStateFor(*this, identity)) {
+        // A pinned scope answers its own snapshot. What the kind computed here is the local
+        // computation of a node the snapshot does not hold (a node made after the solve), or of a
+        // fact the scope did not compute: it is the answer for this read, and storing it beside
+        // the snapshot would be a second holder for a value the scope's fixed point may not have
+        // used.
         return value;
     }
     Entry entry;
@@ -1059,6 +1205,24 @@ Status Store::probe(KindId kind, std::span<const Anchor> anchors, std::uint64_t 
     if (info.cls == Class::Content) {
         return Status::Valid; // read from the graph, never stored, never stale
     }
+    if (scopeOwns(info)) {
+        const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
+        if (const auto state = pinnedStateFor(*this, identity); state && state->covers(identity)) {
+            return state->values.contains(ProgramValueKey{kind, identity, anchors[0].node})
+                       ? Status::Valid
+                       : Status::Absent;
+        }
+        ProgramScope defaultScope = beginProgramScope(*anchors[0].graph);
+        if (defaultScope) {
+            if (const auto state = pinnedStateFor(*this, identity);
+                state && state->covers(identity)) {
+                return state->values.contains(ProgramValueKey{kind, identity, anchors[0].node})
+                           ? Status::Valid
+                           : Status::Absent;
+            }
+        }
+        return Status::Absent;
+    }
     std::lock_guard lock(mutex_);
     Status status;
     (void)find(kind, anchors, target, status);
@@ -1101,6 +1265,11 @@ void Store::invalidate(KindId kind, std::span<const Anchor> anchors) {
         return;
     }
     std::lock_guard lock(mutex_);
+    if (info.program || info.dependence == Dependence::CallStructure) {
+        // A program fact asked to be invalidated: the call structure's answers are one solve, so
+        // every state is dropped, not only this entry's.
+        invalidateProgramsLocked();
+    }
     auto bucket = entries_.find(Key{kind, identity, anchors[0].node});
     if (bucket == entries_.end()) {
         return;
@@ -1127,6 +1296,9 @@ void Store::invalidateGraph(const graph::Graph *graph) {
     // row of the map, and `graph` names that row whichever version it is.
     const std::uint64_t identity = identityOf(graphs_, *graph);
     std::lock_guard lock(mutex_);
+    // A graph of a solved scope moved or was dropped: the scope's answers were computed against
+    // the graph it saw, so the whole state goes and the next read solves again.
+    invalidateProgramsOfLocked(identity);
     for (auto it = entries_.begin(); it != entries_.end();) {
         if (it->first.graph != identity) {
             ++it;
@@ -1141,6 +1313,7 @@ void Store::invalidateGraph(const graph::Graph *graph) {
 
 void Store::clear() {
     std::lock_guard lock(mutex_);
+    invalidateProgramsLocked();
     for (const auto &[key, list] : entries_) {
         for (const Entry &entry : list) {
             clearSlotsOfLocked(key.kind, entry);

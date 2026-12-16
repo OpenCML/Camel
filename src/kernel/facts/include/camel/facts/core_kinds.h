@@ -37,4 +37,13 @@ KindId instanceKind();
 /// instance combines by and the permissions the program granted it. No merge, for the same kind of
 /// reason.
 KindId reorderKind();
+
+/// The kind `core.targets`: the functions a value may be, as the identity of each candidate's
+/// graph (`Targets`). One node, program-level: the answer comes from the call structure and the
+/// value facts of the functions it reaches.
+KindId targetsKind();
+
+/// The kind `core.calls`: the call sites one function receives (`Calls`), as the call structure
+/// found them. One graph, program-level.
+KindId callsKind();
 } // namespace camel::facts

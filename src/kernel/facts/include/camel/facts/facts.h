@@ -99,6 +99,15 @@ class Graph;
 
 namespace camel::facts {
 
+/// The solved program state a `ProgramScope` holds: what one scope's fixed point found. Defined
+/// with the solver; a store keeps the latest state per scope root and shares it with the scopes
+/// that read it.
+struct ProgramState;
+
+/// The store a `ProgramScope` is pinned on: defined below, and named here before the scope's
+/// constructor.
+class Store;
+
 /// The number a view gives a node: stable on one version line of the graph, which is all a fact
 /// needs, since a fact is about one version (docs/design/graph-store).
 using NodeId = std::uint32_t;
@@ -136,6 +145,15 @@ struct NameRead {
     const graph::Graph *holds = nullptr;
 };
 
+/// One function summary a value fact was derived from, as the stamp carries it: the function's
+/// graph identity and the hash of its summary at the time.
+struct SummaryRead {
+    std::uint64_t graph   = 0;
+    std::uint64_t version = 0;
+
+    bool operator==(const SummaryRead &) const = default;
+};
+
 /// What a computation read: the record its stamp is made of.
 struct Reads {
     /// The nodes whose own content it read (a node's version, not its graph's).
@@ -150,6 +168,15 @@ struct Reads {
     /// It read something no node's own version covers (who uses a node, a permission granted by an
     /// enclosing scope): the fact stays on the conservative rule and goes stale with its graph.
     bool uncovered = false;
+
+    /// The fact was derived from a call structure: the calls the program makes and the function
+    /// values they run (`callStructure` is the hash of that structure) and the summaries of the
+    /// functions it read (`summaries`). Its stamp also holds the call structure's hash and those
+    /// summaries' versions, so a change in either invalidates it without the anchored graph moving
+    /// (`Dependence::CallStructure`).
+    bool callDependent          = false;
+    std::uint64_t callStructure = 0;
+    std::vector<SummaryRead> summaries;
 
     /// It read a record: the stamp holds the operator registry's epoch as well, since a record
     /// completed after the fact was computed may change the answer.
@@ -213,6 +240,15 @@ struct GraphAccess {
     /// without it can only report that it cannot.
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee;
 
+    /// The graph the function value at `NodeId` of `graph` denotes, when the program names it
+    /// statically: a function constant's graph, or the body a closure runs, or the value a gate
+    /// forwards there. Null when the value names no graph this owner holds -- a parameter, a
+    /// call's result, a value a back end made at run time: the fact that names targets reports the
+    /// value as unknown rather than guessing. The owner answers, because a graph does not know
+    /// its program (see `callee`); a store made without it treats every function constant as
+    /// unknown.
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget;
+
     /// Where the graph keeps a fact of `kind`, so that a reader that has the graph reaches it with
     /// one indexed load (`camel/runtime/fact_slots.h`, `GCGraph::factSlot`). The store writes the
     /// slot when it stores the fact and clears it before it releases the value; a graph that keeps
@@ -237,6 +273,18 @@ class ReadLog {
     void record(ops::OperId id) { reads_.records.push_back(id); }
     /// A read the owner versions no node for (see `Reads::uncovered`).
     void uncovered() { reads_.uncovered = true; }
+    /// The call structure the fact was derived from (see `Reads::callStructure`).
+    void callStructure(std::uint64_t hash) {
+        reads_.callDependent = true;
+        reads_.callStructure = hash;
+    }
+    /// One function summary the fact read, and the summary's version then. A summary read is a
+    /// call-dependent read even when the computation names no call structure of its own: the
+    /// stamp has to remember the summary it was derived from.
+    void summary(std::uint64_t graph, std::uint64_t version) {
+        reads_.callDependent = true;
+        reads_.summaries.push_back(SummaryRead{graph, version});
+    }
 
     /// The record so far, sorted and de-duplicated: two computations that read the same things
     /// produce the same stamp whatever order they read them in.
@@ -279,6 +327,14 @@ enum class Dependence : std::uint8_t {
     /// callee, a nested graph, a function constant's graph, at any depth), makes it stale. What
     /// a fact computed by code written before this framework declares.
     Anchors,
+    /// The reported rule plus the call structure and the summaries of the functions the fact
+    /// read: the fact is stale when the calls the program makes or the function values they run
+    /// changed, or when one of those functions' summaries changed, although the anchored graph
+    /// stands still. The stamp holds the call structure's hash and the per-function summary
+    /// versions (`Reads::callStructure`, `Reads::summaries`). A value that also reports its
+    /// reads keeps the reported rule for them; what a fact that reads no call reports keeps the
+    /// ordinary rule.
+    CallStructure,
 };
 
 /// The type-erased registration of a kind, as the registry keeps it.
@@ -303,6 +359,10 @@ struct KindInfo {
     /// with the object instead, because the version it would move to is another object and the
     /// pointer would name memory that is freed. The execution plan is one.
     bool perObject = false;
+    /// Whether the value is a program-level answer: one that needs the call structure and the
+    /// functions a scope reaches, not the anchored graph alone. A read outside a scope computes it
+    /// in the default scope rooted at the anchored graph (`Store::beginProgramScope`).
+    bool program = false;
 
     /// How to compute it, which is also the validator: a verify recomputes and compares. Null only
     /// for a kind computed by its owner alone (a module's fact) or for a Content kind (whose
@@ -312,6 +372,16 @@ struct KindInfo {
         compute;
     /// The law that makes two values one value (see Kind::merge). Null when the kind has none.
     std::function<std::shared_ptr<const void>(const void *left, const void *right)> merge;
+    /// The value laws of a kind that propagates across calls, kept apart from `merge`: `join` is
+    /// the value of a choice among alternatives (the union of what the alternatives may be), `meet`
+    /// the value two equivalent writings agree on (the intersection of what must hold), and `top`
+    /// the value of an unknown -- what a parameter with no known caller and a call with no known
+    /// callee are worth. A kind states all three or none, and a kind that states them states no
+    /// `merge`: what a union of parts is and what two writings of one value must agree on are
+    /// different laws. `top` returns null only for a kind with no unknown value.
+    std::function<std::shared_ptr<const void>(const void *left, const void *right)> join;
+    std::function<std::shared_ptr<const void>(const void *left, const void *right)> meet;
+    std::function<std::shared_ptr<const void>()> top;
     std::function<bool(const void *, const void *)> equal;
     std::function<std::string(const void *)> print;
 
@@ -339,6 +409,10 @@ struct KindInfo {
  *             the value of another, the value of the union. Stating it is what makes the kind an
  *             analysis rather than a cache (design principles red line 4); a kind with no merge
  *             must state why in its own file.
+ *   join, meet, top   the value laws of a kind that propagates across calls (`KindInfo`): the
+ *             value of alternatives, the value equivalent writings agree on, and the value of an
+ *             unknown. Stated together or not at all, and instead of `merge`.
+ *   program   the value is a program-level answer, computed in a scope; see `KindInfo::program`.
  *   print     one line of text, which is what `camel inspect --facts` shows. Required.
  *   encode / decode   a portable text form of the value and the value it reads back to (a back
  *             end's cross-process cache). Content and Derived kinds only, and both or neither.
@@ -352,9 +426,13 @@ template <typename T> struct Kind {
     Scope scope           = Scope::Node;
     Dependence dependence = Dependence::Reported;
     bool monotone         = false;
+    bool program          = false;
     std::function<std::optional<T>(std::span<const Anchor>, const GraphAccess &, ReadLog &)>
         compute;
     std::function<std::optional<T>(const T &left, const T &right)> merge;
+    std::function<std::optional<T>(const T &left, const T &right)> join;
+    std::function<std::optional<T>(const T &left, const T &right)> meet;
+    std::function<std::optional<T>()> top;
     std::function<std::string(const T &)> print;
     std::function<std::vector<std::vector<Anchor>>(const graph::GraphView &)> anchorsIn;
     std::function<std::optional<std::string>(const T &)> encode;
@@ -379,6 +457,7 @@ template <typename T> KindId registerKind(Kind<T> kind) {
         .dependence = kind.dependence,
         .merges     = bool(kind.merge),
         .monotone   = kind.monotone,
+        .program    = kind.program,
         .anchorsIn  = std::move(kind.anchorsIn),
     };
     if (kind.compute) {
@@ -399,6 +478,26 @@ template <typename T> KindId registerKind(Kind<T> kind) {
         info.merge = [merge = std::move(kind.merge)](const void *left, const void *right) {
             std::optional<T> value =
                 merge(*static_cast<const T *>(left), *static_cast<const T *>(right));
+            return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
+        };
+    }
+    if (kind.join) {
+        info.join = [join = std::move(kind.join)](const void *left, const void *right) {
+            std::optional<T> value =
+                join(*static_cast<const T *>(left), *static_cast<const T *>(right));
+            return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
+        };
+    }
+    if (kind.meet) {
+        info.meet = [meet = std::move(kind.meet)](const void *left, const void *right) {
+            std::optional<T> value =
+                meet(*static_cast<const T *>(left), *static_cast<const T *>(right));
+            return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
+        };
+    }
+    if (kind.top) {
+        info.top = [top = std::move(kind.top)]() -> std::shared_ptr<const void> {
+            std::optional<T> value = top();
             return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
         };
     }
@@ -472,6 +571,85 @@ struct StoredFact {
     std::uint64_t target = 0;
 };
 
+/// The functions a value may be: the graph identities of the functions a function value denotes.
+/// `unknown` when the analysis cannot name them -- the value is a parameter with no known caller,
+/// a call with no known callee, or a value a back end made. An unknown stands for "any function",
+/// so it is the top of the law; an empty known set means the value denotes no function of the
+/// scope.
+struct Targets {
+    std::vector<std::uint64_t> functions;
+    bool unknown = false;
+
+    bool operator==(const Targets &) const = default;
+};
+
+/// What is known about the calls one function receives: how many call sites name it (`sites`),
+/// whether every caller is among those sites (`exact`), and whether it can reach itself
+/// (`recursive`). A function with no visible caller has no known sites; a fact that needs a known
+/// caller for every call reads `exact` as false.
+struct Calls {
+    std::uint64_t sites = 0;
+    bool exact          = false;
+    bool recursive      = false;
+
+    bool operator==(const Calls &) const = default;
+};
+
+/// One call site of the call structure: `node` in `caller` calls the functions in `callees`. A
+/// call whose callee set is unknown is one site with `unknown` set and no callees.
+struct ProgramCallSite {
+    std::uint64_t caller = 0;
+    NodeId node          = kWholeGraph;
+    std::vector<std::uint64_t> callees;
+    bool unknown = false;
+};
+
+/// The fixed point of the program facts, and the pin that makes its answers the ones a read
+/// inside it gets.
+///
+/// A scope is rooted at one function and reaches the functions its calls and function values
+/// reach. Its solve is one fixed point: function values are targets, the call structure and the
+/// summaries are its results, and the value facts of every function in it are the answers the
+/// scope holds. A read while the scope is live answers from the snapshot it took when it began:
+/// the values the scope computed and the nodes it found, so a value the computation itself asks
+/// for is the one the scope solved, even if the graph moved after it began (`beginProgramScope`).
+/// A node created after the scope began has no snapshot value and is computed by the kind's local
+/// computation; outside a scope the store answers program facts from the default scope rooted at
+/// the anchor's graph.
+class ProgramScope {
+  public:
+    ProgramScope() = default;
+    ProgramScope(ProgramScope &&other) noexcept;
+    ProgramScope &operator=(ProgramScope &&other) noexcept;
+    ProgramScope(const ProgramScope &)            = delete;
+    ProgramScope &operator=(const ProgramScope &) = delete;
+    ~ProgramScope();
+
+    explicit operator bool() const { return state_ != nullptr; }
+
+    /// Whether this scope solved `function` (its graph identity is one of the scope's).
+    bool covers(const graph::Graph &function) const;
+    /// The calls `function` receives in this scope's call structure, when the scope contains it.
+    std::optional<Calls> callsOf(const graph::Graph &function) const;
+    /// The call sites that may call `function`, including the sites whose callee set is unknown
+    /// (those are not in this scope's `callsOf` count and make `exact` false).
+    std::vector<ProgramCallSite> callSitesOf(const graph::Graph &function) const;
+    /// The targets fact of `node` in `function`, when the scope solved it.
+    std::optional<Targets> targetsOf(const graph::Graph &function, NodeId node) const;
+    /// Whether unknown code may call `function` (it is an entry of the scope, or a function value
+    /// of it escaped to code the call structure cannot see).
+    bool unknownCallers(const graph::Graph &function) const;
+
+  private:
+    friend class Store;
+    ProgramScope(
+        std::shared_ptr<ProgramState> state, Store *store,
+        std::function<std::uint64_t(const graph::Graph &)> identity);
+    std::shared_ptr<ProgramState> state_;
+    Store *store_ = nullptr;
+    std::function<std::uint64_t(const graph::Graph &)> identity_;
+};
+
 /**
  * The facts of the frozen graphs of one context, by kind and anchor.
  *
@@ -509,6 +687,16 @@ class Store {
     /// What a read at `anchors` finds, discarding a stale entry as `getValue` would, and saying
     /// which of the four answers it was.
     Status probe(KindId kind, std::span<const Anchor> anchors, std::uint64_t target = 0);
+
+    /// Solves the program facts of `root`'s scope once and pins them for this thread until the
+    /// returned scope ends. `externalEntries` are the functions whose callers are not in the
+    /// program (exported functions, a called-from-nowhere entry): they are roots of the scope too,
+    /// and their parameters and calls are unknown. The `root` itself is always such an entry.
+    /// Reads inside the scope answer from the snapshot the solve took; the values are also stored
+    /// under `Dependence::CallStructure` so a read outside the scope can use the same facts. A
+    /// scope of a graph the store's owner does not hold is empty (`operator bool` false).
+    ProgramScope beginProgramScope(
+        const graph::Graph &root, std::span<const graph::Graph *> externalEntries = {});
 
     /// Recomputes a Derived fact and compares it with what is stored: nullopt when nothing valid
     /// is stored, the kind has no compute, or the kind is not Derived; otherwise whether the two
@@ -586,6 +774,7 @@ class Store {
     }
 
   private:
+    friend class ProgramScope;
     /// One stored fact: what it is about, the value, and what makes it stale.
     struct Entry {
         std::vector<Anchor> anchors;
@@ -594,6 +783,11 @@ class Store {
         Reads reads;
         std::uint64_t epoch  = 0;
         std::uint64_t target = 0;
+        /// The scope root a program fact was solved under (its graph identity), 0 for a fact the
+        /// store computed or was given outside a scope. A program fact depends on the scope it was
+        /// solved in: outside a pin it is only answerable for a scope rooted at its anchor's graph,
+        /// which is the default scope (`Store::beginProgramScope`).
+        std::uint64_t programRoot = 0;
         /// The versions of the nodes and of the regions the computation reported reading, when
         /// the owner states them (`GraphAccess::nodeVersion`, `regionVersion`): what `find`
         /// compares to tell a stale fact from a revalidated one. A mark is about the graph the
@@ -622,6 +816,17 @@ class Store {
 
     static void checkType(KindId kind, const std::type_info &type);
     Entry *find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, Status &status);
+    /// Pops the pin `scope` holds for this store on this thread. Called by `~ProgramScope`.
+    void endProgramScope(ProgramScope &scope);
+    /// Drops every solved program state (marking it dead for the scopes that still hold it) and
+    /// the program facts solved under it. Caller holds `mutex_`.
+    void invalidateProgramsLocked();
+    /// Drops the solved states that cover `identity` and the program facts solved under them.
+    /// Caller holds `mutex_`.
+    void invalidateProgramsOfLocked(std::uint64_t identity);
+    /// Publishes a solved program fact's value into its graph slot, as `putValue` does for a
+    /// computed one. Caller holds `mutex_`.
+    void publishProgramSlot(KindId kind, std::span<const Anchor> anchors, const void *value);
     /// Clears the slot every anchor of `entry` names, through the graphs that are still there:
     /// an anchor whose graph has ended names nothing to clear, and reaching through it would name
     /// a dead object. Caller holds `mutex_`.
@@ -640,6 +845,11 @@ class Store {
     bool persistent_;
     mutable std::mutex mutex_;
     std::unordered_map<Key, std::vector<Entry>, KeyHash> entries_;
+    /// The solved program states, one per scope root (its graph identity), and the lock that
+    /// serializes a solve. A state is dropped when a graph of its scope moves or ends, or when a
+    /// program fact is invalidated; a pinned scope keeps the state it reads through its handle.
+    std::mutex programMutex_;
+    std::unordered_map<std::uint64_t, std::shared_ptr<ProgramState>> programs_;
     /// The graph objects the store has been told are alive (`noteGraph`), and, for each identity,
     /// the versions of one line among them: what "the whole version line is unreachable" is
     /// measured against when one version ends (`graphGone`).
@@ -679,7 +889,9 @@ void computeAll(
  * a store made without one is narrower, and the one fact that walks calls reports that it cannot
  * rather than guessing (facts.cpp, ArrangeWalk).
  */
-GraphAccess frozenGraphs(std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee = {});
+GraphAccess frozenGraphs(
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee         = {},
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or

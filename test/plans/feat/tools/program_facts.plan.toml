@@ -1,0 +1,176 @@
+id = "tools.program_facts"
+order = 919
+tier = "fast"
+tags = ["feat", "tools", "facts", "kernel"]
+
+# Program-level facts: what functions a function-typed value may be and how many callers a
+# function has. One fixed point computes both; a parameter takes the join of the actuals of the
+# call sites that pass it, a call's result the join of the exits of the functions it may run, and
+# a function value that leaves the program makes the callers of what it names unknown.
+
+[[tests]]
+name = "program_facts.known_targets"
+desc = "The value facts and the call facts of a program whose indirect calls are all known: a parameter receives two function constants, a branch returns one of them, a call through the result calls both. `core.targets` answers every function-typed node (the sets of two are the union of the singles) and `core.calls` counts the call sites each function receives, with the entry graph an unknown-caller entry and the function main called once from it. A function's return value reaching its own exit is not an escape: only the program's exit is."
+kind = "behavior"
+case = "../../../cases/tools/facts/functions_and_values.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ofKind = (kind) => facts.filter(f => f.kind === kind)
+const targets = ofKind('core.targets')
+const calls = ofKind('core.calls')
+const sizes = (v) => {
+  assert(v !== 'unknown', `a value with a known function is unknown: ${v}`)
+  const inner = v.slice(1, -1).trim()
+  return inner === '' ? 0 : inner.split(',').length
+}
+const setOf = (v) => {
+  assert(v !== 'unknown', `a value with a known function is unknown: ${v}`)
+  const inner = v.slice(1, -1).trim()
+  return new Set(inner === '' ? [] : inner.split(',').map(s => s.trim()))
+}
+assert(targets.length === 10, `expected the ten function-typed nodes of the program, got ${targets.length}: ${targets.map(f => f.anchors[0].graph + ':' + f.anchors[0].node).join(' ')}`)
+assert(calls.length === 6, `expected six functions in the scope, got ${calls.length}: ${calls.map(f => f.anchors[0].graph).join(' ')}`)
+const byGraph = (kind, graph) => facts.filter(f => f.kind === kind && f.anchors[0].graph === graph)
+const callOf = (graph) => {
+  const found = byGraph('core.calls', graph)
+  assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
+  return found[0].value
+}
+assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the root graph: ${callOf('__root__')}`)
+assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
+assert(callOf('apply') === 'sites=2 exact=yes recursive=no', `apply: ${callOf('apply')}`)
+assert(callOf('pick') === 'sites=1 exact=yes recursive=no', `pick: ${callOf('pick')}`)
+assert(callOf('twice') === 'sites=2 exact=yes recursive=no', `twice: ${callOf('twice')}`)
+assert(callOf('quad') === 'sites=2 exact=yes recursive=no', `quad: ${callOf('quad')}`)
+
+const targetSizes = (graph) => byGraph('core.targets', graph).map(f => sizes(f.value)).sort((a, b) => a - b)
+assert(JSON.stringify(targetSizes('__root__')) === JSON.stringify([1]), `root targets: ${targetSizes('__root__')}`)
+assert(JSON.stringify(targetSizes('main')) === JSON.stringify([1, 1, 1, 1, 2]), `main targets: ${targetSizes('main')}`)
+assert(JSON.stringify(targetSizes('apply')) === JSON.stringify([2]), `apply targets: ${targetSizes('apply')}`)
+assert(JSON.stringify(targetSizes('pick')) === JSON.stringify([1, 1, 2]), `pick targets: ${targetSizes('pick')}`)
+assert(byGraph('core.targets', 'twice').length === 0 && byGraph('core.targets', 'quad').length === 0,
+  'a function with no function-typed node has a targets fact')
+
+const pickSets = byGraph('core.targets', 'pick').map(f => [sizes(f.value), setOf(f.value)])
+const pickSingles = pickSets.filter(([size]) => size === 1).map(([, set]) => set)
+const pickJoined = pickSets.find(([size]) => size === 2)[1]
+assert(pickSingles.length === 2, 'pick does not hold two single-target function parameters')
+assert(pickJoined.size === 2 && [...pickJoined].every(x => pickSingles[0].has(x) || pickSingles[1].has(x)),
+  'the function pick returns is not the union of the functions its parameters may hold')
+const pickUnion = [...pickSingles[0], ...pickSingles[1]].sort((a, b) => a - b)
+assert(JSON.stringify([...pickJoined].sort((a, b) => a - b)) === JSON.stringify(pickUnion),
+  'pick returns a target that no parameter receives')
+const applySet = setOf(byGraph('core.targets', 'apply')[0].value)
+assert(applySet.size === 2 && [...applySet].every(x => pickJoined.has(x)),
+  'apply does not hold the two functions its call sites pass it')
+const mainSets = byGraph('core.targets', 'main').map(f => setOf(f.value))
+const mainJoined = mainSets.find(set => set.size === 2)
+assert(mainJoined && [...mainJoined].every(x => pickJoined.has(x)),
+  'the function value main binds through the call is not the union of the returned alternatives')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.escaping_value"
+desc = "A function value the program hands back to its caller leaves the analyzed scope: the function it names has one visible call site and still has an unknown caller, so its call facts say exact=no, and the call result in the entry graph carries the returned function's targets. The two targets facts of main (the constant and the gate over it) agree, and the entry graph's call result has the same target set."
+kind = "behavior"
+case = "../../../cases/tools/facts/escaping_function_value.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ofKind = (kind) => facts.filter(f => f.kind === kind)
+const byGraph = (kind, graph) => facts.filter(f => f.kind === kind && f.anchors[0].graph === graph)
+const targets = ofKind('core.targets')
+const calls = ofKind('core.calls')
+const setOf = (v) => {
+  assert(v !== 'unknown', `a value with a known function is unknown: ${v}`)
+  const inner = v.slice(1, -1).trim()
+  return new Set(inner === '' ? [] : inner.split(',').map(s => s.trim()))
+}
+assert(targets.length === 4, `expected four targets facts (root: function and call result; main: function and gate), got ${targets.length}`)
+assert(targets.every(f => f.value !== 'unknown'), 'a target set is unknown where the constant names its function')
+const callOf = (graph) => {
+  const found = byGraph('core.calls', graph)
+  assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
+  return found[0].value
+}
+assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the root graph: ${callOf('__root__')}`)
+assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
+assert(callOf('twice') === 'sites=1 exact=no recursive=no',
+  `twice has one visible call and leaves the program through the exit, so its callers are not all known: ${callOf('twice')}`)
+const mainSets = byGraph('core.targets', 'main').map(f => setOf(f.value))
+assert(mainSets.length === 2 && mainSets[0].size === 1 && [...mainSets[0]].every(x => mainSets[1].has(x)) &&
+  [...mainSets[1]].every(x => mainSets[0].has(x)),
+  'the function constant main returns and the gate over it do not name the same function')
+const rootSets = byGraph('core.targets', '__root__').map(f => setOf(f.value))
+assert(rootSets.length === 2, `root has ${rootSets.length} targets facts`)
+assert(rootSets.some(set => set.size === 1 && [...set].every(x => mainSets[0].has(x))),
+  'the root call result (the function main returns) does not carry the returned function')
+assert(rootSets.some(set => set.size === 1 && ![...set].every(x => mainSets[0].has(x))),
+  'the entry graph does not name main itself as a target')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.kind_by_name_targets"
+desc = "camel inspect --fact core.targets prints only the targets facts of the program and no call facts, so one program kind can be read without the other."
+kind = "behavior"
+case = "../../../cases/tools/facts/functions_and_values.cml"
+args = ["inspect", "--fact", "core.targets", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+assert(facts.length === 10, `expected ten targets facts, got ${facts.length}`)
+assert(facts.every(f => f.kind === 'core.targets' && f.library === 'facts'),
+  `a kind was asked for by name and another was printed: ${facts.map(f => f.kind).join(' ')}`)
+assert(!facts.some(f => f.kind === 'core.calls'), 'the call facts were printed when only core.targets was asked for')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.kind_by_name_calls"
+desc = "camel inspect --fact core.calls prints only the call facts of the program and no targets facts, so one program kind can be read without the other."
+kind = "behavior"
+case = "../../../cases/tools/facts/functions_and_values.cml"
+args = ["inspect", "--fact", "core.calls", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+assert(facts.length === 6, `expected six call facts, got ${facts.length}`)
+assert(facts.every(f => f.kind === 'core.calls' && f.library === 'facts'),
+  `a kind was asked for by name and another was printed: ${facts.map(f => f.kind).join(' ')}`)
+assert(!facts.some(f => f.kind === 'core.targets'), 'the targets facts were printed when only core.calls was asked for')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.kind_by_name_moved"
+desc = "camel inspect --fact core.shape prints the shape facts and nothing else: a kind that moves per graph is isolated like any other kind, and asking it by name does not print the program kinds or the other moved kinds."
+kind = "behavior"
+case = "../../../cases/tools/facts/tensors_and_loops.cml"
+args = ["inspect", "--fact", "core.shape", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+assert(facts.length > 0, 'no shape fact at all')
+assert(facts.every(f => f.kind === 'core.shape'), `another kind was printed: ${[...new Set(facts.map(f => f.kind))].join(' ')}`)
+}
+"""
+timeout_ms = 20000
