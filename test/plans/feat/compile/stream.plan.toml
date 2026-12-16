@@ -1620,3 +1620,128 @@ expect_output_contains = ["err_stream_type_resources_pure.cml:13:", "argument ty
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "stream.generic_open_resources_footprint"
+desc = "A generic stream function that writes no resource clause takes the resources of each call: two calls of `mapped`, one whose callback reads `fs` and one whose callback writes a module-local `network` resource, leave the consumer `each` of the first reading `fs` and the consumer of the second reaching `network` as its own resource. The two instances and their consumers carry no `unknown (any)` or `conservative` access, and `main`'s footprint names both resources."
+kind = "behavior"
+case = "../../../cases/compile/stream/generic_open_resources.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
+const eachFs = matches(/^RESOURCES node main \d+ EACH: read ambient fs; external$/)
+const eachNetwork = matches(/^RESOURCES node main \d+ EACH: rmw ambient network; external$/)
+assert(eachFs.length === 1, `expected one each consumer in main reading fs, got ${eachFs.map((m) => m[0]).join(' | ')}`)
+assert(eachNetwork.length === 1, `expected one each consumer in main writing network, got ${eachNetwork.map((m) => m[0]).join(' | ')}`)
+const mapped = lines.filter((l) => l.startsWith('RESOURCES footprint mapped'))
+assert(mapped.length === 2, `expected two mapped instances, got ${mapped.join(' | ')}`)
+assert(mapped.some((l) => l.includes('read ambient fs')), `no mapped footprint reads fs: ${mapped.join(' | ')}`)
+assert(mapped.some((l) => l.includes('rmw ambient network')), `no mapped footprint writes network: ${mapped.join(' | ')}`)
+const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
+assert(
+    mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('rmw ambient network') && mainFootprint.includes('write ambient console'),
+    `main footprint is ${mainFootprint}`,
+)
+const resources = lines.filter((l) => l.startsWith('RESOURCES '))
+assert(
+    !resources.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
+    `a resource line still carries an unnamed or conservative access: ${resources.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
+)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.generic_open_resources_printed"
+desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; the instances differ and no open `int..` remains. The instance of `stream::from_array` returns `(int.. pure)` because the native `stream` declaration says the pull reaches nothing, and `main` names `fs`, `var network` and `var console`."
+kind = "behavior"
+case = "../../../cases/compile/stream/generic_open_resources.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const graphs = doc.graphs
+const mapped = graphs.filter((g) => g.name.startsWith('mapped'))
+assert(mapped.length === 2, `expected two mapped instances, got ${mapped.map((g) => g.name).join(', ')}`)
+const fsGraph = mapped.find((g) => g.signature.includes('=> (int.. uses fs)'))
+const networkGraph = mapped.find((g) => g.signature.includes('=> (int.. uses var network)'))
+assert(fsGraph, `no mapped instance returns the fs stream: ${mapped.map((g) => g.signature).join(' | ')}`)
+assert(networkGraph, `no mapped instance returns the network stream: ${mapped.map((g) => g.signature).join(' | ')}`)
+assert(fsGraph.signature.includes('uses fs'), `fs instance is ${fsGraph.signature}`)
+assert(networkGraph.signature.includes('uses var network'), `network instance is ${networkGraph.signature}`)
+assert(!mapped.some((g) => g.signature.includes('=> (int..)')), `an open returned stream remains: ${mapped.map((g) => g.signature).join(' | ')}`)
+const fromArray = graphs.filter((g) => g.name.startsWith('stream::from_array'))
+assert(fromArray.length >= 1, `no stream::from_array instance: ${graphs.map((g) => g.name).join(', ')}`)
+assert(fromArray.some((g) => g.signature.includes('(int.. pure)')), `from_array signatures are ${fromArray.map((g) => g.signature).join(' | ')}`)
+const main = graphs.find((g) => g.name === 'main')
+assert(main, 'main is missing')
+assert(main.signature.startsWith('() => void'), `main is ${main.signature}`)
+assert(main.signature.includes('var console'), `main is ${main.signature}`)
+assert(main.signature.includes('fs'), `main is ${main.signature}`)
+assert(main.signature.includes('var network'), `main is ${main.signature}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.generic_open_resources_pure"
+desc = "An open stream function instantiated over `stream::from_array` and a pure callback resolves to a pure stream: the mapped instance's footprint is `none` and the consumer `each` reaches nothing unnamed; `main`'s footprint has the console write and no `unknown (any)`, `conservative`, `fs` or `network` access."
+kind = "behavior"
+case = "../../../cases/compile/stream/generic_open_resources_pure.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const mapped = lines.filter((l) => l.startsWith('RESOURCES footprint mapped'))
+assert(mapped.length === 1, `expected one mapped instance, got ${mapped.join(' | ')}`)
+assert(mapped[0].trim().endsWith('none'), `mapped footprint is ${mapped[0]}`)
+const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
+assert(mainFootprint && mainFootprint.includes('write ambient console'), `main footprint is ${mainFootprint}`)
+const relevant = lines.filter((l) => /^RESOURCES (node|footprint) (main|mapped|stream::from_array|inc)/.test(l))
+assert(
+    !relevant.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
+    `a pure instance still carries an unnamed or conservative access: ${relevant.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
+)
+assert(
+    !relevant.some((l) => l.includes('ambient fs') || l.includes('ambient network')),
+    `a pure instance reaches a resource: ${relevant.filter((l) => l.includes('ambient fs') || l.includes('ambient network')).join(' | ')}`,
+)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.generic_open_resource_passthrough"
+desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint is `none`. The non-generic `relay` whose parameter is still open has no concrete resource to take, so its consumer remains `unknown (any)` and the reader never fills an unresolved open stream with a guess of `pure`."
+kind = "behavior"
+case = "../../../cases/compile/stream/generic_open_resource_passthrough.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
+const pass = lines.filter((l) => l.startsWith('RESOURCES footprint pass'))
+assert(pass.length >= 1, `pass is missing: ${lines.filter((l) => l.startsWith('RESOURCES footprint ')).join(' | ')}`)
+assert(pass.every((l) => l.trim().endsWith('none')), `pass footprint is ${pass.join(' | ')}`)
+const eachFs = matches(/^RESOURCES node main \d+ EACH: read ambient fs; external$/)
+assert(eachFs.length === 1, `expected one each consumer in main reading fs, got ${eachFs.map((m) => m[0]).join(' | ')}`)
+const eachUnknown = lines.filter((l) => /^RESOURCES node main \d+ EACH:/.test(l) && l.includes('unknown (any)'))
+assert(eachUnknown.length === 1, `expected one open each consumer in main, got ${eachUnknown.join(' | ')}`)
+const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
+assert(
+    mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('unknown (any)'),
+    `main footprint is ${mainFootprint}`,
+)
+}
+"""
+timeout_ms = 10000
