@@ -720,11 +720,25 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
+        // The plan put this call in tail position. It replaces this activation unless the entry
+        // activation asked for it, the target turns out to be a fault boundary (below), or the
+        // gate answers the call for an input failure: those keep this activation and count the
+        // call as the ordinary path does. A function value does not name its graph, so the target
+        // and its exit behavior are read here, at run time.
+        const bool tailCall               = (bc->flags & BytecodeHeader::kTailCall) != 0;
+        const bool tailReplacesActivation = tailCall && (stackDepth_ + nestedCalls_ > 0);
         // A call through a function value asks the gate first: its args can carry a failure the
         // callee's parameter at that position does not take, and then the callee is not entered
         // (the failure is in the call's slot and its rows ran).
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
+            if (tailReplacesActivation) {
+                // The call's value is this activation's value; the callee was never entered.
+                if (currFrame == rootActiveFrame) {
+                    return CallResult{gateFailure, currFrame};
+                }
+                leaveActivationWith(gateFailure);
+            }
             NEXT();
         }
         fastVmCallBoundarySafepoint();
@@ -746,64 +760,129 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             calleeGraph != nullptr &&
             calleeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
             runFaultBoundaryCall(bc->result, function, nargs, wargs, *currFrame);
+            if (tailReplacesActivation) {
+                // The boundary call kept its own activation and counted itself. Its value is this
+                // tail call's value, so this activation ends with it.
+                const slot_t result =
+                    bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                if (currFrame == rootActiveFrame) {
+                    return CallResult{result, currFrame};
+                }
+                leaveActivationWith(result);
+            }
             NEXT();
         }
 #if ENABLE_FASTVM_JIT
-        if (!useJit) {
+        if (useJit) {
+            auto *runtimeTarget = programs_.graphOf(function);
+            GUARD(
+                runtimeTarget != nullptr,
+                "FastVM indirect CALL requires a materialized runtime graph target.");
+            if (tailReplacesActivation) {
+                // The target takes over this activation. Read the arguments and the closure before
+                // the caller frame goes back, then either enter the target's code or let the
+                // interpreter continue in the new frame.
+                const IndirectSite &site =
+                    indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
+                Frame *funcFrame = nullptr;
+                {
+                    const IndirectCallValues values =
+                        captureIndirectCallValues(site, currFrame, function);
+                    framePool_.release(currFrame);
+                    funcFrame = acquireFrameForTail(runtimeTarget);
+                    fillIndirectCallFrameFromValues(site, funcFrame, function, values);
+                }
+                JitEntryFn fn = jitFnOf(runtimeTarget);
+#ifdef CAMEL_FVM_INSPECTED_LOOP
+                // As the direct TAIL path does: under an execution observer the target stays on
+                // this loop, whose hooks compiled code does not have.
+                fn = nullptr;
 #endif
-            // A call through a function value enters the callee the way a direct call does: the
-            // frame is filled from what this site learned of its callee, the caller waits on the
-            // call stack, and the callee's return writes the value where the call's result is
-            // (label_RETN, which also runs the plan's rows at this position).
-            const IndirectSite &site =
-                indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
-            push(pc, currFrame);
-            Frame *funcFrame = framePool_.acquire(site.target->frameLayout());
-            fillIndirectFrame(site, currFrame, funcFrame, function);
+                if (fn == nullptr) {
+                    if (currFrame == rootActiveFrame) {
+                        rootActiveFrame = funcFrame;
+                    }
+                    pc        = site.entryPc;
+                    currFrame = funcFrame;
+                    JUMP();
+                }
+                if (currFrame == rootActiveFrame) {
+                    // The caller of the interpreter runs the target's code (CallResult::tailFn),
+                    // once this function is off the native stack.
+                    return CallResult{NullSlot, funcFrame, reinterpret_cast<void *>(fn)};
+                }
+                currFrame                = funcFrame;
+                slot_t result            = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+                auto [lastPC, lastFrame] = pop();
+                pc                       = lastPC;
+                bc                       = &bytecodes_[pc];
+                currFrame                = lastFrame;
+                fastFrameSetSlot(currFrame, bc->result, result);
+                NEXT();
+            }
+
+            const uint32_t callCount = noteIndirectCall(runtimeTarget);
+            // The call nests on the native stack: it is counted, and checked before the frame
+            // is taken.
+            requireNestedCallRoom(currFrame);
+            Frame *funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
+            populateIndirectCallFrame(currFrame, funcFrame, function, nargs, wargs, bc->result);
+
+            _timer.pause();
+            ++nestedCalls_;
+            const auto &result = jitEnabled() ? invokeCallOrJit(
+                                                    graphEntryPc(runtimeTarget),
+                                                    runtimeTarget,
+                                                    funcFrame,
+                                                    currentJitCtx_,
+                                                    callCount)
+                                              : call(graphEntryPc(runtimeTarget), funcFrame);
+            --nestedCalls_;
+            _timer.resume();
+
+            currFrame->set(bc->result, result);
+            // The rows the plan has at this call's position (camel/execute/operator_call.h,
+            // `runNode`): the count a value a call made is born with is taken where the call ran,
+            // and the uses the call made of a value it was given come back here.
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return result; });
+
+            NEXT();
+        }
+#endif
+        // The interpreter path, also the path when the JIT is compiled out.
+        const IndirectSite &site =
+            indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
+        if (tailReplacesActivation) {
+            Frame *funcFrame = nullptr;
+            {
+                const IndirectCallValues values =
+                    captureIndirectCallValues(site, currFrame, function);
+                framePool_.release(currFrame);
+                funcFrame = acquireFrameForTail(site.target);
+                fillIndirectCallFrameFromValues(site, funcFrame, function, values);
+            }
+            if (currFrame == rootActiveFrame) {
+                rootActiveFrame = funcFrame;
+            }
             pc        = site.entryPc;
             currFrame = funcFrame;
             JUMP();
-#if ENABLE_FASTVM_JIT
         }
-#endif
-        // The native path is the one the interpreter path jumped past: with the JIT compiled out
-        // there is no second path, and `JUMP()` above has already left this opcode, so the whole
-        // of it is inside the guard rather than beside the interpreter's own `funcFrame`.
-#if ENABLE_FASTVM_JIT
-        auto *runtimeTarget = programs_.graphOf(function);
-        GUARD(
-            runtimeTarget != nullptr,
-            "FastVM indirect CALL requires a materialized runtime graph target.");
-
-        const uint32_t callCount = noteIndirectCall(runtimeTarget);
-        // The call nests on the native stack: it is counted, and checked before the frame
-        // is taken.
-        requireNestedCallRoom(currFrame);
-        Frame *funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
-        populateIndirectCallFrame(currFrame, funcFrame, function, nargs, wargs, bc->result);
-
-        _timer.pause();
-        ++nestedCalls_;
-        const auto &result = jitEnabled() ? invokeCallOrJit(
-                                                graphEntryPc(runtimeTarget),
-                                                runtimeTarget,
-                                                funcFrame,
-                                                currentJitCtx_,
-                                                callCount)
-                                          : call(graphEntryPc(runtimeTarget), funcFrame);
-        --nestedCalls_;
-        _timer.resume();
-
-        currFrame->set(bc->result, result);
-        // The rows the plan has at this call's position (camel/execute/operator_call.h, `runNode`):
-        // the count a value a call made is born with is taken where the call ran, and the uses the
-        // call made of a value it was given come back here.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
-            [&] { return result; });
-
-        NEXT();
-#endif
+        // A call through a function value enters the callee the way a direct call does: the
+        // frame is filled from what this site learned of its callee, the caller waits on the
+        // call stack, and the callee's return writes the value where the call's result is
+        // (label_RETN, which also runs the plan's rows at this position).
+        push(pc, currFrame);
+        Frame *funcFrame = framePool_.acquire(site.target->frameLayout());
+        fillIndirectFrame(site, currFrame, funcFrame, function);
+        pc        = site.entryPc;
+        currFrame = funcFrame;
+        JUMP();
     }
 
     label_FUNC: {

@@ -23,11 +23,68 @@
 #include "camel/standalone/core.h"
 
 #include <cstddef>
+#include <functional>
 #include <new>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
 namespace camel::standalone {
+
+/// One step of a tail call: either the value an activation gives back already, or the next
+/// activation to run. Statements that tail-call a function return one of these instead of calling
+/// it, and `tailRun` keeps taking the next activation in a loop, so a chain of tail calls uses no
+/// more stack than its first call. A function value's code has the same shape; `Fn::operator()`
+/// drains it, and `Fn::tail` hands one step back to the caller.
+template <typename R> class TailBox {
+  public:
+    using Thunk = std::function<TailBox<R>()>;
+
+    TailBox(R value) : value_(std::move(value)) {}
+    explicit TailBox(Thunk next) : next_(std::move(next)) {}
+
+    bool hasValue() const noexcept { return value_.has_value(); }
+    R take() { return std::move(*value_); }
+    Thunk takeNext() { return std::move(next_); }
+
+  private:
+    std::optional<R> value_;
+    Thunk next_;
+};
+
+template <> class TailBox<void> {
+  public:
+    using Thunk = std::function<TailBox<void>()>;
+
+    TailBox() = default;
+    explicit TailBox(Thunk next) : next_(std::move(next)) {}
+
+    bool hasValue() const noexcept { return !next_; }
+    void take() {}
+    Thunk takeNext() { return std::move(next_); }
+
+  private:
+    Thunk next_;
+};
+
+template <typename R> TailBox<R> tailValue(R value) { return TailBox<R>(std::move(value)); }
+inline TailBox<void> tailValue() { return TailBox<void>(); }
+
+template <typename R, typename F> TailBox<R> tailCall(F &&next) {
+    return TailBox<R>(typename TailBox<R>::Thunk(std::forward<F>(next)));
+}
+
+template <typename R> R tailRun(TailBox<R> box) {
+    while (!box.hasValue()) {
+        box = box.takeNext()();
+    }
+    return box.take();
+}
+inline void tailRun(TailBox<void> box) {
+    while (!box.hasValue()) {
+        box = box.takeNext()();
+    }
+}
 
 template <typename Signature> class Fn;
 
@@ -37,10 +94,14 @@ template <typename R, typename... A> class Fn<R(A...)> {
 
     /// A function value running `code(depth, args...)`; `text` is what printing it writes, the
     /// value's signature (`(x: int) => int pure`), which the emitter spells from the type -- the
-    /// interpreter writes the same text for the same value.
-    template <typename F> Fn(const char *text, F code) {
-        auto *holder       = new Holder<F>{{1, &invoke<F>, &destroy<F>, text}, std::move(code)};
-        rep_               = holder;
+    /// interpreter writes the same text for the same value. `opensBoundary` says that the graph
+    /// this value runs turns faults into errors: a tail call through such a value is an ordinary
+    /// counted call (its own activation opens the boundary) and the caller checks it before
+    /// handing the call to the trampoline.
+    template <typename F> Fn(const char *text, F code, bool opensBoundary = false) {
+        auto *holder =
+            new Holder<F>{{1, &invoke<F>, &destroy<F>, text, opensBoundary}, std::move(code)};
+        rep_ = holder;
     }
 
     Fn(const Fn &other) noexcept : rep_(other.rep_) {
@@ -59,10 +120,16 @@ template <typename R, typename... A> class Fn<R(A...)> {
         }
     }
 
-    /// The call: `depth` is the count of open calls the callee runs at.
+    /// The call: `depth` is the count of open calls the callee runs at. The code gives back a step;
+    /// this drains its tail chain before the caller sees the value.
     R operator()(Depth depth, A... args) const {
+        return tailRun(rep_->invoke(rep_, depth, std::move(args)...));
+    }
+    /// One step of the call, for a tail position: the caller hands the step to its own trampoline.
+    TailBox<R> tail(Depth depth, A... args) const {
         return rep_->invoke(rep_, depth, std::move(args)...);
     }
+    bool opensBoundary() const noexcept { return rep_ != nullptr && rep_->opensBoundary; }
 
     const char *text() const noexcept { return rep_ != nullptr ? rep_->text : "null"; }
     bool isNull() const noexcept { return rep_ == nullptr; }
@@ -70,14 +137,15 @@ template <typename R, typename... A> class Fn<R(A...)> {
   private:
     struct Rep {
         std::size_t references;
-        R (*invoke)(Rep *, Depth, A...);
+        TailBox<R> (*invoke)(Rep *, Depth, A...);
         void (*destroy)(Rep *);
         const char *text;
+        bool opensBoundary;
     };
     template <typename F> struct Holder : Rep {
         F code;
     };
-    template <typename F> static R invoke(Rep *rep, Depth depth, A... args) {
+    template <typename F> static TailBox<R> invoke(Rep *rep, Depth depth, A... args) {
         return static_cast<Holder<F> *>(rep)->code(depth, std::move(args)...);
     }
     template <typename F> static void destroy(Rep *rep) { delete static_cast<Holder<F> *>(rep); }

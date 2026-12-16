@@ -182,6 +182,16 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         const CallResult result = callBorrowed(pc, frame);
         nestedCalls_            = savedNested;
 
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            // The interpreted activation the host entered ended in a tail call of compiled code;
+            // run that code here, as call() does for the interpreter's own entry.
+            return invokeOwnedJitFrame(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+        }
+#endif
         if (result.rootFrame) {
             framePool_.release(result.rootFrame);
         }

@@ -1803,23 +1803,45 @@ slot_t TaskflowExecSchedPass::evalGraph(
         // the frame in place; two graphs calling each other alternate between two frames.
         region.enter();
         auto *callerGraph = plan->graph;
-        auto *target      = programs_.of(callerGraph).calleeOf(*callerGraph, tailRef);
-        GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
+        const bool indirect = callerGraph->view().kindOf(tailRef) == camel::graph::NodeKind::Call;
+        GCGraph *target     = nullptr;
+        if (indirect) {
+            const auto withInputs = callerGraph->withInputsOf(tailRef);
+            GUARD(!withInputs.empty(), "Taskflow tail CALL must have function input.");
+            Function *func =
+                currFrame->get<Function *>(dataIndexOf(callerGraph, withInputs.front()));
+            target = func ? programs_.graphOf(func) : nullptr;
+            if (target == nullptr) {
+                camel::core::error::throwUnmaterializedCallTarget();
+            }
+        } else {
+            target = programs_.of(callerGraph).calleeOf(*callerGraph, tailRef);
+            GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
+        }
         GraphPlan *targetPlan = planFor(target);
         target                = targetPlan->graph;
-        // A boundary is never a tail call: replacing this graph's frame would run the callee
-        // inside this activation, and the fault domain its exit opens would then be this
-        // activation's instead of the call's. This is the scheduler's own guard -- `exec_plan`
-        // decides which calls are tail calls and refuses a boundary target there as well -- so a
-        // plan that still named one is answered by running the call on its own frame.
-        if (opensFaultBoundary(target)) {
-            return callGraph(target, targetPlan, region, [&](Frame *dest) {
-                camel::execute::fillFrameForDirectInvoke(currFrame, dest, callerGraph, tailRef);
-            });
+        // The entry graph's call of its callee keeps an activation of its own and counts, and a
+        // callee whose exit turns faults into errors opens a boundary of its own: neither is a
+        // replacement. Both run the call position as an ordinary call, with its rows and count.
+        if (region.thread().callDepth == 0 || opensFaultBoundary(target)) {
+            return executeCallNodeWithRows(callerGraph, tailRef, currFrame, region);
         }
-        Frame *lastFrame      = currFrame;
+        // What the call writes into the target frame is read before the caller frame may be
+        // reused or released; a self call would otherwise overwrite its own arguments.
+        camel::execute::StagedIndirectCall staged;
+        if (indirect) {
+            staged = camel::execute::stageIndirectCall(currFrame, callerGraph, tailRef, target);
+        }
+        Frame *const lastFrame = currFrame;
+        const auto fill        = [&](Frame *dest) {
+            if (indirect) {
+                camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
+            } else {
+                camel::execute::fillFrameForDirectInvoke(lastFrame, dest, callerGraph, tailRef);
+            }
+        };
         if (target == callerGraph) {
-            camel::execute::fillFrameForDirectInvoke(lastFrame, currFrame, callerGraph, tailRef);
+            fill(currFrame);
             continue;
         }
         TailFrames::Entry *entry = nullptr;
@@ -1836,9 +1858,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
                 // replaces the one open for this activation, so the count is the thread's as
                 // it stands. (A serial graph tail-calls serial graphs only: nothing comes back
                 // here.)
-                return handoff_->call(targetPlan->bytecodeEntry, target, region, [&](Frame *dest) {
-                    camel::execute::fillFrameForDirectInvoke(lastFrame, dest, callerGraph, tailRef);
-                });
+                return handoff_->call(targetPlan->bytecodeEntry, target, region, fill);
             }
             if (tailFrames.count < tailFrames.entries.size()) {
                 entry = &tailFrames.entries[tailFrames.count];
@@ -1860,7 +1880,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
         }
         plan      = entry->plan;
         currFrame = entry->frame;
-        camel::execute::fillFrameForDirectInvoke(lastFrame, currFrame, callerGraph, tailRef);
+        fill(currFrame);
     }
 
     region.enter();
@@ -2120,11 +2140,7 @@ void TaskflowExecSchedPass::runItems(
             break;
         }
         case ItemKind::Call:
-            // Temporary gate for the structured walk: the plan now marks a CALL in tail position,
-            // but the tail hand-off below resolves only a FUNC. A CALL runs as an ordinary call
-            // here until the structured walk gains its CALL tail path; the linear walk already
-            // checks Func and not Call. Remove this gate with that path.
-            if (item.tailCall && graph->view().kindOf(item.node) == camel::graph::NodeKind::Func) {
+            if (item.tailCall) {
                 tailNode.store(item.node, std::memory_order_release);
                 break;
             }
@@ -2579,13 +2595,11 @@ void TaskflowExecSchedPass::runLinearBody(
             (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             break;
         case GCNodeKind::Func:
+        case GCNodeKind::Call:
             if (plan.isTailCall(nodeRef)) {
                 tailNode.store(nodeRef, std::memory_order_release);
                 return;
             }
-            (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
-            break;
-        case GCNodeKind::Call:
             (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
             break;
         case GCNodeKind::Data:

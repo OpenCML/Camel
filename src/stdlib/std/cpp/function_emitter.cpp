@@ -417,7 +417,8 @@ FunctionEmitter::bridgeOperator(const GCGraph *graph, gc_node_ref_t ref, const s
 }
 
 std::string FunctionEmitter::signatureOf(const Member &m) const {
-    std::string out = std::format("{} {}([[maybe_unused]] rt::Depth depth", m.result, m.name);
+    std::string out =
+        std::format("rt::TailBox<{}> {}([[maybe_unused]] rt::Depth depth", m.result, m.name);
     for (const Parameter &p : m.params) {
         out += std::format(", {} {}", p.type, group_.empty() ? p.local : p.name);
     }
@@ -437,7 +438,7 @@ std::vector<std::string> FunctionEmitter::declarations() const {
 
 std::string FunctionEmitter::groupSignature() const {
     std::string out = std::format(
-        "{} {}([[maybe_unused]] rt::Depth depth, int which",
+        "rt::TailBox<{}> {}([[maybe_unused]] rt::Depth depth, int which",
         members_.front().result,
         group_);
     for (const Member &m : members_) {
@@ -674,8 +675,9 @@ Block FunctionEmitter::lowerSequenceBody(
             lowerEach(frame, ref, order, out);
             continue;
         }
-        const bool isTailResult =
-            ref == result && tail.kind != Tail::Kind::Discard && nothingAfter(frame, order, i);
+        const bool isTailResult = ref == result && tail.kind != Tail::Kind::Discard &&
+                                  nothingAfter(frame, order, i) && !isEntryGraph(frame.graph) &&
+                                  frame.graph->execPlan().isTailCallAt(ref);
         done = lowerNode(frame, ref, out, isTailResult, tail);
     }
     if (done) {
@@ -687,9 +689,10 @@ Block FunctionEmitter::lowerSequenceBody(
     switch (tail.kind) {
     case Tail::Kind::Return:
         // A function declared to return nothing ends with `return;` whatever its last value
-        // (`return println(...)` in a `void` function gives the string println gives).
+        // (`return println(...)` in a `void` function gives the string println gives). Every
+        // generated function gives its activation's value back as a trampoline step.
         if (isVoid(current_->graph->view().funcType()->loweredExitType())) {
-            out.push_back(Stmt::line("return;"));
+            out.push_back(Stmt::line("return rt::tailValue();"));
             break;
         }
         if (endsFlow(frame.graph->node(result)->dataType())) {
@@ -701,9 +704,11 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         out.push_back(
             Stmt::line(
-                hasValue
-                    ? std::format("return {};", withoutParentheses(valueOf(frame, result).text))
-                    : std::string("return;")));
+                hasValue ? std::format(
+                               "return rt::tailValue<{}>({});",
+                               current_->result,
+                               withoutParentheses(valueOf(frame, result).text))
+                         : std::string("return rt::tailValue();")));
         break;
     case Tail::Kind::Assign:
         if (hasValue) {
@@ -896,8 +901,7 @@ bool FunctionEmitter::lowerNode(
         return false;
     }
     case camel::graph::NodeKind::Call:
-        lowerCallValue(frame, ref, out);
-        return false;
+        return lowerCallValue(frame, ref, out, isTailResult, tail);
     case camel::graph::NodeKind::Oper:
         lowerOperator(frame, ref, out);
         return false;
@@ -994,7 +998,9 @@ void FunctionEmitter::lowerCall(
     for (const Member &m : members_) {
         target = m.graph == callee ? &m : target;
     }
-    if (isTailResult && tail.kind == Tail::Kind::Return && target != nullptr) {
+    const bool boundary =
+        callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+    if (isTailResult && tail.kind == Tail::Kind::Return && target != nullptr && !boundary) {
         // A tail call within this function (or its group): the arguments become the callee's
         // parameters and its body starts again. Each new value is computed before any
         // parameter changes.
@@ -1048,15 +1054,39 @@ void FunctionEmitter::lowerCall(
         handled = true;
         return;
     }
-    if (isTailResult && tail.kind == Tail::Kind::Return) {
-        tailCallees_.insert(callee);
+    if (isTailResult && tail.kind == Tail::Kind::Return && !boundary) {
+        // A function of another group (or a single function) can be the next activation too:
+        // hand the call to the trampoline instead of making it. Its result has to be this
+        // function's result, since the activation it replaces gives that result.
+        const auto targetResult =
+            callee->view().funcType() != nullptr
+                ? program_.values.type(callee->view().funcType()->loweredExitType())
+                : std::nullopt;
+        if (targetResult && *targetResult == current_->result) {
+            tailCallees_.insert(callee);
+            std::string lambdaArgs;
+            for (const std::string &a : args) {
+                lambdaArgs += ", " + a;
+            }
+            out.push_back(
+                Stmt::line(
+                    std::format(
+                        "return rt::tailCall<{}>([=]() -> rt::TailBox<{}> {{ return {}(depth{}); "
+                        "}});",
+                        current_->result,
+                        current_->result,
+                        name->second,
+                        lambdaArgs)));
+            handled = true;
+            return;
+        }
     }
 
-    std::string expr = std::format("{}({}", name->second, callDepth(g, ref));
+    std::string expr = std::format("rt::tailRun({}({}", name->second, callDepth(g, ref));
     for (const std::string &a : args) {
         expr += ", " + a;
     }
-    expr += ")";
+    expr += "))";
     bind(
         frame,
         ref,
@@ -1894,6 +1924,16 @@ bool FunctionEmitter::lowerBranch(
     return joinIsTail;
 }
 
+bool FunctionEmitter::isEntryGraph(const GCGraph *graph) const {
+    if (graph == program_.root) {
+        return true;
+    }
+    // When the call of `main` was inlined into the root, the root is the entry's body itself:
+    // the graph the program starts in, not a function called from it. Its calls keep their own
+    // activation, as they do in the bytecode back ends' entry activation.
+    return program_.entryCall == camel::runtime::kInvalidNodeRef && graph == program_.entryMain;
+}
+
 std::string FunctionEmitter::callDepth(const GCGraph *graph, gc_node_ref_t ref) {
     if (graph == program_.root) {
         return "depth"; // a call the entry makes is not counted (kEntryCalls)
@@ -1963,12 +2003,18 @@ std::optional<std::string> FunctionEmitter::functionValue(
     if (name == program_.functionNames.end() || !type) {
         return std::nullopt;
     }
-    bool dropResult = false;
-    if (expected != nullptr && function->view().funcType() != nullptr) {
-        const auto *wanted = static_cast<const camel::core::type::FunctionType *>(expected);
-        dropResult =
-            isVoid(wanted->exitType()) && !isVoid(function->view().funcType()->loweredExitType());
+    const auto *wanted           = static_cast<const camel::core::type::FunctionType *>(spelled);
+    const auto wantedResult      = program_.values.type(wanted->exitType());
+    const Type *targetResultType = function->view().funcType() != nullptr
+                                       ? function->view().funcType()->loweredExitType()
+                                       : nullptr;
+    const auto targetResult =
+        targetResultType != nullptr ? program_.values.type(targetResultType) : std::nullopt;
+    if (!wantedResult || !targetResult) {
+        return std::nullopt;
     }
+    const bool dropResult = isVoid(wanted->exitType()) && !isVoid(targetResultType);
+    const bool sameResult = !dropResult && *wantedResult == *targetResult;
     std::string params, args;
     size_t i = 0;
     for (const auto ports :
@@ -1988,22 +2034,41 @@ std::optional<std::string> FunctionEmitter::functionValue(
         capture += std::format("{}c{} = {}", k ? ", " : "", k, captures[k]);
         captured += std::format(", c{}", k);
     }
+    std::string body;
+    if (dropResult) {
+        body = std::format(
+            "rt::tailRun({}(depth{}{})); return rt::tailValue();",
+            name->second,
+            args,
+            captured);
+    } else if (sameResult) {
+        body = std::format("return {}(depth{}{});", name->second, args, captured);
+    } else {
+        body = std::format(
+            "return rt::tailValue<{}>(static_cast<{}>(rt::tailRun({}(depth{}{}))));",
+            *wantedResult,
+            *wantedResult,
+            name->second,
+            args,
+            captured);
+    }
     // The text of a function value is its signature, the one the interpreter writes: `printScalar`
     // in `rtdata/print.cpp` writes the type's own formatter, because which graph a constant stands
     // for is not observable from the program (design principles 5.2) and the same function compiled
     // twice would otherwise read as two values. The identity text (`Function(graph=..., tupleSlots=
     // ...)`) names the node in the graph view, and a generated program prints no node.
     const std::string text = spelled != nullptr ? spelled->toString() : *type;
+    const bool boundary =
+        function->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
     return std::format(
-        "{}({}, [{}](rt::Depth depth{}) {{ {}{}(depth{}{}); }})",
+        "{}({}, [{}](rt::Depth depth{}) -> rt::TailBox<{}> {{ {} }}, {})",
         *type,
         cppStringLiteral(text),
         capture,
         params,
-        dropResult ? "" : "return ",
-        name->second,
-        args,
-        captured);
+        *wantedResult,
+        body,
+        boundary ? "true" : "false");
 }
 
 void FunctionEmitter::lowerBind(Frame &frame, gc_node_ref_t ref, Block &out) {
@@ -2285,7 +2350,8 @@ void FunctionEmitter::lowerCopyValue(Frame &frame, gc_node_ref_t ref) {
     }
 }
 
-void FunctionEmitter::lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out) {
+bool FunctionEmitter::lowerCallValue(
+    Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail) {
     // A call of a function value (design principles 2.1): with input 0 is the value,
     // the other `with` inputs and the normal ones its arguments.
     const auto *g   = frame.graph;
@@ -2295,9 +2361,12 @@ void FunctionEmitter::lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out
     }
     if (g == program_.root && ref == program_.entryCall) {
         // The root's call of `main`: a direct call, with the values main captures from the
-        // top level (the closure the root builds of them, a BIND).
+        // top level (the closure the root builds of them, a BIND). It is the entry call, so it
+        // keeps its own activation and is not a tail call, but the function gives its value as a
+        // trampoline step all the same.
         const gc_node_ref_t closure = with.front();
-        std::string expr = std::format("{}(depth", program_.functionNames.at(program_.entryMain));
+        std::string expr =
+            std::format("rt::tailRun({}(depth", program_.functionNames.at(program_.entryMain));
         for (gc_node_ref_t arg : g->view().inputs(ref, PortGroup::Normal)) {
             expr += ", " + valueOf(frame, arg).text;
         }
@@ -2306,18 +2375,73 @@ void FunctionEmitter::lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out
                 expr += ", " + valueOf(frame, captured).text;
             }
         }
-        bind(frame, ref, expr + ")", false, out, "main");
-        return;
+        bind(frame, ref, expr + "))", false, out, "main");
+        return false;
     }
     cppType(g, with.front(), g->node(with.front())->dataType());
-    std::string expr = std::format("{}({}", valueOf(frame, with.front()).text, callDepth(g, ref));
+    std::string functionText = valueOf(frame, with.front()).text;
+    std::vector<std::string> argumentTexts;
     for (gc_node_ref_t arg : g->view().inputs(ref, PortGroup::Normal)) {
-        expr += ", " + valueOf(frame, arg).text;
+        argumentTexts.push_back(valueOf(frame, arg).text);
     }
     for (size_t i = 1; i < with.size(); ++i) {
-        expr += ", " + valueOf(frame, with[i]).text;
+        argumentTexts.push_back(valueOf(frame, with[i]).text);
+    }
+    const Type *callType  = g->node(ref)->dataType();
+    const auto callResult = program_.values.type(callType);
+    if (isTailResult && tail.kind == Tail::Kind::Return && callResult &&
+        *callResult == current_->result) {
+        // The plan put this call through a value in tail position and the target gives this
+        // activation's result: hand the call to the trampoline. A target whose exit turns faults
+        // into errors cannot be replaced (its activation opens the boundary), and a function
+        // value does not name its target until run time, so that case is asked here.
+        const std::string fnName = locals_.unique("tail_fn");
+        out.push_back(Stmt::line(std::format("const auto {} = {};", fnName, functionText)));
+        std::vector<std::string> names;
+        for (const std::string &argument : argumentTexts) {
+            const std::string argName = locals_.unique("tail_arg");
+            out.push_back(Stmt::line(std::format("const auto {} = {};", argName, argument)));
+            names.push_back(argName);
+        }
+        std::string namesList;
+        for (const std::string &name : names) {
+            namesList += ", " + name;
+        }
+        const std::string callArgs = callDepth(g, ref) + namesList;
+        Stmt boundaryGuard;
+        boundaryGuard.kind = Stmt::Kind::Branch;
+        Block boundaryBody;
+        if (isVoid(callType)) {
+            boundaryBody.push_back(Stmt::line(std::format("{}({});", fnName, callArgs)));
+            boundaryBody.push_back(Stmt::line("return rt::tailValue();"));
+        } else {
+            boundaryBody.push_back(
+                Stmt::line(
+                    std::format(
+                        "return rt::tailValue<{}>({}({}));",
+                        current_->result,
+                        fnName,
+                        callArgs)));
+        }
+        boundaryGuard.arms.emplace_back(fnName + ".opensBoundary()", std::move(boundaryBody));
+        out.push_back(std::move(boundaryGuard));
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "return rt::tailCall<{}>([=]() -> rt::TailBox<{}> {{ return {}.tail(depth{}); "
+                    "}});",
+                    current_->result,
+                    current_->result,
+                    fnName,
+                    namesList)));
+        return true;
+    }
+    std::string expr = std::format("{}({}", functionText, callDepth(g, ref));
+    for (const std::string &a : argumentTexts) {
+        expr += ", " + a;
     }
     bind(frame, ref, expr + ")", false, out, "call");
+    return false;
 }
 
 void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {

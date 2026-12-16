@@ -561,6 +561,10 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
         }
     }
     call += ")";
+    // Every generated function gives its activation's result as a trampoline step; the entry
+    // drains the chain of the call it made. This call is the entry's own (it keeps its activation
+    // and is the call the recursion limit excuses), so it is not a tail call inside the program.
+    call = std::format("rt::tailRun({})", call);
 
     // The value of `main` is the value of an ordinary function, not a result of the program
     // (design principles 9.8): the generated entry returns 0, and the exit code is only what
@@ -634,6 +638,8 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     Entry entry;
     if (program) {
         entry = findEntry(root);
+        parts_.entryMain = entry.main;
+        parts_.entryCall = entry.call;
         // Values of the top level that are computed (`let k = f()`, design principles 10.1:
         // before main starts): the root graph is a function of the program that computes
         // them and calls main. A CALL keeps them in the closure it calls, which findEntry has

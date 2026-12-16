@@ -660,9 +660,19 @@ static bytecode_vec_t compileRuntimeGraph(
         } else
             switch (nodeKindOrBind) {
 
-            case camel::graph::NodeKind::Call:
-                appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
+            case camel::graph::NodeKind::Call: {
+                Bytecode *callBc = appendBytecode(
+                    bytecodes,
+                    OpCode::CALL,
+                    record->dataIndex,
+                    {},
+                    normOps,
+                    withOps);
+                if (opt.enableTailCallDetection && plan.isTailCallAt(i)) {
+                    callBc->flags |= BytecodeHeader::kTailCall;
+                }
                 break;
+            }
 
             case camel::graph::NodeKind::Func: {
                 bool isTail              = plan.isTailCallAt(i);
