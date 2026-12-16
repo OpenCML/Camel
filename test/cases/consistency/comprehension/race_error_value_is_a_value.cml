@@ -3,10 +3,12 @@
  * race. What is not a value is a fault, and a fault before any winner ends the race --
  * `race_reports_a_fault_before_the_winner.cml` reads that half.
  *
- * The two lines differ only in which arm is slow, and each is answered by the arm that answers at
- * once: the error value wins when it is the first answer, and the number wins when it is. The error
- * value is read back by its kind and the number by its value, so a line taken from the other arm
- * could not be read as this one's.
+ * The first line puts the error at round 0 and the slow number at round 1; the second swaps which
+ * round is slow, putting a slow number at round 0 and a fast error at round 1. On one thread round 0
+ * answers before round 1 can start, so the first line is the error and the second the number; at
+ * eight threads the second line's round-1 error answers before the round-0 number and wins. The
+ * error value is read back by its kind and the number by its value, so a line taken from the other
+ * arm could not be read as this one's.
  *
  * `race` takes one round's result, so its value is a `T?`; here `T` is `int!` and the value is an
  * `int!?` -- nullable(fallible(int)), whose outer form is the null and whose inner one is the error.
@@ -39,5 +41,5 @@ func shown(r: int!?) => string {
 
 func main() sync {
     println(shown(race for x in [0, 1] do if x == 0 then failed('Early', 0) else number(4000000)))
-    println(shown(race for x in [0, 1] do if x == 0 then number(0) else failed('Late', 4000000)))
+    println(shown(race for x in [0, 1] do if x == 0 then number(4000000) else failed('Late', 0)))
 }

@@ -2865,7 +2865,7 @@ f92266650fd5233b ok test/cases/consistency/comprehension/interval_values.cml
 dafb232f7385c472 ok test/cases/consistency/comprehension/nested_each_marks_from_every_round.cml
 609b64b91486c5d6 ok test/cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml
 01ae464f679899f6 ok test/cases/consistency/comprehension/race_early_stop_and_full_walk.cml
-d59d0989c6ab97c8 ok test/cases/consistency/comprehension/race_error_value_is_a_value.cml
+8312b9ebb1bbd9c3 ok test/cases/consistency/comprehension/race_error_value_is_a_value.cml
 e9f5211bf0c1559b ok test/cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 f5b53962c82202e3 ok test/cases/consistency/comprehension/race_non_null_arm_wins.cml
