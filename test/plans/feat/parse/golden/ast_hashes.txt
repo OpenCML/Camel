@@ -2140,6 +2140,7 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 9c7ad9e6947608e1 ok test/cases/compile/stream/each_filter_over_a_stream.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
 621d99985af59660 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
+2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 a8eb2f9882dfbb37 ok test/cases/compile/stream/fanout_effects.cml
 41bdd148c9f88341 ok test/cases/compile/stream/fanout_tuple.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
@@ -2179,6 +2180,8 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
+f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
+7ad6576435c83415 ok test/cases/compile/stream/stream_type_resources_each.cml
 d04434516b9b3619 ok test/cases/compile/stream/take_short_stream.cml
 e62a71f5e7c4730e ok test/cases/compile/stream/take_terminates.cml
 eea7b295505b8cef ok test/cases/compile/stream/tuple_stream.cml
