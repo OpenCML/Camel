@@ -123,7 +123,7 @@ export const RULES = [
             const names = noisy.map((row) => `${row.branch}（${row.ahead} 笔）`).join('、')
             return {
                 key: noisy.map((row) => row.branch).sort().join(','),
-                text: `比 integration 多出 ${limits.maxAhead} 笔以上自己提交的车道分支：${names}。交回前整理（铁律 31）：同一件事的中间态合成一两笔，退回负责方整理。不挡新车道。`,
+                text: `比 integration 多出 ${limits.maxAhead} 笔以上自己提交的车道分支：${names}。交回前整理（camel-lane 第 6 节）：同一件事的中间态合成一两笔，退回负责方整理。不挡新车道。`,
             }
         },
     },

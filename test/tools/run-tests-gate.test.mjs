@@ -83,6 +83,11 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('a run that needs approval announces it', /\[APPROVED\] approved: D-1202-340 \(/.test(approved.output), approved.output)
     const bad = run([fixture('cap_green.plan.toml'), '--approved-by', 'nope'])
     check('a malformed approval id is refused', bad.status === 1 && /dispatch id/.test(bad.output), bad.output)
+    // A dispatch id counts up from 1 each day, so the relay of an approval can carry a short one.
+    const short = run([fixture('cap_green.plan.toml'), '--tier', 'all', '--approved-by', 'D-1216-7'], { CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST: '1500' })
+    check('an approval id whose day count has one digit is taken', /approval id D-1216-7 not used/.test(short.output) && !/dispatch id/.test(short.output), short.output)
+    const noDay = run([fixture('cap_green.plan.toml'), '--approved-by', 'D-1216-'])
+    check('an approval id with no count after the day is refused', noDay.status === 1 && /dispatch id/.test(noDay.output), noDay.output)
     const cli = spawnSync(process.execPath, [path.join(repo, 'test', 'runner.mjs'), '--all'], { cwd: repo, encoding: 'utf8' })
     check('test/runner.mjs --all is refused without approval', cli.status === 2 && /需要负责人批准/.test(`${cli.stdout}${cli.stderr}`))
 }

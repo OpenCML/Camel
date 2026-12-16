@@ -36,7 +36,7 @@ rebuilt from the log at load. `/oversee/state` carries it as `lanes.slots` (runn
 
 Before anything reads a reference, each beat fetches `origin` into the checkout it watches once (`git fetch --no-tags --prune`, 20 s limit; references only, never the working tree) and tells `measure.js` it did (`refsRefreshed`), which then does not fetch again; a host that does not say so gets the measurement's own fetch. A fetch still running makes the next beat skip, and a failed or timed-out one keeps the old references and shows as `refsStale` in the reading, so the items' merged column, the behind counts and the hot-reloaded files are never silently a beat old. **The watch.** Every `watchSeconds` (300) the plugin measures the repository (develop's age, fsh-dev not
 yet merged, the main checkout, lane branches ahead and behind, merged branches not deleted), the backlog,
-the lanes and the build host (`measure.js`), and runs the rules (`rules.js`). Three of the rules read the item table: `item-overrun` (an item past its stage's limit), `lanes-below` (the development slots are not full *and* an item in design or development has nobody on it; it names those items, and says nothing when the slots are full or every such item has a hand) and `branch-orphan` (a `lane/` or `dm/` branch no item accounts for). `branch-noisy` is quiet and reads the branches: a `lane/` or `dm/` branch that touches code (the build, cases or tools, by `arrivalClass`) and has `maxAhead` (8) or more commits of its own beyond integration is named with its count, to be tidied before it is handed back (rule 31 of `internal/collab/rules.md`); what it merged in from others is not counted. A rule that finds nothing
+the lanes and the build host (`measure.js`), and runs the rules (`rules.js`). Three of the rules read the item table: `item-overrun` (an item past its stage's limit), `lanes-below` (the development slots are not full *and* an item in design or development has nobody on it; it names those items, and says nothing when the slots are full or every such item has a hand) and `branch-orphan` (a `lane/` or `dm/` branch no item accounts for). `branch-noisy` is quiet and reads the branches: a `lane/` or `dm/` branch that touches code (the build, cases or tools, by `arrivalClass`) and has `maxAhead` (8) or more commits of its own beyond integration is named with its count, to be tidied before it is handed back; what it merged in from others is not counted. A rule that finds nothing
 says nothing, so a healthy hour costs the coordinator no context. A finding becomes a reminder once it has
 held for the rule's `hold` and was not delivered within its `cooldown`; all reminders due in one beat go
 out as one message prefixed `[oversight · 提醒]`, at the loudest level among them:
@@ -124,7 +124,9 @@ DSH conventions this plugin depends on: a tool's `render(args, value)` returns c
 A long session forgets its skill. Three layers keep the standing rules (`internal/collab/rules.md`) in
 front of it, each measurable: the rules are part of the claimed session's prompt context at every step
 (`promptReach` in `/oversee/state` counts whom the prompt was assembled for); they are injected every
-`rulesRefreshMinutes` (60) and right after a claim; and on sight -- a call to a question tool, or a turn
+`rulesRefreshMinutes` (60) and right after a claim (what travels is the page up to its first level-2
+heading and a line naming where the rest is; past `rulesMaxBytes`, 32 KiB, only a line saying the rules
+need cutting travels, because this text is paid on every step); and on sight -- a call to a question tool, or a turn
 that ends by asking the owner, is answered with a reminder at once; a tool call that blocks the claimed
 session is reported at `blockWarnMinutes` (10) and its turn cancelled at `blockCancelMinutes` (30), queued
 messages kept (`blockExempt` lists tool names that may run long).

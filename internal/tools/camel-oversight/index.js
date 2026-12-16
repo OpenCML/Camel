@@ -168,6 +168,22 @@ export function unansweredDispatches(delivered, acks, superseded, session, now, 
         .sort((a, b) => a.at - b.at)
 }
 
+// The part of the rules page that travels with every request and every refresh: the text before its
+// first level-2 heading, followed by a line naming where the rest is. The rest is read when it is
+// needed, not carried on each step. If that part alone is over `maxBytes`, nothing of it travels and
+// the line says so, so a page that grew past what a session can carry is seen, not silently sent.
+export function standingRules(text, file, maxBytes) {
+    const all = text.replace(/\r\n/g, '\n').trim()
+    const lines = all.split('\n')
+    const cut = lines.findIndex((line) => /^## /.test(line))
+    const head = (cut < 0 ? all : lines.slice(0, cut).join('\n')).trim()
+    const rest = cut < 0 ? '' : `The rest of ${file} (from line ${cut + 1}, ${lines.length - cut} lines) is read when it is needed; it is not repeated here.`
+    if (Buffer.byteLength(head, 'utf8') > maxBytes) {
+        return `The standing rules in ${file} are ${Buffer.byteLength(head, 'utf8')} bytes before its first level-2 heading, over the ${maxBytes} a session carries on every step; read the page itself, and tell the decision-maker the rules need cutting.`
+    }
+    return rest ? `${head}\n\n${rest}` : head
+}
+
 export const name = 'camel-oversight'
 export const inject = ['agents', 'webServer', 'tools', 'systemPrompt', 'timer']
 
@@ -194,6 +210,10 @@ const DEFAULTS = {
     buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'',
     rulesFile: 'internal/collab/rules.md',
     rulesRefreshMinutes: 60,
+    // The rules ride in every request and are injected again each refresh, so their size is paid on
+    // every step of the coordinator's session. Only the page's opening part travels (up to its first
+    // level-2 heading); past this many bytes even that part is replaced by a pointer to the page.
+    rulesMaxBytes: 32 * 1024,
     // Unread dispatches the coordinator may have queued before a new one is refused with 'reorganize'.
     queueLimit: 3,
     // A tool call in the claimed session that has not returned after blockWarnMinutes is reported;
@@ -742,7 +762,7 @@ export function apply(ctx, rawConfig) {
         // As pushed, not as the checkout's working tree has it mid-merge (see hotRef).
         const pushed = await pushedText(config.repo, config.rulesFile)
         const text = pushed !== null ? pushed : await readFile(path.join(config.repo, config.rulesFile), 'utf8').catch(() => '')
-        if (text.trim()) rulesText = text.trim()
+        if (text.trim()) rulesText = standingRules(text, config.rulesFile, config.rulesMaxBytes)
     }
     void loadRules()
 

@@ -47,7 +47,7 @@
 - **撞上 16 人上限**：先退已交回、手上没活的成员腾位（核过它的树 `ahead == 0`、`status` 空、不在 `running`，枝与读数记清楚），或把空闲成员改挂成新车道；手上有未交回活的才问。
 - **上下文到底**：原地换活，第一句写明旧活作废、先压缩上下文、只以交接页为准。车道报余量不足，先让它写交接页合进尖，再换活，不留占位。
 - **一棵树一条车道**：同一时刻一棵工作树只归一条车道。派工前在 `git worktree list` 里核它归谁、在哪条枝。池位只经 `internal/tools/new-worktree.ps1` 列（`-Pool <目录>`）、领（`-Reuse '<池位的完整路径>' -Branch <枝> -Base <ref>`）、还（`-Release '<池位的完整路径>'），被持有的不领、不覆盖。**`-Pool` 与 `-Reuse` 不能同时给**（前者打完池面表就 `exit 0`，走不到领位那段）；**工作树是复用的：同一棵树先后归不同车道，里面随时可能有别人的未跟踪文件** ⇒ **`git add -A` 一律不要用**（12-11 两次实例：一次把另一条车道的 13 个未跟踪文件一起提交进一笔，靠 `git reset --mixed <起点>` 救回；一次把盘上工具误改的文件收进来）——**只 `git add <这次改过的具体路径>`**；提交前 `git status --porcelain` 里若出现不属于本笔的 `??`/`M`，**先停手核归属，不要顺手带走**。**`-Reuse`/`-Release` 收的是池位的完整路径，不是槽位名**；**还位要匹配租约持有者**（默认 `user@machine#pid`，而每个 `pwsh -NoProfile` 都是新进程 ⇒ 下一句 `-Release` 会被拒 `STOPPED: the slot '<名>' is not yours to release`）⇒ 取位时带 `-FromCheckout` 让持有者稳定成 `user@machine:<车道树>`，或还位时先 `$env:CAMEL_SLOT_HOLDER='<原 holder>'`。
-- **有人在做就不换手**（铁律 28）。判"某条车道没在干活"要三样一致：`git worktree list` 里它名下的所有树、宿主上有没有它的运行、最后才看 mtime。
+- **有人在做就不换手**。判"某条车道没在干活"要三样一致：`git worktree list` 里它名下的所有树、宿主上有没有它的运行、最后才看 mtime。
 - **交回** = 本地提交在 `lane/<名字>` 上（`git branch --contains <sha>` 有输出）+ 读数原文 + 卡号；改了用例名的在交回里点名（晋级的记录逐名列出缺少的用例）。交回两小时内进合并队列，没进按卡住处理。车道枝只留本地。
 - **换底**到 `origin/integration` 尖：交回前、落后超过 100 笔时、暂停前、恢复时。换底后 `git diff --stat origin/integration..HEAD` 只该有这条枝自己的文件，否则回换底前的尖重做；笔数变少要逐笔说明去向；`--changed` 在换底之后跑。
 - **分支闸**：`lane/` 下未合超过 20 条就不开新车道（某条落后超过 100 笔只点名它换底或判删）。回放旧提交用 `git worktree add --detach <提交>`，不建枝。
@@ -94,7 +94,7 @@
 - 铁律、计划与实际做法不一致时，当轮告诉他是哪条哪句。撤回或更正一个结论，当轮标出。
 - 插件提醒带前缀 `[oversight · 提醒]`。要读数调 `oversight_readings`，不自己跑 git 数；规则以插件热加载的那一版为准（`/oversee/state` 的 `hotLoaded`），不以磁盘上的副本为准。插件已经量的事不另开定时任务。
 - 决策者离线时照 backlog 与铁律继续，不等。
-- 宿主或插件崩溃后按铁律 20 先清场再唤醒。
+- 宿主或插件崩溃后按铁律 25 先清场再唤醒。
 
 ## 派工前先核“那件活的前提还在不在”（12-08 上午，我自己的错）
 
@@ -203,7 +203,7 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 **判别量是 `cpu_ms / wall_ms`（子进程 rusage）**：
 - **墙钟长、CPU 极低** ⇒ **挂住**（等锁、等 GC 区、死循环在等）⇒ 真红，挂卡；
 - **墙钟长、CPU 也高** ⇒ **真在干活、被压慢** ⇒ 负载所致，不判、不派人；
-- **取不到 rusage**（`cpu_reading: absent`）⇒ **`unmeasured`，不判红也不判绿**——别让"取不到"落到"看起来像红"上（铁律 13）。
+- **取不到 rusage**（`cpu_reading: absent`）⇒ **`unmeasured`，不判红也不判绿**——别让"取不到"落到"看起来像红"上。
 
 **「有别的证据的不降级」**：`json.gc.default.prl` 的 stderr 明写 `a thread has been inside a GC region for at least 500 ms`、`no collection for 32 polls in a row` ⇒ 挂住，卡照留；`tiles.mixed_matmul.source.jit` 平时 0.2 s、那次 15 s 被杀 ⇒ 卡照留。**"比值未出"只让"没有其它证据的那几条"停在不可判，不让有证据的那几条也降级。**
 
@@ -236,13 +236,13 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 
 那件的任务描述是"记录被当成锁"。车道先去核代码，读到 `flock -n 6` 已经在判、记录只用于措辞，**于是没有按错前提动手**；改用现场（锁真被占 + `HOST_LOCK_HOLDERS=none`）把前提改成"谁攥着锁看不见"，再顺着"排除的是整棵后代树"查到根。**这一步没有产出任何代码，但它是那次唯一正确的动作。**
 
-反过来说，**判据的前提也要核**（铁律 36）：今晚还有两次"判据写得像事实，其实是记忆"——`feat/transforms` 里"static-value/draft 相关"的条目根本不存在（`--list-cases` 零命中），以及"11 条基线从没跑过"被当成"0 红"。**写判据前先跑一次 `--list-cases` / `git log` 把前提变成读数；查不到就把判据降级为假设并写明"这是假设"。**
+反过来说，**判据的前提也要核**：今晚还有两次"判据写得像事实，其实是记忆"——`feat/transforms` 里"static-value/draft 相关"的条目根本不存在（`--list-cases` 零命中），以及"11 条基线从没跑过"被当成"0 红"。**写判据前先跑一次 `--list-cases` / `git log` 把前提变成读数；查不到就把判据降级为假设并写明"这是假设"。**
 
 ### 卡面写"把某处改到 0"，先取一次那条判据的读数：它可能早就是 0（12-10）
 
 同一晚三张卡（`561`、`414`、`593`）的判据都是"静态对象登记计数为 0"，而现尖上**早就是 0**：五条登记守卫各 `0`（基线也全是 `0`）、`gen-registrations --check` rc=0 且 `every table in the tree is what the sources say`。两条卡因此没活可干，第三张改成"核判据、列缺口"才有产出。
 
-**做法**：派工前先在基上跑一次**那条卡自己的判据**（铁律 19），并把它变成卡面第一段读数；判据已成立 ⇒ 这活是"已经做完的活"，改派去查"它为什么已经是 0"，或者把判据换成还没成立的那一条。**不要因为卡面写着"把 X 改到 0"就去改 X**——那会改出第二份真相。
+**做法**：派工前先在基上跑一次**那条卡自己的判据**，并把它变成卡面第一段读数；判据已成立 ⇒ 这活是"已经做完的活"，改派去查"它为什么已经是 0"，或者把判据换成还没成立的那一条。**不要因为卡面写着"把 X 改到 0"就去改 X**——那会改出第二份真相。
 
 **同族的一条（`D-1207-719`）**：认领只认卡表，`scripts/lib/promotion-cards.mjs` 只读那张表、"and nothing else"。所以"这 30 条归一张卡"这种成批认领在工具眼里**等于没认领**；成组认领要么拆成逐条行，要么别指望它拦住发布闸。补行的形状：`<plan id>\t<entry>\t<card>`，一行一条，`data rows` 与列数自己核一遍。
 
@@ -548,7 +548,7 @@ git checkout <该枝>（在一棵空闲的树里）
 
 **`-Plan` 只吃树相对路径**：给绝对路径时报 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，`RUN_EXIT=2` 且**没有 `[SUMMARY]`** ⇒ 按"**没跑**"记，不许记成"跑红"，也不许跳过当绿。
 
-**建卡前先跑一次判据**（铁律 19 的原话）。今天的实例：我给 `C-1210-1274` 开卡时写"这条诊断今天没有任何用例守着"，**没先 `git grep -n 'LoopSequenceNotIterable' test/`** —— 实际 `test/plans/feat/linear/loops.plan.toml` 里 `loops.err_not_iterable`（第 3 行）与 `loops.err_tensor_rank0`（第 12 行）两条都钉着这条诊断，且现尖上**绿**（点名跑：`total 1, pass 1`）。**开卡、派车道、两次构建，全花在一件已经做完的活上。** 判据在基上成立 ⇒ 那是"已经做完的活"，要么改成还没成立的那一条，要么先去查"它为什么已经是 0"。
+**建卡前先跑一次判据**。今天的实例：我给 `C-1210-1274` 开卡时写"这条诊断今天没有任何用例守着"，**没先 `git grep -n 'LoopSequenceNotIterable' test/`** —— 实际 `test/plans/feat/linear/loops.plan.toml` 里 `loops.err_not_iterable`（第 3 行）与 `loops.err_tensor_rank0`（第 12 行）两条都钉着这条诊断，且现尖上**绿**（点名跑：`total 1, pass 1`）。**开卡、派车道、两次构建，全花在一件已经做完的活上。** 判据在基上成立 ⇒ 那是"已经做完的活"，要么改成还没成立的那一条，要么先去查"它为什么已经是 0"。
 
 ## `compile: N of M` 的两个数都不是"枝数"推得出来的；`check-grammar` 每批都查（12-13，合并位更正我两处）
 
