@@ -9,6 +9,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/graph/graph_view.h"
 #include "camel/graph/node_kind.h"
 #include "camel/runtime/program.h"
 #include "runtime/graph_build.h"
@@ -427,23 +428,30 @@ std::string encodeNodes(
         const KindFacts facts = kindFactsOf(node->kind);
         validateNodeTypeForEncode(types, *node);
 
-        const auto norm               = graph.normInputsOf(ref);
-        const auto with               = graph.withInputsOf(ref);
-        const auto sync               = graph.syncInputsOf(ref);
-        const auto order              = graph.orderInputsOf(ref);
+        const camel::graph::GraphView &view = graph.view();
+        const auto norm                     = view.inputs(ref, camel::graph::PortGroup::Normal);
+        const auto with                     = view.inputs(ref, camel::graph::PortGroup::Context);
+        const std::vector<camel::graph::NodeRef> sync =
+            view.predecessors(ref, camel::graph::EdgeKind::Sync);
+        const std::vector<camel::graph::NodeRef> order =
+            view.predecessors(ref, camel::graph::EdgeKind::Order);
         const std::size_t totalInputs = norm.size() + with.size() + sync.size() + order.size();
         if (norm.size() > 0xFFFFu || with.size() > 0xFFFFu || sync.size() > 0xFFFFu ||
             order.size() > 0xFFFFu || totalInputs > 0xFFFFu) {
             fail(std::format("node {} has more inputs than a node can name", ref));
         }
-        for (const auto group : {norm, with, sync, order}) {
-            for (const gc_node_ref_t input : group) {
+        const auto appendRun = [&](const auto &run) {
+            for (const gc_node_ref_t input : run) {
                 if (input != kInvalidNodeRef && input >= nodeCount) {
                     fail(std::format("node {} names input {} outside the graph", ref, input));
                 }
                 inputs.push_back(input);
             }
-        }
+        };
+        appendRun(norm);
+        appendRun(with);
+        appendRun(sync);
+        appendRun(order);
 
         const std::uint32_t normCount  = static_cast<std::uint32_t>(norm.size());
         const std::uint32_t withCount  = static_cast<std::uint32_t>(with.size());
