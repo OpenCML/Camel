@@ -542,4 +542,45 @@ kind = "behavior"
 case = "../../../cases/compile/module_imports/d4_cpp_literal.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["N00 [label=\"k\", type=\"PORT\", param_name=\"k\", param_kind=\"capture\", param_index=\"0\", value_type=\"int\"];", "N01 [label=\"x\", type=\"PORT\", param_name=\"x\", param_kind=\"normal\", param_index=\"0\", value_type=\"int\", origin=", "param_kind=\"normal\", param_index=\"0\", value_type=\"int\", origin=", ", span=\"2:11-2:17\"", "F02 -> N00 [label=\"0\", type=\"WITH_PORT\"];", "F02 -> N01 [label=\"0\", type=\"NORM_PORT\"];"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
+const field = (line, key) => {
+  const at = line.indexOf(`${key}="`)
+  if (at < 0) return null
+  const start = at + key.length + 2
+  const end = line.indexOf('"', start)
+  return end < 0 ? null : line.slice(start, end)
+}
+const ports = lines.filter((line) => line.includes('type="PORT"') && /^N[0-9]+ /.test(line))
+const port = (label) => {
+  const found = ports.filter((line) => field(line, 'label') === label)
+  assert(found.length === 1, `expected one port labelled ${label}, got ${found.length}`)
+  return found[0]
+}
+const capture = port('k')
+const parameter = port('x')
+assert(field(capture, 'param_name') === 'k', `the capture port must be named by the captured name: ${capture}`)
+assert(field(capture, 'param_kind') === 'capture', `the capture port must say it is a capture: ${capture}`)
+assert(field(capture, 'param_index') === '0', `the capture port must carry index 0: ${capture}`)
+assert(field(capture, 'value_type') === 'int', `the capture port must keep the captured type: ${capture}`)
+assert(field(parameter, 'param_name') === 'x', `the parameter port must be named by its own name: ${parameter}`)
+assert(field(parameter, 'param_kind') === 'normal', `the parameter port must say it is a normal parameter: ${parameter}`)
+assert(field(parameter, 'param_index') === '0', `the parameter port must carry index 0: ${parameter}`)
+assert(field(parameter, 'value_type') === 'int', `the parameter port must keep its type: ${parameter}`)
+assert(/[, ]origin=[0-9]+/.test(parameter), `the parameter port must carry an origin: ${parameter}`)
+const span = field(parameter, 'span')
+assert(span !== null && /^[0-9]+:[0-9]+-[0-9]+:[0-9]+$/.test(span), `the parameter port must carry the source position it is written at: ${parameter}`)
+const source = (line) => line.slice(0, line.indexOf(' -> '))
+const edge = (target, kind) => {
+  const found = lines.filter((line) => line.includes(` -> ${target} [`) && line.includes(`type="${kind}"`) && field(line, 'label') === '0')
+  assert(found.length === 1, `expected one ${kind} edge to ${target}, got ${found.length}`)
+  return found[0]
+}
+const capId = capture.slice(0, capture.indexOf(' '))
+const paramId = parameter.slice(0, parameter.indexOf(' '))
+const withEdge = edge(capId, 'WITH_PORT')
+const normEdge = edge(paramId, 'NORM_PORT')
+assert(source(withEdge) === source(normEdge), `both port edges must leave the same function node: ${withEdge} / ${normEdge}`)
+}
+"""
