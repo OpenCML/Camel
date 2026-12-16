@@ -335,6 +335,50 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
         }
 
+        // A call asks the gate before it is entered (camel/execute/operator_call.h, `runNode`): an
+        // input that carries a failure is written into the call's slot and the rows the plan has at
+        // the call's position run for it, and the callee is never entered -- the boundary, the
+        // frame and the JIT entry of the three call instructions (label_CALL, label_FUNC,
+        // label_TAIL) are all behind this question. Answers whether the gate answered the call, and
+        // with which failure. The tail call's value is the activation's value, so its caller hands
+        // it back through `leaveActivationWith` below rather than falling through to the call's
+        // target.
+        const auto callInputFailure = [&](slot_t &failure) -> bool {
+            const auto site = camel::execute::siteOfSlot(
+                *currFrame,
+                bc->result,
+                camel::execute::planOf(*currFrame));
+            if (!camel::execute::faultOfInputs(site).has_value()) {
+                return false;
+            }
+            failure = camel::execute::runNode(site, [] { return NullSlot; });
+            return true;
+        };
+        // A function's value leaves its activation through here, for the two places that end it:
+        // `label_RETN` (the callee's own return instruction) and a tail call the gate answered
+        // (the callee was never entered, so the value is the failure). The entry activation's value
+        // goes back to the caller of the interpreter; any other frame writes it into the caller's
+        // result slot, runs the caller's call node and its rows, and leaves `pc` at the instruction
+        // behind that call.
+        const auto leaveActivationWith = [&](slot_t result) {
+            framePool_.release(currFrame);
+            auto [lastPC, lastFrame] = pop();
+            pc                       = lastPC;
+            bc                       = &bytecodes_[pc];
+            currFrame                = lastFrame;
+            Bytecode &lbc            = bytecodes_[pc];
+            fastFrameSetSlot(currFrame, lbc.result, result);
+            // The rows the plan has at the position of the call this returns into: `pc` is still
+            // the CALL/FUNC instruction the callee was entered from, and `lbc.result` is the slot
+            // the plan keys that node by (camel/execute/operator_call.h, `runNode`).
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    lbc.result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return result; });
+        };
+
         // Initial dispatch
         JUMP();
 
@@ -351,25 +395,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (currFrame == rootActiveFrame) {
             return CallResult{result, currFrame};
         }
-
-        framePool_.release(currFrame);
-
-        auto [lastPC, lastFrame] = pop();
-        pc                       = lastPC;
-        bc                       = &bytecodes_[pc];
-        currFrame                = lastFrame;
-
-        Bytecode &lbc = bytecodes_[pc];
-        fastFrameSetSlot(currFrame, lbc.result, result);
-        // The rows the plan has at the position of the call this returns into: `pc` is still the
-        // FUNC instruction the callee was entered from, and `lbc.result` is the slot the plan keys
-        // that node by. The interpreter enters a direct call by moving the program counter into the
-        // callee, so this -- the caller's own continuation, once the callee's value exists -- is
-        // the place the call's node has run (camel/execute/operator_call.h, `runNode`). A value a
-        // call made is born with its count here, before the next instruction can read it.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*currFrame, lbc.result, camel::execute::planOf(*currFrame)),
-            [&] { return result; });
+        // The interpreter enters a direct call by moving the program counter into the callee, so
+        // the caller's own continuation, once the callee's value exists, is the place the call's
+        // node has run (camel/execute/operator_call.h, `runNode`); `leaveActivationWith` writes
+        // the value into the caller's slot and runs that node's rows there. A value a call made is
+        // born with its count here, before the next instruction can read it.
+        leaveActivationWith(result);
 
         NEXT();
     }
@@ -687,6 +718,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
+        // A call through a function value asks the gate first: its args can carry a failure, and
+        // then the callee is not entered (the failure is in the call's slot and its rows ran).
+        slot_t gateFailure = NullSlot;
+        if (callInputFailure(gateFailure)) {
+            NEXT();
+        }
         fastVmCallBoundarySafepoint();
 
         const data_arr_t nargs = bc->nargs();
@@ -770,6 +807,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
+        // A direct call asks the gate first: an arg that carries a failure keeps the callee from
+        // being entered, boundary, frame and JIT included (the call's slot holds the failure and
+        // its rows ran).
+        slot_t gateFailure = NullSlot;
+        if (callInputFailure(gateFailure)) {
+            NEXT();
+        }
         fastVmCallBoundarySafepoint();
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();
@@ -932,6 +976,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
+        // A tail call asks the same gate: an arg that carries a failure keeps the callee -- and
+        // the frame replacement below -- from happening, and the activation's value is the
+        // failure, handed to the caller the way label_RETN hands a value back.
+        slot_t gateFailure = NullSlot;
+        if (callInputFailure(gateFailure)) {
+            if (currFrame == rootActiveFrame) {
+                return CallResult{gateFailure, currFrame};
+            }
+            leaveActivationWith(gateFailure);
+            NEXT();
+        }
         fastVmCallBoundarySafepoint();
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();

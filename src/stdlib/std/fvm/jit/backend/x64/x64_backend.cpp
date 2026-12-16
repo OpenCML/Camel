@@ -14,10 +14,12 @@
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
+#include "camel/utils/type.h"
 
 #include "camel/core/operator_table.h"
 
@@ -121,6 +123,42 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
     if (unit.graphLength == 0) {
         add(0, "empty", "graph bytecode span is empty");
         return found;
+    }
+    // A call whose own result is a fallible value (`T!`) asks the gate before it is entered
+    // (camel/execute/operator_call.h, `runNode`): an input that carries a failure keeps the callee
+    // from being entered, and the call's value is that failure. The question lives in the
+    // interpreter and in the driver (`gotovm.cpp`, label_CALL / label_FUNC / label_TAIL) and in
+    // nothing machine code runs: a frameless self call is entered from the compiled code directly,
+    // and a framed call leaves to the driver, which makes it the way the interpreter does -- and
+    // neither asks the question. A graph that holds such a call node is therefore not compiled; it
+    // runs interpreted, where the three call instructions ask the gate. A call whose result is an
+    // ordinary value is not held back: it consumes a failed input, and the gate is not asked of it.
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < unit.runtimeGraph->nodeCount(); ++ref) {
+        const camel::runtime::GCNode *node = unit.runtimeGraph->node(ref);
+        if (node == nullptr) {
+            continue;
+        }
+        if (node->kind != camel::runtime::GCNodeKind::Func &&
+            node->kind != camel::runtime::GCNodeKind::Call) {
+            continue;
+        }
+        const camel::core::type::Type *type = node->dataType();
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
+            continue;
+        }
+        const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
+            const_cast<camel::core::type::Type *>(type));
+        if (tupleType != nullptr && tupleType->isFallible()) {
+            add(0,
+                "fallible-call",
+                "graph '" + unit.runtimeGraph->name() +
+                    "' holds a call whose result is a fallible value; the gate before the call is "
+                    "asked by the interpreter");
+            if (firstOnly) {
+                return found;
+            }
+            break;
+        }
     }
     const size_t graphEnd = unit.entryPc + unit.graphLength;
     GUARD(

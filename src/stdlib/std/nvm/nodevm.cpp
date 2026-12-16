@@ -1269,6 +1269,22 @@ loop_start: {
             observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, nullptr, &position);
         }
 
+        // A call whose input carries a failure does not run (camel/execute/operator_call.h,
+        // `runNode`): for an operator that question is asked inside `callOperator`; for a call it
+        // is asked here, before the callee is entered, because `node_done` below is after the call
+        // ran. The same `runNode` writes the failure into the call's slot and runs the rows the
+        // plan has at its position, and the walk goes on with the node after the call, which
+        // reads the failure out of that slot. A tail call whose input failed is skipped the same
+        // way -- its frame replacement in `onFunc`/`onCall` never happens -- and the failure is
+        // the graph's answer, the tail value.
+        if (n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call) {
+            const camel::execute::OperatorCallSite site{*currPlan, *currFrame, nodeRef};
+            if (camel::execute::faultOfInputs(site).has_value()) {
+                (void)camel::execute::runNode(site, [] { return NullSlot; });
+                continue;
+            }
+        }
+
         EXEC_WHEN_DEBUG({
             CAMEL_LOG_DEBUG_S(
                 "NodeVM",

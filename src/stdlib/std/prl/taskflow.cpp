@@ -1711,6 +1711,19 @@ slot_t TaskflowExecSchedPass::evalGraph(
         }
         tailNode.store(kInvalidNodeRef, std::memory_order_relaxed);
 
+        // A tail call whose input carries a failure does not run either: the callee is not entered
+        // and this graph's frame is not replaced (camel/execute/operator_call.h, `runNode`). The
+        // failure goes into the call's slot and its rows run, and the graph's answer -- its tail
+        // value -- is the failure. Both walks that reach this loop (the structured walk and
+        // `runLinearBody`) store their tail node here, so the gate is shared by the two.
+        {
+            const auto tailSite = camel::execute::siteOfNode(plan->graph, *currFrame, tailRef);
+            if (camel::execute::faultOfInputs(tailSite).has_value()) {
+                (void)camel::execute::runNode(tailSite, [] { return NullSlot; });
+                break;
+            }
+        }
+
         // Tail call: the frame protocol of the node-by-node evaluator. A self call refills
         // the frame in place; two graphs calling each other alternate between two frames.
         region.enter();
@@ -3494,6 +3507,14 @@ bool TaskflowExecSchedPass::startPendingCall(
     PendingCall &pending) {
     GCGraph *graph     = plan.graph;
     const GCNode *node = requireNode(graph, item.node);
+    // A call whose input carries a failure does not run (camel/execute/operator_call.h, `runNode`):
+    // asked here, before the call is handed out, so no frame is filled for it and the callee is
+    // never entered. The hand-out is refused, and the walk's inline path asks the same gate and
+    // writes the failure into the call's slot and runs its rows (`executeCallNodeWithRows`).
+    if (camel::execute::faultOfInputs(camel::execute::siteOfNode(graph, *frame, item.node))
+            .has_value()) {
+        return false;
+    }
     // The arguments move into the callee frame here, on the caller's thread, while the caller's
     // frame is still stable: the thread that runs the activation fills its own frame and must not
     // read the caller's while the caller goes on (the same split the hand-off this replaces made).
