@@ -46,8 +46,8 @@ func foldAdd(g: Graph, n: Node) => bool sync {
 }
 
 func churn(rounds: int) => string {
-    let (i, acc) = (loop i = 0, acc = '' while i < rounds do (i + 1, acc + 'h36-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))->last
-    return acc
+    let states = loop acc = '' for i in 0 .. rounds do acc + 'h36-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+    return states->last
 }
 
 func isGolden(n: Node) => bool {

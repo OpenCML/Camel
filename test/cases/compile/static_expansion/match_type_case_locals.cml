@@ -12,7 +12,7 @@ func shape::<T>(t: T) => int {
         case struct => 1
         case tuple => {
             var total = 0
-            let n = loop i = 0 while i < 3 do i + 1
+            let n = (loop i = 0 for round in 0 .. 3 do i + 1)->last
             total = n
             total
         }

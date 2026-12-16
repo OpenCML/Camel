@@ -9,8 +9,8 @@ import { sha256 } from hash
 
 // SHA-256 applied `rounds` times, each to the hexadecimal text of the one before.
 func sha256_rounds(s: string, rounds: int) => string {
-    let states = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
-    return (states->last_or<(s, 0)>).0
+    let states = loop digest = s for round in 0 .. rounds do sha256(digest)
+    return states->last_or<s>
 }
 
 func main() sync {

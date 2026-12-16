@@ -142,16 +142,16 @@ func main(steps: int) sync {
     // reference path reads the very schedule the Camel path reads inside `update`.
     let sgd_schedule = linear_decay(0.05, 4, 0.01)
     let sgd_opt = sgd(sgd_schedule)
-    let sgd_rows = loop p = model, r = model, s = init(sgd_opt, model), step = 0, out = [] as float[], seen = 0 while step < steps do {
+    let sgd_rows = loop p = model, r = model, s = init(sgd_opt, model), out = [] as float[], seen = 0 for step in 0 .. steps do {
         let (value, g) = loss_with_grad<p>(x)
         let next = update(sgd_opt, p, g, s)
         let other = native_sgd(r, g, sgd_schedule(step + 1))
         let d = difference(next.0, other)
-        (next.0, other, next.1, step + 1, out->append<d.0>, seen + d.1)
+        (next.0, other, next.1, out->append<d.0>, seen + d.1)
     }
-    let (sgd_camel, sgd_ref, sgd_state, sgd_steps, sgd_drifts, sgd_seen) = sgd_rows->last
+    let (sgd_camel, sgd_ref, sgd_state, sgd_drifts, sgd_seen) = sgd_rows->last
     let sgd_bad = mismatches(sgd_drifts)
-    if sgd_bad != 0 || sgd_seen != steps * 4 || sgd_steps != steps then failures = failures + 1
+    if sgd_bad != 0 || sgd_seen != steps * 4 || sgd_state.step != steps then failures = failures + 1
     'optim sgd steps={} made={} compared={} mismatches={}'->format<steps, sgd_state.step, sgd_seen, sgd_bad>->println
     'optim sgd camel w00={} w05={} b01={} w10={} b11={}'->format<sgd_camel.l0.weight[0], sgd_camel.l0.weight[5], sgd_camel.l0.bias[1], sgd_camel.l1.weight[0], sgd_camel.l1.bias[1]>->println
     'optim sgd nn w00={} w05={} b01={} w10={} b11={}'->format<sgd_ref.l0.weight[0], sgd_ref.l0.weight[5], sgd_ref.l0.bias[1], sgd_ref.l1.weight[0], sgd_ref.l1.bias[1]>->println
@@ -159,16 +159,16 @@ func main(steps: int) sync {
     // (2) adam with constants that are not the defaults, and a cosine decay.
     let adam_schedule = cosine_decay(0.01, 4, 0.001)
     let adam_opt = adam(adam_schedule, 0.5, 0.25, 0.0001)
-    let adam_rows = loop p = model, r = model, s = init(adam_opt, model), ns = adam_state(model), step = 0, out = [] as float[], seen = 0 while step < steps do {
+    let adam_rows = loop p = model, r = model, s = init(adam_opt, model), ns = adam_state(model), out = [] as float[], seen = 0 for step in 0 .. steps do {
         let (value, g) = loss_with_grad<p>(x)
         let next = update(adam_opt, p, g, s)
         let other = native_adam(r, g, ns, adam_schedule(step + 1), 0.5, 0.25, 0.0001)
         let d = difference(next.0, other.0)
-        (next.0, other.0, next.1, other.1, step + 1, out->append<d.0>, seen + d.1)
+        (next.0, other.0, next.1, other.1, out->append<d.0>, seen + d.1)
     }
-    let (adam_camel, adam_ref, adam_camel_state, adam_native_state, adam_steps, adam_drifts, adam_seen) = adam_rows->last
+    let (adam_camel, adam_ref, adam_camel_state, adam_native_state, adam_drifts, adam_seen) = adam_rows->last
     let adam_bad = mismatches(adam_drifts)
-    if adam_bad != 0 || adam_seen != steps * 4 || adam_steps != steps then failures = failures + 1
+    if adam_bad != 0 || adam_seen != steps * 4 || adam_camel_state.step != steps then failures = failures + 1
     'optim adam steps={} made={} compared={} mismatches={}'->format<steps, adam_camel_state.step, adam_seen, adam_bad>->println
     'optim adam camel w00={} b01={} w10={} b11={}'->format<adam_camel.l0.weight[0], adam_camel.l0.bias[1], adam_camel.l1.weight[0], adam_camel.l1.bias[1]>->println
     'optim adam nn w00={} b01={} w10={} b11={}'->format<adam_ref.l0.weight[0], adam_ref.l0.bias[1], adam_ref.l1.weight[0], adam_ref.l1.bias[1]>->println
@@ -176,16 +176,16 @@ func main(steps: int) sync {
     // (3) adam with the defaults of both sides: `adam(schedule)` must be the constants the native
     // call uses when none are given.
     let default_opt = adam(adam_schedule)
-    let default_rows = loop p = model, r = model, s = init(default_opt, model), ns = adam_state(model), step = 0, out = [] as float[], seen = 0 while step < steps do {
+    let default_rows = loop p = model, r = model, s = init(default_opt, model), ns = adam_state(model), out = [] as float[], seen = 0 for step in 0 .. steps do {
         let (value, g) = loss_with_grad<p>(x)
         let next = update(default_opt, p, g, s)
         let other = native_adam(r, g, ns, adam_schedule(step + 1))
         let d = difference(next.0, other.0)
-        (next.0, other.0, next.1, other.1, step + 1, out->append<d.0>, seen + d.1)
+        (next.0, other.0, next.1, other.1, out->append<d.0>, seen + d.1)
     }
-    let (default_camel, default_ref, default_camel_state, default_native_state, default_steps, default_drifts, default_seen) = default_rows->last
+    let (default_camel, default_ref, default_camel_state, default_native_state, default_drifts, default_seen) = default_rows->last
     let default_bad = mismatches(default_drifts)
-    if default_bad != 0 || default_seen != steps * 4 || default_steps != steps then failures = failures + 1
+    if default_bad != 0 || default_seen != steps * 4 || default_camel_state.step != steps then failures = failures + 1
     'optim adam_default steps={} made={} compared={} mismatches={}'->format<steps, default_camel_state.step, default_seen, default_bad>->println
     'optim adam_default camel w00={} w10={}'->format<default_camel.l0.weight[0], default_camel.l1.weight[0]>->println
     'optim adam_default nn w00={} w10={}'->format<default_ref.l0.weight[0], default_ref.l1.weight[0]>->println
@@ -193,16 +193,16 @@ func main(steps: int) sync {
     // (4) `adamw` with a zero decay is `adam`: the decay multiplies every parameter by exactly one.
     let zero_opt = adamw(constant(0.02), 0.9, 0.999, 0.00000001, 0.0)
     let plain_opt = adam(constant(0.02), 0.9, 0.999, 0.00000001)
-    let zero_rows = loop p = model, q = model, s = init(zero_opt, model), t = init(plain_opt, model), step = 0, out = [] as float[], seen = 0 while step < steps do {
+    let zero_rows = loop p = model, q = model, s = init(zero_opt, model), t = init(plain_opt, model), out = [] as float[], seen = 0 for step in 0 .. steps do {
         let (value, g) = loss_with_grad<p>(x)
         let a = update(zero_opt, p, g, s)
         let b = update(plain_opt, q, g, t)
         let d = difference(a.0, b.0)
-        (a.0, b.0, a.1, b.1, step + 1, out->append<d.0>, seen + d.1)
+        (a.0, b.0, a.1, b.1, out->append<d.0>, seen + d.1)
     }
-    let (zero_camel, plain_ref, zero_state, plain_state, zero_steps, zero_drifts, zero_seen) = zero_rows->last
+    let (zero_camel, plain_ref, zero_state, plain_state, zero_drifts, zero_seen) = zero_rows->last
     let zero_bad = mismatches(zero_drifts)
-    if zero_bad != 0 || zero_seen != steps * 4 || zero_steps != steps then failures = failures + 1
+    if zero_bad != 0 || zero_seen != steps * 4 || zero_state.step != steps then failures = failures + 1
     'optim adamw_zero_decay steps={} made={} compared={} mismatches={}'->format<steps, zero_state.step, zero_seen, zero_bad>->println
     'optim adamw_zero_decay camel w00={} w10={}'->format<zero_camel.l0.weight[0], zero_camel.l1.weight[0]>->println
     'optim adamw_zero_decay adam w00={} w10={}'->format<plain_ref.l0.weight[0], plain_ref.l1.weight[0]>->println
@@ -212,17 +212,17 @@ func main(steps: int) sync {
     // hands them to plain `adam`, whose moments are the same tree of moments.
     let decay_opt = adamw(constant(0.01), 0.9, 0.999, 0.00000001, 0.1)
     let decay_ref_opt = adam(constant(0.01), 0.9, 0.999, 0.00000001)
-    let decay_rows = loop p = tensors, q = tensors, s = init(decay_opt, tensors), t = init(decay_ref_opt, tensors), step = 0, out = [] as float[], seen = 0 while step < steps do {
+    let decay_rows = loop p = tensors, q = tensors, s = init(decay_opt, tensors), t = init(decay_ref_opt, tensors), out = [] as float[], seen = 0 for step in 0 .. steps do {
         let g = tensors_gradient_at(step + 1)
         let a = update(decay_opt, p, g, s)
         let qd = tree_map<decayed>(q)
         let b = update(decay_ref_opt, qd, g, t)
         let d = difference(a.0, b.0)
-        (a.0, b.0, a.1, b.1, step + 1, out->append<d.0>, seen + d.1)
+        (a.0, b.0, a.1, b.1, out->append<d.0>, seen + d.1)
     }
-    let (decay_camel, decay_ref, decay_state, decay_plain_state, decay_steps, decay_drifts, decay_seen) = decay_rows->last
+    let (decay_camel, decay_ref, decay_state, decay_plain_state, decay_drifts, decay_seen) = decay_rows->last
     let decay_bad = mismatches(decay_drifts)
-    if decay_bad != 0 || decay_seen != steps * 2 || decay_steps != steps then failures = failures + 1
+    if decay_bad != 0 || decay_seen != steps * 2 || decay_state.step != steps then failures = failures + 1
     'optim adamw_decay steps={} made={} compared={} mismatches={}'->format<steps, decay_state.step, decay_seen, decay_bad>->println
     'optim adamw_decay camel w3={} b1={}'->format<decay_camel.w[3], decay_camel.b[1]>->println
     'optim adamw_decay decayed_adam w3={} b1={}'->format<decay_ref.w[3], decay_ref.b[1]>->println

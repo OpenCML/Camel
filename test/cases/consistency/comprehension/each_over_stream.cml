@@ -1,9 +1,10 @@
 /**
  * An `each` over a stream a repetition delivered, with the stream collected: `collect` is what asks
  * for the rounds, so every back end that runs the program reaches the space. `counting` is the
- * sequence `loop i = 0 while i < 3 do i + 1` delivers -- 1, 2, 3 -- and a round of the `each` stands
- * for one element it pulled, so the elements are 2, 3, 4 and `collect` writes `[2, 3, 4]`. The space
- * is a stream, not an array: the elements do not exist until a round asks for one, and the pull that
+ * stream `loop last = 0 for n in stream::from_array([1, 2, 3]) do n` delivers -- 1, 2, 3 -- and a round of the `each` stands
+ * for one element it pulled, so the elements are 2, 3, 4 and `collect` writes `[2, 3, 4]`. The loop carries each
+ * element as its state, so its value is the states after its three rounds. The space
+ * is a stream, not an array: the elements are not delivered until a round asks for one, and the pull that
  * finds nothing is what ends the repetition. The reading this pins is the one a consumer gets, so it
  * does not say how many rounds ran beyond what the elements it received say.
  */
@@ -11,6 +12,6 @@
 import stream
 
 func main() sync {
-    let counting: int.. = loop i = 0 while i < 3 do i + 1
+    let counting: int.. = loop last = 0 for n in stream::from_array([1, 2, 3]) do n
     println((each for x in counting do x + 1)->collect)
 }

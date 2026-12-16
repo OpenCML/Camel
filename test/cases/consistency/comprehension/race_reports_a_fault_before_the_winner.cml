@@ -4,7 +4,7 @@
 // the round that would have answered.
 
 func burn(n: int) => int {
-    let states = loop i = 0 while i < n do i + 1
+    let states = loop s = 0 for i in 0 .. n do s + 1
     return states->last_or<0>
 }
 

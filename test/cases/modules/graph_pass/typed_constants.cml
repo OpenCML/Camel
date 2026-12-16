@@ -12,8 +12,8 @@ func allNodes(d: Graph) => Node[] {
 }
 
 func churn(rounds: int) => string {
-    let (i, acc) = (loop i = 0, acc = '' while i < rounds do (i + 1, acc + 'h36b-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))->last
-    return acc
+    let states = loop acc = '' for i in 0 .. rounds do acc + 'h36b-churn-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+    return states->last
 }
 
 func countInt(ns: Node[], v: int) => int {
