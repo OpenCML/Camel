@@ -47,25 +47,25 @@ timeout_ms = 20000
 [[tests]]
 name = "loops.collect.large"
 tier = "slow"
-desc = "A hundred thousand rounds, and the two answers the summary form gives. The while loop's state is one value, so the pass summarizes it and the printed value is that state and the two tapes' lengths. The interval `for` pulls a stream, whose loop carries three values -- the stream, the flag that says it is done, and the state the program wrote -- so the summary form, which names one state value, does not apply to it, and the loop is left exactly as written. Where the optimization does not apply, the program's own answer is unchanged: it prints 100000, as it does with no pass at all."
+desc = "A hundred thousand rounds over a finite range, with the two slots `test::loop_collect` adds after the sequence the loop already collects. The interval `for` hands out the array of the states its rounds leave (design/release `repetition` 3.3), so the last state and the length are read from that array (`->last`, `len`), and the loop's value the program reads stays that sequence when the pass adds its slots."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection_large.cml"
-args = ["${case}", "test::loop_collect_summary", "${backend}"]
+args = ["${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "(100000, 100000, 100000)\n100000\n"
+expect_stdout_exact = "100000 100000\n100000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "loops.collect.oom"
 tier = "slow"
-desc = "A tape that outgrows `--gc heap_limit_mb=` is a memory exhaustion at the loop: the diagnostic names the source loop, whichever executor collects."
+desc = "A collecting loop over a finite range whose tapes outgrow `--gc heap_limit_mb=` is a memory exhaustion at the loop: the diagnostic names the source loop, whichever executor collects."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection_oom.cml"
-args = ["--gc", "heap_limit_mb=16", "${case}", "test::loop_collect_summary", "${backend}"]
+args = ["--gc", "heap_limit_mb=16", "${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::MemoryExhausted", "collection_oom.cml:4:13"]
