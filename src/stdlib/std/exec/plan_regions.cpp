@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/control_regions.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -677,12 +678,23 @@ bool chainContiguousOrder(
     }
     // What a node waits for, and what waits for it, by slot. One pass over the graph's own edge
     // reader: every kind of edge, and through nothing -- the two nodes are both nodes of the plan.
+    // A branch's PICK names two steps: the head, where the arm is chosen, and the merge, where the
+    // PICK runs. A value an arm gives is read where the PICK runs, at the merge; the head does not
+    // wait for it. Counting the head as waiting would hold an arm's own value before the head,
+    // where the arm has not run. The condition and the values the cases compare with are read at
+    // the head, and they still wait for it.
+    const camel::runtime::ControlRegions regions(graph);
     std::vector<std::vector<uint32_t>> waitsFor(plan.topo.size());
     std::vector<std::vector<uint32_t>> waitsOn(plan.topo.size());
     for (size_t at = 0; at < plan.topo.size(); ++at) {
+        const camel::runtime::ExecBranch *head =
+            plan.step[at] == camel::runtime::ExecStep::BranchHead ? plan.branchAtStep(at) : nullptr;
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(graph, plan.topo[at])) {
             if (predecessor.node >= blocks) {
+                continue;
+            }
+            if (head != nullptr && regions.inBranch(predecessor.node, head->pick)) {
                 continue;
             }
             const uint32_t slot = plan.topoIndexByRef[predecessor.node];
