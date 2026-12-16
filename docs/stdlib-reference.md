@@ -1035,6 +1035,7 @@ array.
 - Example: `[1, 2, 3, 4]->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[1, 3, 6, 10]`
 - Example: `[1, 2, 3, 4, 5]->pairwise_scan<func (a: int, b: int) => int { a * 10 + b }>` gives `[1, 12, 123, 154, 1545]`
 - Example: `([] as int[])->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[]`
+
 #### `len`
 
 ```camel

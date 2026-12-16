@@ -15,7 +15,7 @@ func main() sync {
     println(xs->scan<add, 0>)
     println(xs->scan<add, 10>)
     println(([] as int[])->scan<add, 0>)
-    println(stream::from_array(xs)->stream::scan<add, 0>->stream::collect)
+    println(stream::from_array(xs)->scan<add, 0>->collect)
     println(xs->pairwise_fold<add>)
     println(xs->pairwise_fold<key>)
     println([1, 2, 3]->pairwise_fold<key>)
