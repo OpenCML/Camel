@@ -1,0 +1,9 @@
+// A segment that spreads an empty stream starts and contributes no element; the pieces before and
+// after it still run in the written order. A literal of empty streams alone yields an empty stream.
+import stream
+
+func main() sync {
+    let s: int.. = [1, 2]->stream
+    println([0, ...stream::<int>([]), 9, ...s, 5]->collect)
+    println([...stream::<int>([]), ...stream::<int>([])]->collect)
+}

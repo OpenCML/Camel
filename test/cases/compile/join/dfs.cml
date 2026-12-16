@@ -1,0 +1,15 @@
+// A depth-first walk writes a node's value and then spreads the stream its children make. The
+// loop over the children is a repetition of stream rounds; each round's spread is a segment of the
+// literal, and a consumer that stops stops the walk.
+type Node = { value: int, children: Node[] }
+
+func dfs(n: Node) => int.. {
+    [n.value, ...(loop for c in n.children do ...dfs(c))]
+}
+
+func main() sync {
+    let leaf1: Node = { value: 1, children: [] };
+    let leaf2: Node = { value: 2, children: [] };
+    let root: Node = { value: 3, children: [leaf1, leaf2] };
+    println(dfs(root)->collect)
+}

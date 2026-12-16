@@ -31,6 +31,45 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "join_empty_stream"
+desc = "A spread of the empty stream is a segment that yields no element: the values before and after it still arrive in order, and an empty stream spread among empty streams yields an empty stream."
+kind = "behavior"
+case = "../../../../cases/compile/join/join_empty_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 9, 1, 2, 5]\n[]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "dfs"
+desc = "A depth-first walk spreads the stream a loop of recursive child walks hands out: the node's value comes first, the children's streams follow in order, and a stream consumer drives the recursion."
+kind = "behavior"
+case = "../../../../cases/compile/join/dfs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[3, 1, 2]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "inorder"
+desc = "An in-order tree walk spreads the left subtree's stream, the node's value and the right subtree's stream into one stream; a leaf spreads the explicitly empty stream, and nested spreads run at the consumer's pace."
+kind = "behavior"
+case = "../../../../cases/compile/join/inorder.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "each_spread"
 desc = "An EACH over an array whose round spreads an array builds one flat array; a round whose `if` refuses the element takes no position in it."
 kind = "behavior"
