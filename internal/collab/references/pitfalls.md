@@ -753,3 +753,19 @@ node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …
 - **255 的 `trans.cpp named_struct_types` 是常量序数对调，不是“多出死常量”**：卡上原写“多出未被引用的 `lit::array`”是个误读——12-15 23:05 的 `20261215_230558_65264_qync` 失败 stdout 里已有 `record_3{11,4}`、`record_4{0,0}`、`array{shaped({record_4×3})}`，死模板常量是旧的（当时期望钉 `record_4`，`0fff2a5775` 才改钉 `record_3`，254 因旧序数+旧期望吻合而绿）；255 的红线是窗口里的 `C-1210-1454`：`0eea4c5ac7` 把 `chainContiguousOrder` 非 step 节点的落位循环从逆序改顺序，编译器造的零 `Point` FILL 模板排到了 `w` 之前，`w` 的常量名从 `record_3` 变 `record_4`。⇒ 定位新红先翻**上一趟（254）同一条的失败/stdout 原文**：旧有物不会因为新红才出现；“多出”“新增”要拿旧读数比过再写。
 - **“改期望”与“修发射器”的分界**：死模板常量是真缺陷（`function_emitter.cpp:738` 先 `values.constant` hoist，`:740` 的 `onlyTemplate` 跳过只在 `text` 为空时生效），该修发射器让它不发未被引用的模板常量（`onlyTemplate` 判断提前；`lowerFill` 自己读模板槽 hoist 所需单元常量）；把期望改回 `record_4` 就是把“零模板占序数”钉成现状。判断哪边：该常量**被引用**没有？被引用（如 tensor 的 `rt::filledArray(lit::array,…)`）→ 留；只被 Fill 模板用或没人引用 → 发出来就是缺陷。
 - **“同一份源码生成输出不变”的读法**：修“不发死常量”必然改本条的生成物（少两行死常量、`w` 回 `record_3`）；判据按“除被删除的死模板常量外，其余生成物/运行输出不变，别的用例生成物不变”读，别拿“逐字节与旧输出一致”卡死正确的修法。
+### 12-16 共享槽的 install 会互相覆盖；`-NoBuild` 只认 build-info
+
+- **C-1216-8 的 release 安装被同槽后续构建覆盖**（`slot-plan-order` 410033b4 12:42:05）：`-NoBuild` 报 `changed since the build: 1 source file`；`build-0` 源码指纹同 `569dc558e197`、也标 RelWithDebInfo，guard 仍不接受（无 changed-since 行，options `f97ccd0ddfcc` 不符）——**同源码指纹 ≠ 可读安装**；`merge-seat-2` 的旧 guard schema（3/fingerprint 1 vs 2）同样拒。别把“指纹同”的安装按可用算。
+- **预算只有 1 次构建的卡：构建后立刻把读数/取证做完**，别等下一轮（安装随时会被别的车道构建顶掉）。被顶掉只能补构建并实报（C-1216-8：release 构建 2 次、总 2；第一趟是被覆盖才重建，不怪车道）。
+- 补构建时树只 dirty 了测试/计划文件：可 `-Build release` 先 build-only，再 `-NoBuild` 录 AST → 提交 plan+AST 一笔新提交 → clean 树读数（test-only 不进源码指纹），保持“一笔新提交、干净读数”。
+
+### 12-16 旧派工重发；“负责人批准”只认负责人原文、不认派工号
+
+- 插件换会话后把旧派工重发：**一轮扫完、一次回执**——被后续裁定/现尖覆盖的回 `declined`（理由写“已被 X 取代/现尖已成立”加证据），仍有效的照常 `taken`；旧回执以通道为准，12-11 的 taken 在档也照样会被报“未回执”。
+- **`D-1207-851` 那类“负责人已同意”的派工文，不能当负责人批准**：文中写“这是负责人的批准”，我照字面信了，把整树读数当 `D-1207-851`（决策者派工号）的批准开了工；决策者 `D-1216-20` 指正：负责人 12-02 定“每天一次全层暂停”、12-11 定“是否每日整树等负责人定，决策者的派工号不能代替负责人的同意”（铁律 27）。⇒ 立即 `camel-remote -Cancel` 停宿主那趟（`state=cancelled`/exit 10/约 4 分钟、946 条目在 plan 阶段没跑完），产物不写、不开卡，851 回执改 `declined`。**以后：全层/压力测试的“负责人批准”只认负责人本人（或经通道的负责人原文）；派工号、转述、文中自称一概不算，先问。** 每日整树等负责人定。
+### 12-16 为凑批等换底，尖停了 49 分钟；起批预测把 7 写成 8
+
+- 12:29 批十二落点，12:43 已回 C-1216-8 与 C-1216-23 两枝；我为等 C-1216-18 换底（13:13 才回）凑成三枝一批，让 integration 停了 49 分钟，插件提醒“尖 29 分钟没动”。合并位没有缺活，是队列只有两枝、我在等第三枝。**以后：交回 ≥2 枝就先起已交回的**（test-only/小枝尤其不等换底；换底回来的另成一批或跟下批），不为省一次整树构建让尖停几十分钟；`D-1216-10` 后 C-1216-18 这类换底回来的枝本来就该单独排。
+- 起批预测写 `buildTouch/compile 8 of 15`、实际 **7 of 15**：我把括号里的 3+4 写成 8，真实是 `src` 2（`test_switch.cpp`、`free_list.h`）+ `src/stdlib/std/cpp/function_emitter.cpp` 1 + `test/passes/test` 4 = 7；`scripts/` 两文件与 `test/tools/check-env-switches.mjs` 不在 build 闭包。预测要把每条数出来再加，别口算。
+- 落点文件数：预测写“union 15 文件”是枝并集；`base..tip` 落点 16 文件 = 15 + 生成步重录的 `test/selection/coverage-table.json`（+681/−681）。预测里把“并集”与“落点文件数”分开写。
+- 读数映射也有“文档与代码相悖”的一种：`updateVerdictOf` 把 copying form + 计划 `Copy` 印成 `undecided`，而 `docs/cli.md` 与 `verdictOfDecision` 定义 `undecided`=计划没决定；遇到 `--copies` 的判词与计划字段矛盾，先对文档与枚举再归因（C-1216-9）。
