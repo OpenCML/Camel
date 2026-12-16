@@ -3,7 +3,9 @@
 
 #include "camel/core/rtdata/fill.h"
 
+#include "camel/core/mm.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -67,8 +69,16 @@ void writeRuntimeFillSlots(
         for (size_t i = 0; i < values.size(); ++i) {
             // A closure capture is a stored value: a view must have been
             // materialised before it is captured.
-            CAMEL_ASSERT_NOT_VIEW(values[i], tupleType->typeAt(slots[i]), "a closure capture");
-            closureData->set<slot_t>(slots[i], values[i], tupleType);
+            const type::Type *captureType = tupleType->typeAt(slots[i]);
+            CAMEL_ASSERT_NOT_VIEW(values[i], captureType, "a closure capture");
+            slot_t capture = values[i];
+            if (captureType->code() == type::TypeCode::Array) {
+                capture = shareArrayForSecondName(
+                    captureType->code(),
+                    capture,
+                    camel::core::mm::autoSpace());
+            }
+            closureData->set<slot_t>(slots[i], capture, tupleType);
         }
     } break;
     default:

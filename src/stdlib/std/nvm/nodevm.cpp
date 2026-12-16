@@ -29,6 +29,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/call_handoff.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
@@ -161,6 +162,7 @@ void bindMarkedFunctionFrame(
                 camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
         }
     }
+    camel::runtime::shareCallArgumentsForSecondName(*graph, frame);
 }
 
 inline gc_data_idx_t planDataIndex(const camel::runtime::ExecPlan &plan, gc_node_ref_t nodeRef) {
@@ -192,6 +194,9 @@ void bindDirectCallFrameSlots(
         for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
             targetFrame->set(layout->calleePortSlots[argIndex], scratch[argIndex]);
         }
+        if (const auto *targetGraph = targetFrame->graph()) {
+            camel::runtime::shareCallArgumentsForSecondName(*targetGraph, targetFrame);
+        }
         return;
     }
 
@@ -199,6 +204,9 @@ void bindDirectCallFrameSlots(
         targetFrame->set(
             layout->calleePortSlots[argIndex],
             sourceFrame->get<slot_t>(argSlots[argIndex]));
+    }
+    if (const auto *targetGraph = targetFrame->graph()) {
+        camel::runtime::shareCallArgumentsForSecondName(*targetGraph, targetFrame);
     }
 }
 
@@ -1433,6 +1441,7 @@ slot_t NodeVMSchedPass::callGraph(
     for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
         frame->set(graph->node(closureNodes[i])->dataIndex, closure[i]);
     }
+    camel::runtime::shareCallArgumentsForSecondName(*graph, frame);
     return call(graph, frame, program);
 }
 

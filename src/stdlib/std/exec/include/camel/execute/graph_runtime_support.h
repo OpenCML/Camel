@@ -292,8 +292,13 @@ struct BindTarget {
 /// compiles to keeps a pointer to it.
 const BindTarget *internBindTarget(const BindTarget &target);
 
-/// The function value of `target` with `values` in its closure, value k in closure slot k.
-Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> values);
+/// The function value of `target` with `values` in its closure, value k in closure slot k. When
+/// `rootFrame` names a slot, the function is put there first, so a captured array can take a
+/// counted second name (`Array::shareForSecondName`) with the function and its closure kept alive
+/// over the allocation. `rootSlot` 0 names no slot.
+Function *makeBoundFunction(
+    const BindTarget &target, std::span<const slot_t> values,
+    camel::core::context::Frame *rootFrame = nullptr, camel::runtime::gc_data_idx_t rootSlot = 0);
 
 void fillFrameForDirectInvoke(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,

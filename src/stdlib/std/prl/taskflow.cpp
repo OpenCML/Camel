@@ -28,6 +28,7 @@
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/atomic_region.h"
+#include "camel/runtime/call_handoff.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
@@ -4073,6 +4074,7 @@ Frame *TaskflowExecSchedPass::acquirePreparedClosureCallFrame(
     targetGraph = planFor(targetGraph)->graph;
     Frame *dest = framePool_.acquire(targetGraph->frameLayout());
     fillClosureCallFrame(dest, targetGraph, closure, args);
+    camel::runtime::shareCallArgumentsForSecondName(*dest->graph(), dest);
     return dest;
 }
 
@@ -4128,6 +4130,7 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
                         for (size_t i = 0; i < ports.size(); ++i) {
                             dest->set(dataIndexOf(executionTarget, ports[i]), with[i]);
                         }
+                        camel::runtime::shareCallArgumentsForSecondName(*executionTarget, dest);
                     });
                 } catch (...) {
                     // Native code may catch and inspect its rooted arguments before invoking again.
