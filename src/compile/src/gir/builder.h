@@ -4118,7 +4118,7 @@ class Builder {
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 10.2), and a `#op` declaration of the
     /// prelude installs its rules into the built-in group rather than keeping them
-    /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `reduce`
+    /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `fold`
     /// are one set here -- the array's function and the range's, not one of the two -- even
     /// though a lookup that reads one half alone reports the other's argument types as unfitted.
     ///

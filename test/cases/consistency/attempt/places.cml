@@ -1,7 +1,7 @@
 /**
  * Where the fault is raised relative to the boundary: in a function called several levels below
  * the one the `try` block calls, in a branch arm, in a closure that captured the divisor, in the
- * element function of map / filter / reduce, and in round 501 of a tail-recursive loop. Every
+ * element function of map / filter / fold, and in round 501 of a tail-recursive loop. Every
  * one becomes the error value of the `try` block that encloses it, and the program goes on.
  */
 

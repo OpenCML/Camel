@@ -1286,7 +1286,7 @@ bool Builder::genericCandidateBinds(
     type_bindings_t bindings;
     // A `with` parameter's type binds the variables it writes, as it does in a call
     // (instantiateForCall binds the `with` positions first): `with <f: (acc: U, item: int) => U>`
-    // and `reduce::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
+    // and `fold::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
     for (size_t i = 0; i < signature->withTypesCount() && i < withTypes.size(); ++i) {
         // A with-argument the call has not built yet (a callback waiting for its types) has no

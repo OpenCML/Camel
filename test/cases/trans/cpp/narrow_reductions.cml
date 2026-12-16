@@ -16,7 +16,7 @@
  * `array::sum` reaches the answer through the library's own f64 fold, so what this case adds is
  * the arithmetic and the conversion it is written from; `tensor::sum` of the whole value is the
  * runtime's kernel, and `rt::sumAll` is its standalone form. `min` and `max` of two values are
- * operators of the math module (`rt::halfMin`, `rt::halfMax`), which the fold `xs->reduce` of
+ * operators of the math module (`rt::halfMin`, `rt::halfMax`), which the fold `xs->fold` of
  * `array::min` reaches one pair at a time.
  *
  * The readings are the lines below; agree_with_fvm compares them with std::fvm byte for byte.

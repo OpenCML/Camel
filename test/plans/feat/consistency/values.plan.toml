@@ -96,7 +96,7 @@ golden = "golden/function_values.txt"
 
 [[tests]]
 name = "value.higher_order"
-desc = "map, filter, reduce and foreach: results in element order; reduce and foreach run in element order."
+desc = "map, filter, fold and foreach: results in element order; fold and foreach run in element order."
 case = "../../../cases/consistency/values/higher_order.cml"
 golden = "golden/higher_order.txt"
 

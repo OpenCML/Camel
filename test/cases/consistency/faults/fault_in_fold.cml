@@ -1,5 +1,5 @@
 /**
- * The function of a reduce faults at its fourth step. reduce runs in element order on every
+ * The function of a fold faults at its fourth step. fold runs in element order on every
  * back end.
  */
 

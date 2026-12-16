@@ -2,17 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The module declares nothing: what it held were the unordered counterparts of `foreach` and
- * `fold`, and a program writes that itself. The design says so where it names the old spelling
- * (`docs/design/repetition/README.cn.md`): `xs->unordered_foreach<f>` is written
- * `each for x in xs do f(x)`, and the old name goes with `:mark/*_arr`. An `each` makes the same
- * promise the module's functions made -- the rounds have no order among them, a round's effects are
- * the callback's, and a round's value is thrown away -- except that the program says it at the
- * repetition instead of through a library call, and a reader takes it from the node's kind rather
- * than from a declaration.
+ * The module declares nothing: iteration whose rounds have no order among them is written by the
+ * program itself as `each`, and the fold family lives in the prelude. An `each` says at the
+ * repetition that the rounds have no order among them, that a round's effects are the callback's,
+ * and that a round's value is thrown away; a reader takes it from the node's kind rather than from
+ * a declaration.
  *
  * The module stays registered: a program may `import para`, the standard library's module list is
  * its own answer, and a module that declares no name and registers no operator costs nothing. It
- * keeps no kernel, no executor and no resource (it never had one; `rendezvous`, the one operator
- * with a kernel here, left for `test_support`).
+ * keeps no kernel, no executor and no resource (the one operator that had a kernel here left for
+ * `test_support`).
  */

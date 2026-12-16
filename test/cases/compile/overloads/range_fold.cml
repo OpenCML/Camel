@@ -1,6 +1,6 @@
 /**
- * The integers of a range combined from left to right: `reduce` is an ordinary function of the
- * prelude declared beside the operator of the same name.
+ * The integers of a range combined from left to right: `fold` is a prelude function the core
+ * resolves for a range as well as an array.
  */
 
 import { Range, fold } from prelude

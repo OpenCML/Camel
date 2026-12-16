@@ -1,0 +1,34 @@
+/**
+ * The four fold-family shapes over arrays and the stream `scan`: a left-to-right `scan` and `fold`
+ * from an initial value, a `pairwise_fold` with no initial value, and `pairwise_scan` over the same
+ * fixed merge tree. The non-associative `key` operation shows which tree each one uses; the empty
+ * array of `pairwise_fold` is an InvalidArgument fault.
+ */
+import stream
+
+func add(a: int, b: int) => int { return a + b }
+func key(a: int, b: int) => int { return a * 10 + b }
+
+func main() sync {
+    let xs = [1, 2, 3, 4]
+    println(xs->fold<add, 0>)
+    println(xs->scan<add, 0>)
+    println(xs->scan<add, 10>)
+    println(([] as int[])->scan<add, 0>)
+    println(stream::from_array(xs)->stream::scan<add, 0>->stream::collect)
+    println(xs->pairwise_fold<add>)
+    println(xs->pairwise_fold<key>)
+    println([1, 2, 3]->pairwise_fold<key>)
+    println([7]->pairwise_fold<add>)
+    println(xs->pairwise_scan<add>)
+    println(xs->pairwise_scan<key>)
+    println([1, 2, 3, 4, 5]->pairwise_fold<key>)
+    println([1, 2, 3, 4, 5]->pairwise_scan<key>)
+    println(([] as int[])->pairwise_scan<add>)
+    let empty: int[] = []
+    let refused = match (try { empty->pairwise_fold<add> }) {
+        case error e => e.kind
+        case got => 'no fault: {}'->format<got>
+    }
+    println(refused)
+}

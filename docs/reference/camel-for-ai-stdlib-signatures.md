@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 96 name(s)
+**`Built-in functions`** — no import — 98 name(s)
 
 ```text
 host: Place
@@ -138,7 +138,10 @@ foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
+scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
+pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
+pairwise_scan: <op: (a: T, b: T) => T> (xs: T[]) => T[] when is_array::<T[]>()
 len: (r: Range) => int
 print: (r: Range) => void
 is_empty: (x: A) => bool when is_array::<A>()
@@ -160,7 +163,6 @@ filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 map: <f: (x: T) => U> (s: T..) => U..
 filter: <pred: (x: T) => bool> (s: T..) => T..
 select: (c: bool[], a: T[], b: T[]) => T[]
-reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
 len: (x: C) => int when is_map::<C>() || is_set::<C>()

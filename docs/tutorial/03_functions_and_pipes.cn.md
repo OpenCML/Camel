@@ -103,7 +103,7 @@ camel docs/tutorial/examples/03_lambdas.cml
 [2, 4]
 ```
 
-`twice` 这个名字里装的就是一个函数；`map`、`filter`、`reduce` 要的正是这样的一个函数。第 5 章系统讲
+`twice` 这个名字里装的就是一个函数；`map`、`filter`、`fold` 要的正是这样的一个函数。第 5 章系统讲
 它们，第 11 章讲 lambda 能抓到什么、抓到的值什么时候变。
 
 ## `with` 参数：函数的配置
@@ -123,7 +123,7 @@ camel docs/tutorial/examples/03_lambdas.cml
 ## 练习
 
 写一个 `max_of(a: int, b: int): int`，返回较大的那个（写成一个 `if` 表达式）。在 `main` 里打印
-`max_of(3, 7)`；然后用 `reduce` 和它一起求 `[3, 9, 4]` 里的最大值。
+`max_of(3, 7)`；然后用 `fold` 和它一起求 `[3, 9, 4]` 里的最大值。
 
 参考答案 [`examples/03_exercise.cml`](examples/03_exercise.cml)：
 

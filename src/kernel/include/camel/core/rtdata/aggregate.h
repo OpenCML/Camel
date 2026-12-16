@@ -57,7 +57,7 @@ inline bool isViewValue(slot_t value, type::TypeCode code) {
  * Materialises a view that is about to be stored where it outlives the element read that
  * produced it. A view is tied to its read -- a slot-shaped element is read through one
  * reused thread-local cell, every other one through a ring -- so a value kept across the next
- * read names the wrong bytes. The store is the boundary: `reduce`'s accumulator, a loop's state.
+ * read names the wrong bytes. The store is the boundary: `fold`'s accumulator, a loop's state.
  *
  * A callback result that is stored immediately does not need this: `map`'s output store copies
  * the element bytes and `filter`'s predicate is a boolean, so the view dies with the round. Only

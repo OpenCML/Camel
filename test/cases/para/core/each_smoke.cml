@@ -1,11 +1,10 @@
 /**
  * Smoke-checks a repetition with no order among its rounds can be parsed and executed by the
- * available schedulers. It used to call `unordered_foreach`, a library function that said the same
- * thing; `each` says it at the loop (`docs/design/repetition/README.cn.md`, where the design names
- * the old spelling and says what it is written as), and the scheduler reads it from the node.
+ * available schedulers: `each` says at the loop that the rounds have no order among them, and the
+ * scheduler reads it from the node.
  *
- * The round gives `0` because an `each` is a value built from what its rounds give. The design makes
- * a `void` body's value `void` (that page's table, last row) and the front end does not accept that
+ * The round gives `0` because an `each` is a value built from what its rounds give. The design
+ * makes a `void` body's value `void` (design principles 3.6) and the front end does not accept that
  * spelling yet, so the array this builds is thrown away.
  */
 

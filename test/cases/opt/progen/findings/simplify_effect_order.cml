@@ -1,6 +1,6 @@
 /**
  * progen finding F12 (effect order lost). `std::opt` swaps two effects of a sync body:
- *   the `println` of a later call comes before the `println` of an earlier `reduce`.
+ *   the `println` of a later call comes before the `println` of an earlier `fold`.
  * Pipeline: std::opt std::nvm
  * Expected output: (empty line) | L1 0 0
  * Actual: L1 0 0 | (empty line)

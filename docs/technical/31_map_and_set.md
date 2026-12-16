@@ -437,7 +437,7 @@ func filter_keys::<K, V>(m: Map<K, V>, f: (k: K) => bool) => Map<K, V> {
 A generic function cannot yet be exported from a module (note 28, section 5), so the library
 cannot ship these; a program writes them as above (they are part of the tests). This is the
 first thing to add once generic functions can be imported. The same holds for a `for`: there
-is no loop syntax, so a program walks `keys(m)` or `items(m)` with `map`/`foreach`/`reduce`.
+is no loop syntax, so a program walks `keys(m)` or `items(m)` with `map`/`foreach`/`fold`.
 
 ### 6.3 Subscript (`DESIGN-QUESTION(map-subscript)`)
 
@@ -569,7 +569,7 @@ Reading:
   bounded (the collector reclaims the dropped tables; the peak is a few live tables plus the
   large-object budget).
 - **When the tree is needed:** when programs build or update maps of more than a few tens of
-  thousands of entries one `put` at a time, which is what a `reduce` over `put` or a loop
+  thousands of entries one `put` at a time, which is what a `fold` over `put` or a loop
   (once loops exist) does. Until then the fix on the program's side is to build the entries
   as an array and convert once (`as`), which is the 0.09 s row.
 

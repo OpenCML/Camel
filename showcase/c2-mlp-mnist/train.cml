@@ -25,7 +25,7 @@ import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
 import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
 import { now } from time
-import { tree_paths, tree_map, tree_reduce } from tree
+import { tree_paths, tree_map, tree_fold } from tree
 
 // The parameter tree: one type, four tensors.  `b1`/`b2` broadcast over the rows of the
 // batch, the same way PyTorch's `nn.Linear` adds its bias.
@@ -116,7 +116,7 @@ func main(
     
     let model = load_model(data)
     let leaves = tree_paths(model)
-    let params = tree_reduce<func (count: int, leaf: f32[...]) => int {
+    let params = tree_fold<func (count: int, leaf: f32[...]) => int {
         count + numel(leaf)
     }>(model, 0)
     let rows = shape(train_x)[0]
@@ -155,7 +155,7 @@ func main(
     let _ = (trained->save_tree<dir, dataset_id>)!
     let restored = (dir->load_tree::<Mlp><dataset_id>)!
     let after_restore = evaluate(restored, val_x, val_labels)
-    let drift = tree_reduce<func (total: float, leaf: float) => float {
+    let drift = tree_fold<func (total: float, leaf: float) => float {
         total + leaf
     }>(tree_map<func (a: f32[...], b: f32[...]) => float {
         float(sum(abs(a - b)))

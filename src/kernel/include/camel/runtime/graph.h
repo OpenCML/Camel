@@ -414,7 +414,7 @@ struct GCLoopBody {
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
 /// How the rounds of an EACH node join into its value (the each-node cut). The design names the
-/// join by which result the node's value is. An associative reduction is not among them: `reduce`
+/// join by which result the node's value is. An associative reduction is not among them: `fold`
 /// is a LOOP.
 enum class EachJoin : uint8_t {
     /// Position i of the value is round i's result (`map`, `[e for x in xs]`).

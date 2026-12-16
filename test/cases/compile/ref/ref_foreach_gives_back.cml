@@ -17,7 +17,7 @@
  * the operator call became one function (include/camel/execute/operator_call.h) and the bytecode
  * SCHD instruction was given the rows.
  *
- * `ref_reduce_takes_its_initial.cml` is the same reading for the other shape: an accumulator that
+ * `ref_fold_takes_its_initial.cml` is the same reading for the other shape: an accumulator that
  * *is* the handle, where the node's own value takes the reference over instead of giving it back.
  */
 

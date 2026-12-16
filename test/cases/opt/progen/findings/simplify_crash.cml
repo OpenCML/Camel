@@ -1,7 +1,7 @@
 /**
  * progen finding F23 ((other) crash after a rewrite). Segmentation fault after
  *   `std::opt`: a branch with sync arms (one declares an unused variable) whose value a
- *   later `reduce` element function reads.
+ *   later `fold` element function reads.
  * Pipeline: std::opt std::nvm
  * Expected output: (nothing)
  * Actual: CRASH

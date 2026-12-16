@@ -2314,11 +2314,11 @@ bool isCountedType(const camel::core::type::Type *type) noexcept {
 ///     takes a reference for it. `carried` still names what the *uses* belong to -- the array, or
 ///     the variant -- so what this adds is the holder, not a second reading of who carries what.
 ///   * a counted result with a counted operand of the same type: the node may answer the very value
-///     it was given, and the operator takes no reference for it either. `reduce` is the shape -- it
+///     it was given, and the operator takes no reference for it either. `fold` is the shape -- it
 ///     answers its accumulator, so a `state::Ref` as its `initial` makes the node's value the
 ///     initial's box -- and it is the case the run-time skip was written for: without a hold here,
 ///     the hold the initial's own row gives back at the operator's position released the box while
-///     the node's value still named it (`ref.reduce_takes_its_initial` answered "the value is not a
+///     the node's value still named it (`ref.fold_takes_its_initial` answered "the value is not a
 ///     reference"). No operator can declare this one statically: whether the fold answers its
 ///     accumulator is its element function's answer, and the plan does not read that.
 bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {

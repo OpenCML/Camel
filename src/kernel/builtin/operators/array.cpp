@@ -11,7 +11,7 @@
  *
  * Each is here because composing it from the built-in operators would cost more than its size: a
  * sort written with recursion would recurse once per element, and a reduction written with
- * `reduce` calls the combining function once per element through the interpreter instead of
+ * `fold` calls the combining function once per element through the interpreter instead of
  * sweeping the array (design principles 10.4). The sort has an in-place form: the compiler
  * rewrites `xs = xs->sort` to it when nothing else refers to the array (design principles 11.3),
  * so the form changes its operand and its result is that operand.

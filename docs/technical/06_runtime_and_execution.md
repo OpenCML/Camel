@@ -81,10 +81,11 @@ The plan states the shape and nothing more: which items are ordered against whic
 order is total (`PlanScope::sequential`), and, for the step a thread runs, whether the step after it
 waits for it (`PlanItem::nextWaits`, filled from the same edges the order came from). A scope whose
 items are one chain is inlined for the same reason from the other side -- the arriving thread has no
-second chain to run while the first is out. The ordered operators (`reduce`, `foreach`) are not a
-special case of this rule; they are the shape that makes it true on every step: step i + 1 starts
-only once step i's value is in, so the join of a step is the step after it and no step of theirs is
-independent work. The unordered ones hand their elements out in measured chunks (4.3.2).
+second chain to run while the first is out. The ordered operators (`fold`, `scan`, `foreach`) are
+not a special case of this rule; they are the shape that makes it true on every step: step i + 1
+starts only once step i's value is in, so the join of a step is the step after it and no step of
+theirs is independent work. The unordered ones (`map`, `filter`, `each`) hand their elements out in
+measured chunks (4.3.2).
 
 `std::prl fanout_all=true` switches the question off and hands every scope that is not totally
 ordered to the pool, for comparison. `std::prl stats=true` makes the run write the rule's own account
@@ -117,8 +118,8 @@ on Windows, on macOS or on an idle machine. The programs and the scripts are in
 | A node of a graph | every executed node | the evaluator's dispatch on the node kind, operands read through the graph. About the cost of `std::nvm`; `std::fvm` runs the same graph as bytecode 4 to 6 times faster. A node of a serial graph: its bytecode, as on `std::fvm` (4.3.3; this table describes the scheduler's own evaluator) | the same, plus resolving every operator by its URI (two string copies, two hash lookups, the read lock of the operator table) |
 | A call | every `FUNC`, `CALL` and element call | a frame from the calling thread's own list, the callee's plan from the thread's own cache, one check whether a collector is waiting | the mutex of the callee's graph twice, a hash insert and erase for the set of active frames, the shared lock of the plan table, two sequentially consistent stores |
 | A built-in operator, a branch | every one | nothing (the collector's region stays held; a branch checks whether a collector is waiting) | two sequentially consistent stores each |
-| A step of `reduce` / `foreach` | every element | a call | a task, in a chain of one task per element, inside a task graph per operator |
-| A round of an `EACH` (the library's `map`, `filter`, `unordered_foreach`) | every round | a call, plus one shared counter and two clock reads per *chunk* | a task |
+| A step of `fold` / `foreach` | every element | a call | a task, in a chain of one task per element, inside a task graph per operator |
+| A round of an `EACH` (the library's `map` and `filter`, and the language's `each`) | every round | a call, plus one shared counter and two clock reads per *chunk* | a task |
 | Help from other workers | per unordered operator that asks for it | one task per helper (at most one per worker), their wake-up | (one task per element) |
 | A scope run as a task graph (4.3.1) | every execution of that scope | a pooled task graph: one task per chain, a mutex for the pool | the same |
 
@@ -163,10 +164,10 @@ trunk with the changes. `std::prl` with the default 18 workers unless a row says
 | `fib` (scalar recursion, no task) | 0.17 / 0.19 | 0.63 / 1.20 | 2.21 / 3.90 | 0.87 / 2.30 | 1.96 -> 0.74 | 5, 29 to 34 |
 | `fib`, one worker | | | 2.50 / 4.18 | 1.07 / 1.27 | 1.99 -> 0.74 | same |
 | `small_calls` (2e6 loop iterations, two small calls each) | 0.24 / 0.42 | 0.98 / 1.40 | 4.33 / 5.12 | 1.37 / 1.52 | 2.71 -> 0.96 | 5, 29 to 35 |
-| `map_light` (`map`, `filter`, `reduce` over 3e5 elements, a few operators each) | 0.05 / 0.15 | 0.11 / 0.15 | 1.12 / 1.32 | 0.08 / 0.10 | 2.30 -> 0.11 | 5, 29 to 33 |
+| `map_light` (`map`, `filter`, `fold` over 3e5 elements, a few operators each) | 0.05 / 0.15 | 0.11 / 0.15 | 1.12 / 1.32 | 0.08 / 0.10 | 2.30 -> 0.11 | 5, 29 to 33 |
 | `map_medium` (2e4 elements of some tens of calls) | 0.21 / 0.22 | 0.75 / 0.88 | 3.52 / 3.66 | 0.14 / 0.19 | 13.9 -> 1.18 | 5, 24 to 33 |
 | `map_heavy` (64 elements, a recursion of milliseconds each) | 0.25 / 0.29 | 1.07 / 1.25 | 6.99 / 8.17 | 0.26 / 0.28 | 29.9 -> 2.13 | 5, 20 to 26 |
-| `collatz_reduce` (8 `map` elements, each a `reduce` over 5000) | 0.45 / 0.48 | (1.2) | 7.82 / 8.67 | 0.39 / 0.42 | 46.3 -> 2.35 | 3, 14 to 15 |
+| `collatz_reduce` (8 `map` elements, each a `fold` over 5000) | 0.45 / 0.48 | (1.2) | 7.82 / 8.67 | 0.39 / 0.42 | 46.3 -> 2.35 | 3, 14 to 15 |
 | `tensor_train` (60 SGD steps of a small MLP, after `std::macro`) | 0.22 / 0.24 | (0.3) | 0.22 / 0.25 | 0.25 / 0.26 | 0.88 -> 0.90 | 3, 15 |
 | `mc_pi` (16 elements, one module operator of 0.25 s each) | 4.07 / 4.16 | (4.0) | 0.91 / 0.93 | 0.75 / 0.91 | 7.2 -> 6.5 | 3, 14 to 16 |
 | `asian_mc` (16 elements, a module operator each) | 2.21 / 2.22 | | 0.44 / 0.50 | 0.48 / 0.49 | 3.4 -> 3.7 | 3, 13 to 14 |
@@ -277,9 +278,9 @@ is `src/passes/sched/taskflow/handoff.{h,cpp}` (the scheduler's side) and
 calls, on the calling thread in the linear order. Precisely: G is serial when every graph H
 that G reaches through direct calls (`FUNC`, G included) satisfies all of
 
-1. H has no higher-order operator (`:mark/...`: `map`, `apply`, `filter`, `reduce`, `foreach`,
-   their unordered forms, and `attempt`). The unordered ones are where elements run
-   concurrently, and all of them call a function value.
+1. H has no higher-order operator (`:mark/...`: `map`, `apply`, `filter`, `fold`, `scan`,
+   `pairwise_fold`, `pairwise_scan`, `foreach`, and `attempt`). The unordered ones are where
+   elements run concurrently, and all of them call a function value.
 2. H has no call of a function value (`CALL`): the callee is not known before the run and may
    not be serial.
 3. No scope of H is one the granularity rule (4.3.1) could run as a task graph: every scope of its
@@ -378,7 +379,7 @@ tensor program are unchanged within the noise: their time is in the operators.
 
 **Not handed off, and why.**
 
-- Graphs with a higher-order operator, even an ordered one (`reduce`, `foreach`) whose element
+- Graphs with a higher-order operator, even an ordered one (`fold`, `foreach`) whose element
   function is serial, and `attempt`: the function they call is a value, and running it in the
   interpreter would run a parallel callee serially. The element function itself is handed off
   at each element call, so only the operator's own loop stays on the scheduler.

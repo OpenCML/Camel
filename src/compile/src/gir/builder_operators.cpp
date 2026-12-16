@@ -329,7 +329,7 @@ Builder::builtinLayerNamed(const std::string &name, const camel::core::module::e
     // 10.2), and the two halves of such a name are kept in two places only because a `#op`
     // declaration of the prelude installs its rules into the built-in module's group of that name
     // rather than keeping them (builder_modules.cpp, the `preludeModule` branch). So `filter`,
-    // `map`, `len` and `reduce` are ONE set here: the built-in group's rules and the functions
+    // `map`, `len` and `fold` are ONE set here: the built-in group's rules and the functions
     // the prelude declares under the name -- the array's `map` and the range's, not one of the
     // two.
     //

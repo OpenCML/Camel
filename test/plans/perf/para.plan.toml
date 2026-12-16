@@ -162,7 +162,7 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the reduce that
+# The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the fold that
 # sums it are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
 # reading is the sampling and not the process; the print stays outside it. Its first line is the
 # case's own data line, so a leg that samples wrongly cannot pass by printing a plausible duration;
@@ -171,7 +171,7 @@ timeout_ms = 60000
 # threads without changing what one unit does.
 [[tests]]
 name = "mc_pi_timed.fvm_timeit"
-desc = "The Monte Carlo PI estimator with the sampling timed in the program: one `time::timed` call around the units and the reduce."
+desc = "The Monte Carlo PI estimator with the sampling timed in the program: one `time::timed` call around the units and the fold."
 kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/mc_pi_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "repeat=16", "${case}", "${run_fvm}"]

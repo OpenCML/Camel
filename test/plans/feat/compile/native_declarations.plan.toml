@@ -753,9 +753,8 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F",
 #
 # Both entries below keep `test_support:rendezvous`, whose declaration is written in Camel
 # (`src/stdlib/test_support.cml`) and whose diagnostic quotes the declaration's own parameter
-# names. The `para` declarations this section used to pin are gone with the two spellings: the
-# design says the old `unordered_foreach` is `each` and `unordered_reduce` is `reduce`
-# (`docs/design/repetition/README.cn.md`), and the module declares nothing any more.
+# names. The `para` module declares no function: an `each` says at the loop that the rounds have
+# no order among them.
 
 [[tests]]
 name = "native.para_wrong_arity"

@@ -3,7 +3,7 @@
 English | [中文](05_arrays_and_loops.cn.md) · [Back to the contents](../../README.md)
 
 When the same thing has to be done many times, Camel has two ways to write it: **say how each round is
-computed** (`loop`), or **say only what is to be done to each element** (`map`, `filter`, `reduce`, `foreach`).
+computed** (`loop`), or **say only what is to be done to each element** (`map`, `filter`, `fold`, `foreach`).
 This chapter is about choosing between them, and about the fact that the two are different things on the graph.
 
 ## Arrays and ranges
@@ -23,7 +23,7 @@ a location (chapter 7).
 [`examples/05_arrays.cml`](examples/05_arrays.cml):
 
 ```cml
-// Arrays and the higher-order operators map, filter, reduce and foreach.
+// Arrays and the higher-order operators map, filter, fold and foreach.
 // Run: camel docs/tutorial/examples/05_arrays.cml
 
 func main() sync {
@@ -64,7 +64,7 @@ item c
 - `->` is the pipe: `xs->map<f>` is `map(xs, f)`, and a chain of them reads better (chapter 3).
 - The function handed to `map` or `filter` is a lambda: `<func (x: int) { x * x }>`, with its value in the angle
   brackets.
-- `reduce` needs a starting value, so it is `fold<f, 0>`.
+- `fold` needs a starting value, so it is `fold<f, 0>`.
 - The functions handed to these four operators stay pure: they should not carry state (there is a counter-example
   below).
 
@@ -118,14 +118,14 @@ camel docs/tutorial/examples/05_loops.cml
 
 ## Which one to use
 
-- If the work has to happen **in order**, or a round depends on the previous one: `loop` (or `reduce`,
+- If the work has to happen **in order**, or a round depends on the previous one: `loop` (or `fold`,
   `foreach`).
 - If each element is computed on its own, with no relation between elements: `map`, `filter`. They are shorter,
   and they **can run in parallel** — precisely because the elements have no order between them.
 
 The order is fixed by the language, not by the implementation. In
 [`examples/05_map_order.cml`](examples/05_map_order.cml) the same random number generator is used in two places:
-in the element function of a `map` (wrong) and in the accumulating function of a `reduce` (right).
+in the element function of a `map` (wrong) and in the accumulating function of a `fold` (right).
 
 ```cml
 // The elements of `map` have no agreed order of execution: do not put stateful calls in them.
@@ -141,7 +141,7 @@ func main() sync {
     println(drawn)
 
     seed(42)
-    // reduce runs in element order on every back end.
+    // fold runs in element order on every back end.
     let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
@@ -175,7 +175,7 @@ func main() sync {
     println(drawn)
 
     seed(42)
-    // reduce runs in element order on every back end.
+    // fold runs in element order on every back end.
     let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
@@ -190,7 +190,7 @@ it may differ from run to run. One such run printed `[66, 22, 96, 72, 89, 2, 99,
 still `[22, 72, 89, 99, 60, 96, 66, 2]` on the second. That is the language behaving as specified (design
 principles 3.6), not a defect: the elements have no order, which is exactly what lets `map` run in parallel. The
 rule is short: **keep the functions you hand to `map` and `filter` pure; anything that has to happen in order
-goes in `foreach`, `reduce` or `loop`.**
+goes in `foreach`, `fold` or `loop`.**
 
 ## Main line: step 5
 
@@ -278,7 +278,7 @@ list becomes a `Map<string, int>` and the program behaves the same.
 ## Exercise
 
 Use a `loop` to add the squares of the even numbers from 1 to 10 (the answer is 220). Then write it the other
-way: take the array of even squares with `filter` and `map`, and sum it with `reduce` — what is the difference
+way: take the array of even squares with `filter` and `map`, and sum it with `fold` — what is the difference
 between the two writings on the graph?
 
 Answer [`examples/05_exercise.cml`](examples/05_exercise.cml):

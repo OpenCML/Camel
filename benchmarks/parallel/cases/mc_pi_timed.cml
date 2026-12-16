@@ -1,4 +1,4 @@
-// `mc_pi.cml` with the sampling timed inside the program: the sampling and the reduce that sums it
+// `mc_pi.cml` with the sampling timed inside the program: the sampling and the fold that sums it
 // are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the reading
 // is the sampling and not the process, and no clock is read by hand around a stretch of the graph.
 // The parameters are constants, so there is nothing else to keep outside the call; the print is

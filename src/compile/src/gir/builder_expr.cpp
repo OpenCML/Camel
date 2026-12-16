@@ -1001,7 +1001,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // Whether the layer that answered is the built-in one. A name of that layer is not what one
     // module's answer holds: the prelude IS the built-in layer, and its `#op` declarations install
     // their rules into the built-in module's group of the name (`builder_modules.cpp`), so the set
-    // `filter`, `map`, `len` and `reduce` stand for is assembled from both places
+    // `filter`, `map`, `len` and `fold` stand for is assembled from both places
     // (`builtinLayerNamed`). A name imported by name from the prelude is that layer's name; one
     // from any other module is that module's own, and takes the first layer having it.
     const bool builtinLayer = [&] {

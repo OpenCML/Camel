@@ -1,4 +1,4 @@
-// `map`, `filter` and `reduce` over a large array with element functions of a few built-in
+// `map`, `filter` and `fold` over a large array with element functions of a few built-in
 // operators each: the work of an element is far smaller than a task.
 
 func main() sync {

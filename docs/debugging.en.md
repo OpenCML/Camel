@@ -293,7 +293,7 @@ A function is a subgraph; a frame is one activation of a function.
   module has it (`Config::clamp`); otherwise the breakpoint says the name is ambiguous and lists
   the full names.
 - **Lambdas** are shown as `main [lambda at line 14]`. Each element call of `map`, `filter`,
-  `reduce` and `foreach` is a frame of its own.
+  `fold`, `scan`, `pairwise_fold`, `pairwise_scan` and `foreach` is a frame of its own.
 - **Generic functions** have one graph per set of argument types (`twice<i64>`,
   `twice<string>`); a breakpoint in the source binds to all of them.
 

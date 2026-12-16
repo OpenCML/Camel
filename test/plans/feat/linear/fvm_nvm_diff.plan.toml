@@ -137,7 +137,7 @@ case = "../../../cases/linear/nvm/nested_array_type.cml"
 
 [[tests]]
 name = "linear.nvm.neuro"
-desc = "Verifies a small numeric pipeline combining arrays, zip/map/reduce, and floating-point math for neural-style computation."
+desc = "Verifies a small numeric pipeline combining arrays, zip/map/fold, and floating-point math for neural-style computation."
 case = "../../../cases/linear/nvm/neuro.cml"
 
 [[tests]]
@@ -538,9 +538,9 @@ desc = "A loop is not a recursion: running many rounds takes no depth, and a loo
 case = "../../../cases/linear/loops/recursion.cml"
 
 [[tests]]
-name = "loops.reduce_view"
-desc = "a value that survives an element is never a compact-element view. 'reduce' keeps its accumulator across rounds."
-case = "../../../cases/linear/loops/reduce_view.cml"
+name = "loops.fold_view"
+desc = "a value that survives an element is never a compact-element view. 'fold' keeps its accumulator across rounds."
+case = "../../../cases/linear/loops/fold_view.cml"
 
 [[tests]]
 name = "loops.shapes"

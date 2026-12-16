@@ -22,14 +22,14 @@ func my_zip::<T, U>(xs: T[], ys: U[]) => (T, U)[] {
     return zip_from(xs, ys, 0)
 }
 
-// map / filter / reduce
+// map / filter / fold
 with <f: (x: T) => U>
 func my_map::<T, U>(xs: T[]) => U[] {
     return xs->map<f>
 }
 
 with <f: (acc: U, x: T) => U, init: U>
-func my_reduce::<U, T>(xs: T[]) => U {
+func my_fold::<U, T>(xs: T[]) => U {
     return xs->fold<f, init>
 }
 
@@ -43,7 +43,7 @@ func main() sync {
     println([1, 2]->my_map<func (x: int) {
         'v{}'->format<x>
     }>)
-    println([1, 2, 3]->my_reduce<func (acc: int, x: int) {
+    println([1, 2, 3]->my_fold<func (acc: int, x: int) {
         acc + x
     }, 0>)
 }
