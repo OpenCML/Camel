@@ -1217,6 +1217,67 @@ bool Builder::reachOfCall(
         at->body);
 }
 
+bool Builder::reachOfIterable(
+    DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+    draft_node_ref_t id) const {
+    (void)graph;
+    const auto &draft              = transaction.graph();
+    const runtime::GCNodeKind kind = nodeKindOf(draft.ref(id));
+    bool iterates                  = kind == runtime::GCNodeKind::Each;
+    if (kind == runtime::GCNodeKind::Loop) {
+        const std::span<const std::byte> payload = draft.payloadOf(id);
+        if (payload.size() < sizeof(runtime::GCLoopBody)) {
+            return true;
+        }
+        iterates = camel::core::loopHasIterable(
+            reinterpret_cast<const runtime::GCLoopBody *>(payload.data())->kind);
+    }
+    if (!iterates) {
+        return true;
+    }
+    const auto inputs = draft.normInputsOf(id);
+    if (inputs.empty()) {
+        return true;
+    }
+    Type *spaceType = nodeTypeOf(draft.ref(inputs.front()));
+    // The touches this node records name the consumer itself: a pull is one access of the whole
+    // segment, and an access recorded without its node would lose the ordering's anchor.
+    const draft_node_ref_t previous = walk.current;
+    walk.current                    = id;
+    forEachStreamInSpace(spaceType, [&](const StreamType *stream) {
+        const sem::ResourceSignature &sig = stream->resources();
+        if (sig.mode == sem::ResourceSignature::Mode::Generic || !sig.params.empty() ||
+            !sig.captures.empty()) {
+            // A stream that writes no clause is open about what its pull reaches: what it reaches
+            // may be any resource, exactly as a call through a function value that names no clause.
+            walk.unknown.push_back({.node = id, .what = "a stream whose type names no resources"});
+            for (sem::ResourceClass cls :
+                 {sem::ResourceClass::Variable,
+                  sem::ResourceClass::Object,
+                  sem::ResourceClass::Foreign,
+                  sem::ResourceClass::Ambient,
+                  sem::ResourceClass::Handle}) {
+                walk.reach.anyOf.push_back(cls);
+            }
+            walk.reach.external = true;
+            return;
+        }
+        for (const auto &use : sig.ambient) {
+            addAmbientUse(walk, use.name, use.mode, use.modifiers);
+        }
+        for (sem::ResourceClass cls : sig.anyOf) {
+            walk.reach.anyOf.push_back(cls);
+        }
+        if (sig.allocates) {
+            walk.reach.allocates = sig.allocates;
+        }
+        walk.reach.external = walk.reach.external || sig.external;
+        walk.reach.spelling = walk.reach.spelling || sig.spelling;
+    });
+    walk.current = previous;
+    return true;
+}
+
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys,
@@ -1267,6 +1328,9 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
             return reachOfFunc(graph, transaction, walk, id);
         case runtime::GCNodeKind::Call:
             return reachOfCall(graph, transaction, walk, id);
+        case runtime::GCNodeKind::Loop:
+        case runtime::GCNodeKind::Each:
+            return reachOfIterable(graph, transaction, walk, id);
         default:
             return true;
         }

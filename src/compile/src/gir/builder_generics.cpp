@@ -1568,10 +1568,40 @@ FunctionType *adoptCallbackClauses(
     camel::core::sem::ResourceSignature *adopted = nullptr) {
     for (const auto &[name, bound] : bindings) {
         if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
-            bound->code() != TypeCode::Function) {
+            (bound->code() != TypeCode::Function && bound->code() != TypeCode::Stream)) {
             continue;
         }
         const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
+        if (bound->code() == TypeCode::Stream) {
+            // A stream parameter is read in the position it stands in, exactly as a function
+            // parameter with a clause is: the instance carries the resources the call's stream
+            // names, so the consumer in the body pulls with them (`map`, `filter`, `take`, `scan`,
+            // `collect`). The stream's own type is the only thing adopted here; whether the body
+            // reaches those resources is measured from its nodes, which now read the concrete
+            // stream type.
+            const auto *boundStream = tt::as_ptr<StreamType>(bound);
+            for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
+                Type *own = funcType->withTypeAt(i);
+                if (funcType->argNameAt(i) != param || own == nullptr ||
+                    own->code() != TypeCode::Stream) {
+                    continue;
+                }
+                funcType = funcType->withWithTypeAt(
+                    i,
+                    tt::as_ptr<StreamType>(own)->withResources(boundStream->resources()));
+            }
+            for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
+                Type *own = funcType->normTypeAt(i);
+                if (funcType->argNameAt(funcType->withTypesCount() + i) != param ||
+                    own == nullptr || own->code() != TypeCode::Stream) {
+                    continue;
+                }
+                funcType = funcType->withNormTypeAt(
+                    i,
+                    tt::as_ptr<StreamType>(own)->withResources(boundStream->resources()));
+            }
+            continue;
+        }
         if (adopted != nullptr) {
             const auto &brought = tt::as_ptr<FunctionType>(bound)->resources();
             if (brought.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
@@ -2268,6 +2298,27 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 declaredFn->withResources(actualFn->resources()));
         }
     }
+    // The same for a parameter that takes a stream: its type's resources are read in the position
+    // the call puts the stream in, so the consumer in the body pulls with the resources the call's
+    // stream names (and one instance is kept per set, like a callback's clause).
+    for (size_t i = 0; i < withCount; ++i) {
+        Type *declared = signature->withTypeAt(runtimeWithIndices[i]);
+        Type *actual   = valueTypeOf(withTypes[i]);
+        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Stream ||
+            actual->code() != TypeCode::Stream) {
+            continue;
+        }
+        const auto *declaredStream = tt::as_ptr<StreamType>(declared);
+        const auto *actualStream   = tt::as_ptr<StreamType>(actual);
+        if (declaredStream->resources().mode ==
+                camel::core::sem::ResourceSignature::Mode::Generic &&
+            actualStream->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+            bindings.emplace_back(
+                std::string(kClauseBindingPrefix) +
+                    std::string(signature->argNameAt(runtimeWithIndices[i])),
+                declaredStream->withResources(actualStream->resources()));
+        }
+    }
     // ...and the same for an ordinary parameter that takes a function (`with` parameters and
     // ordinary ones are one mechanism here; release principles 3.3, and the rebuild removes the
     // difference). Its clause is read in the position the call puts the value in: `uses S` asks for
@@ -2302,6 +2353,37 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             std::string(kClauseBindingPrefix) +
                 std::string(signature->argNameAt(signature->withTypesCount() + i)),
             declaredFn->withResources(adopted));
+    }
+    // A stream parameter follows the function parameter's direction: an open `T..` position takes
+    // the stream's own resources, a `uses S` position asks for at least S and takes the union of
+    // the two, and a `pure` position adopts nothing (its promise is checked at the call).
+    for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
+        Type *declared = signature->normTypeAt(runtimeIndices[i]);
+        Type *actual   = valueTypeOf(normTypes[i]);
+        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Stream ||
+            actual->code() != TypeCode::Stream) {
+            continue;
+        }
+        const auto *declaredStream   = tt::as_ptr<StreamType>(declared);
+        const auto *actualStream     = tt::as_ptr<StreamType>(actual);
+        const auto declaredResources = declaredStream->resources();
+        const auto actualResources   = actualStream->resources();
+        if (actualResources.mode != camel::core::sem::ResourceSignature::Mode::Concrete) {
+            continue;
+        }
+        camel::core::sem::ResourceSignature adopted = declaredResources;
+        if (declaredResources.mode == camel::core::sem::ResourceSignature::Mode::Generic) {
+            adopted = actualResources;
+        } else if (!declaredResources.pure()) {
+            adopted = camel::core::sem::both(declaredResources, actualResources);
+        }
+        if (adopted == declaredResources) {
+            continue;
+        }
+        bindings.emplace_back(
+            std::string(kClauseBindingPrefix) +
+                std::string(signature->argNameAt(declaredWithCount + runtimeIndices[i])),
+            declaredStream->withResources(adopted));
     }
     return instantiateGeneric(tmpl, bindings, extents, constas, call);
 }

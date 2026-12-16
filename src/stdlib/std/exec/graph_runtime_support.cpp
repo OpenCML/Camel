@@ -740,6 +740,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(pred);
                 }
             }
+            // An order edge into the EACH is a wait the EACH carries, as the LOOP case above
+            // reads it: what it orders outside the condition and body runs before the range the
+            // two are laid out as, never between that range and the EACH node.
+            for (gc_node_ref_t pred : liveOrderPredsOutside(index, inPart)) {
+                visit(pred);
+            }
             for (gc_node_ref_t input : graph->normInputsOf(index)) {
                 visit(input);
             }

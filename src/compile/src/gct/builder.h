@@ -17,6 +17,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
@@ -24,6 +25,7 @@
 namespace camel::compile::gct {
 
 using FunctionType   = camel::core::type::FunctionType;
+using StreamType     = camel::core::type::StreamType;
 using void_ptr_t     = void *;
 using TypeValueParam = camel::core::type::TypeValueParam;
 // The resource model a function type publishes (design effects plan 2.2).
@@ -278,6 +280,10 @@ class Builder {
     /// `pure`. Generic when the type writes no clause.
     sem::ResourceSignature
     resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built);
+    /// The resources a stream type's `uses`/`pure` clause publishes (`T.. uses fs`): ambient
+    /// resources, expanded groups, or nothing for `pure`. Generic when the type writes no clause.
+    sem::ResourceSignature
+    streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const StreamType *built);
     /// The ambient resources a name stands for, as written: a standard resource, one the module
     /// declares, one it imports, or a group of them (expanded). False when the name is none of
     /// those; `where` locates the diagnostic (UnknownResource, ResourceGroupCycle).

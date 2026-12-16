@@ -1207,6 +1207,88 @@ bool Builder::resolveAmbientResource(
 }
 
 sem::ResourceSignature
+Builder::streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const StreamType *built) {
+    sem::ResourceSignature signature;
+    const AST::ResourceClauseLoad *clause = nullptr;
+    if (streamTypeAst != nullptr && streamTypeAst->size() > 1) {
+        const AST::node_ptr_t &clauseNode = streamTypeAst->at(1);
+        if (clauseNode != nullptr && clauseNode->load()->type() == AST::LoadType::ResourceClause) {
+            clause = clauseNode->loadAs<AST::ResourceClauseLoad>().get();
+        }
+    }
+    if (clause == nullptr || built == nullptr) {
+        return signature;
+    }
+    // The clause of a stream names no parameter: a stream is pulled, not called with arguments,
+    // so every name in it is a resource the pull reaches directly (`resolveAmbientResource`).
+    static const std::vector<std::string_view> clauseParameters{};
+    const parse::ClauseReading reading = parse::readResourceClause(clause, clauseParameters);
+    signature.spelling                 = reading.spelling;
+    // The capability words alone promise nothing about the rest: Generic, as for a function.
+    if ((reading.spelling || reading.panic) && reading.clause.form() == res::ClauseForm::Open) {
+        return signature;
+    }
+    signature.mode = sem::ResourceSignature::Mode::Concrete;
+    if (clause->pure() && !clause->uses().empty()) {
+        diags_->of(SemanticDiag::PureAndUses).at(clause->tokenRange()).commit(built->toString());
+        throw BuildAbortException();
+    }
+    if (reading.clause.isPure()) {
+        return signature;
+    }
+    std::vector<AmbientEntry> ambient;
+    std::vector<sem::ResourceSignature::AmbientUse> ambientUses;
+    std::vector<std::string> active;
+    std::string failed;
+    for (const AST::ResourceClauseLoad::Uses &use : clause->uses()) {
+        const std::string written = use.resource.toString();
+        ambient.clear();
+        if (!resolveAmbientResource(
+                module_,
+                use.resource,
+                ambient,
+                active,
+                &failed,
+                streamTypeAst)) {
+            diags_->of(SemanticDiag::UnknownResource)
+                .at(clause->tokenRange())
+                .commit(written, built->toString());
+            throw BuildAbortException();
+        }
+        for (const AmbientEntry &entry : ambient) {
+            if (entry.modifiers.readonly && use.write) {
+                diags_->of(SemanticDiag::ReadonlyResourceWritten)
+                    .at(use.range)
+                    .commit(sem::resourceDisplayName(entry.key), clause->geneCode());
+                throw BuildAbortException();
+            }
+            const auto known =
+                std::find_if(ambientUses.begin(), ambientUses.end(), [&](const auto &other) {
+                    return other.name == entry.key;
+                });
+            if (known != ambientUses.end()) {
+                known->mode = sem::uniteAccess(
+                    known->mode,
+                    use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read);
+                known->modifiers = sem::uniteModifiers(known->modifiers, entry.modifiers);
+                continue;
+            }
+            ambientUses.push_back(
+                sem::ResourceSignature::AmbientUse{
+                    .name = entry.key,
+                    .mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read,
+                    .modifiers = entry.modifiers});
+        }
+    }
+    std::sort(ambientUses.begin(), ambientUses.end(), [](const auto &a, const auto &b) {
+        return a.name < b.name;
+    });
+    signature.ambient = std::move(ambientUses);
+    sem::ambientCarriesExternal(signature);
+    return signature;
+}
+
+sem::ResourceSignature
 Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built) {
     sem::ResourceSignature signature;
     const AST::ResourceClauseLoad *clause = nullptr;

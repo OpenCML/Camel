@@ -751,7 +751,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         // stream's type is keyed by, so this is the whole of the substitution.
         auto *stream = static_cast<StreamType *>(type);
         Type *elem   = substituteTypeVars(stream->elemType(), bindings);
-        return elem == stream->elemType() ? type : StreamType::create(elem);
+        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1068,7 +1068,7 @@ Type *substituteExtentValues(Type *type, const ExtentValues &values, const Exten
         // A stream's type holds no extent of its own: its element type may.
         auto *stream = static_cast<StreamType *>(type);
         Type *elem   = substituteExtentValues(stream->elemType(), named, packs);
-        return elem == stream->elemType() ? type : StreamType::create(elem);
+        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1162,7 +1162,7 @@ Type *substituteExtentForms(Type *type, const ExtentFormValues &forms) {
         if (elem == nullptr) {
             return nullptr;
         }
-        return elem == stream->elemType() ? type : StreamType::create(elem);
+        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1796,7 +1796,7 @@ Type *substituteTypeValues(
     case TypeCode::Stream: {
         auto *stream = static_cast<StreamType *>(type);
         Type *elem   = substituteTypeValues(stream->elemType(), values, compute, used);
-        return elem == stream->elemType() ? type : StreamType::create(elem);
+        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);

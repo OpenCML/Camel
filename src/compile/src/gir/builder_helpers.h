@@ -18,6 +18,7 @@
 
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/loop_kind.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
@@ -26,6 +27,7 @@
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/other.h"
@@ -69,6 +71,70 @@ constexpr std::size_t kSourceContextExtraIndex = 3;
 
 inline bool isVoidGraphExitType(Type *type) {
     return type == nullptr || type == Type::Void() || type->code() == TypeCode::Void;
+}
+
+/// Whether pulling a stream of this type reaches a resource (`T.. uses fs`): a concrete `pure`
+/// signature reaches nothing, and an open `T..` or a concrete `uses` signature is an effect.
+inline bool streamTouchesResource(const StreamType *stream) {
+    if (stream == nullptr) {
+        return false;
+    }
+    const camel::core::sem::ResourceSignature &sig = stream->resources();
+    return sig.mode != camel::core::sem::ResourceSignature::Mode::Concrete || !sig.pure();
+}
+
+/// The streams among the components of an iteration space: a stream, or the stream members of a
+/// tuple the space is made of (`for x in (s, r)`). An array, a range or a scalar carries no stream
+/// and therefore no resource of its own.
+template <typename F> void forEachStreamInSpace(Type *type, F &&f) {
+    if (type == nullptr) {
+        return;
+    }
+    if (type->code() == TypeCode::Stream) {
+        f(static_cast<StreamType *>(type));
+        return;
+    }
+    if (type->code() == TypeCode::Tuple) {
+        auto *tuple = static_cast<TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            forEachStreamInSpace(tuple->typeAt(i), f);
+        }
+    }
+}
+
+/// Whether any stream of an iteration space reaches a resource. This is the question a consumer
+/// node's footprint and the effect ordering ask of the space it reads; the compile-side and
+/// runtime walks both spell their answer through it.
+inline bool spaceTouchesResource(Type *type) {
+    bool touches = false;
+    forEachStreamInSpace(type, [&](const StreamType *stream) {
+        touches = touches || streamTouchesResource(stream);
+    });
+    return touches;
+}
+
+/// Whether a LOOP with an iterable form or an EACH consumes a stream that reaches a resource. The
+/// stream is the space the loop reads (norm input 0); its resource is the pull's resource, so the
+/// consumer node carries it as its own footprint.
+inline bool iterableStreamTouchesResource(const runtime::GraphDraft &draft, draft_node_ref_t id) {
+    const runtime::GCNodeKind kind = nodeKindOf(draft.ref(id));
+    bool iterates                  = kind == runtime::GCNodeKind::Each;
+    if (kind == runtime::GCNodeKind::Loop) {
+        const std::span<const std::byte> payload = draft.payloadOf(id);
+        if (payload.size() < sizeof(runtime::GCLoopBody)) {
+            return false;
+        }
+        const auto *body = reinterpret_cast<const runtime::GCLoopBody *>(payload.data());
+        iterates         = camel::core::loopHasIterable(body->kind);
+    }
+    if (!iterates) {
+        return false;
+    }
+    const auto inputs = draft.normInputsOf(id);
+    if (inputs.empty()) {
+        return false;
+    }
+    return spaceTouchesResource(nodeTypeOf(draft.ref(inputs.front())));
 }
 
 inline runtime::GCFillKind fillKindForType(Type *type) {
@@ -834,6 +900,13 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
             return true;
         }
         return !camel::facts::operatorArrangeable(id).all();
+    }
+    // A consumer of a resource-bearing stream is not freely arrangeable: pulling the stream is an
+    // access, and the pull has a place among the accesses of that resource (design/release
+    // streams 4). The body being pure does not change that, so the fact is not what decides here.
+    if ((kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each) &&
+        iterableStreamTouchesResource(*nodeDraftOf(node), nodeIdOf(node))) {
+        return true;
     }
     // Any other kind, and the node is in the draft the fact reads: `nodeIsFreelyArrangeable` walks
     // what a branch or a loop stands for and reads an operation's shape, so it answers with the

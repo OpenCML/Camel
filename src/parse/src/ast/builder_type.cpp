@@ -176,7 +176,7 @@ Value Builder::visitEnumType(cst::EnumType context) {
 
 /*
 typeExpr
-    : arrayType ('?' | '!' | '..')*
+    : arrayType ('?' | '!' | '..' resourceClause?)*
     ;
 */
 Value Builder::visitTypeExpr(cst::TypeExpr context) {
@@ -184,9 +184,18 @@ Value Builder::visitTypeExpr(cst::TypeExpr context) {
     node_ptr_t lhsNode = any2node(visitType(context->type(0)));
     // The marks, in the order they were read, innermost first: `T?!` is a fallible nullable,
     // `T?..` is the stream of a nullable `T`, and `T..?` is the possibly absent stream. `...` is
-    // the stream (design principles 5.4), `?`/`!` the nullable and fallible marks.
+    // the stream (design principles 5.4), `?`/`!` the nullable and fallible marks. A resource
+    // clause follows the `..` it belongs to and attaches to that stream node; the next mark wraps
+    // it like any other stream.
     for (size_t i = 1; i < context->childCount(); ++i) {
-        const std::string mark    = context->child(i)->text();
+        auto child = context->child(i);
+        if (child.isNode()) {
+            if (child.node().is(NK::ResourceClause)) {
+                *lhsNode << any2node(visitResourceClause(cst::ResourceClause(child.node())));
+            }
+            continue;
+        }
+        const std::string mark    = child.text();
         node_ptr_t markedTypeNode = mark == ".." ? createNodeAs<StreamTypeLoad>()
                                                  : createNodeAs<NullableTypeLoad>(mark == "!");
         setNodeTokenRangeByContext(markedTypeNode, context);

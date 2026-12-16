@@ -244,7 +244,7 @@ eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
 tryExpr            : 'try' stmtBlock
-typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..')*
+typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..' resourceClause?)*
 arrayType          : specType arrayDim+
 arrayDim           : '[' (']' | arrayDimItem (',' arrayDimItem)* ','?)? ']'
 arrayDimItem       : '?' | '...' identDef? | dataExpr

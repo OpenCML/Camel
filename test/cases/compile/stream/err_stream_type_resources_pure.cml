@@ -1,0 +1,14 @@
+// A `pure` stream position takes a stream that writes nothing: a stream whose producer writes
+// `fs` does not enter it. The refusal is the ordinary one for a call no signature accepts.
+
+func lines(n: int) => int.. uses var fs {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func applyPure(s: int.. pure) => int {
+    return 0
+}
+
+func main() sync {
+    println(applyPure(lines(3)))
+}
