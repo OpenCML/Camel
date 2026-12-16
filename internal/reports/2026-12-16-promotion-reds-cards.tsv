@@ -172,3 +172,10 @@ mm.mem_blocks	blocks.mem_blocks.backends.jit	C-1216-72
 mm.mem_blocks	blocks.mem_blocks.backends.prl	C-1216-72
 mm.mem_blocks	blocks.mem_blocks.optimized	C-1216-72
 mm.mem_blocks	blocks.mem_blocks.not_available_in_cpp	C-1216-72
+# Measured tip ce50612388e8d3bc2a0c30524f58f08e24b417d6 (reading 2026-12-17-promotion-262):
+# verdict new red: one new red, rewrite_function.ordered, owned by C-1216-87. The batch-71 T90
+# commits (88a2b0a1ee, c6b71ed471) moved user value facts into the program solve; the rewrite
+# engine's query of the user fact 'height' then reports "the fact 'height' has no value for this
+# node" (PassInternalError 0x0400000C). The lane fixes the query path and re-reads the plan.
+# The next reading still compares against 2026-12-16-promotion-261-reds.tsv (262 did not publish).
+modules.rewrite_function	rewrite_function.ordered	C-1216-87
