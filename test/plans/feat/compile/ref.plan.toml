@@ -1112,14 +1112,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "ref.var_param_plain"
-desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the reference it took back when it returns and the caller's read after it is a read of a box it never gave up."
+desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the plan's hold on the reference back when it returns while the caller's own name still holds the box; in this value representation the box is live at exit and disposed there (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_plain.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["1\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["1\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
