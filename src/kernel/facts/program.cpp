@@ -1007,6 +1007,12 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
         }
     };
 
+    // Three changes of one value are still joined exactly; from the fourth on a kind that states a
+    // widening law uses it, so a value that keeps moving around a cycle reaches a fixed point
+    // instead of the round limit. A kind without a widening law keeps its plain join unchanged.
+    constexpr std::uint32_t kWidenAfter = 3;
+    std::unordered_map<ProgramValueKey, std::uint32_t, ProgramValueKeyHash> changeCounts;
+
     const auto joinPrevious = [&](const ProgramValueKey &key,
                                   bool present,
                                   const std::shared_ptr<const void> &candidate) {
@@ -1024,9 +1030,17 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
         if (!candidate) {
             return std::pair<bool, std::shared_ptr<const void>>{true, nullptr};
         }
-        return std::pair<bool, std::shared_ptr<const void>>{
-            true,
-            info.join ? info.join(it->second.get(), candidate.get()) : valueTop(info)};
+        std::shared_ptr<const void> joined =
+            info.join ? info.join(it->second.get(), candidate.get()) : valueTop(info);
+        if (joined && info.equal && !info.equal(it->second.get(), joined.get())) {
+            const std::uint32_t changes = ++changeCounts[key];
+            if (changes > kWidenAfter && info.widen) {
+                // A null result is the top, as it is for `join`; `widen` is only filled for a kind
+                // whose top is a value or whose null is the top the solver already uses.
+                joined = info.widen(it->second.get(), joined.get());
+            }
+        }
+        return std::pair<bool, std::shared_ptr<const void>>{true, std::move(joined)};
     };
 
     const auto runRounds = [&]() {

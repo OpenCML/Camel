@@ -1,0 +1,60 @@
+// Range facts for constants, arithmetic, branches, calls and the operators the interval transfer
+// does not understand. The program is inspected, not run: the point is what the graph states.
+import { abs } from math
+
+func add_consts(x: int) => int {
+    return x + 2
+}
+
+func negated(x: int) => int {
+    return -x
+}
+
+func absolute(x: int) => int {
+    return abs(x)
+}
+
+func ranged(flag: bool) => int {
+    return if flag then 2 else 5
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func multiply(a: int, b: int) => int {
+    return a * b
+}
+
+func add32(a: f32, b: f32) => f32 {
+    return a + b
+}
+
+func sub64(a: float, b: float) => float {
+    return a - b
+}
+
+func quotient(a: int) => int {
+    return a / 2
+}
+
+func only_bool(flag: bool) => bool {
+    return flag
+}
+
+func main() sync {
+    // Typed f32 locals keep f32 DATA in the graph. `f32(1.5)` would be a cast, and casts are
+    // outside the transfer (they answer the top), which is not what this case reads.
+    let left: f32 = 1.5
+    let right: f32 = 2.5
+    println(add_consts(3))
+    println(negated(6))
+    println(absolute(-7))
+    println(ranged(true))
+    println(inc(3))
+    println(multiply(2, 3))
+    println(add32(left, right))
+    println(sub64(5.5, 2.0))
+    println(quotient(8))
+    println(only_bool(true))
+}

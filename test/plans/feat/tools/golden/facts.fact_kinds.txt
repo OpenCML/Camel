@@ -4,6 +4,7 @@ core.portNeedsWholeSequence
 core.targets
 core.calls
 core.constant
+core.range
 core.controlRegions
 core.arrangeable
 std.execPlan

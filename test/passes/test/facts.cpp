@@ -16,6 +16,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/facts.h"
+#include "camel/facts/range.h"
 #include "camel/passes/test/anchor.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_session.h"
@@ -474,7 +475,7 @@ size_t tally(
             break;
         }
     }
-    // The four kinds the framework's store answers are read against the same program: the
+    // The moved kinds the framework's store answers are read against the same program: the
     // facts it stored about the objects of the program a seed ran over, asked again at the graph
     // of that identity the program of `root` holds now. A fact the store keeps for the object it
     // was computed for is not carried to a re-encoded graph, so a commit that changed or copied a
@@ -484,7 +485,8 @@ size_t tally(
             camel::facts::shapeKind(),
             camel::facts::instanceKind(),
             camel::facts::reorderKind(),
-            camel::facts::permissionsKind()};
+            camel::facts::permissionsKind(),
+            camel::facts::rangeKind()};
         std::set<camel::facts::Store *> stores;
         for (auto *graph : collectReachableGraphs(program, root)) {
             if (camel::facts::Store *s = camel::facts::storeHolding(*graph)) {
@@ -584,9 +586,9 @@ FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     computeFacts(store, *program);
     std::map<std::string, size_t> perKind;
     store.forEach([&](const StoredFact &fact) { ++perKind[kindInfo(fact.kind).key]; });
-    // The four core kinds that have moved to the framework's registry are counted where they are
+    // The core kinds that have moved to the framework's registry are counted where they are
     // answered now: the framework's store, asked over every graph the program reaches. The line a
-    // plan pins (`FACTS seeded core.shape 18`) is therefore a reading of the moved kind and not of
+    // plan pins (`FACTS seeded core.shape 18`) is therefore a reading of a moved kind and not of
     // the registration it is leaving -- and a count that changed would say the move changed an
     // answer, which is the one thing it must not do.
     {
@@ -594,7 +596,8 @@ FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             camel::facts::shapeKind(),
             camel::facts::instanceKind(),
             camel::facts::reorderKind(),
-            camel::facts::permissionsKind()};
+            camel::facts::permissionsKind(),
+            camel::facts::rangeKind()};
         std::map<std::string, size_t> counted;
         // One store can hold several graphs; counting its facts once per graph would multiply them.
         std::set<camel::facts::Store *> stores;
@@ -616,8 +619,8 @@ FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 ++counted[camel::facts::kindInfo(fact.kind).key];
             });
         }
-        // Only the four take their count from here: the other kinds are still registered where they
-        // were, and their lines are that registration's reading.
+        // Only the moved kinds take their count from here: the other kinds are still registered where
+        // they were, and their lines are that registration's reading.
         for (const auto &kind : moved) {
             const std::string key = camel::facts::kindInfo(kind).key;
             perKind[key] = counted[key];

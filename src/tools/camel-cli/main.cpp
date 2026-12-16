@@ -22,6 +22,7 @@
 #include "camel/execute/pass/warnings.h"
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/facts.h"
+#include "camel/facts/range.h"
 #include "camel/init.h"
 #include "camel/parse/ast/builder.h"
 #include "camel/parse/entry.h"
@@ -743,7 +744,8 @@ int runCommand(int argc, char *argv[]) {
                             camel::facts::reorderKind(),
                             camel::facts::permissionsKind(),
                             camel::facts::targetsKind(),
-                            camel::facts::callsKind()};
+                            camel::facts::callsKind(),
+                            camel::facts::rangeKind()};
                         std::vector<camel::facts::KindId> movedWanted;
                         for (const camel::facts::KindId kind : moved) {
                             if (allKinds ||
