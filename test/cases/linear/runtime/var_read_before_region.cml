@@ -17,7 +17,7 @@
 func while_loop() => int sync {
     var z = 0
     let before = z
-    loop i = 0 while i < 2 do sync {
+    loop for i in 0 .. 2 do sync {
         z = z + 1
         i + 1
     }
@@ -50,7 +50,7 @@ func arm() => int sync {
 func nothing_written() => int sync {
     var n = 7
     let before = n
-    loop i = 0 while i < 2 do sync {
+    loop for i in 0 .. 2 do sync {
         i + 1
     }
     println(before, n)
@@ -60,7 +60,7 @@ func nothing_written() => int sync {
 func text() => int sync {
     var s = 'a'
     let before = s
-    loop i = 0 while i < 2 do sync {
+    loop for i in 0 .. 2 do sync {
         s = s + 'b'
         i + 1
     }

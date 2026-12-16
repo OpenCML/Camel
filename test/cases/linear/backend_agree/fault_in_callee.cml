@@ -11,7 +11,7 @@ func divide(n: int, d: int) => int {
 }
 
 func main() sync {
-    loop i = 0 while i < 5 do sync {
+    loop for i in 0 .. 5 do sync {
         println('round', i)
         println(divide(10, i - 2))
         i + 1

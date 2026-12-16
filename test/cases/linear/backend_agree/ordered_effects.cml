@@ -10,7 +10,7 @@
  */
 
 func rounds(n: int) => int sync {
-    loop i = 0 while i < n do sync {
+    loop for i in 0 .. n do sync {
         println('round', i)
         i + 1
     }

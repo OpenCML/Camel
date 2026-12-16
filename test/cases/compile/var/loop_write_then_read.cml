@@ -15,7 +15,7 @@
  */
 func main() sync {
     var total = 0
-    let _ = loop i = 0 while i < 3 do sync {
+    let _ = loop for i in 0 .. 3 do sync {
         total = total + 1
         println(total)
         i + 1

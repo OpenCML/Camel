@@ -11,7 +11,7 @@ import state
 // the box stayed counted for the life of the program.
 func read_only() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         println(`box ${state::get(box)}`)
         i + 1
     }

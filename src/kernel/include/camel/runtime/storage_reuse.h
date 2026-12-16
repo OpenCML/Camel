@@ -199,11 +199,15 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * place, and both answers are `copying`.
  *
  * `not-compared` is reserved for the one thing the reading cannot do: read the hop that hands the
- * state its value. When that hop cannot be read -- the round's result is not a construction of the
- * state's values, the state is left to its template and the round hands on a constant, or the
- * chain does not come back to the state's port -- the value is `not-compared` with the reason and
- * is not counted as one of the two answers. It is not the word for "the reading did not follow a
- * node kind it knows", because that would report a limit of this reader as a fact about the graph.
+ * state its value. A round whose result is a call that makes the tuple has such a hop and the
+ * reading takes it: the tuple and the state's value are made inside the callee's graph, so nothing
+ * in this graph writes the state in place, and the walk stops at the call with both answers
+ * `copying`. When the hop cannot be read -- the round's result is neither a construction of the
+ * state's values nor a call, the state is left to its template and the round hands on a constant,
+ * or the chain does not come back to the state's port -- the value is `not-compared` with the
+ * reason and is not counted as one of the two answers. It is not the word for "the reading did
+ * not follow a node kind it knows", because that would report a limit of this reader as a fact
+ * about the graph.
  *
  *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying>
  *             form=<in-place|copying> initial=<copied|reused> agree=<yes|no>

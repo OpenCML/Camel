@@ -10,10 +10,9 @@
 func snapshots(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = []
-    loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         acc = acc->append<i>
         seen = seen->append<acc>
-        i + 1
     }
     return seen
 }
@@ -21,10 +20,9 @@ func snapshots(n: int) => int[][] sync {
 func slot_writes(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = [[], [], []]
-    loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         acc = acc->append<i>
         seen[i] = acc
-        i + 1
     }
     return seen
 }

@@ -18,7 +18,7 @@ func f() => float {
     // The condition can stop it before the first round, so an empty sequence answers the initial
     // state -- exactly the value the loop answered before.
     let states = loop s = x while s > 1.0 do s / 2.0 + 0.01 * x
-    return if len(states) == 0 then x else states->last
+    return states->last_or<x>
 }
 
 func f_plain(x: float) => float {
@@ -27,7 +27,7 @@ func f_plain(x: float) => float {
     // The condition can stop it before the first round, so an empty sequence answers the initial
     // state -- exactly the value the loop answered before.
     let states = loop s = x while s > 1.0 do s / 2.0 + 0.01 * x
-    return if len(states) == 0 then x else states->last
+    return states->last_or<x>
 }
 
 func close(a: float, b: float) => bool {

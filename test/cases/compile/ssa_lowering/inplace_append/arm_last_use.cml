@@ -1,6 +1,6 @@
 func main() sync {
     var acc: int[] = []
-    loop i = 0 while i < 4 do {
+    loop for i in 0 .. 4 do {
         if i % 2 == 0 then {
             acc = acc->append<i>
         } else {

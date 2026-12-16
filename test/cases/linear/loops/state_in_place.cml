@@ -1,22 +1,23 @@
-// item 4: the old value of a loop state is not visible once the next round begins, so a
-// body that only ever appends to its state may write the state's array in place (design
-// principles 10.5), the same criterion as `t = t->relu`. `std::mem::blocks()` reads the block
-// counters between the operations, so the difference is visible from the language: growing to
-// 200 elements takes a handful of blocks in place, one per round when the array is copied.
+// item 4: the old value of a loop state is not visible once the next round begins, and a `while`
+// loop delivers its states as a stream (design principles 10.5): each round's state is handed to
+// the consumer, so the state's array is copied once a round, 199 blocks for 200 rounds
+// (`std::mem::blocks()` reads the block counters between the operations). The `for` shape of the
+// same rewrite collects its rounds before answering, and still appends in place: one block for
+// five rounds.
 //
-// `grow` starts from a literal and only appends to the state: the loop takes a private copy of
-// the literal once and appends to it in place. `growFrom` starts from a parameter, an array the
-// loop does not own: the ordinary copying append (the control). `gather` is the `for` shape of
-// the same rewrite. Calling `grow` twice shows the literal is not edited by the first call.
+// `grow` starts from a literal: the literal is not edited, and the states handed to the consumer
+// are copies (199 blocks). `growFrom` starts from a parameter, an array the loop does not own: the
+// same per-round copy (199 blocks). `gather` is the `for` shape. Calling `grow` twice shows the
+// literal is not edited by the first call.
 //
-// The criterion is decided per state, so a loop that carries an array and a counter rewrites
-// only the array: `growCounted` appends to state 0 and counts in state 1, `countAndGrow` puts
-// the array second (the rule is not "state 0"), `growBoth` appends to two states (one copy
-// each). `growCountedFrom` is the multi-state control (the array comes from a parameter) and
+// The decision is per state, so a loop that carries an array and a counter copies only the array:
+// `growCounted` appends to state 0 and counts in state 1, `countAndGrow` puts the array second
+// (the rule is not "state 0"), `growBoth` appends to two states (one copy each, 398 blocks).
+// `growCountedFrom` is the multi-state control (the array comes from a parameter) and
 // `growAndPeek` another: its body also reads `len(xs)`, so the state is copied every round.
 // `growConst` writes a constant as the other state's next value: the constant is not a value of
 // the tuple's construction -- it is the construction's template -- and the appended state is still
-// rewritten, since the round's tuple is one position of the loop's value either way.
+// handed to the consumer, so it is copied once a round (199 blocks).
 func grow(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }
@@ -31,32 +32,32 @@ func gather(xs: int[]) => int[] {
 
 func growCounted(n: int) => (int[], int) {
     let states = loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func countAndGrow(n: int) => (int, int[]) {
     let states = loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
-    return if len(states) == 0 then (0, [0]) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, [0])>
 }
 
 func growBoth(n: int) => (int[], int[]) {
     let states = loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
-    return if len(states) == 0 then ([0], [10]) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], [10])>
 }
 
 func growCountedFrom(seed: int[], n: int) => (int[], int) {
     let states = loop xs = seed, rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
-    return if len(states) == 0 then (seed, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(seed, 0)>
 }
 
 func growAndPeek(n: int) => (int[], int) {
     let states = loop xs = [0], last = 0 while len(xs) < n do (xs->append<7>, len(xs))
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func growConst(n: int) => (int[], int) {
     let states = loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
-    return if len(states) == 0 then ([0], 9) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 9)>
 }
 
 // The criterion reads the value on the graph, not the way the source wrote it: a body that binds
@@ -69,7 +70,7 @@ func growNamed(n: int) => (int[], int) {
         let r = (xs->append<7>, rounds + 1)
         r
     }
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func growNamedAlias(n: int) => (int[], int) {
@@ -78,7 +79,7 @@ func growNamedAlias(n: int) => (int[], int) {
         let r = step
         r
     }
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func stepOf(xs: int[], rounds: int) => (int[], int) {

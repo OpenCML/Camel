@@ -49,7 +49,7 @@ func main() sync {
     println(c.n)
 
     var total = 0
-    loop i = 0 while i < 4 do sync {
+    loop for i in 0 .. 4 do sync {
         bump(total, i)
         i + 1
     }

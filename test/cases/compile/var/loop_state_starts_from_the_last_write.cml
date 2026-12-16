@@ -19,16 +19,16 @@
 func main() sync {
     var on = false
     on = true
-    let first = loop s = 0, c = 0 while ((c < 2) && on) do sync {
+    let first = (loop s = 0, c = 0 while ((c < 2) && on) do sync {
         on = (if on then true else false)
         println('on {}'->format<c>)
         (s, c + 1)
-    }
+    })->last_or<(0, 0, true)>
     var off = true
     off = false
-    let second = loop s = 0, c = 0 while ((c < 2) && off) do sync {
+    let second = (loop s = 0, c = 0 while ((c < 2) && off) do sync {
         off = (if off then true else false)
         println('off {}'->format<c>)
         (s, c + 1)
-    }
+    })->last_or<(0, 0, false)>
 }

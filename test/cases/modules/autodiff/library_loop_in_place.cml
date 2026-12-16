@@ -23,7 +23,7 @@ func growLiteral() => float {
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
     let rounds = loop xs = [0.0] while len(xs) < 3 do xs->append<w>
-    let xs = if len(rounds) == 0 then [0.0] else rounds->last
+    let xs = rounds->last_or<[0.0]>
     return xs[1] + xs[2]
 }
 
@@ -32,7 +32,7 @@ func growSeed(seed: float[]) => float {
     // The condition can stop the loop before the first round, so the empty sequence answers the
     // initial state -- the seed.
     let rounds = loop xs = seed while len(xs) < 3 do xs->append<w>
-    let xs = if len(rounds) == 0 then seed else rounds->last
+    let xs = rounds->last_or<seed>
     return xs[1] + xs[2]
 }
 

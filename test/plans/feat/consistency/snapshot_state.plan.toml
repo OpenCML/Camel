@@ -11,7 +11,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "snapshot_state.four_back_ends"
-desc = "`seen = seen->append<acc>` in a `loop ... while` keeps the array `acc` held at the time, so the three entries are `[0]`, `[0, 1]` and `[0, 1, 2]`; a write into a slot (`seen[i] = acc`) keeps them the same way. Alike on the four back ends."
+desc = "`seen = seen->append<acc>` in a counted `loop ... for` keeps the array `acc` held at the time, so the three entries are `[0]`, `[0, 1]` and `[0, 1, 2]`; a write into a slot (`seen[i] = acc`) keeps them the same way. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/snapshot_state.cml"
 args = ["${case}", "${backend}"]
@@ -37,8 +37,8 @@ assert(claimed.length === 14 && claimed[0] === 'COPIES' && claimed[2] === 'updat
   'the summary states its counts: ' + summary)
 assert(claimed[3] === '2' && claimed[5] === '1' && claimed[11] === '1' && claimed[13] === '0',
   'the two appends are decided apart, one in place and one copied: ' + summary)
-const rows = out.filter((l) => l.startsWith('LOOPSTATE snapshot_state.cml:13:5 '))
-assert(rows.length === 3, 'the loop the case writes has three state values: ' + rows.join(' | '))
+const rows = out.filter((l) => l.startsWith('LOOPSTATE snapshot_state.cml:13:'))
+assert(rows.length === 2, 'the loop the case writes has two state values: ' + rows.join(' | '))
 const inPlace = rows.filter((l) => l.includes(' plan=in-place '))
 assert(inPlace.length === 1, 'one state is answered in place: ' + rows.join(' | '))
 assert(inPlace[0].includes(' initial=reused'),

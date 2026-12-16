@@ -181,7 +181,7 @@ func main(bench: bool, init_dir: string, final_dir: string) sync {
     `naive init loss=${before:.9f}`->println
     
     let loss_grad = with_grad(loss)
-    let (trained, state, done) = loop m = model, st = adam_state(model), i = 0 while i < steps do sync {
+    let final = loop m = model, st = adam_state(model), i = 0 while i < steps do sync {
         let start = if bench then now() else 0.0
         let (value, gradient) = loss_grad<m>(x, labels)
         let next = adam(m, gradient, st, lr)
@@ -192,6 +192,7 @@ func main(bench: bool, init_dir: string, final_dir: string) sync {
         `naive step=${i} loss=${value:.9f}`->println
         (next.0, next.1, i + 1)
     }
+    let (trained, state, done) = final->last
     
     let after = loss<trained>(x, labels)
     `naive final steps=${done} loss=${after:.9f}`->println

@@ -19,7 +19,7 @@ func work() => int {
     var perm1: int[] = [0, 1, 2]
     let st = loop k = 0, acc = 0 while k < 3 do {
         var s = 0
-        loop i = 0 while i < 3 do {
+        loop for i in 0 .. 3 do {
             s = s + perm1[i]
             i + 1
         }

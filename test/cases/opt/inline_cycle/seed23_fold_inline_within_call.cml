@@ -83,7 +83,7 @@ func r1(a2: int, a3: int[], a4: bool) => int[] {
 
 func f8(a9: (a0: bool) => bool, a10: Q) => bool {
     let s13seq = loop s13 = 12, c14 = 0 while ((c14 < 2) && (true && false)) do (c14, c14 + 1)
-    let s13 = if len(s13seq) == 0 then 12 else (s13seq->last).0
+    let s13 = (s13seq->last_or<(12, 0)>).0
     let n15 = ((['cd', 'yz']->fold<func (p11: int, p12: string) => int {
         2 - 5
     }, 7>) + s13) % 997
@@ -100,7 +100,7 @@ func f17(a18: string, a19: float) => int {
     })) do (12, c21 + 1)
     let s22init: int = (s20seq->last).0
     let n24seq = loop s22 = s22init, c23 = 0 while ((c23 < 0) && true) do (s22, c23 + 1)
-    let n24 = if len(n24seq) == 0 then s22init else (n24seq->last).0
+    let n24 = (n24seq->last_or<(s22init, 0)>).0
     let n27 = (loop s25 = 4 for q26 in [n24, n24, 3] do s25)->last <= (if false then n24 else -2)
     return 2
 }

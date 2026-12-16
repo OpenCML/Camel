@@ -26,7 +26,7 @@ func table() => float {
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
     let rounds = loop xs = [0.0] while len(xs) < 3 do xs->append<a>
-    let xs = if len(rounds) == 0 then [0.0] else rounds->last
+    let xs = rounds->last_or<[0.0]>
     return xs[1] + xs[2]
 }
 

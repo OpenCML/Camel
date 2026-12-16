@@ -702,27 +702,27 @@ timeout_ms = 120000
 
 [[tests]]
 name = "loops.state_in_place"
-desc = "The old value of a loop state is not visible once the next round begins (design principles 10.5): a body whose only use of its single state is `xs->append<v>` starts from a private copy of the literal and appends in place, so 199 rounds take one block (`std::mem::blocks()` read between the operations), while an array the loop does not own (a parameter, a call's result) is copied once when the loop takes it over and takes 1; the `for` shape of the same rewrite takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, only the array takes a copy (1 block each), two appended arrays take two, an array starting from a parameter takes 1, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's one copy alone."
+desc = "The old value of a loop state is not visible once the next round begins (design principles 10.5) and a `while` loop delivers its states as a stream: each round's state is handed to the consumer, so a state whose only use in the body is `xs->append<v>` is copied once a round (199 blocks for 200 rounds, `std::mem::blocks()` read between the operations), whether the array starts from a literal or from a parameter it does not own; the `for` shape of the same rewrite collects its rounds before answering and still takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, the array is copied each round (199 blocks each), two appended arrays take 398, an array starting from a parameter takes 199, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's copy per round (199)."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "200 200 1 1\n0 7 0 7 3 0 7\n6 1 0 5\n200 0 7 199 200 0 7 199\n200 0 7 200 10 8\n200 0 7 199 200 7 199\n1 1 2 1 199\n200 0 7 0 1\n200 0 7 199 1\n200 0 7 199 1\n200 0 7 199 199\n"
+expect_stdout_exact = "200 200 199 199\n0 7 0 7 3 0 7\n6 1 0 5\n200 0 7 199 200 0 7 199\n200 0 7 200 10 8\n200 0 7 199 200 7 199\n199 199 398 199 199\n200 0 7 0 199\n200 0 7 199 199\n200 0 7 199 199\n200 0 7 199 199\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "loops.state_in_place.multi"
-desc = "The per-state decision on these shapes, 200 rounds, values hand-computed: four states of four types (an appended int array, a counter, a bool, a float) where the appended value is another state's old value; two appended arrays of different element types; a struct state whose array field is appended (the struct's fields are the loop's state components, design principles 10.5 read for a struct, so the array is one private state: one block at entry and none per round) and an array of structs (compact aggregate elements, one block in place); a state that starts from an array element the loop does not own; a body that reads the previous state's length while writing the next (the read sees the old length, and the copy form runs); the loop's state read after the loop; a constant component between two appended arrays; the appended array as the third state after two constants; and two states from the same literal, each privately copied. `std::mem::blocks()` between the operations shows one block for each appended array and one per round for a state that copies."
+desc = "The per-state decision on these shapes, 200 rounds, values hand-computed, with each round's state handed to the consumer as a stream (so an appended array is copied once a round, 199 blocks for 200 rounds): four states of four types (an appended int array, a counter, a bool, a float) where the appended value is another state's old value (199 blocks); two appended arrays of different element types (398 blocks); a struct state whose array field is appended (the struct's fields are the loop's state components, design principles 10.5 read for a struct, so the array is one state, copied once a round: 199 blocks) and an array of structs (compact aggregate elements, 199 blocks); a state that starts from an array element the loop does not own (199 blocks); a body that reads the previous state's length while writing the next (the read sees the old length, and the copy form runs); the loop's state read after the loop (199 blocks); a constant component between two appended arrays (398 blocks); the appended array as the third state after two constants (199 blocks); and two states from the same literal, each privately copied (398 blocks). `std::mem::blocks()` between the operations shows 199 blocks for each appended array over 200 rounds (398 for two arrays), 3 for the shape that already copied per round, and 199/398 for the rest; the values are unchanged."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place_multi.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n"
+expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n199 398 199 199 199 3 199 398 199 398\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -911,14 +911,14 @@ timeout_ms = 240000
 
 [[tests]]
 name = "loops.state_in_place.block_body"
-desc = "The in-place append of a loop state does not depend on how the body is written (design principles 10.5): the body that is one expression, a block that binds names and ends in `return xs->append<v>`, and a block that returns the tuple of an array and a counter each take one allocation for 200 rounds (`std::mem::blocks()` between the operations). The value those three hand out is the state tuple, which the case destructures. A body that ends in an `if` or a `match` hands the sequence of the states its rounds leave (`docs/design/release/reference/repetition.cn.md` 2.1: the value is the state after each round, in round order, with no initial state, so n rounds are n items), and the case reads that sequence position by position: position k is the state after round k, and the positions' values do not affect each other. How many buffers hold those positions is storage and not a guarantee (repetition/values: the in-place shape is storage alone), so the four bodies of the second half are asked for their values and not for an allocation count."
+desc = "The in-place append of a loop state does not depend on how the body is written (design principles 10.5), and a `while` loop delivers its states as a stream: the body that is one expression, a block that binds names and ends in `return xs->append<v>`, and a block that returns the tuple of an array and a counter each take 199 allocations for 200 rounds (`std::mem::blocks()` between the operations), the stream handing each round's state to the consumer; the three forms agree. The value those three hand out is the state tuple, which the case destructures. A body that ends in an `if` or a `match` hands the sequence of the states its rounds leave (`docs/design/release/reference/repetition.cn.md` 2.1: the value is the state after each round, in round order, with no initial state, so n rounds are n items), and the case reads that sequence position by position: position k is the state after round k, and the positions' values do not affect each other. How many buffers hold those positions is storage and not a guarantee (repetition/values: the in-place shape is storage alone), so the four bodies of the second half are asked for their values and not for an allocation count."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place_block.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "200 200 200 199\n1 1 1\n200 199 0 -1 198\n151 200 1 2 5\n200 199 1 2 3 1\n200 199 10 20 30 10\n"
+expect_stdout_exact = "200 200 200 199\n199 199 199\n200 199 0 -1 198\n151 200 1 2 5\n200 199 1 2 3 1\n200 199 10 20 30 10\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -1004,7 +1004,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.value_with_a_constant_element"
-desc = "The value of a loop of several states is one array of the tuples its rounds leave, and an element a round writes as a constant belongs to a round's tuple like any other: `(12, c + 1)`, `(s + 1, 7)` and `(10.0, c + 1)` under `while`, and `(12, c + 1)` under `for`, hand out the array, so `->last` reads the last round's state and `len` counts the rounds. The values are hand-computed: 3 rounds of `(12, c + 1)` leave `(12, 3)`; `(s + 1, 7)` leaves `s` at 1 after one round, because the second state is 7 and 7 is not below 3; `(10.0, c + 1)` leaves `(10.0, 2)`; the three shapes whose elements are the states themselves (under `while`, under a `match` condition and under `for`) leave `(3, 3)`. `appended` is the shape whose elements are neither a state reference nor a constant, `(acc->append<float(k) * 0.5>, k + 1)`: it already hands out `(float[], int)[]` and must keep doing so -- a judgement that kept the old shape for any element that is not a bare state reference would turn it red."
+desc = "The value of a loop of several states is the sequence of the tuples its rounds leave, delivered as an array by a `for` space and as a stream by a `while` form (design/release streams 1.1), and an element a round writes as a constant belongs to a round's tuple like any other: the `while` shapes `(12, c + 1)`, `(s + 1, 7)`, `(10.0, c + 1)`, `(s + 1, c + 1)` and the `match` condition hand out a stream, read here with `->last_or` for the last round's state, while the `for` shapes `(12, c + 1)` and `(s + 1, c + 1)` hand out an array, read with `->last` and `len` counting the rounds. The values are hand-computed: 3 rounds of `(12, c + 1)` leave `(12, 3)`; `(s + 1, 7)` leaves `s` at 1 after one round, because the second state is 7 and 7 is not below 3; `(10.0, c + 1)` leaves `(10.0, 2)`; the shapes whose elements are the states themselves (under `while`, under a `match` condition and under `for`) leave `(3, 3)`. `appended` is the shape whose elements are neither a state reference nor a constant, `(acc->append<float(k) * 0.5>, k + 1)`: it hands out a stream and its final `(float[], int)` state, and must keep doing so -- a judgement that kept the old shape for any element that is not a bare state reference would turn it red."
 kind = "behavior"
 case = "../../../cases/linear/loops/loop_value_with_a_constant_element.cml"
 args = ["${case}", "${backend}"]

@@ -12,7 +12,7 @@ func rounds(w: float, n: int) => (float, int, float) {
     let states = loop acc = 0.0, j = 0 as int, total = 0.0 while j < n do {
         (acc + w, j + 1, total + w * w)
     }
-    return if len(states) == 0 then (0.0, 0, 0.0) else ((states->last).0, (states->last).1, (states->last).2)
+    return states->last_or<(0.0, 0, 0.0)>
 }
 
 with <w: float>

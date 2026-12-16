@@ -60,7 +60,7 @@ func main(n: int) sync {
     var v: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
     var tmp: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
 
-    loop k = 0 while k < rounds do {
+    loop for k in 0 .. rounds do {
         multiply_av(u, n, tmp)
         multiply_atv(tmp, n, v)
         multiply_av(v, n, tmp)

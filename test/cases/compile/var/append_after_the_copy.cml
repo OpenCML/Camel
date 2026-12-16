@@ -22,7 +22,7 @@
  */
 func collect() => int[] {
     var xs: int[] = [0, 1]
-    let _ = loop i = 2 while i < 4 do sync {
+    let _ = loop for i in 2 .. 4 do sync {
         xs = xs->append<i>
         i + 1
     }

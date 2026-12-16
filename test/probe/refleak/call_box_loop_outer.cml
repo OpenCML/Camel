@@ -15,7 +15,7 @@ func escaped_box(i: int) => state::Ref<int> {
 
 func read_from_a_call() => int sync {
     let box = escaped_box(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         println(`box ${state::get(box)}`)
         i + 1
     }

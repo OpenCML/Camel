@@ -5030,13 +5030,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // out one sequence per state, and a struct state hands out a sequence of the struct. The space
     // decides the shape that sequence takes (design/release reference `repetition` 3.3): an array
     // of the states, or -- where the space is a stream -- the stream the rounds make.
-    const bool deliversStream =
-        !stateTypes.empty() &&
-        (streamRecipeSpace || (!hasIterable && expectedValueType_ != nullptr &&
-                               expectedValueType_->code() == camel::core::type::TypeCode::Stream));
-    // A `while` form has no space: its rounds are the repetition's own count, and it delivers a
-    // stream where the position the loop stands in asks for one. A space that is a stream hands
-    // its positions on as its rounds make them, so nothing is collected for it either.
+    const bool deliversStream = !stateTypes.empty() && (streamRecipeSpace || !hasIterable);
+    // A `while` form has no finite space: its rounds are the repetition's own count, and it
+    // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
+    // A space that is a stream hands its positions on as its rounds make them, so nothing is
+    // collected for it either.
     const bool sequenceDelivery = !deliversStream && declaredStates > 0;
     splitStructState(deliversStream);
     if (splitApplied) {

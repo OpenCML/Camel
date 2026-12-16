@@ -12,7 +12,7 @@ func fresh() => int[][] {
 /// The plain case: ten rounds, each adds to one element of one row.
 func plain() => int[][] {
     var b = fresh()
-    loop i = 0 while i < 10 do {
+    loop for i in 0 .. 10 do {
         b[i % 2][0] = b[i % 2][0] + 10
         i + 1
     }
@@ -23,7 +23,7 @@ func plain() => int[][] {
 func shared_start() => int[][] {
     let start = fresh()
     var b = start
-    loop i = 0 while i < 3 do {
+    loop for i in 0 .. 3 do {
         b[0][1] = b[0][1] + 1
         i + 1
     }
@@ -35,7 +35,7 @@ func shared_start() => int[][] {
 func named_row() => int[][] {
     var b = fresh()
     let row = b[0]
-    loop i = 0 while i < 2 do {
+    loop for i in 0 .. 2 do {
         b[0][0] = b[0][0] + 100
         i + 1
     }
@@ -47,7 +47,7 @@ func named_row() => int[][] {
 func closure_holds() => int[][] {
     var b = fresh()
     let read = func () => int { return b[1][1] }
-    loop i = 0 while i < 2 do {
+    loop for i in 0 .. 2 do {
         b[1][1] = b[1][1] * 10
         i + 1
     }
@@ -59,7 +59,7 @@ func closure_holds() => int[][] {
 func aliased_rows() => int[][] {
     let r = [1, 2]
     var b = [r, r]
-    loop i = 0 while i < 2 do {
+    loop for i in 0 .. 2 do {
         b[0][0] = b[0][0] + 5
         i + 1
     }
@@ -71,7 +71,7 @@ func aliased_rows() => int[][] {
 func depth_three() => int[][][] {
     var c = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
     let kept = c
-    loop i = 0 while i < 4 do {
+    loop for i in 0 .. 4 do {
         c[i % 2][1][0] = c[i % 2][1][0] + 1
         i + 1
     }
@@ -85,7 +85,7 @@ type Grid = { rows: int[][], n: int }
 func in_field() => int[][] {
     var g: Grid = { rows: fresh(), n: 0 }
     let before = g.rows
-    loop i = 0 while i < 3 do {
+    loop for i in 0 .. 3 do {
         g.rows[1][0] = g.rows[1][0] + 1
         i + 1
     }

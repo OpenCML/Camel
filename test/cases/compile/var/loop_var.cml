@@ -16,7 +16,7 @@
  */
 func sum(n: int) => int sync {
     var total = 0
-    let _ = loop i = 0 while i < n do {
+    let _ = loop for i in 0 .. n do {
         total = total + 1
         i + 1
     }

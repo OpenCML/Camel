@@ -9,7 +9,7 @@ import { sha256 } from hash
 // and the text stays the one the first state begins with.
 func sha256_rounds(s: string, rounds: int) => string {
     let rows = loop digest = s, done = 0 while done < rounds do (sha256(digest), done + 1)
-    let digest = if len(rows) == 0 then s else (rows->last).0
+    let digest = (rows->last_or<(s, 0)>).0
     return digest
 }
 

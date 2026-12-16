@@ -10,7 +10,7 @@ type Node = { state: State, children: Node[] }
 
 func total(tree: Tree) => int sync {
     var acc = tree.value
-    let _ = loop i = 0 while i < len(tree.children) do sync {
+    let _ = loop for i in 0 .. len(tree.children) do sync {
         acc += total(tree.children[i])
         i + 1
     }

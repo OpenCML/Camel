@@ -10,8 +10,8 @@ import state
 // still needs, so the plan takes one hold for it (`copies 1`) and that read gives the last one back.
 func nested_after() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 2 do sync {
-        loop j = 0 while j < 2 do sync {
+    loop for i in 0 .. 2 do sync {
+        loop for j in 0 .. 2 do sync {
             state::set(box, state::get(box) + 1)
             j + 1
         }

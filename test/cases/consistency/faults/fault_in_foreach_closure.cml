@@ -7,7 +7,7 @@
 
 func main() sync {
     var total = 0
-    let _ = loop x = 0 while x < 8 do sync {
+    let _ = loop for x in 0 .. 8 do sync {
         total = total + 12 / (3 - x)
         println(total)
         x + 1

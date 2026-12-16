@@ -22,7 +22,7 @@ func quiet(x: float) => float {
     let states = loop p = x while p < 2.0 do {
         p * p
     }
-    return if len(states) == 0 then x else states->last
+    return states->last_or<x>
 }
 
 func loud(x: float) => float {
@@ -30,7 +30,7 @@ func loud(x: float) => float {
         println(p)
         p * p
     }
-    return if len(states) == 0 then x else states->last
+    return states->last_or<x>
 }
 
 func main() sync {

@@ -21,6 +21,8 @@
  */
 
 /** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
+import stream
+
 func count_flips(var perm: int[], n: int) => int {
     // A loop hands the sequence of the states after its rounds
     // (`docs/design/release/reference/repetition.cn.md:36`). A permutation whose first element is
@@ -31,15 +33,15 @@ func count_flips(var perm: int[], n: int) => int {
     let r = loop f = 0 while perm[0] != 0 do {
         let k = perm[0]
         // Reverse perm[0 .. k]: the flip the benchmark counts.
-        loop i = 0 while 2 * i < k do {
+        (loop i = 0 while 2 * i < k do {
             let t = perm[i]
             perm[i] = perm[k - i]
             perm[k - i] = t
             i + 1
-        }
+        })->stream::collect
         f + 1
     }
-    return if len(r) == 0 then 0 else r->last
+    return r->last_or<0>
 }
 
 func fannkuch(n: int) => int[] {
@@ -53,14 +55,14 @@ func fannkuch(n: int) => int[] {
     var checksum = 0
     var done = false
 
-    loop tick = 0 while !done do {
+    (loop tick = 0 while !done do {
         // The counters for every level above r are reset, then perm is the permutation to score.
-        loop q = 0 while r > 1 do {
+        (loop q = 0 while r > 1 do {
             count[r - 1] = r
             r = r - 1
             q + 1
-        }
-        loop i = 0 while i < n do {
+        })->stream::collect
+        loop for i in 0 .. n do {
             perm[i] = perm1[i]
             i + 1
         }
@@ -74,7 +76,7 @@ func fannkuch(n: int) => int[] {
             if rr >= n then (rr, false)
             else {
                 let p0 = perm1[0]
-                loop i = 0 while i < rr do {
+                loop for i in 0 .. rr do {
                     perm1[i] = perm1[i + 1]
                     i + 1
                 }
@@ -83,11 +85,12 @@ func fannkuch(n: int) => int[] {
                 if count[rr] > 0 then (rr, false) else (rr + 1, true)
             }
         }
-        r = (inc->last).0
-        done = (inc->last).0 >= n
+        let last = inc->last
+        r = last.0
+        done = last.0 >= n
         nperm = nperm + 1
         tick + 1
-    }
+    })->stream::collect
 
     return [checksum, flips]
 }

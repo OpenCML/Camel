@@ -17,11 +17,11 @@
 func main() sync {
     var total = 0
     let step = total + 10
-    let _ = loop i = 0 while i < 3 do sync {
+    let _ = (loop i = 0 while i < 3 do sync {
         total = total + step
         println(total)
         i + 1
-    }
+    })->last_or<(0, 0)>
     println(total)
     total * 2
 }

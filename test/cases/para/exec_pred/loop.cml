@@ -6,11 +6,11 @@
  */
 func main() sync {
     println('loop before')
-    let last = loop i = 0 for x in [3, 1, 4] do sync {
+    let states = loop i = 0 for x in [3, 1, 4] do sync {
         println('round', i, x)
         i + x
     }
-    println('loop after', last)
+    println('loop after', states)
     let down = loop k = 2 while k > 0 do sync {
         println('while', k)
         k - 1

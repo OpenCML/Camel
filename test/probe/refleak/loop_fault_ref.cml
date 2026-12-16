@@ -12,7 +12,7 @@ import state
 // stays counted until the program's own exit disposes it.
 func read_then_fault() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         println(`box ${state::get(box)}`)
         println(100 / (2 - i))
         i + 1
