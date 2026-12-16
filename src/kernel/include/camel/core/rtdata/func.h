@@ -72,29 +72,19 @@ class Function : public rtdata::Object {
 
     virtual rtdata::Object *clone(
         camel::core::mm::IAllocator &allocator, const type::Type *type,
-        bool deep = false) const override {
-        void *mem = allocator.alloc(sizeof(Function), alignof(Function));
-        if (!mem)
-            throw std::bad_alloc();
+        bool deep = false) const override;
 
-        Function *fnNew = new (mem) Function(program_, graphId_, tupleType_);
-
-        if (closure_) {
-            const type::TupleType *tupleTypePtr = tupleType();
-            fnNew->closure_ = static_cast<Tuple *>(closure_->clone(allocator, tupleTypePtr, deep));
-
-        } else {
-            fnNew->closure_ = nullptr;
-        }
-
-        return reinterpret_cast<rtdata::Object *>(fnNew);
+    /// The bytes this value was allocated with: the class, the closure tuple header and the
+    /// capture slots kept inline after it.
+    size_t allocatedSize() const noexcept {
+        return sizeof(Function) + Tuple::allocSize(closure_ ? closure_->size() : 0);
     }
 
     virtual void print(std::ostream &os, const type::Type *type) const override;
 
-
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    virtual void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
     Function(
@@ -110,3 +100,9 @@ class Function : public rtdata::Object {
     Tuple *closure_;
     const type::TupleType *tupleType_ = nullptr;
 };
+
+// The inline closure starts after the function fields and must be aligned as a Tuple. Adding a
+// field of another alignment would break the placement-new in Function::create and clone.
+static_assert(
+    sizeof(Function) % alignof(Tuple) == 0,
+    "a function value's inline closure starts at a Tuple-aligned offset");

@@ -693,9 +693,25 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
             "end ({}) and nowhere past it",
             flatIndex, numel_, rank_, numel_));
     if (isSlots()) {
-        CAMEL_ASSERT_NOT_VIEW(value, elemType_, "an array element");
+        if (arrayType != nullptr && elemType_ == nullptr) {
+            elemType_     = arrayType->elemType();
+            elemTypeCode_ = arrayType->elemTypeCode();
+        }
+        const type::Type *elementType = arrayType != nullptr ? arrayType->elemType() : elemType_;
+        CAMEL_ASSERT_NOT_VIEW(value, elementType, "an array element");
 
-        reinterpret_cast<slot_t *>(dataAt())[flatIndex] = value;
+        slot_t *slot           = reinterpret_cast<slot_t *>(dataAt()) + flatIndex;
+        rtdata::Object *oldRef = rtdata::fromSlot<rtdata::Object *>(*slot);
+        rtdata::Object *newRef = rtdata::fromSlot<rtdata::Object *>(value);
+        if (oldRef != newRef && elementType != nullptr && type::isGCTraced(elementType->code())) {
+            if (newRef != nullptr) {
+                newRef->retainCount();
+            }
+            if (oldRef != nullptr) {
+                oldRef->releaseCount();
+            }
+        }
+        *slot = value;
         return;
     }
     std::byte *at = dataAt() + flatIndex * elementSize_;
@@ -947,11 +963,22 @@ void Array::resize(size_t newSize) { resize(newSize, nullptr); }
 void Array::resize(size_t newSize, const type::ArrayType *arrayType) {
     if (isSlots()) {
         reserve(newSize, arrayType);
-        if (newSize > size_) {
-            std::fill(
-                reinterpret_cast<slot_t *>(dataAt()) + size_,
-                reinterpret_cast<slot_t *>(dataAt()) + newSize,
-                NullSlot);
+        if (arrayType != nullptr && elemType_ == nullptr) {
+            elemType_     = arrayType->elemType();
+            elemTypeCode_ = arrayType->elemTypeCode();
+        }
+        slot_t *slots = reinterpret_cast<slot_t *>(dataAt());
+        if (newSize < numel_ && elemType_ != nullptr && type::isGCTraced(elemType_->code())) {
+            for (uint64_t i = newSize; i < numel_; ++i) {
+                rtdata::Object *ref = rtdata::fromSlot<rtdata::Object *>(slots[i]);
+                slots[i]            = NullSlot;
+                if (ref != nullptr) {
+                    ref->releaseCount();
+                }
+            }
+        }
+        if (newSize > numel_) {
+            std::fill(slots + numel_, slots + newSize, NullSlot);
         }
         size_        = newSize;
         numel_       = newSize;
@@ -970,6 +997,8 @@ void Array::resize(size_t newSize, const type::ArrayType *arrayType) {
 }
 
 void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType) {
+    (void)arrayType;
+    FixedArray *oldFixedArray = fixedArray_;
     if (newCapacity <= kInlineSlots) {
         if (fixedArray_ != nullptr && size_ > 0) {
             std::memcpy(inlineData_, dataAt(), size_ * sizeof(slot_t));
@@ -981,19 +1010,25 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
         fixedArray_ = nullptr;
         dataPtr_    = reinterpret_cast<std::byte *>(inlineData_);
         capacity_   = kInlineSlots;
-        return;
+    } else {
+        FixedArray *newArray = FixedArray::create(newCapacity, *allocator_);
+        if (size_ > 0) {
+            std::memcpy(newArray->data(), dataAt(), size_ * sizeof(slot_t));
+            camel::profile::arrayCopy(
+                camel::profile::ArrayCopySite::GrowSlots,
+                size_,
+                size_ * sizeof(slot_t));
+        }
+        fixedArray_ = newArray;
+        dataPtr_    = reinterpret_cast<std::byte *>(newArray->data());
+        capacity_   = newCapacity;
     }
-    FixedArray *newArray = FixedArray::create(newCapacity, *allocator_);
-    if (size_ > 0) {
-        std::memcpy(newArray->data(), dataAt(), size_ * sizeof(slot_t));
-        camel::profile::arrayCopy(
-            camel::profile::ArrayCopySite::GrowSlots,
-            size_,
-            size_ * sizeof(slot_t));
+    // The element counts moved with the slots: the array object owns them whichever storage it
+    // uses, and the old store held none. Dropping the store's own count frees it in count mode and
+    // leaves it to the sweep otherwise.
+    if (oldFixedArray != nullptr) {
+        oldFixedArray->releaseCount();
     }
-    fixedArray_ = newArray;
-    dataPtr_    = reinterpret_cast<std::byte *>(newArray->data());
-    capacity_   = newCapacity;
 }
 
 void Array::growCompact(uint64_t newCapacity) {
@@ -1073,8 +1108,10 @@ void Array::appendSlot(slot_t value, const type::ArrayType *arrayType) {
         if (size_ >= capacity_) {
             reallocateSlots(capacity_ * 3 / 2 + 1, arrayType);
         }
-
-        reinterpret_cast<slot_t *>(dataAt())[size_++] = value;
+        // The write goes through the element write barrier before the count grows: the slot at
+        // `size_` is at the end, not yet an element, and the barrier's bound admits it.
+        setSlotSlow(size_, value, arrayType);
+        ++size_;
         ++numel_;
         extents_[0] = static_cast<int64_t>(size_);
         return;
@@ -1241,6 +1278,29 @@ void Array::releaseBlock() noexcept {
     if (block_ != nullptr) {
         Block *block = block_;
         block_        = nullptr;
+        block->release();
+    }
+}
+
+void Array::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    if (isSlots() && elemType_ != nullptr && type::isGCTraced(elemType_->code())) {
+        slot_t *slots = reinterpret_cast<slot_t *>(dataAt());
+        for (uint64_t i = 0; i < numel_; ++i) {
+            rtdata::dropCountedReference(rtdata::fromSlot<rtdata::Object *>(slots[i]), queue);
+        }
+    }
+    if (fixedArray_ != nullptr) {
+        rtdata::dropCountedReference(fixedArray_, queue);
+    }
+}
+
+void Array::releaseExternal() noexcept {
+    if (block_ != nullptr) {
+        Block *block = block_;
+        block_       = nullptr;
+        if (view_) {
+            block->releaseView();
+        }
         block->release();
     }
 }
@@ -1453,6 +1513,9 @@ rtdata::Object *Array::clone(
             if (oriRef != nullptr) {
                 stored = deep ? oriRef->clone(allocator, arrayType->elemType(), true)
                               : const_cast<rtdata::Object *>(oriRef);
+                if (!deep) {
+                    stored->retainCount();
+                }
             } else {
                 stored = rtdata::NullRef;
             }

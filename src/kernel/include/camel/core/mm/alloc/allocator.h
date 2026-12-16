@@ -100,9 +100,12 @@ class IAllocator {
     };
 
     // Tells the allocator that the object at `payload`, which it has just handed out, has a
-    // finalizer (rtdata::Object::finalize) that must run when the object dies. A collector
-    // that reclaims dead objects without visiting them needs to know; the others do not.
+    // finalizer (rtdata::Object::finalize) that must run when the object dies or when the process
+    // ends while it is still live. A collector that keeps such a list needs to know; the others do
+    // not. `forgetFinalizable` takes a value off the list again when a release or a sweep has
+    // already finalized it.
     virtual void noteFinalizable(void *payload) { (void)payload; }
+    virtual void forgetFinalizable(void *payload) { (void)payload; }
 
     // Tells the allocator that `owner` now holds `block`: the array layer calls this when an
     // array takes a block over (a view of an inline array, a growth, an in-place operation).

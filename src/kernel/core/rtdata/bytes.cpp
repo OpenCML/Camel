@@ -81,6 +81,13 @@ void BytesObject::finalize() noexcept {
         block_->releaseFromFinalizer();
     }
 }
+void BytesObject::releaseExternal() noexcept {
+    if (block_ != nullptr) {
+        mm::Block *block = block_;
+        block_           = nullptr;
+        block->release();
+    }
+}
 mm::Block *BytesObject::heldBlock() const noexcept { return block_; }
 std::optional<size_t> invalidUtf8Offset(std::string_view bytes) {
     const size_t at = camel::utf8::invalidOffset(bytes);

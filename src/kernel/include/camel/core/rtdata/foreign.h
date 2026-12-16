@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // Foreign resources are represented by ordinary GC-managed wrapper objects. The wrapper
 // participates in tracing and relocation; the native resource behind the control block follows
@@ -67,31 +68,24 @@ class ForeignResourceControlBlock final {
 
     ForeignResourceControlBlock(const ForeignResourceControlBlock &)            = delete;
     ForeignResourceControlBlock &operator=(const ForeignResourceControlBlock &) = delete;
+    ~ForeignResourceControlBlock()                                              = default;
 
-    void retain() noexcept;
-    /// The plan's count: another holder of the value. Distinct from `retain`, which is another
-    /// wrapper of the handle appearing. The collector may still be holding a wrapper after the
-    /// count says no holder is left, and that is the transition:
-    /// the count decides when the **resource** goes, the collector still owns the handle value.
+    /// The plan's count: another holder of the value. Only a descriptor that declares `counted`
+    /// uses it; a `Ref` box is its own kind now.
     void retainHolder() noexcept;
-    void releaseReference() noexcept;
-    void releaseFromWrapperFinalizer() noexcept;
-    /// Gives one reference back and says whether it was the last, so a caller that holds a value
-    /// learns the count reached zero at that moment (design principles 10.5) instead of learning it
-    /// from a later collection. `releaseReference` is the same call without the answer.
-    ///
-    /// Zero disposes the resource and leaves the block's memory alone: the wrappers that name the
-    /// block are released by the collector, and the last of them frees it. Freeing the block here
-    /// would need every wrapper to have stopped naming it first, which is only true once the handle
-    /// value itself stops living on the collected heap.
+    /// Gives one holder back; zero disposes the resource. The value itself stays until the
+    /// collector finds it dead (or the exit sweep runs), because the object is the value.
     bool releaseCountNow() noexcept;
     void dispose() noexcept;
+
+    /// Detaches the payload when the collector finalizes the object: the object's memory is
+    /// about to be freed, so a deferred release owns the descriptor and the resource from here.
+    bool detach(ForeignResourceDescriptor &descriptor, void *&resource) noexcept;
 
     void *resource();
     const void *resource() const;
     bool disposed() const noexcept { return disposed_.load(std::memory_order_acquire); }
     uint64_t debugId() const noexcept { return debugId_; }
-    size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }
     bool countedOut() const noexcept { return countedOut_.load(std::memory_order_acquire); }
     /// The count released this block's resource and the wrapper that names it has not been
     /// finalized yet: the lifetime is over, only the collector's notification is missing. The
@@ -108,19 +102,12 @@ class ForeignResourceControlBlock final {
     std::string_view kind() const noexcept { return descriptor_.kind; }
     const ForeignResourceDescriptor &descriptor() const noexcept { return descriptor_; }
 
-    ForeignResourceControlBlock *cloneOrRetain();
-
     void trace(const Object::RefRelocator &relocate, const camel::core::type::Type *typeInfo);
 
   private:
-    ~ForeignResourceControlBlock() = default;
-
-    bool release() noexcept;
-
     ForeignResourceDescriptor descriptor_;
     void *resource_   = nullptr;
     uint64_t debugId_ = 0;
-    std::atomic<size_t> refCount_{1};
     /// The plan's holders: what the +1 and the -1 entries count. It starts at one, because making
     /// the value made a holder.
     std::atomic<size_t> holderCount_{1};
@@ -139,13 +126,10 @@ class ForeignResourceObject final : public Object {
         camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor,
         void *resource);
 
-    static ForeignResourceObject *createWithControlBlock(
-        camel::core::mm::IAllocator &allocator, ForeignResourceControlBlock *control);
+    ForeignResourceControlBlock *control() noexcept { return &control_; }
+    const ForeignResourceControlBlock *control() const noexcept { return &control_; }
 
-    ForeignResourceControlBlock *control() noexcept { return control_; }
-    const ForeignResourceControlBlock *control() const noexcept { return control_; }
-
-    bool disposed() const noexcept { return !control_ || control_->disposed(); }
+    bool disposed() const noexcept { return control_.disposed(); }
     void dispose() noexcept;
     void *resource();
     const void *resource() const;
@@ -162,16 +146,17 @@ class ForeignResourceObject final : public Object {
     void print(std::ostream &os, const camel::core::type::Type *type) const override;
 
     void finalize() noexcept override;
+    void releaseExternal() noexcept override;
     void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) override;
 
   private:
-    explicit ForeignResourceObject(ForeignResourceControlBlock *control)
+    ForeignResourceObject(ForeignResourceDescriptor descriptor, void *resource)
         : Object(
               camel::core::rtdata::ValueKind::Foreign,
               static_cast<uint32_t>(sizeof(ForeignResourceObject))),
-          control_(control) {}
+          control_(std::move(descriptor), resource) {}
 
-    ForeignResourceControlBlock *control_ = nullptr;
+    ForeignResourceControlBlock control_;
 };
 
 /// ---- The count a counted value is held by ------------------------------------------------
@@ -244,6 +229,10 @@ void recordCountedCreation(bool namedByThePlan, uint64_t boxes = 1) noexcept;
 /// The boxes a count reclaims that exist so far. The creation side of the anchor: an executor site
 /// reads it before and after the operator it runs and hands the difference to the anchor.
 uint64_t countedBlocksMade() noexcept;
+/// A `Ref` box is a counted box like a counted foreign control block: the lifetime counters and
+/// the exit sweep read it beside them.
+void noteRefBoxCreated(Object *box) noexcept;
+void noteRefBoxFinished(Object *box) noexcept;
 /// The same for the boxes this thread made. What an executor site brackets an operator call with
 /// on a scheduler that runs nodes on several threads, where the program-wide difference would also
 /// hold a neighbour's box and read a node as having made more than it did.

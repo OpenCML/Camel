@@ -49,10 +49,10 @@ if (!fs.existsSync(installcheck)) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-plain-entry-'))
 
 const GENERIC_ENTRY = `// A .cmo built outside this tree: the generic entry, and nothing of the tree's own headers.
-extern "C" int camel_module_abi_version(void) { return 4; }
+extern "C" int camel_module_abi_version(void) { return 5; }
 extern "C" void *camel_module_create(void *) { return nullptr; }
 `
-const NO_ENTRY = `extern "C" int camel_module_abi_version(void) { return 4; }
+const NO_ENTRY = `extern "C" int camel_module_abi_version(void) { return 5; }
 `
 
 const compiler = ['c++', 'g++', 'clang++', 'cc'].find((one) => {

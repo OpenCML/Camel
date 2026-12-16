@@ -34,6 +34,7 @@ AllocatorSizing selectedSizing{};
 AllocatorChecks selectedChecks{};
 std::atomic<bool> sizingSelected{false};
 std::atomic<bool> checksSelected{false};
+std::atomic<CollectorMode> selectedCollectorMode{CollectorMode::MarkSweep};
 
 // --spaces block_mb: what the command line chose before the block space existed (0: the default).
 std::atomic<size_t> selectedBlockLimitBytes{0};
@@ -114,6 +115,7 @@ GenerationalAllocatorWithGC::DebugConfig debugConfig() {
     config.checkMarks              = selectedChecks.markCheck;
     config.verifyBeforeGC          = selectedChecks.verifyBefore;
     config.verifyAfterGC           = selectedChecks.verifyAfter;
+    config.checkCounts             = selectedChecks.checkCounts;
     return config;
 }
 
@@ -137,7 +139,8 @@ void maybePrintDebugConfig(const GenerationalAllocatorWithGC::DebugConfig &confi
               << " stressAlloc=" << config.stressEveryNAllocations
               << " stressSafepoint=" << config.stressEveryNSafepoints
               << " stressMode=" << collectionKindName(config.stressCollection)
-              << " mark=" << (config.checkMarks ? "true" : "false") << '\n';
+              << " mark=" << (config.checkMarks ? "true" : "false")
+              << " counts=" << (config.checkCounts ? "true" : "false") << '\n';
 }
 
 } // namespace
@@ -220,6 +223,28 @@ GenerationalAllocatorWithGC &autoSpace() {
     }();
     return *allocator;
 }
+
+bool autoSpaceExists() { return autoSpaceCreated.load(std::memory_order_acquire); }
+
+std::optional<CollectorMode> parseCollectorMode(std::string_view word) {
+    if (word == "mark-sweep") {
+        return CollectorMode::MarkSweep;
+    }
+    if (word == "count") {
+        return CollectorMode::Count;
+    }
+    return std::nullopt;
+}
+
+bool selectCollectorMode(CollectorMode mode) {
+    if (autoSpaceCreated.load(std::memory_order_acquire)) {
+        return false;
+    }
+    selectedCollectorMode.store(mode, std::memory_order_release);
+    return true;
+}
+
+CollectorMode collectorMode() { return selectedCollectorMode.load(std::memory_order_acquire); }
 
 // The three spaces below hold what the program is made of, so they grow with it: segment by
 // segment, up to a limit that only guards against a compiler that never stops allocating (see

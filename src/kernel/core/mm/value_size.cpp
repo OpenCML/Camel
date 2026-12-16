@@ -13,12 +13,14 @@
 
 #include "camel/core/mm/value_size.h"
 
+#include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/ref.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
@@ -58,30 +60,50 @@ uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
         std::abort();
     }
     // Each class states the bytes it was allocated with, and this asks the class: the same answer
-    // the allocation site asked for, so no formula is written twice.
+    // the allocation site asked for, so no formula is written twice. What the allocation site
+    // reserves is the slot-aligned block the allocator hands out (`totalFor`), and that is the
+    // length a release states and the sweep measures; a variable kind's own bytes may end in the
+    // tail of the last slot (an inline array of bytes is the ordinary case), so the one rounding
+    // rule is applied here, where the answer leaves the value layer.
+    size_t payloadBytes = 0;
     switch (kind) {
     case rtdata::ValueKind::String:
-        return static_cast<uint32_t>(static_cast<const String *>(object)->allocatedSize());
+        payloadBytes = static_cast<const String *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::Bytes:
-        return static_cast<uint32_t>(
-            static_cast<const rtdata::BytesObject *>(object)->allocatedSize());
+        payloadBytes = static_cast<const rtdata::BytesObject *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::ArrayData:
     case rtdata::ValueKind::ArraySlots:
-        return static_cast<uint32_t>(static_cast<const Array *>(object)->allocatedSize());
+        payloadBytes = static_cast<const Array *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::SlotStore:
-        return static_cast<uint32_t>(static_cast<const FixedArray *>(object)->allocatedSize());
+        payloadBytes = static_cast<const FixedArray *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::Tuple:
-        return static_cast<uint32_t>(static_cast<const Tuple *>(object)->allocatedSize());
+        payloadBytes = static_cast<const Tuple *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::Struct:
-        return static_cast<uint32_t>(static_cast<const Struct *>(object)->allocatedSize());
+        payloadBytes = static_cast<const Struct *>(object)->allocatedSize();
+        break;
     case rtdata::ValueKind::Enum:
-        return static_cast<uint32_t>(static_cast<const rtdata::Variant *>(object)->allocatedSize());
+        payloadBytes = static_cast<const rtdata::Variant *>(object)->allocatedSize();
+        break;
+    case rtdata::ValueKind::Ref:
+        payloadBytes = sizeof(rtdata::RefBox);
+        break;
     case rtdata::ValueKind::Table:
-        return static_cast<uint32_t>(static_cast<const rtdata::Table *>(object)->allocatedSize());
+        payloadBytes = static_cast<const rtdata::Table *>(object)->allocatedSize();
+        break;
+    case rtdata::ValueKind::Function:
+        payloadBytes = static_cast<const Function *>(object)->allocatedSize();
+        break;
     default:
         // A kind whose value is its class's `sizeof`: every other kind in the table.
-        return sizeForKind(kind);
+        payloadBytes = sizeForKind(kind);
+        break;
     }
+    return static_cast<uint32_t>(totalFor(payloadBytes));
 }
 
 uint32_t sizeForKind(rtdata::ValueKind kind) {
@@ -119,6 +141,7 @@ void requireKernelKindsSized() {
         stateKindSize(rtdata::ValueKind::Struct, static_cast<uint32_t>(sizeof(Struct)));
         stateKindSize(rtdata::ValueKind::Enum, static_cast<uint32_t>(sizeof(rtdata::Variant)));
         stateKindSize(rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function)));
+        stateKindSize(rtdata::ValueKind::Ref, static_cast<uint32_t>(sizeof(rtdata::RefBox)));
         stateKindSize(rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(rtdata::Table)));
         stateKindSize(rtdata::ValueKind::Complex, static_cast<uint32_t>(sizeof(rtdata::Complex)));
         stateKindSize(
@@ -129,11 +152,6 @@ void requireKernelKindsSized() {
     }();
     (void)stated;
     for (size_t index = 1; index <= static_cast<size_t>(rtdata::ValueKind::Stream); ++index) {
-        if (index == static_cast<size_t>(rtdata::ValueKind::Ref)) {
-            // No class takes `Ref`: the box that answers that kind is not in the tree, so no value
-            // of it can be walked and there is nothing here for the check to require.
-            continue;
-        }
         if (g_kindSize[index].load(std::memory_order_relaxed) == 0) {
             std::fprintf(
                 stderr,

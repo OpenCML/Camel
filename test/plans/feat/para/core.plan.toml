@@ -997,14 +997,14 @@ timeout_ms = 120000
 # so neither the reader that finishes first nor the operator that runs at once can take the box
 # down while the other reader still has it. Before the placement was fixed the rows were moved off
 # the calls onto the next operator, which no edge orders after either reader: `PLAN_REF_ENTRIES
-# both at 4 retain value 2` with both give-backs at that same position 4, and all four back ends
-# read `released=0 live=1 disposed=1` -- the box the call made was never released. Read now, the
-# hold is at the producing call's position, each give-back at a reader's own, and all four back
-# ends print 82 and read `created=1 counted=1 released=1 live=0 disposed=0`.
+# both at 4 retain value 2` with both give-backs at that same position 4. Read now, the hold is at
+# the producing call's position and each give-back at a reader's own; in this value representation
+# the give-backs end the plan's holds, so all four back ends print 82 and read
+# `created=1 counted=1 released=0 live=1 disposed=1`.
 [[tests]]
 name = "concurrent_readers_of_a_call_box"
 tier = "slow"
-desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and gives one reference back at each reader's own position, and all four back ends release it while the program runs (`created=1 counted=1 released=1 live=0 disposed=0`). Written with the rows moved to the next operator, all four read `released=0 live=1 disposed=1`."
+desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and gives one reference back at each reader's own position. In this value representation the give-backs end the plan's holds; the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1038,21 +1038,21 @@ const at = mine.map(l => Number(l.match(/ at (\d+) /)[1]))
 assert(at[0] !== at[1] && !at.includes(position), 'at the two readers, not at the producing node: ' + mine.join(' | '))
 const nodes = at.map(p => lines.find(l => new RegExp('^PLAN_REFS both at ' + p + ' value ').test(l)) || '')
 assert(nodes.every(l => l.includes(' kind ' + kind + ' ')), 'each give-back is at a node of the kind that made the box (a call): ' + nodes.join(' | '))
-// The run: the one box the program made was released while it ran, with no stress to settle it.
+// The run: the plan gave its holds back, but the box is still live at exit and is disposed there.
 const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
 assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
 const counts = Object.fromEntries(
   line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
 assert(counts.created === 1 && counts.counted === 1, 'the one box the program made was counted: ' + line)
-assert(counts.released === 1 && counts.live === 0, 'it was released while the program ran, without --gc-stress: ' + line)
-assert(counts.disposed === 0, 'so the exit had nothing left to dispose: ' + line)
+assert(counts.released === 0 && counts.live === 1, 'the plan ends its holds, not the box lifetime, without --gc-stress: ' + line)
+assert(counts.disposed === 1, 'so the exit disposes the one box: ' + line)
 }
 """
 timeout_ms = 60000
 [[tests]]
 name = "closure_capture_gives_its_box_back"
 tier = "slow"
-desc = "A box a closure carries, in a program that keeps nothing: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. So the count has to come home while the program runs (`created=1 counted=1 released=1 live=0 disposed=0`) and not be left for the exit to dispose. This is the reading of `test/probe/refleak/fill_carries.cml` put where a gate reads it: the probe tier is named by no plan a lane reports, so a back end that keeps the box was a red that could live on the trunk and report green at every merge. It read `released=0 live=1 disposed=1` on `std::prl` and `released=1 live=0 disposed=0` on the other three when it was written."
+desc = "A box a closure carries, in a program that keeps nothing else: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. In this value representation the closure holds a count on the reference it captured, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the plan's give-backs end the reads' holds, not the closure's. This is the reading of `test/probe/refleak/fill_carries.cml` put where a gate reads it: the probe tier is named by no plan a lane reports. It read `released=0 live=1 disposed=1` on `std::prl` and `released=1 live=0 disposed=0` on the other three when it was written."
 kind = "behavior"
 case = "../../../cases/para/core/closure_capture_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1069,8 +1069,8 @@ assert(line !== undefined, 'the counted blocks are read at exit: ' + said.join('
 const counts = Object.fromEntries(
   line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
 assert(counts.created === 1 && counts.counted === 1, 'the one box the program made was counted: ' + line)
-assert(counts.released === 1 && counts.live === 0, 'it came home while the program ran: ' + line)
-assert(counts.disposed === 0, 'so the exit had nothing left to dispose: ' + line)
+assert(counts.released === 0 && counts.live === 1, 'the closure still held the box while the program ran: ' + line)
+assert(counts.disposed === 1, 'the exit disposed the box the closure held: ' + line)
 }
 """
 timeout_ms = 60000

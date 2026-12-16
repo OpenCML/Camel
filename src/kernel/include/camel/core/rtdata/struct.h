@@ -150,7 +150,21 @@ class Struct : public rtdata::Object {
                 "Struct field out of range: a write at field {} of a value with {} fields",
                 index,
                 size()));
-        data_[index] = rtdata::toSlot(value);
+        const slot_t slot = rtdata::toSlot(value);
+        if (type_ != nullptr && index < type_->size() &&
+            type::isGCTraced(type_->typeAt(index)->code())) {
+            rtdata::Object *old = rtdata::fromSlot<rtdata::Object *>(data_[index]);
+            rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
+            if (old != now) {
+                if (now != nullptr) {
+                    now->retainCount();
+                }
+                if (old != nullptr) {
+                    old->releaseCount();
+                }
+            }
+        }
+        data_[index] = slot;
     }
 
     template <typename T> void set(size_t index, T value, const type::StructType *structType) {
@@ -179,8 +193,27 @@ class Struct : public rtdata::Object {
         }
         // Debug builds: after materialisation, a view reaching the slot is an escape.
         CAMEL_ASSERT_NOT_VIEW(slot, fieldType, "struct field");
+        if (structType != nullptr) {
+            type_ = structType;
+        }
+        if (fieldType != nullptr && type::isGCTraced(fieldType->code())) {
+            rtdata::Object *old = rtdata::fromSlot<rtdata::Object *>(data_[index]);
+            rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
+            if (old != now) {
+                if (now != nullptr) {
+                    now->retainCount();
+                }
+                if (old != nullptr) {
+                    old->releaseCount();
+                }
+            }
+        }
         data_[index] = slot;
     }
+
+    /// The static type the fields were written through; null for a struct written without one.
+    const type::StructType *type() const noexcept { return type_; }
+    void setType(const type::StructType *type) noexcept { type_ = type; }
 
     template <typename T> void set(std::string_view name, T value, const type::Type *type) {
         GUARD(
@@ -299,6 +332,7 @@ class Struct : public rtdata::Object {
         auto codes                         = structType->codes();
 
         Struct *newStruct = Struct::create(size(), allocator);
+        newStruct->type_  = structType;
         const slot_t *src = data_;
         slot_t *dst       = newStruct->data_;
 
@@ -313,8 +347,9 @@ class Struct : public rtdata::Object {
                         // Recursively clone the referenced object.
                         newRef = oriRef->clone(allocator, structType->typeAt(i), true);
                     } else {
-                        // Shallow copy: keep the original pointer.
+                        // Shallow copy: the new struct holds one more count of the same value.
                         newRef = const_cast<rtdata::Object *>(oriRef);
+                        newRef->retainCount();
                     }
                 }
 
@@ -388,6 +423,18 @@ class Struct : public rtdata::Object {
         }
     }
 
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override {
+        if (isView() || type_ == nullptr) {
+            return;
+        }
+        const size_t members = size();
+        for (size_t i = 0; i < members && i < type_->size(); ++i) {
+            if (type::isGCTraced(type_->typeAt(i)->code())) {
+                rtdata::dropCountedReference(rtdata::fromSlot<rtdata::Object *>(data_[i]), queue);
+            }
+        }
+    }
+
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
     explicit Struct(size_t fieldCount, uint32_t flags = 0)
         : Object(camel::core::rtdata::ValueKind::Struct, static_cast<uint32_t>(sizeof(Struct))),
@@ -395,6 +442,7 @@ class Struct : public rtdata::Object {
 
   private:
     uint32_t size_;
+    const type::StructType *type_ = nullptr;
     slot_t data_[]; // Flexible array member.
 };
 

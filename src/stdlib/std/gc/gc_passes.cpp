@@ -19,6 +19,7 @@
 #include "camel/core/mm/profiler.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
+#include "count_selftest.h"
 #include "view_selftest.h"
 
 #include <algorithm>
@@ -132,12 +133,14 @@ class GcBlocksPass final : public GraphIRPass {
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override {
         camel::core::array::debugRunBlockSelfTest();
+        camel::core::rtdata::debugRunCountSelfTest();
         os << std::format(
             "BLOCK_SELFTEST ok live={} peak={} count={} creations={}\n",
             camel::core::mm::blockBytesLive(),
             camel::core::mm::blockBytesPeak(),
             camel::core::mm::blockLiveCount(),
             camel::core::mm::blockCreations());
+        os << "COUNT_SELFTEST ok chain=1000000\n";
         return program;
     }
 };

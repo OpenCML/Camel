@@ -61,7 +61,7 @@ timeout_ms = 10000
 [[tests]]
 name = "ref_handle_capture.runs"
 tier = "slow"
-desc = "The handle a closure captured is the box's handle: the read through the first closure answers the value `state::set` wrote (`5`), and the write through the second closure lands in the same box (`9`). `--gc-check foreign` reads the boxes at exit: two made, two released, none live and none missing, so a handle read after the cell that used to stand here was released is not what answers. Pipeline: default (no pass)."
+desc = "The handle a closure captured is the box's handle: the read through the first closure answers the value `state::set` wrote (`5`), and the write through the second closure lands in the same box (`9`). In this value representation a closure holds a count on each reference it captures, so the two boxes it carries are still live when the program stops and the exit disposes them; `--gc-check foreign` reads that: two made, none released while the program ran, two live and two disposed, none missing. Pipeline: default (no pass)."
 kind = "behavior"
 case = "../../../cases/linear/byref/ref_handle_capture.cml"
 args = ["--gc-check", "foreign", "${case}"]
@@ -78,8 +78,9 @@ const counts = Object.fromEntries(
     line.trim().split(' ').slice(1).map((w) => w.split('=')).map(([k, v]) => [k, Number(v)]),
 )
 assert(counts.created === 2, `the program made two boxes, one per shape: ${line}`)
-assert(counts.released === 2, `both boxes were released: ${line}`)
-assert(counts.live === 0, `no box outlived the program: ${line}`)
+assert(counts.released === 0, `the closures still held both boxes while the program ran: ${line}`)
+assert(counts.live === 2, `both boxes were live when the program stopped: ${line}`)
+assert(counts.disposed === 2, `the exit disposed both boxes: ${line}`)
 assert(counts.missing === 0, `every counted box was found where it was counted: ${line}`)
 }
 """

@@ -59,20 +59,71 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
         // The closure's layout, not the one the program's graph would answer: this walk also
         // reaches function values whose program the collector already freed (that is what the
         // check above is for), and `tupleType()` reads `program_->graph(graphId_)` first -- through
-        // a pointer this walk may no longer use.
+        // a pointer this walk may no longer use. The closure is inline in this allocation, so it
+        // is not an object of its own to relocate; its capture slots are traced in place.
         const type::TupleType *tupleTypePtr = closureType();
-        closure_                            = static_cast<Tuple *>(relocate(
-            closure_,
-            tupleTypePtr,
-            rtdata::RefTraceInfo{
-                .owner     = this,
-                .ownerType = type,
-                .slotType  = tupleTypePtr,
-                .ownerKind = "Function",
-                .slotName  = "closure",
-                .slotIndex = rtdata::RefTraceInfo::npos,
-            }));
+        closure_->updateRefs(relocate, tupleTypePtr);
     }
+}
+
+void Function::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    if (closure_ == nullptr) {
+        return;
+    }
+    const type::TupleType *tupleTypePtr = closureType();
+    if (tupleTypePtr == nullptr) {
+        return;
+    }
+    for (size_t i = 0; i < closure_->size() && i < tupleTypePtr->size(); ++i) {
+        const type::Type *fieldType = tupleTypePtr->typeAt(i);
+        if (fieldType != nullptr && type::isGCTraced(fieldType->code())) {
+            rtdata::dropCountedReference(
+                rtdata::fromSlot<rtdata::Object *>(closure_->slotAt(i)),
+                queue);
+        }
+    }
+}
+
+rtdata::Object *
+Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bool deep) const {
+    (void)type;
+    const size_t slots = closure_ != nullptr ? closure_->size() : 0;
+    void *mem = allocator.alloc(sizeof(Function) + Tuple::allocSize(slots), alignof(Function));
+    if (!mem) {
+        throw std::bad_alloc();
+    }
+    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_);
+    if (closure_ == nullptr) {
+        return reinterpret_cast<rtdata::Object *>(fnNew);
+    }
+    Tuple *dst = Tuple::initInPlace(reinterpret_cast<std::byte *>(fnNew) + sizeof(Function), slots);
+    fnNew->closure_                     = dst;
+    const type::TupleType *tupleTypePtr = closureType();
+    if (tupleTypePtr == nullptr) {
+        return reinterpret_cast<rtdata::Object *>(fnNew);
+    }
+    // The new function owns one count of each reference it holds: a shallow copy takes one more
+    // holder, a deep copy keeps the one the clone returned. Pure-data fields are copied as they
+    // are, which is the same rule the standalone Tuple writer follows.
+    for (size_t i = 0; i < slots && i < tupleTypePtr->size(); ++i) {
+        const type::Type *fieldType = tupleTypePtr->typeAt(i);
+        const slot_t source         = closure_->slotAt(i);
+        if (fieldType != nullptr && type::isGCTraced(fieldType->code())) {
+            auto *child = rtdata::fromSlot<rtdata::Object *>(source);
+            if (child != nullptr) {
+                rtdata::Object *stored = deep ? child->clone(allocator, fieldType, true) : child;
+                if (!deep) {
+                    stored->retainCount();
+                }
+                dst->data()[i] = rtdata::toSlot(stored);
+            } else {
+                dst->data()[i] = NullSlot;
+            }
+        } else {
+            dst->data()[i] = source;
+        }
+    }
+    return reinterpret_cast<rtdata::Object *>(fnNew);
 }
 
 const type::TupleType *Function::tupleType() const {
@@ -91,12 +142,15 @@ Function *Function::create(
         "would be read through field types that do not describe them");
     const type::TupleType *tt = static_cast<const type::TupleType *>(tupleType);
 
-    void *mem = allocator.alloc(sizeof(Function), alignof(Function));
+    // The captures live in the function allocation itself, after the function fields and the tuple
+    // header: a function value is one object and one release.
+    void *mem = allocator.alloc(sizeof(Function) + Tuple::allocSize(tt->size()), alignof(Function));
     if (!mem)
         throw std::bad_alloc();
 
-    auto *fn     = new (mem) Function(program, graph, tt);
-    fn->closure_ = Tuple::create(tt->size(), allocator);
+    auto *fn = new (mem) Function(program, graph, tt);
+    fn->closure_ =
+        Tuple::initInPlace(reinterpret_cast<std::byte *>(fn) + sizeof(Function), tt->size());
 
     return fn;
 }

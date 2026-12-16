@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -400,11 +401,12 @@ string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
 string maxMacroRoundsOpt    = ""; // raw --max-macro-rounds
 string commitCheck          = ""; // --commit-check tiered|all ("" = not given)
-string gcSpec = ""; // raw --gc (large_threshold_kb=...,large_budget_mb=...,graph_mb=...)
+string gcSpec = ""; // raw --gc (kind=...,large_threshold_kb=...,large_budget_mb=...,graph_mb=...)
 string spacesSpec =
     ""; // raw --spaces (block_mb=...,segment_kb=...,meta_mb=...,graph_mb=...,perm_mb=...)
 string blockLimitOpt       = ""; // from --spaces block_mb=... (megabytes)
 string graphGcMbOpt        = ""; // from --gc graph_mb=... (megabytes)
+string gcKindOpt           = ""; // from --gc kind=... (mark-sweep or count)
 string gcLargeThresholdOpt = ""; // from --gc large_threshold_kb=...
 string gcLargeBudgetOpt    = ""; // from --gc large_budget_mb=...
 string gcGrowthPercentOpt  = ""; // from --gc growth_percent=...
@@ -671,6 +673,7 @@ bool applyMachineSpecs() {
         {"growth_percent", &Run::gcGrowthPercentOpt},
         {"heap_limit_mb", &Run::gcHeapLimitOpt},
         {"graph_mb", &Run::graphGcMbOpt},
+        {"kind", &Run::gcKindOpt},
     };
     const Key spaceKeys[] = {
         {"block_mb", &Run::blockLimitOpt},
@@ -802,7 +805,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "the questions their edits owe; all asks every graph of the program every question",
          (option("--gc") & value("key=value,...", gcSpec)) %
              "the collected spaces of a run, as key=value words: "
-             "large_threshold_kb=4, large_budget_mb=64, growth_percent=400, "
+             "kind=mark-sweep|count (mark-sweep is the default; count lets the counts alone "
+             "release values), large_threshold_kb=4, large_budget_mb=64, growth_percent=400, "
              "heap_limit_mb=N, graph_mb=64 (the graph space asks for a collection after this much "
              "growth)",
          (option("--spaces") & value("key=value,...", spacesSpec)) %
@@ -812,11 +816,12 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
          (option("--gc-stress") & value("alloc=...,safepoint=...", gcStressOpt)) %
              "collect under stress: alloc=N collects every N allocations, safepoint=N every N "
              "safepoints",
-         (option("--gc-check") & value("verify=...,config,mark,foreign", gcCheckOpt)) %
+         (option("--gc-check") & value("verify=...,config,mark,counts,foreign", gcCheckOpt)) %
              "read the collector: verify=before|after|both checks the invariants around a "
              "collection, config prints the resolved configuration at start, mark compares the "
-             "marks the root walk clears with the whole graph space, foreign prints the counted "
-             "blocks at exit",
+             "marks the root walk clears with the whole graph space, counts reports a reachable "
+             "value whose count is zero and an unreachable value whose count is still positive, "
+             "foreign prints the counted blocks at exit",
          (option("--coll") & value("leaf=...,fanout=...,pad=...,validate=...", collOpt)) %
              "the widths of a Map or Set tree: leaf=N entries per leaf (0: unbounded, one sorted "
              "array), fanout=N children per branch, pad=on|off (off allocates a table for its "
@@ -1344,6 +1349,21 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 std::exit(1);
             }
 
+            if (!Run::gcKindOpt.empty()) {
+                const std::optional<camel::core::mm::CollectorMode> mode =
+                    camel::core::mm::parseCollectorMode(Run::gcKindOpt);
+                if (!mode) {
+                    std::cerr << "Invalid --gc kind: '" << Run::gcKindOpt
+                              << "'. Expected mark-sweep or count." << std::endl;
+                    std::exit(1);
+                }
+                if (!camel::core::mm::selectCollectorMode(*mode)) {
+                    std::cerr << "Error: --gc kind was read after the run-time heap was set up."
+                              << std::endl;
+                    std::exit(1);
+                }
+            }
+
             camel::core::mm::AllocatorChecks checks{};
             bool checksGiven = false;
             for (const auto &word : splitSpec(Run::gcStressOpt)) {
@@ -1377,6 +1397,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                     checks.printConfig = true;
                 } else if (word.key == "foreign") {
                     checks.printForeignResources = true;
+                } else if (word.key == "counts") {
+                    checks.checkCounts = true;
                 } else if (word.key == "verify") {
                     if (word.value == "before" || word.value == "pre") {
                         checks.verifyBefore = true;
@@ -1395,7 +1417,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                         "--gc-check",
                         word.key,
                         word.value,
-                        {"foreign", "config", "mark", "verify"});
+                        {"foreign", "config", "mark", "counts", "verify"});
                     std::exit(1);
                 }
             }

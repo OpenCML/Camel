@@ -121,6 +121,9 @@ slot_t __enum_make__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const size_t fieldCount = norm.size() > 0 ? norm.size() - 1 : 0;
     Variant *value =
         Variant::create(static_cast<uint32_t>(norm.get<Int64>(0)), fieldCount, mm::autoSpace());
+    if (const EnumType *enumType = asEnumType(norm.resultType())) {
+        value->setType(enumType);
+    }
     for (size_t i = 0; i < fieldCount; ++i) {
         value->set(i, norm.slot(i + 1));
     }

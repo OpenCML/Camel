@@ -8,6 +8,7 @@
 #include "camel/core/mm/poison.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/mm/value_size.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/string.h"
@@ -27,6 +28,7 @@
 #include <exception>
 #include <format>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <new>
 #include <stdexcept>
@@ -88,9 +90,20 @@ void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
 }
 
 void GenerationalAllocatorWithGC::free(void *payload, size_t payloadSize) {
-    (void)payload;
-    (void)payloadSize;
-    ASSERT(false, "GenerationalAllocatorWithGC does not support manual free");
+    // A value whose count reached zero outside a collection is released in `CollectorMode::Count`
+    // (rtdata/release.cpp). The small and large spaces both take an individual block back; the
+    // collector's own freeBulk path still frees a whole unreachable set at a time.
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (elderGenSpace_.contains(payload)) {
+        elderGenSpace_.free(payload, payloadSize);
+        return;
+    }
+    if (largeObjSpace_.contains(payload)) {
+        largeObjSpace_.free(payload, payloadSize);
+        return;
+    }
+    ASSERT(false, "GenerationalAllocatorWithGC was asked to free a pointer it does not own");
+    std::abort();
 }
 
 void GenerationalAllocatorWithGC::noteBlockHeld(rtdata::Object *owner, Block *block) {
@@ -103,6 +116,42 @@ void GenerationalAllocatorWithGC::noteBlockHeld(rtdata::Object *owner, Block *bl
         return;
     }
     noteElderBlockBytesUnlocked(block);
+}
+
+void GenerationalAllocatorWithGC::noteFinalizable(void *payload) {
+    if (payload == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    finalizables_.insert(static_cast<rtdata::Object *>(payload));
+}
+
+void GenerationalAllocatorWithGC::forgetFinalizable(void *payload) {
+    if (payload == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    finalizables_.erase(static_cast<rtdata::Object *>(payload));
+}
+
+void GenerationalAllocatorWithGC::finalizeValuesAtExit() {
+    std::vector<rtdata::Object *> live;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        live.assign(finalizables_.begin(), finalizables_.end());
+        finalizables_.clear();
+    }
+    for (rtdata::Object *object : live) {
+        if (object == nullptr || object->kind() == rtdata::ValueKind::Foreign) {
+            // A foreign handle's exit path is disposeAllForeignResources: it releases the resource
+            // and counts the lifetime in the foreign report, and the handle's own finalizer already
+            // defers the release for the collector's path.
+            continue;
+        }
+        object->releaseExternal();
+        object->finalizeOnce();
+    }
+    runDeferredReleases();
 }
 
 void GenerationalAllocatorWithGC::noteElderBlockBytesUnlocked(Block *block) {
@@ -168,7 +217,7 @@ void GenerationalAllocatorWithGC::unregisterGraphSweeper(const void *owner) {
 
 void GenerationalAllocatorWithGC::collectGraphSpace() {
     std::lock_guard<std::mutex> lock(mutex_);
-    markPhase();
+    markPhase(collectorMode() != CollectorMode::Count);
     for (const auto &entry : graphSweepers_) {
         entry.sweeper();
     }
@@ -602,8 +651,19 @@ void GenerationalAllocatorWithGC::reportFatalCollectionFailure(
 void GenerationalAllocatorWithGC::majorGCUnlocked() {
     ++stats_.majorCollections;
 
+    if (collectorMode() == CollectorMode::Count) {
+        // Count mode: a value dies when its count reaches zero, not when a trace cannot reach it.
+        // The graph space still owns Programs and versions, which have no counts, so it is marked
+        // and swept; values and their references are left alone.
+        markPhase(false);
+        for (const GraphSweeperEntry &entry : graphSweepers_) {
+            entry.sweeper();
+        }
+        return;
+    }
+
     // Mark all reachable objects.
-    markPhase();
+    markPhase(true);
 
     // The graph space holds Programs and graph versions: the unmarked ones are freed, by every
     // owner that registered a sweeper (one context's collection keeps every context's graphs).
@@ -611,11 +671,98 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
         entry.sweeper();
     }
 
+    // --gc-check counts: both spaces are still intact and marked, so a reachable value whose count
+    // is zero and an unreachable value whose count is still positive can be named.
+    if (debugConfig_.checkCounts) {
+        reportCountMismatchesUnlocked();
+    }
+
     // Sweep old generation (mark-sweep; no compaction here).
     sweepOldGen();
 
     // Sweep large-object space.
     sweepLargeObjects();
+}
+
+void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
+    struct Totals {
+        uint64_t premature = 0;
+        uint64_t leak      = 0;
+    };
+    std::map<std::string, Totals> byDirectory;
+    uint64_t premature           = 0;
+    uint64_t leak                = 0;
+    size_t printedPremature      = 0;
+    size_t printedLeak           = 0;
+    constexpr size_t kPrintLimit = 64;
+
+    const auto examine = [&](rtdata::Object *object) {
+        if (object == nullptr) {
+            return;
+        }
+        const bool marked      = object->marked();
+        const int32_t count    = object->count();
+        const bool isPremature = marked && count == 0;
+        const bool isLeak      = !marked && count > 0;
+        if (!isPremature && !isLeak) {
+            return;
+        }
+        const uint32_t siteId         = object->allocationSite();
+        const rt::AllocationSite site = rt::allocationSite(siteId);
+        const bool known              = siteId != 0 && !site.file.empty() && site.file != "unknown";
+        const std::string siteLabel =
+            known ? std::format("{}:{}", site.file, site.line) : std::string("unknown");
+        const std::string directory =
+            site.directory.empty() ? std::string("unknown") : std::string(site.directory);
+        if (isPremature) {
+            ++premature;
+            ++byDirectory[directory].premature;
+            if (printedPremature < kPrintLimit) {
+                ++printedPremature;
+                std::fprintf(
+                    stderr,
+                    "[camel] GC counts premature: site=%s directory=%s kind=%u object=%p "
+                    "thread=%u\n",
+                    siteLabel.c_str(),
+                    directory.c_str(),
+                    static_cast<unsigned>(object->kind()),
+                    static_cast<void *>(object),
+                    object->owningThread());
+            }
+        } else {
+            ++leak;
+            ++byDirectory[directory].leak;
+            if (printedLeak < kPrintLimit) {
+                ++printedLeak;
+                std::fprintf(
+                    stderr,
+                    "[camel] GC counts leak: site=%s directory=%s kind=%u object=%p thread=%u\n",
+                    siteLabel.c_str(),
+                    directory.c_str(),
+                    static_cast<unsigned>(object->kind()),
+                    static_cast<void *>(object),
+                    object->owningThread());
+            }
+        }
+    };
+
+    elderGenSpace_.iterateObjects(examine);
+    largeObjSpace_.iterateObjects(examine);
+
+    std::fprintf(
+        stderr,
+        "[camel] GC counts: premature=%llu leak=%llu%s\n",
+        static_cast<unsigned long long>(premature),
+        static_cast<unsigned long long>(leak),
+        (premature > printedPremature || leak > printedLeak) ? " (first mismatches listed)" : "");
+    for (const auto &[directory, totals] : byDirectory) {
+        std::fprintf(
+            stderr,
+            "[camel] GC counts directory %s: premature=%llu leak=%llu\n",
+            directory.c_str(),
+            static_cast<unsigned long long>(totals.premature),
+            static_cast<unsigned long long>(totals.leak));
+    }
 }
 
 bool GenerationalAllocatorWithGC::isPreciseGCType(const type::Type *objectType) {
@@ -648,11 +795,17 @@ void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<rtdata::Obje
         if (object == nullptr) {
             continue;
         }
-        object->finalize();
+        // The object is being finalized: the references it holds go with it, before the external
+        // store is released, so a child that reaches zero only because its owner is collected is
+        // seen by the same sweep.
+        object->dropReferences(nullptr);
+        object->finalizeOnce();
+        finalizables_.erase(object);
     }
 }
 
-void GenerationalAllocatorWithGC::markPhase() {
+void GenerationalAllocatorWithGC::markPhase(bool includeValues) {
+    traceValues_ = includeValues;
     // The sizes the sweep and the profiler read come from the kind table, and a kind that was
     // never stated would make the sweep read zero. Stateful check, once, before the first sweep:
     // the kernel's own kinds are stated here, and a module's kind is stated by the first value
@@ -772,6 +925,11 @@ void GenerationalAllocatorWithGC::markObject(rtdata::Object *obj, const type::Ty
         markStack.pop_back();
 
         if (!current)
+            continue;
+
+        // In count mode the value lifetime is not traced: only the graph space (Programs and their
+        // versions) is marked, so its sweeper can free what no root reaches.
+        if (!traceValues_ && !graphSpace().isAllocated(current))
             continue;
 
         if (current->marked())

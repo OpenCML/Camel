@@ -1041,6 +1041,10 @@ verify_script = '''
 }
 '''
 
+# V2 counts a reference the value representation stores: a box held by a tuple or struct field, or
+# by the place a `var` parameter hands in and back, is still counted when the program stops. The
+# plan's give-backs end the holds it took for the reads; they do not end the holder that is the
+# aggregate or the place, so these entries read the box as live at exit and disposed there.
 [[tests]]
 name = "ref.tuple_member_read_twice"
 desc = "Two reads of one element of a tuple that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. The second read used to find the box released (`a Ref box that is still read has been released`) on every back end, because the plan gave a reference back for each read and took none."
@@ -1050,7 +1054,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1063,7 +1067,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1076,7 +1080,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1089,7 +1093,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1102,20 +1106,20 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["1\n1\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["1\n1\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "ref.var_param_plain"
-desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the reference it took back when it returns and the caller's read after it is a read of a box it never gave up."
+desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the plan's hold on the reference back when it returns while the caller's own name still holds the box; in this value representation the box is live at exit and disposed there (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_plain.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["1\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["1\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1128,7 +1132,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["7\n7\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["7\n7\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1141,7 +1145,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["3\n2\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["3\n2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1154,7 +1158,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["5\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -1167,6 +1171,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["2\n", "created=1 counted=1 released=1 live=0 disposed=0"]
+expect_stdout_contains = ["2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

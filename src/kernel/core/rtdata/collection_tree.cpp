@@ -89,7 +89,7 @@ size_t leafSlots(size_t size, const CollectionType *type, bool inTree) {
 
 
 Table *newLeaf(size_t size, const CollectionType *type, bool inTree) {
-    return Table::create(size, leafSlots(size, type, inTree), heap());
+    return Table::create(size, leafSlots(size, type, inTree), heap(), type);
 }
 
 Table *makeBranch(
@@ -108,10 +108,13 @@ Table *makeBranch(
         size += children[i]->size();
     }
     const size_t width = table::shape().padded ? std::max(count, table::shape().fanout) : count;
-    Table *branch = Table::createBranch(count, children[0]->height() + 1, size, width, allocator);
+    Table *branch =
+        Table::createBranch(count, children[0]->height() + 1, size, width, allocator, type);
     for (size_t i = 0; i < count; ++i) {
-        branch->keys()[i]     = children[i]->keys()[0];
+        branch->keys()[i] = children[i]->keys()[0];
+        retainSlot(branch->keys()[i], type->keyType());
         branch->children()[i] = children[i];
+        children[i]->retainCount();
     }
 
     return branch;
@@ -169,11 +172,14 @@ Table *buildBranches(
         const Shares shares(level.size(), fanout);
         std::vector<Table *> above(shares.groups);
         for (size_t g = 0; g < shares.groups; ++g) {
-            above[g] = makeBranch(
-                level.data() + shares.bound(g),
-                shares.bound(g + 1) - shares.bound(g),
-                type,
-                allocator);
+            const size_t begin = shares.bound(g);
+            const size_t end   = shares.bound(g + 1);
+            above[g]           = makeBranch(level.data() + begin, end - begin, type, allocator);
+            // The children were made by this build and the branch took its own count of each:
+            // give their creation count back so the branch is the only holder.
+            for (size_t i = begin; i < end; ++i) {
+                level[i]->releaseCount();
+            }
         }
         level = std::move(above);
     }
@@ -184,12 +190,16 @@ Table *normalized(Table *leaf, const CollectionType *type) {
     if (leaf->size() <= leafCapacity(type)) {
         return leaf;
     }
-    return buildTree(
+    Table *tree = buildTree(
         leaf->size(),
         type,
         heap(),
         [&](size_t i) { return leaf->keys()[i]; },
         [&](size_t i) { return leaf->values()[i]; });
+    // The caller handed over the leaf this tree grew from; the tree holds its own counts of its
+    // entries, so the leaf's creation count goes back.
+    leaf->releaseCount();
+    return tree;
 }
 
 bool muchSmaller(const Table *small, const Table *large) {

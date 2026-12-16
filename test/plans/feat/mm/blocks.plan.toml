@@ -16,7 +16,7 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.selftest"
 desc = "The core self-test: inline int[3], promotion by a view, int[100] block backed, zero-copy DLPack round trip."
-expect_stdout_contains = ["BLOCK_SELFTEST ok"]
+expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000"]
 args = ["${case}", "std::gc::blocks", "std::nvm"]
 
 [[tests]]
@@ -146,5 +146,34 @@ case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = ["${case}", "test::short_record short_by=1", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=20", "--arg", "temp=10000", "${run_fvm}"]
 expect_stderr_contains = ["The size derived for the released value of kind"]
 expect_signal = "SIGABRT"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# Count mode: the count alone decides when a value is released. This case makes a Ref box, keeps
+# it in a tuple and reads it through the field; the field's count keeps the box alive after the
+# plan's read holds are given back, so the run must finish with the same output as the tracing mode.
+[[tests]]
+name = "blocks.count_releases_on_zero"
+desc = "The program runs with `--gc kind=count`: a box stored in a tuple is held by the field's count while the plan's read holds come and go, and the run reads the same two values as the tracing mode."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# Check mode: mark-sweep tracing still runs, and the count mismatches it sees are reported after
+# marking. V2 does not hold counts in frames yet, so a mismatch is expected here; the entry reads
+# that the report is a report (the summary line) and that the program still ran.
+[[tests]]
+name = "blocks.check_counts_reports"
+desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the frame does not hold a count yet, so this is the report V3 reads down to zero."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+expect_stderr_contains = ["[camel] GC counts: premature="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

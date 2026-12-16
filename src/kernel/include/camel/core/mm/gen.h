@@ -103,6 +103,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
         bool verifyBeforeGC             = false;
         bool verifyAfterGC              = false;
         bool checkMarks = false; // --gc-check mark: compare the ledger with the graph space
+        bool checkCounts = false; // --gc-check counts: report count and mark disagreements
     };
 
     struct RuntimeStats {
@@ -171,6 +172,15 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// inline array, an in-place operation; see mm/alloc/allocator.h). The block's bytes pace a
     /// major collection as if the block had been allocated with the value.
     void noteBlockHeld(rtdata::Object *owner, Block *block) override;
+
+    /// The live values that hold something outside the collected heap. The collector finalizes an
+    /// unreachable one as it sweeps; the list is what lets the process finalize the ones still live
+    /// when it ends.
+    void noteFinalizable(void *payload) override;
+    void forgetFinalizable(void *payload) override;
+    /// Finalizes the finalizable values that are still live. The external resources with their own
+    /// exit path (foreign handles) are left to it; the data blocks and other values go here.
+    void finalizeValuesAtExit();
 
     /// Process-level state is registered by the owner that holds it and unregistered by that same
     /// owner. There is one allocator per process and more than one `Context` may exist at once (a
@@ -387,6 +397,11 @@ class GenerationalAllocatorWithGC : public IAllocator {
         const std::function<void(
             std::string_view name, const std::function<void(const RefRelocator &)> &trace)> &visit);
     std::unordered_map<rtdata::Object *, const type::Type *> objectTypes_;
+    // The live values that must be finalized at exit (mm/alloc/allocator.h: noteFinalizable).
+    std::unordered_set<rtdata::Object *> finalizables_;
+    // markPhase's input: in count mode only the graph space is marked, and value references are
+    // not traced.
+    bool traceValues_   = true;
     bool recordLayouts_ = false; // objectTypes_ is being filled (see recordObjectTypeUnlocked)
     // Every object markObject has marked since the last clearMarks(): the ledger the collector
     // clears marks from. It has to outlive a collection -- an object marked through a root set in
@@ -451,11 +466,14 @@ class GenerationalAllocatorWithGC : public IAllocator {
     std::vector<HeapVerificationIssue> verifyHeapUnlocked();
 
     // Mark phase: depth-first mark all reachable objects.
-    void markPhase();
+    void markPhase(bool includeValues);
 
     void clearMarks();
 
     void markObject(rtdata::Object *obj, const type::Type *objType);
+    // --gc-check counts: names the values whose count and mark disagree, per allocation site and
+    // per site directory. Runs after marking, before either value space is swept.
+    void reportCountMismatchesUnlocked() const;
 
     // Sweep unmarked objects from the elder space.
     void sweepOldGen();

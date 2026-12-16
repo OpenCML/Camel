@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base.h"
+#include "camel/core/mm/block.h"
 
 #include <new>
 
@@ -15,38 +16,48 @@ class String : public rtdata::Object {
     String(const String &)            = delete;
     String &operator=(const String &) = delete;
 
-    /// The bytes a value of `length` characters takes: the class, the text and its terminator.
-    /// The allocation below and the release path ask this, so the answer is stated once.
+    /// The bytes a value of `length` characters takes when its text is inline: the class, the text
+    /// and its terminator. A long string keeps its text in a data block and its object allocation
+    /// is `allocSize(0)`; `allocatedSize` below answers which one this value was born with.
     static size_t allocSize(size_t length) noexcept { return sizeof(String) + (length + 1); }
     /// The bytes this value was allocated with: the release path asks this, not the one above.
-    size_t allocatedSize() const noexcept { return allocSize(size()); }
+    size_t allocatedSize() const noexcept {
+        return heldBlock() != nullptr ? allocSize(0) : allocSize(size());
+    }
 
     static String *create(size_t length, camel::core::mm::IAllocator &allocator) {
-        size_t totalSize = allocSize(length);
-        void *memory     = allocator.alloc(totalSize, alignof(String));
+        const bool inBlock = length + 1 >= camel::core::mm::kInlineBlockBytes;
+        size_t totalSize   = inBlock ? allocSize(0) : allocSize(length);
+        void *memory       = allocator.alloc(totalSize, alignof(String));
         if (!memory)
             throw std::bad_alloc();
-        auto *str          = new (memory) String(length);
-        str->data_[length] = '\0';
-        str->size_         = static_cast<uint32_t>(length);
+        auto *str = new (memory) String(length);
+        if (inBlock) {
+            camel::core::mm::Block *block = camel::core::mm::Block::create(length + 1);
+            str->block_                   = block;
+            allocator.noteFinalizable(str);
+            allocator.noteBlockHeld(str, block);
+        }
+        str->mutableData()[length] = '\0';
+        str->size_                 = static_cast<uint32_t>(length);
         return str;
     }
 
     static String *from(const char *src, camel::core::mm::IAllocator &allocator) {
         size_t len = std::strlen(src);
         auto *str  = create(len, allocator);
-        std::memcpy(str->data_, src, len + 1);
+        std::memcpy(str->mutableData(), src, len + 1);
         return str;
     }
 
     static String *from(const std::string &s, camel::core::mm::IAllocator &allocator) {
         auto *str = create(s.size(), allocator);
-        std::memcpy(str->data_, s.data(), s.size());
-        str->data_[s.size()] = '\0';
+        std::memcpy(str->mutableData(), s.data(), s.size());
+        str->mutableData()[s.size()] = '\0';
         return str;
     }
 
-    std::string toString() const { return std::string(data_, size_); }
+    std::string toString() const { return std::string(data(), size_); }
 
     static String *
     concat(const String *a, const String *b, camel::core::mm::IAllocator &allocator) {
@@ -54,17 +65,22 @@ class String : public rtdata::Object {
         size_t lenB    = b->size();
         size_t newLen  = lenA + lenB;
         String *result = create(newLen, allocator);
-        std::memcpy(result->data_, a->data_, lenA);
-        std::memcpy(result->data_ + lenA, b->data_, lenB);
-        result->data_[newLen] = '\0';
+        std::memcpy(result->mutableData(), a->data(), lenA);
+        std::memcpy(result->mutableData() + lenA, b->data(), lenB);
+        result->mutableData()[newLen] = '\0';
         return result;
     }
 
     size_t size() const { return size_; }
     bool empty() const { return size_ == 0; }
-    const char *data() const { return data_; }
-    const char *c_str() const { return data_; }
-    std::string_view view() const noexcept { return std::string_view(data_, size_); }
+    const char *data() const {
+        if (block_ != nullptr) {
+            return reinterpret_cast<const char *>(block_->data()) + offset_;
+        }
+        return data_;
+    }
+    const char *c_str() const { return data(); }
+    std::string_view view() const noexcept { return std::string_view(data(), size_); }
 
     char operator[](size_t i) const {
         GUARD(
@@ -73,11 +89,11 @@ class String : public rtdata::Object {
                 "String index out of range: character {} of a string with {} characters",
                 i,
                 size_));
-        return data_[i];
+        return data()[i];
     }
 
     int compare(const String *other) const {
-        int cmp = std::memcmp(data_, other->data_, std::min(size_, other->size_));
+        int cmp = std::memcmp(data(), other->data(), std::min(size_, other->size_));
         if (cmp != 0)
             return cmp;
         return (size_ < other->size_) ? -1 : (size_ > other->size_);
@@ -85,10 +101,10 @@ class String : public rtdata::Object {
 
     bool equals(const String *other) const {
         return this == other ||
-               (other->size_ == size_ && std::memcmp(data_, other->data_, size_) == 0);
+               (other->size_ == size_ && std::memcmp(data(), other->data(), size_) == 0);
     }
 
-    bool equals(const char *cstr) const { return std::strcmp(data_, cstr) == 0; }
+    bool equals(const char *cstr) const { return std::strcmp(data(), cstr) == 0; }
 
     bool operator==(const String &other) const { return equals(&other); }
     bool operator!=(const String &other) const { return !equals(&other); }
@@ -96,7 +112,7 @@ class String : public rtdata::Object {
 
     size_t find(char ch, size_t start = 0) const {
         for (size_t i = start; i < size_; ++i)
-            if (data_[i] == ch)
+            if (data()[i] == ch)
                 return i;
         return npos;
     }
@@ -105,18 +121,18 @@ class String : public rtdata::Object {
         if (substr->size_ == 0 || substr->size_ > size_)
             return npos;
         for (size_t i = start; i <= size_ - substr->size_; ++i)
-            if (std::memcmp(data_ + i, substr->data_, substr->size_) == 0)
+            if (std::memcmp(data() + i, substr->data(), substr->size_) == 0)
                 return i;
         return npos;
     }
 
     bool startsWith(const String *prefix) const {
-        return prefix->size_ <= size_ && std::memcmp(data_, prefix->data_, prefix->size_) == 0;
+        return prefix->size_ <= size_ && std::memcmp(data(), prefix->data(), prefix->size_) == 0;
     }
 
     bool endsWith(const String *suffix) const {
         return suffix->size_ <= size_ &&
-               std::memcmp(data_ + size_ - suffix->size_, suffix->data_, suffix->size_) == 0;
+               std::memcmp(data() + size_ - suffix->size_, suffix->data(), suffix->size_) == 0;
     }
 
     bool contains(const String *substr) const { return find(substr) != npos; }
@@ -127,14 +143,14 @@ class String : public rtdata::Object {
         if (len > size_ - pos)
             len = size_ - pos;
         String *result = create(len, allocator);
-        std::memcpy(result->data_, data_ + pos, len);
-        result->data_[len] = '\0';
+        std::memcpy(result->mutableData(), data() + pos, len);
+        result->mutableData()[len] = '\0';
         return result;
     }
 
     uint32_t hash() const {
         if (!cachedHash_)
-            cachedHash_ = computeHash(data_, size_);
+            cachedHash_ = computeHash(data(), size_);
         return cachedHash_;
     }
 
@@ -154,24 +170,42 @@ class String : public rtdata::Object {
             return false;
 
         // Compare contents.
-        return std::memcmp(data_, rhs->data_, size_) == 0;
+        return std::memcmp(data(), rhs->data(), size_) == 0;
     }
 
     virtual rtdata::Object *clone(
         camel::core::mm::IAllocator &allocator, const type::Type * /*type*/,
         bool /*deep*/ = false) const override {
         String *copy = String::create(size_, allocator);
-        std::memcpy(copy->data_, data_, size_ + 1);
+        std::memcpy(copy->mutableData(), data(), size_ + 1);
         copy->cachedHash_ = cachedHash_;
         return copy;
     }
 
     virtual void print(std::ostream &os, const type::Type * /*type*/) const override {
-        os << data_;
+        os << data();
     }
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &, const type::Type * /*type*/) override {}
+
+    /// The block the text lives in, or null when it is inline. The collector reads it when it
+    /// measures the live base; a long string's block is released with the string.
+    camel::core::mm::Block *heldBlock() const noexcept override { return block_; }
+
+    void finalize() noexcept override {
+        if (block_ != nullptr) {
+            block_->releaseFromFinalizer();
+        }
+    }
+
+    void releaseExternal() noexcept override {
+        if (block_ != nullptr) {
+            camel::core::mm::Block *block = block_;
+            block_                        = nullptr;
+            block->release();
+        }
+    }
 
     static constexpr size_t npos = static_cast<size_t>(-1);
 
@@ -179,6 +213,13 @@ class String : public rtdata::Object {
     explicit String(size_t length)
         : Object(camel::core::rtdata::ValueKind::String, static_cast<uint32_t>(sizeof(String))),
           size_(static_cast<uint32_t>(length)), cachedHash_(0) {}
+
+    char *mutableData() {
+        if (block_ != nullptr) {
+            return reinterpret_cast<char *>(block_->data()) + offset_;
+        }
+        return data_;
+    }
 
     static uint32_t computeHash(const char *s, size_t len) {
         uint32_t h = 2166136261u;
@@ -191,5 +232,7 @@ class String : public rtdata::Object {
 
     uint32_t size_;
     mutable uint32_t cachedHash_;
+    camel::core::mm::Block *block_ = nullptr;
+    size_t offset_                 = 0;
     char data_[];
 };
