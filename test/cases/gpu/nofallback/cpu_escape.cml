@@ -1,14 +1,16 @@
-/// The one way code inside a `#gpu` scope runs on the host is a `#cpu` block written in the
+/// The one way code inside a `#on(tiles::gpu(0))` scope runs on the host is a `#on(host)` block written in the
 /// program (GPU design 2.1: the inner scope wins). `tanh` would be refused one line up; the label
 /// says the host runs this part on purpose, so the escape is visible in the source, not inferred
 /// from a diagnostic.
 
+import tiles
+
 import { reshape, tanh, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func step(x: f32[...]) => f32[...] {
     let y = x * 2.0
-    #cpu
+    #on(host)
     {
         return tanh(y)
     }

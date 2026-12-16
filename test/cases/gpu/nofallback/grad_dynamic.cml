@@ -1,5 +1,5 @@
 /**
- * A gradient inside a `#gpu` scope whose function the run chooses is refused at compile time.
+ * A gradient inside a `#on(tiles::gpu(0))` scope whose function the run chooses is refused at compile time.
  *
  * `with_grad(body)` reads a function the caller passes in, so no pass can build the derived graph
  * while the program is compiled — not `std::macro`, which expands a macro operator only where its
@@ -8,13 +8,15 @@
  * exists. That is the scope's own defect and not a missing pass, so `tiles::compile` refuses it
  * as an operator the device cannot run and says which one and where:
  *
- *   `#gpu` scope 'step': operator 'autodiff:with_grad' cannot run on the device (needs a
+ *   `#on(tiles::gpu(0))` scope 'step': operator 'autodiff:with_grad' cannot run on the device (needs a
  *   function known at compile time).
  *
  * Red when: the refusal is missing (the program compiles and the scope runs a gradient the device
  * cannot), or the refusal is the missing-prerequisite report instead (which would name a pass to
  * add, and no pass can repair a function the run chooses).
  */
+
+import tiles
 
 import { with_grad } from autodiff
 import { reshape, sum } from tensor
@@ -29,7 +31,7 @@ func loss() => float sync {
     return float(sum(m.x * m.p0))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(body: <m: M>() => float, m: M) => f32[3] sync {
     let vg = with_grad(body)<m>()
     return vg.1.p0

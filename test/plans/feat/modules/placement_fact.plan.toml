@@ -6,7 +6,7 @@ desc = "The placement report prints a body's answer and the fact it read from th
 [[tests]]
 name = "placement.body_agrees_with_its_fact"
 kind = "behavior"
-desc = "Four graphs written four ways -- `#gpu` on a body, `#gpu` on a block, `#cpu` on a body, and no tag -- and every row's `body` is the reading of its own `body_fact`: `gpu-required` exactly when the fact is `gpu`, the host otherwise. A block's tag is that region's fact, not the body's: the body stays the host with no fact while the block's row carries `gpu` and one required node."
+desc = "Four graphs written four ways -- `#on(tiles::gpu(0))` on a body, `#on(tiles::gpu(0))` on a block, `#on(host)` on a body, and no tag -- and every row's `body` is the reading of its own `body_fact`: `gpu-required` exactly when the fact is `tiles.gpu(0)`, the host otherwise. A block's tag is that region's fact, not the body's: the body stays the host with no fact while the block's row carries `tiles.gpu(0)` and one required node; the host's explicit place is reported as `host`."
 case = "../../../cases/modules/tiles/placement_fact.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nop"]
 expect_exit = 0
@@ -21,22 +21,22 @@ const seen = new Map()
 for (const line of rows) {
   const report = JSON.parse(line.slice('TILES_PLACEMENT '.length))
   seen.set(report.graph, report)
-  assert((report.body === 'gpu-required') === (report.body_fact === 'gpu'), line)
+  assert((report.body === 'gpu-required') === (report.body_fact === 'tiles.gpu(0)'), line)
 }
 for (const name of ['device_body', 'gpu_block', 'host_body', 'untagged']) {
   assert(seen.has(name), `no placement row for ${name}: ${JSON.stringify([...seen.keys()])}`)
 }
 const regionOf = (report, kind) => report.regions.find((region) => region.kind === kind)
 const device = seen.get('device_body')
-assert(device.body === 'gpu-required' && device.body_fact === 'gpu', JSON.stringify(device))
-assert(regionOf(device, 'body') && regionOf(device, 'body').fact === 'gpu', JSON.stringify(device))
+assert(device.body === 'gpu-required' && device.body_fact === 'tiles.gpu(0)', JSON.stringify(device))
+assert(regionOf(device, 'body') && regionOf(device, 'body').fact === 'tiles.gpu(0)', JSON.stringify(device))
 const block = seen.get('gpu_block')
 assert(block.body === 'host' && block.body_fact === '', JSON.stringify(block))
-assert(regionOf(block, 'block') && regionOf(block, 'block').fact === 'gpu', JSON.stringify(block))
+assert(regionOf(block, 'block') && regionOf(block, 'block').fact === 'tiles.gpu(0)', JSON.stringify(block))
 assert(block.regions.length === 1, JSON.stringify(block))
 const host = seen.get('host_body')
-assert(host.body === 'host' && host.body_fact === 'cpu', JSON.stringify(host))
-assert(regionOf(host, 'body') && regionOf(host, 'body').fact === 'cpu', JSON.stringify(host))
+assert(host.body === 'host' && host.body_fact === 'host', JSON.stringify(host))
+assert(regionOf(host, 'body') && regionOf(host, 'body').fact === 'host', JSON.stringify(host))
 const plain = seen.get('untagged')
 assert(plain.body === 'host' && plain.body_fact === '', JSON.stringify(plain))
 assert(plain.regions.length === 0, JSON.stringify(plain))

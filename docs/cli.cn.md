@@ -59,9 +59,9 @@
 - `--gc-stress <kind=...,alloc=...,safepoint=...>`、`--gc-check <moves,poison,verify=...,config,mark>`：在压力下回收、读回收器：`kind=minor|major|both` 指定回收种类，`alloc=N` 每 N 次分配回收一次，`safepoint=N` 每 N 个安全点回收一次；`moves` 逐行打印移动的对象（要日志级别到得了），并在程序停时打一行 `MOVED moved=... promoted=...`：回收器搬了多少对象、其中多少进了老年代——值不移动的程序这一行是 `moved=0`，也就是 `--gc kind=mark-sweep` 给出的读数，`poison` 在每个安全点覆写 from 空间，`verify=before|after|both` 在回收前后检查不变式，`config` 启动时打印解析后的配置，`mark` 把记账清掉的标记与整个图空间比对  
 - `--coll <leaf=...,fanout=...,pad=...,validate=...>`：`Map`/`Set` 树的宽度，在第一个集合建立之前读入：每个叶子的条目数（默认 64；0 表示所有集合都是一个有序数组）、每个分支的孩子数（默认 64）、`pad=off` 让根以下的表按内容分配、`validate=on` 检查每个操作返回的表  
 - `--native-stack-guard <on|off>`：嵌套调用前是否检查原生栈（默认 `on`）；`off` 只用于测量栈真正到哪里结束，不供正常使用  
-- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#gpu` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。  
+- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#on(tiles::gpu(0))` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。
   
-  最小的设备程序是一个 `#gpu` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
+  最小的设备程序是一个 `#on(tiles::gpu(0))` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
   `--devices cpu` 就在主机上跑同一个程序：
   
 ```
@@ -75,7 +75,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
   - 运行 `camel --gpu-info` 查看当前安装的 Tiles、驱动、NVRTC 和设备数量。状态异常时，`reason` 会点出加载失败的组件。
   - 如果出现 `TagHasNoReader`，在流水线中加入 `tiles::compile`。训练程序用到 `with_grad` 时，先用 `std::macro` 展开反向图，再运行 `tiles::compile std::fvm`。
-  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#cpu` 块，把张量计算留在 `#gpu` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
+  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#on(host)` 块，把张量计算留在 `#on(tiles::gpu(0))` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
 
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  

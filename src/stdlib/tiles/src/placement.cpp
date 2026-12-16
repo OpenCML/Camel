@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string_view>
 #include <unordered_map>
@@ -56,29 +57,65 @@ uint32_t factRegion(const GraphView &view, uint32_t region, attr::AttrKey key) {
     return region;
 }
 
-/// The fact as written, not its spelling as a tag: the query reads the one key both labels
-/// write, so a fact that is neither "gpu" nor "cpu" is reported as written and treated as host.
+/// The place an `on` fact carries: the two fields of `Place` in the kernel's generic tuple.
+struct PlaceFact {
+    bool decoded = false;
+    std::string kind;
+    int64_t index = 0;
+};
+
+PlaceFact decodePlace(attr::AttrValueId value) {
+    PlaceFact place;
+    if (value == attr::kNoValue) {
+        return place;
+    }
+    const attr::Value decoded = attr::value(value);
+    if (decoded.kind != attr::ValueKind::Tuple || decoded.items.size() != 2) {
+        return place;
+    }
+    const attr::Value kind  = attr::value(decoded.items[0]);
+    const attr::Value index = attr::value(decoded.items[1]);
+    if (kind.kind != attr::ValueKind::Symbol || index.kind != attr::ValueKind::Int) {
+        return place;
+    }
+    place.decoded = true;
+    place.kind    = kind.text;
+    place.index   = index.integer;
+    return place;
+}
+
+/// The fact as the report reads it. The kernel stores the generic tuple; a place Tiles defines
+/// is spelled by that place's name, and a place it does not define keeps the generic tuple.
 std::string factText(attr::AttrValueId value) {
     if (value == attr::kNoValue) {
         return {};
     }
-    const attr::Value decoded = attr::value(value);
-    return decoded.kind == attr::ValueKind::Symbol ? decoded.text : attr::valueText(value);
+    const PlaceFact place = decodePlace(value);
+    if (!place.decoded) {
+        return attr::valueText(value);
+    }
+    if (place.kind == "tiles.gpu") {
+        return "tiles.gpu(" + std::to_string(place.index) + ")";
+    }
+    if (place.kind == "std.host" && place.index == 0) {
+        return "host";
+    }
+    return attr::valueText(value);
 }
 
-/// Whether the placement fact names the device -- the one place that answers the question. The
-/// answer is read from the fact's own spelling (`factText`), not by comparing the value with one
-/// interned symbol, so the reader that decides what a scope needs and the report that prints the
-/// fact beside it cannot answer differently. `cpu` and every other place Tiles does not claim are
-/// the host's: a place this library does not own is code that runs here.
-bool namesDevice(attr::AttrValueId value) { return factText(value) == "gpu"; }
+/// Whether the placement fact names the device -- any `tiles.gpu(i)`. An index Tiles cannot
+/// provide is still a device request, and `tiles::compile` refuses it; it is never read as host.
+bool namesDevice(attr::AttrValueId value) {
+    const PlaceFact place = decodePlace(value);
+    return place.decoded && place.kind == "tiles.gpu";
+}
 
 Placement classify(attr::AttrValueId value, bool bodyGpu) {
     if (namesDevice(value)) {
         return bodyGpu ? Placement::GpuRequired : Placement::Gpu;
     }
-    // `cpu` is the explicit host fact; a value that is neither label cannot name a device Tiles
-    // can run on, so it is answered the same way. The report still shows what was written.
+    // `std.host` at index 0 is the explicit host fact; a place Tiles does not define is the
+    // host's until a claiming scope refuses it. The report still shows what was written.
     return Placement::Host;
 }
 
@@ -137,6 +174,11 @@ void addCounts(nlohmann::json &entry, const Counts &counts) {
 
 } // namespace
 
+core::attr::AttrValueId placeFactValue(std::string_view kind, int64_t index) {
+    const attr::AttrValueId items[] = {attr::symbol(kind), attr::integer(index)};
+    return attr::tuple(items);
+}
+
 bool holdsStaticFunction(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) {
     return graph.staticFunctionGraphOf(node).hasGraph();
 }
@@ -190,7 +232,7 @@ PlacementDecision placementOf(const GraphView &view, NodeRef node) {
     PlacementDecision decision;
     // `attr::key` interns the name the core registered as a standard fact; asking for it here
     // does not depend on which module loaded first, and the id is the registered key's.
-    const attr::AttrKey key = attr::key("tiles.placement");
+    const attr::AttrKey key = attr::key("on");
     if (key == attr::kNoKey) {
         return decision;
     }
@@ -231,7 +273,7 @@ PlacementDecision placementOf(const GraphView &view, NodeRef node) {
 
 PlacementDecision bodyPlacementOf(const GraphView &view) {
     PlacementDecision decision;
-    const attr::AttrKey key = attr::key("tiles.placement");
+    const attr::AttrKey key = attr::key("on");
     if (key == attr::kNoKey) {
         return decision;
     }
@@ -248,7 +290,7 @@ PlacementDecision bodyPlacementOf(const GraphView &view) {
 }
 
 bool hasPlacementFact(const GraphView &view) {
-    const attr::AttrKey key = attr::key("tiles.placement");
+    const attr::AttrKey key = attr::key("on");
     if (key == attr::kNoKey) {
         return false;
     }
@@ -281,7 +323,7 @@ std::string placementReport(const runtime::Program &program) {
     if (!hasPlacementFact(program)) {
         return {};
     }
-    const attr::AttrKey key = attr::key("tiles.placement");
+    const attr::AttrKey key = attr::key("on");
     std::ostringstream out;
     for (const auto *graph : program.graphs()) {
         const attr::AttrSetId body        = bodyAttrs(graph->view());
@@ -409,21 +451,22 @@ static const runtime::Program *specializePlacementCalls(
         copies.emplace(call.callee, std::move(draft));
     }
     // A function no call from the host reaches is one unit, and that unit is the device
-    // (docs/design/gpu/README.cn.md 2.3: an unmarked callee called from a `#gpu` scope runs on the
-    // device, in the same compilation unit; a function called at two placements is compiled
-    // twice, which is what the copies above are). The pass answers the question itself, so it
-    // writes the answer on the graph instead of leaving it to be inferred from the call sites:
-    // the region outline refuses an operator of a `#gpu` scope that has no proven device
-    // placement, and a graph only the device calls has none until this fact is there -- the
-    // closure of an unmarked function called from a `#gpu` scope is exactly that shape.
-    // `contexts` is the census the walk above took: a call from the host anywhere in the program
-    // the walk reaches would have set its bit, and a graph with both bits is compiled twice.
+    // (docs/design/gpu/README.cn.md 2.3: an unmarked callee called from a `#on(tiles::gpu(0))`
+    // scope runs on the device, in the same compilation unit; a function called at two placements
+    // is compiled twice, which is what the copies above are). The pass answers the question itself,
+    // so it writes the answer on the graph instead of leaving it to be inferred from the call
+    // sites: the region outline refuses an operator of a `#on(tiles::gpu(0))` scope that has no
+    // proven device placement, and a graph only the device calls has none until this fact is there
+    // -- the closure of an unmarked function called from a `#on(tiles::gpu(0))` scope is exactly
+    // that shape. `contexts` is the census the walk above took: a call from the host anywhere in
+    // the program the walk reaches would have set its bit, and a graph with both bits is compiled
+    // twice.
     bool stamped = false;
     for (const auto &[graph, context] : contexts) {
         if (context != 2 || bodyPlacementOf(graph->view()).scope != PlacementScope::Default)
             continue;
         auto &draft = session.edit(program.graph(graph->id())).edit();
-        draft.setRegionAttrs(0, attr::single(attr::key("tiles.placement"), attr::symbol("gpu")));
+        draft.setRegionAttrs(0, attr::single(attr::key("on"), placeFactValue("tiles.gpu", 0)));
         stamped = true;
     }
     if (copies.empty() && !stamped)
@@ -478,15 +521,21 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
             scopes.push_back(graph);
         }
     }
-    // A call written in a device scope (a `#gpu` body or block) makes the callee one too, even
-    // when the code around the block is the host's: that call is still a device call.
+    // A call written in a device scope (a `#on(tiles::gpu(0))` body or block) makes the callee one
+    // too, even when the code around the block is the host's: that call is still a device call.
     const auto addCall = [&](const auto &graph, runtime::gc_node_ref_t id) {
         if (graph.node(id)->kind != runtime::GCNodeKind::Func ||
-            placementOf(graph.view(), id).fact == "cpu")
+            !placementOf(graph.view(), id).onDevice())
             return;
         const auto *callee = calleeGraphOf(program, graph, id);
-        if (callee == nullptr || scopeOf_.contains(callee) ||
-            bodyPlacementOf(callee->view()).fact == "cpu")
+        if (callee == nullptr || scopeOf_.contains(callee))
+            return;
+        // A callee with an explicit host body is outside the claim: `#on(host)` is the written
+        // exit. A callee whose body names a foreign place is still reached from a device call, so
+        // it is claimed and `unavailablePlaces` refuses that place rather than leaving the call
+        // with no answer.
+        const PlacementDecision body = bodyPlacementOf(callee->view());
+        if (body.scope != PlacementScope::Default && body.placement == Placement::Host)
             return;
         const auto found = scopeOf_.find(&graph);
         scopeOf_.emplace(callee, found == scopeOf_.end() ? &graph : found->second);
@@ -509,8 +558,9 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
         // An indirect graph can inherit placement only if every call site is covered. Revisit
         // candidates when the worklist adds another caller to a device scope.
         for (const auto *candidate : program.graphs()) {
+            const PlacementDecision body = bodyPlacementOf(candidate->view());
             if (scopeOf_.contains(candidate) || targets->escapes(*candidate) ||
-                bodyPlacementOf(candidate->view()).fact == "cpu")
+                (body.scope != PlacementScope::Default && body.placement == Placement::Host))
                 continue;
             const auto callers = targets->callers(*candidate);
             if (callers.empty() || !std::ranges::all_of(callers, [&](const auto &caller) {
@@ -562,11 +612,11 @@ GpuScopes::GpuScopes(const runtime::Program &program, bool everyNodeOnDevice) : 
 
 bool GpuScopes::covers(const runtime::GCGraph &graph, runtime::gc_node_ref_t node) const {
     const PlacementDecision decision = placementOf(graph.view(), node);
-    // A fact of the node's own wins, in both directions: `#cpu` is the written way out of a
-    // scope, and a nested `#gpu` block is on the device.
+    // A fact of the node's own wins, in both directions: `#on(host)` is the written way out of
+    // a scope, and a nested `#on(tiles::gpu(0))` block is on the device.
     if (decision.onDevice())
         return true;
-    if (everyNode_ && decision.fact != "cpu")
+    if (everyNode_ && decision.fact != "host")
         return true;
     return decision.scope == PlacementScope::Default && scopeOf_.contains(&graph);
 }
@@ -579,6 +629,127 @@ const runtime::GCGraph *GpuScopes::scopeOf(const runtime::GCGraph &graph) const 
 const runtime::GCGraph *GpuScopes::writtenScopeOf(const runtime::GCGraph &graph) const {
     const auto found = writtenScopeOf_.find(&graph);
     return found == writtenScopeOf_.end() ? nullptr : found->second;
+}
+
+std::vector<UnavailablePlace>
+unavailablePlaces(const runtime::Program &program, const GpuScopes &scopes) {
+    std::vector<UnavailablePlace> out;
+    const attr::AttrKey key = attr::key("on");
+    if (key == attr::kNoKey) {
+        return out;
+    }
+    enum class Outer { None, Host, Device };
+    const auto outerOf = [](attr::AttrValueId value) {
+        const PlaceFact place = decodePlace(value);
+        if (place.decoded && place.kind == "std.host" && place.index == 0) {
+            return Outer::Host;
+        }
+        if (place.decoded && place.kind == "tiles.gpu") {
+            return Outer::Device;
+        }
+        return Outer::None;
+    };
+    const auto scopeName = [&](const runtime::GCGraph &graph) {
+        if (const auto *written = scopes.writtenScopeOf(graph)) {
+            return std::string(written->name());
+        }
+        if (const auto *scope = scopes.scopeOf(graph)) {
+            return std::string(scope->name());
+        }
+        return std::string(graph.name());
+    };
+    const auto firstNodeIn = [&](const runtime::GCGraph &graph, uint32_t region) {
+        for (runtime::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
+            if (region == 0) {
+                return id;
+            }
+            for (uint32_t r = graph.view().regionOf(id); r != 0;
+                 r          = graph.view().region(r).parent) {
+                if (r == region) {
+                    return id;
+                }
+            }
+        }
+        return runtime::gc_node_ref_t{0};
+    };
+    std::set<std::string> seen;
+    std::vector<UnavailablePlace> found;
+    const auto consider =
+        [&](const runtime::GCGraph &graph, attr::AttrValueId value, uint64_t node, Outer outer) {
+            const PlaceFact place = decodePlace(value);
+            if (place.decoded && place.kind == "tiles.gpu" && place.index == 0) {
+                return;
+            }
+            if (place.decoded && place.kind == "std.host" && place.index == 0) {
+                return;
+            }
+            const bool deviceIndex = place.decoded && place.kind == "tiles.gpu";
+            if (!deviceIndex) {
+                // A place Tiles does not define is the host's outside a claim; an explicit host
+                // exit above it keeps it outside. Only a claimed scope refuses it.
+                if (outer == Outer::Host) {
+                    return;
+                }
+                if (outer != Outer::Device && scopes.scopeOf(graph) == nullptr) {
+                    return;
+                }
+            }
+            const std::string scope = scopeName(graph);
+            const std::string read  = factText(value);
+            const std::string dedup = read + "\n" + scope + "\n" + graph.name();
+            if (!seen.insert(dedup).second) {
+                return;
+            }
+            UnavailablePlace entry;
+            entry.place  = read;
+            entry.node   = node;
+            entry.scope  = scope;
+            entry.origin = graph.nodeOrigin(static_cast<runtime::gc_node_ref_t>(node));
+            found.push_back(std::move(entry));
+        };
+    for (const auto *graph : program.graphs()) {
+        const auto &view     = graph->view();
+        const auto body      = bodyAttrs(view);
+        const auto enclosing = [&](const attr::AttrValueId value) {
+            if (value == attr::kNoValue)
+                return Outer::None;
+            const Outer found = outerOf(value);
+            return found == Outer::Host || found == Outer::Device ? found : Outer::None;
+        };
+        const auto outerOfNode = [&](runtime::gc_node_ref_t node) {
+            // A foreign place is the node's own fact, not an exit: an explicit host above it
+            // still keeps the node's computation on the host.
+            for (uint32_t r = view.regionOf(node); r != 0; r = view.region(r).parent) {
+                const Outer found = enclosing(attr::valueOf(view.region(r).attrs, key));
+                if (found != Outer::None)
+                    return found;
+            }
+            return enclosing(attr::valueOf(body, key));
+        };
+        for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
+            const auto value = attr::valueOf(view.attrsOf(id), key);
+            if (value != attr::kNoValue) {
+                consider(*graph, value, id, outerOfNode(id));
+            }
+        }
+        for (uint32_t region = 0; region < view.regionCount(); ++region) {
+            const auto value = attr::valueOf(view.region(region).attrs, key);
+            if (value == attr::kNoValue) {
+                continue;
+            }
+            Outer outer = Outer::None;
+            if (region != 0) {
+                for (uint32_t r = view.region(region).parent;; r = view.region(r).parent) {
+                    outer = enclosing(attr::valueOf(view.region(r).attrs, key));
+                    if (outer != Outer::None || r == 0)
+                        break;
+                }
+            }
+            consider(*graph, value, firstNodeIn(*graph, region), outer);
+        }
+    }
+    out = std::move(found);
+    return out;
 }
 
 } // namespace camel::tiles

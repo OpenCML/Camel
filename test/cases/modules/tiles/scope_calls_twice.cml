@@ -5,9 +5,11 @@
 /// The shape is static and both calls pass the same one, so both reach the same specialization;
 /// `scale` is the program's only scope.
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func scale(x: f32[3]) => f32[3] {
     return x * x
 }

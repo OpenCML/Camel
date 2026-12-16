@@ -11,10 +11,11 @@
 /// Red when: the report runs the segments with inputs it does not have, times the wrapper, or
 /// says the runtime broke where the run has no device.
 
+import tiles
 import { reshape } from tensor
 import { benchmark } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func pair(x: f32[3]) => f32[3] {
     let y = x * 2.0
     let z = y + 3.0

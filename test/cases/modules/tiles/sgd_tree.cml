@@ -1,15 +1,17 @@
+import tiles
+
 import { sgd } from nn
 import { reshape } from tensor
 
 type Model = { weights: (f32[...], f32[...]), version: int, stamps: i64[...] }
 type Precision = { tensor: f32[1], narrow: f32, wide: float }
 
-#gpu
+#on(tiles::gpu(0))
 func step(model: Model, gradient: Model, rate: float) => Model {
     return sgd(model, gradient, rate)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func precise(model: Precision, gradient: Precision, rate: float) => Precision {
     return sgd(model, gradient, rate)
 }

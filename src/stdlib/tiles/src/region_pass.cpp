@@ -103,11 +103,11 @@ class RegionPass final : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
           constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp), reportCalls_(reportCalls) {}
     const runtime::Program *apply(const runtime::Program *program, std::ostream &out) override {
-        // A `#gpu` scope's gradient is not expanded here: `grad` and `with_grad` are macro
-        // operators, and the pass that builds their derived graph ahead of time is `std::macro`
-        // (design principles 8), which the pipeline writes before this one. This pass is a
-        // consumer of that work, never its author: a scope that still holds an unexpanded macro
-        // operator is refused and the message names `std::macro`
+        // A `#on(tiles::gpu(0))` scope's gradient is not expanded here: `grad` and `with_grad` are
+        // macro operators, and the pass that builds their derived graph ahead of time is
+        // `std::macro` (design principles 8), which the pipeline writes before this one. This pass
+        // is a consumer of that work, never its author: a scope that still holds an unexpanded
+        // macro operator is refused and the message names `std::macro`
         // (docs/design/gpu/README.cn.md 2.6).
         //
         // The placement decision this step pins: the report is the query's answer for every
@@ -154,10 +154,10 @@ class RegionPass final : public RuntimeGraphRewritePass {
             safeFp_,
             &out);
         if (refusal != NullSlot) {
-            // A `#gpu` scope holds an operator the device cannot run: the pass cannot keep the
-            // scope's promise, so it fails, and its failure is an error value (design principles
-            // 9.1). The driver stops the pipeline at this pass and reports it the way an error
-            // value nobody handled is (3.9). The diagnostic is the other refusal, the missing
+            // A `#on(tiles::gpu(0))` scope holds an operator the device cannot run: the pass cannot
+            // keep the scope's promise, so it fails, and its failure is an error value (design
+            // principles 9.1). The driver stops the pipeline at this pass and reports it the way an
+            // error value nobody handled is (3.9). The diagnostic is the other refusal, the missing
             // `std::macro`: the graphs are left unrewritten in both cases.
             failWithErrorValue(refusal);
             return nullptr;

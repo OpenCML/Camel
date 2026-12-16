@@ -1,3 +1,4 @@
+import tiles
 import { sum } from tensor
 import { benchmark, upload, download, run_preferred_resident } from tiles
 
@@ -14,12 +15,12 @@ func mask_and_count(a: int[4], b: int[4]) => (bool[4], int) {
     return (hits, sum(hits))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func equal_indices(a: int[4], b: int[4]) => bool[4] {
     return mask(a, b)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func count_as_float(x: bool[...]) => float {
     return float(counted(x))
 }

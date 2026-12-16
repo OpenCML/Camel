@@ -3,12 +3,14 @@
 /// portable graph hash must differ (docs/design/gpu/README.cn.md 4); it did not while the hash
 /// ignored region facts.
 
+import tiles
+
 func other() => int {
     return 5
 }
 
 func main() {
-    #gpu
+    #on(tiles::gpu(0))
     {
         7
     }

@@ -1,12 +1,14 @@
+import tiles
+
 import { timed } from time
 import { sum, take } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func gather(x: f32[...], ids: int[...]) => f32[...] {
     return take(x, ids)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func twice(x: f32[...]) => f32[...] {
     return x + x
 }

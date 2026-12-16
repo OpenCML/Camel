@@ -1,3 +1,5 @@
+import tiles
+
 import { grad } from autodiff
 import { from_array, to_array } from bytes
 import { from_bytes, gelu, reshape, shape, sum, to_bytes, transpose, zeros } from tensor
@@ -7,7 +9,7 @@ func weighted(dy: f32[...]) => f32 {
     return sum(gelu(x) * dy)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func activate(x: f32[...], dy: f32[...]) => (f32[...], f32[...]) {
     return (gelu(x), grad(weighted)<x>(dy))
 }

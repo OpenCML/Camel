@@ -4,12 +4,13 @@
 /*
  * The devices a pipeline may use (design principles 13.4; docs/design/gpu/README.cn.md 2).
  *
- * Placement is run-time configuration: the source states where computation belongs (`#gpu`,
- * `#cpu`) and which card and how many is given to the run, so the same program moves between
- * machines unchanged. `--devices` is that configuration. This is the one place it is stored: the
- * driver sets it before anything runs, and the module that executes on a device reads it (Tiles
- * selects the CUDA ordinal of the back end from it and names the memory of that device in its
- * resource declarations).
+ * Placement is run-time configuration: the source states where computation belongs
+ * (`#on(tiles::gpu(0))`,
+ * `#on(host)`) and which card and how many is given to the run, so the same program moves
+ * between machines unchanged. `--devices` is that configuration. This is the one place it is
+ * stored: the driver sets it before anything runs, and the module that executes on a device reads
+ * it (Tiles selects the CUDA ordinal of the back end from it and names the memory of that device in
+ * its resource declarations).
  *
  * The text of `--devices`:
  *

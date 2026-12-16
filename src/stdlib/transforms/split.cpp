@@ -3724,9 +3724,9 @@ SplitGraph buildSplitGraph(
     const GraphId backwardId =
         group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
     // Both halves run the source's code, so both carry the source's body tags: a placement is a
-    // fact of the body region (`#gpu` written on the function, which the back end reads from region
-    // 0), and a cut of a device function is device code in both halves -- the rule the pullback
-    // follows
+    // fact of the body region (`#on(tiles::gpu(0))` written on the function, which the back end
+    // reads from region 0), and a cut of a device function is device code in both halves -- the
+    // rule the pullback follows
     // (`autodiff/pullback.cpp`, `Engine::build`: "A pullback carries its function's body tags, so a
     // backward of a device function is device code"). Without it `tiles::compile` reads the two
     // members as host graphs, and the derivative of device code is then built at run time against

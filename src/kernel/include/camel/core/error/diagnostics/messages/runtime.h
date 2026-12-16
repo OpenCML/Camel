@@ -83,8 +83,8 @@ enum class RuntimeDiag : uint32_t {
     // BackendUnavailable (the host runs the program); this is the run's own configuration
     // naming a device that must exist (design principles 13.4).
     DeviceUnavailable = 0x000070,
-    // An operator written inside a `#gpu` scope (design principles 13.4) has no device
-    // implementation, and a `#gpu` scope whose device program the back end cannot build -- the shape
+    // An operator written inside a `#on(tiles::gpu(0))` scope (design principles 13.4) has no device
+    // implementation, and a `#on(tiles::gpu(0))` scope whose device program the back end cannot build -- the shape
     // or the calling convention of this use, or an operator the graph the scope calls brings that has
     // none. Both are one refusal of one promise, found by the pass `tiles::compile` while it runs; the
     // pass is `(f: F) => F!` (design principles 9.1), so the failure is the error value
@@ -93,13 +93,18 @@ enum class RuntimeDiag : uint32_t {
     // graph, and the report is then the one an error value nobody handled gets.
     // The same promise refused while the program runs, because the pass deferred the shape to the
     // actual arguments and the device turns them down: the operator that asked for the device program
-    // of a graph a `#gpu` scope covers (`run_compiled`, `run_preferred_resident`) reports it instead
+    // of a graph a `#on(tiles::gpu(0))` scope covers (`run_compiled`, `run_preferred_resident`) reports it instead
     // of replaying the graph on the host (GPU design 6.1). That discovery is the run's own, so it is a
     // runtime fault and stays a diagnostic.
     GpuScopeNoDeviceProgram = 0x0001A7,
-    HostArrayAccess         = 0x000227,
+    // A claiming pass met a place it cannot run: a `tiles.gpu(i)` whose index is not 0, or a place
+    // Tiles does not define inside a scope `tiles::compile` claims. A foreign place outside every
+    // claimed scope is the host's and is not diagnosed. The report is the pass's own finding, known
+    // before any device is asked, and names the place as written and the node it was read from.
+    PlaceUnavailable = 0x0001CD,
+    HostArrayAccess  = 0x000227,
     // An operator the device back end has no use of, asked for by an operator that needs one
-    // (`inspect`, `source`, `benchmark`, `regions`). No `#gpu` scope is claimed: the graph may be a
+    // (`inspect`, `source`, `benchmark`, `regions`). No `#on(tiles::gpu(0))` scope is claimed: the graph may be a
     // function no tag covers (`source<noisy>`) or one segment of a scope the pass has cut, and a
     // capability miss is a scheduling decision rather than a fault
     // (`tiles/internal/capability.h`).
@@ -110,7 +115,7 @@ enum class RuntimeDiag : uint32_t {
     // report names the missing ordinal; here nothing was named and the operator's own need is what
     // cannot be met.
     DeviceNotSelected = 0x0001AB,
-    // A `#gpu` scope that still holds a macro operator (`grad`, `with_grad`) when it is compiled: the
+    // A `#on(tiles::gpu(0))` scope that still holds a macro operator (`grad`, `with_grad`) when it is compiled: the
     // derived graph has to exist while the passes run, and the pass that builds it is `std::macro`,
     // which the pipeline does not contain. The defect is the pipeline, not the program, so the message
     // names the pass to put before this one.

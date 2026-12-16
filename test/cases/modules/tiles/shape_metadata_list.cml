@@ -1,12 +1,14 @@
+import tiles
+
 import { reshape, shape } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func divide_axis(x: f32[...], groups: int) => f32[...] {
     let dims = shape(x)
     return reshape<[dims[0], groups, dims[1] / groups]>(x) + 1.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func from_payload(x: f32[...], choice: int[]) => f32[...] {
     let dims = shape(x)
     return reshape<[dims[0], choice[0]]>(x) + 1.0

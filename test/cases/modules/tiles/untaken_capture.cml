@@ -1,8 +1,10 @@
+import tiles
+
 import { sum } from tensor
 
 type Worker = () => f32 pure
 
-#gpu
+#on(tiles::gpu(0))
 func factory(taken: bool, x: f32[...], zero: f32) => (f32, Worker) sync {
     let visible = if taken then sum(x + x) else zero
     let work = func () => f32 { return sum(x) }

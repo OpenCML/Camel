@@ -1,19 +1,21 @@
+import tiles
+
 import { permute, reshape, transpose } from tensor
 
 // A layout operator writes no element: its result is the operand read in another order, and the
 // device program for it is the address the core's own index instance gives. The three here are the
 // ones a training step turns a tensor with, and the pass accepts a scope that holds them.
-#gpu
+#on(tiles::gpu(0))
 func turned(x: f32[2, 3]) => f32[3, 2] {
     return permute<[1, 0]>(x)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func swapped(x: f32[2, 3]) => f32[3, 2] {
     return transpose(x)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func flattened(x: f32[2, 3]) => f32[6] {
     return reshape<[6]>(x)
 }

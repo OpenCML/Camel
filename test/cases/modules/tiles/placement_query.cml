@@ -2,14 +2,16 @@
 /// then the nearest tagged region, then the function body; an untagged graph is the host.
 /// `tiles::compile` prints the answer for every graph as `TILES_PLACEMENT`; the pass does not
 /// switch an executor on it yet, and these graphs need not run for the answer to be printed.
+import tiles
+
 import tensor
 
-// The body is `#gpu`, so the graph is a device unit; the `#cpu` block it writes is the inner
+// The body is `#on(tiles::gpu(0))`, so the graph is a device unit; the `#on(host)` block it writes is the inner
 // scope and wins, so those nodes are the host. `plain` is untagged: its own nodes are the host.
-#gpu
+#on(tiles::gpu(0))
 func on_device(x: f32[...]) => f32[...] {
     let y = x * 2.0
-    #cpu
+    #on(host)
     {
         let z = y + 3.0
         return z * 4.0
@@ -20,14 +22,14 @@ func plain(x: f32[...]) => f32[...] {
     return x + 1.0
 }
 
-// The body of an untagged function is a `#gpu` block, and that block writes a `#cpu` block:
+// The body of an untagged function is a `#on(tiles::gpu(0))` block, and that block writes a `#on(host)` block:
 // the graph body has no fact (the host's), the block's nodes are on the device, and the inner
 // block wins over the outer one.
 func blocks(x: f32[...]) => f32[...] {
-    #gpu
+    #on(tiles::gpu(0))
     {
         let b = x * 2.0
-        #cpu
+        #on(host)
         {
             let c = b + 1.0
             return c

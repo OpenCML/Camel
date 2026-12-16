@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
+364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -375,6 +375,7 @@ prints one entry.
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x040001CC` | [RuntimeDiag::ImplBodyBeyondDeclaration](#implbodybeyonddeclaration) | Error | no |
+| `0x040001CD` | [RuntimeDiag::PlaceUnavailable](#placeunavailable) | Error | no |
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
@@ -5431,10 +5432,12 @@ One node has one value for a fact. Write one of the tags here, or put the other 
 **Example** (`test/cases/compile/tags/placement_conflict.cml`, run as `camel test/cases/compile/tags/placement_conflict.cml`)
 
 ```camel
-/// Two placement labels on one node give one attribute key two values: a conflict, not a
+/// Two placements on one node give one attribute key two values: a conflict, not a
 /// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
 
-#[gpu, cpu]
+import tiles
+
+#[on(tiles::gpu(0)), on(host)]
 func both(x: int) => int {
     return x
 }
@@ -11875,28 +11878,29 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-`#gpu` scope '{0}': {1} ({2}).
+`#on(tiles::gpu(0))` scope '{0}': {1} ({2}).
 ```
 
 **Help**
 
 ```text
-The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
+The `#on(tiles::gpu(0))` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#on(host)` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
 ```
 
 **Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel --devices 0 test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
 
 ```camel
-/// (e) The runtime side of the same promise: `product` is `#gpu` but its signature is generic,
+/// (e) The runtime side of the same promise: `product` is `#on(tiles::gpu(0))` but its signature is generic,
 /// so the compile pass cannot see the rank until the call site. The actual arguments are rank 1,
 /// the device back end refuses the shape, and the run reports it instead of replaying the graph
 /// on the host (GPU design 6.1). The compile pass defers this case on purpose: shows that a
 /// shape the types do not fix may still compile with the actual arguments.
 
+import tiles
 import { reshape } from tensor
 import { run_preferred_resident, download } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func product(a: f32[...], b: f32[...]) => f32[...] {
     return a @ b
 }
@@ -11955,18 +11959,20 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-`#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.
+`#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.
 ```
 
 **Help**
 
 ```text
-`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#gpu` scope.
+`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#on(tiles::gpu(0))` scope.
 ```
 
 **Example** (`test/cases/gpu/nofallback/grad_expand.cml`, run as `CUDA_VISIBLE_DEVICES=-1 camel --devices cpu test/cases/gpu/nofallback/grad_expand.cml tiles::compile std::nvm`)
 
 ```camel
+import tiles
+
 import { with_grad } from autodiff
 import { abs, reshape, sum } from tensor
 
@@ -11975,13 +11981,13 @@ type M = {
     x: f32[2, 3]
 }
 
-#gpu
+#on(tiles::gpu(0))
 with <m: M>
 func loss() => f32 sync {
     return sum(m.x * m.p0)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(m: M) => f32[3] sync {
     let vg = with_grad(loss)<m>()
     return vg.1.p0
@@ -12025,7 +12031,7 @@ None: runtime: the report is raised while the program runs, and the repair is in
 **Help**
 
 ```text
-The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#gpu` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.
+The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#on(tiles::gpu(0))` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.
 ```
 
 **Example** (`test/cases/modules/tiles/reject_effect.cml`, run as `camel test/cases/modules/tiles/reject_effect.cml`)
@@ -12080,10 +12086,11 @@ Name a device this machine has (--devices <ordinal>), or drop the operator that 
 /// Red when: the report runs the segments with inputs it does not have, times the wrapper, or
 /// says the runtime broke where the run has no device.
 
+import tiles
 import { reshape } from tensor
 import { benchmark } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func pair(x: f32[3]) => f32[3] {
     let y = x * 2.0
     let z = y + 3.0
@@ -12580,6 +12587,45 @@ func main() sync {
     let d = jvp(use)
     let (y, dy) = d(u, 2.0, (), 1.0)
     'jvp y={} dy={}'->format<y, dy>->println
+}
+```
+
+### PlaceUnavailable
+
+`0x040001CD` · Error · `RuntimeDiag::PlaceUnavailable`
+
+**Fix**
+
+None: runtime: the place is written in the program and the pass cannot provide it
+
+**Message**
+
+```text
+`tiles::compile` cannot claim place {0} at node {1} of scope '{2}'.
+```
+
+**Help**
+
+```text
+`#on` names a place the library defines, or the host; this pass claims `#on(tiles::gpu(0))` scopes and the places they reach. Use `tiles::gpu(0)` for the device, `host` for the host, or move the foreign place outside the claimed scope. A place the pass cannot claim is never replayed on the host.
+```
+
+**Example** (`test/cases/modules/tiles/place_unavailable.cml`, run as `CUDA_VISIBLE_DEVICES=-1 camel test/cases/modules/tiles/place_unavailable.cml tiles::compile std::nvm`)
+
+```camel
+/// `tiles::gpu(1)` names the second device, and `tiles::compile` claims only the first: the
+/// pass refuses the place and names it and the node, whatever the machine has and whatever
+/// `--devices` says.
+import tiles
+import tensor
+
+#on(tiles::gpu(1))
+func second(x: f32[3]) => f32[3] {
+    return x * 2.0
+}
+
+func main() {
+    println(second([1.0, 2.0, 3.0] as f32[3]))
 }
 ```
 

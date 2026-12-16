@@ -52,7 +52,7 @@ void splitAdam(
     const auto attrs  = draft.nodeAttrs(original);
     const auto host   = core::attr::unite(
         attrs,
-        core::attr::single(core::attr::key("tiles.placement"), core::attr::symbol("cpu")));
+        core::attr::single(core::attr::key("on"), placeFactValue("std.host", 0)));
     const auto hostClock = core::attr::unite(
         host,
         core::attr::single(core::attr::key(nn::kAdamStateClockAttr), core::attr::unit()));

@@ -1,4 +1,4 @@
-/// A host effect inside a `#gpu` scope is the scope's boundary, not a refusal (docs/design/gpu/README.cn.md
+/// A host effect inside a `#on(tiles::gpu(0))` scope is the scope's boundary, not a refusal (docs/design/gpu/README.cn.md
 /// 2.4): `print` is not an operator the device must run, so it stays on the host and the value it
 /// observes is downloaded at the observation point. `std::profile` counts that synchronisation.
 ///
@@ -23,9 +23,11 @@
 /// Red when: the scope is refused for the effect, the effect does not run (nothing is printed), or
 /// the observation point is not transferred.
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func observed(x: f32[3]) => f32[3] sync {
     let y = x * 2.0
     println(sum(y))

@@ -1,18 +1,20 @@
 /**
- * Two `#gpu` scopes in one program, so the one warning a run without `--devices` says can be
+ * Two `#on(tiles::gpu(0))` scopes in one program, so the one warning a run without `--devices` says can be
  * counted: the warning is one line for the process, not one per graph (design principles 13.4).
  * `double` and `plus` are their host twins: a program that falls back computes what it would have
  * computed on the device, so the two numbers are the twin's numbers.
  */
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func double(x: f32[3]) => f32[3] {
     x * 2.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func plus(x: f32[3]) => f32[3] {
     x + 1.0
 }

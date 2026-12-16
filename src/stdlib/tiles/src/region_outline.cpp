@@ -687,11 +687,29 @@ static const runtime::Program *outlineRegionsAttempt(
     std::vector<std::pair<rt::GCGraph *, rt::GraphId>> namedCallees;
     std::vector<OriginalCapture> originalCaptures;
     const auto graphs = session.collectReachableRuntimeGraphs();
-    // A `#gpu` scope promises that the device runs everything written in it, and (GPU design 2.3,
-    // 2.4) the functions it calls are part of that scope. Code written in an arm or a loop of a
-    // covered graph is that region's segment, not a reason to fall back to the host (2.5), so the
-    // scope map is built before the analysis and answers it.
+    // A `#on(tiles::gpu(0))` scope promises that the device runs everything written in it, and (GPU
+    // design 2.3, 2.4) the functions it calls are part of that scope. Code written in an arm or a
+    // loop of a covered graph is that region's segment, not a reason to fall back to the host
+    // (2.5), so the scope map is built before the analysis and answers it.
     const GpuScopes scopes(*program);
+    if (refuseGpuScopes) {
+        // A place the pass cannot claim is refused before the analysis: `tiles.gpu(i)` with
+        // i != 0 anywhere, and a place Tiles does not define inside a claimed scope. The refusal
+        // is a diagnostic because the place is written in the program, not a device capability
+        // discovered while the scope is compiled; the graphs are left unrewritten.
+        size_t refusedPlaces = 0;
+        for (const auto &place : unavailablePlaces(*program, scopes)) {
+            auto diag = context.rtmDiags()->of(core::error::RuntimeDiag::PlaceUnavailable);
+            if (place.origin != camel::source::kInvalidOriginId) {
+                diag.atOrigin(static_cast<camel::source::origin_id_t>(place.origin));
+            }
+            diag.commit(place.place, place.node, place.scope);
+            ++refusedPlaces;
+        }
+        if (refusedPlaces != 0) {
+            return program;
+        }
+    }
     // What the analysis is told about the device is the target of the pass, not the statement of a
     // scope: a pass that outlines for the device (`device` set) means what it cuts, so under it
     // every node the program did not place on the host by a fact of its own answers to the device.
@@ -718,9 +736,10 @@ static const runtime::Program *outlineRegionsAttempt(
         }
         analyses.emplace(graph, std::move(analysis));
     }
-    // Whether `id` is inside a `#gpu` scope: a device answer places it there directly, and a graph
-    // the scope reaches places every node it did not explicitly tag for the host. A `#cpu` fact
-    // is the host escape the design keeps, so it is never part of a device promise.
+    // Whether `id` is inside a `#on(tiles::gpu(0))` scope: a device answer places it there
+    // directly, and a graph the scope reaches places every node it did not explicitly tag for the
+    // host. A `#on(host)` fact is the host escape the design keeps, so it is never part of a
+    // device promise.
     const auto nodeInScope = [&](auto &graph, rt::gc_node_ref_t id) {
         return scopes.covers(graph, id);
     };
@@ -972,8 +991,8 @@ static const runtime::Program *outlineRegionsAttempt(
                     if (!refusalsText.empty())
                         refusalsText += "; ";
                     const auto text = list(entries, predicateInName);
-                    refusalsText += "`#gpu` scope '" + scopeName + "': " + text.first + tail +
-                                    " (" + text.second + ")";
+                    refusalsText += "`#on(tiles::gpu(0))` scope '" + scopeName +
+                                    "': " + text.first + tail + " (" + text.second + ")";
                     if (refusalsOrigin == camel::source::kInvalidOriginId)
                         refusalsOrigin = entries.front().origin;
                 };
@@ -1085,7 +1104,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 namespace attr = core::attr;
                 extracted.graph->edit().setRegionAttrs(
                     0,
-                    attr::single(attr::key("tiles.placement"), attr::symbol("gpu")));
+                    attr::single(attr::key("on"), placeFactValue("tiles.gpu", 0)));
             }
             const auto name = graph->name() + "/tiles.region/" + std::to_string(count++);
             // Named after the graph the region was taken out of, so it answers about its name the
@@ -1136,7 +1155,8 @@ static const runtime::Program *outlineRegionsAttempt(
                         *error = core::rtdata::makeError(
                             "GpuScopeUnsupported",
                             std::format(
-                                "`#gpu` scope '{}': operator '{}' has no device program ({}): {}",
+                                "`#on(tiles::gpu(0))` scope '{}': operator '{}' has no device "
+                                "program ({}): {}",
                                 scopeNameOf(*graph),
                                 who,
                                 shape ? "no device program for this shape"

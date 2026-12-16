@@ -2,19 +2,19 @@ import tiles
 import { softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func forward_first(logits: f32[...], labels: i64[...]) => (float, f32[...]) {
     let loss = softmax_cross_entropy(logits, labels)
     let grad = softmax_cross_entropy_grad(logits, labels, 1.0)
     return (loss, grad)
 }
-#gpu
+#on(tiles::gpu(0))
 func backward_first(logits: f32[...], labels: i64[...]) => (f32[...], float) {
     let grad = softmax_cross_entropy_grad(logits, labels, 1.0)
     let loss = softmax_cross_entropy(logits, labels)
     return (grad, loss)
 }
-#gpu
+#on(tiles::gpu(0))
 func host_between(logits: f32[...], labels: i64[...]) => (float, f32[...]) sync {
     let loss = softmax_cross_entropy(logits, labels)
     println('loss is observed', loss)

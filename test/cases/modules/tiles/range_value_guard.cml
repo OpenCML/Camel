@@ -1,6 +1,8 @@
+import tiles
+
 import { relu } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func payload_guard(x: f32[...], value: int) => f32[...] {
     return if value >= 0 then relu(x) else fail('InvalidArgument', 'value below zero')
 }

@@ -223,9 +223,9 @@ bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_
  * constants, and `foldTypedOperators` (generic.h) offers every operator of a program to it on its
  * own, for a pass that reads a graph structurally before it rewrites it. The second caller exists
  * because what the fold decides can be the difference between a graph a consumer accepts and one
- * it refuses -- `tiles::compile` cuts a `#gpu` scope into segments, and a `shape` operator inside
- * one is an operator no device program exists for, while the constant folded here is a value the
- * segment reads.
+ * it refuses -- `tiles::compile` cuts a `#on(tiles::gpu(0))` scope into segments, and a `shape`
+ * operator inside one is an operator no device program exists for, while the constant folded here
+ * is a value the segment reads.
  *
  * `roots` keeps a value the fold materializes alive until the commit moves it into the graph's
  * static area; it must outlive the transaction's commit, which is why it is the caller's.

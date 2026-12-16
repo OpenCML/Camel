@@ -274,8 +274,8 @@ bool Analysis::addCall(const rt::GCGraph &graph, Node id) {
         observedCallees_.push_back(callee);
         return false;
     };
-    if (placementOf(graph.view(), id).fact == "cpu" ||
-        bodyPlacementOf(callee->view()).fact == "cpu")
+    if (placementOf(graph.view(), id).fact == "host" ||
+        bodyPlacementOf(callee->view()).fact == "host")
         return refuseCall();
     const auto norm     = graph.normInputsOf(id);
     auto with           = graph.withInputsOf(id);

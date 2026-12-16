@@ -1013,7 +1013,7 @@ const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
   .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
 const scale = rows.find((row) => row.graph === 'scale')
 const main = rows.find((row) => row.graph === 'main')
-assert(scale && scale.body === 'gpu-required' && scale.body_fact === 'gpu', JSON.stringify(rows))
+assert(scale && scale.body === 'gpu-required' && scale.body_fact === 'tiles.gpu(0)', JSON.stringify(rows))
 assert(main && main.body === 'host' && main.gpu_required === 0, JSON.stringify(rows))
 }
 """
@@ -1023,7 +1023,7 @@ timeout_ms = 30000
 name = "gpu_scope.unsupported_operator_is_a_compile_error"
 kind = "negative"
 case = "../../../cases/modules/tiles/gpu_scope_refusal.cml"
-# `tanh` is pure, but the device back end does not lower it. A `#gpu` scope promises the device
+# `tanh` is pure, but the device back end does not lower it. A `#on(tiles::gpu(0))` scope promises the device
 # runs everything written in it, so the pass fails instead of falling back silently: `compile` is
 # `(f: F) => F!` (design principles 9.1), and its failure is the error value `GpuScopeUnsupported`,
 # which names the scope and the operator. It reaches the exit unhandled, so it is reported on
@@ -1032,16 +1032,16 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_stderr_contains = ["GpuScopeUnsupported", "`#gpu` scope 'activate'", "operator 'tensor:tanh'", "no device implementation"]
-expect_stdout_not_contains = ["`#gpu` scope 'activate'"]
+expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'activate'", "operator 'tensor:tanh'", "no device implementation"]
+expect_stdout_not_contains = ["`#on(tiles::gpu(0))` scope 'activate'"]
 timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.cpu_scope_is_not_refused"
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_cpu_escape.cml"
-# `#cpu` writes the same placement key with the value `cpu`: the placement query answers the
-# host, so an unsupported-for-device operator in a `#cpu` scope stays there and the program runs.
+# `#on(std.host)` writes the same placement key with the value `cpu`: the placement query answers the
+# host, so an unsupported-for-device operator in a `#on(std.host)` scope stays there and the program runs.
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -1049,8 +1049,93 @@ expect_stdout_contains = ["2.72"]
 timeout_ms = 30000
 
 [[tests]]
+name = "place.unavailable_second_device_without_flag"
+desc = "`tiles::gpu(1)` asks for the second device, which `tiles::compile` does not claim: the pass refuses the place and names it and the node of the scope it is written in, with or without a device flag. The failure is the new `PlaceUnavailable` diagnostic, not a silent fallback to the host."
+kind = "negative"
+case = "../../../cases/modules/tiles/place_unavailable.cml"
+args = ["${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::PlaceUnavailable"
+expect_stderr_contains = ["tiles.gpu(1)", "second"]
+
+[[tests]]
+name = "place.unavailable_second_device_with_cpu_devices"
+desc = "The refusal of `tiles::gpu(1)` does not depend on `--devices`: asking for the CPU does not turn the second device into the host."
+kind = "negative"
+case = "../../../cases/modules/tiles/place_unavailable.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::PlaceUnavailable"
+expect_stderr_contains = ["tiles.gpu(1)"]
+
+[[tests]]
+name = "place.foreign_place_in_claimed_scope"
+desc = "A place Tiles does not define, written inside a `tiles::gpu(0)` scope, is refused by `tiles::compile`: the pass names the foreign kind and index and the node, rather than falling back to the host."
+kind = "negative"
+case = "../../../cases/modules/tiles/place_foreign.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::PlaceUnavailable"
+expect_stderr_contains = ["local.place", "claimed"]
+
+[[tests]]
+name = "place.foreign_place_outside_claim"
+desc = "A foreign place outside any scope Tiles claims is not refused: no pass claimed it, so the host computes the same values. An explicit `host` exit keeps a foreign place outside even when it is written inside a device scope's syntactic extent."
+kind = "behavior"
+case = "../../../cases/modules/tiles/place_foreign_outside.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+assert(lines.filter((line) => line === '3').length === 2, JSON.stringify(lines))
+}
+"""
+
+[[tests]]
+name = "place.no_compile_same_values"
+desc = "Without `tiles::compile`, a place is a fact no pass reads: the host computes the same values, and a place the pass would refuse (`tiles::gpu(1)`) is not refused."
+kind = "behavior"
+case = "../../../cases/modules/tiles/place_without_compile.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').filter(Boolean)
+assert(lines.slice(-2).join('|') === '4|6', JSON.stringify(lines))
+}
+"""
+
+[[tests]]
+name = "place.host_exit_function_from_device"
+desc = "A `host` function called from a `tiles::gpu(0)` scope is the written way out: the call crosses the boundary and the host computes it, while the rest of the scope stays a device unit. The placement report shows the device unit and its host node."
+kind = "behavior"
+case = "../../../cases/modules/tiles/place_host_exit_from_device.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').filter(Boolean)
+assert(lines.at(-1) === '[3.0, 5.0, 7.0]', JSON.stringify(lines.slice(-4)))
+const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
+  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
+const device = rows.find((row) => row.graph === 'device')
+assert(device, JSON.stringify(rows))
+assert(device.body === 'gpu-required' && device.body_fact === 'tiles.gpu(0)', JSON.stringify(device))
+assert(device.gpu_required > 0 && device.host > 0, JSON.stringify(device))
+const helper = rows.find((row) => row.graph === 'helper')
+assert(helper && helper.body === 'host' && helper.body_fact === 'host', JSON.stringify(helper))
+}
+"""
+
+[[tests]]
 name = "resident_cpu_block"
-desc = "A `#cpu` block between two device regions is a boundary, and the residency conclusion names it: the block reads one device value (one download: `y`, read twice) and writes one (one upload), with nothing per round, and the program's number is the untagged program's."
+desc = "A `#on(std.host)` block between two device regions is a boundary, and the residency conclusion names it: the block reads one device value (one download: `y`, read twice) and writes one (one upload), with nothing per round, and the program's number is the untagged program's."
 kind = "behavior"
 case = "../../../cases/modules/tiles/resident_cpu_block.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1111,7 +1196,7 @@ expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven devic
 
 [[tests]]
 name = "placement.query"
-desc = "The placement query resolves a node from its own fact, then the nearest tagged region, then the function body. `tiles::compile` prints the answer as one TILES_PLACEMENT JSON line per graph; the pass still does not choose an executor. A nested `#cpu` block overrides an outer `#gpu` block, an untagged function is the host, and a `#gpu` body is a device unit with a host escape inside it."
+desc = "The placement query resolves a node from its own fact, then the nearest tagged region, then the function body. `tiles::compile` prints the answer as one TILES_PLACEMENT JSON line per graph; the pass still does not choose an executor. A nested `#on(std.host)` block overrides an outer `#on(tiles::gpu(0))` block, an untagged function is the host, and a `#on(tiles::gpu(0))` body is a device unit with a host escape inside it."
 kind = "behavior"
 case = "../../../cases/modules/tiles/placement_query.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1129,13 +1214,13 @@ const graph = (name) => {
   assert(found, `no placement line for ${name}: ${rows.map((r) => r.graph)}`)
   return found
 }
-// The tagged function is a device unit; its `#cpu` block is the inner scope and wins.
+// The tagged function is a device unit; its `#on(std.host)` block is the inner scope and wins.
 const onDevice = graph('on_device')
 assert(onDevice.body === 'gpu-required', onDevice.body)
-assert(onDevice.body_fact === 'gpu', onDevice.body_fact)
+assert(onDevice.body_fact === 'tiles.gpu(0)', onDevice.body_fact)
 assert(onDevice.gpu_required > 0, JSON.stringify(onDevice))
 assert(onDevice.host > 0, JSON.stringify(onDevice))
-const escaped = onDevice.regions.find((region) => region.fact === 'cpu')
+const escaped = onDevice.regions.find((region) => region.fact === 'host')
 assert(escaped, JSON.stringify(onDevice.regions))
 assert(escaped.host > 0 && escaped.gpu === 0 && escaped.gpu_required === 0,
   JSON.stringify(escaped))
@@ -1145,14 +1230,14 @@ assert(plain.body === 'host', plain.body)
 assert(plain.body_fact === '', plain.body_fact)
 assert(plain.gpu === 0 && plain.gpu_required === 0, JSON.stringify(plain))
 assert(plain.host === plain.nodes, JSON.stringify(plain))
-// An untagged graph whose body is a `#gpu` block: the block's nodes are on the device, the
-// graph body is not, and the `#cpu` block inside it is the inner scope.
+// An untagged graph whose body is a `#on(tiles::gpu(0))` block: the block's nodes are on the device, the
+// graph body is not, and the `#on(std.host)` block inside it is the inner scope.
 const blocks = graph('blocks')
 assert(blocks.body === 'host', blocks.body)
 assert(blocks.gpu > 0, JSON.stringify(blocks))
 assert(blocks.gpu_required === 0, JSON.stringify(blocks))
-const outer = blocks.regions.find((region) => region.fact === 'gpu')
-const inner = blocks.regions.find((region) => region.fact === 'cpu')
+const outer = blocks.regions.find((region) => region.fact === 'tiles.gpu(0)')
+const inner = blocks.regions.find((region) => region.fact === 'host')
 assert(outer && outer.gpu > 0 && outer.host === 0 && outer.gpu_required === 0,
   JSON.stringify(blocks.regions))
 assert(inner && inner.host > 0 && inner.gpu === 0 && inner.gpu_required === 0,
@@ -1192,7 +1277,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "public_region_graph"
-desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#gpu`, and only those: `chain`, `detour` (split in two at its `#cpu` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/gpu/README.cn.md 2.3)."
+desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#on(tiles::gpu(0))`, and only those: `chain`, `detour` (split in two at its `#on(std.host)` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/gpu/README.cn.md 2.3)."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/public_pass_graph.py"
@@ -1224,7 +1309,7 @@ timeout_ms = 30000
 # a literal operand beside a tensor takes the tensor's element type (design principles 5.1),
 # so `x * 2.0` leaves no f64 operand on the graph. Before this the graph carried one, and the
 # device program builder excluded the operator as a `scalar_tensor_operand` (no f64 scalar
-# lowering), so every `#gpu` scope that scaled by a constant was refused.
+# lowering), so every `#on(tiles::gpu(0))` scope that scaled by a constant was refused.
 
 [[tests]]
 name = "literal.tensor_element_type_is_a_segment"
@@ -1260,7 +1345,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "literal.tensor_element_type_gpu_scope_compiles"
-desc = "The `#gpu` scopes of the same program compile: no device program is refused, `tiles::compile` accepts every tagged function as a device unit, and the host still computes the values (no CUDA device here). The run used to stop at `#gpu` scope 'scale' with `operator 'tensor:multiply' has no device program`."
+desc = "The `#on(tiles::gpu(0))` scopes of the same program compile: no device program is refused, `tiles::compile` accepts every tagged function as a device unit, and the host still computes the values (no CUDA device here). The run used to stop at `#on(tiles::gpu(0))` scope 'scale' with `operator 'tensor:multiply' has no device program`."
 kind = "behavior"
 case = "../../../cases/gpu/nofallback/scalar_literal.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1275,7 +1360,7 @@ const byName = new Map(rows.map((row) => [row.graph, row]))
 for (const name of ['scale', 'shift', 'divide', 'bf16_scale']) {
   const row = byName.get(name)
   assert(row, `no placement line for ${name}`)
-  assert(row.body === 'gpu-required' && row.body_fact === 'gpu' && row.gpu_required === 3,
+  assert(row.body === 'gpu-required' && row.body_fact === 'tiles.gpu(0)' && row.gpu_required === 3,
     `${name} must be a device unit: ${JSON.stringify(row)}`)
 }
 assert(byName.get('main').body === 'host', JSON.stringify(byName.get('main')))
@@ -1284,7 +1369,7 @@ assert(input.stdout.includes('12.0') && input.stdout.includes('-3.0'), input.std
 """
 timeout_ms = 30000
 
-# A `bf16` or `f16` tensor of a `#gpu` scope: the type gate reads the element type and its two
+# A `bf16` or `f16` tensor of a `#on(tiles::gpu(0))` scope: the type gate reads the element type and its two
 # bytes, so the node is no longer excluded as `unresolved_type`, and this back end carries no device
 # kernel for a two-byte element -- which the plan says in its own words instead of blaming the type.
 # The reason is an id (`device_element_kernel_missing`) because it answers "who is missing the
@@ -1295,7 +1380,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "narrow.type_gate_reads_the_element_type"
-desc = "The region analysis of a `#gpu` scope over a `bf16` and an `f16` tensor names the device's missing kernel (`device_element_kernel_missing`) and never `unresolved_type`: the type gate read the element type, so the reason it is in no region is a kernel this back end does not carry for a two-byte element. The host still computes both results (2.0), so the scope keeps working."
+desc = "The region analysis of a `#on(tiles::gpu(0))` scope over a `bf16` and an `f16` tensor names the device's missing kernel (`device_element_kernel_missing`) and never `unresolved_type`: the type gate read the element type, so the reason it is in no region is a kernel this back end does not carry for a two-byte element. The host still computes both results (2.0), so the scope keeps working."
 kind = "behavior"
 case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
@@ -1337,7 +1422,7 @@ timeout_ms = 30000
 # computing the narrow element on the host inside a scope that is a device unit.
 [[tests]]
 name = "narrow.device_has_no_kernel_for_the_element"
-desc = "The same case with a device in use: `#gpu` scope 'double_bf16' is refused naming `tensor:multiply` and saying the device has no kernel for a bf16 element, under GpuScopeUnsupported -- the refusal is about the device half, and nothing runs on the host in its place."
+desc = "The same case with a device in use: `#on(tiles::gpu(0))` scope 'double_bf16' is refused naming `tensor:multiply` and saying the device has no kernel for a bf16 element, under GpuScopeUnsupported -- the refusal is about the device half, and nothing runs on the host in its place."
 kind = "behavior"
 case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
@@ -1346,14 +1431,14 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 # The whole sentence is pinned, not its pieces: this is the reading the lane reports, and a
 # refusal that names the device is only honest if the words say so.
-expect_stderr_contains = ["GpuScopeUnsupported: `#gpu` scope 'double_bf16': operator 'tensor:multiply' has no device program (the device has no kernel for a bf16 element)"]
+expect_stderr_contains = ["GpuScopeUnsupported: `#on(tiles::gpu(0))` scope 'double_bf16': operator 'tensor:multiply' has no device program (the device has no kernel for a bf16 element)"]
 expect_stdout_not_contains = ["2.0 2.0"]
 timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.inspect_segments"
 build = ["release"]
-desc = "What a `#gpu` scope is, read without a device (plan 2.1-2.3, 2.5): the body of a function tagged `#gpu` or `#cpu` is one segment of its own operators, an empty scope is planned as nothing at all (question 5: an empty scope is not a defect), and a body written in a loop keeps its segment in the loop."
+desc = "What a `#on(tiles::gpu(0))` scope is, read without a device (plan 2.1-2.3, 2.5): the body of a function tagged `#on(tiles::gpu(0))` or `#on(std.host)` is one segment of its own operators, an empty scope is planned as nothing at all (question 5: an empty scope is not a defect), and a body written in a loop keeps its segment in the loop."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_inspect.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
@@ -1383,7 +1468,7 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.placement_facts"
 build = ["release"]
-desc = "The placement fact the scope is (plan 2.1-2.3): the declaration of a `#gpu` function and every node written in it carry `gpu`, the body region is `gpu-required`, a `#cpu` body is the host's, and an empty `#gpu` scope is a device unit with no operator in it. Nothing warns: the tag has the reader it names."
+desc = "The placement fact the scope is (plan 2.1-2.3): the declaration of a `#on(tiles::gpu(0))` function and every node written in it carry `gpu`, the body region is `gpu-required`, a `#on(std.host)` body is the host's, and an empty `#on(tiles::gpu(0))` scope is a device unit with no operator in it. Nothing warns: the tag has the reader it names."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1402,12 +1487,12 @@ const row = (name) => {
 }
 for (const name of ['pair', 'empty', 'accumulated']) {
   const fact = row(name)
-  assert(fact.body === 'gpu-required' && fact.body_fact === 'gpu', `${name}: ${JSON.stringify(fact)}`)
+  assert(fact.body === 'gpu-required' && fact.body_fact === 'tiles.gpu(0)', `${name}: ${JSON.stringify(fact)}`)
   assert(fact.host === 0 && fact.gpu_required === fact.nodes, `${name}: ${JSON.stringify(fact)}`)
-  assert(fact.regions.length === 1 && fact.regions[0].fact === 'gpu', `${name}: ${JSON.stringify(fact.regions)}`)
+  assert(fact.regions.length === 1 && fact.regions[0].fact === 'tiles.gpu(0)', `${name}: ${JSON.stringify(fact.regions)}`)
 }
 const host = row('kept')
-assert(host.body === 'host' && host.body_fact === 'cpu' && host.gpu_required === 0,
+assert(host.body === 'host' && host.body_fact === 'host' && host.gpu_required === 0,
   `kept: ${JSON.stringify(host)}`)
 assert(input.stdout.includes('value 57.0'), input.stdout)
 assert(!lines.some((line) => line.includes('has no reader')), 'a tag with a reader warned about having none')
@@ -1424,7 +1509,7 @@ case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
-expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"cpu","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
+expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"host","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1435,7 +1520,7 @@ case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
-expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"gpu","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"cpu","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
+expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"host","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
 timeout_ms = 60000
 # Slow layer: over the 2 s the fast layer allows -- 2.92 s of
 # child wall clock.
@@ -1443,7 +1528,7 @@ tier = "slow"
 
 [[tests]]
 name = "gpu_scope.host_effect_is_the_boundary"
-desc = "A host effect in a `#gpu` scope is the scope's boundary, not a refusal (plan 2.4, question 3): `println` written between two device operators stays on the host, and the scope is still one device unit around it. Before the rule the same program stopped with 'cannot run on the device' on `:io/println`, and the effect could not be written at all. The effect is a statement of the body's chain and the pass cuts the body into segments beside it, so the scope runs as two segments with the effect between them: a statement a segment replaces hands its place in the chain, and what that place carried, to the call that replaces it. `--devices cpu` runs the segments on the host, writes no transfer at all, and still prints what the effect observes — nothing waits, so the run counts no synchronisation. While the fix was missing the effect kept no edge to the exit, so the run printed `main`'s observation alone with the effect's transfer beside it, unwritten: this entry is red on exactly that, the body's line is missing."
+desc = "A host effect in a `#on(tiles::gpu(0))` scope is the scope's boundary, not a refusal (plan 2.4, question 3): `println` written between two device operators stays on the host, and the scope is still one device unit around it. Before the rule the same program stopped with 'cannot run on the device' on `:io/println`, and the effect could not be written at all. The effect is a statement of the body's chain and the pass cuts the body into segments beside it, so the scope runs as two segments with the effect between them: a statement a segment replaces hands its place in the chain, and what that place carried, to the call that replaces it. `--devices cpu` runs the segments on the host, writes no transfer at all, and still prints what the effect observes — nothing waits, so the run counts no synchronisation. While the fix was missing the effect kept no edge to the exit, so the run printed `main`'s observation alone with the effect's transfer beside it, unwritten: this entry is red on exactly that, the body's line is missing."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_host_effect.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1462,7 +1547,7 @@ assert(result > observed, input.stdout)
 const row = lines.find((line) => line.startsWith('TILES_PLACEMENT ') && line.includes('"graph":"observed"'))
 assert(row, JSON.stringify(lines))
 const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'gpu' && report.host === 0, row)
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)' && report.host === 0, row)
 }
 """
 timeout_ms = 30000
@@ -1499,7 +1584,7 @@ tier = "slow"
 [[tests]]
 name = "gpu_scope.write_outside_a_sync_block_runs_and_is_not_warned"
 build = ["release"]
-desc = "A write to a resource outside the program is used by the region it is written in (design principles 3.1): a `println` written in a `#gpu` function body that is not a sync block runs, and nothing is reported for it -- the warning that named a statement which does not run went with the region roots. What stays demand-driven is a read. The reading belongs to the program and not to the device, so it holds whether the scope is cut into segments or not -- this entry is the run without `tiles::compile`, and it is red when the print stops running or when a warning is reported for it. The one diagnostic the program does report is the tag's, which the run without the pass carries."
+desc = "A write to a resource outside the program is used by the region it is written in (design principles 3.1): a `println` written in a `#on(tiles::gpu(0))` function body that is not a sync block runs, and nothing is reported for it -- the warning that named a statement which does not run went with the region roots. What stays demand-driven is a read. The reading belongs to the program and not to the device, so it holds whether the scope is cut into segments or not -- this entry is the run without `tiles::compile`, and it is red when the print stops running or when a warning is reported for it. The one diagnostic the program does report is the tag's, which the run without the pass carries."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_unused_effect.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm"]
@@ -1543,7 +1628,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.arm_effect_runs_only_in_the_arm_taken"
-desc = "A `println` written in an arm of a `#gpu` scope runs only when the program takes that arm: the arm is a region of its own, and a region runs the writes written in it, so only the arm the branch takes prints. A run that takes the first arm of one call and the second arm of the next prints each line once. The scope still runs on the device around the effects, and each arm is a segment of its own. Reading the arm's writes as the whole program's roots would run both arms, so both lines would be printed twice; that is the reading this entry pins (design principles 3.1, section 14, misreading 1)."
+desc = "A `println` written in an arm of a `#on(tiles::gpu(0))` scope runs only when the program takes that arm: the arm is a region of its own, and a region runs the writes written in it, so only the arm the branch takes prints. A run that takes the first arm of one call and the second arm of the next prints each line once. The scope still runs on the device around the effects, and each arm is a segment of its own. Reading the arm's writes as the whole program's roots would run both arms, so both lines would be printed twice; that is the reading this entry pins (design principles 3.1, section 14, misreading 1)."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_arm_effect.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1557,7 +1642,7 @@ assert(JSON.stringify(program) === JSON.stringify(['taken', '15.0', 'other arm',
 const row = lines.find((line) => line.startsWith('TILES_PLACEMENT ') && line.includes('"graph":"choose"'))
 assert(row, JSON.stringify(lines))
 const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'gpu', row)
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', row)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
@@ -1565,7 +1650,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.macro_needs_the_expansion_pass"
-desc = "A `#gpu` scope that still holds a macro operator is a pipeline defect, and the report names the pass that carries the expansion: `tiles::compile` consumes the derived graph, it never authors it (plan 2.6)."
+desc = "A `#on(tiles::gpu(0))` scope that still holds a macro operator is a pipeline defect, and the report names the pass that carries the expansion: `tiles::compile` consumes the derived graph, it never authors it (plan 2.6)."
 kind = "negative"
 case = "../../../cases/gpu/nofallback/grad_expand.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1573,7 +1658,7 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeMacroNotExpanded"
 expect_diagnostic_code = "0x040001A9"
-expect_output_contains = ["`#gpu` scope 'step'", "operator 'autodiff:with_grad'", "is a macro operator no pass has expanded", "put the pass 'std::macro' before this one"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "is a macro operator no pass has expanded", "put the pass 'std::macro' before this one"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1585,13 +1670,13 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_stderr_contains = ["GpuScopeUnsupported", "`#gpu` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
+expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
 expect_output_not_contains = ["is a macro operator no pass has expanded"]
 timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.macro_expansion_publishes_the_derived_graph"
-desc = "With `std::macro` before the pass the scope holds the derived graph instead of the macro operator, and every operator the backward pass writes is on the device capability list, so the pass accepts `grad(loss)` and the device computes the step: `TILES_PLACEMENT` shows `grad(loss)` as a `#gpu` body — the derived graph inherits the primal's placement (plan 2.3, 2.6) — and the values the scope produced are the ones its host twin produced (`moved 0.0`, `wrong 0.0`). Red when the derived graph is refused, when its placement is not the primal's, or when the scope and the host disagree."
+desc = "With `std::macro` before the pass the scope holds the derived graph instead of the macro operator, and every operator the backward pass writes is on the device capability list, so the pass accepts `grad(loss)` and the device computes the step: `TILES_PLACEMENT` shows `grad(loss)` as a `#on(tiles::gpu(0))` body — the derived graph inherits the primal's placement (plan 2.3, 2.6) — and the values the scope produced are the ones its host twin produced (`moved 0.0`, `wrong 0.0`). Red when the derived graph is refused, when its placement is not the primal's, or when the scope and the host disagree."
 kind = "behavior"
 case = "../../../cases/gpu/nofallback/grad_expand.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nvm"]
@@ -1605,7 +1690,7 @@ const lines = (input.normalized.stdout + input.normalized.stderr).split(NL).filt
 const row = lines.find((line) => line.startsWith('TILES_PLACEMENT') && line.includes('"graph":"grad(loss)"'))
 assert(row, `no placement row for grad(loss): ${JSON.stringify(lines.filter((l) => l.startsWith('TILES_PLACEMENT')).map((l) => l.slice(0, 80)))}`)
 const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'gpu', row)
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', row)
 assert(report.gpu_required === report.nodes, row)
 assert(!lines.some((l) => l.includes('autodiff:with_grad')), 'the scope still holds the runtime operator')
 const moved = lines.find((line) => line.startsWith('moved '))
@@ -1618,7 +1703,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.view_operators_compile_and_read_the_operand"
-desc = "The three operators a training step turns a tensor with — `permute`, `transpose` and `reshape` — write no element: what a device program for one is, is the address the core's own index instance gives, so the pass accepts a `#gpu` scope holding them instead of refusing it. The run prints what each one computed: the permuted and transposed `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` read `[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]`, and the reshaped one is the operand's own buffer read in the order it was written. Red when a scope with a layout operator is refused, or when the address it reads is the operand's coordinates instead of the result's."
+desc = "The three operators a training step turns a tensor with — `permute`, `transpose` and `reshape` — write no element: what a device program for one is, is the address the core's own index instance gives, so the pass accepts a `#on(tiles::gpu(0))` scope holding them instead of refusing it. The run prints what each one computed: the permuted and transposed `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` read `[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]`, and the reshaped one is the operand's own buffer read in the order it was written. Red when a scope with a layout operator is refused, or when the address it reads is the operand's coordinates instead of the result's."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_views.cml"
 args = ["${case}", "tiles::compile", "std::nvm"]
@@ -1638,7 +1723,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.report_reads_the_segments_a_pass_cut"
-desc = "`inspect`, `regions` and `source` on a `#gpu` function through `tiles::compile`: the scope is cut, so each operator reads the graph each exec call carries, one plan per segment (`{"segments":[{"call":9,"graph":"pair/tiles.region/1","plan":...}]}`), and `regions` reports the segments as segments — the exec call is not one of the wrapper's `excluded` entries, which said `context_arguments` because a call with context arguments has no plan of its own. The `value` line is the same program's result: the reading changed and the program did not. Red when a report operator reads the wrapper instead of the segments a pass cut, or when the cut scope stops computing its value."
+desc = "`inspect`, `regions` and `source` on a `#on(tiles::gpu(0))` function through `tiles::compile`: the scope is cut, so each operator reads the graph each exec call carries, one plan per segment (`{"segments":[{"call":9,"graph":"pair/tiles.region/1","plan":...}]}`), and `regions` reports the segments as segments — the exec call is not one of the wrapper's `excluded` entries, which said `context_arguments` because a call with context arguments has no plan of its own. The `value` line is the same program's result: the reading changed and the program did not. Red when a report operator reads the wrapper instead of the segments a pass cut, or when the cut scope stops computing its value."
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_report.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1736,7 +1821,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.a_function_the_device_refuses_names_the_operator"
-desc = "A report operator on a function the device back end refuses: `source<noisy>` where `noisy` prints. The reading is a dispatch decision and not a fault, so `RuntimeDiag::GraphNoDeviceProgram` (0x040001AA) names the operator that asked ('tiles:source'), the graph it asked for ('noisy') and what the back end said (the effectful operator inside it) — a named diagnostic with a code, not the `RuntimeError` that said 'An error has occurred', and not a `#gpu` scope, which this graph is not. The effect is still not executed, and the message the earlier entry pinned is preserved inside it. Red when a capability miss is reported as a runtime fault, when the operator or the graph is not named, or when the effect runs."
+desc = "A report operator on a function the device back end refuses: `source<noisy>` where `noisy` prints. The reading is a dispatch decision and not a fault, so `RuntimeDiag::GraphNoDeviceProgram` (0x040001AA) names the operator that asked ('tiles:source'), the graph it asked for ('noisy') and what the back end said (the effectful operator inside it) — a named diagnostic with a code, not the `RuntimeError` that said 'An error has occurred', and not a `#on(tiles::gpu(0))` scope, which this graph is not. The effect is still not executed, and the message the earlier entry pinned is preserved inside it. Red when a capability miss is reported as a runtime fault, when the operator or the graph is not named, or when the effect runs."
 kind = "negative"
 case = "../../../cases/modules/tiles/reject_effect.cml"
 args = ["${case}"]
@@ -1763,7 +1848,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.regions_reads_the_segments_of_the_shared_cases"
-desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#cpu` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#gpu`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/gpu/README.cn.md 2.3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
+desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#on(std.host)` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#on(tiles::gpu(0))`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/gpu/README.cn.md 2.3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
 kind = "behavior"
 case = "../../../cases/modules/tiles/regions.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1826,7 +1911,7 @@ timeout_ms = 30000
 # consuming census printed.
 [[tests]]
 name = "census.device_surface_has_no_gap"
-desc = "The operator surface of a program written against the capability table: four operators the device lowers and no operator outside the table, so the gap is empty and nothing is listed. A `#gpu` scope would hold this program whole."
+desc = "The operator surface of a program written against the capability table: four operators the device lowers and no operator outside the table, so the gap is empty and nothing is listed. A `#on(tiles::gpu(0))` scope would hold this program whole."
 kind = "behavior"
 case = "../../../cases/modules/tiles/census.cml"
 args = ["${case}", "tiles::census", "std::nop"]
@@ -1859,7 +1944,7 @@ timeout_ms = 30000
 #
 # `TILES_RESIDENCY` is the conclusion the transfer-inserting half reads: which block each value lives
 # in, decided by the graph. It is the same under every `--devices` spelling, so the assertion below is
-# about the cut and not about which device ran it: the `#gpu` scope's three values are device blocks
+# about the cut and not about which device ran it: the `#on(tiles::gpu(0))` scope's three values are device blocks
 # and none of them is on the host.
 
 [[tests]]
@@ -1886,7 +1971,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "devices.cpu_runs_the_program_on_the_host"
-desc = "`--devices cpu` is the explicit host-only selection: the same program runs and prints the host twin's number, and `TILES_RESIDENCY` still reports the `#gpu` scope's values as device blocks -- the report is the graph's, not a record of which device ran."
+desc = "`--devices cpu` is the explicit host-only selection: the same program runs and prints the host twin's number, and `TILES_RESIDENCY` still reports the `#on(tiles::gpu(0))` scope's values as device blocks -- the report is the graph's, not a record of which device ran."
 kind = "behavior"
 case = "../../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
@@ -1897,10 +1982,10 @@ timeout_ms = 60000
 
 # --- A run that wanted a device and found none says so ------------------------------------------
 # Design principles 13.4: without `--devices` the run prefers device 0; when the machine has no
-# usable device the host runs the `#gpu` scope, and the run warns once, with the reason -- it does
+# usable device the host runs the `#on(tiles::gpu(0))` scope, and the run warns once, with the reason -- it does
 # not fall back quietly. `--devices cpu` selected the host on purpose, so it is not a fallback and
 # says nothing. The driver makes a machine with a device look like one without (`CUDA_VISIBLE_DEVICES=-1`
-# for these two runs only), and the case has two `#gpu` scopes, so "once for the process" is countable.
+# for these two runs only), and the case has two `#on(tiles::gpu(0))` scopes, so "once for the process" is countable.
 
 [[tests]]
 name = "devices.fallback_warns_once"
@@ -2056,7 +2141,7 @@ verify_script = """
         .map(line => JSON.parse(line.slice(prefix.length)))
     const forward = rows.find(row => row.graph === 'split_of_jvp_of_outer_forward')
     assert(forward?.body === 'host' && forward.host > 0, JSON.stringify(forward))
-    assert(forward.regions.some(region => region.kind === 'inline' && region.fact === 'gpu' && region.gpu > 0), JSON.stringify(forward))
+    assert(forward.regions.some(region => region.kind === 'inline' && region.fact === 'tiles.gpu(0)' && region.gpu > 0), JSON.stringify(forward))
     const reverse = rows.find(row => row.graph === 'transpose_of_split_of_jvp_of_double_values_backward')
     assert(reverse?.body === 'gpu-required' && reverse.gpu_required > 0 && reverse.host === 0, JSON.stringify(reverse))
 }
@@ -2065,7 +2150,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "placement.shared_callee_is_one_device_unit"
-desc = "The decision that a function the device alone calls is one unit, pinned where it shows: the callee handed over as an argument and called only inside the `#gpu` body is specialised by its execution placement, so the body reports itself as one device unit, the closure gets a graph of its own, and both calls print the same array."
+desc = "The decision that a function the device alone calls is one unit, pinned where it shows: the callee handed over as an argument and called only inside the `#on(tiles::gpu(0))` body is specialised by its execution placement, so the body reports itself as one device unit, the closure gets a graph of its own, and both calls print the same array."
 kind = "behavior"
 case = "../../../cases/modules/tiles/shared_closure_specialized.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -2084,7 +2169,7 @@ verify_script = """
     const stamped = rows.filter(row => /^__g_[0-9]+__$/.test(row.graph))
     assert(stamped.length === 1, 'the closure is the only graph the compiler stamps: ' + JSON.stringify(rows.map(row => row.graph)))
     assert(stamped[0].body === 'host' && stamped[0].nodes > 0, JSON.stringify(stamped[0]))
-    // The `#gpu` body is the one unit: exactly one row is gpu-required, it is not the closure, and
+    // The `#on(tiles::gpu(0))` body is the one unit: exactly one row is gpu-required, it is not the closure, and
     // the unit holds every node it needs on the device with nothing left on the host.
     const device = rows.filter(row => row.body === 'gpu-required')
     assert(device.length === 1, 'one graph is the device unit: ' + JSON.stringify(rows))
@@ -2101,7 +2186,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "regions.host_shape_metadata"
-desc = "The region report states the nodes a plan attribute is built from (`hostShapeNodes`). A `#gpu` body whose extents come from `shape(y)` is answered without a device, so the list is empty and the analysis says why: the same query is still kept off the device side and named in the exclusions, and the list and the exclusions must agree. The positive reading needs a device, where `shape_metadata_list` proves the same rewrite by running."
+desc = "The region report states the nodes a plan attribute is built from (`hostShapeNodes`). A `#on(tiles::gpu(0))` body whose extents come from `shape(y)` is answered without a device, so the list is empty and the analysis says why: the same query is still kept off the device side and named in the exclusions, and the list and the exclusions must agree. The positive reading needs a device, where `shape_metadata_list` proves the same rewrite by running."
 kind = "behavior"
 case = "../../../cases/modules/tiles/host_shape_metadata.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]

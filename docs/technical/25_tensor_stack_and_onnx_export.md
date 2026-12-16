@@ -417,7 +417,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   permission column), with the source position. The fates
   (`camel/core/node_attrs.h`) are:
   - carried: `tensor.kernel=library`, `tensor.fusion=linear|linear_relu`,
-    `tiles.placement=cpu|gpu`, `independent`, and every numeric permission;
+    `on=("std.host", 0)|("tiles.gpu", 0)`, `independent`, and every numeric permission;
   - refused, naming the attribute, the node and the reason in the diagnostic:
     `tensor.kernel=canonical` (what `tensor::fuse safe_fp=true` records) and
     `strict`; also any key the table does not classify.
@@ -429,7 +429,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   canonical arithmetic with no permission at all (7.4), so the export refuses
   instead of producing a model that computes something else. `tensor.fusion`
   records a group ONNX has no marker for: the operators stay the program's and
-  the target may fuse them. `tiles.placement` is a request the session's
+  the target may fuse them. The place carried by `on` is a request the session's
   execution providers decide on, not a guarantee.
 - The same table classifies each attribute for the interpreter, both dumps and
   Tiles. `camel inspect --attrs` prints it and exits 1 when a loaded module

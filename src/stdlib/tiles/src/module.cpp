@@ -80,8 +80,8 @@ template <class F> slot_t checked(Ask ask, F &&body) {
         // A capability miss is a dispatch decision, not a fault (tiles/internal/capability.h):
         // the back end has no program for this graph, and whether a shape or the operator itself
         // is missing is what the miss says. `RuntimeError` would tell the user the runtime broke.
-        // No `#gpu` scope is claimed here: the graph may be one no tag covers, or one segment of
-        // a scope the pass has cut. A scope's own promise refused while it runs is
+        // No `#on(tiles::gpu(0))` scope is claimed here: the graph may be one no tag covers, or one
+        // segment of a scope the pass has cut. A scope's own promise refused while it runs is
         // `GpuScopeNoDeviceProgram`; the pass refuses one while it compiles, with the error value
         // `GpuScopeUnsupported`.
         core::error::throwRuntimeFault(
@@ -107,7 +107,8 @@ template <class F> slot_t checked(F &&body) {
     return checked(Ask{"tiles", std::string{}}, std::forward<F>(body));
 }
 
-/// A run that wanted a device and found none runs the `#gpu` scope on the host, and says so
+/// A run that wanted a device and found none runs the `#on(tiles::gpu(0))` scope on the host, and
+/// says so
 /// (design principles 13.4): the first time, once for the process, with the reason the probe gave
 /// -- no device, or a driver or NVRTC that did not load. A `--devices cpu` run selected the host on
 /// purpose, so nothing fell back and nothing is said; a `--devices <ordinal>` run named a device
@@ -118,7 +119,7 @@ template <class F> slot_t checked(F &&body) {
 void warnHostFallback(const std::string &reason) {
     static std::once_flag once;
     std::call_once(once, [reason] {
-        std::cerr << "warning: tiles: no device for a #gpu scope, so the host runs it"
+        std::cerr << "warning: tiles: no device for a #on(tiles::gpu(0)) scope, so the host runs it"
                   << " (reason: " << reason << ")\n";
     });
 }
@@ -683,15 +684,16 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         });
     }
     if (!program) {
-        // A `#gpu` graph is a device unit (GPU design 2.3): a run that cannot make its device
-        // program must report it, not replay the graph on the host (GPU design 6.1). Outside a
-        // `#gpu` scope the host is this operator's own contract — the device when it can serve
-        // the graph, the host otherwise — and stays.
+        // A `#on(tiles::gpu(0))` graph is a device unit (GPU design 2.3): a run that cannot make
+        // its device program must report it, not replay the graph on the host (GPU design 6.1).
+        // Outside a
+        // `#on(tiles::gpu(0))` scope the host is this operator's own contract — the device when it
+        // can serve the graph, the host otherwise — and stays.
         auto *fn = with.get<::Function *>(0);
         // The first scope of a run that wanted a device and found none: the host runs it, and the
         // run says so once (design principles 13.4). Reaching this call is what says the scope is
-        // there -- the pass writes it in place of a `#gpu` scope and leaves an untagged program
-        // alone. `--devices cpu` chose the host and never needs the warning.
+        // there -- the pass writes it in place of a `#on(tiles::gpu(0))` scope and leaves an
+        // untagged program alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
             warnHostFallback(probeMiss);
         if (device && !runtimeShape &&

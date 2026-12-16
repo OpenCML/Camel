@@ -3,13 +3,15 @@
 
 // Exercise host reads in a pullback whose returned closure is invoked indirectly.
 
+import tiles
+
 import { softmax_cross_entropy } from nn
 import opt
 import tensor
 import { timed } from time
 import { with_grad } from vjp
 
-#gpu
+#on(tiles::gpu(0))
 with <w: f32[...]>
 func logits(x: f32[...]) => f32[...] {
     return x @ w

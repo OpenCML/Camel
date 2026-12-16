@@ -1,17 +1,19 @@
+import tiles
+
 import { to_array } from bytes
 import { layer_norm, layer_norm_grad, reshape, shape, to_bytes, zeros } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func normalize(x: f32[...], gamma: f32[...], beta: f32[...], eps: float) => f32[...] {
     return layer_norm(x, gamma, beta, eps)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func implicit_epsilon(x: f32[...], gamma: f32[...], beta: f32[...]) => f32[...] {
     return layer_norm(x, gamma, beta)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func gradients(x: f32[...], gamma: f32[...], dy: f32[...], eps: float) => (f32[...], f32[...], f32[...]) {
     return (layer_norm_grad(x, gamma, dy, 0, eps), layer_norm_grad(x, gamma, dy, 1, eps), layer_norm_grad(x, gamma, dy, 2, eps))
 }

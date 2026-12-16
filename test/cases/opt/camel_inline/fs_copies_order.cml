@@ -17,6 +17,7 @@
  *
  * No data file is needed: the program is built and optimized, never run (`std::opt std::nop`).
  */
+import tiles
 import { with_grad } from vjp
 import opt
 import { get_env } from env
@@ -52,7 +53,7 @@ func batch() => int {
 // ---- the model ---------------------------------------------------------------------------
 
 /// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
-/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
+/// `#on(tiles::gpu(0))` is written on this function by the C2 variant and by nothing else, which is the whole
 /// difference between the C0 and C2 sources.
 with <m: Net>
 func logits(x: f32[...]) => f32[...] {

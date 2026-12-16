@@ -2,27 +2,29 @@
  * A strict addition and an unsupported multiply share the normal outlined CPU entry.
  * Return raw bytes to expose rounding, signed zero and gradual underflow.
  */
+import tiles
+
 import { reshape, from_bytes, to_bytes, zeros, sum } from tensor
 import { from_array, to_array } from bytes
 
 #strict
-#gpu
+#on(tiles::gpu(0))
 func add4(a: f32[4], b: f32[4]) => f32[4] {
     a + b
 }
 
-#gpu
+#on(tiles::gpu(0))
 func mul4(a: f32[4], b: f32[4]) => f32[4] {
     a * b
 }
 
 #strict
-#gpu
+#on(tiles::gpu(0))
 func broadcast257(a: f32[257], b: f32[1]) => f32[257] {
     a + b
 }
 
-#gpu
+#on(tiles::gpu(0))
 func empty(a: f32[0]) => f32[0] {
     a + a
 }

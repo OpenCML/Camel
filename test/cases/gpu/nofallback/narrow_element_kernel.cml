@@ -1,4 +1,4 @@
-/// A `bf16` and an `f16` tensor in a `#gpu` scope: the type gate reads the element type and its two
+/// A `bf16` and an `f16` tensor in a `#on(tiles::gpu(0))` scope: the type gate reads the element type and its two
 /// bytes, so the plan no longer reports `unresolved_type` for it -- and this back end carries no
 /// device kernel for a two-byte element, so the reason the node is in no region is
 /// `device_element_kernel_missing`: an id, because it answers "who is missing the kernel". The
@@ -9,15 +9,16 @@
 /// the element. The reading separates "the device cannot read the type" from "the device has no
 /// kernel for it", which are two different repairs.
 
+import tiles
 import { sum } from tensor
 import { regions } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func double_bf16(x: bf16[3]) => bf16[3] {
     return x * 2.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func double_f16(x: f16[3]) => f16[3] {
     return x * 2.0
 }

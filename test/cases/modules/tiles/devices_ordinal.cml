@@ -8,9 +8,11 @@
  * computes, so the two numbers below are one number printed twice.
  */
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func choose(x: f32[3]) => f32[3] {
     x * 2.0
 }
