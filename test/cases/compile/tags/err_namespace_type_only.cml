@@ -1,0 +1,7 @@
+/// A function-only tag on a namespace block that declares only a type is reported at the tag.
+tag fonly on func
+
+#fonly
+namespace OnlyType {
+    type T = { x: int }
+}

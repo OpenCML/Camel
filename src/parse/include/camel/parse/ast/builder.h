@@ -61,6 +61,9 @@ class Builder {
         }
         root_ = nullptr;
         namespaceStack_.clear();
+        namespaceTagScopes_.clear();
+        namespaceTagUses_      = nullptr;
+        nextNamespaceTagScope_ = 1;
         programPermissions_.clear();
         visitProgram(syntax::cst::Program(tree.root()));
         return root_;
@@ -76,6 +79,13 @@ class Builder {
     std::vector<std::shared_ptr<ImportLoad>> imports_;
     std::shared_ptr<ExportLoad> export_ = std::make_shared<ExportLoad>();
     std::vector<std::string> namespaceStack_;
+    struct NamespaceTagScope {
+        uint32_t id = 0;
+        std::vector<node_ptr_t> uses;
+    };
+    std::vector<NamespaceTagScope> namespaceTagScopes_;
+    node_ptr_t namespaceTagUses_;
+    uint32_t nextNamespaceTagScope_ = 1;
 
     Reference qualifyRef(const Reference &ref) const;
     void pushNamespace(const Reference &ref);
@@ -144,10 +154,13 @@ class Builder {
     std::map<std::string, camel::core::sem::PermissionMask> programPermissions_;
     /// The tag uses of one `#` form, one node each (a `#[a, b]` group makes one for each
     /// member). An argument list is attached to the use as a RepeatedLoad("Data").
-    std::vector<node_ptr_t> tagUsesOf(syntax::cst::TagUse context);
+    std::vector<node_ptr_t> tagUsesOf(syntax::cst::TagUse context, uint32_t scope = 0);
     /// The tag uses written before `context`, attached to `owner` as its next child, a
     /// RepeatedLoad("TagUse"); nothing when it has none.
     void addTagUses(const node_ptr_t &owner, const syntax::Node &context);
+    /// Attaches the tags of the tagged namespace blocks enclosing the member to `owner`, as a
+    /// RepeatedLoad("InheritedTagUse"): outer scopes first, each use carrying its scope id.
+    void addInheritedTagUses(const node_ptr_t &owner);
     /// The tag uses written in `context` as one RepeatedLoad("TagUse"), or null when there are
     /// none. A module's tags are made this way: their owner (the module node) exists only after
     /// the declaration has been visited.

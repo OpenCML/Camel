@@ -180,6 +180,10 @@ Value Builder::visitProgram(cst::Program context) {
 
     *root_ << stmts;
 
+    if (namespaceTagUses_) {
+        *root_ << namespaceTagUses_;
+    }
+
     LEAVE("Program");
     return root_;
 }
@@ -515,11 +519,12 @@ Value Builder::visitTagDecl(cst::TagDecl context) {
 /*
 tagUse : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']') ;
 */
-std::vector<node_ptr_t> Builder::tagUsesOf(cst::TagUse context) {
+std::vector<node_ptr_t> Builder::tagUsesOf(cst::TagUse context, uint32_t scope) {
     std::vector<node_ptr_t> uses;
     for (const auto ref : context->all<cst::TagRef>()) {
         const auto name = value_cast<Reference>(visitIdentRef(ref->get<cst::IdentRef>()));
         node_ptr_t use  = createNodeAs<TagUseLoad>(name);
+        use->loadAs<TagUseLoad>()->setScope(scope);
         setNodeTokenRangeByContext(use, ref);
         if (const auto arguments = ref->get<cst::ParentArgues>()) {
             // A tag whose arguments are names, not values (`#impl(f)`): each argument is the
@@ -583,6 +588,35 @@ void Builder::addTagUses(const node_ptr_t &owner, const syn::Node &context) {
     }
 }
 
+void Builder::addInheritedTagUses(const node_ptr_t &owner) {
+    if (namespaceTagScopes_.empty()) {
+        return;
+    }
+    node_ptr_t list = createNodeAs<RepeatedLoad>("InheritedTagUse");
+    for (const NamespaceTagScope &scope : namespaceTagScopes_) {
+        for (const node_ptr_t &use : scope.uses) {
+            *list << use->clone();
+        }
+    }
+    if (list->size() == 0) {
+        return;
+    }
+    list->load()->setTokenRange(owner->load()->tokenRange());
+    // A function declaration keeps its `FuncData` as the last child (GCT reads the last child as
+    // the data of the declaration). A tag list is a sibling written before it, as an own tag
+    // list is, so the inherited list goes before that child instead of after it.
+    node_ptr_t funcData;
+    if (!owner->empty()) {
+        if (std::dynamic_pointer_cast<FuncDataLoad>(owner->back()->load()) != nullptr) {
+            funcData = owner->takeAt(owner->size() - 1);
+        }
+    }
+    *owner << list;
+    if (funcData != nullptr) {
+        *owner << funcData;
+    }
+}
+
 /// The tag uses written in `context`, as one repeated node, or null when there are none. Kept
 /// apart from addTagUses because a module's tags belong to a node (the module's) that is made
 /// after the declaration has been visited.
@@ -600,11 +634,39 @@ node_ptr_t Builder::tagUseListOf(const syn::Node &context) {
     return list;
 }
 /*
-namespaceDecl : NAMESPACE identRef '{' SEP? (namespaceItem SEP?)* '}' ;
+namespaceDecl : frontMatter? 'namespace' identRef '{' SEP? (namespaceItem SEP?)* '}'
 */
 Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
     ENTER("NamespaceDecl");
-    const Reference nsRef     = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
+    const Reference nsRef = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
+
+    // Tags written before the block are read in the scope that encloses it, and hold for the
+    // declarations written directly in the block and recursively for its nested namespaces.
+    // Each tagged block is one scope with its own id; a member carries the tags of every
+    // enclosing scope, outer first. A use carries the id so a fact can be attributed to the
+    // namespace whose tag it was and an inner namespace tag can win over an outer one.
+    const size_t previousTagScopes = namespaceTagScopes_.size();
+    std::vector<cst::TagUse> scopeTagUses;
+    for (const auto tagUse : context->all<cst::TagUse>()) {
+        scopeTagUses.push_back(tagUse);
+    }
+    if (!scopeTagUses.empty()) {
+        const uint32_t scopeId = nextNamespaceTagScope_++;
+        if (!namespaceTagUses_) {
+            namespaceTagUses_ = createNodeAs<RepeatedLoad>("NamespaceTagUse");
+            setNodeTokenRangeByContext(namespaceTagUses_, scopeTagUses.front());
+        }
+        NamespaceTagScope scope;
+        scope.id = scopeId;
+        for (const auto tagUse : scopeTagUses) {
+            for (const node_ptr_t &use : tagUsesOf(tagUse, scopeId)) {
+                *namespaceTagUses_ << use;
+                scope.uses.push_back(use);
+            }
+        }
+        namespaceTagScopes_.push_back(std::move(scope));
+    }
+
     const size_t previousSize = namespaceStack_.size();
     pushNamespace(nsRef);
 
@@ -620,21 +682,36 @@ Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
     }
     std::vector<node_ptr_t> nodes;
     for (const syn::Node item : context->nodes()) {
-        if (item.is(NK::Error) || item.is(NK::IdentRef) || item.is(NK::UsingNamespaceDecl)) {
+        if (item.is(NK::Error) || item.is(NK::IdentRef) || item.is(NK::UsingNamespaceDecl) ||
+            item.is(NK::TagUse) || item.is(NK::FuncAnno)) {
             continue;
         }
+        // A nested namespace is a declaration that takes the tags through its own scope; its
+        // members already carry the enclosing scopes' tags, so they are not added twice here.
+        const bool nestedNamespace = item.is(NK::NamespaceDecl);
+        const auto remember        = [&](const node_ptr_t &node) {
+            if (!node) {
+                return;
+            }
+            nodes.push_back(node);
+            if (nestedNamespace || node->load()->type() != LoadType::Stmt) {
+                return;
+            }
+            const StmtType stmtType = node->loadAs<StmtLoad>()->stmtType();
+            if (stmtType == StmtType::Func || stmtType == StmtType::Type) {
+                addInheritedTagUses(node);
+            }
+        };
         Value res = visitDecl(item);
         if (!res.has_value()) {
             continue;
         }
         if (res.type() == typeid(node_ptr_t)) {
-            node_ptr_t node = any2node(res);
-            if (node) {
-                nodes.push_back(node);
-            }
+            remember(any2node(res));
         } else if (res.type() == typeid(std::vector<node_ptr_t>)) {
-            auto nested = value_cast<std::vector<node_ptr_t>>(res);
-            nodes.insert(nodes.end(), nested.begin(), nested.end());
+            for (const node_ptr_t &node : value_cast<std::vector<node_ptr_t>>(res)) {
+                remember(node);
+            }
         }
     }
 
@@ -645,6 +722,7 @@ Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
             }
         }
     }
+    namespaceTagScopes_.resize(previousTagScopes);
     popNamespace(previousSize);
     LEAVE("NamespaceDecl");
     return nodes;

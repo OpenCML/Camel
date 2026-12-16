@@ -253,11 +253,16 @@ class TagUseLoad : public Load {
     TagUseLoad(Reference name) : Load(LoadType::TagUse), name_(std::move(name)) {}
 
     const Reference &name() const { return name_; }
+    /// The namespace-tag scope this use was inherited from; 0 for a use written on its own
+    /// declaration.
+    uint32_t scope() const { return scope_; }
+    void setScope(uint32_t scope) { scope_ = scope; }
     const std::string toString() const override { return "TagUse: " + name_.toString(); }
     const std::string geneCode() const override { return ""; }
 
   private:
     Reference name_;
+    uint32_t scope_ = 0;
 };
 
 /// A tag declaration (design principles 6.2):

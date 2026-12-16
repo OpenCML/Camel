@@ -208,6 +208,8 @@ class ParserImpl {
     void parseExportDecl();
     void parseUsingNamespaceDecl();
     void parseNamespaceDecl();
+    /// `namespace` after its front matter, which may carry tags for the block.
+    void parseNamespaceDeclRest(size_t m);
     void parseFuncAnno();
     void parseFuncDecl();
     void parseFuncDeclRest(size_t m);

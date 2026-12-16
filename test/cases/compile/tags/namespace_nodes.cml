@@ -1,0 +1,28 @@
+/// Node tags written on a namespace block hold for the nodes of the functions written in it,
+/// and of those in nested blocks; a tag of a function wins over a tag of the block.
+
+tag scale(k: int) on func, nodes
+tag plain on nodes
+
+#scale(2)
+namespace Region {
+    func twice(x: int) => int {
+        return x * 2
+    }
+
+    #plain
+    namespace Inner {
+        func plus(x: int) => int {
+            return x + 1
+        }
+    }
+
+    #scale(5)
+    func overridden(x: int) => int {
+        return x * 5
+    }
+}
+
+func main() => int {
+    return Region::twice(3) + Region::Inner::plus(4) + Region::overridden(2)
+}

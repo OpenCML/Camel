@@ -1,0 +1,5 @@
+/// `module` is not a position a tag can be declared for.
+tag placed on module
+
+func main() {
+}

@@ -1,0 +1,6 @@
+/// A tag on a namespace block with no function or type declaration is reported at the tag.
+tag fonly on func
+
+#fonly
+namespace Empty {
+}

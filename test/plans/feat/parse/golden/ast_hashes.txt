@@ -2269,6 +2269,10 @@ a0625ccdd522793c ok test/cases/compile/tags/err_arity.cml
 2e93767a80cb1d3a ok test/cases/compile/tags/err_const.cml
 d95736bf8114e875 ok test/cases/compile/tags/err_float.cml
 5f86b5fec2df3958 ok test/cases/compile/tags/err_func_signature.cml
+98f39068e9286d63 no test/cases/compile/tags/err_module_position.cml
+41f659781ccb1f0f ok test/cases/compile/tags/err_namespace_empty.cml
+483dfcf959d72fde ok test/cases/compile/tags/err_namespace_func_only.cml
+48edfe08ee71a285 ok test/cases/compile/tags/err_namespace_type_only.cml
 2cc1547a31a5bcbd no test/cases/compile/tags/err_numeric_annotation.cml
 e88bf6220abf6c8e no test/cases/compile/tags/err_old_annotation.cml
 b967606722e28d84 ok test/cases/compile/tags/err_param_type.cml
@@ -2288,6 +2292,8 @@ a070f4674ca4e1ad ok test/cases/compile/tags/float.cml
 e6fccee63cbd353c ok test/cases/compile/tags/graph.cml
 65321cb8ec18f394 ok test/cases/compile/tags/imported_same_name.cml
 b9a34149dddbd0cb ok test/cases/compile/tags/independent.cml
+b0acefe4fcee12cc ok test/cases/compile/tags/namespace_nodes.cml
+8c4835274171c620 ok test/cases/compile/tags/namespace_tags.cml
 af1117c8ec07d320 ok test/cases/compile/tags/nondeterministic_granted.cml
 f0df506f8c60360a ok test/cases/compile/tags/nondeterministic_needs_grant.cml
 7d53682c446df9f8 ok test/cases/compile/tags/permissions.cml

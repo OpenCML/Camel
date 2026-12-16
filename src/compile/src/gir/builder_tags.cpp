@@ -252,7 +252,6 @@ std::string positionsText(camel::core::tag::Positions positions) {
           camel::core::tag::Type,
           camel::core::tag::Field,
           camel::core::tag::Nodes,
-          camel::core::tag::Module,
           camel::core::tag::Param}) {
         if ((positions & position) == 0) {
             continue;
@@ -808,7 +807,7 @@ void Builder::attachRuleGraphs(const compile_graph_ptr_t &graph, camel::core::at
 
 void Builder::addTagFacts(
     const GCT::TagUse &use, camel::core::tag::Position at, TagFacts &facts,
-    std::unordered_set<camel::core::tag::TagId> &seen) {
+    std::unordered_set<camel::core::tag::TagId> &seen, std::string_view positionLabel) {
     const auto id = tagNamed(use.name);
     if (!id.has_value()) {
         diags_->of(SemanticDiag::TagUndeclared).atOrigin(use.origin).commit(use.name);
@@ -826,30 +825,26 @@ void Builder::addTagFacts(
         for (const Reference &member : decl->aliases) {
             GCT::TagUse memberUse = use;
             memberUse.name        = member.toString();
-            addTagFacts(memberUse, at, facts, seen);
+            addTagFacts(memberUse, at, facts, seen, positionLabel);
         }
         return;
     }
     const bool allows = (decl->on & at) != 0;
     // A tag written before a function may be a tag of the function (its declaration) or of the
     // nodes of its body: the declaration lists which. Anywhere else only the written position.
-    // Before `module` (`#gpu module m`, design principles 13.4) the tag is the fact of every
-    // top-level function of that module, so it is read exactly as a function's own tag is; the
-    // propagation itself is in tagFactsOf.
     const bool asDeclaration = at == camel::core::tag::Func || at == camel::core::tag::Type ||
-                               at == camel::core::tag::Field ||
-                               at == camel::core::tag::Module;
+                               at == camel::core::tag::Field;
     const bool asNodes       = at == camel::core::tag::Nodes;
     const bool declaration   = allows && asDeclaration;
-    const bool nodes         = ((decl->on & camel::core::tag::Nodes) != 0) &&
-                       (asNodes || at == camel::core::tag::Func ||
-                        at == camel::core::tag::Module);
+    const bool nodes =
+        ((decl->on & camel::core::tag::Nodes) != 0) && (asNodes || at == camel::core::tag::Func);
     if (!declaration && !nodes) {
         diags_->of(SemanticDiag::TagNotAtPosition)
             .atOrigin(use.origin)
             .commit(
                 use.name,
-                std::string(camel::core::tag::positionName(at)),
+                std::string(
+                    positionLabel.empty() ? camel::core::tag::positionName(at) : positionLabel),
                 positionsText(decl->on));
         throw BuildAbortException();
     }
@@ -890,15 +885,144 @@ void Builder::addTagFacts(
     }
 }
 
-Builder::TagFacts
-Builder::tagFactsOfList(const std::vector<GCT::TagUse> &uses, camel::core::tag::Position at) {
+Builder::TagFacts Builder::tagFactsOfList(
+    const std::vector<GCT::TagUse> &uses, camel::core::tag::Position at,
+    std::string_view positionLabel) {
     TagFacts facts;
     std::unordered_set<camel::core::tag::TagId> seen;
     for (const auto &use : uses) {
-        addTagFacts(use, at, facts, seen);
+        addTagFacts(use, at, facts, seen, positionLabel);
         seen.clear(); // a group may be used twice; only a cycle within one use is a cycle
     }
     return facts;
+}
+
+/// Whether a tag use can be applied to a function (or to a type) declaration of a namespace
+/// block. A group applies only when every member does, as it does at a declaration.
+void Builder::tagUseKinds(
+    const GCT::TagUse &use, std::unordered_set<camel::core::tag::TagId> &seen, bool &func,
+    bool &type) {
+    const auto id = tagNamed(use.name);
+    if (!id.has_value()) {
+        func = false;
+        type = false;
+        return;
+    }
+    const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
+    if (decl == nullptr) {
+        func = false;
+        type = false;
+        return;
+    }
+    if (decl->isGroup()) {
+        if (!seen.insert(*id).second) {
+            return;
+        }
+        for (const Reference &member : decl->aliases) {
+            GCT::TagUse memberUse = use;
+            memberUse.name        = member.toString();
+            bool memberFunc       = true;
+            bool memberType       = true;
+            tagUseKinds(memberUse, seen, memberFunc, memberType);
+            func = func && memberFunc;
+            type = type && memberType;
+        }
+        return;
+    }
+    func = func && (decl->on & (camel::core::tag::Func | camel::core::tag::Nodes)) != 0;
+    type = type && (decl->on & camel::core::tag::Type) != 0;
+}
+
+void Builder::reportNamespaceTagNotAtPosition(const GCT::TagUse &use, bool emptyBlock) {
+    std::unordered_set<camel::core::tag::TagId> seen;
+    const std::function<void(const GCT::TagUse &)> report = [&](const GCT::TagUse &current) {
+        const auto id = tagNamed(current.name);
+        if (!id.has_value()) {
+            diags_->of(SemanticDiag::TagUndeclared).atOrigin(current.origin).commit(current.name);
+            throw BuildAbortException();
+        }
+        const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
+        if (decl == nullptr) {
+            return;
+        }
+        if (decl->isGroup()) {
+            if (!seen.insert(*id).second) {
+                return;
+            }
+            for (const Reference &member : decl->aliases) {
+                GCT::TagUse memberUse = current;
+                memberUse.name        = member.toString();
+                report(memberUse);
+            }
+            return;
+        }
+        auto builder = diags_->of(SemanticDiag::TagNotAtPosition).atOrigin(current.origin);
+        if (emptyBlock) {
+            builder.note(
+                "The namespace block has no function or type declaration that can take "
+                "the tag.");
+        }
+        builder.commit(current.name, "namespace block", positionsText(decl->on));
+        throw BuildAbortException();
+    };
+    report(use);
+}
+
+void Builder::ensureNamespaceScope(const GCT::Tree *tree, uint32_t scope) {
+    const std::pair<const GCT::Tree *, uint32_t> key{tree, scope};
+    if (namespaceScopeDone_.contains(key)) {
+        return;
+    }
+    const auto *scopes = tree != nullptr ? tree->namespaceTagScopes() : nullptr;
+    if (scopes == nullptr) {
+        return;
+    }
+    const auto found = scopes->find(scope);
+    if (found == scopes->end()) {
+        namespaceScopeDone_.insert(key);
+        return;
+    }
+    const GCT::NamespaceTagScope &info = found->second;
+    const bool emptyBlock              = !info.hasFunc && !info.hasType;
+    std::vector<GCT::TagUse> funcUses;
+    std::vector<GCT::TagUse> typeUses;
+    for (const GCT::TagUse &use : info.uses) {
+        bool func = true;
+        bool type = true;
+        std::unordered_set<camel::core::tag::TagId> seen;
+        tagUseKinds(use, seen, func, type);
+        const bool funcApplies = info.hasFunc && func;
+        const bool typeApplies = info.hasType && type;
+        if (!funcApplies && !typeApplies) {
+            reportNamespaceTagNotAtPosition(use, emptyBlock);
+        }
+        if (funcApplies) {
+            funcUses.push_back(use);
+        }
+        if (typeApplies) {
+            typeUses.push_back(use);
+        }
+    }
+    NamespaceScopeFacts facts;
+    if (info.hasFunc) {
+        facts.func = tagFactsOfList(funcUses, camel::core::tag::Func);
+    }
+    if (info.hasType) {
+        facts.type = tagFactsOfList(typeUses, camel::core::tag::Type);
+    }
+    namespaceScopeFacts_[key] = std::move(facts);
+    namespaceScopeDone_.insert(key);
+}
+
+void Builder::validateNamespaceScopes() {
+    const auto *scopes = tree_->namespaceTagScopes();
+    if (scopes == nullptr) {
+        return;
+    }
+    for (const auto &[scope, info] : *scopes) {
+        (void)info;
+        ensureNamespaceScope(tree_, scope);
+    }
 }
 
 Builder::TagFacts Builder::tagFactsOf(const GCT::node_ptr_t &gct, camel::core::tag::Position at) {
@@ -909,58 +1033,54 @@ Builder::TagFacts Builder::tagFactsOf(const GCT::node_ptr_t &gct, camel::core::t
         return it->second;
     }
     TagFacts facts;
-    // A tag written before `module` (`#gpu module m`, design principles 13.4) is the fact of
-    // every top-level function of that module: read first, so a fact the function writes itself
-    // is united over it and the inner value wins (the key's own rule). Only a function declared
-    // at the top level of the module is reached: a function written inside a body has the module
-    // as its scope anyway, and the module's tags are not its declaration's facts.
-    if (at == camel::core::tag::Func) {
-        const TagFacts outer = moduleTagFactsOf(gct);
-        if (outer.declaration != camel::core::attr::kNoAttrs ||
-            outer.nodes != camel::core::attr::kNoAttrs || outer.permissions != 0) {
-            facts.declaration = outer.declaration;
-            facts.nodes       = outer.nodes;
-            facts.permissions = outer.permissions;
+    const GCT::Tree *tree = GCT::Tree::of(gct);
+    if (tree == nullptr) {
+        return {};
+    }
+    const auto *uses = tree->tagUsesOf(gct);
+    if (uses == nullptr) {
+        tagFacts_[gct] = facts;
+        return facts;
+    }
+    // The tags of the enclosing namespace blocks, outer first, are the facts of the declaration
+    // the function or type writes; the declaration's own uses are united over them, so its value
+    // wins for a key both write (the key's own rule). A tag that the written declaration cannot
+    // take is not among its inherited facts: the scope applies each tag to the declaration kinds
+    // that can take it.
+    if (at == camel::core::tag::Func || at == camel::core::tag::Type) {
+        std::unordered_set<uint32_t> seenScopes;
+        for (const GCT::TagUse &use : *uses) {
+            if (!use.inherited || use.scope == 0 || !seenScopes.insert(use.scope).second) {
+                continue;
+            }
+            ensureNamespaceScope(tree, use.scope);
+            const auto found = namespaceScopeFacts_.find({tree, use.scope});
+            if (found == namespaceScopeFacts_.end()) {
+                continue;
+            }
+            const TagFacts &outer =
+                at == camel::core::tag::Func ? found->second.func : found->second.type;
+            facts.declaration = camel::core::attr::unite(facts.declaration, outer.declaration);
+            facts.nodes       = camel::core::attr::unite(facts.nodes, outer.nodes);
+            facts.permissions = static_cast<camel::core::sem::PermissionMask>(
+                facts.permissions | outer.permissions);
         }
     }
-    if (const auto *uses = GCT::Tree::of(gct)->tagUsesOf(gct); uses != nullptr) {
-        const TagFacts own = tagFactsOfList(*uses, at);
-        // The function's own fact is the inner one for every key it writes.
-        facts.declaration = camel::core::attr::unite(facts.declaration, own.declaration);
-        facts.nodes       = camel::core::attr::unite(facts.nodes, own.nodes);
+    std::vector<GCT::TagUse> ownUses;
+    for (const GCT::TagUse &use : *uses) {
+        if (!use.inherited) {
+            ownUses.push_back(use);
+        }
+    }
+    if (!ownUses.empty()) {
+        const TagFacts own = tagFactsOfList(ownUses, at);
+        facts.declaration  = camel::core::attr::unite(facts.declaration, own.declaration);
+        facts.nodes        = camel::core::attr::unite(facts.nodes, own.nodes);
         facts.permissions =
             static_cast<camel::core::sem::PermissionMask>(facts.permissions | own.permissions);
     }
     tagFacts_[gct] = facts;
     return facts;
-}
-
-/// The facts a tag written before `module` gives a function declared at the top level of that
-/// module (design principles 13.4: a tag of a function, a block or a module). Empty for anything
-/// else: a nested function, a function of another module, or a module that carries no tags.
-Builder::TagFacts Builder::moduleTagFactsOf(const GCT::node_ptr_t &gct) {
-    const auto *tree = GCT::Tree::of(gct);
-    if (tree == nullptr) {
-        return {};
-    }
-    const GCT::node_ptr_t root = tree->root();
-    if (root == nullptr) {
-        return {};
-    }
-    // A module that carries no tags gives its functions nothing: asked first, because finding
-    // whether the function is a top-level one reads every child of the module.
-    const auto *uses = tree->tagUsesOf(root);
-    if (uses == nullptr) {
-        return {};
-    }
-    bool topLevel = false;
-    for (size_t i = 0; i < root->size() && !topLevel; ++i) {
-        topLevel = root->at(i) == gct;
-    }
-    if (!topLevel) {
-        return {};
-    }
-    return tagFactsOfList(*uses, camel::core::tag::Module);
 }
 
 void Builder::recordFieldTags(const GCT::node_ptr_t &decl) {
