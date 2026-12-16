@@ -74,3 +74,41 @@
 **原备注**
 
 待派（需要 GC/边界owner）
+
+## C-1204-124
+
+- 原日期：2026-12-05
+- 原状态：`todo`
+- 原车道：`prl`
+- 现状态：`待做`
+
+**来源**
+
+**`.prl` 用例里写死的等待与超时让负载变成红**（promotion-134 的 7 条新红全是这个）
+
+**内容与判据**
+
+尖 `a0ea84eb44b1` 的不发布晋级（`tier=fast`、backends all）报 `verdict: new red`，**相对 133 的 7 条新红全是 `.prl`**：`consistency.attempt/attempt.depth.limit.prl`、`consistency.limits/{limit.10000.exceeds, limit.direct.after_devirtualize.exceeds, limit.direct.exceeds, limit.map.exceeds}.prl`、`para.handoff/{fault_after_caught, fault_after_caught.width_8}.prl`；其中 **2 条 `timed_out=true`、5 条首跑失败而单跑重跑 `status=pass`**，且跑时宿主 `load 5.48→8.89`（远低于夜间的 70–120）⇒ **它们对并发/计时极敏感，语义没问题**。**根因**：用例里等待与超时是写死的常数，机器一忙就红——与 `selfchecks.host_tokens` 同一个病。**修法（决策者 `D-1204-365` 定）**：**改成按条件等**（等到某个状态/事件出现再继续，超时只做兜底且足够宽），**负载只让它们变慢，不让它们变红**。**判据**：同一份用例在 `load > 30` 的窗口连跑 3 次全绿；`timed_out=true` 只出现在真正挂起的用例上。
+
+**原备注**
+
+（无）
+
+## C-1204-136
+
+- 原日期：2026-12-05
+- 原状态：`todo`
+- 原车道：`prl`
+- 现状态：`待做`
+
+**来源**
+
+**`prl` 调度器在 hosted call / fault 路径上**确定性挂死**（竞态窗口很宽，非偶发）**
+
+**内容与判据**
+
+十连跑取证（宿主 `tangshan88`，14:36–15:19 一次 run，`-Backends fvm,nvm,prl`、默认超时不动）：`para.handoff/fault_after_caught.width_8.prl` **10/10 挂**（每次首过 60,008–60,011 ms 被杀 → 重跑 120,000 ms 再超，墙钟 ≈180 s；stdout/stderr **全空**，期望的 `Index 105 is out of range` 与 `RuntimeDiag::IndexOutOfRange, line 29, column 36` 一条不出现）；`consistency.attempt/attempt.compiled.prl` **5/5 挂**（第 6–10 次被 `-Cancel` 收掉、未测；每次首过 30,011–30,057 ms、重跑同超、墙钟 ≈90 s；输出停在 `-29200 / 14 / DivisionByZero at compiled.cml:12:24 / 14 / 40`，与昨晚 60 s 档截断点一致）。对照同 run：`fvm` 10/10 过（中位 31.9 / 31.5 ms）、`nvm` 10/10 过（中位 33.2 / 42.9 ms）。⇒ **不是“间歇率低”，是“窗口很宽的确定性挂死”**；昨晚 `fault_after_caught.prl` 39.77 ms 绿只是偶发穿过。**下一步**：① 在 `para.handoff` 的 hosted call/fault 路径上找“等一个永不到来的完成”的那处（`width_8` 输出全空 ⇒ 连第一行都没写，疑似在构造边界前就卡住）；② 与 `C-1204-137`（`reduce` 调用点）分开——那条是编译期报错；③ `--gc-stress` 在这版 runner **没有**（只在 plan 注释里出现），所以没有“压力下才挂”这条解释可用。证据：`H:\tmp\c1204-136-rep10b.log`（含每条 TIMEOUT 的 pid 与毫秒）。
+
+**原备注**
+
+（无）

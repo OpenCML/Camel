@@ -36,3 +36,7 @@
 ## 2026-12-01 合入 integration（`d2aff7a75b`）
 
 7 笔合入：遍带 `uses …` 声明后**保留其资源**（不再被当值拒绝的那条路径取代）；枝面 `-AsMerge` `20 plan(s), 1 red, 0 new`（红=基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`）。宿主真建 25.2 s（`builder.h`/`builder_expr.cpp`/`builder_modules.cpp` 被读）。合并时第一次被 `Recorded preimage for 'test/selection/coverage-table.json'` 拒，按工具指示从新尖重跑，第二次落。
+
+## 2026-12-16 17:02 协调者：安排
+
+从 `internal/backlog.md` 挪入 1 张：`C-1204-123`（装载期“体 ⊆ 声明”检查有三类判不了的形态）。见 `worklist-from-backlog.md`。

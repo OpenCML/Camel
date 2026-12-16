@@ -1,4 +1,4 @@
-# 223 failed in this layer; 5 taken in as known; 218 left in this table
+# 222 failed in this layer; 5 taken in as known; 217 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -189,7 +189,6 @@ split	split_loop_two_collections_not_lifted.nvm	assertion	output does not contai
 trans.cml	cml.print_var_read_before_write	exit	expected exit 0, got exit 1
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
-trans.cpp	named_struct_types	assertion	stdout does not contain 'Point{lit::record_3.x, lit::record_3.y}'
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 trans.cpp	narrow_mean	exit	expected exit 0, got exit 1
 trans.cpp	narrow_reductions	exit	expected exit 0, got exit 1
