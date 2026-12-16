@@ -3265,8 +3265,6 @@ const EXCEPTIONS = {
                 'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
         },
         'rule states a generic application': {
-            'upload (tiles:upload)#result':
-                'the rule answers `Device<T>`, a generic application; the declaration narrows it to `Device<f32[...]>`',
         },
         'rule states a named type': {
             'avg_pool2d (nn:avg_pool2d)#result':
@@ -3311,6 +3309,8 @@ const EXCEPTIONS = {
         'rule states a type variable': {
             'download (tiles:download)#result':
                 'the rule answers `T`, the element type of the device it read; the declaration writes `f32[...]`',
+            'upload (tiles:upload)#result':
+                'the rule answers `T`, the type of the value it moved; the declaration writes `f32[...]`',
         },
         'declaration states a type variable': {
             'from_bytes (tensor:from_bytes_bf16)#result':
@@ -3347,6 +3347,8 @@ const EXCEPTIONS = {
     // the same length.
     parameter: {
         'rule states no parameter list': {
+            'download (tiles:download)#parameter':
+                'the registered signature is `T => T`, a bare type variable, not a list of `name: type` positions',
             'tree_leaves (ckpt:tree_leaves)#parameter':
                 'the registered signature is `tree_leaves (type-directed)`, not a list of `name: type` positions',
         },
@@ -3392,8 +3394,6 @@ const EXCEPTIONS = {
         'named-type parameter': {
             'benchmark (tiles:benchmark)#parameter':
                 'parameter 1 is `NumericAggregate`, a named aggregate of the tiles module',
-            'download (tiles:download)#parameter':
-                'parameter 1 is `Device<T>`, a generic application, not a type a declaration can write',
             'inspect (tiles:inspect)#parameter':
                 'parameter 1 is `NumericAggregate`, a named aggregate of the tiles module',
             'run_preferred_resident (tiles:run_preferred_resident)#parameter':
