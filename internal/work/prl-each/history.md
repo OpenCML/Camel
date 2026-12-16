@@ -112,3 +112,5 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 - 2026-12-17 04:25（协调者）**修 `1700997bd1`（C-1216-100）**：`frame_activities.cpp` +13/−0（`tables()` 里加同函数静态 `ClearActivitiesAtExit`，析构先 `FrameActivities::clear()`；不动 `TaskflowFramePool`）；修后 Release 38/38 PASS（`.inline_opt.prl` 310.76 ms）+ 同安装单 entry 3/3 PASS（312.88/341.51/315.09 ms，binary `b63f087fe931`）、AST 0 stale；`-NoBuild` 两次 exit 4 是安装被覆盖；3 次 Release + ASAN 诊断 1 记协调者账；**进批 74**；C-1216-86 仍 park（活动残留活到 exit）。
 
 - 2026-12-17 05:02（协调者）**task-121 落 L74 `a3f1998c6d33`**（第二父 `1700997bd1`；`is-ancestor` rc=0）；读数 `20261217_041106_61572_z24d`（38/38 PASS、单条 3/3 PASS、AST 0）；C-1216-86 park 保留（`TaskflowFramePool::release` 缺 `releaseAll`）；本车道收尾。
+
+- 2026-12-17 05:29（协调者）**263 读数核对**：`attempt.library.*` 全无、`loops.compiled.native.*` 全无、`rewrite_function.ordered` 全无（C-1216-84/87/100 的修与 C-1216-101 在 L74 已验）；`turned red` 只 1 条且是 C-1216-49（ledger，归 C-1216-104）；`var_param.hot_stages_timed_permute` SIGABRT 仍为旧 signal 红（不阻发布）；`compile.var_param_function` 旧账。C-1216-77/78 可关、C-1216-100 记 fixed、C-1216-86 留 park（§九）。
