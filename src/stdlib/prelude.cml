@@ -1041,7 +1041,7 @@ type FoldItem<T> = match type T {
 /// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
 with <f: (acc: U, item: FoldItem<T>) => U, initial: U>
 export func fold::<U, T>(xs: T) => U when is_array::<T>() || is_same::<T, Range>() {
-    return if len(xs) == 0 then initial else (loop acc = initial for x in xs do f(acc, x))->last
+    return (loop acc = initial for x in xs do f(acc, x))->last_or<initial>
 }
 
 /// The states an array passes through from left to right: position k is the state after the first
