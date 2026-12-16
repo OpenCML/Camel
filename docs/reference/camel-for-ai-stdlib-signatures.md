@@ -729,7 +729,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 64 name(s)
+**`graph`** — import { ... } from graph — 65 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -794,6 +794,7 @@ inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 inline_call: (at: Node) => Node
 callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
+fuse: (consumer: Node) => Node?
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 probe_handle: (f: F) => F! when is_function::<F>()
