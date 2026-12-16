@@ -164,16 +164,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # Check mode: mark-sweep tracing still runs, and the count mismatches it sees are reported after
-# marking. V2 does not hold counts in frames yet, so a mismatch is expected here; the entry reads
-# that the report is a report (the summary line) and that the program still ran.
+# marking. The node VM's frames hold counts, so the reference and the tuple in this program balance
+# against the marker: the report's summary reads zero premature and zero leaks.
 [[tests]]
 name = "blocks.check_counts_reports"
-desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the frame does not hold a count yet, so this is the report V3 reads down to zero."
+desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the node VM's frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
-expect_stderr_contains = ["[camel] GC counts: premature="]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

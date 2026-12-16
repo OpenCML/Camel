@@ -715,7 +715,7 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element function captures a reference: `r`'s last use is the operator's position, so the plan lays its give-back row there (`PLAN_REF_MARKED main at 4 node 4 gives 3` and three `PLAN_REF_ENTRIES main at 4 give` rows, read in that graph only: the element function's own graph has rows at the same number, the captured handle among them packed). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
+desc = "A `foreach` whose element function captures a reference: the BIND that builds the closure is the captured handle's last use, so the plan gives its producing reference back there, and the closure holds its own count that keeps the box live. The operator's position gives back the closure and the array (`PLAN_REF_MARKED main at 4 node 4 gives 2`, two `PLAN_REF_ENTRIES main at 4 give` rows in that graph). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -738,15 +738,23 @@ verify_script = '''
     'one marked operator has a reference coming back at its position: ' + (marked.join(' | ') || 'none'))
   const position = Number(carrying[0].match(/ at (\d+) /)[1])
   const gives = Number(carrying[0].match(/ gives (\d+)$/)[1])
-  assert(gives === 3,
-    'the table gives back three references at the operator: ' + carrying[0])
+  assert(gives === 2,
+    'the table gives back two references at the operator: ' + carrying[0])
   const graph = carrying[0].split(' ')[1]
   const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + position + ' give '))
   assert(rows.length === gives,
     'the rows at the operator are the ones the table counts: gives=' + gives + ' rows=' + rows.length +
     ' ' + rows.join(' | '))
-  assert(rows.some(l => / give value \d+ x1 packed$/.test(l)),
-    'the captured handle comes back packed, when the closure that packed it dies: ' + rows.join(' | '))
+  // The captured handle's producing reference comes back at the BIND, before the operator: the
+  // closure keeps its own count on it, so no reference is deferred to the closure's death.
+  const bind = lines.find(l => l.startsWith('PLAN_REFS ' + graph + ' at ') && / kind BIND /.test(l))
+  const bindAt = Number(bind?.match(/ at (\d+) /)?.[1])
+  const capture = lines.find(l =>
+    l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + bindAt + ' give ') &&
+    / give value 1 x1$/.test(l))
+  assert(bind !== undefined && capture !== undefined,
+    'the captured handle comes back where the closure captures it: the BIND at ' + bindAt +
+      ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + bindAt + ' ')).join(' | '))
   // The run: the one box the program made was released while it ran, with no stress to settle it.
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
