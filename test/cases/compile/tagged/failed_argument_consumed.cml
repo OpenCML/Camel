@@ -1,0 +1,30 @@
+/**
+ * A callee whose parameter declares `int!` and whose result is an ordinary value: the argument is
+ * the failure the producer `safe_div` hands back. The gate asks about a node's inputs' declared
+ * types (docs/design/release/internals/faults.cn.md, section 3, and `faultAmongInputs` in
+ * src/stdlib/std/exec/exec_plan.cpp), and in the current implementation it first looks at the
+ * node's own result type: a node whose own result is an ordinary value is not skipped -- it
+ * consumes the failed input. So the callee is entered on every back end: it prints
+ * `the callee ran` and the call's value is the 42 it answers, not the failure the argument
+ * carried. Under std::jit the graph holding this call reads a slot whose producer declares `T!`,
+ * so the JIT's blocker holds the graph back and the gate is asked the way the interpreter asks it.
+ */
+
+func safe_div(a: int, b: int) => int! {
+    if b == 0 then {
+        return error('DivByZero', 'the divisor is zero')
+    } else {
+        return a / b
+    }
+}
+
+func announce(x: int!) => int {
+    println('the callee ran')
+    return 42
+}
+
+func main() sync {
+    let failed = safe_div(1, 0)
+    let r = announce(failed)
+    println(format<r>('value {}'))
+}

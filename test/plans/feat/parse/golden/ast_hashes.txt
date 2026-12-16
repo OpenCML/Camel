@@ -2251,6 +2251,7 @@ dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
 9077e6007d881034 ok test/cases/compile/tagged/error_case_without_a_name.cml
 702c064e1a22ecdf ok test/cases/compile/tagged/error_position_pipeline.cml
 2eb3500d61c618fc ok test/cases/compile/tagged/failed_argument.cml
+da1dd1578739f7f8 ok test/cases/compile/tagged/failed_argument_consumed.cml
 837b5f6134018aea ok test/cases/compile/tagged/failed_argument_tail.cml
 7f0beb31a754345d ok test/cases/compile/tagged/failed_argument_via_value.cml
 3b03d31fd016f45d ok test/cases/compile/tagged/fallible.cml

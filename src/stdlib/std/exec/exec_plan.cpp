@@ -3258,10 +3258,7 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
     // slot declared for another type: measured, the print of that slot aborts on the type of the
     // value it was handed.
     const camel::core::type::Type *selfType = self->dataType();
-    if (selfType == nullptr || selfType->code() != camel::core::type::TypeCode::Tuple ||
-        !tt::as_ptr<const camel::core::type::TupleType>(
-             const_cast<camel::core::type::Type *>(selfType))
-             ->isFallible()) {
+    if (camel::core::type::asFallible(const_cast<camel::core::type::Type *>(selfType)) == nullptr) {
         return std::nullopt;
     }
     const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
@@ -3274,12 +3271,8 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
             // Only a type with a failed form can hold one: the failure is read out of the slot the
             // producer wrote, and a slot of any other type is a value, not a tagged pair.
             const camel::core::type::Type *type = producer->dataType();
-            if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
-                continue;
-            }
-            const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
-                const_cast<camel::core::type::Type *>(type));
-            if (tupleType == nullptr || !tupleType->isFallible()) {
+            if (camel::core::type::asFallible(const_cast<camel::core::type::Type *>(type)) ==
+                nullptr) {
                 continue;
             }
             const camel::runtime::gc_data_idx_t inputSlot = plan.dataIndexByRef[input];
