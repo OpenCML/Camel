@@ -62,7 +62,15 @@ void FrameActivities::close(const Frame *frame, std::size_t place) {
     it->second[place].reset();
 }
 
-void FrameActivities::releaseAll(const Frame *frame) { tables().erase(frame); }
+void FrameActivities::releaseAll(const Frame *frame) {
+    auto &all = tables();
+    // A frame that never opened a loop leaves here with a size check: the pools call this for
+    // every frame they take back.
+    if (all.empty()) {
+        return;
+    }
+    all.erase(frame);
+}
 
 void FrameActivities::clear() {
     // The table is taken out of the way before any of it is destroyed: an activity holds the frame

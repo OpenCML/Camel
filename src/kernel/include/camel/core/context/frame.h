@@ -520,6 +520,10 @@ class FramePool {
                     mm::formatAddress(last, true)));
         });
 
+        // Whatever loops this frame left open go with it, whether they reached their end or a fault
+        // abandoned them: the next activation the frame is handed to starts with none
+        // (camel/core/context/frame_activities.h).
+        FrameActivities::releaseAll(frame);
         frame->next_ = reinterpret_cast<Frame *>(top_);
         top_         = reinterpret_cast<std::byte *>(frame);
 
