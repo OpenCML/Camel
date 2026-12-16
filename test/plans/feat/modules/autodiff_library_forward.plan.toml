@@ -138,14 +138,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.fold_statement_keeps_the_fold"
-desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it; the print has not run. What is pinned here is the cut's own boundary inside the loop body and not a missing derivative: `fold` itself is lifted as the loop it is (`src/stdlib/transforms/jvp.cpp:5350`), and the cut cannot carry the accumulator's linear half."
+desc = "`shown` prints, divides by `z` and then folds an array whose step multiplies and adds; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it; the print has not run. What is pinned here is the refusal the cut gives, not a missing derivative: `fold` itself is lifted as the loop it is (`src/stdlib/transforms/jvp.cpp`), but it reads the loop's last state through `last_or`; split refuses the lifted `last_or`'s forward port (`construct: a port`) before it reaches the step call inside the loop. The cut's `a linear half` boundary inside the loop body is therefore not reachable from this entry; that split capability gap is tracked separately."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=shown"]
 expect_exit = 1
-expect_stderr_contains = ["transforms: split has no rule", '"construct":"a linear half"']
+expect_stderr_contains = ["transforms: split has no rule", 'READING_REFUSAL {"transform":"split","function":"jvp_of_prelude::last_or<float>","cause":"forward","construct":"a port"}']
 expect_output_not_contains = ["seen"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
