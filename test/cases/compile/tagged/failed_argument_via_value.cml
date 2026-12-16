@@ -1,0 +1,41 @@
+/**
+ * The call whose input carries a failure goes through a function value: `g` is the callable
+ * `via_value` was handed, and `g(failed)` is a call node of the indirect kind. The gate is the
+ * same one a direct call meets (docs/design/release/internals/faults.cn.md, section 3): the callee
+ * is not entered, its print never appears, and the match below reads the failure the argument
+ * carried rather than the 42 the callee would have answered.
+ */
+
+func safe_div(a: int, b: int) => int! {
+    if b == 0 then {
+        return error('DivByZero', 'the divisor is zero')
+    } else {
+        return a / b
+    }
+}
+
+func announce(x: int!) => int! {
+    println('the callee ran')
+    return 42
+}
+
+func via_value(g: (x: int!) => int!, n: int) => int! {
+    let failed = safe_div(n, 0)
+    let r = g(failed)
+    return match r {
+        case error e => {
+            return e
+        }
+        case v => {
+            return v + 1
+        }
+    }
+}
+
+func main() sync {
+    let r = via_value(announce, 1)
+    match r {
+        case error e => println(format<e.kind, e.message>('{}: {}'))
+        case v => println(format<v>('value {}'))
+    }
+}

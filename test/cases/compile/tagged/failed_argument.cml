@@ -1,0 +1,28 @@
+/**
+ * A call whose input carries a failure does not run: the plan's gate asks about every node's inputs
+ * before the node executes (docs/design/release/internals/faults.cn.md, section 3), and a call is
+ * no exception -- the callee is never entered. The callee would print and answer a value of its
+ * own; the call's result is the failure the argument carried and the callee's print never appears.
+ */
+
+func safe_div(a: int, b: int) => int! {
+    if b == 0 then {
+        return error('DivByZero', 'the divisor is zero')
+    } else {
+        return a / b
+    }
+}
+
+func announce(x: int!) => int! {
+    println('the callee ran')
+    return 42
+}
+
+func main() sync {
+    let failed = safe_div(1, 0)
+    let r = announce(failed)
+    match r {
+        case error e => println(format<e.kind, e.message>('{}: {}'))
+        case v => println(format<v>('value {}'))
+    }
+}
