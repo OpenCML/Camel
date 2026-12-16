@@ -795,7 +795,7 @@ GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
     const gc_node_ref_t target = with.front();
     // The view answers both halves of this read -- whether the place is a node of the graph at all
     // (a removed record is not: `contains`) and, when it is, which kind it is -- so the record
-    // itself is not read here. The ten kinds are written out and no `default:` follows: a kind
+    // itself is not read here. The eleven kinds are written out and no `default:` follows: a kind
     // added later is a compile error (`-Wswitch`) rather than a silent "not a callee".
     if (!graph.view().contains(target)) {
         return kInvalidGraphId;
@@ -813,6 +813,7 @@ GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         return kInvalidGraphId;
     }
     return kInvalidGraphId;

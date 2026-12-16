@@ -214,6 +214,20 @@ const std::vector<Tree::SpreadItem> *Tree::spreadItemsOf(const data_ptr_t &data)
     return it == spreadItems_.end() ? nullptr : &it->second;
 }
 
+void Tree::setDeferredItems(const data_ptr_t &data, std::vector<DeferredItem> items) {
+    if (data != nullptr && !items.empty()) {
+        deferredItems_[data.get()] = std::move(items);
+    }
+}
+
+const std::vector<Tree::DeferredItem> *Tree::deferredItemsOf(const data_ptr_t &data) const {
+    if (data == nullptr) {
+        return nullptr;
+    }
+    const auto it = deferredItems_.find(data.get());
+    return it == deferredItems_.end() ? nullptr : &it->second;
+}
+
 void Tree::setUnwrittenParams(const Node *func, std::vector<UnwrittenParam> params) {
     if (func != nullptr && !params.empty()) {
         unwrittenParams_[func] = std::move(params);

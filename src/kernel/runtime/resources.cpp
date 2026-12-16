@@ -661,6 +661,7 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     case camel::graph::NodeKind::Bind:
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Join:
         // A copy is a new object nobody else refers to, and no other kind reaches a resource
         // through this node: the answer is the same one, so it is asked once (the copy is a
         // `Clone` by its shape, `camel/graph/oper_shape.h`).
@@ -1196,6 +1197,7 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
         case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             return ValueOrigin{ValueOrigin::Kind::Unknown, ref};
         }
     }
@@ -1280,6 +1282,7 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
         case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             return sem::ResultAlias{.kind = ResultAlias::Kind::Unknown};
         }
     }

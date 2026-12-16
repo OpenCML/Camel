@@ -3748,6 +3748,13 @@
           "plan": "test/plans/feat/modules/install_diag.plan.toml",
           "added": true,
           "why": "`camel` on an empty program writes the shortest phase report there is: one `compiler_load` row and the loads the prelude and the context make. The case lists those sets, so the compiler's install and the modules beyond it are read from the run rather than named from the design."
+        },
+        {
+          "old": "compile.spread_literal/array_spread_stream",
+          "new": "compile.join/join_stream_spread",
+          "plan": "test/plans/feat/compile/join/join.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

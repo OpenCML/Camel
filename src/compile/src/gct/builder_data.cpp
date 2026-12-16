@@ -282,12 +282,23 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     ArrayDataFactory factory;
     bool dangling       = false;
     node_ptr_t execNode = makeExec(false, true);
+    const auto &items       = ast->atAs<AST::RepeatedLoad>(0);
+    const auto isSpreadItem = [](const AST::node_ptr_t &item) {
+        return item->type() == AST::LoadType::Data &&
+               item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::SpreadArg;
+    };
+    bool hasSpread = false;
+    for (const auto &item : *items) {
+        if (isSpreadItem(item)) {
+            hasSpread = true;
+            break;
+        }
+    }
 
     // `[1, null, 3]`: a `null` among other elements makes the array one of `T?` (design
     // principles 3.8), whose elements are put into that form when the program runs. Which
     // `T` is known to the GIR builder only, so every element is left to it as a computed one
     // (visitDataNode joins their types and adds the CASTs).
-    const auto &items   = ast->atAs<AST::RepeatedLoad>(0);
     bool hasNullLiteral = false;
     for (const auto &item : *items) {
         hasNullLiteral |= item->type() == AST::LoadType::Data &&
@@ -319,12 +330,9 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     // so the data cannot hold a value for it. The item keeps its slot (a place, not a value) and
     // the operand is recorded beside the data, for the graph builder: that is the stage that knows
     // the type of `e`, and so whether this literal delivers an array (the items are then joined by
-    // `concat`) or a stream (there the joining operator does not exist yet).
+    // `concat`) or a stream (there the pieces form a JOIN).
     std::vector<Tree::SpreadItem> spreadItems;
-    const auto isSpreadItem = [](const AST::node_ptr_t &item) {
-        return item->type() == AST::LoadType::Data &&
-               item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::SpreadArg;
-    };
+    std::vector<Tree::DeferredItem> deferredItems;
 
     for (const auto &item : *items) {
         const size_t itemIndex = literalElements.size();
@@ -347,6 +355,21 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
             dataNode = literalNodeInType(dataNode, Type::Float(), item);
         }
         literalElements.push_back(writtenElement(dataNode));
+        if (hasSpread) {
+            // A literal with a spread is a sequence of pieces the graph builder joins. An item
+            // that computes a value is one of those pieces and is evaluated where the piece runs,
+            // not before the literal: a consumer that stops before it must not run it.
+            const data_ptr_t itemData = extractStaticDataFromNode(dataNode);
+            if (itemData == nullptr || isUnresolvedLiteral(itemData)) {
+                if (flushPendingNames(execNode)) {
+                    dangling = true;
+                }
+                const std::string id = std::to_string(idIndex_++);
+                factory.add(std::make_shared<RefData>(id));
+                deferredItems.push_back(Tree::DeferredItem{itemIndex, dataNode});
+                continue;
+            }
+        }
         if (allComputed) {
             auto [refNode, refData] = makeRefData(dataNode);
             *execNode << refNode;
@@ -376,6 +399,9 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     tree_->setLiteralElements(arrayData, std::move(literalElements));
     if (!spreadItems.empty()) {
         tree_->setSpreadItems(arrayData, std::move(spreadItems));
+    }
+    if (!deferredItems.empty()) {
+        tree_->setDeferredItems(arrayData, std::move(deferredItems));
     }
     node_ptr_t res = tree_->makeData(arrayData);
 

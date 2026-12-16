@@ -149,6 +149,8 @@ string recordLabel(
         return std::string(graph->nodeBodyAs<camel::runtime::GCOperBody>(nodeRef)->uri());
     case camel::graph::NodeKind::Gate:
         return "GATE";
+    case camel::graph::NodeKind::Join:
+        return "JOIN";
     case camel::graph::NodeKind::Each: {
         // The node that runs a body once per round of its iteration space. Its body is a region of
         // the graph like a loop's, drawn as one, and how its rounds join is the payload's: the
@@ -194,6 +196,8 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
         return "LOOP";
     case camel::graph::NodeKind::Each:
         return "EACH";
+    case camel::graph::NodeKind::Join:
+        return "JOIN";
     }
 }
 

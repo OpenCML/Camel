@@ -84,6 +84,9 @@ CAMEL_ALWAYS_INLINE NodeAction nodeActionOf(
     case camel::graph::NodeKind::Gate:
         return NodeAction::Value;
     case camel::graph::NodeKind::Pick:
+    case camel::graph::NodeKind::Join:
+        // A JOIN is one construct: a walk that meets it at its first segment writes its recipe and
+        // skips it (the back end's own delivery path), and the node itself runs no instruction.
         break;
     }
     return NodeAction::Unsupported;

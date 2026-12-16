@@ -23,6 +23,9 @@ namespace camel::execute {
 /// nothing here reads the graph.
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct);
+/// The slots a join's segments read from outside the join, in the order the plan recorded them.
+std::vector<camel::runtime::gc_data_idx_t>
+constructInputSlots(const camel::runtime::ExecJoin &construct);
 
 /// The slots of a graph's parameters, in the order a recipe holds them: its normal ports, then its
 /// with ports. A consumption of a recipe runs the producer's graph in a frame of its own, and the
@@ -45,6 +48,9 @@ struct RecipeCaptures {
 RecipeCaptures recipeCaptureSlots(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct);
+RecipeCaptures recipeCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecJoin &construct);
 
 /// The other end of a recipe: what the writer captured (`recipeCaptureSlots`) goes back into the
 /// slots the graph and the construct read, in a frame the consumption owns. A recipe holding a
@@ -57,6 +63,10 @@ void putRecipeCapturesBack(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct, const ::Tuple *captures,
     camel::core::context::Frame &frame);
+void putRecipeCapturesBack(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecJoin &construct, const ::Tuple *captures,
+    camel::core::context::Frame &frame);
 
 /// The repetition that delivers its sequence as a stream and starts at the plan's position `at`, if
 /// one does: what a walk hands on there is a recipe and not a run (`streams note 2.4`). One
@@ -65,6 +75,11 @@ void putRecipeCapturesBack(
 /// on to run the rounds where it stands.
 const camel::runtime::ExecLoop *
 deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at);
+/// The join whose first segment starts at the plan's position `at`, if one does. A walk that meets
+/// it writes its recipe into its slot and skips the whole join, the way it does for a delivering
+/// loop.
+const camel::runtime::ExecJoin *
+deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at);
 
 /// Writes the recipe of a construct that delivers its product as a stream into the construct's own
 /// slot in `frame` (`streams note 2.4`): the graph, its version, the construct, and the values the
@@ -73,6 +88,10 @@ deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at);
 void writeRegionRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecLoop &construct, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph);
+void writeJoinRecipe(
+    camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
+    const camel::runtime::ExecJoin &construct, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph);
 
 } // namespace camel::execute

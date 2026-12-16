@@ -155,6 +155,13 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 appendInputs(res, nodeView);
                 return res;
             }
+            case camel::graph::NodeKind::Join: {
+                // A join owns its segment regions and names no graph; what it hands out is the
+                // recipe the consumption a pull opens runs.
+                string res = format("JOIN: slot={}", node.dataIndex);
+                appendInputs(res, nodeView);
+                return res;
+            }
             case camel::graph::NodeKind::Data:
             case camel::graph::NodeKind::Port:
             case camel::graph::NodeKind::Gate:

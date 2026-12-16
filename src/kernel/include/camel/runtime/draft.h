@@ -1035,6 +1035,9 @@ class GraphDraft : public camel::graph::Graph {
     addEachNode(const GCEachBody &body, camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     /// What EACH node `id` is, as values. A node of another kind is a caller's bug.
     GCEachBody eachBodyOf(gc_node_ref_t id) const;
+    /// A JOIN node: no payload, no inputs of its own. The caller writes its segment regions
+    /// (`GCRegionKind::JoinSegment`) as the regions it owns, in their order.
+    gc_node_ref_t addJoinNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, std::string_view uri,
         gc_slot_idx_t dataIndex             = 0,
@@ -1438,6 +1441,10 @@ class GraphDraft : public camel::graph::Graph {
     void setInheritsRegions(bool inherits) { inheritsRegions_ = inherits; }
     /// Sets the owner of a control region made before its PICK or LOOP node was.
     void setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index);
+    /// The region `id` is in when it is not the body: a region made inside another region takes
+    /// that region, and an edit that moves a region under another one says so here. `parent` may
+    /// not lie inside `id`: a region cannot contain itself through its parent chain.
+    void setRegionParent(uint32_t id, uint32_t parent);
     /// The region of arm `index` of the PICK `pick`; 0 when there is none.
     uint32_t armRegionOf(gc_node_ref_t pick, size_t index) const;
     /// The LoopCond or LoopBody region (`part`) of the LOOP node `loop`; 0 when it has none.

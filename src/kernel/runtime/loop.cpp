@@ -430,9 +430,79 @@ void validateRuntimeLoopInterface(
     Type *expected      = nullptr;
     Type *expectedValue = nullptr;
     std::vector<Type *> collectedTypes;
+    // Whether a round hands out a run (`...` where the body's value goes), read from the kind
+    // of exit the body region records (`GCRegionExit`, so nothing here guesses at it from the
+    // types): such a round hands out the whole array (or stream) its slot holds, and the tape
+    // takes that run's elements, one per element appended. A round that hands out one value
+    // hands out exactly an element of the tape, and is still held to that. This check holds the
+    // graph, so it asks the record itself; the plan reads the same record once where it is
+    // built (`ExecLoop::handsOutARun`), and the driver and the activities read the answer off the
+    // plan, because a round does not ask again what its plan was built with.
+    const GCRegion *bodyRecord = graph->region(bodyRegion);
+    const bool handsOutARun    = bodyRecord != nullptr && bodyRecord->exit == GCRegionExit::Spread;
+    Type *bodyExit             = graph->node(LoopView(*graph, node).nextState())->dataType();
     if (s == 0) {
         expected = k == 1 ? stateTypes.front() : static_cast<Type *>(TupleType::create(stateTypes));
         expectedValue = expected;
+    } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
+        // A loop that delivers its sequence as a stream and hands out runs: its own value is the
+        // stream of the runs' elements, while its body's result is still the k state values and
+        // the run after them -- the layout the round needs to hand out the run and to carry the
+        // state into the next round. The run is an array (the round built one) or a stream (a
+        // round that spreads a stream), and its elements are the stream's element type.
+        if (!handsOutARun || s != 1) {
+            loopFails(
+                graph,
+                node,
+                "a stream-delivering loop with a collection slot only exists for a round that "
+                "hands "
+                "out one run");
+        }
+        const auto *streamValue = static_cast<const StreamType *>(valueType);
+        Type *runElement        = streamValue->elemType();
+        const auto *bodyTuple   = dynamic_cast<const TupleType *>(bodyExit);
+        if (runElement == nullptr || bodyTuple == nullptr || bodyTuple->size() != k + 1) {
+            loopFails(
+                graph,
+                node,
+                std::format(
+                    "a stream-delivering spread loop's body must return its {} state values and "
+                    "one run, not '{}'",
+                    k,
+                    typeText(bodyExit)));
+        }
+        for (size_t j = 0; j < k; ++j) {
+            Type *component = bodyTuple->typeAt(j);
+            if (component != stateTypes[j] &&
+                !(component && stateTypes[j] && component->equals(stateTypes[j]))) {
+                loopFails(
+                    graph,
+                    node,
+                    std::format(
+                        "component {} of its body is a '{}', the state is a '{}'",
+                        j,
+                        typeText(component),
+                        typeText(stateTypes[j])));
+            }
+        }
+        Type *run           = bodyTuple->typeAt(k);
+        Type *runRunElement = nullptr;
+        if (run != nullptr && run->code() == TypeCode::Array) {
+            runRunElement = static_cast<const ArrayType *>(run)->firstDimensionElement();
+        } else if (run != nullptr && run->code() == TypeCode::Stream) {
+            runRunElement = static_cast<const StreamType *>(run)->elemType();
+        }
+        if (runRunElement == nullptr || !runRunElement->equals(runElement)) {
+            loopFails(
+                graph,
+                node,
+                std::format(
+                    "its run slot is a '{}', whose elements are not the stream's element type '{}'",
+                    typeText(run),
+                    typeText(runElement)));
+        }
+        expected      = bodyExit;
+        expectedValue = bodyExit;
     } else {
         // A collecting loop's state and its tapes travel together in one tuple: the k state
         // values first, so a consumer that ignores the tapes reads the state in the slots it looks
@@ -473,17 +543,6 @@ void validateRuntimeLoopInterface(
                         typeText(stateTypes[j])));
             }
         }
-        // Whether a round hands out a run (`...` where the body's value goes), read from the kind
-        // of exit the body region records (`GCRegionExit`, so nothing here guesses at it from the
-        // types): such a round hands out the whole array its slot's tape is made of, and the tape
-        // takes that run's elements, one per element appended. A round that hands out one value
-        // hands out exactly an element of the tape, and is still held to that. This check holds the
-        // graph, so it asks the record itself; the plan reads the same record once where it is
-        // built
-        // (`ExecLoop::handsOutARun`) and the driver reads the answer off the plan, because a round
-        // does not ask again what its plan was built with.
-        const GCRegion *bodyRecord = graph->region(bodyRegion);
-        const bool handsOutARun = bodyRecord != nullptr && bodyRecord->exit == GCRegionExit::Spread;
         for (size_t c = 0; c < s; ++c) {
             Type *array = valueTuple->typeAt(k + c);
             if (array == nullptr || array->code() != TypeCode::Array) {
@@ -513,7 +572,6 @@ void validateRuntimeLoopInterface(
         }
         expectedValue = TupleType::create(std::move(valueTypes));
     }
-    Type *bodyExit = graph->node(LoopView(*graph, node).nextState())->dataType();
     if (bodyExit == nullptr ||
         (s == 0 ? !expected->assignableFrom(bodyExit) : !expected->equals(bodyExit))) {
         loopFails(
@@ -531,16 +589,20 @@ void validateRuntimeLoopInterface(
         // element type, which is the state this check already compares. Whether a loop may deliver
         // follows from its form and its space; the builder decides it, and the value type it wrote
         // is the one statement of the decision -- so this check reads the type instead of asking
-        // for a flag beside it.
-        Type *element = static_cast<const StreamType *>(valueType)->elemType();
-        if (s != 0) {
+        // for a flag beside it. A round that hands out a run (`...`) is the one exception to
+        // "delivering means nothing is collected": its body carries the run in the one slot after
+        // the states, so the layout is still present, but the node's value is the stream of that
+        // run's elements, not the slot's tuple.
+        Type *element        = static_cast<const StreamType *>(valueType)->elemType();
+        const bool streamRun = s == 1 && handsOutARun;
+        if (s != 0 && !streamRun) {
             loopFails(
                 graph,
                 node,
                 "it collects values into arrays and hands out a stream, and a repetition's own "
                 "value is one or the other");
         }
-        if (element == nullptr || !element->equals(expectedValue)) {
+        if (element == nullptr || (!streamRun && !element->equals(expectedValue))) {
             loopFails(
                 graph,
                 node,

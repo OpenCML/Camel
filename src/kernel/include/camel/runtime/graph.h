@@ -556,7 +556,7 @@ inline constexpr uint32_t kNodeChunkNodes = 1u << kNodeChunkShift;
 constexpr bool isControlRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
            kind == GCRegionKind::LoopBody || kind == GCRegionKind::EachBody ||
-           kind == GCRegionKind::EachCond;
+           kind == GCRegionKind::EachCond || kind == GCRegionKind::JoinSegment;
 }
 
 /// Whether `kind` is one of the two regions a repetition carries a round through: the condition a

@@ -670,16 +670,17 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
 
     // What a sequence is handed on as (streams note 1.1, 1.6): a `LOOP`/`EACH` that keeps the
     // rounds' values hands a stream on only when the space it walks need never end -- the space
-    // holds a stream, or the loop is the `while` form, whose condition alone decides when it stops.
-    // The space holds a stream either as the sequence itself or as a component: a space of several
+    // holds a stream, or the loop is the `while` form, whose condition alone decides when it stops
+    // -- or when a round spreads a stream, whose elements are handed on as they arrive. The space
+    // holds a stream either as the sequence itself or as a component: a space of several
     // sequences one of which is a stream is walked a pull a round
     // (`docs/design/release/reference/repetition.cn.md` section 5), so its elements arrive on
     // demand too and none of them is named before it exists. A finite space -- an array, a bounded
-    // interval pair, a tuple of counted components -- is materialised instead (the loop's
-    // collection slots), and a value holding a stream would name elements that arrive after the
-    // value was made. A `Range` with no upper bound has no `LoopIterableForm`, so a graph built
-    // from one is asked the finite-space question and refused here as one; when ranges have an
-    // iteration space, the form is where this check reads it.
+    // interval pair, a tuple of counted components -- whose rounds spread arrays is materialised
+    // instead (the loop's collection slots), and a value holding a stream would name elements that
+    // arrive after the value was made. A `Range` with no upper bound has no `LoopIterableForm`, so
+    // a graph built from one is asked the finite-space question and refused here as one; when
+    // ranges have an iteration space, the form is where this check reads it.
     //
     // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
     // stream may stand"): not an element of a collection, and not a value a closure captures to run
@@ -726,13 +727,24 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                 graph->nodeBodyAs<GCLoopBody>(ref)->kind == camel::core::LoopKind::While) {
                 spaceMayNotEnd = true;
             }
+            // A round that spreads a stream hands the stream's elements out as they arrive, so
+            // the space need not be a stream itself: a finite array of children whose rounds
+            // spread a recursive stream is still a delivery (the `dfs` shape).
+            if (const uint32_t bodyRegion = graph->loopRegionOf(ref, GCRegionKind::LoopBody);
+                bodyRegion != 0) {
+                const GCRegion *body = graph->region(bodyRegion);
+                if (body != nullptr && body->exit == GCRegionExit::Spread &&
+                    holdsStreamType(typeOf(body->result))) {
+                    spaceMayNotEnd = true;
+                }
+            }
             if (!spaceMayNotEnd) {
                 throw std::runtime_error(
                     std::format(
                         "Runtime graph '{}' has its loop at node {} handing a stream on, and its "
                         "iteration space is one that ends: a sequence is handed on as a stream "
                         "only when the space it comes from need never end -- the space is a "
-                        "stream, or the loop is the `while` form.",
+                        "stream, a round spreads a stream, or the loop is the `while` form.",
                         graph->name(),
                         ref));
             }
@@ -744,12 +756,24 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             for (gc_node_ref_t space : graph->normInputsOf(ref)) {
                 spaceMayNotEnd = spaceMayNotEnd || holdsStreamType(typeOf(space));
             }
+            // An EACH over a finite space whose round spreads a stream delivers that stream's
+            // elements in round order (the builder gives it a stream value); the space need not
+            // hold a stream.
+            if (const uint32_t bodyRegion = graph->loopRegionOf(ref, GCRegionKind::EachBody);
+                bodyRegion != 0) {
+                const GCRegion *body = graph->region(bodyRegion);
+                if (body != nullptr && body->exit == GCRegionExit::Spread &&
+                    holdsStreamType(typeOf(body->result))) {
+                    spaceMayNotEnd = true;
+                }
+            }
             if (!spaceMayNotEnd) {
                 throw std::runtime_error(
                     std::format(
                         "Runtime graph '{}' has its `each` at node {} handing a stream on, and its "
                         "iteration space is one that ends: a sequence is handed on as a stream "
-                        "only when the space it comes from need never end.",
+                        "only when the space it comes from need never end -- the space is a "
+                        "stream or a round spreads a stream.",
                         graph->name(),
                         ref));
             }
@@ -1986,6 +2010,10 @@ struct DraftLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return draft.regionPortsOf(region);
     }
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+        return draft.view().regionsOwnedBy(ref);
+    }
+    gc_node_ref_t regionResultOf(uint32_t region) const { return draft.region(region).result; }
 };
 
 struct FrozenLiveFace {
@@ -2045,6 +2073,13 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return graph.regionPorts(region);
     }
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+        return graph.view().regionsOwnedBy(ref);
+    }
+    gc_node_ref_t regionResultOf(uint32_t region) const {
+        const GCRegion *one = graph.region(region);
+        return one != nullptr ? one->result : kInvalidNodeRef;
+    }
 };
 
 template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &face) {
@@ -2102,6 +2137,22 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
                             pushRoot(port);
                         }
+                    }
+                }
+            }
+            if (kind == GCNodeKind::Join) {
+                // A JOIN has no inputs of its own: its segments are what it runs, and the value a
+                // segment exports is the only edge from it to the node that owns it. The subset
+                // encode therefore has to seed each segment's result (and its ports) from the
+                // JOIN, or the segment's nodes are outside the live set and the owner answers no
+                // result at all.
+                for (const uint32_t region : face.regionsOwnedBy(current)) {
+                    if (region == 0) {
+                        continue;
+                    }
+                    pushRoot(face.regionResultOf(region));
+                    for (gc_node_ref_t port : face.regionPortsOf(region)) {
+                        pushRoot(port);
                     }
                 }
             }

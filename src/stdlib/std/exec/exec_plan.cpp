@@ -451,6 +451,144 @@ bool planStateComponents(
     return true;
 }
 
+/// The JOIN nodes of `graph`: their segment ranges in plan order, the slot each segment's result
+/// is read from, and whether that segment hands out a run. A join is one piece of the plan like a
+/// loop: its segments are the nodes its regions own, in the order of their indices, and the JOIN
+/// node follows them.
+void buildJoinTables(const GCGraph &graph, ExecPlan &plan) {
+    const View &view = graph.view();
+    std::optional<camel::runtime::ControlRegions> regions;
+    for (uint32_t li = 0; li < plan.topo.size(); ++li) {
+        const gc_node_ref_t ref = plan.topo[li];
+        if (view.kindOf(ref) != camel::graph::NodeKind::Join) {
+            continue;
+        }
+        if (!regions) {
+            regions.emplace(graph);
+        }
+        ExecJoin join;
+        join.position                     = li;
+        join.slot                         = dataIndexOf(graph, ref);
+        join.origin                       = view.originOf(ref);
+        const std::vector<uint32_t> owned = view.regionsOwnedBy(ref);
+        if (owned.empty()) {
+            throw std::logic_error(
+                "A JOIN node owns no segment: the literal that made it has no piece to run.");
+        }
+        for (const uint32_t region : owned) {
+            const camel::graph::RegionRecord record = view.region(region);
+            ExecJoinSegment segment;
+            segment.begin = UINT32_MAX;
+            segment.end   = 0;
+            for (uint32_t at = 0; at < li; ++at) {
+                const uint32_t control = regions->controlOf(plan.topo[at]);
+                if (regions->within(control, region)) {
+                    segment.begin = std::min(segment.begin, at);
+                    segment.end   = std::max(segment.end, at + 1);
+                }
+            }
+            if (record.result == kInvalidNodeRef) {
+                throw std::logic_error("A JOIN segment has no result node.");
+            }
+            segment.resultSlot = dataIndexOf(graph, record.result);
+            segment.spread     = record.exit == camel::graph::RegionExit::Spread;
+            // A segment whose result the graph had already made (a parameter, a value computed
+            // before the literal) owns no node of the plan: it is an empty range at the place the
+            // segment stands, and its result comes from the captures below.
+            const uint32_t resultControl = regions->controlOf(record.result);
+            bool resultInside            = false;
+            for (const uint32_t ownedRegion : owned) {
+                if (regions->within(resultControl, ownedRegion)) {
+                    resultInside = true;
+                    break;
+                }
+            }
+            if (!resultInside && segment.resultSlot != 0) {
+                if (std::find(join.inputSlots.begin(), join.inputSlots.end(), segment.resultSlot) ==
+                    join.inputSlots.end()) {
+                    join.inputSlots.push_back(segment.resultSlot);
+                }
+            }
+            join.segments.push_back(segment);
+        }
+        join.begin = UINT32_MAX;
+        for (const ExecJoinSegment &segment : join.segments) {
+            if (segment.begin != UINT32_MAX) {
+                join.begin = std::min(join.begin, segment.begin);
+            }
+        }
+        if (join.begin == UINT32_MAX) {
+            join.begin = li;
+        }
+        // What the segments read from outside the join is what a recipe has to hold: a consumption
+        // runs the segments in a frame of its own, where those values are not computed. Graph
+        // parameters are put back too (`recipeParameterSlots`); a slot named twice is written
+        // twice to the same value, which is harmless.
+        for (uint32_t at = join.begin; at < li; ++at) {
+            const gc_node_ref_t node = plan.topo[at];
+            const uint32_t control   = regions->controlOf(node);
+            bool inside              = false;
+            for (const uint32_t segment : owned) {
+                if (regions->within(control, segment)) {
+                    inside = true;
+                    break;
+                }
+            }
+            if (!inside) {
+                continue;
+            }
+            for (auto inputs : {graph.normInputsOf(node), graph.withInputsOf(node)}) {
+                for (const gc_node_ref_t input : inputs) {
+                    const uint32_t inputControl = regions->controlOf(input);
+                    bool inputInside            = false;
+                    for (const uint32_t segment : owned) {
+                        if (regions->within(inputControl, segment)) {
+                            inputInside = true;
+                            break;
+                        }
+                    }
+                    if (inputInside) {
+                        continue;
+                    }
+                    const gc_data_idx_t slot = dataIndexOf(graph, input);
+                    if (slot != 0 &&
+                        std::find(join.inputSlots.begin(), join.inputSlots.end(), slot) ==
+                            join.inputSlots.end()) {
+                        join.inputSlots.push_back(slot);
+                    }
+                }
+            }
+        }
+        // The segments are the join's one piece of the order: the first starts where the join
+        // starts, each next starts where the one before ended, and the JOIN node ends the last.
+        uint32_t expected = join.begin;
+        for (const ExecJoinSegment &segment : join.segments) {
+            const uint32_t begin = segment.begin == UINT32_MAX ? expected : segment.begin;
+            const uint32_t end   = segment.begin == UINT32_MAX ? expected : segment.end;
+            if (begin != expected) {
+                throw std::logic_error(
+                    std::format(
+                        "A JOIN's segments are not one contiguous range in the execution order: "
+                        "the segment of join #{} at {} starts at {} where {} was expected.",
+                        plan.joins.size(),
+                        li,
+                        begin,
+                        expected));
+            }
+            expected = end;
+        }
+        if (expected != li) {
+            throw std::logic_error(
+                std::format(
+                    "A JOIN's segments end at {} but its node stands at {} in the execution "
+                    "order: a node outside the join sits between them.",
+                    expected,
+                    li));
+        }
+        plan.joins.push_back(std::move(join));
+    }
+}
+
 /// The loops of `graph` that are regions of it: where their ranges are in the plan and which
 /// slots a round reads and writes.
 void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
@@ -568,15 +706,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.layout     = loopView.layout();
             capExtra        = norm.size() - (loop.iterates ? 1 : 0) - loop.stateCount;
         }
-        if (!each) {
-            // Which region ends a round, and -- read here once, where the graph is in hand -- which
-            // kind of exit the round makes: one value, or a run the collection joins element by
-            // element (the builder wrote the kind into that region's record, `GCRegionExit`). The
-            // driver reads the answer off this record; a round is the hot path and does not ask the
-            // graph again for a fact its plan was built with.
-            loop.bodyRegion   = bodyRegion;
-            loop.handsOutARun = view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
-        }
+        // Which region ends a round, and -- read here once, where the graph is in hand -- which
+        // kind of exit the round makes: one value, or a run the value joins element by element (the
+        // builder wrote the kind into that region's record, `GCRegionExit`). Both a LOOP and an
+        // EACH keep it: an EACH of a spread body flattens the runs exactly as a LOOP does. The
+        // driver reads the answer off this record; a round is the hot path and does not ask the
+        // graph again for a fact its plan was built with.
+        loop.bodyRegion   = bodyRegion;
+        loop.handsOutARun = view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
         if (!each && loop.collectionCount != 0) {
             // How the collection slots are read is a question about storage, asked of the frozen
             // graph, where every reader is in it: the rounds of a slot with no reader are not
@@ -597,11 +734,6 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
-        loop.stateSlot = dataIndexOf(graph, ref);
-        if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
-            loop.valueType = stateTupleOf(view.typeOf(ref));
-        }
-        loop.origin = view.originOf(ref);
         // What the construct hands the program says how it hands it over: a repetition whose own
         // value is a stream delivers its sequence a round at a time as the rounds make it, and one
         // whose value is an array collects the rounds before answering (`streams note 1.1`). The
@@ -612,6 +744,19 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             loop.delivers =
                 valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream;
         }
+        loop.stateSlot = dataIndexOf(graph, ref);
+        if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
+            loop.valueType = stateTupleOf(view.typeOf(ref));
+            if (loop.valueType == nullptr && loop.delivers && loop.handsOutARun) {
+                // A stream-delivering loop whose round hands out a run: its own value is the stream
+                // of the run's elements, while the body's result is the state values and the run
+                // after them. The layout the frames read is the body's result type, the one the
+                // activity takes the run out of.
+                loop.valueType = dynamic_cast<const camel::core::type::TupleType *>(
+                    view.typeOf(view.region(bodyRegion).result));
+            }
+        }
+        loop.origin = view.originOf(ref);
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
             // A stream's elements do not exist until they are asked for, so the repetition reads
@@ -711,6 +856,24 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // which has the round's type and is what the collector traces
             // (`ExecLoop::roundValueSlot`).
             loop.roundValueSlot = loop.bodyResultSlot;
+        }
+        if (loop.delivers && loop.handsOutARun) {
+            // A round that hands out a run whose value is a stream hands its elements on while the
+            // round is still the producer's own: the run is consumed in the activation table, at a
+            // place after the space's own cursors and before the next repetition's. An array run
+            // needs no activation; its elements are read at the round's index like an array space.
+            const camel::core::type::Type *runType = nullptr;
+            if (each) {
+                runType = view.typeOf(view.region(bodyRegion).result);
+            } else if (loop.valueType != nullptr) {
+                if (const auto *tupleType =
+                        dynamic_cast<const camel::core::type::TupleType *>(loop.valueType)) {
+                    runType = tupleType->typeAt(loop.layout.bodyCollectionResultIndex(0));
+                }
+            }
+            if (runType != nullptr && runType->code() == camel::core::type::TypeCode::Stream) {
+                loop.runCursorSlot = streamLoops++;
+            }
         }
         if (loop.hasCond) {
             loop.condResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[1]));
@@ -1004,6 +1167,7 @@ bool valueMadeHere(
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
     case camel::graph::NodeKind::Gate:
         return false;
     }
@@ -1837,6 +2001,7 @@ bool passesWhatItReadsOn(
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
     case camel::graph::NodeKind::Gate:
         return false;
     }
@@ -2470,6 +2635,7 @@ void planRefRows(
         case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             return false;
         }
@@ -3091,6 +3257,7 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
     buildLoopTables(graph, *plan);
+    buildJoinTables(graph, *plan);
     // The regions of the graph and the chains inside them: the cut a back end that runs a graph as
     // a task graph reads. Worked out here, once, for every back end, from the columns above --
     // which piece of the graph one activation runs, which of its nodes are the items of that piece
@@ -3243,7 +3410,9 @@ void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     plan.loopEvents.clear();
     plan.loopEventOffsets.clear();
     plan.elidedAt.clear();
+    plan.joins.clear();
     buildLoopTables(graph, plan);
+    buildJoinTables(graph, plan);
     // The order a test pass hands over is not one the plan builder made, so the body's range is
     // asked again here: a node of the body left outside [condEnd, position) is refused where the
     // plan is made, and this entry is the one path that makes a plan after the fact.

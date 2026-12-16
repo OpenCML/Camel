@@ -1,9 +1,0 @@
-// A stream has no end where the literal is written: `[0, ...evens]` is the item written in front of
-// a stream, which is the shape the design allows (`[a, ...fibs(b, a + b)]`). Building it needs the
-// operation that places the items already written in front of a stream, which the graph does not have
-// yet, so the shape is named here instead of being built (docs/design-principles-log.cn.md; the rule
-// in docs/design/release/README.cn.md 9 makes that ruling the basis, old principle 5.5 void).
-func main() sync {
-    let evens: int.. = loop i = 0 while i < 2 do i * 2
-    println([0, ...evens])
-}

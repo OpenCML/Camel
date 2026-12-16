@@ -1,0 +1,11 @@
+import stream
+
+// An EACH over a stream space hands out its rounds a stream; a round whose body is a spread
+// contributes a run, and the runs' elements are concatenated in round order. Both an array run and
+// a stream run are delivered element by element; a condition that skips a round contributes nothing.
+func main() sync {
+    let s: int.. = [1, 2, 3, 4]->stream
+    println((each for x in s do ...[x, x * 10])->collect)
+    println((each for x in s if x > 2 do ...[x, x * 10])->collect)
+    println((each for x in s do ...([x, x * 10]->stream))->collect)
+}

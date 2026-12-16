@@ -272,11 +272,11 @@ struct AnswerCell {
     }
 };
 
-/// The ten node kinds, in the order the vocabulary lists them, with the name the reading prints,
+/// The eleven node kinds, in the order the vocabulary lists them, with the name the reading prints,
 /// and one row past them: a place whose kind the vocabulary does not name is counted there rather
 /// than indexing past the table, which is what an answer to `kindOf` this code does not know about
 /// would otherwise do.
-constexpr size_t kNodeKindCount = 10;
+constexpr size_t kNodeKindCount = 11;
 
 /// Where one node kind sits in a kind table. One function, so the table's order and the name a line
 /// prints cannot drift apart.
@@ -303,6 +303,8 @@ size_t nodeKindIndex(camel::graph::NodeKind kind) {
         return 8;
     case NodeKind::Each:
         return 9;
+    case NodeKind::Join:
+        return 10;
     }
     return kNodeKindCount;
 }
@@ -330,6 +332,8 @@ const char *nodeKindName(camel::graph::NodeKind kind) {
         return "gate";
     case camel::graph::NodeKind::Each:
         return "each";
+    case camel::graph::NodeKind::Join:
+        return "join";
     }
     return "?";
 }
@@ -391,6 +395,10 @@ size_t familyIndex(
     case NodeKind::Each:
         // An EACH stands for what runs inside it, as a LOOP does -- its body, and the condition a
         // comprehension wrote -- so its answer is not an operator record's either.
+        return 7;
+    case NodeKind::Join:
+        // A JOIN stands for the segments it runs, as a LOOP stands for its rounds; its own answer
+        // is not an operator record's either.
         return 7;
     }
     return kFamilyCount;

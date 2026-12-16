@@ -1918,6 +1918,7 @@ void ForwardRewrite::run() {
         case camel::graph::NodeKind::Oper:
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Join:
             break;
         }
     }
@@ -3570,6 +3571,7 @@ std::string Backward::producerOf(gc_node_ref_t gradient) const {
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         return "the derivative rule";
     }
 }
@@ -4272,6 +4274,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         break;
     }
     return "the function is computed at run time";
@@ -4364,11 +4367,12 @@ void Backward::visit(gc_node_ref_t node) {
                 "tape although a gradient reached it (a defect)",
                 whereIs(forward().nodeOrigin(node))));
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         // An EACH is no more taped than a LOOP that was not rewritten, and the same reasoning says
         // no gradient can reach it: reaching this arm is a defect in the rewrite, as for the LOOP
-        // arm above. This arm is listed rather than reached through `default:`, so its number is
-        // the view's: this arm and the nine above are the view's ten kinds, and the number printed
-        // is the view's.
+        // arm above. A JOIN is the same: it has no tape. These arms are listed rather than reached
+        // through `default:`, so their numbers are the view's: these arms and the nine above are
+        // the view's eleven kinds, and the number printed is the view's.
         fail(
             std::format(
                 "cannot differentiate through node kind {}",

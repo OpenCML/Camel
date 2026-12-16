@@ -688,6 +688,7 @@ NodePattern compilePattern(
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "fact.pattern",

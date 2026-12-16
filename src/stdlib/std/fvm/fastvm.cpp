@@ -21,9 +21,11 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 #include "hosted.h"
+#include "nodevm.h"
 #include "opperf.h"
 #include "runtime_support.h"
 #include "version_state.h"
@@ -811,6 +813,35 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     GUARD(
         entryGraph_ != nullptr || program->root() != nullptr,
         "FastVM requires a non-null runtime root graph.");
+
+    // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
+    // with a stop at the segment's end. This interpreter has no join activity yet, so a program
+    // whose reachable graphs hold one is run on the node VM's interpreter instead: the pass names
+    // the same program and the same values, and the constructs the bytecode interpreter does run
+    // are untouched. The fallback is decided once here, before anything is compiled or run, so a
+    // graph with a join never leaves a partly built image behind.
+    {
+        const camel::runtime::GCGraph *reachableRoot =
+            entryGraph_ != nullptr ? entryGraph_ : program->root();
+        bool hasJoin = false;
+        if (reachableRoot != nullptr) {
+            for (camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(
+                     *program,
+                     const_cast<camel::runtime::GCGraph *>(reachableRoot))) {
+                if (!graph->execPlan().joins.empty()) {
+                    hasJoin = true;
+                    break;
+                }
+            }
+        }
+        if (hasJoin) {
+            const camel::runtime::GCGraph *entry = entryGraph_;
+            entryGraph_                          = nullptr;
+            NodeVMSchedPass fallback(context_);
+            return entry != nullptr ? fallback.applyFrom(program, entry, os)
+                                    : fallback.apply(program, os);
+        }
+    }
 
 #if !ENABLE_FASTVM_JIT
     // `std::jit` in a build whose JIT has no code generator for this processor: the pass is

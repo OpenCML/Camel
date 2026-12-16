@@ -1,0 +1,10 @@
+import stream
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func main() sync {
+    let s: int.. = count(2);
+    println([0, ...s, 9]->collect)
+}

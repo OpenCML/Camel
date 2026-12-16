@@ -1481,9 +1481,32 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                 camel::execute::loopBegin(*frame_, *loop_);
                 started_ = true;
             }
-            pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
-            if (pull_.delivered) {
+            // A round that handed out a run yields that run's elements before the producer pulls
+            // another round; the run lives in the round value the frame keeps until the next round
+            // overwrites it.
+            if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
+            }
+            for (;;) {
+                pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+                if (!pull_.delivered) {
+                    return;
+                }
                 pc_ = pull_.resumePc;
+                if (!(loop_->delivers && loop_->handsOutARun)) {
+                    return;
+                }
+                pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
+                if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                    return;
+                }
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
             }
         }
         bool done() const override { return started_ && !pull_.delivered; }
@@ -1496,6 +1519,21 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         }
 
       private:
+        bool yieldPendingRun() {
+            slot_t element = NullSlot;
+            if (!camel::execute::detail::nextDeliveringRunElement(
+                    *frame_,
+                    *loop_,
+                    pending_,
+                    element)) {
+                pending_ = {};
+                return false;
+            }
+            pull_.delivered = true;
+            pull_.element   = element;
+            return true;
+        }
+
         FastVMSchedPass *owner_;
         Frame *frame_;
         size_t pc_;
@@ -1505,6 +1543,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         std::unique_ptr<ActiveFrameStore> frames_;
         bool started_ = false;
         ProducerPull pull_{};
+        camel::execute::detail::DeliveringRun pending_{};
     };
 
     return std::make_unique<InterpreterRegionActivity>(

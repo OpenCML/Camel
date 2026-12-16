@@ -149,6 +149,11 @@ std::vector<camel::runtime::gc_data_idx_t> constructCaptureSlots(
 }
 
 std::vector<camel::runtime::gc_data_idx_t>
+constructInputSlots(const camel::runtime::ExecJoin &construct) {
+    return construct.inputSlots;
+}
+
+std::vector<camel::runtime::gc_data_idx_t>
 recipeParameterSlots(const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph) {
     std::vector<camel::runtime::gc_data_idx_t> slots;
     // A graph's parameters are node-like values of the graph itself, so the plan already holds the
@@ -182,6 +187,17 @@ RecipeCaptures recipeCaptureSlots(
     return answer;
 }
 
+RecipeCaptures recipeCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecJoin &construct) {
+    RecipeCaptures answer;
+    answer.slots          = recipeParameterSlots(plan, graph);
+    answer.parameterCount = answer.slots.size();
+    const auto inputs     = constructInputSlots(construct);
+    answer.slots.insert(answer.slots.end(), inputs.begin(), inputs.end());
+    return answer;
+}
+
 const camel::runtime::ExecLoop *
 deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
     for (const uint32_t code : plan.loopEventsAt(at)) {
@@ -192,6 +208,16 @@ deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
         const camel::runtime::ExecLoop &loop = plan.loops[code / 3];
         if (loop.delivers) {
             return &loop;
+        }
+    }
+    return nullptr;
+}
+
+const camel::runtime::ExecJoin *
+deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
+    for (const camel::runtime::ExecJoin &join : plan.joins) {
+        if (join.begin == at) {
+            return &join;
         }
     }
     return nullptr;
@@ -288,6 +314,83 @@ void putRecipeCapturesBack(
                 "A region recipe holds {} value(s), the graph it names reads {} parameter(s) and "
                 "the "
                 "construct it names reads {} from outside it.",
+                held,
+                parameterSlots.size(),
+                inputSlots.size())});
+    }
+    for (size_t i = 0; i < parameterSlots.size(); ++i) {
+        frame.set(parameterSlots[i], captures->slotAt(i));
+    }
+    for (size_t i = 0; i < inputSlots.size(); ++i) {
+        frame.set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
+    }
+}
+
+void writeJoinRecipe(
+    camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
+    const camel::runtime::ExecJoin &construct, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph) {
+    if (program == nullptr || graph == nullptr) {
+        return;
+    }
+    if (construct.position >= plan.topo.size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a join that delivers its product as a stream has no place in the plan of the graph "
+             "that runs it: the plan records no position for the join, so the recipe has no slot "
+             "to stand in. This is a gap of the execution layer, not an error of the program."});
+    }
+    const camel::runtime::gc_data_idx_t slot = construct.slot;
+    if (slot == 0) {
+        return;
+    }
+    const RecipeCaptures captured = recipeCaptureSlots(plan, *graph, construct);
+    const std::vector<camel::runtime::gc_data_idx_t> &inputSlots = captured.slots;
+    ::Tuple *captures                                            = nullptr;
+    const camel::core::type::TupleType *captureType              = nullptr;
+    if (!inputSlots.empty()) {
+        std::vector<camel::core::type::Type *> inputTypes;
+        inputTypes.reserve(inputSlots.size());
+        for (const auto inputSlot : inputSlots) {
+            inputTypes.push_back(frame.typeAt<camel::core::type::Type>(inputSlot));
+        }
+        captureType = camel::core::type::TupleType::create(std::move(inputTypes));
+        captures    = ::Tuple::create(inputSlots.size(), camel::core::mm::autoSpace());
+        for (size_t j = 0; j < inputSlots.size(); ++j) {
+            captures->set(j, frame.get<slot_t>(inputSlots[j]), captureType);
+        }
+    }
+    frame.set(
+        slot,
+        camel::core::rtdata::toSlot(
+            ::Stream::createJoin(
+                program,
+                graph->id(),
+                static_cast<uint32_t>(&construct - plan.joins.data()),
+                captures,
+                captureType,
+                camel::core::mm::autoSpace())));
+    camel::runtime::applyRefEntriesForDeliveredValue(
+        plan,
+        &frame,
+        construct.position,
+        frame.get<slot_t>(slot));
+}
+
+void putRecipeCapturesBack(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecJoin &construct, const ::Tuple *captures,
+    camel::core::context::Frame &frame) {
+    const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
+        recipeParameterSlots(plan, graph);
+    const std::vector<camel::runtime::gc_data_idx_t> inputSlots = constructInputSlots(construct);
+    const size_t held = captures == nullptr ? 0 : captures->size();
+    if (held != parameterSlots.size() + inputSlots.size()) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {std::format(
+                "A join recipe holds {} value(s), the graph it names reads {} parameter(s) and its "
+                "segments read {} from outside the join.",
                 held,
                 parameterSlots.size(),
                 inputSlots.size())});

@@ -38,7 +38,7 @@ class ControlRegions {
     /// Some branch, loop or EACH of the graph has a region.
     bool any() const {
         return !tree_->arms.empty() || !tree_->loops.empty() || !tree_->eaches.empty() ||
-               !tree_->eachConds.empty();
+               !tree_->eachConds.empty() || !tree_->joinSegments.empty();
     }
     /// The innermost control region around `node`; 0 when it is in none.
     uint32_t controlOf(gc_node_ref_t node) const {

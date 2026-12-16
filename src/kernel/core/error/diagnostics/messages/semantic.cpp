@@ -2070,11 +2070,11 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::ArrayLiteralSpreadNeedsJoin,
+            SemanticDiag::ArrayLiteralSpreadNotSequence,
             {
-                "ArrayLiteralSpreadNeedsJoin",
-                "The '...' in this array literal spreads a '{0}', not an array.",
-                "The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.",
+                "ArrayLiteralSpreadNotSequence",
+                "The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.",
+                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.",
             },
         },
         {
