@@ -790,7 +790,7 @@ plan 级 `order` 是运行器排序键，515 个计划有它，未发现把它�
 - 反例/边界：`handoff.shapes`、`independent_pair_fork`、`plan_counts`、`fusion_group.profile`、`impl.*` 等在 verify 中 `if (!counted) return` / `if (refused) return`；在 Release 上统计行不存在时，desc 声称的计数/调度断言被跳过。它们仍会检查输出/退出码，**不是整条恒真**，故列为“④ 边界（32 条，descs 提到 profile/stats/计数且未限制 build）”。另有 2 条 `grain.four_threads`/`grain.eight_threads` 用外部 verify 同样 `if (!counted) return`，不在这 32 条机械口径内。
 - 结论：无严格 ④ 缺陷；改动建议是把这 32 条里真正要钉计数的条目加 `build=["profile"]`（或 desc 明写“Release 不查计数”），否则不要把它们当 Release 覆盖。
 
-**④ 边界 32 条（待核；与 ⑤ 有 6 条重叠）**
+**④ 边界 32 条（待核；与 ⑤ 有 5 条重叠）**
 - `test/plans/feat/compile/impl.plan.toml:156` — `impl.agreement.paths`；In the run that printed equal values, `std::profile` counts four calls of the kernel's `test_support:op/impl_agreement_a
 - `test/plans/feat/compile/impl.plan.toml:272` — `impl.cross_module.paths`；The direct cross-module call runs the kernel once and the retained body zero times: `std::profile` counts one `std:op/ad
 - `test/plans/feat/compile/impl.plan.toml:329` — `impl.cross_module.disagreement.paths`；The profile of the cross-module disagreement: the wrong kernel runs once, on the direct call, and the body path reached 

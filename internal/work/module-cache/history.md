@@ -70,3 +70,10 @@
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 1 条 —— "lane/C-1210-682-cmc-readback-slots"。
+
+## 2026-12-16T17:50+08:00 协调者：装载一半的缺口、切片 A 与 T4 前置
+
+- **装载一半的 gap**（`lane-misc` 零构建自核，task-51）：`unitBodyLoadable()` 在 `unit_body.cpp:283` 恒 false；真装回路缺三件且不在树上：① 冻结图块编解码（`GCGraph` 只有内存块、`std::jgir canonical=true` 只有写侧，无 reader）；② `interfaceBytes` 无格式/生产者；③ 每单位 builder（T4 切法页已合、施工未落；入口 `declare` 依赖导入单位 GCT/接口）。`unit_cache.cpp:790-800` 的磁盘闸仍拒（`importsFingerprint` 未算、`graphFormatVersion==0`，原文 “no frozen graph format yet”）；旧 `archive/lane-module-cache-stage23` 不能复活。`readUnitCache`/`writeUnitCache` 不动。
+- **裁：取 A（内存装回核心）**：不碰磁盘键、`unitBodyLoadable()` 保持 false；序列化/反序列化一个单位的冻结图并装进新 Program，`camel-unitcache --body` 判据=装回图与源码图 `jgir canonical=true` 逐字节相同；先交改动清单（按 `docs/design/graph-model` §4.5–4.8 的编码，版本 v1 为默认，已报决策者点头）；不含：磁盘键、T4 builder、interfaceBytes 生产者、真实 import 命中。
+- **T4 第一步（每单位 builder + link 换号）另开施工**：task-60，`lane-stream-s3-fuse`，树 `stream-s3`，枝 `lane/module-cache-t4-builders`（依 `t4-builder-cut.cn.md`，先报开工清单）；不做缓存/命中/失效/并行/payload。
+- **顺序**：(a) 图格式冻结 → (b) `importsFingerprint` → (c) 写体 → (d) 命中解码装载（`C-1210-914` 原顺序）；本轮先做 (a) 的内存编码与 A 的判据。
