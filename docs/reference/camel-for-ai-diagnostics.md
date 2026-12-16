@@ -341,7 +341,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 | `UnusedWait` | This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 53
+**Run time and passes — errors** (`RuntimeDiag`) — 54
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -387,11 +387,12 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassNotExportedByModule` | Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}. |
 | `PassNameNeedsItsModule` | The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's. |
 | `DeviceUnavailable` | CUDA device {0} was named by --devices but is not available: {1}. |
-| `GpuScopeNoDeviceProgram` | `#gpu` scope '{0}': {1} ({2}). |
+| `GpuScopeNoDeviceProgram` | `#on(tiles::gpu(0))` scope '{0}': {1} ({2}). |
+| `PlaceUnavailable` | `tiles::compile` cannot claim place {0} at node {1} of scope '{2}'. |
 | `HostArrayAccess` | Host operator '{0}' cannot access the elements of an array on {1} device {2}. |
 | `GraphNoDeviceProgram` | '{0}' has no device program for '{1}': {2}. |
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
-| `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
+| `GpuScopeMacroNotExpanded` | `#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
 | `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
 | `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |

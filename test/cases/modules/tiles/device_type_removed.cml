@@ -1,0 +1,11 @@
+// `Device<T>` is not a type a program can write: placement is a property of a data block, not
+// a type in a signature (design principles 13.3). The old spelling must be refused.
+import tiles
+
+func read(x: Device<f32>) => f32 {
+    return x
+}
+
+func main() {
+    println(read(1.0))
+}

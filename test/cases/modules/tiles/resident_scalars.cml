@@ -1,6 +1,6 @@
 import { with_grad } from autodiff
 import { reshape, sum, abs, zeros } from tensor
-import { Device, upload, download, run_preferred_resident } from tiles
+import { upload, download, run_preferred_resident } from tiles
 
 with <x: f32[...]>
 func loss() => float {
@@ -15,7 +15,7 @@ func identity(x: float) => float {
 // A scalar at the boundary takes the element type it is written with (design principles 7.3): the
 // scalar this region takes is `f32` and stays `f32` in it, so `x * k` needs no conversion. A
 // `float` k beside an f32 tensor is a type error (design principles 5.1); a program that really
-// wrote an f64 scalar passes one and gets a `Device<float>` leaf.
+// wrote an f64 scalar passes one and gets an ordinary `float` boundary value.
 func scale(x: f32[...], k: f32) => f32[...] {
     return x * k
 }
@@ -25,7 +25,7 @@ func scale(x: f32[...], k: f32) => f32[...] {
 func mixed(x: f32[...]) => (float, f32[...], float) {
     return (float(sum(f64(x))), x + 1.0, 1.0000000000000002)
 }
-func read(x: Device<float>) => float {
+func read(x: float) => float {
     return download(x)
 }
 func main() sync {

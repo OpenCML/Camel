@@ -820,9 +820,9 @@ rule_consts: (r: Rule) => int
 **`tiles`** — import { ... } from tiles — 14 name(s)
 
 ```text
-upload: (value: f32[...]) => Device<f32[...]> uses var driver
-download: (value: Device<f32[...]>) => f32[...] uses var driver
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => Device<f32> uses var driver
+upload: (value: f32[...]) => f32[...] uses var driver
+download: (value: f32[...]) => f32[...] uses var driver
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver

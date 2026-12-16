@@ -6,9 +6,8 @@
  *
  * `available`, `device` and the pass `compile` are declared in lib/tiles/tiles.cml. The entries here
  * take their signature from an argument that a declaration cannot name:
- *   - `upload` wraps every leaf of its argument in the device handle `Device<...>`, `download`
- *     strips that handle from every leaf (the handle is exported by C++ and keeps one resource for
- *     each device value);
+ *   - `upload` and `download` are value-identical (`T => T`): a data block moves between the host
+ *     and the device, or stays where it is, and the tree's type is unchanged;
  *   - `run_preferred_resident`, `source`, `inspect` and `benchmark` apply a function, which is
  *     their `with` argument, to the example inputs, which are their ordinary argument, a tuple with
  *     one value for each parameter of the function;
@@ -20,30 +19,33 @@
  * the module registers, and docs/stdlib-reference.md is generated from them.
  *
  * A scalar leaf takes the element type it is written with (design principles 7.3): an f32 scalar is
- * a four-byte value with an empty shape, so its device leaf is `Device<f32>`, while an f64 scalar's
- * is `Device<float>`.
+ * a four-byte value with an empty shape. Where its data block lives is a property of the value, not
+ * a type in a signature (design principles 13.3).
  */
 
-/// Uploads f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
-/// struct, and gives the same tree with each leaf wrapped in
-/// `Device<...>`. A leaf of any other type is refused when the call is compiled.
+/// Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
+/// struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
+/// already an ordinary value is passed through. A leaf of any other type is refused when the call
+/// is compiled, and without a device nothing moves.
 /// @example-fragment `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
-/// @example host->upload    // a Device<f32[...]>
-export func upload(value: f32[...]) => Device<f32[...]> uses var driver
+/// @example host->upload    // the same host array, its data block on the device
+export func upload(value: f32[...]) => f32[...] uses var driver
 
-/// Downloads every device leaf of the value and gives the host value it came from. A tree with a
-/// leaf that is not a device value is refused when the call is compiled.
-/// @example-fragment `resident` is a value already on the device: the example writes the download, and a doc example has no device to take one from
-/// @example resident->download    // the array resident holds
-export func download(value: Device<f32[...]>) => f32[...] uses var driver
+/// Brings the device data blocks of the value back to the host and gives the same tree back: the
+/// type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
+/// device nothing moves.
+/// @example-fragment `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
+/// @example resident->download    // the same array, its data block on the host
+export func download(value: f32[...]) => f32[...] uses var driver
 
 /// Runs the function through the device path the pipeline prepared for it -- the device when a
-/// program can be made for it, the host otherwise -- and gives the resident form of its result.
-/// This is the operator `tiles::compile` inserts for an outlined region and the tests use; a
-/// program asks for the device with `#gpu`, not with this.
-/// @example (f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>    // a Device<f32>
+/// program can be made for it, the host otherwise -- and gives its result as ordinary values (an
+/// array result keeps its data block on the device until `download` or a host read). This is the
+/// operator `tiles::compile` inserts for an outlined region and the tests use; a program asks for
+/// the device with `#on(tiles::gpu(0))`, not with this.
+/// @example (f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>    // an ordinary f32
 with <fn: (a: f32, b: f32) => f32>
-export func run_preferred_resident(inputs: (f32, f32)) => Device<f32> uses var driver
+export func run_preferred_resident(inputs: (f32, f32)) => f32 uses var driver
 
 /// The CUDA source the function compiles to, without running it.
 /// @example (f32(2.0), f32(3.0))->source<func (a: f32, b: f32) => f32 { a + b }>

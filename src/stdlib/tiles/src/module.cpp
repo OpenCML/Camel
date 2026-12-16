@@ -365,7 +365,8 @@ slot_t wrapInputExports(
 
 slot_t runResidentPrepared(
     ArgsView &with, std::shared_ptr<const Program> program, bool queueRegion = false,
-    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {}) {
+    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {},
+    bool hostResult = false) {
     return checked([&] {
         std::vector<size_t> inputs;
         for (const auto ordinal : exports) {
@@ -382,19 +383,25 @@ slot_t runResidentPrepared(
                                   : executeResident(std::move(program));
         core::mm::NoCollectionScope noCollection;
         auto *exitType   = static_cast<FunctionType *>(with.type(0))->exitType();
-        auto *resultType = blocks ? blockResidentType(exitType) : residentType(exitType);
+        auto *resultType =
+            hostResult ? exitType : (blocks ? blockResidentType(exitType) : residentType(exitType));
         size_t leaf      = 0;
         std::unordered_map<const DeviceValue *, slot_t> arrays;
         auto rebuild     = [&](auto &&self, Type *type) -> slot_t {
             if (asDeviceType(type))
                 return wrapDevice(values.at(leaf++));
-            if (blocks && deviceArrayType(type)) {
+            if ((blocks || hostResult) && deviceArrayType(type)) {
                 const auto &value = values.at(leaf++);
                 if (const auto found = arrays.find(value.get()); found != arrays.end())
                     return found->second;
                 const auto array = residentArrayValue(type, value);
                 arrays.emplace(value.get(), array);
                 return array;
+            }
+            if (hostResult && deviceScalarDType(type)) {
+                const auto &value = values.at(leaf++);
+                const auto data   = downloadValue(*value);
+                return hostLeafValue(type, value->shape, value->dtype, data);
             }
             if (type->code() == TypeCode::Tuple) {
                 auto *types = static_cast<TupleType *>(type);
@@ -434,6 +441,19 @@ slot_t uploadKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 slot_t downloadKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] { return transferTree(norm, false); });
+}
+// The public `upload` and `download` are value-identical (`T => T`): a data block moves between
+// the host and the device, or stays where it is. Without a device there is nothing to move, so
+// they hand the value back unchanged; the internal block/retain operators keep the resident form.
+slot_t uploadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    if (selectedHostOnly() || !available())
+        return norm.slot(0);
+    return checked([&] { return transferHostTree(norm, true); });
+}
+slot_t downloadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    if (selectedHostOnly() || !available())
+        return norm.slot(0);
+    return checked([&] { return transferHostTree(norm, false); });
 }
 slot_t downloadBlockKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), false, false); });
@@ -519,13 +539,20 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBloc
         return td::toSlot(out);
     }
     if (!passBlocks && deviceArrayType(givenType)) {
-        if (auto *array = td::fromSlot<Array *>(value))
+        auto *array = td::fromSlot<Array *>(value);
+        if (array && array->block() && array->block()->device().device_type != core::array::kDLCPU)
+            // The public transfer surface is ordinary values whose array leaves may carry a
+            // device block. A host fallback reads the elements on the host, so the block is
+            // downloaded here rather than refused.
+            return transferBlockTree(hostType, value, false, true);
+        if (array)
             array->requireHostElements("tiles CPU fallback");
     }
     return value;
 }
 slot_t invokeResidentWrapper(
-    ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false) {
+    ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false,
+    bool hostResult = false) {
     auto *type = static_cast<FunctionType *>(with.type(0));
     core::mm::RootHandle root(core::mm::autoSpace(), "tiles.host.arguments");
     std::vector<slot_t> arguments;
@@ -559,6 +586,8 @@ slot_t invokeResidentWrapper(
     return checked([&] {
         if (blocks)
             return transferBlockTree(type->exitType(), result, true, device);
+        if (hostResult)
+            return device ? transferHostResultTree(type->exitType(), result, true) : result;
         if (device)
             return transferTree(type->exitType(), result, true);
         core::mm::NoCollectionScope noCollection;
@@ -592,7 +621,8 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return retainPreferred(with, norm, ctx, true);
 }
-slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
+slot_t runPreferredResident(
+    ArgsView &with, ArgsView &norm, Context &ctx, bool blocks, bool hostResult = false) {
     const auto exports = blocks ? inputExports(with) : std::vector<size_t>{};
     std::shared_ptr<Program> program;
     std::string refusalOper, refusalDetail;
@@ -660,7 +690,7 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
                 return wrapInputExports(
                     with,
                     norm,
-                    invokeResidentWrapper(with, norm, ctx, true, blocks),
+                    invokeResidentWrapper(with, norm, ctx, true, blocks, hostResult),
                     exports);
         }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
@@ -716,7 +746,7 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         return wrapInputExports(
             with,
             norm,
-            invokeResidentWrapper(with, norm, ctx, false, blocks),
+            invokeResidentWrapper(with, norm, ctx, false, blocks, hostResult),
             exports);
     }
     // Selection is complete before transfers. Transfer/compile/launch faults
@@ -739,10 +769,16 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         isQueuedRegion(with.get<::Function *>(0), ctx.facts()),
         blocks,
         &norm,
-        exports);
+        exports,
+        !blocks && hostResult);
 }
 slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return runPreferredResident(with, norm, ctx, false);
+}
+// The public `run_preferred_resident` gives its result as ordinary values; the internal region
+// runners (`run_preferred_resident` on a test pass and `exec_block`) keep the resident form.
+slot_t runPreferredHostKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return runPreferredResident(with, norm, ctx, false, true);
 }
 slot_t runBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return runPreferredResident(with, norm, ctx, true);
@@ -844,37 +880,32 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             {{"tiles:upload",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => Device<T>",
+                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => T",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], true);
-                      return result ? std::optional<Type *>(result) : std::nullopt;
+                      return result ? std::optional<Type *>(norm[0]) : std::nullopt;
                   })}}),
         OperatorGroup::create(
             "download",
             {{"tiles:download",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(Device<T>) => T",
+                  "T => T",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
-                      auto *result = transferTreeType(norm[0], false);
-                      return result ? std::optional<Type *>(result) : std::nullopt;
+                      return std::optional<Type *>(norm[0]);
                   })}}),
         OperatorGroup::create(
             "run_preferred_resident",
             {{"tiles:run_preferred_resident",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
-                  "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => DeviceAggregate",
+                  "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => NumericAggregate",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
-                      auto result = resolve(with, norm, false);
-                      if (!result)
-                          return result;
-                      auto *type = residentType(*result);
-                      return type ? std::optional<Type *>(type) : std::nullopt;
+                      return resolve(with, norm, false);
                   })}}),
         OperatorGroup::create(
             "source",
@@ -938,31 +969,26 @@ class TilesModule final : public BuiltinModule {
             {&uploadKernel,
              &runCompiledDeviceKernel,
              &downloadKernel,
-             "tiles:upload",
+             "tiles:upload_resident",
              "tiles:run_compiled_device",
-             "tiles:download"},
+             "tiles:download_resident"},
             {&retainHostKernel,
              &runHostResidentKernel,
              &downloadKernel,
              "tiles:retain_host",
              "tiles:run_host_resident",
-             "tiles:download"},
+             "tiles:download_resident"},
             {&retainPreferredKernel,
              &runPreferredResidentKernel,
              &downloadKernel,
              "tiles:retain_preferred",
-             "tiles:run_preferred_resident",
-             "tiles:download"});
-        // The exported `Device` is the name a program applies its own host type to (the resident
-        // form of an `f32[3]`), so the host type of the object the name is bound to is never a
-        // value's type: it is one tensor, and the spelling's argument replaces it.
-        camel::core::type::registerNativeType(
-            "tiles",
-            "Device",
-            DeviceType::get(camel::core::type::ArrayType::openRank(
-                camel::core::type::Type::create(camel::core::type::TypeCode::Float32))));
-        // `#gpu` is a standard tag of the core (design principles 13.4); `tiles::compile` reads
-        // it and refuses a scope the device cannot run (GPU design 6.1).
+             "tiles:run_preferred_resident_internal",
+             "tiles:download_resident"});
+        // The internal resident form (`DeviceType`) is not a name a program can write: placement is
+        // a property of a data block, not a type in a signature (design principles 13.3). The
+        // resident form stays internal until the value-representation card removes it.
+        // `#on(tiles::gpu(0))` is a standard tag of the core (design principles 13.4);
+        // `tiles::compile` reads it and refuses a scope the device cannot run (GPU design 6.1).
         // `available` and `device` are declared in stdlib/tiles.cml: their
         // signatures are fixed, so the declaration is their one source and C++ exports no group
         // for them. The seven groups behind `getOperatorGroups()` compute their signature from an
@@ -1028,6 +1054,15 @@ class TilesModule final : public BuiltinModule {
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
         core::OperatorTable::instance().set("tiles:retain_block", {.pure = false});
         core::OperatorTable::instance().set("tiles:download_block", {.pure = false});
+        // The region test passes keep the resident form between their own upload, runner and
+        // download steps. These three internal URIs are that path: the public `upload`,
+        // `download` and `run_preferred_resident` hand ordinary values to a program and must
+        // not be what a test pass's generated calls reach.
+        core::OperatorTable::instance().set("tiles:upload_resident", {.pure = false});
+        core::OperatorTable::instance().set("tiles:download_resident", {.pure = false});
+        core::OperatorTable::instance().set(
+            "tiles:run_preferred_resident_internal",
+            {.pure = false, .callsGraphs = true, .readsGraphs = true});
         core::OperatorTable::instance().set(
             "tiles:exec_block",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
@@ -1177,6 +1212,23 @@ class TilesModule final : public BuiltinModule {
                          .result   = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
                          .allocates      = device,
                          .externalEffect = true}},
+                    // The internal test-pass forms of the three public operators above; they
+                    // keep the resident form between generated calls and have the same touches.
+                    {"upload_resident",
+                     ResourceSpec{
+                         .accesses       = {driver(AccessMode::ReadModifyWrite)},
+                         .allocates      = device,
+                         .externalEffect = true}},
+                    {"download_resident",
+                     ResourceSpec{
+                         .accesses       = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .externalEffect = true}},
+                    {"run_preferred_resident_internal",
+                     ResourceSpec{
+                         .accesses = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .result   = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
+                         .allocates      = device,
+                         .externalEffect = true}},
                 });
         }
         // The driver asks this before the first graph runs; the selection is the run's, and this
@@ -1219,13 +1271,16 @@ CAMEL_EXECUTOR_FACTORY(tiles, "tiles", [](::camel::core::context::context_ptr_t 
             {"test_compiled_call", &camel::tiles::testCompiledCall},
             {"retain_host", &camel::tiles::retainHostKernel},
             {"retain_preferred", &camel::tiles::retainPreferredKernel},
-            {"run_preferred_resident", &camel::tiles::runPreferredResidentKernel},
+            {"run_preferred_resident", &camel::tiles::runPreferredHostKernel},
+            {"run_preferred_resident_internal", &camel::tiles::runPreferredResidentKernel},
+            {"upload_resident", &camel::tiles::uploadKernel},
+            {"download_resident", &camel::tiles::downloadKernel},
             {"retain_block", &camel::tiles::retainBlockKernel},
             {"exec_block", &camel::tiles::runBlockKernel},
             {"download_block", &camel::tiles::downloadBlockKernel},
             {"run_host_resident", &camel::tiles::runHostResidentKernel},
-            {"upload", &camel::tiles::uploadKernel},
-            {"download", &camel::tiles::downloadKernel},
+            {"upload", &camel::tiles::uploadHostKernel},
+            {"download", &camel::tiles::downloadHostKernel},
             {"source", &camel::tiles::sourceKernel},
             {"inspect", &camel::tiles::inspectKernel},
             {"regions", &camel::tiles::regionsKernel},

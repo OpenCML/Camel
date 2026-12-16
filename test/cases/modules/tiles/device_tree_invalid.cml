@@ -1,5 +1,14 @@
-import { Device } from tiles
+/// A `#on(tiles::gpu(0))` scope promises the device runs everything written in it. A string leaf
+/// has no device implementation, so a scope that builds one is refused while it compiles, naming
+/// the scope and the operator; it is not run on the host in its place (GPU design 6.1).
+import tiles
 
-type Invalid = Device<{ block: (float, { label: string }) }>
+func labeled(label: string) => string {
+    #on(tiles::gpu(0)) {
+        return label + '!'
+    }
+}
+
 func main() {
+    println(labeled('label'))
 }

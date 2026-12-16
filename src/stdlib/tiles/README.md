@@ -56,16 +56,16 @@ A host observation of the whole state downloads its resident arrays together and
 original moment type and authoritative step.
 The census omits the internal host operations that unpack and rebuild the state.
 
-A `#gpu` label asks for the device explicitly (design principles 13.4):
+A `#on(tiles::gpu(0))` label asks for the device explicitly (design principles 13.4):
 
 ```cml
 import { Tensor } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func add(x: f32[..], y: f32[..]): f32[..] { return x + y }
 ```
 
-`#gpu` marks a function or a block with a compile-time fact; it names no card. The card (or the
+`#on(tiles::gpu(0))` marks a function or a block with a compile-time fact; it names no card. The card (or the
 host) is chosen at run time with `--devices`. `tiles::compile` reads the label as a promise:
 every operator written in the scope — including the ones written in the functions it calls —
 must have a device program, and a scope the device cannot serve is a compile error, never a host
@@ -78,11 +78,11 @@ at the first such operator. A report operator (`inspect`, `source`,
 `benchmark`, `regions`) asked about a function the device back end refuses names itself and the
 graph it was given (`RuntimeDiag::GraphNoDeviceProgram`, `RuntimeDiag::DeviceNotSelected` when the
 run has no device to serve it): the miss is a scheduling decision, so it is a diagnostic and not a
-fault, and no `#gpu` scope is claimed — the graph may be one no tag covers. A `#cpu` block inside
+fault, and no `#on(tiles::gpu(0))` scope is claimed — the graph may be one no tag covers. A `#on(host)` block inside
 the scope is the
 explicit host escape and stays the host's. Without `tiles::compile` in the pipeline nothing reads
 the label, and the compiler warns that the tag has no reader (design principles 9.4). Outside a
-`#gpu` scope, a node the device cannot take is left on the host: that host side is this operator's
+`#on(tiles::gpu(0))` scope, a node the device cannot take is left on the host: that host side is this operator's
 own contract (`run_preferred_resident`, the GPU design's §6 item 3), not a defect to remove.
 
 For statically shaped eligible tensor regions, `tiles::compile` uses region extraction and resident
@@ -128,7 +128,7 @@ ordinary scheduler; this is graph execution, not a fused CPU JIT kernel.
 Configuration errors, malformed graphs, compilation failures and device execution
 faults are reported; an executed GPU region is never replayed on CPU.
 `run_preferred_resident` chooses the host the same way when no device program can
-be made for its function, unless the function's body is `#gpu`: a device unit is
+be made for its function, unless the function's body is `#on(tiles::gpu(0))`: a device unit is
 reported as `GpuScopeNoDeviceProgram` instead of being replayed on the host. Functions with
 mutable parameters, unbound context parameters or no ordinary inputs are still refused by the
 compiled-scope path.
@@ -217,13 +217,14 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   made for it; the host prepares a resident program otherwise. A reusable graph-bound
   template is used when the signature fixes the shapes; a shape-generic signature is
   specialized from the call's arguments on the same device, not moved to the host
-  merely because the template cannot be made. It returns
-  resident `f32[..]` or `float` leaves in the result's original tuple/struct
-  structure. Outputs retain their allocations instead of downloading; feed them
-  directly into subsequent graph calls and use `download` only when host values are
-  needed. Returned inputs and repeated leaves share native ownership. Completion is
-  synchronous. Scalar leaves retain f64 storage, including mixed loss/gradient
-  results. Device scalar inputs and ordinary host `float` inputs are runtime values
+  merely because the template cannot be made. It returns the result as ordinary
+  values in its original tuple/struct structure: an array keeps its data block on the
+  device until a host read or `download`, and a scalar is already an ordinary host
+  value at the boundary. Outputs retain their allocations instead of downloading;
+  feed them directly into subsequent graph calls and use `download` only when host
+  values are needed. Returned inputs and repeated leaves share native ownership.
+  Completion is synchronous. Scalar leaves retain f64 storage, including mixed
+  loss/gradient results. Device scalar inputs and ordinary host `float` inputs are runtime values
   with exact f64 payloads. Nested nonempty tuples and structs of these values are
   supported as parameters and results. Host `float` arguments and captured floats are
   uploaded as runtime inputs, so changing their values does not change generated
@@ -261,11 +262,14 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
 - `available()` reports whether driver/NVRTC initialization succeeds. A successful
   result does not guarantee a subsequent compilation or memory allocation succeeds.
 - `device()` reports the selected GPU, or raises a diagnostic explaining failure.
-- `upload(tensor)` returns an immutable resident value owning f32, i64 or bool GPU
-  storage. Static dtype/shape refinements are retained. `download(deviceValue)`
-  returns a host tensor. Both transfers complete before returning; repeated
-  downloads preserve the device value. Empty tensors are supported.
-  Scalar transfers preserve f32, f64 and i64 bits.
+- `upload(value)` and `download(value)` are `T => T`: the value keeps its type and
+  structure, and only a data block moves. `upload` puts the array leaves' data blocks
+  on the device (f32, i64 or bool storage; static dtype/shape refinements are
+  retained); `download` brings them back to the host. Leaves that are already
+  ordinary values pass through, and both are the identity when the run has no device.
+  Both transfers complete before returning; repeated downloads preserve the device
+  value. Empty tensors are supported. Scalar transfers preserve f32, f64 and i64
+  bits.
   Device storage is owned through Camel's foreign-resource control blocks; that
   ownership ends with finalization or end-of-run cleanup, while the physical
   native block may remain cached in its backend's pool until a trim or the
@@ -276,8 +280,9 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   `run_preferred_resident<square>(upload(x))` borrows the existing device allocation
   without copying the input back to the host. Borrowed inputs are never writable
   temporary storage. `inspect` reports `borrowed_inputs` and `borrowed_bytes`;
-  `allocated_bytes` excludes them. Its result stays resident; `download` brings it
-  back to the host.
+  `allocated_bytes` excludes them. Its array results keep their device blocks;
+  `download` brings them back to the host, while scalar results are already ordinary
+  values.
 
 The function context is ordinary Camel context, not a compile-time modifier.
 The module inspects the supplied function graph at invocation. It never traces
@@ -360,7 +365,7 @@ reassociation or contraction.
 `while`, `for ... while`, dynamic domains, mixed recurrent lane domains, nested loops, integer
 element arithmetic, shape-changing state, reductions and non-pointwise accesses
 inside the body remain unsupported. These are computation boundaries for the
-compiled-scope path; `source` reports an unsupported computation, and a `#gpu`
+compiled-scope path; `source` reports an unsupported computation, and a `#on(tiles::gpu(0))`
 scope refuses one at compile time. Scalar
 division faults during device execution are reported without CPU replay. The segment
 analysis reads the body to establish the supported subset. A selected loop region
@@ -447,9 +452,9 @@ be installed alongside NVRTC.
 The device a run uses is given on the command line with `--devices`
 (`docs/cli.md`): without it the back end takes CUDA device 0, and the host runs
 the program when there is none -- and says so, once for the process, the first
-time a `#gpu` scope reaches the host:
+time a `#on(tiles::gpu(0))` scope reaches the host:
 
-    warning: tiles: no device for a #gpu scope, so the host runs it (reason: ...)
+    warning: tiles: no device for a #on(tiles::gpu(0)) scope, so the host runs it (reason: ...)
 
 The reason after the prefix is the probe's own sentence: no device, or the driver
 or NVRTC that did not load. One line and not one per graph, because a program with
@@ -478,8 +483,9 @@ CPU element read raises `HostArrayAccess`. When a closure captures a resident
 array, Tiles follows the binding to the closure body and inserts a download at
 its host element read, even if the invocation has no single proven target.
 The explicit public `upload` and
-`download` functions still accept the existing resident form of a value. Region
-scalar leaves also continue to use that form.
+`download` functions are value-identical `T => T`; the internal resident form of a
+scalar leaf is left to the region implementation until the value-representation
+card removes it.
 
 ## Verification
 
