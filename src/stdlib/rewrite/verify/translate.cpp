@@ -12,9 +12,9 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/stored_kind_name.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/oper_shape.h"
-#include "graph/node_kind_table.h"
 
 #include "camel/core/operator_table.h"
 #include <format>
@@ -41,8 +41,9 @@ inline constexpr const char *kUnreadable = "the sides of the rule could not be r
 inline constexpr const char *kNotBuilt   = "the check did not build the rule's two sides";
 
 std::string kindWordOf(camel::graph::NodeKind kind) {
-    // The words are named once, in the graph layer (`graph/node_kind_table.h#kindName`, which asks
-    // `stored_kind_name.h`); a kind that table does not name is this refusal's own word for it.
+    // The words are named once, in the graph layer (`camel/graph/stored_kind_name.h#kindName`,
+    // which reads the rows of the node-kind table); a kind that table does not name is this
+    // refusal's own word for it.
     const std::string_view name = camel::graph::kindName(kind);
     return name.empty() ? "an unknown kind" : std::string(name);
 }
