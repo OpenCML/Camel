@@ -1334,6 +1334,57 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     }
                     erasedHere.clear();
                     eraseUnused(node, recorded, statementRule);
+                    if (rhsValuePattern.kind == Pattern::Kind::Call) {
+                        // A rewrite whose value is a call to the function the matched call names
+                        // replaces that access: the new call takes the old call's place and
+                        // carries its effects. A matched call term the right side no longer reads
+                        // is not kept as a second access. Whether the old call is a read or a
+                        // write, the new same-callee call stands where it stood: a pure old call
+                        // leaves as an unused read would, and an effectful one leaves with its
+                        // effect carried by the new call. Calls of other callees keep the
+                        // conservative call guard.
+                        const auto calleeGraphOf = [&](gc_node_ref_t at) {
+                            const auto *header = draft_.header(at);
+                            if (header == nullptr) {
+                                return kInvalidGraphId;
+                            }
+                            if (header->kind == GCNodeKind::Func ||
+                                header->kind == GCNodeKind::Bind) {
+                                return draft_.calleeIdOf(at);
+                            }
+                            if (header->kind == GCNodeKind::Call) {
+                                const auto callee = draft_.withInputsOf(at);
+                                if (!callee.empty()) {
+                                    const auto *calleeHeader = draft_.header(callee[0]);
+                                    if (calleeHeader != nullptr &&
+                                        (calleeHeader->kind == GCNodeKind::Func ||
+                                         calleeHeader->kind == GCNodeKind::Bind)) {
+                                        return draft_.calleeIdOf(callee[0]);
+                                    }
+                                }
+                            }
+                            return kInvalidGraphId;
+                        };
+                        const GraphId replacementCallee = calleeGraphOf(made);
+                        if (isValid(replacementCallee)) {
+                            for (gc_node_ref_t term : chosenTerms) {
+                                if (term == made || !draft_.alive(term) || isAnchored(term) ||
+                                    draft_.namesNode(term)) {
+                                    continue;
+                                }
+                                const auto *termHeader = draft_.header(term);
+                                if (termHeader == nullptr ||
+                                    (termHeader->kind != GCNodeKind::Func &&
+                                     termHeader->kind != GCNodeKind::Call)) {
+                                    continue;
+                                }
+                                if (calleeGraphOf(term) != replacementCallee) {
+                                    continue;
+                                }
+                                eraseUnused(term, recorded, true);
+                            }
+                        }
+                    }
                     if (statementRule) {
                         // The statements only the left side wrote leave with the root's place; the
                         // chain and order wiring above has already taken them out of the block's
