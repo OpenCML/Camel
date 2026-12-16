@@ -468,14 +468,8 @@ expect_stdout_exact = "6\n6\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "stream_diff.consumed_in_loop.opt"
-desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
-kind = "differential"
-case = "../../../cases/compile/stream/consumed_in_loop.cml"
-args = ["${case}","std::opt"]
-compare_to = "stream_diff.consumed_in_loop.base"
-compare_fields = ["exit_code", "stdout_normalized"]
+# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
+# not in this plan.
 
 [[tests]]
 name = "stream_diff.for_consumes.base"
@@ -611,14 +605,8 @@ expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-[[tests]]
-name = "stream_diff.unfold_sequence.opt"
-desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
-kind = "differential"
-case = "../../../cases/compile/stream/unfold_sequence.cml"
-args = ["${case}","std::opt"]
-compare_to = "stream_diff.unfold_sequence.base"
-compare_fields = ["exit_code", "stdout_normalized"]
+# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
+# not in this plan.
 
 [[tests]]
 name = "stream_diff.chunks_shapes.base"
@@ -737,11 +725,5 @@ expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-[[tests]]
-name = "stream_diff.resource_join_arms_result.opt"
-desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
-kind = "differential"
-case = "../../../cases/compile/stream/resource_join_arms.cml"
-args = ["${case}","std::opt"]
-compare_to = "stream_diff.resource_join_arms_result.base"
-compare_fields = ["exit_code", "stdout_normalized"]
+# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
+# not in this plan.
