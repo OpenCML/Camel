@@ -50,7 +50,8 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
         miss.detail = "the value is no longer in the program";
         return miss;
     }
-    if (!takesPart(node)) {
+    const bool statementRule = rule.lhs.kind == Pattern::Kind::Segment;
+    if (!takesPart(node) && !statementRule) {
         miss.kind   = RuleMiss::Kind::NotPart;
         miss.detail = std::format(
             "{} is not a value a rewrite may read: control, branch, region and anchor nodes order "
@@ -68,7 +69,9 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             camel::core::sem::permissionsText(context));
         return miss;
     }
-    if (rule.lhs.kind != Pattern::Kind::Op) {
+    const Pattern &rootPattern =
+        rule.lhs.kind == Pattern::Kind::Segment ? rule.lhs.args[0] : rule.lhs;
+    if (rootPattern.kind != Pattern::Kind::Op) {
         miss.kind   = RuleMiss::Kind::Match;
         miss.detail = "the rule's left side is not an operator pattern, so it matches no node";
         return miss;
@@ -84,6 +87,9 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
         }
         for (const Pattern &arg : p.args) {
             countVars(arg);
+        }
+        for (const Pattern &statement : p.statements) {
+            countVars(statement);
         }
     };
     countVars(rule.lhs);
@@ -109,6 +115,8 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             return std::format(
                 "{} is a computed constant, which only a right side may write",
                 where);
+        case Pattern::Kind::Segment:
+            return std::format("{} is a statement block, not a value", where);
         case Pattern::Kind::Var: {
             if (p.constOnly && !constantOf(at)) {
                 return std::format(
@@ -158,7 +166,7 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                     nodeText(transaction(), at),
                     operatorText(p.oper));
             }
-            if (header->permissions != matchPerms_) {
+            if (!statementRule && header->permissions != matchPerms_) {
                 return std::format(
                     "{} is {}, in a different permission class than the value the rule matched; a "
                     "rewrite may not cross one",
@@ -181,7 +189,7 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                     nodeText(transaction(), at),
                     operatorText(p.oper));
             }
-            if (!takesPart(at)) {
+            if (!statementRule && !takesPart(at)) {
                 return std::format(
                     "{} is {}, which no rewrite may read",
                     where,
@@ -236,9 +244,40 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
         return std::nullopt;
     };
 
-    if (auto failure = walk(rule.lhs, node, "the value", binds)) {
+    if (auto failure = walk(rootPattern, node, "the value", binds)) {
         miss.kind   = RuleMiss::Kind::Match;
         miss.detail = *failure;
+        return miss;
+    }
+    if (rule.lhs.kind == Pattern::Kind::Segment && !rule.lhs.statements.empty()) {
+        miss.kind           = RuleMiss::Kind::Match;
+        const size_t needed = rule.lhs.statements.size();
+        if (!draft_.syncInputsOf(node).empty()) {
+            // The value's place on a sync chain: the segment has to be the run of statements
+            // immediately before it. How many are there names the failure when the chain is too
+            // short; otherwise a statement in the run is not the block's statement in that place.
+            gc_node_ref_t at = node;
+            size_t before    = 0;
+            while (before < needed) {
+                const auto preds = draft_.syncInputsOf(at);
+                if (preds.size() != 1) {
+                    break;
+                }
+                at = preds.front();
+                ++before;
+            }
+            if (before < needed) {
+                miss.detail = std::format(
+                    "the left side's value expression matches, but its statement block is not a "
+                    "contiguous segment here: only {} statement(s) precede the value where the "
+                    "block needs {}",
+                    before,
+                    needed);
+                return miss;
+            }
+        }
+        miss.detail = "the left side's value expression matches, but its statement block is not a "
+                      "contiguous segment here";
         return miss;
     }
     if (rule.when) {

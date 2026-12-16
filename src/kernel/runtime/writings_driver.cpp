@@ -5,6 +5,7 @@
 
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/rules.h"
 #include "camel/runtime/writings.h"
 #include "writings_internal.h"
 
@@ -22,6 +23,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <map>
 #include <memory>
@@ -183,6 +185,9 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             for (const Pattern &arg : p.args) {
                 countVars(arg);
             }
+            for (const Pattern &statement : p.statements) {
+                countVars(statement);
+            }
         };
         for (const Rule &rule : rules) {
             countVars(rule.lhs);
@@ -190,11 +195,19 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         }
 
         // Nodes the graph keeps by name; they are never erased. The list is the draft's own answer
-        // (`GraphDraft::namesNode`), not a copy of it kept here: the names a graph keeps are the same
-        // ones extraction starts from, and the same ones the commit checks a region against, so a
-        // second spelling is a second policy -- it was one, and it did not know a control region is
-        // entered with its ports.
-        const auto kept   = [&](gc_node_ref_t node) { return draft_.namesNode(node); };
+        // (`GraphDraft::namesNode`), not a copy of it kept here: the names a graph keeps are the
+        // same ones extraction starts from, and the same ones the commit checks a region against,
+        // so a second spelling is a second policy -- it was one, and it did not know a control
+        // region is entered with its ports. A statement both sides keep (an anchor, principle 9.11)
+        // is never erased by the application that matched it; the list is the one the current
+        // application is using.
+        std::vector<gc_node_ref_t> anchored;
+        const auto isAnchored = [&](gc_node_ref_t node) {
+            return std::find(anchored.begin(), anchored.end(), node) != anchored.end();
+        };
+        const auto kept = [&](gc_node_ref_t node) {
+            return draft_.namesNode(node) || isAnchored(node);
+        };
         const auto unused = [&](gc_node_ref_t node) {
             return draft_.normUsersOf(node).empty() && draft_.withUsersOf(node).empty() &&
                    draft_.syncUsersOf(node).empty();
@@ -248,8 +261,9 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         ix.byRoot.clear();
         for (size_t at = 0; at < rules.size(); ++at) {
             const Pattern &lhs = rules[at].lhs;
-            if (lhs.kind == Pattern::Kind::Op) {
-                ix.byRoot[lhs.oper].push_back(static_cast<uint32_t>(at));
+            const Pattern &root = lhs.kind == Pattern::Kind::Segment ? lhs.args[0] : lhs;
+            if (root.kind == Pattern::Kind::Op) {
+                ix.byRoot[root.oper].push_back(static_cast<uint32_t>(at));
             }
         }
 
@@ -307,7 +321,260 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             std::vector<gc_node_ref_t> bind;
             std::vector<gc_node_ref_t> waits;
             std::vector<gc_node_ref_t> terms;
+            std::vector<gc_node_ref_t> segment;
             MatchRemainder remainder;
+        };
+        // The value a rule side is rooted at: a statement block's value is its one argument, and an
+        // expression side is the pattern itself.
+        const auto sideValuePattern = [](const Pattern &side) -> const Pattern & {
+            return side.kind == Pattern::Kind::Segment ? side.args[0] : side;
+        };
+        // The gate through which a pure block value reaches the block end, when the block's
+        // statements are a chain: it forwards the value and waits on the chain's tail
+        // (docs/design/effects/edges.cn.md 5.3). A value with more than one such gate is not one
+        // block's own value, and the caller treats it as having no gate.
+        const auto valueGateOf = [&](gc_node_ref_t value) -> gc_node_ref_t {
+            gc_node_ref_t gate = kInvalidNodeRef;
+            for (gc_node_ref_t user : draft_.normUsersOf(value)) {
+                const DraftNodeHeader *header = draft_.header(user);
+                if (header != nullptr && header->kind == GCNodeKind::Gate &&
+                    !draft_.syncInputsOf(user).empty()) {
+                    if (gate != kInvalidNodeRef) {
+                        return kInvalidNodeRef;
+                    }
+                    gate = user;
+                }
+            }
+            return gate;
+        };
+        // Whether a node is a statement of a block in the effect sense: an operator that is not
+        // recomputable, or a call (whose effects the draft has no summary for). Pure computations
+        // are value structure, not statements (principle 9.11).
+        const auto statementNode = [&](gc_node_ref_t id) {
+            const DraftNodeHeader *header = draft_.header(id);
+            if (header == nullptr) {
+                return false;
+            }
+            if (header->kind == GCNodeKind::Call) {
+                return true;
+            }
+            if (header->kind != GCNodeKind::Oper) {
+                return false;
+            }
+            const auto bytes = draft_.payloadOf(id);
+            if (bytes.size() < sizeof(GCOperBody)) {
+                return true;
+            }
+            const auto oper = reinterpret_cast<const GCOperBody *>(bytes.data())->oper;
+            return !camel::core::OperatorTable::instance().mayBeRecomputed(oper);
+        };
+        const auto existsBefore = [&](gc_node_ref_t a, gc_node_ref_t b) {
+            if (a == kInvalidNodeRef || b == kInvalidNodeRef || a == b) {
+                return false;
+            }
+            std::vector<gc_node_ref_t> work{b};
+            std::vector<gc_node_ref_t> seen;
+            while (!work.empty()) {
+                const gc_node_ref_t at = work.back();
+                work.pop_back();
+                if (at == a) {
+                    return true;
+                }
+                if (std::find(seen.begin(), seen.end(), at) != seen.end()) {
+                    continue;
+                }
+                seen.push_back(at);
+                for (auto group : {draft_.normInputsOf(at), draft_.withInputsOf(at)}) {
+                    work.insert(work.end(), group.begin(), group.end());
+                }
+                for (auto kind : {camel::graph::EdgeKind::Sync, camel::graph::EdgeKind::Order}) {
+                    const auto preds = draft_.view().predecessors(at, kind);
+                    work.insert(work.end(), preds.begin(), preds.end());
+                }
+            }
+            return false;
+        };
+        // The first match of one statement pattern at an exact target node, the bindings it made.
+        const auto matchStatementAt = [&](camel::core::sem::PermissionMask context,
+                                          const Pattern &pattern,
+                                          gc_node_ref_t target,
+                                          std::vector<gc_node_ref_t> &trialBind,
+                                          std::vector<uint8_t> &trialBound,
+                                          std::vector<gc_node_ref_t> *trialTerms) {
+            std::vector<Item> work{{&pattern, target}};
+            bool matched = false;
+            matchFrom(
+                context,
+                work,
+                0,
+                trialBind,
+                trialBound,
+                nullptr,
+                trialTerms,
+                !ordered_,
+                [&] {
+                    matched = true;
+                    return true;
+                },
+                nullptr);
+            return matched;
+        };
+        // The segment a statement rule's left side matches at `root`, its statements in writing
+        // order, or nothing when no contiguous segment holds. A `sync` target's statements are its
+        // chain and the segment is the run immediately before the value; a non-`sync` target's
+        // segment is a set of statement nodes that is order-convex in the target's data, order and
+        // sync relation, so no statement of the block lies between two members of the left side
+        // (principle 9.11).
+        const auto matchStatementSegment = [&](const Rule &rule,
+                                               gc_node_ref_t root,
+                                               camel::core::sem::PermissionMask context,
+                                               const std::vector<gc_node_ref_t> &baseBind,
+                                               const std::vector<uint8_t> &baseBound,
+                                               const std::vector<gc_node_ref_t> &rootTerms,
+                                               std::vector<gc_node_ref_t> &chosenSegment,
+                                               std::vector<gc_node_ref_t> &chosenBind) -> bool {
+            const Pattern &lhs = rule.lhs;
+            if (lhs.kind != Pattern::Kind::Segment || lhs.statements.empty()) {
+                chosenSegment.clear();
+                chosenBind = baseBind;
+                return true;
+            }
+            const size_t count       = lhs.statements.size();
+            const bool rootOnChain   = !draft_.syncInputsOf(root).empty();
+            const gc_node_ref_t gate = valueGateOf(root);
+            if (rootOnChain || gate != kInvalidNodeRef) {
+                // The run immediately before the value's place, read backwards from the value.
+                gc_node_ref_t cursor             = rootOnChain ? root : gate;
+                std::vector<gc_node_ref_t> waits = draft_.syncInputsOf(cursor);
+                std::vector<gc_node_ref_t> matched(count);
+                std::vector<gc_node_ref_t> bind = baseBind;
+                std::vector<uint8_t> bound      = baseBound;
+                for (size_t i = count; i-- > 0;) {
+                    if (waits.size() != 1) {
+                        return false;
+                    }
+                    const gc_node_ref_t target    = waits.front();
+                    const DraftNodeHeader *header = draft_.header(target);
+                    if (header == nullptr || header->kind != GCNodeKind::Oper || target == root ||
+                        std::find(matched.begin() + i + 1, matched.end(), target) !=
+                            matched.end()) {
+                        return false;
+                    }
+                    std::vector<gc_node_ref_t> trialBind = bind;
+                    std::vector<uint8_t> trialBound      = bound;
+                    if (!matchStatementAt(
+                            context,
+                            lhs.statements[i],
+                            target,
+                            trialBind,
+                            trialBound,
+                            nullptr)) {
+                        return false;
+                    }
+                    bind       = std::move(trialBind);
+                    bound      = std::move(trialBound);
+                    matched[i] = target;
+                    waits      = draft_.syncInputsOf(target);
+                }
+                chosenSegment = std::move(matched);
+                chosenBind    = std::move(bind);
+                return true;
+            }
+            // A non-`sync` block has no chain: its statements are its effect nodes, and the
+            // segment is chosen from them in the target's data, order and sync relation.
+            std::vector<gc_node_ref_t> statements;
+            const uint32_t region = draft_.nodeRegion(root);
+            for (gc_node_ref_t id = 0; id < draft_.nodeSlotCount(); ++id) {
+                if (!draft_.alive(id) || id == root || draft_.nodeRegion(id) != region) {
+                    continue;
+                }
+                if (statementNode(id)) {
+                    statements.push_back(id);
+                }
+            }
+            std::vector<gc_node_ref_t> matched(count, kInvalidNodeRef);
+            // The operator terms each statement pattern matched: the effect nodes a pattern writes
+            // out (a `get` inside a statement's argument) are part of the matched segment, not
+            // statements lying between its members.
+            std::vector<std::vector<gc_node_ref_t>> matchedTerms(count);
+            std::vector<gc_node_ref_t> bind = baseBind;
+            std::vector<uint8_t> bound      = baseBound;
+            std::function<bool(size_t)> dfs = [&](size_t i) -> bool {
+                if (i == count) {
+                    for (gc_node_ref_t target : matched) {
+                        if (existsBefore(root, target)) {
+                            return false;
+                        }
+                    }
+                    std::vector<gc_node_ref_t> members = matched;
+                    members.insert(members.end(), rootTerms.begin(), rootTerms.end());
+                    for (const std::vector<gc_node_ref_t> &terms : matchedTerms) {
+                        members.insert(members.end(), terms.begin(), terms.end());
+                    }
+                    for (gc_node_ref_t other : statements) {
+                        if (std::find(members.begin(), members.end(), other) != members.end()) {
+                            continue;
+                        }
+                        for (size_t a = 0; a < members.size(); ++a) {
+                            if (!existsBefore(members[a], other)) {
+                                continue;
+                            }
+                            for (size_t b = 0; b < members.size(); ++b) {
+                                if (a != b && existsBefore(other, members[b])) {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                    return true;
+                }
+                for (gc_node_ref_t target : statements) {
+                    if (target == root || std::find(matched.begin(), matched.begin() + i, target) !=
+                                              matched.begin() + i) {
+                        continue;
+                    }
+                    bool orderKept = true;
+                    for (size_t j = 0; j < i; ++j) {
+                        if (existsBefore(target, matched[j])) {
+                            orderKept = false;
+                            break;
+                        }
+                    }
+                    if (!orderKept) {
+                        continue;
+                    }
+                    std::vector<gc_node_ref_t> trialBind = bind;
+                    std::vector<uint8_t> trialBound      = bound;
+                    std::vector<gc_node_ref_t> trialTerms;
+                    if (!matchStatementAt(
+                            context,
+                            lhs.statements[i],
+                            target,
+                            trialBind,
+                            trialBound,
+                            &trialTerms)) {
+                        continue;
+                    }
+                    const std::vector<gc_node_ref_t> savedBind = bind;
+                    const std::vector<uint8_t> savedBound      = bound;
+                    bind                                       = std::move(trialBind);
+                    bound                                      = std::move(trialBound);
+                    matched[i]                                 = target;
+                    matchedTerms[i]                            = std::move(trialTerms);
+                    if (dfs(i + 1)) {
+                        return true;
+                    }
+                    bind  = savedBind;
+                    bound = savedBound;
+                }
+                return false;
+            };
+            if (!dfs(0)) {
+                return false;
+            }
+            chosenSegment = std::move(matched);
+            chosenBind    = std::move(bind);
+            return true;
         };
         // The first match of a rule at a root whose condition holds, or nothing. This is the one
         // place a rule is matched at a root: the round asks it, and anything else that has to know
@@ -315,8 +582,20 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         const auto matchRuleAt = [&](gc_node_ref_t node,
                                      camel::core::sem::PermissionMask context,
                                      const Rule &rule) -> std::optional<RootMatch> {
+            // A statement-block side names operators that have an effect, as statements and in the
+            // value: let them take part in the match for this rule only.
+            struct EffectMatchGuard {
+                bool &flag;
+                bool old;
+                EffectMatchGuard(bool &flag, bool value) : flag(flag), old(flag) { flag = value; }
+                ~EffectMatchGuard() { flag = old; }
+            };
+            const EffectMatchGuard effectMatch(
+                matchEffects_,
+                rule.lhs.kind == Pattern::Kind::Segment);
             // The first match of the rule whose condition holds.
-            std::vector<Item> work{{&rule.lhs, node}};
+            const Pattern &rootPattern = sideValuePattern(rule.lhs);
+            std::vector<Item> work{{&rootPattern, node}};
             std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
             std::vector<uint8_t> bound(varCount, 0);
             std::vector<gc_node_ref_t> matchedWaits;
@@ -340,6 +619,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             std::optional<std::vector<gc_node_ref_t>> chosen;
             std::optional<std::vector<gc_node_ref_t>> chosenWaits;
             std::optional<std::vector<gc_node_ref_t>> chosenTerms;
+            std::optional<std::vector<gc_node_ref_t>> chosenSegment;
             MatchRemainder remainder;
             std::optional<MatchRemainder> chosenRemainder;
             matchFrom(
@@ -352,10 +632,26 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 &matchedTerms,
                 !ordered_,
                 [&] {
-                    if (!chosen && (!rule.when || rule.when(Match{*this, node, bind, remainder}))) {
-                        chosen          = bind;
+                    std::vector<gc_node_ref_t> trialBind = bind;
+                    std::vector<gc_node_ref_t> trialSegment;
+                    if (!matchStatementSegment(
+                            rule,
+                            node,
+                            context,
+                            bind,
+                            bound,
+                            matchedTerms,
+                            trialSegment,
+                            trialBind)) {
+                        return false;
+                    }
+                    if (!chosen &&
+                        (!rule.when ||
+                         rule.when(Match{*this, node, trialBind, remainder, trialSegment}))) {
+                        chosen          = std::move(trialBind);
                         chosenWaits     = matchedWaits;
                         chosenTerms     = matchedTerms;
+                        chosenSegment   = std::move(trialSegment);
                         chosenRemainder = remainder;
                         return true;
                     }
@@ -370,6 +666,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             found.bind      = std::move(*chosen);
             found.waits     = std::move(*chosenWaits);
             found.terms     = std::move(*chosenTerms);
+            found.segment   = std::move(*chosenSegment);
             found.remainder = *chosenRemainder;
             return found;
         };
@@ -451,6 +748,72 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     if (dropsProtected(rule, again->bind, again->remainder)) {
                         continue;
                     }
+                    const bool statementRule = rule.lhs.kind == Pattern::Kind::Segment ||
+                                               rule.rhs.kind == Pattern::Kind::Segment;
+                    const Pattern &lhsSide   = rule.lhs;
+                    const Pattern &rhsSide   = rule.rhs;
+                    const Pattern &rhsValuePattern =
+                        rhsSide.kind == Pattern::Kind::Segment ? rhsSide.args[0] : rhsSide;
+                    const bool rhsValueHasAccess = !rhsValuePattern.accesses.empty();
+                    if (lhsSide.kind == Pattern::Kind::Segment &&
+                        again->segment.size() != lhsSide.statements.size()) {
+                        continue;
+                    }
+                    // The anchors: each right-side statement that names a left-side statement keeps
+                    // the very node the left side matched. The left-side statements no anchor names
+                    // are the ones only the left side writes.
+                    std::vector<gc_node_ref_t> rhsAnchorAt(
+                        rhsSide.kind == Pattern::Kind::Segment ? rhsSide.statements.size() : 0,
+                        kInvalidNodeRef);
+                    std::vector<uint8_t> lhsKept(
+                        lhsSide.kind == Pattern::Kind::Segment ? lhsSide.statements.size() : 0,
+                        0);
+                    std::vector<gc_node_ref_t> rhsAnchors;
+                    if (rhsSide.kind == Pattern::Kind::Segment &&
+                        lhsSide.kind == Pattern::Kind::Segment) {
+                        for (size_t i = 0; i < rhsSide.statements.size(); ++i) {
+                            const int32_t anchor =
+                                i < rhsSide.anchorOf.size() ? rhsSide.anchorOf[i] : int32_t(-1);
+                            if (anchor >= 0 &&
+                                static_cast<size_t>(anchor) < again->segment.size()) {
+                                rhsAnchorAt[i] = again->segment[static_cast<size_t>(anchor)];
+                                rhsAnchors.push_back(rhsAnchorAt[i]);
+                                lhsKept[static_cast<size_t>(anchor)] = 1;
+                            }
+                        }
+                    }
+                    std::vector<gc_node_ref_t> lhsOnly;
+                    if (lhsSide.kind == Pattern::Kind::Segment) {
+                        for (size_t i = 0; i < lhsSide.statements.size(); ++i) {
+                            if (lhsKept[i] == 0) {
+                                lhsOnly.push_back(again->segment[i]);
+                            }
+                        }
+                    }
+                    // A statement only the left side writes is dropped only when it is a read or
+                    // a pure statement whose value nothing reads; a write is kept, and no
+                    // condition here proves the absence of another reader (principle 9.11).
+                    bool lhsOnlySafe = true;
+                    for (size_t i = 0; i < lhsSide.statements.size() && lhsOnlySafe; ++i) {
+                        if (lhsKept[i] != 0) {
+                            continue;
+                        }
+                        const Pattern &statement = lhsSide.statements[i];
+                        bool writes              = false;
+                        for (const PatternAccess &access : statement.accesses) {
+                            writes = writes || (access.mode & 2) != 0;
+                        }
+                        const gc_node_ref_t target = again->segment[i];
+                        if (writes || draft_.namesNode(target) ||
+                            !draft_.normUsersOf(target).empty() ||
+                            !draft_.withUsersOf(target).empty()) {
+                            lhsOnlySafe = false;
+                        }
+                    }
+                    if (!lhsOnlySafe) {
+                        continue;
+                    }
+                    anchored = rhsAnchors;
                     const std::vector<gc_node_ref_t> &chosen{again->bind};
                     const std::vector<gc_node_ref_t> &chosenWaits{again->waits};
                     const std::vector<gc_node_ref_t> &chosenTerms{again->terms};
@@ -465,8 +828,10 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     const size_t before        = draft_.nodeSlotCount();
                     const ApplicationMark mark = markApplication();
                     gc_node_ref_t made         = kInvalidNodeRef;
+                    std::vector<gc_node_ref_t> rhsStatements;
                     try {
-                        made = build(rule.rhs, Match{*this, node, chosen, chosenRemainder}, base);
+                        Match buildMatch{*this, node, chosen, chosenRemainder, again->segment};
+                        made = build(rule.rhs, buildMatch, base, &rhsStatements);
                     } catch (const RuleSkipped &) {
                         // The right side was abandoned partway through building it (a constant of the
                         // rule faults): one application is all or nothing, so what it had already made
@@ -478,14 +843,116 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         abandonApplication(mark);
                         continue;
                     }
+                    if (statementRule) {
+                        // The value is not one of the statements: a right-side value that binds to
+                        // an anchor would have to stand both in the chain and at its end.
+                        if (std::find(rhsStatements.begin(), rhsStatements.end(), made) !=
+                            rhsStatements.end()) {
+                            abandonApplication(mark);
+                            continue;
+                        }
+                        // A value that is an existing effect node has a place of its own already;
+                        // the chain and order wiring below only builds new statements.
+                        if (made < before && rhsValueHasAccess) {
+                            abandonApplication(mark);
+                            continue;
+                        }
+                        bool lhsOnlyStillFree = true;
+                        for (gc_node_ref_t target : lhsOnly) {
+                            if (!draft_.alive(target)) {
+                                continue;
+                            }
+                            if (!draft_.normUsersOf(target).empty() ||
+                                !draft_.withUsersOf(target).empty()) {
+                                lhsOnlyStillFree = false;
+                                break;
+                            }
+                        }
+                        if (!lhsOnlyStillFree) {
+                            abandonApplication(mark);
+                            continue;
+                        }
+                    }
+                    // Where the left side's block stood. A statement block's value is the end of
+                    // its chain: when the value is itself a statement the root is the chain's tail;
+                    // when the value is pure the block's value gate names the chain's tail.
+                    const bool rootOnChain = statementRule && !draft_.syncInputsOf(node).empty();
+                    const gc_node_ref_t valueGate =
+                        statementRule && !rootOnChain ? valueGateOf(node) : kInvalidNodeRef;
+                    const bool syncTarget = rootOnChain || valueGate != kInvalidNodeRef;
+                    // The root's own place before the replacement: whether anything followed it on
+                    // the chain, and whether it was the block's value. A pure replacement for a
+                    // value that ends the block needs a value gate of its own when nothing followed
+                    // the root (takeStatementPlace makes one only for the waits it carries over).
+                    const bool rootHadSyncUsers = rootOnChain && !draft_.syncUsersOf(node).empty();
+                    bool rootWasResult =
+                        statementRule &&
+                        (draft_.returnNode() == node || draft_.exitNode() == node ||
+                         draft_.outputNode() == node || draft_.entryNode() == node);
+                    if (statementRule && !rootWasResult) {
+                        for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+                            rootWasResult = rootWasResult || draft_.region(r).result == node;
+                        }
+                    }
+                    std::vector<gc_node_ref_t> targetRun = again->segment;
+                    if (rootOnChain) {
+                        targetRun.push_back(node);
+                    }
+                    if (valueGate != kInvalidNodeRef) {
+                        targetRun.push_back(valueGate);
+                    }
+                    gc_node_ref_t chainPred = kInvalidNodeRef;
+                    if (statementRule) {
+                        gc_node_ref_t first = kInvalidNodeRef;
+                        if (!again->segment.empty()) {
+                            first = again->segment.front();
+                        } else if (rootOnChain) {
+                            first = node;
+                        } else if (valueGate != kInvalidNodeRef) {
+                            first = valueGate;
+                        }
+                        if (first != kInvalidNodeRef) {
+                            const auto preds = draft_.syncInputsOf(first);
+                            if (preds.size() > 1) {
+                                abandonApplication(mark);
+                                continue;
+                            }
+                            if (!preds.empty()) {
+                                chainPred = preds.front();
+                            }
+                        }
+                    }
+                    std::vector<gc_node_ref_t> boundaryPreds;
+                    std::vector<gc_node_ref_t> boundarySuccs;
+                    if (statementRule && !syncTarget) {
+                        for (gc_node_ref_t member : targetRun) {
+                            for (gc_node_ref_t pred : draft_.orderInputsOf(member)) {
+                                if (std::find(targetRun.begin(), targetRun.end(), pred) ==
+                                        targetRun.end() &&
+                                    std::find(boundaryPreds.begin(), boundaryPreds.end(), pred) ==
+                                        boundaryPreds.end()) {
+                                    boundaryPreds.push_back(pred);
+                                }
+                            }
+                            for (gc_node_ref_t user : draft_.orderUsersOf(member)) {
+                                if (std::find(targetRun.begin(), targetRun.end(), user) ==
+                                        targetRun.end() &&
+                                    std::find(boundarySuccs.begin(), boundarySuccs.end(), user) ==
+                                        boundarySuccs.end()) {
+                                    boundarySuccs.push_back(user);
+                                }
+                            }
+                        }
+                    }
                     // Everything the match read that ordered it: the root's own control inputs and
                     // those of the operator terms the law stops reading. A law over data inputs is
                     // sound whatever the node is ordered after, but the engine must not move the
                     // computation across an effect, so the writing that replaces it waits for all of
                     // them (design principles 3.3, 3.4).
                     const std::vector<gc_node_ref_t> &waits = chosenWaits;
-                    // A node that already existed cannot be made to wait without risking a cycle.
-                    if (!waits.empty() && made < before) {
+                    // A node that already existed cannot be made to wait without risking a cycle. A
+                    // statement block's chain is rebuilt below instead of moving the root's waits.
+                    if (!statementRule && !waits.empty() && made < before) {
                         abandonApplication(mark);
                         continue;
                     }
@@ -524,9 +991,191 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     }
                     draft_.replaceAllValueUses(node, made);
                     draft_.replaceCompletionRefs(node, made);
-                    for (gc_node_ref_t wait : waits) {
-                        if (wait != made) {
-                            (void)draft_.appendWait(made, wait);
+                    if (statementRule) {
+                        if (syncTarget) {
+                            gc_node_ref_t chainEnd = kInvalidNodeRef;
+                            if (rootOnChain) {
+                                if (rhsValueHasAccess) {
+                                    chainEnd = made;
+                                } else {
+                                    for (gc_node_ref_t user : draft_.normUsersOf(made)) {
+                                        const DraftNodeHeader *header = draft_.header(user);
+                                        if (header != nullptr && header->kind == GCNodeKind::Gate &&
+                                            user >= before && !draft_.syncInputsOf(user).empty()) {
+                                            chainEnd = user;
+                                            break;
+                                        }
+                                    }
+                                }
+                            } else {
+                                chainEnd = valueGate;
+                            }
+                            // Insert the right side's statements, in their written order, between
+                            // the chain before the segment and the value's place.
+                            gc_node_ref_t prev = chainPred;
+                            for (gc_node_ref_t item : rhsStatements) {
+                                std::vector<gc_node_ref_t> preds;
+                                if (prev != kInvalidNodeRef) {
+                                    preds.push_back(prev);
+                                }
+                                draft_.setSyncInputs(item, preds);
+                                prev = item;
+                            }
+                            if (chainEnd != kInvalidNodeRef) {
+                                std::vector<gc_node_ref_t> preds;
+                                if (prev != kInvalidNodeRef) {
+                                    preds.push_back(prev);
+                                }
+                                draft_.setSyncInputs(chainEnd, preds);
+                            } else if (rootOnChain && !rhsValueHasAccess) {
+                                if (!rootHadSyncUsers && rootWasResult) {
+                                    // Nothing follows the root, so no gate took its place: the
+                                    // block's value is now the pure replacement, and the value gate
+                                    // that carries the chain to the block's end has to be made
+                                    // here. It forwards the value and waits on the last right-side
+                                    // statement.
+                                    const DraftNodeHeader *madeHeader = draft_.header(made);
+                                    if (madeHeader != nullptr) {
+                                        const gc_node_ref_t gate = draft_.addNode(
+                                            DraftNodeInit{
+                                                .dataIndex = madeHeader->dataIndex,
+                                                .dataType  = madeHeader->dataType,
+                                                .kind      = GCNodeKind::Gate,
+                                                .region    = draft_.nodeRegion(node),
+                                                .normInputs =
+                                                    std::span<const gc_node_ref_t>(&made, 1),
+                                            });
+                                        chainEnd = gate;
+                                        // The value is forwarded by the gate, not a statement of
+                                        // the chain itself; takeStatementPlace may have given it
+                                        // the root's wait when nothing followed the root.
+                                        draft_.setSyncInputs(made, {});
+                                        draft_.replaceCompletionRefs(made, gate);
+                                        if (draft_.outputNode() == made)
+                                            draft_.setOutputNode(gate);
+                                        if (draft_.returnNode() == made)
+                                            draft_.setReturnNode(gate, draft_.returnKind());
+                                        for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+                                            if (draft_.region(r).result == made)
+                                                draft_.setRegionResult(r, gate);
+                                        }
+                                        std::vector<gc_node_ref_t> gatePreds;
+                                        if (prev != kInvalidNodeRef) {
+                                            gatePreds.push_back(prev);
+                                        }
+                                        draft_.setSyncInputs(gate, gatePreds);
+                                    }
+                                } else {
+                                    // The pure value is the end of the chain itself, without a
+                                    // gate: it waits on the last right-side statement (or on the
+                                    // statement the segment followed when the right side writes
+                                    // none), not on the left side's last statement, which may have
+                                    // been removed.
+                                    std::vector<gc_node_ref_t> preds;
+                                    if (prev != kInvalidNodeRef) {
+                                        preds.push_back(prev);
+                                    }
+                                    draft_.setSyncInputs(made, preds);
+                                }
+                            }
+                            // A pure value that replaced a value with a value gate keeps the
+                            // gate's place. When the new value is itself a statement the gate would
+                            // wait on its own value, so the gate gives its place and its uses to
+                            // the value.
+                            if (valueGate != kInvalidNodeRef && rhsValueHasAccess) {
+                                draft_.replaceAllValueUses(valueGate, made);
+                                draft_.replaceCompletionRefs(valueGate, made);
+                                // The value statement takes the gate's place at the end of the
+                                // chain; the gate itself leaves the chain with its waits cleared.
+                                std::vector<gc_node_ref_t> madePreds;
+                                if (prev != kInvalidNodeRef) {
+                                    madePreds.push_back(prev);
+                                }
+                                draft_.setSyncInputs(made, madePreds);
+                                draft_.setSyncInputs(valueGate, {});
+                                if (draft_.entryNode() == valueGate)
+                                    draft_.setEntryNode(made);
+                                if (draft_.exitNode() == valueGate)
+                                    draft_.setExitNode(made);
+                                if (draft_.outputNode() == valueGate)
+                                    draft_.setOutputNode(made);
+                                if (draft_.returnNode() == valueGate)
+                                    draft_.setReturnNode(made, draft_.returnKind());
+                                for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+                                    if (draft_.region(r).result == valueGate)
+                                        draft_.setRegionResult(r, made);
+                                }
+                            }
+                            for (gc_node_ref_t target : lhsOnly) {
+                                if (draft_.alive(target)) {
+                                    draft_.setSyncInputs(target, {});
+                                }
+                            }
+                        } else {
+                            // Non-`sync`: a statement's place is given by order edges on the
+                            // resources it shares with the statements around it. The new
+                            // statements wait for what the left side's statements waited for and
+                            // are waited on by what waited on them; that keeps the segment's place
+                            // without ordering resources the rule does not share.
+                            struct OrderedItem {
+                                gc_node_ref_t node                         = kInvalidNodeRef;
+                                const std::vector<PatternAccess> *accesses = nullptr;
+                                bool isNew                                 = false;
+                            };
+                            std::vector<OrderedItem> items;
+                            for (size_t i = 0; i < rhsStatements.size(); ++i) {
+                                const bool isAnchor =
+                                    i < rhsAnchorAt.size() && rhsAnchorAt[i] != kInvalidNodeRef;
+                                items.push_back(
+                                    OrderedItem{
+                                        rhsStatements[i],
+                                        i < rhsSide.statements.size()
+                                            ? &rhsSide.statements[i].accesses
+                                            : nullptr,
+                                        !isAnchor});
+                            }
+                            if (rhsValueHasAccess) {
+                                items.push_back(OrderedItem{made, &rhsValuePattern.accesses, true});
+                            }
+                            const auto conflict = [](const std::vector<PatternAccess> *a,
+                                                     const std::vector<PatternAccess> *b) {
+                                if (a == nullptr || b == nullptr) {
+                                    return false;
+                                }
+                                for (const PatternAccess &x : *a) {
+                                    for (const PatternAccess &y : *b) {
+                                        if (x.resource == y.resource &&
+                                            ((x.mode | y.mode) & 2) != 0) {
+                                            return true;
+                                        }
+                                    }
+                                }
+                                return false;
+                            };
+                            for (size_t i = 0; i < items.size(); ++i) {
+                                if (items[i].isNew) {
+                                    for (gc_node_ref_t pred : boundaryPreds) {
+                                        (void)draft_.appendOrderDependency(items[i].node, pred);
+                                    }
+                                    for (gc_node_ref_t succ : boundarySuccs) {
+                                        (void)draft_.appendOrderDependency(succ, items[i].node);
+                                    }
+                                }
+                                for (size_t j = i + 1; j < items.size(); ++j) {
+                                    if ((items[i].isNew || items[j].isNew) &&
+                                        conflict(items[i].accesses, items[j].accesses)) {
+                                        (void)draft_.appendOrderDependency(
+                                            items[j].node,
+                                            items[i].node);
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        for (gc_node_ref_t wait : waits) {
+                            if (wait != made) {
+                                (void)draft_.appendWait(made, wait);
+                            }
                         }
                     }
                     if (draft_.entryNode() == node)
@@ -575,7 +1224,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                                                      leftSide.end();
                         };
                         for (gc_node_ref_t inside : leftSide) {
-                            if (inside == node || !draft_.alive(inside)) {
+                            if (inside == node || !draft_.alive(inside) || isAnchored(inside)) {
                                 continue;
                             }
                             bool readOutside = false;
@@ -593,6 +1242,23 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     }
                     erasedHere.clear();
                     eraseUnused(node, recorded);
+                    if (statementRule) {
+                        // The statements only the left side wrote leave with the root's place; the
+                        // chain and order wiring above has already taken them out of the block's
+                        // order, so what is left for each is the plain unread-node deletion.
+                        for (gc_node_ref_t target : lhsOnly) {
+                            if (draft_.alive(target)) {
+                                eraseUnused(target, recorded);
+                            }
+                        }
+                        if (valueGate != kInvalidNodeRef && rhsValueHasAccess &&
+                            draft_.alive(valueGate)) {
+                            eraseUnused(valueGate, recorded);
+                        }
+                        for (gc_node_ref_t item : rhsStatements) {
+                            markDirty(item);
+                        }
+                    }
                     // What the next round has to ask again: the node that took the place, and
                     // everything this application erased (a statement whose chain was closed moved
                     // its neighbours' waits). `markDirty` closes that upwards over the readers.
@@ -640,6 +1306,16 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
 
 SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget &budget) {
     SaturateStats stats;
+    for (const Rule &rule : rules) {
+        if (rule.lhs.kind == Pattern::Kind::Segment || rule.rhs.kind == Pattern::Kind::Segment) {
+            throw RuleCompileError(
+                std::format(
+                    "Rule '{}' is a statement-block rule: a saturation rewrites values and has no "
+                    "definition for adding or removing statements, so use rewrite instead "
+                    "(principle 9.11).",
+                    rule.name));
+        }
+    }
     GraphDraft::WritingScope scope(draft_);
     EngineRootScope roots(transaction(), rules);
     rebuild();
@@ -656,6 +1332,9 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         }
         for (const Pattern &arg : p.args) {
             countVars(arg);
+        }
+        for (const Pattern &statement : p.statements) {
+            countVars(statement);
         }
     };
     for (const Rule &rule : rules) {

@@ -162,8 +162,20 @@ class CostModel {
 /// `type` is the type the parameter was declared with, so a `const c: T` reads only a constant
 /// the type of the pattern accepts (rewrite design 2 (second version) 1: the matcher checks the
 /// declared type, and no rule guards `isI32`-style).
+/// One access a rule side's value or statement makes, as the side graph names it: the operand
+/// index of the resource handle and the access mode (read 1, write 2, read-modify-write or atomic
+/// 3). A side names a resource by an operand of the side's own graph, and two sides spell the same
+/// resource as the same operand index, so the driver can order the statements a right side writes
+/// against the statements both sides keep without the draft's effect facts.
+struct PatternAccess {
+    uint32_t resource = 0;
+    uint8_t mode      = 0;
+
+    bool operator==(const PatternAccess &) const = default;
+};
+
 struct Pattern {
-    enum class Kind : uint8_t { Var, Constant, Op, Compute };
+    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment };
     Kind kind                = Kind::Var;
     uint32_t var             = 0;
     bool constOnly           = false;
@@ -176,6 +188,15 @@ struct Pattern {
     std::vector<Pattern> args;
     // Compute (right side only): the constant it is, from the constants of its arguments.
     std::function<slot_t(std::span<const slot_t>)> compute;
+    // Segment (statement block, principle 9.11): `args[0]` is the block's value, `statements` the
+    // statements written before it in writing order. A statement pattern carries the accesses of
+    // the side's statement, and `args[0]` the accesses of the value, so a right side's new
+    // statements can be ordered against the kept ones.
+    std::vector<Pattern> statements;
+    /// Segment of a right side: one entry per statement, the index of the left-side statement the
+    /// two sides keep as the same anchor, or -1 for a statement only the right side writes.
+    std::vector<int32_t> anchorOf;
+    std::vector<PatternAccess> accesses;
 };
 Pattern patVar(uint32_t var, camel::core::type::Type *type = nullptr);
 Pattern patConst(uint32_t var, camel::core::type::Type *type = nullptr);
@@ -269,6 +290,10 @@ struct Match {
     /// keeps a law from dropping a term (the engine refuses a match that would drop an effect,
     /// design principles 9.7).
     MatchRemainder remainder;
+    /// The nodes the left side's statements matched, in left-side writing order (a statement
+    /// block's segment, principle 9.11); empty for an expression rule. A right-side anchor names
+    /// its node by its index in this list.
+    std::span<const gc_node_ref_t> segment;
     /// The constant a variable's value has, if it has one.
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constant(uint32_t var) const;
 };
@@ -634,7 +659,9 @@ class DraftWritings : private WritingObserver {
         std::vector<gc_node_ref_t> &bind, std::vector<uint8_t> &bound,
         std::vector<gc_node_ref_t> *waits, std::vector<gc_node_ref_t> *termOut, bool commuted,
         const std::function<bool()> &emit, MatchRemainder *remainder = nullptr);
-    gc_node_ref_t build(const Pattern &pattern, const Match &match, const DraftNodeInit &base);
+    gc_node_ref_t build(
+        const Pattern &pattern, const Match &match, const DraftNodeInit &base,
+        std::vector<gc_node_ref_t> *statementOut = nullptr);
     void enqueue(gc_node_ref_t node);
     void
     joined(camel::core::sem::PermissionMask context, std::span<const gc_node_ref_t> moved) override;
@@ -648,6 +675,10 @@ class DraftWritings : private WritingObserver {
     /// The transaction `draft_` belongs to: the caller's, or the one above.
     GraphTransaction *transaction_               = nullptr;
     camel::core::sem::PermissionMask matchPerms_ = 0;
+    /// A statement-block rule names the accesses on its sides: a statement pattern is an operator
+    /// that has an effect, and the value may be one too. Those nodes take part in a match for the
+    /// length of such a rule's match, and only then (design principles 9.11).
+    bool matchEffects_ = false;
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
     DeletionProtection protection_;

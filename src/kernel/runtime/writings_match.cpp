@@ -107,6 +107,9 @@ void tracePatternConstants(
     for (const Pattern &arg : pattern.args) {
         tracePatternConstants(arg, relocate);
     }
+    for (const Pattern &statement : pattern.statements) {
+        tracePatternConstants(statement, relocate);
+    }
 }
 
 } // namespace
@@ -253,8 +256,8 @@ bool DraftWritings::matchFrom(
         const auto matchCandidate = [&](gc_node_ref_t candidate, bool swapped) -> bool {
             const auto *h = draft_.header(candidate);
             if (h == nullptr || !draft_.alive(candidate) || h->kind != GCNodeKind::Oper ||
-                h->permissions != matchPerms_ || !acceptsType(p.type, h->dataType) ||
-                !takesPart(candidate) ||
+                (!matchEffects_ && h->permissions != matchPerms_) ||
+                !acceptsType(p.type, h->dataType) || (!matchEffects_ && !takesPart(candidate)) ||
                 reinterpret_cast<const GCOperBody *>(draft_.payloadOf(candidate).data())->oper !=
                     p.oper) {
                 return false;
@@ -451,8 +454,10 @@ bool DraftWritings::matchFrom(
                         const auto readsWriting = [&](gc_node_ref_t writing) {
                             const auto *wh = draft_.header(writing);
                             return wh != nullptr && draft_.alive(writing) &&
-                                   wh->kind == GCNodeKind::Oper && wh->permissions == matchPerms_ &&
-                                   acceptsType(q.type, wh->dataType) && takesPart(writing) &&
+                                   wh->kind == GCNodeKind::Oper &&
+                                   (matchEffects_ || wh->permissions == matchPerms_) &&
+                                   acceptsType(q.type, wh->dataType) &&
+                                   (matchEffects_ || takesPart(writing)) &&
                                    reinterpret_cast<const GCOperBody *>(
                                        draft_.payloadOf(writing).data())
                                            ->oper == q.oper;
@@ -469,6 +474,8 @@ bool DraftWritings::matchFrom(
                         return false;
                     }
                     case Pattern::Kind::Compute:
+                        return false;
+                    case Pattern::Kind::Segment:
                         return false;
                     }
                     return false;
@@ -582,12 +589,15 @@ bool DraftWritings::matchFrom(
     }
     case Pattern::Kind::Compute:
         return false; // right side only
+    case Pattern::Kind::Segment:
+        return false; // the driver matches a statement segment, not a value position
     }
     return false;
 }
 
-gc_node_ref_t
-DraftWritings::build(const Pattern &pattern, const Match &match, const DraftNodeInit &base) {
+gc_node_ref_t DraftWritings::build(
+    const Pattern &pattern, const Match &match, const DraftNodeInit &base,
+    std::vector<gc_node_ref_t> *statementOut) {
     switch (pattern.kind) {
     case Pattern::Kind::Var:
         if (match.remainder.set && match.remainder.var == pattern.var &&
@@ -653,6 +663,29 @@ DraftWritings::build(const Pattern &pattern, const Match &match, const DraftNode
         init.dataType      = writingType(pattern.type, base.dataType);
         init.payload       = bytes;
         return lookupOrAdd(init, inputs);
+    }
+    case Pattern::Kind::Segment: {
+        // A statement block (principle 9.11): the statements the right side keeps are the very
+        // nodes the left side matched (its anchors); a statement only the right side writes is a
+        // new node, made at the block's place. The value is built last, after the statements, so a
+        // right-side value that reads an anchor or a new statement reads the nodes it names.
+        std::vector<gc_node_ref_t> built;
+        built.reserve(pattern.statements.size());
+        for (size_t i = 0; i < pattern.statements.size(); ++i) {
+            const int32_t anchor = i < pattern.anchorOf.size() ? pattern.anchorOf[i] : int32_t(-1);
+            if (anchor >= 0) {
+                if (static_cast<size_t>(anchor) >= match.segment.size()) {
+                    throw RuleSkipped("a statement anchor is not bound by the match");
+                }
+                built.push_back(match.segment[static_cast<size_t>(anchor)]);
+            } else {
+                built.push_back(build(pattern.statements[i], match, base));
+            }
+        }
+        if (statementOut != nullptr) {
+            *statementOut = std::move(built);
+        }
+        return build(pattern.args[0], match, base);
     }
     }
     return kInvalidNodeRef;
