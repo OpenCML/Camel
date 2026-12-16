@@ -1,0 +1,71 @@
+// Value facts across calls: a parameter takes the join of the actuals its call sites pass, a
+// call result the join of the callees' exits, and a constant passes through the nodes that carry
+// a value unchanged. Operators compute and are not folded.
+import { reshape } from tensor
+
+func produce() => int {
+    return 7
+}
+
+func value_of(x: int) => int {
+    return x
+}
+
+func consume() => int {
+    return value_of(produce())
+}
+
+func mixed(x: int) => int {
+    return x
+}
+
+func doubled(a: int) => int {
+    return a + a
+}
+
+func choose_const(flag: bool) => int {
+    return if flag then 5 else 5
+}
+
+func keep_shape(x: f32[...]) => f32[...] {
+    return x
+}
+
+func pass_shape(x: f32[...]) => f32[...] {
+    return keep_shape(x)
+}
+
+func either_shape(flag: bool, a: f32[...], b: f32[...]) => f32[...] {
+    return if flag then a else b
+}
+
+func pass_either(x: f32[...], y: f32[...]) => f32[...] {
+    return either_shape(true, x, y)
+}
+
+func grow(x: f32[...]) => f32[...] {
+    return x
+}
+
+func rank_mix(x: f32[...]) => f32[...] {
+    return x
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[])
+    let v = reshape<[2, 4]>(
+        [1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0] as f32[])
+    let u = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    println(consume())
+    println(mixed(1) + mixed(2))
+    println(choose_const(true))
+    println(doubled(9))
+    println(keep_shape(x))
+    println(pass_shape(x))
+    println(either_shape(true, x, x))
+    println(pass_either(x, x))
+    println(grow(x))
+    println(grow(v))
+    println(rank_mix(x))
+    println(rank_mix(u))
+}

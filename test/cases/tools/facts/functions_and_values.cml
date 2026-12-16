@@ -1,0 +1,30 @@
+// Known targets: a function parameter receives two function constants, a function returns one of
+// them, and every call through a function value is named by those two constants.
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func quad(x: int) => int {
+    return x * 4
+}
+
+func apply(f: (x: int) => int, v: int) => int {
+    let g = f
+    return g(v)
+}
+
+func pick(which: int, a: (x: int) => int, b: (x: int) => int) => (x: int) => int {
+    if which > 0 then {
+        return a
+    } else {
+        return b
+    }
+}
+
+func main() sync {
+    let one = apply(twice, 3)
+    let two = apply(quad, 4)
+    let f = pick(1, twice, quad)
+    println(one + two + f(5))
+}

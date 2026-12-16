@@ -65,7 +65,7 @@ expect_output_not_contains = ["FACTS"]
 
 [[tests]]
 name = "inspect_facts"
-desc = "camel inspect --facts computes every core kind for the program and prints each fact with its stamp: shapes from types (matmul's [2, 4]; an open shape as rank ?), the index instance of matmul with its fma_f32 law and of a full sum, 'none' where the facts give no instance, reorder freedom (in-order contract for matmul, regroup and permute for the sum under @numeric(reassociate)), effect summaries through loops, a For loop over a constant array of 2 and a While loop, the resources of the nodes that touch any (println writes the console; pure tensor code touches none), and the granted permission (class i, no stamp)."
+desc = "camel inspect --facts computes every core kind for the program and prints each fact with its stamp: shapes from types and from the call structure (matmul's [2, 4]; a parameter takes the shape its call site passes, so the open parameter of `twice` reads [2, 3]), the index instance of matmul with its fma_f32 law and of a full sum, 'none' where the facts give no instance, reorder freedom (in-order contract for matmul, regroup and permute for the sum under @numeric(reassociate)), effect summaries through loops, a For loop over a constant array of 2 and a While loop, the resources of the nodes that touch any (println writes the console; pure tensor code touches none), and the granted permission (class i, no stamp)."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["inspect", "--facts", "${case}"]
@@ -76,7 +76,7 @@ const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT
 const find = (kind, graph, node) => facts.find(f => f.kind === kind && f.anchors[0].graph === graph && (node === undefined || f.anchors[0].node === node))
 const value = (kind, graph, node) => { const f = find(kind, graph, node); assert(f, `no ${kind} at ${graph} ${node}`); return f.value }
 assert(value('core.shape', 'layer', 2) === 'f32 [2, 4]', 'matmul shape')
-assert(value('core.shape', 'twice', 0) === 'f32 [rank ?]', 'open shape')
+assert(value('core.shape', 'twice', 0) === 'f32 [2, 3]', 'parameter shape from its call site')
 assert(value('core.instance', 'layer', 2).includes('law      fma_f32: fma_chain f32 -> f32 -> f32'), 'matmul instance')
 assert(value('core.instance', 'total', 1).includes('d0 < s0_0 reduction; d1 < s0_1 reduction'), 'sum instance')
 assert(facts.some(f => f.kind === 'core.instance' && f.value === 'none'), 'an instance-less node')
@@ -98,7 +98,7 @@ assert(!facts.some(f => f.kind === 'core.resources' && f.anchors[0].graph === 'l
 
 [[tests]]
 name = "rewrite_inline"
-desc = "Facts computed before std::cxx::inline, when no pass adds an operator declaration (the epoch is the same before and after): the graphs the rewrite did not change keep every fact, of every kind; on main, which gets the callees' bodies, the conservative kinds are stale and the shapes of the nodes it left where they were stay valid (Dependency::Node), while the shapes of the nodes it touched read stale. Everything stale is computed again, no readable fact is stale afterwards, and every stored fact equals a fresh computation."
+desc = "Facts computed before std::cxx::inline, when no pass adds an operator declaration (the epoch is the same before and after): the graphs the rewrite did not change keep every fact, of every kind; on main, which gets the callees' bodies, every conservative kind is stale and every shape fact is stale too, because a shape joins across the call structure and the summaries the inlining moved. Everything stale is computed again, no readable fact is stale afterwards, and every stored fact equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::cxx::inline", "test::facts_check"]
@@ -125,34 +125,24 @@ for (const l of [
   'FACTS seeded core.nodeEffects 24',
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive, so
   // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
-  // and are no graphs of the program afterwards (their facts are among the ones gone, below).
+  // and are no graphs of the program afterwards.
   'FACTS graph countdown valid=6 revalidated=0 stale=0',
   // `main` holds one node-effects fact per OPER node (the note above), so the six OPER nodes the
   // build now puts in it are six more valid facts: 21 where the line read 15 before that change.
-  // `revalidated` and `stale` did not move -- those six are nodes the inlining did not touch.
-  'FACTS graph main valid=21 revalidated=6 stale=10', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  // Its eight shape facts are all stale: a shape reads the call structure and the function
+  // summaries the inlining moved, so none is revalidated.
+  'FACTS graph main valid=21 revalidated=0 stale=16', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
-  // every such fact on main is stale. The check pass collects the versions the inlining replaced
-  // first, which is when the framework's store moves a fact to the version still there and checks
-  // it against the nodes it read (two live versions are two graphs, design principles 9.1). A shape
-  // reads its own node: the six nodes inlining left as they were (their record, their inputs and
-  // their constant's value unchanged) are revalidated, and the three it rewired are asked again.
-  // An instance of main reads an array constant, whose users no node version covers, so it stays on
-  // the conservative rule and both are stale.
+  // every such fact on main is stale. A shape reads the call structure and the summaries, so the
+  // nodes inlining left where they were are asked again too, as are the two it rewired.
   'FACTS graph kind main core.effects valid=0 revalidated=0 stale=1',
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
   'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
-  'FACTS graph kind main core.shape valid=0 revalidated=6 stale=2',
-  // What the check pass counts gone here is of two kinds. Twelve are the facts of the callees
-  // inlining removed: their graphs are no graphs of the program afterwards. Fourteen more name a
-  // graph the program *holds* -- the body of an `#impl` function, the graph of a type
-  // specialization, a graph a commit carried -- which no walk from the root reaches. The check
-  // builds its table of graphs from the root (`facts.cpp`, `collectReachableGraphs`), so a fact
-  // anchored on a held graph is counted as its anchor went, although the graph is still the
-  // program's and still readable: a program holds more than it reaches. The number is the reachable
-  // face's twelve plus the held graphs' fourteen (nine `core.shape`, three `core.instance`, two
-  // `core.reorder`, on `layer`, `total` and `twice`); the steady state below is the twelve.
-  'FACTS gone 26',
+  'FACTS graph kind main core.shape valid=0 revalidated=0 stale=8',
+  // The shape facts belong to the one program scope, which holds the graphs the program reaches;
+  // the graphs inlining removed are not in that scope, so the check finds no stored fact anchored
+  // on a graph outside the reachable face and nothing is counted gone here.
+  'FACTS gone 0',
   '60.0',
 ]) line(l)
 // Inlining adds no operator declaration: the epoch is the same seed and check, and on the graphs
@@ -168,10 +158,10 @@ for (const g of ['countdown']) {
 }
 const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
 assert(after && after[2] === '0', 'a fact a consumer can read stayed stale after the recompute')
-// The steady state is the reachable face alone: the fourteen facts of the held graphs are not gone
-// from the program, and the recompute asks for what it needs again, so what remains gone here is
-// the twelve the inlining removed -- the same twelve this case read before any graph was held.
-assert(after && after[1] === '31' && after[3] === '12',
+// The steady state is the reachable face: the program scope installs the shape facts of the
+// graphs it reaches, and the check finds every stored fact of the old kinds and the moved kinds
+// about that face, so nothing is left gone.
+assert(after && after[1] === '73' && after[3] === '0',
   `the steady state after the recompute moved: ${after ? `valid=${after[1]} gone=${after[3]}` : 'no line'}`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals a fresh computation')
 assert(!out.includes('shared id'), 'one graph per GraphId')
@@ -181,7 +171,7 @@ assert(!out.includes('shared id'), 'one graph per GraphId')
 [[tests]]
 name = "rewrite_opt"
 tier = "slow"
-desc = "The same across std::opt, which does not change layer, total or count (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, exactly the kinds that read declarations (core.instance, core.reorder, core.effects) go stale, and the kinds that read none (core.shape, Dependency::Node, and core.loopDomain) stay valid. main changed, so every fact about it is stale. Everything stale is computed again; after that no fact a consumer can read is stale, and every stored fact equals a fresh computation."
+desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder, core.effects) go stale, while their shape facts stay valid; on the graphs std::opt changed (count, main), every shape fact is stale too, because a shape reads the call structure and the function summaries. core.loopDomain reads neither declarations nor calls and stays valid on unchanged twice. main changed, so every fact about it is stale. Everything stale is computed again; after that no fact a consumer can read is stale, and every stored fact equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
@@ -199,9 +189,10 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
-  // else into the root; the facts of the graphs that are gone are the ones counted as gone.
+  // else into the root. Shape facts belong to the one program scope, so the check finds none on a
+  // graph outside the reachable face and nothing is counted gone.
   'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
-  'FACTS gone 44', '60.0',
+  'FACTS gone 0', '60.0',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -242,7 +233,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals 
 [[tests]]
 name = "rewrite_macro_simplify"
 tier = "slow"
-desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves and exactly the declaration-reading kinds go stale on the graphs std::opt did not change. As in rewrite_opt, everything stale is recomputed and no readable fact is stale afterwards."
+desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves, the declaration-reading kinds go stale on the graphs std::opt did not change, and the shape facts on the graphs it changed go stale because a shape reads the call structure and the summaries. As in rewrite_opt, everything stale is recomputed and no readable fact is stale afterwards."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::macro", "std::opt", "test::facts_check"]
@@ -258,9 +249,10 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
-  // else into the root; the facts of the graphs that are gone are the ones counted as gone.
+  // else into the root. Shape facts belong to the one program scope, so the check finds none on a
+  // graph outside the reachable face and nothing is counted gone.
   'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
-  'FACTS gone 44', '60.0',
+  'FACTS gone 0', '60.0',
 ]) line(l)
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
@@ -387,7 +379,7 @@ assert(!/ (wrong)$/m.test(out), 'a check was wrong')
 
 [[tests]]
 name = "draft_facts"
-desc = "The facts of a draft before any edit are the facts of the graph it was opened from: permissions, tags, region and shape are asked of each node of the published graph and of the node the draft copied, and the plan pairs the two lines and refuses a pair that differs. A draft node is named by the transaction that owns it, and the fact store keys on a published graph (camel/runtime/facts.h, Anchor), so these four are answered from the draft itself -- the same reading the published node gets, because a draft copies the columns it reads (draft_view.h, permissionsOf; core_facts.h, shapeOfType)."
+desc = "The facts of a draft before any edit are the facts of the graph it was opened from: permissions, tags, region and shape are asked of each node of the published graph and of the node the draft copied. The first three pair and must agree; a shape is a program fact on the published graph and the copied local type on the draft, so the pairs must agree except where the published node is a parameter whose joined shape is the top (printed `-`) while the draft still prints its declared local shape. A draft node is named by the transaction that owns it, and the fact store keys on a published graph (camel/runtime/facts.h, Anchor), so these are answered from the draft itself -- the same reading the published node gets for permissions, tags and region, because a draft copies the columns it reads (draft_view.h, permissionsOf); shape is the one that joins across calls, and a draft has no call sites to read."
 kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]
@@ -405,11 +397,47 @@ verify_script = """
   const draftNodes = after('draft nodes')
   assert(publishedNodes === draftNodes, `nodes differ: ${publishedNodes} vs ${draftNodes}`)
   assert(publishedNodes !== '[]', 'the subject has no nodes')
-  for (const query of ['permissions', 'tags', 'region', 'shape']) {
+  for (const query of ['permissions', 'tags', 'region']) {
     const published = after(`published ${query}`)
     const draft = after(`draft ${query}`)
     assert(published === draft, `${query}: published ${published} vs draft ${draft}`)
   }
+  // A shape fact is joined across calls on the published graph: a parameter whose callers are not
+  // visible is at the top, which has no dtype to print and reads `-`. The draft has no call sites
+  // to read, so it still prints the local type its node copied. Every other node reads the same.
+  const shapeList = (label) => {
+    const text = after(label).replace(/^\[|\]$/g, '')
+    const items = []
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '[') depth += 1
+      else if (text[i] === ']') depth -= 1
+      else if (text[i] === ',' && depth === 0) {
+        items.push(text.slice(start, i).trim())
+        start = i + 1
+      }
+    }
+    items.push(text.slice(start).trim())
+    return items
+  }
+  const publishedShapes = shapeList('published shape')
+  const draftShapes = shapeList('draft shape')
+  assert(publishedShapes.length === draftShapes.length,
+    `shape count: published ${publishedShapes.length} vs draft ${draftShapes.length}`)
+  let equal = 0
+  let topOnly = 0
+  for (let i = 0; i < publishedShapes.length; i++) {
+    if (publishedShapes[i] === draftShapes[i]) {
+      equal += 1
+      continue
+    }
+    assert(publishedShapes[i] === '-' && draftShapes[i] !== '-',
+      `shape ${i}: published ${publishedShapes[i]} vs draft ${draftShapes[i]}`)
+    topOnly += 1
+  }
+  assert(topOnly === 1, `expected one parameter at the top shape, got ${topOnly}`)
+  assert(equal === 4, `expected four equal shapes, got ${equal}`)
 }
 """
 

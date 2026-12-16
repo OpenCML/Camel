@@ -1352,6 +1352,20 @@ std::string accessText(const NodeAccess &access) { return toString(access); }
 // ---- Public queries
 // ------------------------------------------------------------------------------
 
+const ::camel::graph::Graph *functionValueTarget(
+    const Program &program, const ::camel::graph::Graph &graph, std::uint32_t node) {
+    // A function value the program names statically: a function constant, a closure built by a
+    // BIND, a gate over one. A parameter, a call's result or a value a back end made names no
+    // graph here, and the fact that asks for its targets reports it unknown rather than guessing.
+    const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+    if (frozen == nullptr) {
+        return nullptr;
+    }
+    const ClosureAt closure = closureOfValue(program, *frozen, static_cast<gc_node_ref_t>(node));
+    const GCGraph *body     = closure.body();
+    return body == nullptr ? nullptr : static_cast<const ::camel::graph::Graph *>(body);
+}
+
 std::optional<RegionBounds>
 regionBounds(const camel::core::sem::IndexedInstance &instance, const sem::ResourceRegion &region) {
     if (region.kind != sem::ResourceRegion::Kind::Mapped) {

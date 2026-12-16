@@ -16,12 +16,29 @@
 
 #include "camel/facts/facts.h"
 
+#include <string>
+
 namespace camel::facts {
 
-/// The kind `core.shape`: the shape of the value a node produces, as the type of its node states
-/// it. Anchored on the node, derived from the node's own record, and no merge -- see the
-/// registration for why a union of two shapes is not a shape.
+/// The value of `core.constant`: the canonical text of a constant the program wrote, as the
+/// graph's DATA node holds it. Two constants are the same when their texts are the same; a value
+/// whose text is not a constant (a parameter, an operator result) is absent, which is the top of
+/// this flat law. The text is the one `camel::core::rtdata::printSlot` writes for the node's type,
+/// so a rule comparing two call-site actuals compares the same spelling the tool prints.
+struct ConstantValue {
+    std::string text;
+    bool operator==(const ConstantValue &) const = default;
+};
+
+/// The kind `core.shape`: the shape of the value a node produces. A parameter and a call result
+/// take the join of the actuals and the callee exits the call structure names; every other node
+/// answers from its type. Anchored on the node, derived, with a join law over shapes.
 KindId shapeKind();
+
+/// The kind `core.constant`: the constant a value holds, propagated across calls (parameters join
+/// their call-site actuals, call results join their callees' exits) and through the nodes that
+/// pass a value unchanged. Only a constant is reported; an operator that computes is not folded.
+KindId constantKind();
 
 /// The kind `core.permissions`: the numeric permissions the program granted at a node -- the one
 /// example the framework's own definition of `Class::Content` names, so it is the kind that states
@@ -37,4 +54,13 @@ KindId instanceKind();
 /// instance combines by and the permissions the program granted it. No merge, for the same kind of
 /// reason.
 KindId reorderKind();
+
+/// The kind `core.targets`: the functions a value may be, as the identity of each candidate's
+/// graph (`Targets`). One node, program-level: the answer comes from the call structure and the
+/// value facts of the functions it reaches.
+KindId targetsKind();
+
+/// The kind `core.calls`: the call sites one function receives (`Calls`), as the call structure
+/// found them. One graph, program-level.
+KindId callsKind();
 } // namespace camel::facts

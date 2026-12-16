@@ -288,6 +288,131 @@ int runSelfCheck() {
         "a Content kind that states a merge is refused: it is read, never stored");
 
     check(
+        refused("join, meet and top together", [] {
+            (void)facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
+                .key   = "check.half_law",
+                .owner = "check",
+                .scope = facts::Scope::Node,
+                .join =
+                    [](const NodeSet &left, const NodeSet &right) {
+                        NodeSet both = left;
+                        both.nodes.insert(both.nodes.end(), right.nodes.begin(), right.nodes.end());
+                        return std::optional<NodeSet>(both);
+                    },
+                .print = [](const NodeSet &set) { return std::to_string(set.nodes.size()); },
+            });
+        }),
+        "a kind that states one of join, meet and top is refused: the three are one law");
+
+    check(
+        refused("instead of a merge", [] {
+            (void)facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
+                .key   = "check.both_laws",
+                .owner = "check",
+                .scope = facts::Scope::Node,
+                .merge =
+                    [](const NodeSet &left, const NodeSet &right) {
+                        NodeSet both = left;
+                        both.nodes.insert(both.nodes.end(), right.nodes.begin(), right.nodes.end());
+                        return std::optional<NodeSet>(both);
+                    },
+                .join =
+                    [](const NodeSet &left, const NodeSet &right) {
+                        NodeSet both = left;
+                        both.nodes.insert(both.nodes.end(), right.nodes.begin(), right.nodes.end());
+                        return std::optional<NodeSet>(both);
+                    },
+                .meet =
+                    [](const NodeSet &left, const NodeSet &right) {
+                        NodeSet out;
+                        for (const std::uint32_t node : left.nodes) {
+                            if (std::find(right.nodes.begin(), right.nodes.end(), node) !=
+                                right.nodes.end()) {
+                                out.nodes.push_back(node);
+                            }
+                        }
+                        return std::optional<NodeSet>(out);
+                    },
+                .top   = [] { return std::optional<NodeSet>(NodeSet{}); },
+                .print = [](const NodeSet &set) { return std::to_string(set.nodes.size()); },
+            });
+        }),
+        "a kind that states both a merge and the join/meet/top laws is refused: they are different "
+        "laws");
+
+    check(
+        refused("depends on the call structure", [] {
+            (void)facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
+                .key    = "check.program_wrong",
+                .owner  = "check",
+                .scope  = facts::Scope::Node,
+                .program = true,
+                .print  = [](const NodeSet &set) { return std::to_string(set.nodes.size()); },
+            });
+        }),
+        "a program-level kind whose stamp is not the call structure is refused");
+
+    check(
+        refused("is derived", [] {
+            (void)facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
+                .key        = "check.program_content",
+                .owner      = "check",
+                .cls        = facts::Class::Content,
+                .scope      = facts::Scope::Node,
+                .dependence = facts::Dependence::CallStructure,
+                .program    = true,
+                .compute =
+                    [](std::span<const facts::Anchor>, const facts::GraphAccess &, facts::ReadLog &) {
+                        return std::optional<NodeSet>(NodeSet{{0}});
+                    },
+                .print = [](const NodeSet &set) { return std::to_string(set.nodes.size()); },
+            });
+        }),
+        "a program-level fact of class (i) is refused: a program fact is solved, not read");
+
+    const facts::KindId latticeKind = facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
+        .key   = "check.lattice",
+        .owner = "check",
+        .scope = facts::Scope::Node,
+        .join =
+            [](const NodeSet &left, const NodeSet &right) {
+                NodeSet both = left;
+                both.nodes.insert(both.nodes.end(), right.nodes.begin(), right.nodes.end());
+                std::sort(both.nodes.begin(), both.nodes.end());
+                both.nodes.erase(std::unique(both.nodes.begin(), both.nodes.end()), both.nodes.end());
+                return std::optional<NodeSet>(both);
+            },
+        .meet =
+            [](const NodeSet &left, const NodeSet &right) {
+                NodeSet out;
+                for (const std::uint32_t node : left.nodes) {
+                    if (std::find(right.nodes.begin(), right.nodes.end(), node) !=
+                        right.nodes.end()) {
+                        out.nodes.push_back(node);
+                    }
+                }
+                return std::optional<NodeSet>(out);
+            },
+        .top   = [] { return std::optional<NodeSet>(NodeSet{}); },
+        .print = [](const NodeSet &set) { return std::to_string(set.nodes.size()); },
+    });
+    {
+        const facts::KindInfo &info = facts::kindInfo(latticeKind);
+        const NodeSet one{{1, 2}};
+        const NodeSet two{{2, 3}};
+        const auto joined   = info.join(&one, &two);
+        const auto met      = info.meet(&one, &two);
+        const auto top      = info.top();
+        const auto *joinedSet = static_cast<const NodeSet *>(joined.get());
+        const auto *metSet    = static_cast<const NodeSet *>(met.get());
+        check(
+            joinedSet != nullptr && joinedSet->nodes == std::vector<std::uint32_t>{1, 2, 3} &&
+                metSet != nullptr && metSet->nodes == std::vector<std::uint32_t>{2} &&
+                top != nullptr && info.merges == false,
+            "a kind that states the call laws answers the union, the intersection and the unknown");
+    }
+
+    check(
         refused("is the graph's content", [] {
             (void)facts::registerKind<NodeSet>(facts::Kind<NodeSet>{
                 .key   = "check.reads_nothing",
@@ -514,12 +639,22 @@ int runSelfCheck() {
     log.record(camel::ops::OperId(3));
     log.name(graph, "f", &graph);
     log.name(graph, "f", &graph);
+    log.summary(7, 3);
+    log.summary(2, 9);
+    log.summary(7, 3);
+    log.callStructure(42);
     const facts::Reads reads = log.take();
     check(
         reads.nodes.size() == 2 && reads.nodes[0] == 2 && reads.nodes[1] == 5 &&
             reads.regions.size() == 1 && reads.records.size() == 1 && reads.names.size() == 1 &&
             reads.declarations(),
         "the read log sorts and de-duplicates what a computation reported");
+    check(
+        reads.callDependent && reads.callStructure == 42 && reads.summaries.size() == 2 &&
+            reads.summaries[0].graph == 2 && reads.summaries[0].version == 9 &&
+            reads.summaries[1].graph == 7 && reads.summaries[1].version == 3,
+        "the read log sorts and de-duplicates the function summaries and keeps the call structure "
+        "a fact read");
     check(log.peek().nodes.empty(), "taking the log empties it");
 
     // ---- The merge law -----------------------------------------------------------------------

@@ -1,0 +1,14 @@
+// A function value the program hands back to its caller leaves the analyzed scope: the function
+// it may name is called from somewhere the analysis cannot see, so its parameters are unknown and
+// its call sites are not all known. `twice` is called once in the program and still has an unknown
+// caller.
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func main() => (x: int) => int {
+    let n = twice(2)
+    println(n)
+    return twice
+}

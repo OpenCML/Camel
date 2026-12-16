@@ -44,6 +44,13 @@
 #include "camel/utils/str.h"
 #include "core/module/userdef_internal.h"
 
+namespace camel::runtime {
+/// The graph a function value names statically (camel/runtime/resources.cpp): the store's answer
+/// to which function a node may run.
+const camel::graph::Graph *functionValueTarget(
+    const camel::runtime::Program &program, const camel::graph::Graph &graph, std::uint32_t node);
+} // namespace camel::runtime
+
 namespace fs = std::filesystem;
 using namespace strutil;
 using namespace camel::core::error;
@@ -526,6 +533,14 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 }
                 return static_cast<const camel::graph::Graph *>(
                     program->calleeOf(graph, static_cast<camel::runtime::gc_node_ref_t>(node)));
+            },
+            [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
+                -> const camel::graph::Graph * {
+                const camel::runtime::Program *program = context->programOfRuntimeGraph(graph);
+                if (program == nullptr) {
+                    return nullptr;
+                }
+                return camel::runtime::functionValueTarget(*program, graph, node);
             }),
         true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());

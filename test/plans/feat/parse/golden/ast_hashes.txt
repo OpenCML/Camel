@@ -3869,7 +3869,7 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
 330fb406c8f6cc84 ok test/cases/modules/graph_facts/draft_effects_refused.cml
-b3a29a17602316af ok test/cases/modules/graph_facts/draft_facts.cml
+f0a648fed6943de9 ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 3a4dc1fdb9140a8e ok test/cases/modules/graph_function/commit_effect.cml
 39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml
@@ -5363,8 +5363,11 @@ b69dcf03c4edb35c ok test/cases/tools/debugger/fixtures/tail_steps.cml
 89050972ba119a3f ok test/cases/tools/facts/a_body_exit_gate_reads_its_writes.cml
 b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
+9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
+530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
 92d3642947f35c1e ok test/cases/tools/facts/tensors_and_loops.cml
 71e70ae6bd435db7 ok test/cases/tools/facts/two_functions.cml
+c1cbb5e9f643b1b4 ok test/cases/tools/facts/value_facts.cml
 3d745e647211d229 ok test/cases/tools/grammar/comments.cml
 37fcc88b5bb3b3c2 no test/cases/tools/grammar/context_keywords.cml
 194b9a1b8816d3ec no test/cases/tools/grammar/functions.cml

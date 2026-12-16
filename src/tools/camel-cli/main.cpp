@@ -724,20 +724,50 @@ int runCommand(int argc, char *argv[]) {
                         // move has carried answer per graph and are counted per graph, and asking
                         // only the root graph printed none of the four while their answers existed
                         // -- an empty half of the table that read like an answer.
-                        // The four core kinds a move has carried answer per graph and are counted
-                        // per graph; asking only the root graph printed none of them while their
+                        // The core kinds a move has carried answer per graph and are counted per
+                        // graph; asking only the root graph printed none of them while their
                         // answers existed -- an empty half of the table that read like an answer.
                         // They are computed and dumped graph by graph, and the dump below leaves
-                        // them out so a root graph's answers are not printed twice.
+                        // them out so a root graph's answers are not printed twice. A kind asked
+                        // for by name is isolated: `--fact` prints that kind and nothing else, so
+                        // the per-graph pass covers only the moved kinds the command names.
                         const std::vector<camel::facts::KindId> moved{
                             camel::facts::shapeKind(),
+                            camel::facts::constantKind(),
                             camel::facts::instanceKind(),
                             camel::facts::reorderKind(),
-                            camel::facts::permissionsKind()};
+                            camel::facts::permissionsKind(),
+                            camel::facts::targetsKind(),
+                            camel::facts::callsKind()};
+                        std::vector<camel::facts::KindId> movedWanted;
+                        for (const camel::facts::KindId kind : moved) {
+                            if (allKinds ||
+                                std::find(wantedFacts.begin(), wantedFacts.end(), kind) !=
+                                    wantedFacts.end()) {
+                                movedWanted.push_back(kind);
+                            }
+                        }
+                        // A program kind, or a value kind that joins across calls, answers one
+                        // fixed point over the calls the program reaches: the scope is opened for
+                        // the command and held while the facts are asked, so every kind printed
+                        // sees the same solved program.
+                        std::optional<camel::facts::ProgramScope> scope;
+                        if (allKinds) {
+                            scope.emplace(store->beginProgramScope(*root));
+                        } else {
+                            for (const camel::facts::KindId kind : wantedFacts) {
+                                const camel::facts::KindInfo &info = camel::facts::kindInfo(kind);
+                                if (info.program ||
+                                    info.dependence == camel::facts::Dependence::CallStructure) {
+                                    scope.emplace(store->beginProgramScope(*root));
+                                    break;
+                                }
+                            }
+                        }
                         const std::vector<camel::runtime::GCGraph *> graphs =
                             camel::runtime::collectReachableGraphs(*ctx->runtimeProgram());
                         for (auto *graph : graphs) {
-                            if (graph == nullptr) {
+                            if (graph == nullptr || movedWanted.empty()) {
                                 continue;
                             }
                             camel::facts::Store *each = camel::facts::storeHolding(*graph);
@@ -745,16 +775,16 @@ int runCommand(int argc, char *argv[]) {
                                 continue;
                             }
                             try {
-                                camel::facts::computeAll(*each, *graph, graph->view(), moved);
+                                camel::facts::computeAll(*each, *graph, graph->view(), movedWanted);
                                 camel::facts::dump(
                                     *each,
                                     *graph,
                                     graph->view(),
                                     os,
-                                    moved,
+                                    movedWanted,
                                     graph->name());
                             } catch (const std::exception &error) {
-                                for (const camel::facts::KindId kind : moved) {
+                                for (const camel::facts::KindId kind : movedWanted) {
                                     os << "FACT-KIND-REFUSED {\"kind\":"
                                        << jsonText(camel::facts::kindInfo(kind).key)
                                        << ",\"reason\":" << jsonText(error.what()) << "}\n";
@@ -769,7 +799,8 @@ int runCommand(int argc, char *argv[]) {
                         const std::vector<camel::facts::KindId> kinds =
                             allKinds ? camel::facts::registeredKinds() : wantedFacts;
                         for (const camel::facts::KindId kind : kinds) {
-                            if (std::find(moved.begin(), moved.end(), kind) != moved.end()) {
+                            if (std::find(movedWanted.begin(), movedWanted.end(), kind) !=
+                                movedWanted.end()) {
                                 continue;
                             }
                             const std::vector<camel::facts::KindId> one{kind};
@@ -782,7 +813,11 @@ int runCommand(int argc, char *argv[]) {
                                 factsFailed = factsFailed || !Inspect::factKind.empty();
                             }
                         }
-                        // An empty list asks the dump for every registered kind.
+                        // The dump reads an empty list as "every registered kind", so it is called
+                        // only when the kinds it is asked to print remain after the moved pass.
+                        // For `--fact <moved kind>` nothing remains and everything asked for was
+                        // already printed graph by graph; calling it with the empty list would
+                        // print every stored fact of the root, the program kinds included.
                         std::vector<camel::facts::KindId> dumpKinds =
                             allKinds ? camel::facts::registeredKinds() : wantedFacts;
                         dumpKinds.erase(
@@ -790,11 +825,15 @@ int runCommand(int argc, char *argv[]) {
                                 dumpKinds.begin(),
                                 dumpKinds.end(),
                                 [&](camel::facts::KindId kind) {
-                                    return std::find(moved.begin(), moved.end(), kind) !=
-                                           moved.end();
+                                    return std::find(
+                                               movedWanted.begin(),
+                                               movedWanted.end(),
+                                               kind) != movedWanted.end();
                                 }),
                             dumpKinds.end());
-                        camel::facts::dump(*store, *root, root->view(), os, dumpKinds);
+                        if (!dumpKinds.empty()) {
+                            camel::facts::dump(*store, *root, root->view(), os, dumpKinds);
+                        }
                     }
                 }
                 if (factsFailed) {
