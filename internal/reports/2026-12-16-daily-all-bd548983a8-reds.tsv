@@ -1,0 +1,297 @@
+# tree: tree bd548983a8, named | 2026-12-16 16:30 (+0800) | host tangshan88 | -Jobs 8 | tier fast,slow | wall_ms 1175481 | run 20261216_161010_57416_bo6c | build release
+# approved by: D-1216-30
+# 189 failed in this layer; class: exit 120, assertion 68, signal 1
+# family: gpu.tiles 13, mm.gc_pacing 13, modules.onnx 9, modules.tiles 8, showcase_d4_mcts 8, linear.jit_framed 6, trans.cpp 6, para.exec_pred 5, tools.selfchecks 5, tutorial.examples 5, docs.links 4, linear.faults 4, linear.order_edges_regions 4, mm.capacity 4, mm.graph_space 4, showcase_i2_diffusion 4, consistency.entering 3, modules.onnx_loop_collect 3, modules.stdlib_registry 3, opt.camel_passes 3, opt.extract_after_saturate 3, opt.inline_use 3, opt.progen 3, compile.ref 2, compile.stream 2, compile.tagged 2, exemplars 2, linear.loops 2, modules.graph_facts 2, opt.algebra 2, opt.second_pass 2, showcase_s1_stream_fib 2, step_counts 2, tools.inspect_reuse 2, tools.lsp 2, trans.cml 2, transforms 2, compile.diag_catalog 1, compile.diag_fixes 1, compile.entry_args 1, compile.unused_values 1, consistency.runner 1, consistency.values 1, docs.tutorial_images 1, examples 1, gate.case_ledger 1, gate.conformance 1, gate.plan_inventory 1, gpu.c2 1, gpu.range_metadata 1, gpu.tiles_gelu 1, gpu.tiles_layer_norm 1, gpu.tiles_softmax 1, gpu.transformer 1, linear.captured_writes 1, linear.loop_collect 1, mm.writings 1, modules.autodiff 1, modules.checkpoints 1, modules.import_audit 1, modules.rules 1, modules.selected_protection 1, opt.effects_kept 1, opt.fold_warning 1, opt.generic 1, opt.unused_value_chain 1, opt.writings 1, reduce_layout_counts 1, showcase_s2_first_step_gradient 1, tools.autodiff_migration_ledger 1, tools.debugger 1, tools.load_class 1, trans.canon_order 1, trans.jgir 1, trans.port_fill_metadata 1
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+compile.ref	ref.foreach_gives_back.fvm	assertion	verification exited 1	compile.ref	slow
+compile.ref	ref.reduce_takes_its_initial.fvm	assertion	verification exited 1	compile.ref	slow
+compile.stream	stream.interval_loop_not_materialised	exit	expected exit 0, got exit 1	compile.stream	slow
+compile.stream	stream.unfold_gir	exit	expected exit 0, got exit 1	compile.stream	slow
+compile.tagged	pipeline.fallible.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 510.49 ms)	compile.tagged	slow
+compile.tagged	pipeline.fold_nvm	assertion	verification exited 1	compile.tagged	slow
+compile.unused_values	unused_values.one_input_one_answer	exit	expected exit 0, got exit 1	compile.unused_values	slow
+consistency.entering	entering.fallback_chain.fold.nvm	assertion	snapshot differs from golden	consistency.entering	slow
+consistency.entering	entering.fallback_chain.inline.nvm	assertion	snapshot differs from golden	consistency.entering	slow
+consistency.entering	entering.positions.fold.nvm	assertion	snapshot differs from golden	consistency.entering	slow
+consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	slow
+consistency.values	value.deep_enum_chain.fvm	exit	expected exit 0, got exit 1	consistency.values	slow
+docs.links	docs.snippets_compile	exit	expected exit 0, got exit 1	docs.links	slow
+docs.links	docs.snippets_dump_excerpt_matches_up_to_renumbering	exit	expected exit 0, got exit 1	docs.links	slow
+docs.links	docs.snippets_dump_excerpt_number_may_not_be_reused	assertion	stdout does not contain 'not one run of them'	docs.links	slow
+docs.links	docs.snippets_the_standard_library_examples_compile	exit	expected exit 0, got exit 1	docs.links	slow
+docs.tutorial_images	docs.tutorial_images.current	exit	expected exit 0, got exit 1	docs.tutorial_images	slow
+examples	examples.case_study.drop_print.fvm	assertion	snapshot differs from golden	examples	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+exemplars	08_structured_control_flow	exit	expected exit 0, got exit 1	exemplars	slow
+gate.case_ledger	gate.case_ledger	exit	expected exit 0, got exit 1	gate.case_ledger	slow
+gate.conformance	gate.conformance_matrix	exit	expected exit 0, got exit 1	gate.conformance	slow
+gate.plan_inventory	gate.plan_inventory	exit	expected exit 0, got exit 1	gate.plan_inventory	slow
+gpu.c2	c2_training_cpu_cuda	exit	expected exit 0, got exit 1	gpu.c2	slow
+gpu.range_metadata	range_used_only_for_plan	exit	expected exit 0, got exit 1	gpu.range_metadata	slow
+gpu.tiles	aggregate_outputs.jit	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	aggregate_outputs.nvm	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	counted_while_device	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	loop_boundaries_faults_permissions	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	multi_state_loop_device	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nested_loop_state	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.loop_is_a_segment	assertion	verification exited 1	gpu.tiles	slow
+gpu.tiles	returned_loss_pullback	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	scalar_arithmetic.jit	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	scalar_arithmetic.nvm	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	static_loop_device	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	value_gradient.jit	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	value_gradient.nvm	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles_gelu	gelu_operators	exit	expected exit 0, got exit 1	gpu.tiles_gelu	slow
+gpu.tiles_layer_norm	layer_norm_operators	exit	expected exit 0, got exit 1	gpu.tiles_layer_norm	slow
+gpu.tiles_softmax	softmax_operators	exit	expected exit 0, got exit 1	gpu.tiles_softmax	slow
+gpu.transformer	one_sgd_update	exit	expected exit 0, got exit 1	gpu.transformer	slow
+linear.captured_writes	lambda_capture_ignored.reports_nothing	assertion	verification exited 1	linear.captured_writes	slow
+linear.faults	divide_by_zero_hot.prl	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 8, column 28	linear.faults	slow
+linear.faults	divide_by_zero_hot.tf	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 8, column 28	linear.faults	slow
+linear.faults	modulo_by_zero.prl	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 7, column 28	linear.faults	slow
+linear.faults	modulo_by_zero.tf	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 7, column 28	linear.faults	slow
+linear.jit_framed	framed.faults.compiled	exit	expected exit 0, got exit 1	linear.jit_framed	slow
+linear.jit_framed	framed.faults.div.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 30, column 20	linear.jit_framed	slow
+linear.jit_framed	framed.faults.index.fvm	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 14, column 14	linear.jit_framed	slow
+linear.jit_framed	framed.faults.isolated.fvm	exit	expected exit 0, got exit 1	linear.jit_framed	slow
+linear.jit_framed	framed.faults.rem.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 22, column 14	linear.jit_framed	slow
+linear.jit_framed	framed.loops.regions.lowered	assertion	output does not contain 'compiled & cached graph 'countdown' as framed code; loop rounds: native rounds '	linear.jit_framed	slow
+linear.loop_collect	loops.collect.large.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 32 chars, got 1377792 chars): expected "(100000, 100000, 100000)\n100000\n", got "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 1…	linear.loop_collect	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.order_edges_regions	order_edges_regions.fvm	assertion	verification exited 1	linear.order_edges_regions	slow
+linear.order_edges_regions	order_edges_regions.gir	exit	expected exit 0, got exit 1	linear.order_edges_regions	slow
+linear.order_edges_regions	order_edges_regions.jit	assertion	verification exited 1	linear.order_edges_regions	slow
+linear.order_edges_regions	order_edges_regions.prl	exit	expected exit 0, got exit 1	linear.order_edges_regions	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.capacity	capacity.graph_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces graph_mb==<megabytes> (it is 1 now)'	mm.capacity	slow
+mm.capacity	capacity.meta_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces meta_mb==<megabytes> (it is 1 now)'	mm.capacity	slow
+mm.capacity	capacity.perm_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces perm_mb==<megabytes> (it is 2 now)'	mm.capacity	slow
+mm.gc_pacing	gc_pacing.adopted_block	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_fvm	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_mark_sweep	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_nvm	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_prl	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.default_sizes	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_fvm	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_nvm	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_steps	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_400	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_800	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.versions_bounded_1e4	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.views_once	exit	expected exit 0, got exit 1	mm.gc_pacing	slow
+mm.graph_space	graph_space.encoded_graph_is_released	assertion	verification exited 1	mm.graph_space	slow
+mm.graph_space	graph_space.grad_in_a_loop	assertion	verification exited 1	mm.graph_space	slow
+mm.graph_space	graph_space.grad_in_a_loop_fvm	assertion	verification exited 1	mm.graph_space	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	mm.graph_space	slow
+mm.writings	draw_classes.guard	assertion	stdout does not contain 'DRAW guard red=test/cases/mm/writings/saturate_draw.cml:'	mm.writings	slow
+modules.autodiff	loop_residual_grad.tape	exit	expected exit 0, got exit 1	modules.autodiff	slow
+modules.checkpoints	native_state_checkpoints	exit	expected exit 0, got exit 1	modules.checkpoints	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	verification exited 1	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	verification exited 1	modules.graph_facts	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=32 a=0 b=2 c=30'	modules.import_audit	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.rules	rules.every_exported_rule_enters_the_check	assertion	stdout does not contain 'sampled array_log_softmax_of_softmax: proposition error bound, evidence samples 100, worst error ratio '	modules.rules	slow
+modules.selected_protection	effect.graph.00	assertion	output does not contain 'std:io/println'	modules.selected_protection	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 2	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.migrations_stay_migrated	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.tiles	compiled_region_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules.tiles	slow
+modules.tiles	gpu_scope.host_effect_synchronises	assertion	verification exited 1	modules.tiles	slow
+modules.tiles	gpu_scope.placement_with_a_device	exit	expected exit 0, got exit 1	modules.tiles	slow
+modules.tiles	host_resident_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules.tiles	slow
+modules.tiles	native_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules.tiles	slow
+modules.tiles	native_parallel.linear	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules.tiles	slow
+modules.tiles	native_parallel.scheduler	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules.tiles	slow
+modules.tiles	public_region_pass.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 32 chars, got 3466 chars): expected "364.0\n84.0\n42.0 364.0\n21.0\n84.0\n", got "TILES_PLACEMENT {\"body\":\"host\",\"body_fact\":…	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.camel_passes	camel_passes.cse.after_inline.reaches_the_shape	assertion	stdout does not contain '"nodes":8'	opt.camel_passes	slow
+opt.camel_passes	camel_passes.dce.by_camel	assertion	verification exited 1	opt.camel_passes	slow
+opt.camel_passes	camel_passes.dce.property	assertion	verification exited 1	opt.camel_passes	slow
+opt.effects_kept	pass_written.inventory.nvm	exit	expected exit 0, got exit 1	opt.effects_kept	slow
+opt.extract_after_saturate	extract_after_saturate.spectral_norm.greedy	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	opt.extract_after_saturate	slow
+opt.extract_after_saturate	extract_after_saturate.spectral_norm.plain	exit	expected exit 0, got exit 1	opt.extract_after_saturate	slow
+opt.extract_after_saturate	extract_after_saturate.spectral_norm.saturated	exit	expected exit 0, got exit 1	opt.extract_after_saturate	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.generic	shape_unroll.simplify.rgir	assertion	verification exited 1	opt.generic	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.progen	progen_check	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.progen	progen_seed_4	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.second_pass	second_pass.concat_chain	exit	expected exit 0, got exit 1	opt.second_pass	slow
+opt.second_pass	second_pass.perf_fib_smoke	exit	expected exit 0, got exit 1	opt.second_pass	slow
+opt.unused_value_chain	unused_effect_chain.graph	assertion	verification exited 1	opt.unused_value_chain	slow
+opt.writings	opt.writings.two_effects_wall_clock	exit	expected exit 0, got exit 1	opt.writings	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	slow
+para.exec_pred	loop.prl	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	slow
+para.exec_pred	loop.prl_no_bytecode	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	slow
+reduce_layout_counts	reduce_layout.count	exit	expected exit 0, got exit 1	reduce_layout_counts	slow
+showcase_d4_mcts	guard.finished	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 98 chars, got 0 chars): expected "d4 config seed=42 playouts=100 position=XXXOO.... to_move=2\nd4 over position=XXXOO....: X has wo…	showcase_d4_mcts	slow
+showcase_d4_mcts	guard.no_playouts	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 115 chars, got 0 chars): expected "d4 config seed=42 playouts=0 position=XX.OO.... to_move=1\nd4 no search position=XX.OO.... playo…	showcase_d4_mcts	slow
+showcase_d4_mcts	guard.unreachable	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 117 chars, got 0 chars): expected "d4 config seed=42 playouts=100 position=XXXX..... to_move=2\nd4 invalid position=XXXX.....: X ha…	showcase_d4_mcts	slow
+showcase_d4_mcts	mcts.selfplay.curve	exit	expected exit 0, got exit 1	showcase_d4_mcts	slow
+showcase_d4_mcts	search.block.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	slow
+showcase_d4_mcts	search.empty.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	slow
+showcase_d4_mcts	search.fork.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	slow
+showcase_d4_mcts	search.win.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	slow
+showcase_i2_diffusion	diffusion_step.seed7.default	exit	expected exit 0, got exit 1	showcase_i2_diffusion	slow
+showcase_i2_diffusion	diffusion_step.seed7.prl	exit	expected exit 0, got exit 1	showcase_i2_diffusion	slow
+showcase_i2_diffusion	diffusion_step.seed7.twice	exit	expected exit 0, got exit 1	showcase_i2_diffusion	slow
+showcase_i2_diffusion	diffusion_step.seed8.default	exit	expected exit 0, got exit 1	showcase_i2_diffusion	slow
+showcase_s1_stream_fib	stream_fib.default.nvm	exit	expected exit 0, got exit 1	showcase_s1_stream_fib	slow
+showcase_s1_stream_fib	stream_fib.default.prl	exit	expected exit 0, got exit 1	showcase_s1_stream_fib	slow
+showcase_s2_first_step_gradient	train.twelve_rounds_library_curve_is_the_engine_curve.nvm	exit	expected exit 0, got exit 1	showcase_s2_first_step_gradient	slow
+step_counts	step.count	exit	expected exit 0, got exit 1	step_counts	slow
+step_counts	step.elementwise	exit	expected exit 0, got exit 1	step_counts	slow
+tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	exit	expected exit 0, got exit 1	tools.autodiff_migration_ledger	slow
+tools.debugger	debugger.loop_frames	exit	expected exit 0, got exit 1	tools.debugger	slow
+tools.inspect_reuse	inspect.copies_does_not_carry_the_new_reading	assertion	verification exited 1	tools.inspect_reuse	slow
+tools.inspect_reuse	inspect.reuse_and_copies_together	assertion	verification exited 1	tools.inspect_reuse	slow
+tools.load_class	load_class.shared_place	exit	expected exit 0, got exit 1	tools.load_class	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.selfchecks	selfchecks.ast_hashes_base	exit	expected exit 0, got exit 1	tools.selfchecks	slow
+tools.selfchecks	selfchecks.hook_checker_contract	exit	expected exit 0, got exit 1	tools.selfchecks	slow
+tools.selfchecks	selfchecks.merge_batch	exit	expected exit 0, got exit 1	tools.selfchecks	slow
+tools.selfchecks	selfchecks.oversight_items	exit	expected exit 0, got exit 1	tools.selfchecks	slow
+tools.selfchecks	selfchecks.push_trace_range	exit	expected exit 0, got exit 1	tools.selfchecks	slow
+trans.canon_order	unreachable_nodes_have_a_place	exit	expected exit 0, got exit 1	trans.canon_order	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	agree_with_fvm	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	every_expect_program_links_no_runtime	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	narrow_one_program_twenty_times	assertion	stdout does not contain '20 of 20: exit 0'	trans.cpp	slow
+trans.cpp	narrow_reductions_four_backends	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	narrow_reductions_needs_no_runtime	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+transforms	transpose_unread_state_answers_zero.jit	exit	expected exit 0, got exit 1	transforms	slow
+transforms	transpose_unread_state_answers_zero.prl	exit	expected exit 0, got exit 1	transforms	slow
+tutorial.examples	tutorial.examples.05_exercise.fvm	assertion	snapshot differs from golden	tutorial.examples	slow
+tutorial.examples	tutorial.examples.05_loops.fvm	exit	expected exit 0, got exit 1	tutorial.examples	slow
+tutorial.examples	tutorial.examples.07_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	tutorial.examples	slow
+tutorial.examples	tutorial.examples.09_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	tutorial.examples	slow
+tutorial.examples	tutorial.examples.10_same_resource.fvm	assertion	snapshot differs from golden	tutorial.examples	slow
+
+# new since 2026-12-11-daily-all-74a096d3e7-reds.tsv: 101 of 189
+# new	compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	-
+# new	compile.stream	stream.interval_loop_not_materialised	exit	expected exit 0, got exit 1	compile.stream	-
+# new	compile.stream	stream.unfold_gir	exit	expected exit 0, got exit 1	compile.stream	-
+# new	compile.tagged	pipeline.fallible.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 510.49 ms)	compile.tagged	-
+# new	compile.unused_values	unused_values.one_input_one_answer	exit	expected exit 0, got exit 1	compile.unused_values	-
+# new	consistency.values	value.deep_enum_chain.fvm	exit	expected exit 0, got exit 1	consistency.values	-
+# new	docs.links	docs.snippets_the_standard_library_examples_compile	exit	expected exit 0, got exit 1	docs.links	-
+# new	exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	-
+# new	exemplars	08_structured_control_flow	exit	expected exit 0, got exit 1	exemplars	-
+# new	gpu.c2	c2_training_cpu_cuda	exit	expected exit 0, got exit 1	gpu.c2	-
+# new	gpu.range_metadata	range_used_only_for_plan	exit	expected exit 0, got exit 1	gpu.range_metadata	-
+# new	gpu.tiles	aggregate_outputs.jit	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	aggregate_outputs.nvm	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	counted_while_device	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	loop_boundaries_faults_permissions	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	multi_state_loop_device	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nested_loop_state	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.loop_is_a_segment	assertion	verification exited 1	gpu.tiles	-
+# new	gpu.tiles	returned_loss_pullback	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	scalar_arithmetic.jit	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	scalar_arithmetic.nvm	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	static_loop_device	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	value_gradient.jit	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	value_gradient.nvm	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles_gelu	gelu_operators	exit	expected exit 0, got exit 1	gpu.tiles_gelu	-
+# new	gpu.tiles_layer_norm	layer_norm_operators	exit	expected exit 0, got exit 1	gpu.tiles_layer_norm	-
+# new	gpu.tiles_softmax	softmax_operators	exit	expected exit 0, got exit 1	gpu.tiles_softmax	-
+# new	gpu.transformer	one_sgd_update	exit	expected exit 0, got exit 1	gpu.transformer	-
+# new	linear.jit_framed	framed.loops.regions.lowered	assertion	output does not contain 'compiled & cached graph 'countdown' as framed code; loop rounds: native rounds '	linear.jit_framed	-
+# new	linear.order_edges_regions	order_edges_regions.fvm	assertion	verification exited 1	linear.order_edges_regions	-
+# new	linear.order_edges_regions	order_edges_regions.gir	exit	expected exit 0, got exit 1	linear.order_edges_regions	-
+# new	linear.order_edges_regions	order_edges_regions.jit	assertion	verification exited 1	linear.order_edges_regions	-
+# new	linear.order_edges_regions	order_edges_regions.prl	exit	expected exit 0, got exit 1	linear.order_edges_regions	-
+# new	mm.capacity	capacity.graph_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces graph_mb==<megabytes> (it is 1 now)'	mm.capacity	-
+# new	mm.capacity	capacity.meta_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces meta_mb==<megabytes> (it is 1 now)'	mm.capacity	-
+# new	mm.capacity	capacity.perm_limit_diagnostic	assertion	stdout does not contain 'raise it with --spaces perm_mb==<megabytes> (it is 2 now)'	mm.capacity	-
+# new	mm.gc_pacing	gc_pacing.adopted_block	exit	expected exit 0, got exit 1	mm.gc_pacing	-
+# new	mm.gc_pacing	gc_pacing.versions_bounded_1e4	assertion	verification exited 1	mm.gc_pacing	-
+# new	mm.graph_space	graph_space.encoded_graph_is_released	assertion	verification exited 1	mm.graph_space	-
+# new	mm.graph_space	graph_space.grad_in_a_loop	assertion	verification exited 1	mm.graph_space	-
+# new	mm.graph_space	graph_space.grad_in_a_loop_fvm	assertion	verification exited 1	mm.graph_space	-
+# new	modules.autodiff	loop_residual_grad.tape	exit	expected exit 0, got exit 1	modules.autodiff	-
+# new	modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	-
+# new	modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	-
+# new	modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	-
+# new	modules.tiles	gpu_scope.host_effect_synchronises	assertion	verification exited 1	modules.tiles	-
+# new	modules.tiles	gpu_scope.placement_with_a_device	exit	expected exit 0, got exit 1	modules.tiles	-
+# new	opt.camel_passes	camel_passes.dce.property	assertion	verification exited 1	opt.camel_passes	-
+# new	opt.extract_after_saturate	extract_after_saturate.spectral_norm.greedy	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	opt.extract_after_saturate	-
+# new	opt.extract_after_saturate	extract_after_saturate.spectral_norm.plain	exit	expected exit 0, got exit 1	opt.extract_after_saturate	-
+# new	opt.extract_after_saturate	extract_after_saturate.spectral_norm.saturated	exit	expected exit 0, got exit 1	opt.extract_after_saturate	-
+# new	opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	-
+# new	opt.progen	progen_seed_4	exit	expected exit 0, got exit 1	opt.progen	-
+# new	opt.second_pass	second_pass.perf_fib_smoke	exit	expected exit 0, got exit 1	opt.second_pass	-
+# new	opt.writings	opt.writings.two_effects_wall_clock	exit	expected exit 0, got exit 1	opt.writings	-
+# new	para.exec_pred	loop.nvm	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	-
+# new	para.exec_pred	loop.prl	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	-
+# new	para.exec_pred	loop.prl_fanout_all	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	-
+# new	para.exec_pred	loop.prl_no_bytecode	assertion	expect_stdout_exact differs: first difference at offset 53 (expected 83 chars, got 96 chars): expected "loop before\nround 0 3\nround 3 1\nround 4 4\nloop after 8\nwhile 2\nwhile 1\nloop done 0\n", g…	para.exec_pred	-
+# new	reduce_layout_counts	reduce_layout.count	exit	expected exit 0, got exit 1	reduce_layout_counts	-
+# new	showcase_d4_mcts	guard.finished	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 98 chars, got 0 chars): expected "d4 config seed=42 playouts=100 position=XXXOO.... to_move=2\nd4 over position=XXXOO....: X has wo…	showcase_d4_mcts	-
+# new	showcase_d4_mcts	guard.no_playouts	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 115 chars, got 0 chars): expected "d4 config seed=42 playouts=0 position=XX.OO.... to_move=1\nd4 no search position=XX.OO.... playo…	showcase_d4_mcts	-
+# new	showcase_d4_mcts	guard.unreachable	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 117 chars, got 0 chars): expected "d4 config seed=42 playouts=100 position=XXXX..... to_move=2\nd4 invalid position=XXXX.....: X ha…	showcase_d4_mcts	-
+# new	showcase_d4_mcts	mcts.selfplay.curve	exit	expected exit 0, got exit 1	showcase_d4_mcts	-
+# new	showcase_d4_mcts	search.block.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	-
+# new	showcase_d4_mcts	search.empty.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	-
+# new	showcase_d4_mcts	search.fork.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	-
+# new	showcase_d4_mcts	search.win.fvm	exit	expected exit 0, got exit 1	showcase_d4_mcts	-
+# new	showcase_i2_diffusion	diffusion_step.seed7.default	exit	expected exit 0, got exit 1	showcase_i2_diffusion	-
+# new	showcase_i2_diffusion	diffusion_step.seed7.prl	exit	expected exit 0, got exit 1	showcase_i2_diffusion	-
+# new	showcase_i2_diffusion	diffusion_step.seed7.twice	exit	expected exit 0, got exit 1	showcase_i2_diffusion	-
+# new	showcase_i2_diffusion	diffusion_step.seed8.default	exit	expected exit 0, got exit 1	showcase_i2_diffusion	-
+# new	showcase_s1_stream_fib	stream_fib.default.nvm	exit	expected exit 0, got exit 1	showcase_s1_stream_fib	-
+# new	showcase_s1_stream_fib	stream_fib.default.prl	exit	expected exit 0, got exit 1	showcase_s1_stream_fib	-
+# new	showcase_s2_first_step_gradient	train.twelve_rounds_library_curve_is_the_engine_curve.nvm	exit	expected exit 0, got exit 1	showcase_s2_first_step_gradient	-
+# new	step_counts	step.count	exit	expected exit 0, got exit 1	step_counts	-
+# new	step_counts	step.elementwise	exit	expected exit 0, got exit 1	step_counts	-
+# new	tools.debugger	debugger.loop_frames	exit	expected exit 0, got exit 1	tools.debugger	-
+# new	tools.inspect_reuse	inspect.copies_does_not_carry_the_new_reading	assertion	verification exited 1	tools.inspect_reuse	-
+# new	tools.inspect_reuse	inspect.reuse_and_copies_together	assertion	verification exited 1	tools.inspect_reuse	-
+# new	tools.selfchecks	selfchecks.ast_hashes_base	exit	expected exit 0, got exit 1	tools.selfchecks	-
+# new	tools.selfchecks	selfchecks.hook_checker_contract	exit	expected exit 0, got exit 1	tools.selfchecks	-
+# new	tools.selfchecks	selfchecks.oversight_items	exit	expected exit 0, got exit 1	tools.selfchecks	-
+# new	tools.selfchecks	selfchecks.push_trace_range	exit	expected exit 0, got exit 1	tools.selfchecks	-
+# new	trans.canon_order	unreachable_nodes_have_a_place	exit	expected exit 0, got exit 1	trans.canon_order	-
+# new	trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	-
+# new	trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	-
+# new	trans.cpp	narrow_one_program_twenty_times	assertion	stdout does not contain '20 of 20: exit 0'	trans.cpp	-
+# new	trans.cpp	narrow_reductions_four_backends	exit	expected exit 0, got exit 1	trans.cpp	-
+# new	trans.cpp	narrow_reductions_needs_no_runtime	exit	expected exit 0, got exit 1	trans.cpp	-
+# new	trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	-
+# new	trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	-
+# new	transforms	transpose_unread_state_answers_zero.jit	exit	expected exit 0, got exit 1	transforms	-
+# new	transforms	transpose_unread_state_answers_zero.prl	exit	expected exit 0, got exit 1	transforms	-
+# new	tutorial.examples	tutorial.examples.05_exercise.fvm	assertion	snapshot differs from golden	tutorial.examples	-
+# new	tutorial.examples	tutorial.examples.05_loops.fvm	exit	expected exit 0, got exit 1	tutorial.examples	-
