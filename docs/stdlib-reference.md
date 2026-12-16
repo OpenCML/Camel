@@ -969,6 +969,18 @@ element leaves the initial value.
 - Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 - Example: `(0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
 
+#### `scan`
+
+```camel
+scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
+```
+
+The running results of a stream: position k is the state after the first k+1 elements are
+applied to init, so init itself is not a position and an empty stream has no position. The
+stream must end: a stream without end never returns.
+
+- Example: `stream([1, 2, 3])->scan<func (acc: int, x: int) => int { acc + x }, 0>->collect` gives `[1, 3, 6]`
+
 #### `len`
 
 ```camel
@@ -1059,6 +1071,18 @@ stream must end: a stream without end never returns.
 
 - Example: `stream([1, 2])->last_or<0>` gives `2`
 - Example: `stream([] as int[])->last_or<0>` gives `0`
+
+#### `collect`
+
+```camel
+collect: (s: T..) => T[]
+```
+
+All the elements of a stream, as an array. The stream must end: a stream without end never
+returns.
+
+- Example: `stream([1, 2, 3])->collect` gives `[1, 2, 3]`
+- Example: `stream([] as int[])->collect` gives `[]`
 
 #### `slice`
 
@@ -1191,6 +1215,29 @@ in one round is not ordered against what it does in another; which elements are 
 says of each of them, and they stay in the order xs has them. f is not required to be pure.
 
 - Example: `[1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>` gives `[2, 4]`
+
+#### `map`
+
+```camel
+map: <f: (x: T) => U> (s: T..) => U..
+```
+
+f applied to every position of a stream: one position in, one position out, in the order the
+stream hands them out. The stream is driven as the consumer asks for positions.
+
+- Example: `stream([1, 2, 3])->map<func (x: int) { x * 2 }>->collect` gives `[2, 4, 6]`
+
+#### `filter`
+
+```camel
+filter: <pred: (x: T) => bool> (s: T..) => T..
+```
+
+The positions of a stream for which pred holds, in order: a position whose element pred refuses
+is left out and leaves no position behind. The stream is driven as the consumer asks for
+positions.
+
+- Example: `stream([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect` gives `[2, 4]`
 
 #### `select`
 
@@ -4565,6 +4612,9 @@ nothing here needs a node kind of its own.
   not before. A stream is a value, so a second consumption runs it again.
 - What depends on the order of arrival or on time (merging streams, windows by time) is not
   here: those declare their non-determinism and belong to the libraries that own a clock.
+- `map`, `filter`, `scan` and `collect` are declared in the prelude beside the array versions, so
+  they are available without importing this module; the producers, `take`, `chunks` and `zip`
+  remain here.
 
 ### Producing
 
@@ -4615,29 +4665,6 @@ x, f(x), f(f(x)), ... without end.
 
 ### Transforming
 
-#### `map`
-
-```camel
-map: <f: (x: T) => U> (s: T..) => U..
-```
-
-f of every element.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3])->map<func (x: int) { x * 2 }>->collect` gives `[2, 4, 6]`
-
-#### `filter`
-
-```camel
-filter: <pred: (x: T) => bool> (s: T..) => T..
-```
-
-The elements for which pred is true, in order: a round whose element pred refuses hands out
-nothing and leaves no position behind.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect` gives `[2, 4]`
-
 #### `take`
 
 ```camel
@@ -4649,18 +4676,6 @@ is what ends the repetition, so the element after the n-th is never asked for.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `1->iterate<func (x: int) { x + 1 }>->take<3>->collect` gives `[1, 2, 3]`
-
-#### `scan`
-
-```camel
-scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
-```
-
-The running results of folding the elements with f from init: one per element, the first
-being f(init, first element).
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3])->scan<func (acc: int, x: int) { acc + x }, 0>->collect` gives `[1, 3, 6]`
 
 #### `chunks`
 
@@ -4684,20 +4699,6 @@ The elements of two streams in pairs, until the shorter ends.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `zip(from_array([1, 2]), from_array(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
-
-### Consuming
-
-#### `collect`
-
-```camel
-collect: (s: T..) => T[]
-```
-
-All the elements, as an array. The stream must end: a stream without end never returns.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3])->collect` gives `[1, 2, 3]`
-- Example: `empty::<int>()->collect` gives `[]`
 
 <a id="math"></a>
 
