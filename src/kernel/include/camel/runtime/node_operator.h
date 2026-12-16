@@ -7,8 +7,8 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/oper_shape.h"
 
 #include <cstdint>
 #include <optional>
@@ -96,7 +96,7 @@ inline camel::core::OperId operOf(const Graph &graph, runtime::gc_node_ref_t ref
 /// The URI of an operator node: out of the body a frozen graph points at (`nodeBodyAs`), out of the
 /// URI a face that answers one names, or out of the payload bytes a draft keeps -- the same
 /// `GCOperBody`. A name is what a diagnostic prints and what a rule set is keyed by; it is not what
-/// a shape is read from (`operOf` above, `camel/runtime/oper_shape.h`).
+/// a shape is read from (`operOf` above, `camel/graph/oper_shape.h`).
 template <typename Graph>
 inline std::string_view uriOf(const Graph &graph, runtime::gc_node_ref_t ref) noexcept {
     if constexpr (requires { graph.template nodeBodyAs<runtime::GCOperBody>(ref); }) {
@@ -129,7 +129,7 @@ inline std::string_view uriOf(const Graph &graph, runtime::gc_node_ref_t ref) no
  *     if (nodeOperatorOf(graph, ref) == NodeOperator::Fill) { ... }
  *
  * The OPER arm of `nodeOperatorOf(Graph, ref)` answers from the operator record: it reads the
- * operator the node names out of `GCOperBody` and asks `camel/runtime/oper_shape.h` what shape that
+ * operator the node names out of `GCOperBody` and asks `camel/graph/oper_shape.h` what shape that
  * operator states. There is no table of URI text here: the four are stated once, where they are
  * registered (`declareShape`), and a reader that compared the letters of a URI held a second
  * statement of one fact that nothing kept in step with the first.

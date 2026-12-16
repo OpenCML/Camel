@@ -42,6 +42,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/passes/macro/macro.h"
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
@@ -52,7 +53,6 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
@@ -4614,7 +4614,7 @@ Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {
     // of the same four operations; the lowering table below is for operators that do become ONNX
     // nodes, and a call of one of these four has no row in it and must not be given one: a node
     // there would stand for a value ONNX does not have. The shape is the one the operator's record
-    // states (`camel/runtime/oper_shape.h`, `shapeOfOperator`), asked by the operator the node
+    // states (`camel/graph/oper_shape.h`, `shapeOfOperator`), asked by the operator the node
     // names and not by the letters of its URI.
     switch (camel::runtime::shapeOfOperator(body->oper)) {
     case execute::OperShape::Conversion:

@@ -11,12 +11,12 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/tree.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/type.h"
 #include "tiles/device.h"
@@ -224,7 +224,7 @@ bool structuralOperator(core::OperId oper) {
     // is not refused for holding one; what a conversion cannot do is convert an element type this
     // back end has no width for, and that stays a refusal of the use, not of the form.
     //
-    // Which of the four the operator is comes from its record (`camel/runtime/oper_shape.h`), where
+    // Which of the four the operator is comes from its record (`camel/graph/oper_shape.h`), where
     // the shape is stated once. A copy is `Clone` and is deliberately not here: it is one of the
     // four, and it still has to compute an element type this back end may have no width for, so it
     // is refused by use like any other element computation. A reader that decoded the URI instead

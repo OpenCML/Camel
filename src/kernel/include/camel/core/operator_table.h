@@ -782,7 +782,7 @@ class OperatorTable {
     // reader comparing the letters of a URI (design section 3.8, R10).
 
     /// Declares which of the four `uri` is (module load time). An operator that is not one of them
-    /// declares nothing, which is what `shapeOfOperator` (camel/runtime/oper_shape.h) reads as
+    /// declares nothing, which is what `shapeOfOperator` (camel/graph/oper_shape.h) reads as
     /// None.
     void declareShape(std::string_view uri, camel::ops::OperShape shape);
 

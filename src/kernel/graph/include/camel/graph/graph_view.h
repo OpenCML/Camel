@@ -40,8 +40,8 @@
  *    the graph stores and never a name for what it does not (the file comment above). Answering
  *    the operator that replaces one of them instead -- `:op/fill`, `:op/access`, which `lib/std`
  *    does declare -- would also invite reading the kind's body as that operator's record, which
- *    `runtime/oper_shape.h` records as a real misread. So the two-step reading is the one a caller
- *    writes: `NodeKind::Oper` with a `kNoOper` is one of the two. What a node *does* is
+ *    `camel/graph/oper_shape.h` records as a real misread. So the two-step reading is the one a
+ * caller writes: `NodeKind::Oper` with a `kNoOper` is one of the two. What a node *does* is
  *    `runtime::shapeOfOperation`, which answers for both forms; this face answers the same question
  *    as `shapeOf` below, so a reader on it asks once instead of taking the two steps itself. A CAST
  *    and a COPY were the other two of the

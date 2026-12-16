@@ -13,9 +13,9 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/node_operator.h"
-#include "camel/runtime/oper_shape.h"
 
 #include "camel/graph/graph_view.h"
 

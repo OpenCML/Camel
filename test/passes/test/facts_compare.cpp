@@ -18,7 +18,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/graph/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/reachable.h"
 
 #include <array>

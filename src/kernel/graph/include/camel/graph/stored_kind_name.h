@@ -11,7 +11,7 @@
  *
  * `Dead` is not here, and neither are the numbers of removed kinds (2, 3, 4, 5, 7, 12, 14). A
  * removed place is a fact of the stored record rather than of the graph a reading reads; its word
- * "DEAD" sits with the stored reading (`camel/runtime/oper_shape.h#storedKindName`), which adds
+ * "DEAD" sits with the stored reading (`camel/graph/oper_shape.h#storedKindName`), which adds
  * it to this table's answer. The removed numbers are answered with nothing at all, so a reader
  * meeting one -- a graph an older build encoded may still hold one -- says its own word for it,
  * and a refusal that printed the word before prints the same word now.

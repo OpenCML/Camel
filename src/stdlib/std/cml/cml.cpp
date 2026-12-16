@@ -35,6 +35,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
@@ -45,7 +46,6 @@
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/number_text.h"
 
@@ -4859,7 +4859,7 @@ class CmlPrinter {
         const std::string_view uri = body->uri();
         const auto inputs          = graph_->normInputsOf(ref);
         // A member read and a conversion are the operations their operator's record states
-        // (`OperShape::Access`, `OperShape::Conversion`; camel/runtime/oper_shape.h), read by the
+        // (`OperShape::Access`, `OperShape::Conversion`; camel/graph/oper_shape.h), read by the
         // operator the node names and not from the letters of its URI. Which member read it is --
         // by place, by name -- is the two operators' own difference and stays with
         // `memberReadExpression`, which reads the member's type from the call's `with` argument.

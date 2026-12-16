@@ -56,7 +56,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 
 #include "camel/core/operator_table.h"
 #include <exception>

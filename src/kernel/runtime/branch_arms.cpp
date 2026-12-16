@@ -28,9 +28,9 @@
 
 #include "runtime/graph_build.h"
 
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
 
 #include <array>
@@ -52,7 +52,7 @@ std::string describe(const Program &program, const GCGraph *graph, gc_node_ref_t
     if (!node) {
         return std::format("node {}", ref);
     }
-    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`), which is also where a
+    // The kinds are named once (`camel/graph/oper_shape.h#storedKindName`), which is also where a
     // kind that stands for one of the four operators is named by the operator. "node" -- what this
     // dump prints for a ref that is not one -- is this dump's own word for the unnamed case.
     const std::string_view kind = camel::runtime::storedKindName(node->kind);

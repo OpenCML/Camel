@@ -3,8 +3,8 @@
 
 #include "program_index.h"
 #include "camel/execute/node_step.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
 #include "graph_pair.h"
 #include "values.h"
@@ -25,7 +25,7 @@ namespace fs = std::filesystem;
 
 
 const char *kindName(GCNodeKind kind) {
-    // The kinds a frozen graph holds are named once (`camel/runtime/oper_shape.h#storedKindName`),
+    // The kinds a frozen graph holds are named once (`camel/graph/oper_shape.h#storedKindName`),
     // which is also where a kind standing for one of the four operators is named by the operator.
     // A removed place is this index's own answer, "NODE": the shared table keeps the stored kind's
     // word for it, and this index never draws one -- a frozen graph carries no removed place.

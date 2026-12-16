@@ -23,11 +23,11 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -640,7 +640,7 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     case camel::graph::NodeKind::Each:
         // A copy is a new object nobody else refers to, and no other kind reaches a resource
         // through this node: the answer is the same one, so it is asked once (the copy is a
-        // `Clone` by its shape, `camel/runtime/oper_shape.h`).
+        // `Clone` by its shape, `camel/graph/oper_shape.h`).
         return NodeResources{};
     }
 }
@@ -1085,7 +1085,7 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
         }
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
-        // (`camel/runtime/oper_shape.h`).
+        // (`camel/graph/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, ref);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
             graph.view().kindOf(ref) == camel::graph::NodeKind::Bind) {
@@ -1160,7 +1160,7 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
         value              = valueBehindGates(graph, value);
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
-        // (`camel/runtime/oper_shape.h`).
+        // (`camel/graph/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, value);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
             graph.view().kindOf(value) == camel::graph::NodeKind::Bind) {

@@ -13,7 +13,7 @@
 #include "camel/execute/pass/warnings.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/utils/path.h"
 
 #include <algorithm>
@@ -144,7 +144,7 @@ GCGraph *functionConstant(const GCGraph *graph, gc_node_ref_t ref) {
 }
 
 const char *kindName(GCNodeKind kind) {
-    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`), which is also where a
+    // The kinds are named once (`camel/graph/oper_shape.h#storedKindName`), which is also where a
     // kind that stands for one of the four operators is named by the operator -- the table a back
     // end's dump reads. "?" is this emitter's own word for a value that table does not name.
     const std::string_view name = camel::runtime::storedKindName(kind);

@@ -5,7 +5,7 @@
  * The four shaped operators' fast paths, and the library's names for the question that says which
  * of the four a node performs.
  *
- * **Where the question lives.** It is the kernel's (`camel/runtime/oper_shape.h`): the shape is
+ * **Where the question lives.** It is the kernel's (`camel/graph/oper_shape.h`): the shape is
  * a property of the operator's record, so a kernel reader does not include a standard-library
  * header to ask it. This header re-exports those names, so the back ends, the analyses and the
  * passes that already ask `camel::execute::shapeOfOperation` keep asking it, of one implementation.
@@ -29,7 +29,7 @@
  * emits from it; the emitted bytes are that back end's own, because only it
  * knows its instruction set.
  *
- * **No name table.** Every reader asks the record (`camel/runtime/oper_shape.h`), by the operator a
+ * **No name table.** Every reader asks the record (`camel/graph/oper_shape.h`), by the operator a
  * node names: the shapes are stated where the four are registered, so there is nothing here that
  * could drift from that statement. A table of URI text was the last reader of the kind, and the
  * exporter and the shape test are the two callers that used to read it -- both ask the record now.
@@ -40,9 +40,9 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
 
 #include <string_view>

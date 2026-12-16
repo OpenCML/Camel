@@ -31,12 +31,12 @@
 #include "camel/core/type/typevar.h"
 #include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_exit_type.h"
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/node_operator.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/type_agreement.h"
 #include "camel/utils/assert.h"
@@ -897,7 +897,7 @@ class EdgeChecker {
         const auto norm = graph_.normInputsOf(ref);
         const auto with = graph_.withInputsOf(ref);
         Type *type      = node.dataType();
-        // A copy and a conversion are checked by their shape (`camel/runtime/oper_shape.h`): what
+        // A copy and a conversion are checked by their shape (`camel/graph/oper_shape.h`): what
         // must hold of the value they hand on is a property of the operator, stated by its
         // record.
         const camel::ops::OperShape operationShape = camel::runtime::shapeOfOperation(graph_, ref);

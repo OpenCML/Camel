@@ -42,8 +42,8 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 
@@ -83,7 +83,7 @@ const camel::core::type::FunctionType *GCOperBody::chosenSignature() const {
     return static_cast<const camel::core::type::FunctionType *>(type);
 }
 
-/// Which of the four operations a node of a draft performs (`camel/runtime/oper_shape.h`): the
+/// Which of the four operations a node of a draft performs (`camel/graph/oper_shape.h`): the
 /// shape its operator's record states, None for a node that is not an operator call. Every question
 /// about a draft node whose answer depends on the operation -- is it freely arrangeable, may it
 /// fault, does it take an order edge, is it a chain statement -- asks this.
