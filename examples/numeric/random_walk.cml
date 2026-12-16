@@ -4,7 +4,7 @@
 // them at the same time; a call that depends on state, such as `next_key`, placed in the
 // function given to `map` therefore gives a result that is stable on the sequential back
 // ends and may differ from run to run under `std::prl`. Steps that happen one after another
-// are written with `foreach`, `reduce` or a tail recursion.
+// are written with `foreach`, `fold` or a tail recursion.
 // Run: camel examples/numeric/random_walk.cml
 
 import { max, mean } from array

@@ -656,7 +656,7 @@ c70250f791f133fb ok examples/ml/train_linear.cml
 e859ca28cf07ef7c ok examples/models/naive-in-expert-out/train_step.cml
 7de9dcc2522b6cf4 ok examples/numeric/monte_carlo_pi.cml
 ec11fa4a1843f060 ok examples/numeric/ode_euler.cml
-53e36c78fd70f24b ok examples/numeric/random_walk.cml
+d9337208485d584a ok examples/numeric/random_walk.cml
 59d5f58660821246 ok examples/parallel/parallel_map.cml
 a6d4e158b84f2d59 ok examples/perf/fibs.cml
 f7900672ccb49895 ok examples/python/rules/rules.cml
