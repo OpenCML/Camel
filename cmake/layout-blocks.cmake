@@ -31,6 +31,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/kernel
     ${PROJECT_SOURCE_DIR}/src/kernel/abi
     ${PROJECT_SOURCE_DIR}/src/kernel/builtin
+    ${PROJECT_SOURCE_DIR}/src/kernel/builtin/include
     ${PROJECT_SOURCE_DIR}/src/kernel/core
     ${PROJECT_SOURCE_DIR}/src/kernel/diagnostics
     ${PROJECT_SOURCE_DIR}/src/kernel/execute

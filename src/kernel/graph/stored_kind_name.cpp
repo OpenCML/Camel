@@ -7,6 +7,15 @@
 
 namespace camel::graph {
 
+std::string_view kindName(NodeKind kind) noexcept {
+    for (const StoredKindPair &pair : kStoredKinds) {
+        if (pair.view == kind) {
+            return pair.word;
+        }
+    }
+    return {};
+}
+
 std::string_view liveKindName(camel::runtime::GCNodeKind kind) noexcept {
     for (const StoredKindPair &pair : kStoredKinds) {
         if (pair.stored == kind) {

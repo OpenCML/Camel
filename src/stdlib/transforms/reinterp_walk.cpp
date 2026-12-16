@@ -5,8 +5,8 @@
 
 #include "branch_walk.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/stored_kind_name.h"
 #include "camel/runtime/node_operator_view.h"
-#include "graph/node_kind_table.h"
 #include "node_order.h"
 
 #include "camel/core/mm.h"

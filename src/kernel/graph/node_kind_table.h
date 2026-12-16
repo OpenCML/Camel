@@ -274,16 +274,6 @@ inline constexpr NodeKind viewKindOf(camel::runtime::GCNodeKind stored) {
     return NodeKind::Data;
 }
 
-/// The word a diagnostic prints for a view kind. A reader that prints kinds asks this, so a message
-/// does not spell the words again.
-constexpr std::string_view kindName(NodeKind kind) {
-    for (const StoredKindPair &pair : kStoredKinds) {
-        if (pair.view == kind) {
-            return pair.word;
-        }
-    }
-    return {};
-}
 /// Where a group lies: in which run, the first input of the group counted from the start of that
 /// run, and how many it has. `present` is false for a group the kind does not declare or that is
 /// absent under the node's `PortShape`; the count is then 0.
