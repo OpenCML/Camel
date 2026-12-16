@@ -76,6 +76,7 @@ def export_phase(out: Path, models: list[str], batches: list[int], timeout: floa
     (out / "graphs").mkdir(parents=True, exist_ok=True)
     (out / "errors").mkdir(parents=True, exist_ok=True)
     gpuenv.sys_path_bench()
+    from common.configs import camel_heads, camel_model
     from common.weights import load  # noqa: F401  (ensures artifacts exist)
 
     for model in models:
@@ -100,7 +101,10 @@ def export_phase(out: Path, models: list[str], batches: list[int], timeout: floa
                     "CAMEL_BENCH_EXPORT": str(graph),
                 }
             )
-            cml = gpuenv.BENCH / model / "model.cml"
+            heads = camel_heads(model)
+            if heads is not None:
+                env["CAMEL_BENCH_HEADS"] = str(heads)
+            cml = camel_model(model)
             cmd = [str(gpuenv.CAMEL), str(cml)]
             t0 = time.perf_counter()
             proc = subprocess.run(cmd, cwd=cml.parent, env=env, capture_output=True, text=True, timeout=timeout)

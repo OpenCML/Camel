@@ -7,8 +7,9 @@ A configuration names one way of executing a model (framework + mode). This
 module decides which configurations apply to which model, whether their
 prerequisites exist (skip reasons), how to export ONNX graphs, and how to
 build an in-process ``Runner``. The Camel configurations are plug-ins: they are
-listed here but only become runnable once ``out/latest/bin/camel`` and
-``benchmarks/<model>/model.cml`` (or ``artifacts/<model>/camel.onnx``) exist.
+listed here but only become runnable once ``out/latest/bin/camel`` and the
+model's Camel program (``camel_model(model)``) or ``artifacts/<model>/camel.onnx``
+exist.
 
 Framework imports happen lazily inside the factories so that a worker process
 for one configuration never loads the other frameworks (keeps peak RSS honest).
@@ -25,6 +26,7 @@ from typing import Callable, Dict, Optional
 
 import numpy as np
 
+from common.models import N_HEADS, N_HEADS_BIG
 from common.runner import Runner
 from common.weights import ARTIFACTS, BENCH_ROOT
 
@@ -142,8 +144,31 @@ def camel_binary() -> Path:
     return REPO_ROOT / "out" / "latest" / "bin" / f"camel{EXE_SUFFIX}"
 
 
+# A scaled benchmark model can run the base model's Camel source. Its own
+# weights, shapes, framework modules and report rows still follow common.models;
+# only the Camel program is shared.
+CAMEL_MODEL_SOURCE: Dict[str, str] = {
+    "gru_big": "gru",
+    "lenet_big": "lenet",
+    "mlp_big": "mlp",
+    "transformer_big": "transformer",
+}
+
+# Architecture values the shared Camel program reads from its environment. The
+# harness sets each one from the benchmark model that owns the value.
+CAMEL_HEADS: Dict[str, int] = {
+    "transformer": N_HEADS,
+    "transformer_big": N_HEADS_BIG,
+}
+
+
 def camel_model(model: str) -> Path:
-    return BENCH_ROOT / model / "model.cml"
+    return BENCH_ROOT / CAMEL_MODEL_SOURCE.get(model, model) / "model.cml"
+
+
+def camel_heads(model: str) -> Optional[int]:
+    """Attention head count for a model whose Camel source is parameterized."""
+    return CAMEL_HEADS.get(model)
 
 
 def skip_reason(config: str, model: str) -> Optional[str]:
