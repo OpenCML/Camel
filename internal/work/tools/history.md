@@ -1079,3 +1079,7 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 `internal/backlog.md` 12-06 批里仍在做的六张移入 [worklist-from-backlog.md](worklist-from-backlog.md)：`C-1204-150`、`C-1204-152`、`C-1204-155`、`C-1204-187`、`C-1204-195`、`C-1204-227`。移入时原日期、来源、内容与判据原样保留，状态是 `待做`。
 
 现状核对：`C-1204-150` 的两个同名 `projected_closures` 仍在 `test/plans/feat/modules/tiles.plan.toml` 与 `test/plans/gpu/tiles.plan.toml`；`C-1204-152` 的 `-FetchFile` 与 `-Plan` 边界仍在；`C-1204-227` 的 `src/kernel/execute/pass.cpp` 仍把可选遍清单直接写 `std::cerr`。这六张卡都还在做，不是完成或被取代。
+
+## 2026-12-16 16:35 协调者：从 backlog 收第二批工具卡
+
+`C-1204-160`、`C-1204-162`、`C-1204-165`、`C-1204-191`、`C-1204-211`、`C-1204-213`、`C-1204-217` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)。核对：`moved-entries.json` 仍指向已删的 `test/plans/probe/` 计划，14 条改名仍未登记；红表比对仍不按该表归一化；`[SUMMARY]` 的求和式未写进 `docs/test-plans.md`；`ShapePositionConst` 仍不在 `docs/diagnostics.md`；`-Wswitch-enum` 的站点仍在。移入时原日期、来源、内容与判据原样保留。

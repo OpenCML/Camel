@@ -116,3 +116,130 @@
 **原备注**
 
 派 `lane-ssa-residue`（751 之后）
+
+## C-1204-160
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`tools`
+- 现状态：`待做`
+
+**来源**
+
+**`test/selection/moved-entries.json` 里 5 行指向已删的计划文件、1 行内容完全重复**
+
+**内容与判据**
+
+只读核 364 行表时查出（`lane-block-hash`）：**5 行** `plan` 字段指 `test/plans/probe/*.plan.toml`，**文件已不在树上**——`probe.t301/{a_bool_result_keeps_its_zero, an_int_result_keeps_its_zero, a_string_result_still_has_no_tangent}`（后来搬到 `modules.autodiff/jvp_discrete_zero.*`）、`probe.lane-editview-a3.region/region_body_nodes_listed`、`probe.lane-editview-a3.samegraph/region_nodes_are_in_the_graph`（后来搬到 `compile.edit_view_regions/*`）；这 5 行读不到 `backends`，**不在 `C-1204-157` 的 19 条里**。另 **1 行重复**：`modules.autodiff_library_reverse/autodiff.refuses_or_in_stop_condition -> …/autodiff.or_in_stop_condition` 在表里出现两次、内容全同（不影响查表取一条，但该删）。**要**：每行二选一——把 `plan` 改成新计划文件（若那条搬迁确实发生过）、或删行；重复行删一条并说明为什么不改判据。**判据**：`node scripts/check-moved-entries.mjs` 仍 `0 problem(s)`（现尖读数是 `119 map entries (0 split, 2 merged) … 16 problem(s)`——**注意现尖本来就有 16 个 problem，先记录基线再改**，改后不得多于基线减掉本次该清的那几条）；`moved-entries.json` 的 diff 只含这几行。**归属**：表是生成/记录物，按 `铁律 18` 属元层，先报决策者再动。
+
+**原备注**
+
+协调者
+## C-1204-162
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`tools`
+- 现状态：`待做`
+
+**来源**
+
+**红表对比只按用例名比，不走 `moved-entries`：改名之后“旧红”会被算成“新红”（137 的三条 editview 就是这样）**
+
+**内容与判据**
+
+137 的 `verdict: new red` 里三条 `compile.edit_view_semantics/editview.{declared_effect_exceeds_block_type, declared_signature_mismatch, sec2_log_effect_exceeds_declared}` 实为**旧红换名**：旧名 `probe.editview/...` 在 136 里就是 fail，`test/selection/moved-entries.json:1757-1758`/`:1763-1764`/`:1871-1872` 三条映射都在，用例文件在 range 内只被 `182ee73459` 动过。缺席检测已走映射（`[absent] … 0 gone`），但**红表对比没走**，所以同一件事换了名字就报“新红”。**要**：`scripts/promote.mjs` 的“新红对比”也按 `moved-entries` 归一（与 `C-1204-157` 的查表同一处口径），判据：同一次晋级的 `new red` 列表里不再出现“旧名已红、新名同件”的条目，且 record 里能写出 `renamed_red: old -> new`。**元层归决策者**，先报再动。
+
+**原备注**
+
+协调者
+## C-1204-165
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`tools`
+- 现状态：`待做`
+
+**来源**
+
+**读数求和规则定死：`total = pass + fail + skip + xfail`，`timedOut` 与 `crashed` 是 `fail` 的子集**
+
+**内容与判据**
+
+12-06 01:45 一次 all-backends 读数把 `D-1205-069` 那条“总数对不上”彻底解开：`pass=7771 fail=136 skip=16 xfail=4 ⇒ 7771+136+16+4 = 7927 = total`；而先前 `8956` vs `5303+30+3621=8954` 差 2，正是那趟 `known failures: 2`（`xfail`）没被加进去。**要**：把这条写进读数口径（`[SUMMARY]` 的字段含义）：① 第一行求和式用 `pass+fail+skip+xfail`；② `timed out` / `killed by a signal` 是 `fail` 的子集，**不另加**；③ 手工对账时以 `summary.json` 的 `tests` 字段为准。**另一条同批**：**30 分钟上限判在“层”上（`owner-rules:17`），不判整趟**——`camel-remote` 的 `elapsed` 含后置检查（`check-doc-links`/`gpu-plans`/profile artifacts），用它判 capped 会把已完成 19 分钟的层误判成截断。
+
+**原备注**
+
+协调者
+## C-1204-191
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`—`
+- 现状态：`待做`
+
+**来源**
+
+`lane-ssa-residue` 交回（12-06 05:25）
+
+**内容与判据**
+
+**`--verify-doc` 不要求 registry 每条都出现在 `docs/diagnostics.md` 上**：新增 `syntax:ShapePositionConst`（code 由 `--write` 填 `0x000016`、stage = parse）后，`grep ShapePositionConst docs/diagnostics.md` = 0，而 `--verify-doc` **不报缺**，`--generate` 也打印 `registry.tsv (unchanged) and 0 file(s)` ⇒ 那张页的生成入口不是 `--generate`，且**“registry 有、页上没有”不是被检查的错误**。⇒ 要么把该页的生成入口写进它自己的头部并让 `--verify-doc` 覆盖它，要么明确“页只收有文档说明的诊断”并写进判据。判据：新增一条诊断后，`--verify-doc` 或 `--generate` 中的**一个**必须让“页上与 registry 不一致”显形；页头写着它的生成命令。
+
+**原备注**
+
+（无）
+## C-1204-211
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`tools`
+- 现状态：`待做`
+
+**来源**
+
+晋级 141 第一趟被"缺席闸门"拒（12-06 08:15）
+
+**内容与判据**
+
+**14 条晋级 140 读数里的用例在 141 的树上"gone"**：`compile.diag_options/{format.env,info.invalid_format}`、`consistency.faults/fault.float_div_zero.{fvm,jit,nvm,prl}`、`consistency.faults_optimized/fault.float_div_zero.{fvm,jit,nvm,prl}`、`modules.definitions/mean_empty_fault_expanded.{fvm,jit,nvm,prl}`。**原因**：`2dfdd06fac`（IEEE 除零那笔）把它们**改名**成 `value.float_div_zero` / `mean_empty_expanded`，`diag_options` 两条归 diag-format；**但改名没写进 `test/selection/moved-entries.json`**（表里只收了 3 条）⇒ 工具读成 gone、`no complete reading`。**处置**：141 重起时用工具自己的入口 `--accept-missing` 点名这 14 条（已照做）。**缺陷**：按铁律 24，改名用例要在同一笔记 `moved-entries.json`；**下一批谁改名先补行**，别再用 `--accept-missing` 兜。
+
+**原备注**
+
+待派（下一批改名的车道）
+## C-1204-213
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`tools`
+- 现状态：`待做`
+
+**来源**
+
+`lane-stdlib-reds` 复量（12-06 08:20）
+
+**内容与判据**
+
+**`-Wswitch-enum` 全工程 5230 条原始 / 528 个不同站点**（含被 `default` 压掉的，`-Wswitch` 看不见的那群）：重复来自头文件被多 TU 包含（`extent.h` 3 站点→1896 条、`rtdata/base.h` 2→1188、`view.h`/`array.h` 各 14–17→538/534、`node_operator.h` 3→237）；另 4 个第三方站点（`cublas_api.h:5553`、taskflow 3 处）。**与 `C-1204-212` 是两件事，不混**：那 11 条是"真缺 case 且无 default"，这 528 站点是"惯例用 default 压住"。**不现在做**；将来若开 `-Wswitch-enum`，先按站点分类、先修 `src` 里同族（如 `TypeCode`/`GCNodeKind` 那类已建表的），第三方站点用豁免清单。
+
+**原备注**
+
+待派（远期）
+## C-1204-217
+
+- 原日期：2026-12-06
+- 原状态：`todo`
+- 原车道：`runtime`
+- 现状态：`待做`
+
+**来源**
+
+**`-Wswitch-enum` 4984 个站点（`default` 压掉的那一类）**
+
+**内容与判据**
+
+`switch-gaps` 的冷重建法（`-Wswitch-enum` 叠 `-Wno-switch-default`、784/785 步全重编）测出 **`[-Wswitch]` 0 条**、**`[-Wswitch-enum]` 4984 条**——后者是被 `default` 压掉的那一类，**与前者不是一回事**。**本卡只登记读数、不开构建设置**：要清是另一件事（会改大量 `switch` 的默认分支语义），先报决策者定口径；`D-1206-29` 只要求 `-Wswitch` 的 11 条先落（已落 `3ca1363f16`/`2fb7781e84`），`-Wswitch-enum` 单独一张。
+
+**原备注**
+
+未派（等口径）

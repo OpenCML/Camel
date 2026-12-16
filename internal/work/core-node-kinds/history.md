@@ -46,3 +46,7 @@
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 1 条 —— "lane/C-1210-611-graph-draft-ledger-record"。
+
+## 2026-12-16 16:35 协调者：从 backlog 收 kind 表卡
+
+`C-1204-203` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)：Gate 的失败属性已由 `ownFaultOf` 与 `EffectContribution::None` 写明；Brch/Loop 的链上位置仍是 `is_chain_statement` 看 `standsForRegion`、`carriesOrdering` 对 `WithRegion` 一律 true 的两个答案。`C-1204-204` 的 12 列 `KindFacts`（含 `body`/`bodyBytes`/`identity`/`ownedRegions`/`writesArgumentsBy`/`resourceAnswerIn`/`carriesOrder`）已落 `ab4460a2b8`，按完成删行；`C-1204-207` 的 Call/Func 内容指纹未落，且原备注挂 `core-no-publish`，移入该事项。
