@@ -853,11 +853,18 @@ any Formatter::visitRuleBody(cst::RuleBody context) {
 }
 
 /*
-namespaceDecl : NAMESPACE identRef '{' SEP? (namespaceItem SEP?)* '}' ;
+namespaceDecl : frontMatter? NAMESPACE identRef '{' SEP? (namespaceItem SEP?)* '}' ;
 */
 any Formatter::visitNamespaceDecl(cst::NamespaceDecl context) {
-    string result =
-        "namespace " + any_cast<string>(visitIdentRef(context->get<cst::IdentRef>())) + " {";
+    string result;
+    for (const auto &tagUse : context->all<cst::TagUse>()) {
+        // The tags written before the block hold for the declarations in it, so they stand
+        // before the block and not among its items. Comments between a tag and the keyword
+        // travel with the tag, as they do on a function or a type.
+        result += any_cast<string>(visitTagUse(tagUse)) +
+                  commentsInFrontMatter(tagUse->lastToken()->index());
+    }
+    result += "namespace " + any_cast<string>(visitIdentRef(context->get<cst::IdentRef>())) + " {";
     result += formatList(itemsOf(context), context, "; ", "", PaddingNL | PushScope | Multiline);
     return result + "}";
 }
@@ -2044,7 +2051,15 @@ any Formatter::visitTypeExpr(cst::TypeExpr context) {
     // Preserve distinct postfix tokens: adjacent equal marks would lex as
     // the expression operators `??` or `!!` instead of two type suffixes.
     for (size_t i = 1; i < context->childCount(); ++i) {
-        const auto mark = context->child(i)->text();
+        const auto child = context->child(i);
+        // `T.. uses fs`: the clause belongs to the stream mark, and it is a node rather than a
+        // mark token, so it needs the space the grammar gives it.
+        if (child.isNode() && child.node().is(NK::ResourceClause)) {
+            result +=
+                " " + any_cast<string>(visitResourceClause(cst::ResourceClause(child.node())));
+            continue;
+        }
+        const auto mark = child.text();
         if (!result.empty() && !mark.empty() && result.back() == mark.front()) {
             result += ' ';
         }
