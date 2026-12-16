@@ -677,7 +677,7 @@ not a second one (`lib/std/builtin/operators/copy.cpp`).
 #### `stream`
 
 ```camel
-stream: (xs: T[]) => T..
+stream: (xs: T[]) => T.. pure
 ```
 
 The elements of `xs` as a stream: the elements already exist, so nothing is computed when a
