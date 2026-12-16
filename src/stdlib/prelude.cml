@@ -1076,10 +1076,12 @@ export func scan::<T, A>(s: T..) => A.. {
 /// @example [1, 2, 3, 4, 5]->pairwise_fold<func (a: int, b: int) => int { a * 10 + b }>    // 1545
 with <op: (a: T, b: T) => T>
 export func pairwise_fold::<T>(xs: T[]) => T when is_array::<T[]>() {
-    let top = (loop layer = xs while len(layer) > 1 do {
+    // A while-only loop hands out a stream of the layers it passes through; the last state is the top layer.
+    let states = loop layer = xs while len(layer) > 1 do {
         let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
         if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
-    })->last_or<xs>
+    }
+    let top = states->last_or<xs>
     return if len(top) == 0 then fail('InvalidArgument', 'pairwise_fold of an empty array') else top[0]
 }
 
@@ -1092,12 +1094,13 @@ export func pairwise_fold::<T>(xs: T[]) => T when is_array::<T[]>() {
 with <op: (a: T, b: T) => T>
 export func pairwise_scan::<T>(xs: T[]) => T[] when is_array::<T[]>() {
     return if len(xs) <= 1 then xs else {
-        let layers = (loop acc = [xs] while len(acc->last) > 1 do {
+        let states = loop acc = [xs] while len(acc->last) > 1 do {
             let layer = acc->last
             let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
             let next = if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
             acc->append<next>
-        })->last
+        }
+        let layers = states->last
         (loop above = layers->last for j in range(len(layers) - 2, -1, -1) do {
             let below = layers[j]
             each for p in 0 .. len(below) do if p == 0 then below[0] else if p % 2 == 1 then above[p / 2] else if p == len(below) - 1 then above[p / 2] else op(above[p / 2 - 1], below[p])
