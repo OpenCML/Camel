@@ -275,27 +275,64 @@ expect_output_contains = ['EACH[fastest]', 'value_type="int?"']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
-name = "each.race_reports_the_earlier_round"
-desc = "`race for` reports the fault of the round earlier in program order, not the one that raised first: round 0 burns and then fails, rounds 1 and 2 fail at once, and the report is round 0's kind and message."
+name = "each.race_reports_a_fault_before_the_winner"
+desc = "A `race for` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. `race` takes the first round to finish successfully (design principles 3.6); a round that faults before the winner appears ends the race with that fault, and which fault is reported when several are seen at once is not specified (docs/design/release/evaluation/concurrency.cn.md section 7)."
 kind = "negative"
-case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 1
-expect_output_contains = ["the earlier round in program order"]
-expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
+expect_output_contains = ["a round before the winner"]
+expect_output_not_contains = ["a round after the winner", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
-name = "each.race_reports_the_earlier_round.fvm"
-desc = "The same `race for` with the bytecode back end running it: the report is the earlier round's kind and message, as it is on nvm."
+name = "each.race_reports_a_fault_before_the_winner.fvm"
+desc = "The same `race for` with the bytecode back end running it: the report is round 0's fault, as it is on nvm -- a fault that arrived before the answering round, not the one that arrives after it."
 kind = "negative"
-case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
 args = ["${case}", "std::fvm"]
 backends = ["nvm"]
 expect_exit = 1
-expect_output_contains = ["the earlier round in program order"]
-expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
+expect_output_contains = ["a round before the winner"]
+expect_output_not_contains = ["a round after the winner", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+cores = 8
+name = "each.race_reports_the_fault_before_the_winner_not_the_lowest_round.parallel"
+desc = "The rule at eight threads, where round order and completion order disagree. A race over 840 rounds runs in blocks of contiguous rounds: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and all other rounds hand out null. Round 421 and round 422 fall in the same block for every block count from two to eight, and a block runs its rounds in round order, so the fault is structurally before the answer 422 would give; round 0's burn only drags the lowest round's fault behind it. The report is round 421's message -- the fault before the winner -- not round 0's, which arrives after it (design principles 3.6; docs/design/release/evaluation/concurrency.cn.md section 7)."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_reports_the_fault_before_the_winner_not_the_lowest_round.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 1
+expect_output_contains = ["the fault before the winner"]
+expect_output_not_contains = ["the lowest round faults last", "Segmentation fault", "dumped core"]
+verify_script = """
+({ input, assert }) => {
+// The structure this case relies on is read off the scheduler's own line: the repetition ran in
+// blocks (not the linear way) and its join is the fastest. The line also reports how many blocks
+// the pool gave this run; the rule is structural for every block count from two to eight, so the
+// case reads that there was more than one block and does not pin the count.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, ([0-9]+) block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
+if (ranLinear.length === 1) {
+  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the block order -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
+}
+const parts = blocks.exec(ranInBlocks[0])
+const rounds = Number(parts[2])
+const blockCount = Number(parts[3])
+const join = parts[4]
+assert(rounds === 840, `the line names a space of ${rounds} round(s), expected the 840 this case walks`)
+assert(blockCount >= 2, `the line names ${blockCount} block(s): the block order is read only on a pool that splits the space`)
+assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
@@ -1089,7 +1126,7 @@ timeout_ms = 60000
 
 # The two stops of the one-round joins, as values and as counts. `race` answers the first round that
 # hands out a value, and an error value is a value: a fault is the one thing that is not one, and
-# `each.race_reports_the_earlier_round` reads that half. `find` and `race` also stop *starting*
+# `each.race_reports_a_fault_before_the_winner` reads that half. `find` and `race` also stop *starting*
 # rounds once a round has answered; the count below is the program's own, so the reading is of the
 # program rather than of the clock.
 [[tests]]

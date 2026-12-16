@@ -1,0 +1,28 @@
+// A `race` ends with a fault of a round that faulted before the winner appeared, not with a fault
+// that arrives after it: round 0 fails at once, round 1 would answer after burning, and round 2
+// would fault after burning longer. The report is round 0's fault -- round 2's would happen after
+// the round that would have answered.
+
+func burn(n: int) => int {
+    let states = loop i = 0 while i < n do i + 1
+    return if len(states) == 0 then 0 else states->last
+}
+
+func fault_before() => int {
+    return fail('Before', 'a round before the winner')
+}
+
+func the_winner() => int {
+    let b = burn(4000000)
+    return 7
+}
+
+func fault_after() => int {
+    let b = burn(8000000)
+    return fail('After', 'a round after the winner')
+}
+
+func main() sync {
+    println(race for x in [0, 1, 2] do
+        if x == 0 then fault_before() else if x == 1 then the_winner() else fault_after())
+}

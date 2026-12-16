@@ -5,8 +5,8 @@
  * - a round that hands out `null` did not answer, so it cannot win;
  * - an error value is an ordinary value, so a round that hands one out has answered;
  * - a round that faults is not a value: it ends the race instead of answering it
- *   (`find_fault_propagates.cml` reads that half; `race` reports the fault of the round earlier in
- *   program order, `race_reports_the_earlier_round.cml`).
+ *   (`find_fault_propagates.cml` reads that half; `race_reports_a_fault_before_the_winner.cml`
+ *   reads the `race` half, that a fault of a round that faulted before the winner ends the race).
  *
  * Each row has exactly one round that answers, so the answer is the same on every back end, in every
  * run: the value that round handed out. The rows differ only in what that round hands out -- an error

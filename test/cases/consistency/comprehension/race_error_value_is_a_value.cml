@@ -1,7 +1,7 @@
 /**
  * An error value is an ordinary value: a round that hands one out has answered, so it can win the
  * race. What is not a value is a fault, and a fault before any winner ends the race --
- * `race_reports_the_earlier_round.cml` reads that half.
+ * `race_reports_a_fault_before_the_winner.cml` reads that half.
  *
  * The two lines differ only in which arm is slow, and each is answered by the arm that answers at
  * once: the error value wins when it is the first answer, and the number wins when it is. The error

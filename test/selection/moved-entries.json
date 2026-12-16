@@ -3686,6 +3686,20 @@
           "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
           "split": false,
           "derived": false
+        },
+        {
+          "old": "consistency.comprehension/each.race_reports_the_earlier_round",
+          "new": "consistency.comprehension/each.race_reports_a_fault_before_the_winner",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "consistency.comprehension/each.race_reports_the_earlier_round.fvm",
+          "new": "consistency.comprehension/each.race_reports_a_fault_before_the_winner.fvm",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }
