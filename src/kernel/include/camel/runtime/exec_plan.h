@@ -784,10 +784,11 @@ class ExecPlan {
         gc_node_ref_t value = kInvalidNodeRef; // the value node the reference belongs to
         gc_node_ref_t at    = kInvalidNodeRef; // the node that has run when it comes back
         uint32_t count      = 0;               // how many references come back there (1 today)
-        /// This is the last reference of the value's own frame slot: the give-back returns the
-        /// slot's hold as well as the use's, so the owning frame clears the slot after applying it.
-        /// The value may still be kept by the program (one reference beyond the slot's) or held by
-        /// a container the program still names; the slot is empty either way.
+        /// This is the last reference the value's frame slot holds for a value the graph does not
+        /// keep: the give-back returns the slot's hold as well as the use's, so the owning frame
+        /// clears the slot after applying it. A value the program keeps is not marked: its
+        /// reference is the graph's result, still read from the slot the gate/port forwards, so the
+        /// slot stays for the transfer.
         bool releasesSlot = false;
     };
     /// By topo index: the node makes the value the plan counts (it is neither a port, nor a

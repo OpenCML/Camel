@@ -63,7 +63,7 @@ void Frame::releaseHeldCounts() noexcept {
         auto *object                            = rtdata::fromSlot<rtdata::Object *>(value);
         dynamicArea_[static_cast<size_t>(slot)] = NullSlot;
         if (object != nullptr) {
-            camel::core::rtdata::giveBackCountNow(object);
+            camel::core::rtdata::giveBackTracedCount(object);
         }
     }
 }

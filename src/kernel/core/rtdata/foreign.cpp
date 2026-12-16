@@ -271,6 +271,39 @@ ForeignResourceControlBlock *countedBlockOf(Object *value) noexcept {
 } // namespace
 
 bool retainCountNow(Object *value) noexcept {
+    if (value != nullptr && value->kind() == ValueKind::Ref) {
+        value->retainCount();
+        return true;
+    }
+    ForeignResourceControlBlock *control = countedBlockOf(value);
+    if (control == nullptr) {
+        return false;
+    }
+    control->retainHolder();
+    return true;
+}
+
+bool giveBackCountNow(Object *value) noexcept {
+    if (value != nullptr && value->kind() == ValueKind::Ref) {
+        if (!value->dropCount()) {
+            return false;
+        }
+        // In the marking modes the collector owns the box's lifetime: a give-back ends the plan's
+        // hold, not the frame's, so releasing here would free a box a frame still points at. Count
+        // mode has no tracing and is the mode that frees on zero.
+        if (releaseValuesAtZero()) {
+            value->release();
+        }
+        return true;
+    }
+    ForeignResourceControlBlock *control = countedBlockOf(value);
+    if (control == nullptr) {
+        return false;
+    }
+    return control->releaseCountNow();
+}
+
+bool retainTracedCount(Object *value) noexcept {
     if (value == nullptr) {
         return false;
     }
@@ -290,7 +323,7 @@ bool retainCountNow(Object *value) noexcept {
     return true;
 }
 
-bool giveBackCountNow(Object *value) noexcept {
+bool giveBackTracedCount(Object *value) noexcept {
     if (value == nullptr) {
         return false;
     }

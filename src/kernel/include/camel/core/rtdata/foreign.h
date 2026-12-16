@@ -173,26 +173,34 @@ class ForeignResourceObject final : public Object {
 // `TypeFlag::GC_Traced` take and give back the count the same way. A value of the `Foreign` kind is
 // the exception that keeps its own answer: a handle whose module declares a count
 // (`ForeignResourceDescriptor::counted`) is counted in its control block beside the wrapper, and a
-// handle that declares none is left to the collector's tracing, so the two calls answer false for
-// it. `retainCountNow` takes one reference for a new holder; `giveBackCountNow` gives one back and
-// answers true when the count reached zero (or the foreign control block released its holder), so
-// the caller is the one that knows the value was released at that moment. In the marking modes the
-// collector still owns the lifetime and no release happens at zero; Count mode is the mode that
-// frees there.
+// handle that declares none is left to the collector's tracing, so the calls answer false for it.
+//
+// Two pairs answer the count. `retainCountNow`/`giveBackCountNow` are the frame that does not hold
+// counts yet: they count a `Ref` box and a counted `Foreign` handle, and answer false for every
+// other value, whose rows are inert there. `retainTracedCount`/`giveBackTracedCount` are the frame
+// that holds counts: they count every traced value the plan names, with the holder count in its
+// header. Each pair takes one reference for a new holder or gives one back and answers true when
+// the count reached zero (or the foreign control block released its holder), so the caller knows
+// the value was released at that moment. In the marking modes the collector still owns the
+// lifetime and no release happens at zero; Count mode is the mode that frees there.
 //
 // The plan asks by the type (`valueIsCounted` in `exec_plan.cpp`) and the run repeats the question
 // on the frame's slot type (`applyRefEntriesAtPosition`): one question, two moments, so a row the
-// plan laid as live and a row the run applies cannot drift apart. The two calls answer false for a
-// foreign handle that declares no count; the row is then inert wherever it is written.
+// plan laid as live and a row the run applies cannot drift apart. Which pair a frame uses is the
+// frame's own mode (`Frame::holdsCounts`), asked at the one call site; the plan's rows are the
+// same for both.
 //
 // Who calls them: one entry point shared by all four back ends,
 // `camel::runtime::applyRefEntriesForNode`, which reads the plan's rows for the position the node
-// has just run at (`camel/runtime/exec_plan.h`); its own only caller is
+// has just run at (`camel/runtime/exec_plan.h`); its own caller is
 // `camel::execute::callOperator` (`camel/execute/operator_call.h`), the one place a back end calls
-// an operator. Nothing else calls them: a count that is applied in more than one place is a count
-// whose balance no single table can be read against.
+// an operator. Nothing else calls them except `Frame::releaseHeldCounts`, which returns the slots
+// a leaving frame still holds. A count applied in more than one place is a count whose balance no
+// single table can be read against.
 bool retainCountNow(Object *value) noexcept;
 bool giveBackCountNow(Object *value) noexcept;
+bool retainTracedCount(Object *value) noexcept;
+bool giveBackTracedCount(Object *value) noexcept;
 
 /// ---- The anchor: a box that was made has to be a value the plan counts -----------------------
 //

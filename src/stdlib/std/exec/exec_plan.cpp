@@ -2245,9 +2245,11 @@ void planRefRows(
         // `1 + copies == give-backs + kept` is read from.
         uint32_t held   = 0;
         uint32_t copies = 0;
-        // The last row this value gives a reference back at. Its give-back returns the value's own
-        // frame-slot hold, so that row clears the producing slot; the value's own frame keeps one
-        // reference, not one per use, and a container holds what it carries with its own count.
+        // The last row this value gives a reference back at. For a value the graph does not keep,
+        // its give-back is the last reference the frame holds, so that row clears the producing
+        // slot. A kept value is different: the extra reference lives in the producing slot, which
+        // is also the gate/port slot a caller reads the graph's result from, so the slot must stay
+        // for the transfer and none of its rows may clear it.
         size_t lastRowAt    = SIZE_MAX;
         size_t lastRowIndex = 0;
         const auto addRow   = [&](uint32_t at, ExecPlan::RefGiveBack row) {
@@ -2296,7 +2298,7 @@ void planRefRows(
             holds[idx].push_back(value);
         }
         plan.refHoldsAt[idx] += copies;
-        if (lastRowAt != SIZE_MAX) {
+        if (lastRowAt != SIZE_MAX && !kept) {
             rows[lastRowAt][lastRowIndex].releasesSlot = true;
         }
     }
@@ -2530,6 +2532,10 @@ void applyRefEntriesAtPosition(
     if (actions.empty()) {
         return;
     }
+    // Which count a row applies is the frame's own mode: a frame that holds counts counts every
+    // traced value, one that does not counts the two kinds it counted before. The plan's rows and
+    // the slot question above are one for both, so only the call changes.
+    const bool holdsCounts = frame->holdsCounts();
     for (const ExecPlan::RefAction &action : actions) {
         if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
             continue;
@@ -2541,18 +2547,23 @@ void applyRefEntriesAtPosition(
             continue;
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
-            if (action.kind == ExecPlan::RefEntryKind::Retain) {
+            if (holdsCounts) {
+                if (action.kind == ExecPlan::RefEntryKind::Retain) {
+                    camel::core::rtdata::retainTracedCount(object);
+                } else {
+                    camel::core::rtdata::giveBackTracedCount(object);
+                }
+            } else if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 camel::core::rtdata::retainCountNow(object);
             } else {
                 camel::core::rtdata::giveBackCountNow(object);
             }
         }
         // A frame that holds counts returns the slot's own reference at the value's last use: the
-        // row above gave that reference back, so the slot is empty from here on. A back end whose
-        // frame does not hold counts yet (fvm, JIT, prl) keeps the slot as it was; its step changes
-        // that. The slot is cleared before any later use of the frame can read it as still owned.
-        if (frame->holdsCounts() && action.kind == ExecPlan::RefEntryKind::GiveBack &&
-            action.releasesSlot) {
+        // row above gave that reference back, so the slot is empty from here on. A frame that does
+        // not hold counts (fvm, JIT, prl) keeps the slot as it was; its rows are the pre-counting
+        // ones. The slot is cleared before any later use of the frame can read it as still owned.
+        if (holdsCounts && action.kind == ExecPlan::RefEntryKind::GiveBack && action.releasesSlot) {
             frame->set(action.slot, NullSlot);
         }
     }
