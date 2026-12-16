@@ -1464,11 +1464,13 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         if (handoff_) {
             const auto stats = handoff_->stats();
             std::cerr << std::format(
-                "[taskflow] bytecode: graphs={} bytecodes={} calls={} interpreters={}\n",
+                "[taskflow] bytecode: graphs={} bytecodes={} calls={} interpreters={} "
+                "appended={}\n",
                 stats.graphs,
                 stats.bytecodes,
                 stats.calls,
-                stats.interpreters);
+                stats.interpreters,
+                stats.appended);
         } else {
             std::cerr << "[taskflow] bytecode: off\n";
         }

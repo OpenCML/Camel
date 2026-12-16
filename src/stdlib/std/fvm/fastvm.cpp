@@ -22,6 +22,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
+#include "hosted.h"
 #include "opperf.h"
 #include "runtime_support.h"
 #include "version_state.h"
@@ -2029,6 +2030,20 @@ HigherOrderCallSite FastVMSchedPass::higherOrderCallSite(Function *func) {
 
 size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
     GUARD(graph != nullptr, "Runtime graph is null.");
+    if (hostImage_ != nullptr) {
+        if (const auto entry = hostImage_->entryOf(graph)) {
+            return *entry;
+        }
+        if (hostImage_->appendAllowed()) {
+            // A graph the program made while it runs: the image appends it, and its entry is
+            // looked up in the image's own table rather than in process-shared version state.
+            std::optional<camel::utils::phase::Scope> firstExecutionPhase;
+            if constexpr (camel::profile::kProfile) {
+                firstExecutionPhase.emplace("first_execution");
+            }
+            return hostImage_->appendGraph(context_, programs_.of(graph), graph);
+        }
+    }
     auto pc = fastVmEntryPcOf(graph);
     if (!pc) [[unlikely]] {
         // The "first execution of a new version" phase: a version that has no entry point has never

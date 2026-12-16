@@ -801,6 +801,14 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // created during the run (a gradient built at run time) is not in the image and stays on
     // the scheduler.
     //
+    // P = 1 is the single execution path (prl-single-path 407): every graph the run can reach is
+    // compiled into the image and the entry graph runs on the calling thread's interpreter; there
+    // is no classification and no walk to fall back to. A graph created while the run runs is
+    // appended to the same image by the interpreter that meets it, under the image's own lock,
+    // and its entry is looked up in the image rather than in process-shared version state
+    // (fvm/hosted.cpp, fvm/fastvm.cpp#FastVMSchedPass::graphEntryPc). P > 1 keeps the
+    // classification above until the scheduler runs every graph that way.
+    //
     // One kind of graph is added to the image although it is not serial: a body with a LOOP in it
     // cannot be cut into scopes at all, so a graph with a loop and nothing to split has no parallel
     // work to justify a walk, and walking it costs four to six times its bytecode (design
@@ -822,9 +830,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are gone:
     // pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
-    /// Classifies the graphs reachable from `root`, compiles the serial ones -- and the graphs of
-    /// a loop with nothing to split, which run as one sequential call of the same image -- and
-    /// records their entry in their plans. On the thread that starts the run, before any graph is
+    /// P = 1 compiles every graph reachable from `root` into one image that admits graphs created
+    /// at run time, and records the entry of every compiled graph in its plan. P > 1 classifies
+    /// the graphs reachable from `root`, compiles the serial ones -- and the graphs of a loop
+    /// with nothing to split, which run as one sequential call of the same image -- and records
+    /// their entry in their plans. On the thread that starts the run, before any graph is
     /// evaluated.
     void prepareBytecodeHandoff(camel::runtime::GCGraph *root);
     /// Why `plan`'s graph cannot be serial by its own body (conditions 1 to 4 for H = the

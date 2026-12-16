@@ -317,6 +317,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             &&label_FORK,      // 59
             &&label_JOINCHAIN, // 60
             &&label_ENDCHAIN,  // 61
+            // The lock instructions follow the chain instructions for the same reason:
+            // appended, never renumbered.
+            &&label_ATOMICLOCK,   // 62
+            &&label_ATOMICUNLOCK, // 63
         };
 
         // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole process):
@@ -427,6 +431,30 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     }
 
     label_ENDCHAIN: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
+        // A chain segment run on a borrowed frame ends here: the frame belongs to the activation
+        // that entered the region, so it is handed back to the caller rather than released.
+        if (chainEntryStop_ && currFrame == rootActiveFrame && currFrame == chainEntryFrame_) {
+            return CallResult{NullSlot, nullptr};
+        }
+        NEXT();
+    }
+
+    // The lock instructions of `do atomic`: the region's round takes its locks at ATOMICLOCK and
+    // gives them back at ATOMICUNLOCK. At P = 1 no lock is taken, so both only move on; a P > 1
+    // worker reads the region from fastop[0] and the graph, plan and frame, not from the bytecode.
+    label_ATOMICLOCK: {
+        EXEC_WHEN_DEBUG(
+            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
+        opperf::ScopeTimer _timer(bc->opcode);
+
+        NEXT();
+    }
+
+    label_ATOMICUNLOCK: {
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
@@ -1250,13 +1278,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // the frame of the faulting call sits above it — so releasing the root first rewound
         // past it: silently in a Release build, as the pool's assertion in a Debug one
         // (4.1).
-        releaseFrame(currFrame);
+        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
+            releaseFrame(currFrame);
+        }
         nestedCalls_ = nestedCallsBase;
         while (stackDepth_ > stackDepthBase) {
             releaseFrame(frameStack_[stackDepth_ - 1]);
             --stackDepth_;
         }
-        if (currFrame != rootActiveFrame) {
+        if (!borrowedRoot && currFrame != rootActiveFrame) {
             releaseFrame(rootActiveFrame);
         }
 
@@ -1281,13 +1312,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             released.insert(frame);
         };
 
-        releaseFrame(currFrame);
+        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
+            releaseFrame(currFrame);
+        }
         nestedCalls_ = nestedCallsBase;
         while (stackDepth_ > stackDepthBase) {
             releaseFrame(frameStack_[stackDepth_ - 1]);
             --stackDepth_;
         }
-        if (currFrame != rootActiveFrame) {
+        if (!borrowedRoot && currFrame != rootActiveFrame) {
             releaseFrame(rootActiveFrame);
         }
         throw;

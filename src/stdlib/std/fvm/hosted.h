@@ -17,14 +17,22 @@
 //                              call runs on the thread
 //
 // Lifetime and sharing: the host owns the image and the interpreters and destroys the
-// interpreters first. The image is written by build() only, before any interpreter runs, and is
-// read-only afterwards, so the threads need no lock for it. Everything else an interpreter has
-// (frame pool, call stack, counters) belongs to its thread.
+// interpreters first. build() writes the image before any interpreter runs. When the run allows
+// the interpreter to meet a graph created at run time, that graph is compiled and appended to the
+// image under the image's append mutex; its codes never move (the image reserves capacity up
+// front), its entry is published in the image's own table under a shared lock, and an interpreter
+// looks it up there rather than in process-shared version state. Otherwise the image is read-only
+// and the threads need no lock for it. Everything else an interpreter has (frame pool, call stack,
+// counters) belongs to its thread.
 
 #pragma once
 
 #include "fastvm.h"
 
+#include <atomic>
+#include <mutex>
+#include <optional>
+#include <shared_mutex>
 #include <span>
 #include <unordered_map>
 
@@ -37,24 +45,51 @@ class FastVMHostImage {
     /// Compiles `graphs` with the strategy of std::fvm and links them. The list must be closed
     /// under direct calls: every graph a listed graph calls with FUNC or TAIL is listed. Called
     /// once, by one thread, before any interpreter over the image runs. Also registers the
-    /// source origin of every pc in the context's debug map (fault positions).
+    /// source origin of every pc in the context's debug map (fault positions). With
+    /// `allowRuntimeGraphs`, the image reserves space and lets an interpreter append a graph it
+    /// meets for the first time at run time through appendGraph().
     void build(
         const ctx::context_ptr_t &context, const camel::runtime::Program &program,
-        std::span<camel::runtime::GCGraph *const> graphs);
+        std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs = false);
 
-    /// The entry pc of every compiled graph.
+    /// The entry pc of every compiled graph, as of now. The map is owned by the image; a caller
+    /// that runs while an interpreter may append must use entryOf() instead.
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return entries_;
     }
+    /// The entry pc of `graph`, or nullopt when it is not in the image. Reads the current table
+    /// under the image's shared lock.
+    std::optional<size_t> entryOf(const camel::runtime::GCGraph *graph) const;
+    /// Compiles `graph` and every graph reachable from it that is not in the image yet, appends
+    /// their bytecode (which never moves existing codes), publishes their entries and loop places,
+    /// and answers the entry of `graph`. Only valid after build(..., allowRuntimeGraphs=true).
+    /// Compile and capacity failures propagate.
+    size_t appendGraph(
+        const ctx::context_ptr_t &context, const camel::runtime::Program &program,
+        camel::runtime::GCGraph *graph);
+    /// Whether this image accepts graphs created at run time.
+    bool appendAllowed() const { return appendAllowed_; }
+    /// The program the image was built for; null before build.
+    const camel::runtime::Program *program() const { return program_; }
     /// What an interpreter is constructed over.
     bytecode_vec_t &codes() { return codes_; }
     /// The image as a reading sees it: where each graph's bytecode sits in `codes()`.
     std::span<const BytecodeIndex> graphs() const { return graphs_; }
+    /// The loop places of `graph` in this image, or nullptr.
+    const std::vector<LoopPc> *loopPcsOf(const camel::runtime::GCGraph *graph) const;
+    /// Graphs appended after build(), as a reading counts them.
+    size_t appendedGraphs() const { return appendedGraphs_.load(std::memory_order_relaxed); }
 
   private:
+    const camel::runtime::Program *program_ = nullptr;
+    bool appendAllowed_                     = false;
     bytecode_vec_t codes_;
     std::vector<BytecodeIndex> graphs_;
     std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;
+    std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
+    mutable std::shared_mutex tableMutex_;
+    std::mutex appendMutex_;
+    std::atomic<size_t> appendedGraphs_{0};
 };
 
 /// Installs `hook` as the calling thread's safepoint hook for its lifetime and puts back what

@@ -37,8 +37,9 @@ uint64_t TaskflowBytecodeHandoff::nextRunId() {
 }
 
 void TaskflowBytecodeHandoff::build(
-    const camel::runtime::Program &program, std::span<GCGraph *const> serialGraphs) {
-    image_.build(context_, program, serialGraphs);
+    const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
+    bool allowRuntimeGraphs) {
+    image_.build(context_, program, graphs, allowRuntimeGraphs);
 }
 
 TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThisThread() {
@@ -53,7 +54,7 @@ TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThis
     // The thread's first hosted call of this run. Constructing the interpreter registers its
     // frame pool with the allocator (under the allocator's own lock); the pool is empty until
     // the caller takes a frame from it.
-    auto owned = std::make_unique<Interpreter>(context_, image_.codes());
+    auto owned = std::make_unique<Interpreter>(context_, image_);
     slot       = {runId_, owned.get()};
     std::lock_guard lock(interpretersMutex_);
     interpreters_.push_back(std::move(owned));
@@ -72,6 +73,7 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
     Stats total;
     total.graphs    = image_.entries().size();
     total.bytecodes = image_.codes().size();
+    total.appended  = image_.appendedGraphs();
     std::lock_guard lock(interpretersMutex_);
     total.interpreters = interpreters_.size();
     for (const auto &interpreter : interpreters_) {
@@ -245,6 +247,29 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     if (camel::execute::executionObserver() != nullptr ||
         InternalGlobalConfig::IsInspectionMode()) {
         return off("an execution observer or the inspection mode is active");
+    }
+
+    // P = 1 has one execution path: every graph the run can reach is compiled into the image and
+    // the entry graph runs on the calling thread's interpreter. There is no classification and no
+    // fallback to the walk: a compile failure is the run's failure, and a graph the run creates
+    // later is appended to the same image by its interpreter. The explicit opt-outs above still
+    // hold. P > 1 keeps the classification below until the scheduler runs all its graphs that way.
+    if (executor_.num_workers() == 1) {
+        const std::vector<GCGraph *> reachable =
+            camel::runtime::collectReachableGraphs(programs_.of(root), root);
+        for (GCGraph *graph : reachable) {
+            (void)planFor(graph);
+        }
+        auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
+        handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true);
+        // The image owns all entries; the scheduler's plan names the entry of every graph it
+        // knows, and a graph created later is resolved and appended by the interpreter
+        // (fastvm.cpp, graphEntryPc).
+        for (const auto &[graph, pc] : handoff->entries()) {
+            planFor(graph)->bytecodeEntry = pc;
+        }
+        handoff_ = std::move(handoff);
+        return;
     }
 
     // Every graph the run can reach without creating one, in a fixed order (the order of the

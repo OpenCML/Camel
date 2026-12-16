@@ -103,6 +103,41 @@ for (const line of digests) {
 # the order against the graph's edges accepts the chain order and prints `ok=yes` (or a reason that
 # names no edge): this reading then fails. The graph, the plan and the call are the pass's own, so
 # the entry reads the same for any program; the case is only what the pass is run on.
+# A function body that ends in a tail call of the sum of two independent calls: the plan cuts the
+# body into three chains. The tail call's chain is the original thread's own (the design rule for
+# a group with a tail call): it is the last chain, is not offered, and the other chains converge
+# before it.
+[[tests]]
+name = "prl.plan_chains_tail_chain_last"
+kind = "behavior"
+tier = "fast"
+desc = "`test::plan_chains` names the tail chain of the region that holds `work`'s tail call: the tail chain is the last chain of its region (`tailchain=<r>.<last> last=yes`), and the region's chains are laid out in runs. The plan's chain order puts the tail chain last; a plan that offered it or laid it among the other chains would name another chain, or fail the layout guard."
+case = "../../../cases/para/core/tail_chain_last.cml"
+args = ["${case}", "test::plan_chains", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const tails = lines.filter((line) => line.startsWith('PLANCHAINS tailchain='))
+assert(tails.length >= 1, `no region names a tail chain: ${input.normalized.stdout.slice(0, 3000)}`)
+for (const tail of tails) {
+  const m = /^PLANCHAINS tailchain=(\d+)\.(\d+) last=(yes|no)$/.exec(tail)
+  assert(m !== null, `a tail chain line is malformed: ${tail}`)
+  assert(m[3] === 'yes', `the tail chain is not the region's last chain: ${tail}`)
+  const region = lines[lines.indexOf(tail) - 1]
+  assert(region !== undefined && region.startsWith(`PLANCHAINS region=${m[1]} `), `the tail chain does not follow its region line: ${tail} / ${region}`)
+  const chains = / chains=(\d+) /.exec(region)
+  assert(chains !== null && Number(chains[1]) >= 2, `the region with the tail chain has no fork: ${region}`)
+  assert(Number(m[2]) === Number(chains[1]) - 1, `the tail chain is not the last chain of its region: ${tail} / ${region}`)
+  assert(region.includes(' sorted=yes'), `the region's chains are not runs of the plan's order: ${region}`)
+}
+const summary = lines.find((line) => line.startsWith('PLANCHAINS summary '))
+assert(summary !== undefined && summary.includes(' tails=') && summary.includes(' tails=0') === false, `no tail chain was counted: ${summary}`)
+}
+"""
+
 [[tests]]
 name = "prl.plan_chains_refuse_a_chain_order_that_breaks_an_edge"
 kind = "behavior"

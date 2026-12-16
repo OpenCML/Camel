@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -99,6 +100,7 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
     size_t graphs           = 0;
     size_t withRegions      = 0;
     size_t forks            = 0;
+    size_t tails            = 0;
     size_t interleavedTotal = 0;
 
     for (auto *graph : allGraphs) {
@@ -255,6 +257,14 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
                 crosses,
                 cutCycle ? "yes" : "no",
                 seq);
+            if (region.tailChain != camel::runtime::ExecPlan::kNoChain) {
+                ++tails;
+                os << std::format(
+                    "PLANCHAINS tailchain={}.{} last={}\n",
+                    r,
+                    region.tailChain,
+                    region.tailChain + 1 == chains ? std::string_view("yes") : std::string_view("no"));
+            }
 
             // Each chain's items, in place order: a chain is a run of `seq`.
             for (uint32_t c = 0; c < chains; ++c) {
@@ -428,10 +438,11 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
     }
 
     os << std::format(
-        "PLANCHAINS summary graphs={} withregions={} forks={} interleaved={} ok={}\n",
+        "PLANCHAINS summary graphs={} withregions={} forks={} tails={} interleaved={} ok={}\n",
         graphs,
         withRegions,
         forks,
+        tails,
         interleavedTotal,
         interleavedTotal == 0 ? "yes" : "no");
 

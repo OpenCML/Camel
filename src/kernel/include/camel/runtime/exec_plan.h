@@ -409,6 +409,7 @@ class ExecPlan {
     // below. A back end that runs a region as a task graph reads them; one that walks the graph
     // node by node ignores them. A graph the region model does not cover says so in
     // `regionRefusal` and holds no regions.
+    static constexpr uint32_t kNoChain = UINT32_MAX;
     enum class ExecItemKind : uint8_t { Leaf = 0, Call, Mark, NativeCall, Branch };
     struct ExecItem {
         gc_node_ref_t node = kInvalidNodeRef;
@@ -428,6 +429,11 @@ class ExecPlan {
         uint32_t edgeBegin = 0, edgeCount = 0;           // into `regionEdgeFrom`/`regionEdgeTo`
         uint32_t reducedBegin = 0, reducedCount = 0;     // into `regionReducedFrom`/`To`
         uint32_t chainEdgeBegin = 0, chainEdgeCount = 0; // into `regionChainEdgeFrom`/`To`
+        /// The chain this region's tail call belongs to, laid out last and left to the original
+        /// thread; kNoChain when the region has none (or has no chains to fork). A region with a
+        /// tail call never offers that chain with FORK: the chains before it converge first, then
+        /// the thread that entered the region runs this one last on its own frame.
+        uint32_t tailChain = kNoChain;
         /// Two chains of this region write one slot. The region is then `sequential`, holds no
         /// chains and gets no fork point; these rows stay readable.
         std::vector<ChainWriteConflict> chainWriteConflicts;

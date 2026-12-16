@@ -483,6 +483,48 @@ assert(said[1] === '16', `the same shape ran again after the catch and was right
 
 # --- the frame's bytes: three readings, one number ----------------------------------------------
 
+# --- a graph created while the program runs, on the single-threaded path ----------------------
+
+[[tests]]
+name = "runtime_graph_appended"
+tier = "slow"
+build = ["profile"]
+desc = "With one worker `std::prl` compiles every graph the program reaches into its image and runs the entry graph on the calling thread's interpreter (design principles 9.10, prl-single-path 407). `scalar_grad` builds a gradient graph while it runs and calls it; the interpreter appends that graph and its reachable helpers to the image and enters them there. The hand-off's own statistics line, written by the profile build alone, counts the graphs appended after the build: `appended` must be at least one. `std::fvm` already compiles the same runtime graph in its own late-bytecode table; this is the reading that the parallel interpreter's image does it too."
+case = "../../../cases/modules/autodiff/scalar_grad.cml"
+args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+) appended=([0-9]+)/.exec(stderr)
+assert(m !== null, `no hand-off statistics line: ${stderr}`)
+assert(Number(m[3]) > 0, `no hosted call was made: ${stderr}`)
+assert(Number(m[5]) >= 1, `the runtime gradient graph was not appended to the image: ${stderr}`)
+}
+"""
+
+[[tests]]
+name = "commit_made_no_append"
+tier = "slow"
+build = ["profile"]
+desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and the program neither holds nor reaches them. With one worker `std::prl` still compiles only what the program reaches, so the statistics line's `appended` is zero. A run that appended something here would be appending a graph the program never enters, not one created and called at run time."
+case = "../../../cases/opt/commit_checks/port_type.cml"
+args = ["-t", "1", "${case}", "test::commit_made_order", "${run_prl_gc_stats1}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// `commit_made_order` prints its own reading, and the program's result is the value this case
+// returns; the hand-off's line is the one this entry adds.
+const stderr = input.normalized.stderr
+const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+) appended=([0-9]+)/.exec(stderr)
+assert(m !== null, `no hand-off statistics line: ${stderr}`)
+assert(Number(m[5]) === 0, `a graph the run never calls was appended: ${stderr}`)
+}
+"""
+
 [[tests]]
 name = "frame.bytes"
 desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 48 bytes and a slot is 8, so every printed size must be `48 + 8 * slots`. Changing the frame's header means changing that line deliberately; that is the point of writing it down."
