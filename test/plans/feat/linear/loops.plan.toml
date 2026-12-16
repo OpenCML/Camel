@@ -188,7 +188,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.effects"
-desc = "A body that is a sync block runs its effects every round, in order, and its last value is the next state; a loop in a sync function returns its last state (countdown 0)."
+desc = "A body that is a sync block runs its effects every round, in order, and its last value is the next state; the loop's value is the states of the rounds in round order, so the program reads the last round's state with `->last` (countdown 0)."
 kind = "behavior"
 case = "../../../cases/linear/loops/effects.cml"
 args = ["${case}", "${backend}"]

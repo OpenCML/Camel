@@ -3446,7 +3446,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "inplace_write_then_read"
-desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and the profile report counts one copy, no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program."
+desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and the profile report counts one copy, no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program. The output prefix is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 kind = "behavior"
 case = "../../../cases/linear/byref/inplace_write_then_read.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
