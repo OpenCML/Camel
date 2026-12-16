@@ -442,6 +442,17 @@ class ExecPlan {
     /// after it, c over the region's `chainBegin ..< chainBegin + chainCount`.
     std::vector<uint32_t> regionChains;
     std::vector<uint32_t> regionChainStarts;
+    /// The chain segments as the plan's own facts, so a reader places what it needs at them
+    /// without deriving a boundary again. `itemHeadPlaces`/`itemAfterPlaces` give each item's span
+    /// in `topo`: the place where the item starts and the place after its last place. A branch
+    /// item starts at its PICK's head, not at the place `topoIndexByRef` gives its node (a PICK's
+    /// last place is its merge). `regionChainHeadPlaces`/`regionChainAfterPlaces` give the same
+    /// for each chain column: the head of the chain's first item and the place after its last
+    /// item's span. These are filled with the region columns; `chainContiguousOrder` guards them.
+    std::vector<uint32_t> itemHeadPlaces;
+    std::vector<uint32_t> itemAfterPlaces;
+    std::vector<uint32_t> regionChainHeadPlaces;
+    std::vector<uint32_t> regionChainAfterPlaces;
     /// The edges a region's item list is ordered by, by the item's place in that list. The first
     /// pair of columns is the graph before the transitive reduction -- what "the item after this
     /// one waits for it, and where its value is first read" is read from -- and the second is the
@@ -899,11 +910,12 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// could tell them apart.
 std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
 
-/// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the two
-/// edge tables, `branchArmRegion` and `regionOf`), or says in `regionRefusal` why this graph has no
-/// regions and leaves `regionsBuilt` false. `buildExecPlan` calls it once, after the columns the
-/// work reads are in place; a back end that runs regions as a task graph reads what it wrote and
-/// one that walks the graph node by node reads nothing.
+/// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the chain
+/// facts `itemHeadPlaces`, `itemAfterPlaces`, `regionChainHeadPlaces` and `regionChainAfterPlaces`,
+/// the two edge tables, `branchArmRegion` and `regionOf`), or says in `regionRefusal` why this
+/// graph has no regions and leaves `regionsBuilt` false. `buildExecPlan` calls it once, after the
+/// columns the work reads are in place; a back end that runs regions as a task graph reads what it
+/// wrote and one that walks the graph node by node reads nothing.
 ///
 /// Two facts of the graph and not of a region are asked across a call: the halves of a recursion
 /// that receive a piece of a value are not ordered against each other, which needs the graph a call
@@ -924,9 +936,12 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
 /// the graph runs in (a chain order that would put a node before one it waits for: the cut leaves
 /// out the written order between two halves of a divide, and a run may not), including a node of
 /// no step that no place satisfies. The caller builds the plan again on the order this wrote;
-/// nothing here touches the plan. `why` says which of those answered, and `movedByRegion` -- when a
-/// caller asks for it -- counts the nodes of no step it had to move, by the region of the step each
-/// one now stands before.
+/// nothing here touches the plan. An answer that leaves the plan as the one that runs (false) also
+/// guards the plan's chain facts (`itemHeadPlaces`, `regionChainHeadPlaces`,
+/// `regionChainAfterPlaces`): each premise a reader of the chain facts relies on is checked here,
+/// and the guard aborts naming the region, chain, item and places when one does not hold. `why`
+/// says which of those answered, and `movedByRegion` -- when a caller asks for it -- counts the
+/// nodes of no step it had to move, by the region of the step each one now stands before.
 bool chainContiguousOrder(
     const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order,
     std::string *why = nullptr, std::vector<uint32_t> *movedByRegion = nullptr);
