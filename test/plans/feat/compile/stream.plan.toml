@@ -1440,7 +1440,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_printed"
-desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int..) pure` for the open `plain`, `(n: int) => (int.. pure) pure` for the stream that promises no write, and `(s: (int.. uses fs)) => int uses var console, fs` for `consume`. The clause stays visible in every position of a function signature, and the producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
+desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int.. pure) pure` for `plain` (whose open return is resolved from the pure loop it returns) and for `quiet`, and `(s: (int.. uses fs)) => int uses var console, fs` for `consume`. The clause stays visible in every position of a function signature, and the producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1455,7 +1455,7 @@ const signature = (name) => {
     return graph.signature
 }
 assert(signature('lines') === '(n: int) => (int.. uses fs) pure', `lines is ${signature('lines')}`)
-assert(signature('plain') === '(n: int) => (int..) pure', `plain is ${signature('plain')}`)
+assert(signature('plain') === '(n: int) => (int.. pure) pure', `plain is ${signature('plain')}`)
 assert(signature('quiet') === '(n: int) => (int.. pure) pure', `quiet is ${signature('quiet')}`)
 assert(signature('touch') === '() => int uses var fs', `touch is ${signature('touch')}`)
 assert(

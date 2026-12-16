@@ -786,7 +786,7 @@ export native func copy::<T>(x: T) => T from 'std:op/copy'
 ///
 /// @pure
 /// @example loop acc = 0 for x in stream([1, 2, 3]) do acc + x    // 6
-export native func stream::<T>(xs: T[]) => T.. from 'std:op/stream'
+export native func stream::<T>(xs: T[]) => T.. pure from 'std:op/stream'
 
 /// A conversion is a call of `:op/cast`, an `OPER` node like any other operator call (plan 2.3,
 /// step 2). The target type is the call's own result type and the source type is the operand's, so

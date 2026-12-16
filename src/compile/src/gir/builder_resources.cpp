@@ -16,6 +16,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/text.h"
@@ -1380,6 +1381,98 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
         std::unique(walk.reach.captures.begin(), walk.reach.captures.end()),
         walk.reach.captures.end());
     return walk.reach;
+}
+
+void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
+    if (graph == nullptr || graph->funcType() == nullptr) {
+        return;
+    }
+    Type *exitType = graph->funcType()->exitType();
+    if (exitType == nullptr || exitType->code() != TypeCode::Stream) {
+        return;
+    }
+    const auto *open = tt::as_ptr<StreamType>(exitType);
+    // An open stream is the one that wrote no resource clause at all. A stream that names a
+    // capability while leaving its resources open is not a resource variable to fill from a body.
+    const sem::ResourceSignature &declared = open->resources();
+    if (declared.mode != sem::ResourceSignature::Mode::Generic || !declared.params.empty() ||
+        !declared.captures.empty() || !declared.ambient.empty() || !declared.anyOf.empty() ||
+        declared.allocates.has_value() || declared.external || declared.spelling ||
+        containsTypeVar(open->elemType())) {
+        return;
+    }
+    const auto &view                      = graph->view();
+    const runtime::gc_node_ref_t returned = view.returnNode();
+    if (returned == runtime::kInvalidNodeRef) {
+        return;
+    }
+    node_handle_t value = behindSyncGate(view.ref(returned));
+    if (value == nullptr) {
+        return;
+    }
+    const runtime::GCNodeKind kind = nodeKindOf(value);
+    if (kind == runtime::GCNodeKind::Pick) {
+        // A branch join is the type layer's answer about two resources, not a resource variable
+        // bound at one instantiation; this cut leaves such a return open.
+        return;
+    }
+    Type *valueType = nodeTypeOf(value);
+    if (valueType == nullptr || valueType->code() != TypeCode::Stream) {
+        return;
+    }
+    const auto *valueStream = tt::as_ptr<StreamType>(valueType);
+    sem::ResourceSignature resources;
+    bool resolved = false;
+    if (valueStream->resources().mode == sem::ResourceSignature::Mode::Concrete) {
+        // The value already names the resources its pull reaches: a stream parameter the call
+        // adopted, or the result of a call whose own exit was resolved.
+        resources = valueStream->resources();
+        resolved  = true;
+    } else if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop) {
+        // Only this producer node's reach, not the body's: a function that merely hands a stream
+        // on reaches nothing itself while the stream still carries its source's resources.
+        const bool outer             = measuredThroughOpenCallee_;
+        measuredThroughOpenCallee_   = false;
+        const auto measured          = footprintOf(graph.get(), nodeIdOf(value));
+        const bool throughOpenCallee = measuredThroughOpenCallee_;
+        measuredThroughOpenCallee_   = outer;
+        if (!throughOpenCallee && measured.has_value() && measured->params.empty() &&
+            measured->captures.empty() && measured->anyOf.empty() &&
+            !measured->allocates.has_value()) {
+            resources.mode     = sem::ResourceSignature::Mode::Concrete;
+            resources.ambient  = measured->ambient;
+            resources.external = measured->external;
+            resources.spelling = measured->spelling;
+            sem::ambientCarriesExternal(resources);
+            resolved = true;
+        }
+    }
+    if (!resolved) {
+        return;
+    }
+    StreamType *filled = StreamType::create(open->elemType(), resources);
+    graph->setExitType(filled);
+    const auto retypeOpenStream = [&](runtime::gc_node_ref_t id) {
+        if (id == runtime::kInvalidNodeRef) {
+            return;
+        }
+        node_handle_t node = view.ref(id);
+        if (node == nullptr) {
+            return;
+        }
+        Type *type = nodeTypeOf(node);
+        if (type != nullptr && type->code() == TypeCode::Stream &&
+            tt::as_ptr<StreamType>(type)->resources().mode ==
+                sem::ResourceSignature::Mode::Generic) {
+            setNodeType(node, filled);
+        }
+    };
+    // The output and exit nodes carry the returned stream too; a sync-block GATE is not the
+    // producer, and leaving its type open would keep the old reading in the body's own graph.
+    retypeOpenStream(view.outputNode());
+    retypeOpenStream(view.exitNode());
+    retypeOpenStream(returned);
+    retypeOpenStream(nodeIdOf(value));
 }
 
 namespace {

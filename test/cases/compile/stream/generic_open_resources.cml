@@ -1,0 +1,30 @@
+// A generic stream function that writes no resource clause leaves its result stream open at its
+// declaration: the resources are the ones its call supplies. Two calls of the same function, one
+// pulling a stream whose pull reads fs and one whose pull writes a network resource, get their
+// own resources; each consumer reaches only the resource of the call it reads.
+//
+// The callback's resources reach the returned stream through the `each` the function returns, so
+// the stream's resource is what pulling it reaches, not what defining it does.
+import stream
+
+resource network
+
+func read_file(x: int) => int uses fs {
+    return x
+}
+
+func write_network(x: int) => int uses var network {
+    return x
+}
+
+with <f: (x: T) => T>
+func mapped::<T>(s: T..) => T.. {
+    return each for x in s do f(x)
+}
+
+func main() {
+    let a = stream::from_array([1, 2])->mapped<read_file>
+    let b = stream::from_array([3, 4])->mapped<write_network>
+    each for x in a do println(x)
+    each for x in b do println(x)
+}

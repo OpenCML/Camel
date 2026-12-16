@@ -3144,6 +3144,12 @@ class Builder {
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys                   = nullptr,
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr) const;
+    // A function or generic instance whose exit type is an open stream (design/release streams 4):
+    // its resource variable is resolved from the value it returns, not from what defining the
+    // function reaches. A returned stream parameter or already concrete stream carries its own
+    // resources; a returned `each`/`loop` stream is measured at that node alone. A return through a
+    // branch join, or through a value whose own type is still open, keeps the open signature.
+    void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
     // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
