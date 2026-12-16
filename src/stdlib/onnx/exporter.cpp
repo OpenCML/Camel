@@ -1115,6 +1115,11 @@ namespace {
 /// means "a call leads to it", which is why this is not the program's own closure:
 /// `Program::reachableFrom` answers what the program *keeps*, counts its roots as answers (a graph
 /// reaches itself trivially there), and walks refs and rule graphs as well as callees.
+///
+/// No caller asks about `from` itself: the recursion question decides a direct self-call at its
+/// call site and asks this walk only about graphs strictly farther than the one it starts at
+/// (`callsItself`), so the root-inclusion difference between the two closures never decides an
+/// answer here.
 bool callReaches(const camel::runtime::Program &program, const GCGraph *from, const GCGraph *to) {
     std::unordered_set<const GCGraph *> seen;
     std::vector<const GCGraph *> work{from};
@@ -1133,6 +1138,26 @@ bool callReaches(const camel::runtime::Program &program, const GCGraph *from, co
                 return true;
             }
             work.push_back(callee);
+        }
+    }
+    return false;
+}
+
+/// Whether calls from `callee` come back to it. A direct call of itself is decided here, at the
+/// call site; the walk above is asked only about the strictly farther graphs, so no question is
+/// "does this graph reach itself" and a closure that counts its roots as answers (the program's
+/// own) would give the same answers to the questions this asks.
+bool callsItself(const camel::runtime::Program &program, const GCGraph *callee) {
+    if (callee == nullptr || !callee->hasNodePayload()) {
+        return false;
+    }
+    for (auto it = callee->nodes().begin(); it != callee->nodes().end(); ++it) {
+        if (*it == nullptr || callee->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
+            continue;
+        }
+        const auto *next = program.calleeOf(*callee, it.ref());
+        if (next == callee || (next != nullptr && callReaches(program, next, callee))) {
+            return true;
         }
     }
     return false;
@@ -1811,7 +1836,7 @@ Value Evaluator::evalCall(Activation &act, gc_node_ref_t site) {
         }
     }
     std::vector<Value> args = callArguments(act, site, callee);
-    if (!callReaches(programOf(callee), callee, callee)) {
+    if (!callsItself(programOf(callee), callee)) {
         // Not recursive: its value is its body's (simplification inlines these; one that is
         // left is evaluated in place).
         Activation inner     = activationOf(callee, args);
