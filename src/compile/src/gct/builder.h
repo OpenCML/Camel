@@ -129,6 +129,9 @@ class Builder {
         node_ptr_t expr;
     };
     std::vector<std::pair<node_ptr_t, std::vector<PendingName>>> pendingNames_;
+    // Materializes the plain-name elements recorded on `execNode` before it. True when it made a
+    // binding, so the caller's literal belongs after them.
+    bool flushPendingNames(const node_ptr_t &execNode);
     std::pair<data_ptr_t, bool> extractData(const node_ptr_t &node, node_ptr_t &execNode);
     std::pair<data_ptr_t, bool>
     extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &dangling);

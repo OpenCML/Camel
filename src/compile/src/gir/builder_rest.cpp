@@ -166,6 +166,15 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     for (size_t h = 0; h < holes.size() && h < refs.size(); ++h) {
         refOfSlot[holes[h]] = std::string(refs[h]);
     }
+    // A literal with a spread writes the expressions of its items in the segments they belong
+    // to: an item is evaluated when its piece runs, not before the literal. These are the
+    // expressions the data layer left for the graph builder instead of hoisting them.
+    std::unordered_map<size_t, GCT::node_ptr_t> deferredAt;
+    if (const auto *deferredItems = GCT::Tree::of(gct)->deferredItemsOf(data)) {
+        for (const auto &item : *deferredItems) {
+            deferredAt[item.index] = item.expr;
+        }
+    }
 
     // The expressions the items write belong to the join's segments, not to the block the literal
     // stands in: each segment is a region the join runs later. The block's chain therefore does not
@@ -201,8 +210,10 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             itemSpans[i] = {firstNode, currGraph_->transaction().graph().nodeSlotCount()};
             continue;
         }
-        const auto refIt = refOfSlot.find(i);
-        if (refIt != refOfSlot.end()) {
+        const auto deferredIt = deferredAt.find(i);
+        if (deferredIt != deferredAt.end()) {
+            values[i] = valueNodeOf(visit(deferredIt->second));
+        } else if (const auto refIt = refOfSlot.find(i); refIt != refOfSlot.end()) {
             values[i] = elementNodeOf(refIt->second, gct);
         } else {
             const data_ptr_t &constant = arrayData->raw()[i];
