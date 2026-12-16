@@ -12,7 +12,7 @@
 
 #include "operators.h"
 
-#include "../../kernel/builtin/operators/io.h"
+#include "camel/builtin/operators/io.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "builtin.h"
+#include "camel/builtin/operators/io.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_names.h"
@@ -19,7 +20,6 @@ using namespace camel::core::rtdata;
 #include "../operators/copy.h"
 #include "../operators/enum.h"
 #include "../operators/half_ops.h"
-#include "../operators/io.h"
 #include "../operators/macro.h"
 #include "../operators/mem.h"
 #include "../operators/ops.h"
