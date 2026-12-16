@@ -11,10 +11,11 @@ namespace camel::core::module {
 
 /** ABI version between the host and a .cmo module; reject mismatches to avoid crashes from
  *
- * interpreter/module version drift. 4: the kernel no longer moves a value, so `Object` has no
- * `onMoved`, the collected heap has one (non-moving) space for values and one for large objects,
- * and the collector has one collection kind. A module built against 3 must be rebuilt. */
-#define CAMEL_MODULE_ABI_VERSION 4
+ * interpreter/module version drift. 5: the value representation (V2) gives values a count, a
+ * per-kind release/finalizer entry point and external holders, and a Ref is a kernel box; a
+ * module built against 4 must be rebuilt. 4 was the non-moving value space and large-object space
+ * with one collection kind. */
+#define CAMEL_MODULE_ABI_VERSION 5
 
 /** Factory that a .cmo dynamic library must implement: create and return a module instance from
  *

@@ -77,9 +77,10 @@ export const ARG_DOMAINS = [
             ['config', null],
             ['foreign', null],
             ['mark', null],
+            ['counts', null],
             ['verify', ['before', 'pre', 'after', 'post', 'both']],
         ]),
-        summary: 'foreign, config, mark or verify=before|after|both (also pre, post)',
+        summary: 'foreign, config, mark, counts or verify=before|after|both (also pre, post)',
     },
     {
         option: '--gc-stress',
@@ -94,14 +95,14 @@ export const ARG_DOMAINS = [
         option: '--gc',
         kind: 'words',
         words: new Map([
-
+            ['kind', ['mark-sweep', 'count']],
             ['large_threshold_kb', 'number'],
             ['large_budget_mb', 'number'],
             ['growth_percent', 'number'],
             ['heap_limit_mb', 'number'],
             ['graph_mb', 'number'],
         ]),
-        summary: 'large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
+        summary: 'kind=mark-sweep|count, large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
     },
 ]
 

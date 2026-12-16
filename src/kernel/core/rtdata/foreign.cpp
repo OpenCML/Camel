@@ -456,6 +456,12 @@ void ForeignResourceObject::finalize() noexcept {
     mm::deferRelease(&releaseDeferredForeign, release);
 }
 
+void ForeignResourceObject::releaseExternal() noexcept {
+    // A release that reaches zero is not inside a collection: it may run the deleter here, with no
+    // allocator lock held. The finalizer that follows detaches the lifetime and records it once.
+    control_.dispose();
+}
+
 void ForeignResourceObject::updateRefs(
     const RefRelocator &relocate, const camel::core::type::Type *type) {
     control_.trace(relocate, type);

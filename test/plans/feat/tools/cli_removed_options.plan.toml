@@ -131,12 +131,12 @@ timeout_ms = 8000
 [[tests]]
 name = "removed.gc_kind"
 tier = "slow"
-desc = "`--gc` takes five keys and none of them names a collector: `kind` is not one of them."
+desc = "`--gc kind` names the collector: `mark-sweep` or `count`. The removed `generational` is not one of its readings."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
 args = ["--gc", "kind=generational", "${case}"]
 expect_exit = 1
-expect_stderr_contains = ["Invalid --gc key: 'kind'. Expected large_threshold_kb, large_budget_mb, growth_percent, heap_limit_mb, graph_mb."]
+expect_stderr_contains = ["Invalid --gc kind: 'generational'. Expected mark-sweep or count."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

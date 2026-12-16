@@ -27,6 +27,25 @@ constexpr size_t kDefaultPermSpaceLimitBytes  = 256 * MB;
 constexpr size_t kDefaultMetaSpaceLimitBytes  = 256 * MB;
 
 GenerationalAllocatorWithGC &autoSpace();
+/// Whether `autoSpace()` has been created. A process that never made a value has no finalizable
+/// list to walk at exit and does not construct the heap just to find it empty.
+bool autoSpaceExists();
+
+/// How the collected heap reclaims values. `MarkSweep` is the V1 collector the V2 values live on:
+/// it traces values and frees what the roots no longer reach. `Count` is the lifetime the value
+/// representation is moving to: the counts alone decide when a value dies, and tracing/sweeping of
+/// values is off. The graph space is collected in both. There is no generational mode to select.
+enum class CollectorMode { MarkSweep, Count };
+
+/// Reads the word `--gc kind=` takes: `mark-sweep` or `count`. Every other word, including the
+/// removed `generational`, is refused.
+std::optional<CollectorMode> parseCollectorMode(std::string_view word);
+
+/// Selects the collector mode for this process. Like the sizing, it must be called before the auto
+/// space is first used; it returns false when that has already happened.
+bool selectCollectorMode(CollectorMode mode);
+CollectorMode collectorMode();
+
 GrowableFreeListAllocator &metaSpace();
 GrowableFreeListAllocator &graphSpace();
 GrowableBumpAllocator &permSpace();
@@ -125,6 +144,10 @@ struct AllocatorChecks {
     bool verifyBefore             = false; // check the invariants before a collection
     bool verifyAfter              = false; // ... and after
     bool markCheck                = false; // compare the cleared marks with the graph space
+    // After a collection's marking, report a reachable value whose count is zero and an unreachable
+    // value whose count is still positive (`--gc-check counts`). This is the check mode, not the
+    // count collector: the normal mark-sweep still runs.
+    bool checkCounts              = false; // report count and mark disagreements
     bool printConfig              = false; // print the resolved configuration at start
     // Print the foreign resources the program had not released when it stopped, beside the
     // counters that say how many were made and how many went: the reading of a mechanism that is

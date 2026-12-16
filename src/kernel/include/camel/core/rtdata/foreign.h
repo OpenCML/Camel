@@ -146,6 +146,7 @@ class ForeignResourceObject final : public Object {
     void print(std::ostream &os, const camel::core::type::Type *type) const override;
 
     void finalize() noexcept override;
+    void releaseExternal() noexcept override;
     void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) override;
 
   private:

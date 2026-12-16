@@ -467,6 +467,11 @@ int runCommand(int argc, char *argv[]) {
         // and the modules that own their release code go away (design principles 3.9).
         struct ReleaseExternalResources {
             ~ReleaseExternalResources() {
+                // A value still live when the run ends releases what it holds outside the heap and
+                // finalizes once. The foreign handles keep their own exit path below.
+                if (camel::core::mm::autoSpaceExists()) {
+                    camel::core::mm::autoSpace().finalizeValuesAtExit();
+                }
                 // The program has stopped, so the lifetimes the count already released are finished
                 // now: a wrapper no collection reached leaves its block released and not yet
                 // finalized, and counting that as "pending" would make the same program answer two

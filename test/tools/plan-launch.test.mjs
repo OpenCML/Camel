@@ -234,14 +234,14 @@ check(
 // A word the CLI does not take is a plan error in an entry that expects the CLI to accept it, and the
 // subject of a negative entry whose expected stderr names that option: the first is refused before
 // anything starts, the second runs and is judged by what it expects.
-const MISUSED_GC = ['-e', "console.error('Invalid --gc key: kind'); process.exit(1)", '--', '--gc', 'kind=generational']
+const MISUSED_GC = ['-e', "console.error('Invalid --gc key: nursery_mb'); process.exit(1)", '--', '--gc', 'nursery_mb=4']
 r = run([
     '[[tests]]', 'name = "gc_kind_by_mistake"', 'kind = "behavior"', 'tool = "node"',
     `args = ${JSON.stringify(MISUSED_GC)}`, 'expect_exit = 1', 'timeout_ms = 30000', '',
 ])
 check(
     'an entry that writes a --gc word the CLI does not take, expecting it accepted, is a plan error',
-    r.status === 2 && /\[PLAN ERROR\].*'kind' is not one of the words --gc takes/.test(r.out) && !/\[PASS\]/.test(r.out),
+    r.status === 2 && /\[PLAN ERROR\].*'nursery_mb' is not one of the words --gc takes/.test(r.out) && !/\[PASS\]/.test(r.out),
     `exit ${r.status}: ${r.out.slice(-600)}`,
 )
 r = run([

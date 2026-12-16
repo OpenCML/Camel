@@ -236,6 +236,16 @@ class Object {
     virtual void print(std::ostream &os, const camel::core::type::Type *type) const = 0;
 
     virtual void finalize() noexcept {}
+    /// Finalizes this value once. A value can be finalized by the collector that sweeps it or by a
+    /// release that reaches its last holder; the flag makes the two paths agree on one
+    /// finalization.
+    void finalizeOnce() noexcept {
+        if ((flags_ & kFlagFinalized) != 0) {
+            return;
+        }
+        flags_ = static_cast<uint8_t>(flags_ | kFlagFinalized);
+        finalize();
+    }
     /// Drops the counts this value holds for its children. Implemented by each value kind next to
     /// the fields that say what the children are; it never frees a child (`release` does that
     /// through the queue).
@@ -297,6 +307,8 @@ class Object {
         kFlagMarked = 0x02,
         /// dropReferences has run: the child counts are no longer this value's to drop.
         kFlagRefsReleased = 0x04,
+        /// finalize has run for this value (see `finalizeOnce`).
+        kFlagFinalized = 0x08,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is

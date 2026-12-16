@@ -24,9 +24,10 @@ void dropCountedReference(Object *object, ReleaseQueue *queue) noexcept {
 }
 
 bool releaseValuesAtZero() noexcept {
-    // V2 still owns value lifetimes with the collector. The count mode added by S4 flips this
-    // answer and lets release start the worklist below.
-    return false;
+    // In mark-sweep the collector owns the value lifetime and a count reaching zero is only a
+    // number the check mode reads. In count mode the count itself is the lifetime and release
+    // starts the worklist below.
+    return camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count;
 }
 
 void Object::release() noexcept {
@@ -47,6 +48,8 @@ void Object::release() noexcept {
         const uint32_t bytes = camel::core::mm::sizeForFree(object->kind(), object);
         object->dropReferences(&queue);
         object->releaseExternal();
+        object->finalizeOnce();
+        camel::core::mm::autoSpace().forgetFinalizable(object);
         camel::core::mm::autoSpace().free(object, bytes);
     }
 }
