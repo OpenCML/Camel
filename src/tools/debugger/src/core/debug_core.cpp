@@ -747,7 +747,10 @@ bool DebugCore::stepReached(const ShadowFrame &f, const Arrival &a) const {
         return step_.into || depth < step_.depth || (depth == step_.depth && frame == step_.frame);
     case StepKind::Line:
         // Design principles 12.1: the next line in execution order, not in the text.
-        if (!located) {
+        // A loop body's value is not a line of the body; its first line is entered where the
+        // body starts, not where the value the body hands on is built.
+        if (!located || (a.origin != 0 && f.info != nullptr &&
+                         f.info->loopBodyValueOrigins.count(a.origin) != 0)) {
             return false;
         }
         if (!step_.into &&
@@ -800,13 +803,19 @@ void DebugCore::arrive(ShadowFrame &f, const Arrival &a) {
         refreshConfig();
     }
     const bool located = f.loc.valid();
+    // A loop body's value is built at the body's own source and carries its first line, though it
+    // runs after the body's last line. It is not a visit to that line: entering it there would
+    // enter the body's first line a second time in one round.
+    const bool bodyValue =
+        a.origin != 0 && f.info != nullptr && f.info->loopBodyValueOrigins.count(a.origin) != 0;
     // DESIGN-QUESTION(line-breakpoint-hits): a line is stopped at when the frame enters it,
     // once per visit, not once per node of the line. With frames folded the frame is the
     // activation of the function: a line it is on is not entered again when an arm of it
     // starts, and is when the activation comes back to it after the arm (5.4).
     const LinePosition on =
         foldsFrames() ? f.activationLine : LinePosition{f.lastFile, f.lastLine, f.lastFunction};
-    const bool entering = located && !(on.file == f.loc.file && on.line == f.loc.line);
+    const bool entering =
+        located && !bodyValue && !(on.file == f.loc.file && on.line == f.loc.line);
     std::string reason;
     json details = json::object();
     if (entering) {
@@ -815,7 +824,7 @@ void DebugCore::arrive(ShadowFrame &f, const Arrival &a) {
             details["breakpointIds"] = it->second;
         }
     }
-    f.atEntry = f.awaitingEntry && located;
+    f.atEntry = f.awaitingEntry && located && !bodyValue;
     if (f.atEntry) [[unlikely]] {
         // The first located node of an activation: the entry of its function (3.3).
         f.awaitingEntry           = false;
@@ -831,7 +840,7 @@ void DebugCore::arrive(ShadowFrame &f, const Arrival &a) {
         reason                    = "breakpoint";
         details["nodeBreakpoint"] = a.origin;
     }
-    if (reason.empty() && entryStopPending_ && located) {
+    if (reason.empty() && entryStopPending_ && located && !bodyValue) {
         reason = "entry";
     }
     if (reason.empty() && step_.kind != StepKind::None && stepReached(f, a)) {
@@ -850,7 +859,7 @@ void DebugCore::arrive(ShadowFrame &f, const Arrival &a) {
             details["skipped"] = std::move(skipped);
         }
     }
-    if (located) {
+    if (located && !bodyValue) {
         f.lastFile       = f.loc.file;
         f.lastLine       = f.loc.line;
         f.lastFunction   = a.function;
