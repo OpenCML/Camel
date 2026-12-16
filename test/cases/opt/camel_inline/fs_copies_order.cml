@@ -115,7 +115,7 @@ func sample_features(x: f32[...], sample: int, features: int) => (f32, f32, f32)
     var sum_v = f32(0.0)
     var max_v = x[base]
     var sum_sq = f32(0.0)
-    loop j = 0 while j < features do {
+    loop for j in 0 .. features do {
         let v = x[base + j]
         sum_v = sum_v + v
         if v > max_v then {
@@ -141,10 +141,11 @@ func section_scalar(dir: string, out: string) => int sync {
     let width = numel(x) / n
 
     let (features, features_ns) = timed(func (u: int) {
-        loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
+        let states = loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
             add_features(s, x, i, width),
             i + 1
         )
+        states->last_or<((f32(0.0), f32(0.0), f32(0.0)), 0)>
     }, 0)
     let (__, scalar_ns) = timed(func (u: int) {
         let mu = mean<0>(x)

@@ -13,7 +13,7 @@ func main() sync {
 
     var acc = 0
     var made = [0, 0, 0]
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         acc = acc + 10
         let at = func () { acc + i }
         made[i] = at()

@@ -14,7 +14,7 @@ type Node = { value: int, children: Node[] }
 // Reading the tree: recursion through an element of the array.
 func total(node: Node) => int sync {
     var acc = node.value
-    let _ = loop i = 0 while i < len(node.children) do sync {
+    let _ = loop for i in 0 .. len(node.children) do sync {
         acc += total(node.children[i])
         i + 1
     }

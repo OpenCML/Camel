@@ -14,7 +14,7 @@
  */
 func main() sync {
     var acc: int[] = []
-    let _ = loop i = 0 while i < 3 do sync {
+    let _ = loop for i in 0 .. 3 do sync {
         if i < 2 then sync {
             acc = acc->append<i>
         }

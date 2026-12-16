@@ -68,7 +68,7 @@ func main() sync {
     v[1] = 2
     v[39] = 3
     let s2 = std::mem::blocks()
-    loop i = 0 while i < 30 do sync {
+    loop for i in 0 .. 30 do sync {
         v[i] = i + 10
         i + 1
     }
@@ -88,7 +88,7 @@ func main() sync {
     // above mean what they say.
     var last: int[] = v
     let c0 = std::mem::blocks()
-    loop j = 0 while j < 10 do sync {
+    loop for j in 0 .. 10 do sync {
         last = v
         v[j] = j
         j + 1

@@ -13,7 +13,7 @@ func escaped_box(i: int) => state::Ref<int> {
 
 func box_of_the_last_round() => int sync {
     var last = escaped_box(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         last = escaped_box(i)
         i + 1
     }

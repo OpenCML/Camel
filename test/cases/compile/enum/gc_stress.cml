@@ -30,14 +30,14 @@ func build(depth: int) => Box {
 }
 func main() => void sync {
     var total = 0
-    let _ = loop i = 0 while i < 12 do sync {
+    let _ = loop for i in 0 .. 12 do sync {
         total += weight(build(i))
         i + 1
     }
     println(total)
     // Dropped values: the collector reclaims what no longer has a reader.
     var dropped = 0
-    let _ = loop i = 0 while i < 2000 do sync {
+    let _ = loop for i in 0 .. 2000 do sync {
         let b = Box::Two{ left: Box::One(i), right: Box::Empty }
         dropped += weight(b)
         i + 1

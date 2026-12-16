@@ -9,7 +9,7 @@ type Node = { value: int, children: Node[] }
 
 func total(node: Node) => int sync {
     var acc = node.value
-    let _ = loop i = 0 while i < len(node.children) do sync {
+    let _ = loop for i in 0 .. len(node.children) do sync {
         acc += total(node.children[i])
         i + 1
     }
@@ -44,7 +44,7 @@ func main() => void sync {
         ]
     }
     var sink = 0
-    let _ = loop i = 0 while i < 32 do sync {
+    let _ = loop for i in 0 .. 32 do sync {
         // A child built as a Node first, so the empty `children` takes Node[] from the field
         // type; the temporary tree is then a Node too.
         let child: Node = { value: i + 1, children: [] }

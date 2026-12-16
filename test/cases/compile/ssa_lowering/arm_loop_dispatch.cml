@@ -7,7 +7,7 @@
  */
 func f(n: int) sync {
     var pc = 0;
-    loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         if pc == 0 then {
             pc = 1;
             println('zero');

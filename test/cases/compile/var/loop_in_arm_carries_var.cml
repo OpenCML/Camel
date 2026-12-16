@@ -6,9 +6,9 @@
  */
 func f(n: int) => int sync {
     var a: int[] = [1, 1, 1]
-    loop p = 0 while p < n do {
+    loop for p in 0 .. n do {
         if a[p] == 1 then {
-            loop m = 0 while m < 2 do {
+            loop for m in 0 .. 2 do {
                 a[m] = 0
                 m + 1
             }

@@ -16,13 +16,13 @@
 func gen(n: int) => int {
     var count: int[] = 0 .. n
     var r = n
-    loop tick = 0 while tick < 3 do {
+    loop for tick in 0 .. 3 do {
         `before r={}`->format<r>->println
-        loop q = 0 while r > 1 do {
+        (loop q = 0 while r > 1 do {
             count[r - 1] = r
             r = r - 1
             q + 1
-        }
+        })->last_or<0>
         count[1] = count[1] - 1
         `after r={} count={}`->format<r, count>->println
         tick + 1

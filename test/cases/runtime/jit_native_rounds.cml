@@ -17,8 +17,8 @@ func triangle(n: int) => int {
 func column_sums(rows: int[][], width: int) => int[] {
     var sums: int[] = [0, 0, 0]
     let n = len(rows)
-    loop r = 0 while r < n do {
-        loop c = 0 while c < width do {
+    loop for r in 0 .. n do {
+        loop for c in 0 .. width do {
             sums[c] = sums[c] + rows[r][c]
             c + 1
         }

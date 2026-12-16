@@ -45,7 +45,7 @@ func second_loop() => int {
 }
 
 func as_statement() => int {
-    loop k = 0 while k < 2 do {
+    loop for k in 0 .. 2 do {
         k + 1
     }
     println('after')

@@ -73,7 +73,7 @@ func through_arm() => int {
 func through_loop() => int {
     var z = 0
     let before = z
-    loop i = 0 while i < 2 do sync {
+    loop for i in 0 .. 2 do sync {
         z = z + 1
         i + 1
     }

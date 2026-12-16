@@ -13,7 +13,7 @@ import state
 
 func read_only() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         println(`box ${state::get(box)}`)
         i + 1
     }
@@ -22,7 +22,7 @@ func read_only() => int sync {
 
 func written() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         state::set(box, state::get(box) + 1)
         println(`set ${state::get(box)}`)
         i + 1
@@ -32,7 +32,7 @@ func written() => int sync {
 
 func after() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         state::set(box, state::get(box) + 1)
         i + 1
     }
@@ -41,8 +41,8 @@ func after() => int sync {
 
 func nested() => int sync {
     let box = state::ref(0)
-    loop i = 0 while i < 2 do sync {
-        loop j = 0 while j < 2 do sync {
+    loop for i in 0 .. 2 do sync {
+        loop for j in 0 .. 2 do sync {
             state::set(box, state::get(box) + 1)
             j + 1
         }
@@ -53,7 +53,7 @@ func nested() => int sync {
 
 func plain() => int sync {
     var total = 0
-    loop i = 0 while i < 3 do sync {
+    loop for i in 0 .. 3 do sync {
         var t = i + 1
         total = total + t
         i + 1
