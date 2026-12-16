@@ -783,7 +783,8 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
                 item.tailCall = plan.isTailCall(ref);
                 break;
             case GCNodeKind::Call:
-                item.kind = ExecPlan::ExecItemKind::Call;
+                item.kind     = ExecPlan::ExecItemKind::Call;
+                item.tailCall = plan.isTailCall(ref);
                 break;
             case GCNodeKind::Oper: {
                 const auto *body = mutableGraph.nodeBodyAs<GCOperBody>(ref);

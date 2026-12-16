@@ -147,11 +147,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // not at the callee's definition. The activation of the entry graph is not a call of the
     // program and is not counted.
     void requireRecursionRoom(const camel::runtime::GCGraph *caller) const;
-    // Tail-call frame management (see the comment above call() in nodevm.cpp).
+    // Tail-call frame management (see the comment above call() in nodevm.cpp). `bind` writes the
+    // arguments into the frame this chooses; `stageBeforeRelease` runs only when choosing it
+    // releases the source frame, so a direct call can copy its arguments out before the frame goes
+    // away. A call whose arguments are already staged (a call through a function value) passes a
+    // do-nothing stage and a bind that writes what it staged.
+    template <typename Bind, typename StageBeforeRelease>
     ctx::Frame *tailCallFrame(
         camel::runtime::GCGraph *target, ctx::Frame *rootFrame, ctx::Frame *source,
-        ctx::Frame *&tailLow, ctx::Frame *&tailHigh, const camel::runtime::ExecPlan *layout,
-        std::span<const runtime_data_idx_t> argSlots);
+        ctx::Frame *&tailLow, ctx::Frame *&tailHigh, Bind &&bind,
+        StageBeforeRelease &&stageBeforeRelease);
     void releaseTailFrames(ctx::Frame *&tailLow, ctx::Frame *&tailHigh);
 
   public:

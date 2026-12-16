@@ -28,6 +28,7 @@
 #include <mutex>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace camel::core::context {
@@ -296,6 +297,26 @@ Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> va
 void fillFrameForDirectInvoke(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,
     camel::runtime::GCGraph *callerGraph, camel::runtime::gc_node_ref_t callNodeRef);
+
+/// What one indirect call writes into its callee frame: target slot and value pairs, in the order
+/// the target frame takes them. Reading the source frame into this first is what lets a tail call
+/// release or reuse that frame before it writes the target one; a direct source-to-target pass
+/// would alias its own arguments when both are the same frame.
+struct StagedIndirectCall {
+    std::vector<std::pair<camel::runtime::gc_data_idx_t, slot_t>> writes;
+};
+
+/// Reads the norm arguments, with arguments and closure tuple an indirect call hands its callee
+/// from `from`, laid out for `targetGraph`, without writing any frame. `callerGraph` is the graph
+/// that holds the CALL node `callNodeRef`.
+StagedIndirectCall stageIndirectCall(
+    camel::core::context::Frame *from, camel::runtime::GCGraph *callerGraph,
+    camel::runtime::gc_node_ref_t callNodeRef, camel::runtime::GCGraph *targetGraph);
+
+/// Writes the pairs `stageIndirectCall` read into `dest`, which must be a frame of the staged
+/// target graph. Safe when `dest` is the source frame the pairs were read from.
+void fillFrameFromStagedIndirectCall(
+    camel::core::context::Frame *dest, const StagedIndirectCall &staged);
 
 void fillFrameForIndirectCall(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,
