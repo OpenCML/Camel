@@ -1826,10 +1826,13 @@ bool FunctionEmitter::lowerBranch(
     }();
     std::vector<size_t> entries(armCount, 0);
     if (pickAt != order.end() && joinAt != order.end()) {
+        const auto execPlanHolder                = camel::runtime::execPlanOf(*g);
+        const camel::runtime::ExecPlan &execPlan = *execPlanHolder;
         const size_t joinPos = static_cast<size_t>(joinAt - order.begin());
         for (size_t k = 0; k < armCount; ++k) {
-            const camel::runtime::ExecBranch *branch = camel::execute::runtimeBranchOf(*g, pick);
-            const gc_node_ref_t entry = g->execPlan().topo[g->execPlan().armEntriesOf(*branch)[k]];
+            const camel::runtime::ExecBranch *branch =
+                camel::execute::runtimeBranchOf(execPlan, pick);
+            const gc_node_ref_t entry = execPlan.topo[execPlan.armEntriesOf(*branch)[k]];
             // An arm with no node of its own enters at the merge, which is the branch's own node:
             // the search starts after the head so that it is not mistaken for the head.
             const auto at = std::find(std::next(pickAt), joinAt, entry);

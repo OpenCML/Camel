@@ -255,10 +255,11 @@ class BranchArmEntries {
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> entries_;
     std::unordered_map<camel::runtime::gc_node_ref_t, std::vector<uint32_t>> tails_;
 };
-/// The branch of the PICK `pickRef` in the execution plan of `graph`; null when it is not in the
-/// plan.
+/// The branch of the PICK `pickRef` in `plan`; null when it is not in the plan. The caller passes
+/// the plan it holds: the graph's fact slot may release a plan another worker published, while a
+/// running scheduler's plan stays alive.
 const camel::runtime::ExecBranch *
-runtimeBranchOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t pickRef);
+runtimeBranchOf(const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t pickRef);
 /// Runs the merge of a branch: copies the value of the arm the head chose into the slot of the
 /// branch's value node `node`, and returns it (a null slot when the branch carries no value).
 slot_t mergeRuntimeBranch(
