@@ -204,7 +204,7 @@
 种类相关的数据是负载里的 POD 结构，按 `kind` 经 `GCGraph::nodeBodyAs<T>()` 读：
 
 - `FUNC`：`GCFuncRef`（被调图在引用表里的下标；`graph.h#GCFuncRef`）。
-- `LOOP`：`GCLoopRef`（循环形式、条件/体图的引用下标、收集槽数；`graph.h#GCLoopRef`）。
+- `LOOP`：`GCLoopRef`（循环形式、可迭代形式与收集槽数；不指向别的图，条件、筛选与体是同一张图的区域；`graph.h#GCLoopRef`）。
 - `CALL`：`GCCallBody`（`GCCallKind`；`graph.h#GCCallBody`）。
 - `BIND`：`GCFuncRef`（它绑定的目标图；上下文输入按目标图闭包的顺序给捕获端口，值是那个函数；`graph.h#GCFuncRef`）。
 - `PICK`：`GCPickBody`（臂数；`graph.h#GCPickBody`）。

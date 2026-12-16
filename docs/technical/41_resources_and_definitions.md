@@ -96,11 +96,12 @@ The higher-order `:mark/` operators (they run the functions they are given), `py
 
 - `resourcesOf(program, graph, node)`: the accesses of one node, each with the node of the same graph whose
   value names the resource (`NodeAccess::value`), or `anyValue` when it cannot be told. An OPER
-  reads its declaration; a FUNC, a LOOP, and a CALL whose callee is a constant function or a
-  closure the graph builds from one read the footprints of the graphs they run, mapped onto
-  their inputs (a capture of a closure onto the FILL's captured value; a loop's captures onto the
-  LOOP's With inputs; its element and state change every round: any value); a CALL through an
-  unknown value is conservative.
+  reads its declaration; a FUNC, and a CALL whose callee is a constant function or a closure the
+  graph builds from one, read the footprints of the graphs they run, mapped onto their inputs (a
+  capture of a closure onto the FILL's captured value). A LOOP has no graph of its own: its
+  condition, filter and body are regions of the graph it is written in, so the graph's walk visits
+  their nodes directly; the LOOP node reports an unknown result and, when it iterates a stream,
+  the accesses of its pull. A CALL through an unknown value is conservative.
 - `footprintOf(graph)`: what running a graph once does to resources it receives (its norm ports,
   with ports and closure ports), to ambient state and outside the program; resources it makes
   itself are not part of it, and its `result` says whether the value it returns is fresh, one of
