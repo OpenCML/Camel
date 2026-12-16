@@ -321,6 +321,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // graphs those modules export the ones their importer names, and the whole import closure
         // is in one place, so buildLibrary builds the imported bodies too.
         auto &builder = camel::compile::gir::Builder::of(module.context());
+        // A library build gets the same per-unit lines and total as a program build when the time
+        // report is asked for; without a report there is no `gir` line here, as before.
+        std::unique_ptr<camel::utils::phase::Scope> girPhase;
+        if (camel::utils::phase::counting()) {
+            girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
+        }
         if (!builder.buildLibrary(asModule(module)) || module.diagnostics()->hasErrors()) {
             return false;
         }
@@ -460,6 +466,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             problem = std::format(
                 "'{}::{}' is not one non-generic function", module.name(), entryFunction);
             return Status::NotAFunction;
+        }
+        // The graph build of a program of its own gets the same per-unit lines and total as a
+        // program build when the time report is asked for; without a report it has none.
+        std::unique_ptr<camel::utils::phase::Scope> girPhase;
+        if (camel::utils::phase::counting()) {
+            girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
         }
         if (!builder->buildLibraryEntry(asModule(module), entryFunction, expected) ||
             module.diagnostics()->hasErrors()) {

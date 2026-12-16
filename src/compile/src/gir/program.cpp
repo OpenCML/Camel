@@ -40,6 +40,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
@@ -50,6 +51,7 @@
 #include <format>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -1516,6 +1518,15 @@ bool Builder::pruneToTheProgram() {
 }
 
 bool Builder::buildFrom(ModuleUnit &unit) {
+    // The time report names each unit's build and keeps the outer `gir` line as the program's
+    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
+    // records phases without counting and keeps the table it had.
+    std::unique_ptr<camel::utils::phase::Scope> girPhase;
+    if (camel::utils::phase::counting()) {
+        girPhase = std::make_unique<camel::utils::phase::Scope>(
+            "gir",
+            unit.module != nullptr ? unit.module->name() : std::string());
+    }
     // The unit's own state is in force for its whole build: its tree, diagnostics and scopes, the
     // graphs whose building it dropped or whose exit type it inferred, and the speculative scope
     // of its diagnostics.
