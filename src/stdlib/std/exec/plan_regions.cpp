@@ -17,6 +17,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
+#include "camel/utils/assert.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -156,6 +157,424 @@ bool hasAtomicRegion(GCGraph &graph) {
     return false;
 }
 
+/// The places one item covers in the plan's order, as [head, after): a non-branch item is its
+/// node's place, and a branch item runs from the PICK's head place through its merge. The plan's
+/// branch table answers where a branch begins: `topoIndexByRef` keeps the last place of a node,
+/// which for a branch's PICK is the merge, not the head. `why` is filled only when the plan cannot
+/// give the item a span a chain boundary may stand on.
+struct ItemSpan {
+    size_t head  = 0;
+    size_t after = 0;
+    std::string why;
+};
+
+ItemSpan itemSpanOf(const ExecPlan &plan, uint32_t itemIndex) {
+    if (itemIndex >= plan.items.size()) {
+        return {
+            0,
+            0,
+            std::format("item {} is past the plan's {} items", itemIndex, plan.items.size())};
+    }
+    const auto &item = plan.items[itemIndex];
+    if (item.kind == ExecPlan::ExecItemKind::Branch) {
+        if (item.branch >= plan.branches.size()) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}) names branch {}, past the plan's {} branches",
+                    itemIndex,
+                    item.node,
+                    item.branch,
+                    plan.branches.size())};
+        }
+        const auto &branch = plan.branches[item.branch];
+        if (item.node != branch.pick) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} names node {} but its branch's PICK is node {}",
+                    itemIndex,
+                    item.node,
+                    branch.pick)};
+        }
+        if (branch.value >= plan.topoIndexByRef.size()) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): its branch's value node {} is past the order's {} nodes",
+                    itemIndex,
+                    item.node,
+                    branch.value,
+                    plan.topoIndexByRef.size())};
+        }
+        if (branch.head >= plan.topo.size() || branch.merge >= plan.topo.size()) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): its branch's head place {} or merge place {} is past the "
+                    "order's {} places",
+                    itemIndex,
+                    item.node,
+                    branch.head,
+                    branch.merge,
+                    plan.topo.size())};
+        }
+        if (branch.head >= branch.merge) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): its branch's head place {} is not before its merge place "
+                    "{}",
+                    itemIndex,
+                    item.node,
+                    branch.head,
+                    branch.merge)};
+        }
+        if (plan.topo[branch.head] != branch.pick) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): the order's head place {} holds node {}, not the branch's "
+                    "PICK",
+                    itemIndex,
+                    item.node,
+                    branch.head,
+                    plan.topo[branch.head])};
+        }
+        if (plan.topo[branch.merge] != branch.value) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): the order's merge place {} holds node {}, not the branch's "
+                    "value node {}",
+                    itemIndex,
+                    item.node,
+                    branch.merge,
+                    plan.topo[branch.merge],
+                    branch.value)};
+        }
+        if (plan.topoIndexByRef[branch.value] != branch.merge) {
+            return {
+                0,
+                0,
+                std::format(
+                    "item {} (node {}): its branch's value node {} is placed last at {}, not at "
+                    "its merge place {}",
+                    itemIndex,
+                    item.node,
+                    branch.value,
+                    plan.topoIndexByRef[branch.value],
+                    branch.merge)};
+        }
+        return {branch.head, static_cast<size_t>(branch.merge) + 1, {}};
+    }
+    if (item.node >= plan.topoIndexByRef.size()) {
+        return {
+            0,
+            0,
+            std::format(
+                "item {} names node {}, past the order's {} nodes",
+                itemIndex,
+                item.node,
+                plan.topoIndexByRef.size())};
+    }
+    const size_t head = plan.topoIndexByRef[item.node];
+    if (head >= plan.topo.size()) {
+        return {
+            0,
+            0,
+            std::format(
+                "item {} (node {}) has place {}, past the order's {} places",
+                itemIndex,
+                item.node,
+                head,
+                plan.topo.size())};
+    }
+    if (plan.topo[head] != item.node) {
+        return {
+            0,
+            0,
+            std::format(
+                "item {} (node {}): the order's place {} holds node {}",
+                itemIndex,
+                item.node,
+                head,
+                plan.topo[head])};
+    }
+    return {head, head + 1, {}};
+}
+
+/// Why the plan's chain facts are not the layout its chain columns, items and order name; empty
+/// when they are. The premises are the ones a reader of the facts relies on: every region item's
+/// span is the one its node (or, for a branch, its head and merge) gives it, every chain is one
+/// run of the region's items in the plan's order, and the chain runs follow one another.
+std::string chainLayoutRefusal(const GCGraph &graph, const ExecPlan &plan) {
+    if (!plan.regionsBuilt) {
+        return {};
+    }
+    const size_t chainColumns =
+        plan.regionChainStarts.empty() ? 0 : plan.regionChainStarts.size() - 1;
+    bool factsChecked = false;
+    for (size_t r = 0; r < plan.regions.size(); ++r) {
+        const auto &region = plan.regions[r];
+        if (region.chainCount < 2) {
+            continue;
+        }
+        if (!factsChecked) {
+            if (plan.itemHeadPlaces.size() != plan.items.size() ||
+                plan.itemAfterPlaces.size() != plan.items.size() ||
+                plan.regionChainHeadPlaces.size() != chainColumns ||
+                plan.regionChainAfterPlaces.size() != chainColumns) {
+                return std::format(
+                    "graph '{}': the plan's chain facts hold {} item heads, {} item afters, {} "
+                    "chain heads and {} chain afters, but its item and chain columns hold {} and "
+                    "{}",
+                    graph.name(),
+                    plan.itemHeadPlaces.size(),
+                    plan.itemAfterPlaces.size(),
+                    plan.regionChainHeadPlaces.size(),
+                    plan.regionChainAfterPlaces.size(),
+                    plan.items.size(),
+                    chainColumns);
+            }
+            factsChecked = true;
+        }
+        const size_t firstChain = region.chainBegin;
+        const size_t chainCount = region.chainCount;
+        if (firstChain + chainCount >= plan.regionChainStarts.size()) {
+            return std::format(
+                "graph '{}', region {}: its {} chains from chain column {} do not fit the plan's "
+                "{} chain starts",
+                graph.name(),
+                r,
+                chainCount,
+                firstChain,
+                plan.regionChainStarts.size());
+        }
+        const size_t itemBegin = region.itemBegin;
+        const size_t itemCount = region.itemCount;
+        if (itemBegin + itemCount > plan.regionItems.size()) {
+            return std::format(
+                "graph '{}', region {}: its items {}..{} run past the plan's {} region items",
+                graph.name(),
+                r,
+                itemBegin,
+                itemBegin + itemCount,
+                plan.regionItems.size());
+        }
+        for (size_t place = 0; place < itemCount; ++place) {
+            const uint32_t itemIndex = plan.regionItems[itemBegin + place];
+            if (itemIndex >= plan.items.size()) {
+                return std::format(
+                    "graph '{}', region {}: item place {} names item {}, past the plan's {} items",
+                    graph.name(),
+                    r,
+                    place,
+                    itemIndex,
+                    plan.items.size());
+            }
+        }
+        std::vector<uint32_t> owner(itemCount, UINT32_MAX);
+        std::vector<size_t> firstPlace(chainCount, 0), lastPlace(chainCount, 0);
+        std::vector<uint32_t> firstNode(chainCount, 0), lastNode(chainCount, 0);
+        std::vector<size_t> chainHead(chainCount, 0), chainAfter(chainCount, 0);
+        for (size_t c = 0; c < chainCount; ++c) {
+            const size_t column = firstChain + c;
+            const uint32_t from = plan.regionChainStarts[column];
+            const uint32_t to   = plan.regionChainStarts[column + 1];
+            if (from > to) {
+                return std::format(
+                    "graph '{}', region {}, chain {} (chain column {}): its columns run from {} "
+                    "back to {}",
+                    graph.name(),
+                    r,
+                    c,
+                    column,
+                    from,
+                    to);
+            }
+            if (to > plan.regionChains.size()) {
+                return std::format(
+                    "graph '{}', region {}, chain {} (chain column {}): its columns {}..{} run "
+                    "past the plan's {} chain columns",
+                    graph.name(),
+                    r,
+                    c,
+                    column,
+                    from,
+                    to,
+                    plan.regionChains.size());
+            }
+            if (from == to) {
+                return std::format(
+                    "graph '{}', region {}, chain {} (chain column {}): it holds no item, so the "
+                    "region's {} chains are not laid one after another",
+                    graph.name(),
+                    r,
+                    c,
+                    column,
+                    chainCount);
+            }
+            for (uint32_t k = from; k < to; ++k) {
+                const size_t place = plan.regionChains[k];
+                if (place >= itemCount) {
+                    return std::format(
+                        "graph '{}', region {}, chain {} (chain column {}): column {} names region "
+                        "item place {}, past the region's {} items",
+                        graph.name(),
+                        r,
+                        c,
+                        column,
+                        k,
+                        place,
+                        itemCount);
+                }
+                if (owner[place] != UINT32_MAX) {
+                    return std::format(
+                        "graph '{}', region {}, chain {} (chain column {}): item place {} is in "
+                        "chain {} and again in chain {}; the chains do not hold the region's items "
+                        "once each",
+                        graph.name(),
+                        r,
+                        c,
+                        column,
+                        place,
+                        owner[place],
+                        c);
+                }
+                owner[place]             = static_cast<uint32_t>(c);
+                const uint32_t itemIndex = plan.regionItems[itemBegin + place];
+                const ItemSpan span      = itemSpanOf(plan, itemIndex);
+                if (!span.why.empty()) {
+                    return std::format(
+                        "graph '{}', region {}, chain {} (chain column {}), item place {}: {}",
+                        graph.name(),
+                        r,
+                        c,
+                        column,
+                        place,
+                        span.why);
+                }
+                if (plan.itemHeadPlaces[itemIndex] != span.head ||
+                    plan.itemAfterPlaces[itemIndex] != span.after) {
+                    return std::format(
+                        "graph '{}', region {}, chain {} (chain column {}), item place {} (node "
+                        "{}): the plan's item facts put it at {}..{}, but its order gives {}..{}",
+                        graph.name(),
+                        r,
+                        c,
+                        column,
+                        place,
+                        plan.items[itemIndex].node,
+                        plan.itemHeadPlaces[itemIndex],
+                        plan.itemAfterPlaces[itemIndex],
+                        span.head,
+                        span.after);
+                }
+                if (k > from) {
+                    const size_t previousAfter = chainAfter[c];
+                    if (span.head < previousAfter) {
+                        return std::format(
+                            "graph '{}', region {}, chain {} (chain column {}): item place {} "
+                            "(node {}) starts at place {}, but the item before it in the chain "
+                            "(place {}, node {}) runs through place {}; the chain is not one run "
+                            "of the plan's order",
+                            graph.name(),
+                            r,
+                            c,
+                            column,
+                            place,
+                            plan.items[itemIndex].node,
+                            span.head,
+                            lastPlace[c],
+                            plan.items[plan.regionItems[itemBegin + lastPlace[c]]].node,
+                            previousAfter - 1);
+                    }
+                }
+                if (k == from) {
+                    firstPlace[c] = place;
+                    firstNode[c]  = plan.items[itemIndex].node;
+                    chainHead[c]  = span.head;
+                }
+                lastPlace[c]  = place;
+                lastNode[c]   = plan.items[itemIndex].node;
+                chainAfter[c] = span.after;
+            }
+            if (plan.regionChainHeadPlaces[column] != chainHead[c] ||
+                plan.regionChainAfterPlaces[column] != chainAfter[c]) {
+                return std::format(
+                    "graph '{}', region {}, chain {} (chain column {}): the plan's chain facts put "
+                    "it at {}..{}, but its items give {}..{}",
+                    graph.name(),
+                    r,
+                    c,
+                    column,
+                    plan.regionChainHeadPlaces[column],
+                    plan.regionChainAfterPlaces[column],
+                    chainHead[c],
+                    chainAfter[c]);
+            }
+        }
+        for (size_t place = 0; place < itemCount; ++place) {
+            if (owner[place] == UINT32_MAX) {
+                const uint32_t itemIndex = plan.regionItems[itemBegin + place];
+                return std::format(
+                    "graph '{}', region {}: item place {} (node {}) is in none of its {} chains; "
+                    "the chains do not hold the region's items",
+                    graph.name(),
+                    r,
+                    place,
+                    plan.items[itemIndex].node,
+                    chainCount);
+            }
+        }
+        for (size_t c = 0; c + 1 < chainCount; ++c) {
+            if (chainHead[c] >= chainHead[c + 1]) {
+                return std::format(
+                    "graph '{}', region {}: chain {}'s first item (place {}, node {}) starts at "
+                    "place {}, at or after chain {}'s first item (place {}, node {}) at place {}; "
+                    "the chains are not laid in the plan's chain order",
+                    graph.name(),
+                    r,
+                    c,
+                    firstPlace[c],
+                    firstNode[c],
+                    chainHead[c],
+                    c + 1,
+                    firstPlace[c + 1],
+                    firstNode[c + 1],
+                    chainHead[c + 1]);
+            }
+            if (chainAfter[c] > chainHead[c + 1]) {
+                return std::format(
+                    "graph '{}', region {}: chain {}'s last item (place {}, node {}) runs through "
+                    "place {}, after chain {}'s first item (place {}, node {}) starts at place {}; "
+                    "chain {} and chain {} interleave in the plan's order",
+                    graph.name(),
+                    r,
+                    c,
+                    lastPlace[c],
+                    lastNode[c],
+                    chainAfter[c] - 1,
+                    c + 1,
+                    firstPlace[c + 1],
+                    firstNode[c + 1],
+                    chainHead[c + 1],
+                    c,
+                    c + 1);
+            }
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
@@ -168,6 +587,10 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
     plan.regionItems.clear();
     plan.regionChains.clear();
     plan.regionChainStarts.clear();
+    plan.itemHeadPlaces.clear();
+    plan.itemAfterPlaces.clear();
+    plan.regionChainHeadPlaces.clear();
+    plan.regionChainAfterPlaces.clear();
     plan.regionEdgeFrom.clear();
     plan.regionEdgeTo.clear();
     plan.regionReducedFrom.clear();
@@ -604,6 +1027,49 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         region.reducedCount =
             static_cast<uint32_t>(plan.regionReducedFrom.size()) - region.reducedBegin;
     }
+    // The chain segments as facts: each item's span, and for each chain column the head of its
+    // first item and the place after its last item's span. The plan's branch table gives a branch
+    // item's head; `topoIndexByRef` keeps a PICK's last place, its merge.
+    plan.itemHeadPlaces.assign(plan.items.size(), 0);
+    plan.itemAfterPlaces.assign(plan.items.size(), 0);
+    for (size_t item = 0; item < plan.items.size(); ++item) {
+        const ItemSpan span = itemSpanOf(plan, static_cast<uint32_t>(item));
+        if (span.why.empty()) {
+            plan.itemHeadPlaces[item]  = static_cast<uint32_t>(span.head);
+            plan.itemAfterPlaces[item] = static_cast<uint32_t>(span.after);
+        }
+    }
+    const size_t chainColumns =
+        plan.regionChainStarts.empty() ? 0 : plan.regionChainStarts.size() - 1;
+    plan.regionChainHeadPlaces.assign(chainColumns, 0);
+    plan.regionChainAfterPlaces.assign(chainColumns, 0);
+    for (size_t r = 0; r < plan.regions.size(); ++r) {
+        const auto &region = plan.regions[r];
+        for (uint32_t c = 0; c < region.chainCount; ++c) {
+            const uint32_t column = region.chainBegin + c;
+            if (column + 1 >= plan.regionChainStarts.size()) {
+                continue;
+            }
+            const uint32_t from = plan.regionChainStarts[column];
+            const uint32_t to   = plan.regionChainStarts[column + 1];
+            if (from >= to || to > plan.regionChains.size()) {
+                continue;
+            }
+            const uint32_t firstPlace = plan.regionChains[from];
+            const uint32_t lastPlace  = plan.regionChains[to - 1];
+            if (firstPlace >= region.itemCount || lastPlace >= region.itemCount) {
+                continue;
+            }
+            const uint32_t firstItem = plan.regionItems[region.itemBegin + firstPlace];
+            const uint32_t lastItem  = plan.regionItems[region.itemBegin + lastPlace];
+            if (firstItem >= plan.itemHeadPlaces.size() ||
+                lastItem >= plan.itemAfterPlaces.size()) {
+                continue;
+            }
+            plan.regionChainHeadPlaces[column]  = plan.itemHeadPlaces[firstItem];
+            plan.regionChainAfterPlaces[column] = plan.itemAfterPlaces[lastItem];
+        }
+    }
     plan.regionsBuilt = true;
 }
 
@@ -660,7 +1126,19 @@ bool chainContiguousOrder(
     const GCGraph &graph, const ExecPlan &plan, std::vector<gc_node_ref_t> &order, std::string *why,
     std::vector<uint32_t> *movedByRegion) {
     order.clear();
+    // Every answer that leaves `plan` as the plan that runs (false) guards the chain facts a
+    // reader places its boundaries on: the answer that names another order is asked again of the
+    // plan built in that order, so the plan a back end reads is one this guard answered for.
+    const auto guardChainFacts = [&]() {
+        const std::string refusal = chainLayoutRefusal(graph, plan);
+        GUARD(
+            refusal.empty(),
+            std::format(
+                "The plan's chain segments are not the runs its order names: {}.",
+                refusal));
+    };
     if (!plan.regionsBuilt || plan.regions.empty() || plan.topo.empty()) {
+        guardChainFacts();
         if (why != nullptr) {
             *why = "the graph has no regions to run chain by chain";
         }
@@ -831,6 +1309,7 @@ bool chainContiguousOrder(
                     graph.nodeOrigin(waiting),
                     latest[at]);
             }
+            guardChainFacts();
             order.clear();
             return false;
         }
@@ -895,6 +1374,7 @@ bool chainContiguousOrder(
                 order.size(),
                 plan.topo.size());
         }
+        guardChainFacts();
         order.clear();
         return false;
     }
@@ -944,6 +1424,7 @@ bool chainContiguousOrder(
                         place[predecessor.node],
                         i);
                 }
+                guardChainFacts();
                 order.clear();
                 return false;
             }
@@ -957,6 +1438,7 @@ bool chainContiguousOrder(
                 moved,
                 plan.topo.size() - steps.size());
         }
+        guardChainFacts();
         order.clear();
         return false;
     }
