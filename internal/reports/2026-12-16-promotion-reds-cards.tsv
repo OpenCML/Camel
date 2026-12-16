@@ -143,3 +143,19 @@ modules.stdlib_faults	stdlib.fault.index.opt	C-1216-62
 modules.stdlib_faults	stdlib.fault.index_negative.opt	C-1216-62
 modules.stdlib_values	stdlib.array_large.inline_opt	C-1216-62
 modules.stream_library	stream_library.values.prl	C-1216-62
+# Measured tip f7a25c39c0b0c0c8e8b96f5171810e775618fc5a (reading 2026-12-16-promotion-261):
+# verdict new red and new crash: 7 new reds and 1 new crash. The 7 new reds are owned here: the
+# five compile.atomic .prl rows by C-1216-65 (std::prl internal errors on atomic blocks after the
+# prl single-path changes), consistency.comprehension each.linear_way_on_one_worker.prl by
+# C-1216-66 (the linear-way diagnostic line is not printed for the loop graph), and
+# mm.writings rules.from_functions by C-1216-67 (the graph encoding byte budget grew by 8 bytes
+# after the value-representation change). The new crash is linear.loops/loops.captures.fvm, a red
+# of 2026-12-16-promotion-260 that now SIGSEGVs; its card is C-1216-63 and the fix is the batch 3
+# stream-recipe capture change. The table of the previous reading carried 118 rows; this adds 7.
+compile.atomic	atomic.block_in_a_called_function_counts.prl	C-1216-65
+compile.atomic	atomic.block_runs_the_same.prl	C-1216-65
+compile.atomic	atomic.inlined_runs_on_prl	C-1216-65
+compile.atomic	atomic.list_runs_the_same.prl	C-1216-65
+compile.atomic	atomic.prl_evaluates_the_block_where_it_takes_the_locks	C-1216-65
+consistency.comprehension	each.linear_way_on_one_worker.prl	C-1216-66
+mm.writings	rules.from_functions	C-1216-67
