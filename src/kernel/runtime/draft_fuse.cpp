@@ -292,11 +292,14 @@ effectEndpoints(const GraphDraft &draft, gc_node_ref_t result, uint32_t region) 
             continue;
         }
         if (header->kind == GCNodeKind::Data || header->kind == GCNodeKind::Port) {
-            for (const auto inputs : {draft.orderInputsOf(id), draft.syncInputsOf(id)}) {
-                for (const gc_node_ref_t input : inputs) {
-                    if (nodeInRegion(draft, input, region)) {
-                        work.push_back(input);
-                    }
+            for (const gc_node_ref_t input : draft.orderedAfterOf(id)) {
+                if (nodeInRegion(draft, input, region)) {
+                    work.push_back(input);
+                }
+            }
+            for (const gc_node_ref_t input : draft.waitInputsOf(id)) {
+                if (nodeInRegion(draft, input, region)) {
+                    work.push_back(input);
                 }
             }
         } else {
@@ -319,12 +322,16 @@ orderRoots(const GraphDraft &draft, gc_node_ref_t result, uint32_t region) {
             continue;
         }
         bool hasPredecessor = false;
-        for (const auto inputs : {draft.orderInputsOf(id), draft.syncInputsOf(id)}) {
-            for (const gc_node_ref_t input : inputs) {
-                if (nodeInRegion(draft, input, region)) {
-                    hasPredecessor = true;
-                    work.push_back(input);
-                }
+        for (const gc_node_ref_t input : draft.orderedAfterOf(id)) {
+            if (nodeInRegion(draft, input, region)) {
+                hasPredecessor = true;
+                work.push_back(input);
+            }
+        }
+        for (const gc_node_ref_t input : draft.waitInputsOf(id)) {
+            if (nodeInRegion(draft, input, region)) {
+                hasPredecessor = true;
+                work.push_back(input);
             }
         }
         if (!hasPredecessor) {
@@ -345,15 +352,9 @@ void ensureNoOldInputs(
         if (!nodeInRegion(draft, id, region)) {
             continue;
         }
-        for (const auto inputs :
-             {draft.normInputsOf(id),
-              draft.withInputsOf(id),
-              draft.orderInputsOf(id),
-              draft.syncInputsOf(id)}) {
-            for (const gc_node_ref_t input : inputs) {
-                if (oldNodes.contains(input)) {
-                    throw std::runtime_error("fuse: a fused region still reads a node it replaced");
-                }
+        for (const gc_node_ref_t input : draft.dependenciesOf(id, true)) {
+            if (oldNodes.contains(input)) {
+                throw std::runtime_error("fuse: a fused region still reads a node it replaced");
             }
         }
     }

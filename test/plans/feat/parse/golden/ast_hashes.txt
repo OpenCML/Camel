@@ -717,7 +717,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 e7766f17bbf7905c ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-c1d22fbc0dcbe2b6 ok src/stdlib/graph.cml
+72d8a6f8fa98434e ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -3908,6 +3908,9 @@ e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 a610548882b4fdd2 ok test/cases/modules/graph_function/edit_nothing.cml
 c6e1c9201ed255d7 ok test/cases/modules/graph_function/erase_anchor_refused.cml
 c21c3ac315f3945c ok test/cases/modules/graph_function/eval_node.cml
+bc067d796f7865b1 ok test/cases/modules/graph_function/fuse_jgir.cml
+96657189e0b17e10 ok test/cases/modules/graph_function/fuse_not_loop.cml
+fd5c17a0b7a2ad27 ok test/cases/modules/graph_function/fuse_primitive.cml
 081e7ad8b4ad46b9 ok test/cases/modules/graph_function/inline.cml
 584986c19362f435 ok test/cases/modules/graph_function/inline_args.cml
 0ce3924b0b2e57e7 ok test/cases/modules/graph_function/inline_args_arities.cml
