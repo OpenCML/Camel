@@ -2,8 +2,9 @@
  * The call whose input carries a failure goes through a function value: `g` is the callable
  * `via_value` was handed, and `g(failed)` is a call node of the indirect kind. The gate is the
  * same one a direct call meets (docs/design/release/internals/faults.cn.md, section 3): the callee
- * is not entered, its print never appears, and the match below reads the failure the argument
- * carried rather than the 42 the callee would have answered.
+ * is the function value the call names, and its parameter at the position declares `int!`, so the
+ * failure is the callee's own to read -- the callee is entered, prints `the callee ran`, answers
+ * 42, and the match below adds one to it.
  */
 
 func safe_div(a: int, b: int) => int! {

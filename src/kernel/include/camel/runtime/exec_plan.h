@@ -385,10 +385,24 @@ class ExecPlan {
     bool crossesFaultBoundaryAt(size_t topoIndex) const;
     bool resultIsStoredAt(size_t topoIndex) const;
     const camel::core::type::Type *exitTypeAt(size_t topoIndex) const;
+    /// Whether the direct call at topo index i takes the failure its argument `argIndex` carries
+    /// (norm, then with): the callee's parameter at that position declares `T!`. False for a node
+    /// that is not a direct call, an argument past the call's own, or a callee the plan could not
+    /// read a port of -- a failure there is not shown to be seen by the callee.
+    bool directCallParamIsFallibleAt(size_t topoIndex, size_t argIndex) const;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
     /// directCallArgSlots[directCallArgOffsets[i] ..< directCallArgOffsets[i + 1]].
     std::vector<uint32_t> directCallArgOffsets;
     std::vector<gc_data_idx_t> directCallArgSlots;
+    /// Per argument of that same call, in the same order: whether the callee's parameter at
+    /// that position declares a fallible (`T!`) type -- the callee's norm ports then its with
+    /// ports. It is the one answer to "does the callee see the failure this argument carries":
+    /// a failure in an argument whose parameter declares `T!` is the callee's own to read, and
+    /// the gate before the call is not a reason to keep the callee from running
+    /// (camel/execute/fault_inputs.h, `inputPositionTakesFailure`). Read off the callee once,
+    /// when the plan is built, like the call's exit type; a call through a function value names
+    /// its callee only when it runs and has no row here.
+    std::vector<uint8_t> directCallParamFallible;
     /// What each position of `topo` stands for.
     std::vector<ExecStep> step;
     /// The branches of the graph, in the order of their heads, and per position the branch the

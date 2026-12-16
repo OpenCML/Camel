@@ -476,9 +476,11 @@ void declareBuiltinOperatorFaults() {
     // The operators written to see a failure and decide for it: `!!`'s two halves
     // (`:op/tag_is_error` reads which arm a `T!` is, `:op/tag_error_value` the payload of an ok)
     // and `case error`'s (`:op/tag_error_info` reads the error). One declaration here, where the
-    // operators are registered, and the run reads it instead of the name: a node whose input
-    // carries a failure does not execute unless its operator says it was written for one
-    // (camel/execute/operator_call.h, `faultAmongInputs`).
+    // operators are registered, and the run reads it instead of the name: a failure at a position
+    // the node's own signature does not read as `T!` keeps an operator from running unless its
+    // operator says it was written for one (camel/execute/operator_call.h, `faultAmongInputs`;
+    // faults.cn.md, section 3). A failure on a `T!` parameter of the chosen signature is the
+    // operator's own to read and needs no declaration.
     for (const std::string_view reader :
          {"std:op/tag_is_error", "std:op/tag_error_value", "std:op/tag_error_info"}) {
         table.declareHandlesFaults(reader);

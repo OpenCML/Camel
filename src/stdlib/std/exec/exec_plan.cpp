@@ -17,6 +17,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
@@ -2728,6 +2729,19 @@ const camel::core::type::Type *ExecPlan::exitTypeAt(size_t topoIndex) const {
     return directCallExitTypes[topoIndex];
 }
 
+bool ExecPlan::directCallParamIsFallibleAt(size_t topoIndex, size_t argIndex) const {
+    if (topoIndex + 1 >= directCallArgOffsets.size()) {
+        return false;
+    }
+    const uint32_t begin = directCallArgOffsets[topoIndex];
+    const uint32_t end   = directCallArgOffsets[topoIndex + 1];
+    if (argIndex >= static_cast<size_t>(end - begin)) {
+        return false;
+    }
+    const size_t at = static_cast<size_t>(begin) + argIndex;
+    return at < directCallParamFallible.size() && directCallParamFallible[at] != 0;
+}
+
 std::optional<StorageReuse> ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
     const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
     if (index == kNotInPlan || index >= storageReuseAt.size()) {
@@ -2986,11 +3000,33 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
             ASSERT(
                 plan->directCallTargetIds[idx] != kInvalidGraphId,
                 "A direct FUNC target must be materialized into runtime metadata.");
-            for (gc_node_ref_t argRef : graph.normInputsOf(ref)) {
-                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            // What each argument lands on: the callee's parameter at that position. Whether the
+            // parameter declares `T!` is the plan's answer to whether the callee sees the failure
+            // the argument carries (camel/execute/fault_inputs.h, `inputPositionTakesFailure`);
+            // read off the callee once here, as its exit type is, rather than per call.
+            const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+            const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(ref);
+            const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(ref);
+            const std::span<const gc_node_ref_t> normPorts =
+                callee != nullptr ? callee->normPorts() : std::span<const gc_node_ref_t>{};
+            const std::span<const gc_node_ref_t> withPorts =
+                callee != nullptr ? callee->withPorts() : std::span<const gc_node_ref_t>{};
+            const auto pushArgument =
+                [&](gc_node_ref_t argRef, std::span<const gc_node_ref_t> ports, size_t at) {
+                    plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+                    const GCNode *port =
+                        callee != nullptr && at < ports.size() ? callee->node(ports[at]) : nullptr;
+                    const bool fallible =
+                        port != nullptr &&
+                        camel::core::type::asFallible(
+                            const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
+                    plan->directCallParamFallible.push_back(fallible ? 1 : 0);
+                };
+            for (size_t at = 0; at < normArgs.size(); ++at) {
+                pushArgument(normArgs[at], normPorts, at);
             }
-            for (gc_node_ref_t argRef : graph.withInputsOf(ref)) {
-                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            for (size_t at = 0; at < withArgs.size(); ++at) {
+                pushArgument(withArgs[at], withPorts, at);
             }
         }
         // A call into a graph whose exit behavior turns faults into errors lands in that graph's
@@ -3238,6 +3274,96 @@ namespace camel::execute {
 // with the plan's other readers, and not in that header: every back end includes the header in its
 // hot translation unit, and the answer needs the frozen graph's record layout and the operator
 // table -- neither of which a back end's own code reads.
+//
+// The rule is the position the input arrives at, not the shape of the node's own result: a failed
+// value keeps a node from running unless the consumer reads that position as `T!`. A call asks its
+// callee's parameter there (the plan's row for a direct call, the function value's graph for a
+// call through a value), an operator asks the parameter its chosen signature names, and every
+// other node reads the value at its own type. The same rule answers the JIT's blocker scan
+// (`collectBlockers`), so which calls machine code may enter and which the gate lets through are
+// not two statements of it.
+bool inputPositionTakesFailure(
+    const camel::runtime::ExecPlan &plan, const camel::core::context::Frame *frame,
+    camel::runtime::gc_node_ref_t node, bool with, size_t index) {
+    const camel::runtime::GCGraph *graph = plan.graph;
+    if (graph == nullptr || node == camel::runtime::kInvalidNodeRef ||
+        graph->node(node) == nullptr) {
+        return false;
+    }
+    const camel::graph::NodeKind kind = graph->view().kindOf(node);
+    if (kind == camel::graph::NodeKind::Func) {
+        const size_t position = node < plan.topoIndexByRef.size()
+                                    ? plan.topoIndexByRef[node]
+                                    : camel::runtime::ExecPlan::kNotInPlan;
+        if (position == camel::runtime::ExecPlan::kNotInPlan) {
+            return false;
+        }
+        const size_t normCount = graph->normInputsOf(node).size();
+        return plan.directCallParamIsFallibleAt(position, with ? normCount + index : index);
+    }
+    if (kind == camel::graph::NodeKind::Call) {
+        // The callee is the function value in the call's first `with` input; the other inputs are
+        // the arguments, norm first and then with. The callee's graph is the one its function
+        // value names, the same version a back end enters when it resolves the call.
+        if (with && index == 0) {
+            return false;
+        }
+        const std::span<const camel::runtime::gc_node_ref_t> calleeInputs =
+            graph->withInputsOf(node);
+        if (frame == nullptr || calleeInputs.empty() ||
+            calleeInputs.front() >= plan.dataIndexByRef.size()) {
+            return false;
+        }
+        const camel::runtime::gc_data_idx_t calleeSlot = plan.dataIndexByRef[calleeInputs.front()];
+        if (frame->get<slot_t>(calleeSlot) == NullSlot) {
+            return false;
+        }
+        const Function *function              = frame->get<const Function *>(calleeSlot);
+        const camel::runtime::GCGraph *callee = function != nullptr ? function->graph() : nullptr;
+        if (callee == nullptr) {
+            return false;
+        }
+        const size_t argument = with ? index - 1 : index;
+        const std::span<const camel::runtime::gc_node_ref_t> ports =
+            with ? callee->withPorts() : callee->normPorts();
+        if (argument >= ports.size()) {
+            return false;
+        }
+        const camel::runtime::GCNode *port = callee->node(ports[argument]);
+        return port != nullptr &&
+               camel::core::type::asFallible(
+                   const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
+    }
+    if (kind == camel::graph::NodeKind::Oper) {
+        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
+        if (body != nullptr) {
+            if (const camel::core::type::FunctionType *signature = body->chosenSignature()) {
+                // The named parameters of the chosen overload: the rest parameter (whose type in
+                // the signature is `void`) and anything past it are not among them.
+                const size_t named =
+                    with ? signature->withTypesCount() - (signature->hasWithRest() ? 1 : 0)
+                         : signature->normTypesCount() - (signature->hasRest() ? 1 : 0);
+                if (index < named) {
+                    const camel::core::type::Type *param =
+                        with ? signature->withTypeAt(index) : signature->normTypeAt(index);
+                    return camel::core::type::asFallible(
+                               const_cast<camel::core::type::Type *>(param)) != nullptr;
+                }
+                // A rest argument, or an argument past what the signature names: the value it
+                // hands over is a `T!` at its own type, so its position declares `T!`.
+                return true;
+            }
+        }
+        // An operator node with no chosen signature (one a rewrite wrote): its input position is
+        // the value's own type, so a failed value is at a `T!` position.
+        return true;
+    }
+    // Every other node reads its input at its own type: a failed value reaches it at a `T!`
+    // position, and it is the node that reads it (a gate forwards the value, a construct puts it
+    // in its element or field, a branch pick selects it).
+    return true;
+}
+
 std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
@@ -3246,24 +3372,23 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
         node >= plan.dataIndexByRef.size()) {
         return std::nullopt;
     }
-    const camel::runtime::GCNode *self = graph->node(node);
-    if (self == nullptr) {
+    if (graph->node(node) == nullptr) {
         return std::nullopt;
     }
-    // A node hands a failure on only where its own result is of the same shape: a failed `T!` is
-    // written into a slot of a type that has a failed form. A node whose result is an ordinary
-    // value is not skipped -- it *consumes* the failed `T!` (a call whose callee matches on it, a
-    // `!!`, a `case error` arm), and running it is what turns the failure into the value the
-    // program asked for. Skipping those and writing the pair into their slot would put a `T!` in a
-    // slot declared for another type: measured, the print of that slot aborts on the type of the
-    // value it was handed.
-    const camel::core::type::Type *selfType = self->dataType();
-    if (camel::core::type::asFallible(const_cast<camel::core::type::Type *>(selfType)) == nullptr) {
-        return std::nullopt;
-    }
-    const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
-        -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
-        for (const camel::runtime::gc_node_ref_t input : inputs) {
+    // The first input that carries a failure the node does not see at its position is the one the
+    // node hands on. A failure is read out of the slot its producer wrote, under the producer's
+    // own declared type -- only a type with a failed form can hold one, and a slot of any other
+    // type is a value, not a tagged pair. An input whose position declares `T!` is the consumer's
+    // own to read: the callee of a call takes the failure at that parameter, an operator takes it
+    // at the parameter its chosen signature names, and any other node reads the value at its own
+    // type. Keeping such a node from running would hand the failure on where the program asked the
+    // node to deal with it -- and writing the pair into a slot declared for its result would put
+    // a `T!` in a slot of another type.
+    const auto failedInput =
+        [&](std::span<const camel::runtime::gc_node_ref_t> inputs,
+            bool with) -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
+        for (size_t at = 0; at < inputs.size(); ++at) {
+            const camel::runtime::gc_node_ref_t input = inputs[at];
             const camel::runtime::GCNode *producer = graph->node(input);
             if (producer == nullptr || input >= plan.dataIndexByRef.size()) {
                 continue;
@@ -3277,29 +3402,30 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
             }
             const camel::runtime::gc_data_idx_t inputSlot = plan.dataIndexByRef[input];
             const slot_t value                            = frame.get<slot_t>(inputSlot);
-            if (value != NullSlot && camel::core::rtdata::isErrorValue(value)) {
-                // The first failed input in the order the node reads them is the one it hands on.
-                return std::make_pair(plan.dataIndexByRef[node], value);
+            if (value == NullSlot || !camel::core::rtdata::isErrorValue(value)) {
+                continue;
             }
+            // An operator written to see a failed input and decide for it runs: reading which arm
+            // a value is belongs to it. The declaration is asked only once a failure was found, so
+            // a node whose inputs all hold values pays for no lookup and no lock.
+            if (graph->view().kindOf(node) == camel::graph::NodeKind::Oper) {
+                const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
+                if (body != nullptr &&
+                    camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
+                    continue;
+                }
+            }
+            if (inputPositionTakesFailure(plan, &frame, node, with, at)) {
+                continue;
+            }
+            return std::make_pair(plan.dataIndexByRef[node], value);
         }
         return std::nullopt;
     };
     std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> found =
-        failedInput(graph->normInputsOf(node));
+        failedInput(graph->normInputsOf(node), false);
     if (!found) {
-        found = failedInput(graph->withInputsOf(node));
-    }
-    if (!found) {
-        return std::nullopt;
-    }
-    // An operator written to see a failed input and decide for it runs: reading which arm a value
-    // is belongs to it. The declaration is asked only now, so a node whose inputs all hold values
-    // pays for no lookup and no lock.
-    if (self != nullptr && graph->view().kindOf(node) == camel::graph::NodeKind::Oper) {
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
-        if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
-            return std::nullopt;
-        }
+        found = failedInput(graph->withInputsOf(node), true);
     }
     return found;
 }
