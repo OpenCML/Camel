@@ -16,3 +16,13 @@
 - 终值语义落点（供裁决）：终值 = 交出流的 loop 的最终状态（`ExecLoop::stateSlot`）；`StreamActivity::endedWith` 读在 pull 到空之后、活动关闭之前（`loop_frame.h:1027-1035` 前）；nvm/fvm/prl 三后端 activity 各读；jit 不编流图；无新节点、不写进 Stream/recipe；两个消费者各驱动一遍、各拿各的终值；故障结束=故障、无终值。
 - 次序：1412 批 1–3 落尖、JOIN ① 落尖、决策者拍 B/C/D 后从当时尖重开；首批 = 共享 `endedWith` + 三后端 + `followed_by` 接线 + 独立用例（chunks 期望改动若 C 未决则推迟）；点名 `compile/stream`、`modules/stream_library`、`compile/loop_value_states`、`compile/diag_streams`；≤1 Release，不整树。
 - 项留 `设计`；`lane/stream-ending-value-followed-by` 0 提交枝已删、树 `base-1438` 已释放。
+
+## 2026-12-16T17:45+08:00 协调者：决策者裁定（`D-1216-39`）与设计更新
+
+- **`D-1216-39` 四件裁**（设计已改：`fsh-dev` `673fab6310` 的 `docs/design/release/reference/streams.cn.md` 第 3 节第 7 条与第 7 节、`internal/work/release-0-3-0/streams-core-spec.cn.md` Q11；已并入 integration）：
+  - **A**：取 A1——等 JOIN ① 落尖再开，不把 JOIN 并进本事项。JOIN ① 在排期第 3 周（`摊开与 JOIN` ①：`...` 解析与类型、区域出口摊开标记、JOIN 节点、拉取时的子活动与最后一段替换）。
+  - **B/D**：结束是一次值的到达，**必须在图上**——JOIN 对前一段的那次消费**多一个输出端口**交出终值，后一段的输入由一条**普通数据边**接到这个端口；带这条边的段**不提前跑**；不是新节点种类；`join.cn.md:69` 那句补“有这条边的段除外”。（不走“段记录”。）
+  - **C**：取 C2 的原则版——`each` 没有自己的状态，交出它迭代空间的终值（几条序列作空间时是终值的元组），所以逐元素映射、筛选保留终值；`chunks` 写成“带状态 loop 逐轮交出状态 → each 取满块（终值带过来）→ followed_by 补最后一段”；**不改 loop 的交付规则**（C1 不取）。
+  - **第一步范围**：只放行同函数里看得见的终值，跨函数先诊断。
+- 施工清单（task-41；`D:\Temp\stream-ending-value\construction-list.md`）据此更新：终值 = loop 最终状态（`ExecLoop::stateSlot`）；`StreamActivity::endedWith` 读在 pull 到空后、活动关闭前；nvm/fvm/prl 三后端 activity 读，jit 不编流图；`followed_by` 起点从 JOIN ① 的“多输出端口 + 数据边”接；`chunks`/`segments` 按 C2 形状（`chunks` 库现在 `stream.cml` 的 `(T[],T[])` 状态 loop 写法要改）。**待**：1412 批 1–3 落尖、JOIN ① 落尖；之后从当时尖重开（task-57 已备、待派）。
+- 另：S9 的测试程序落点由决策者改定——**不建 `test/cases/perf/load/`**，按 cases-layout 放对应特性目录（如 `test/cases/modules/load/`）；S9 机器仍为安静工作站、Linux 无安静测量机写“缺”。
