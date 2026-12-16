@@ -8,7 +8,7 @@ tags = ["feat", "para"]
 # count of how often it asked: the asks must not follow the calls.
 [[tests]]
 name = "asks_stay_flat.tiny"
-desc = "Checks an operator called 10 times costs the same number of execution-plan asks as one called 1000 times, and prints both counts."
+desc = "Checks an operator called 10 times asks the store for its execution plan at most twice, and that at least 10 calls reach the plan; in a profile build it prints this run's own counts. The companion entry `asks_stay_flat.large` checks the same two bounds at 1000 calls, so together the two runs show the asks stay flat while the calls grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
@@ -37,7 +37,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "asks_stay_flat.large"
-desc = "Checks the same program at 1000 calls asks the store for the plan the same number of times as at 10, and prints both counts."
+desc = "Checks the same program at 1000 calls asks the store for its execution plan at most twice, and that more than 10 calls reach the plan; in a profile build it prints this run's own counts. The companion entry `asks_stay_flat.tiny` checks the same two bounds at 10 calls, so together the two runs show the asks stay flat while the calls grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
@@ -59,7 +59,7 @@ const hits = Number(line[2])
 const switches = Number(line[3])
 console.log(`n=1000 asks=${asks} cacheHits=${hits} ownerSwitches=${switches}`)
 assert(asks <= 2, `the plan was asked for ${asks} times for 1000 calls`)
-assert(hits > 10, `only ${hits} calls reached the plan, so the loop did not run 1000 rounds`)
+assert(hits > 10, `only ${hits} calls reached the plan for 1000 calls`)
 }
 """
 timeout_ms = 30000

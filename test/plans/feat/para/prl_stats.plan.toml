@@ -4,7 +4,7 @@ tier = "fast"
 name = "prl.stats_on"
 kind = "behavior"
 tier = "fast"
-desc = "`std::prl stats=true` says, on one line of stderr, how many scopes of the run reached the granularity question, how many a free worker took, how many ran in place on the thread that reached them, and how many the `fanout_all` comparison reading forced out. It is the rule's own account, and the line exists only when the run asks for it."
+desc = "`std::prl stats=true` says, on one line of stderr, how many scopes of the run reached the granularity question, how many a free worker took, how many ran in place on the thread that reached them, and how many the `fanout_all` comparison reading forced out. It is the rule's own account, and in a profile build the line exists only when the run asks for it; in a release build it is not written, and the entry asserts the refusal line instead."
 case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0

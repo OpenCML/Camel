@@ -70,7 +70,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.profile.fused"
-desc = "The node VM ran the group as one pass: the operator table has the forward divide and neither the multiply nor the neg of the chain (they are computed inside the group kernel). A backend that declined would show a multiply and a neg row. The group itself is reported by `fusion groups`, which names its members (fusion_group.profile.group checks that row)."
+desc = "The node VM ran the group as one pass: the operator table has the forward divide and neither the multiply nor the neg of the chain (they are computed inside the group kernel). A backend that declined would show a multiply and a neg row. The group itself is reported by `fusion groups`, which names its members (fusion_group.profile.group checks that row). The case's own `profile fused` line is checked in every build; the operator table is the profile build's reading, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=1", "std::profile", "std::nvm"]
 verify_script = '''
@@ -81,9 +81,9 @@ verify_script = '''
  const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
  const counted = input.normalized.stdout.split(String.fromCharCode(10)).some((one) => /^  (cpu|cuda)\s+\S/.test(one))
  assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
- if (!counted) return
  const out = input.normalized.stdout
  assert(out.includes('profile fused'), out)
+ if (!counted) return
  // The operator table, not the whole text: the group's row names its members' operators.
  const table = out.split('\n').filter(l => /^  (cpu|cuda)\s+\S/.test(l))
  const calls = (uri) => {
@@ -127,7 +127,7 @@ verify_script = '''
 [[tests]]
 name = "fusion_group.profile.shared"
 tier = "slow"
-desc = "When the numerator is differentiated the three-node group declines (the gradient struct reads the divide's result) but the two private nodes still fuse: the operator table has the forward divide and the chain's divide, and neither the multiply nor the neg. The guard is a count of operator runs, not a time."
+desc = "When the numerator is differentiated the three-node group declines (the gradient struct reads the divide's result) but the two private nodes still fuse: the operator table has the forward divide and the chain's divide, and neither the multiply nor the neg. The guard is a count of operator runs, not a time. The case's own `profile shared` line is checked in every build; the operator table is the profile build's reading, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=0", "std::profile", "std::nvm"]
 verify_script = '''
@@ -154,7 +154,7 @@ verify_script = '''
 [[tests]]
 name = "fusion_group.profile.shared.fallback"
 tier = "slow"
-desc = "The bytecode VM has no kernel for the group, so the same declared nodes run as the program says: the operator table shows the two divides, the multiply and the neg. That is the fallback a backend without the kernel takes (design principles 9.6)."
+desc = "The bytecode VM has no kernel for the group, so the same declared nodes run as the program says: the operator table shows the two divides, the multiply and the neg. That is the fallback a backend without the kernel takes (design principles 9.6). The case's own `profile shared` line is checked in every build; the operator table is the profile build's reading, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=0", "std::profile", "std::fvm"]
 verify_script = '''

@@ -10,7 +10,7 @@ tier = "fast"
 name = "prl.four_threads_shapes"
 kind = "behavior"
 tier = "fast"
-desc = "The handoff shapes on four threads, with the run's own account of the granularity rule: `std::prl stats=true` writes one line `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`, and this entry requires `asked > 0` and `taken > 0` -- a run that never reached the question exercises no rule, and one that took nothing would have run the whole shape in place. The output is the one every back end answers for the case."
+desc = "The handoff shapes on four threads, with the run's own account of the granularity rule: `std::prl stats=true` writes one line `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`, and this entry requires `asked > 0` and `taken > 0` -- a run that never reached the question exercises no rule, and one that took nothing would have run the whole shape in place. The output starts with the prefix every back end answers, with no crash marker; the counts are read in a profile build, and a release build records none, so there the entry asserts the refusal line."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

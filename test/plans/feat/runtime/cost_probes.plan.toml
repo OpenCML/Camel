@@ -63,7 +63,7 @@ assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 # The two phases of the report that are not operators.
 [[tests]]
 name = "cost_probes.timer_rows_fvm"
-desc = "Under std::fvm the report has a phases line for the plans computed and one for the graph versions compiled to bytecode, each with at least one span and a time."
+desc = "Under std::fvm the report has a phases line for the plans computed and one for the graph versions compiled to bytecode, each with at least one span and a time. The report is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::fvm"]
 expect_exit = "script"
@@ -89,7 +89,7 @@ for (const name of ['exec:plan', 'fvm:bytecode']) {
 
 [[tests]]
 name = "cost_probes.timer_rows_nvm"
-desc = "Under std::nvm the plan phase is there and the bytecode phase is not: the node interpreter compiles nothing."
+desc = "Under std::nvm the plan phase is there and the bytecode phase is not: the node interpreter compiles nothing. The report is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::nvm"]
 expect_exit = "script"
