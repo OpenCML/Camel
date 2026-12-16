@@ -1,0 +1,20 @@
+/**
+ * A call through a function value whose type writes no clause promises nothing: the top-level
+ * value below could write when it runs, so it is refused rather than read as pure.
+ */
+type Holder = { f: (x: int) => int }
+
+func mark(x: int) => int sync {
+    println('making the unit vector')
+    return x
+}
+
+func hold() => Holder {
+    return { f: mark }
+}
+
+let unit = hold().f(0)
+
+func main() sync {
+    println(unit)
+}

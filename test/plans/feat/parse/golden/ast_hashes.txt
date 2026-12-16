@@ -1535,7 +1535,9 @@ a206740de1564514 ok test/cases/compile/module_root/diamond_d.cml
 bc38b063172c4a00 ok test/cases/compile/module_root/geometry.cml
 fddbcc17eeb861a1 ok test/cases/compile/module_root/lib_uses.cml
 5273ea767aef6e37 ok test/cases/compile/module_root/private_result_omitted.cml
+4a033eb207a0a653 ok test/cases/compile/module_root/top_level_effect_generic_refused.cml
 fefde9d9434369aa ok test/cases/compile/module_root/top_level_effect_in_function.cml
+4d9868a1f84aa6b7 ok test/cases/compile/module_root/top_level_effect_open_function_refused.cml
 7a86847461b43cc8 ok test/cases/compile/module_root/top_level_effect_refused.cml
 0fa6a754a6f06fcf ok test/cases/compile/module_root/top_level_var_refused.cml
 008564647fc67bed ok test/cases/compile/module_root/value_conflict.cml
