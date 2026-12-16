@@ -46,11 +46,10 @@ struct ExtentExpr;
 using ExtentCallEvaluator =
     std::function<std::optional<int64_t>(const std::shared_ptr<const void> &call, const ExtentValues &)>;
 
-/// The evaluator in force on this thread; empty outside a build.
-inline ExtentCallEvaluator &extentCallEvaluator() {
-    static thread_local ExtentCallEvaluator evaluator;
-    return evaluator;
-}
+/// The evaluator in force on this thread; empty outside a build. It lives in the kernel, so the
+/// build that installs it and the type layer that asks it share one evaluator even when they are
+/// separate libraries.
+ExtentCallEvaluator &extentCallEvaluator();
 
 /// An integer expression over names, for an extent that is not a linear form: `(n + 2 * p - k) /
 /// s + 1`. It is evaluated when every name it uses is bound (to a dimension of an argument, or to

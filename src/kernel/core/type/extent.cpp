@@ -5,6 +5,14 @@
 
 namespace camel::core::type {
 
+ExtentCallEvaluator &extentCallEvaluator() {
+    // One for the process: the compiler installs it while it builds and the kernel's extent
+    // evaluation asks it. The storage is here rather than in the header so the two libraries share
+    // the evaluator in the split build.
+    static thread_local ExtentCallEvaluator evaluator;
+    return evaluator;
+}
+
 std::shared_ptr<const ExtentExpr> ExtentExpr::makeCall(
     std::shared_ptr<const void> call, std::vector<std::string> names, std::string text) {
     auto expr       = std::make_shared<ExtentExpr>();

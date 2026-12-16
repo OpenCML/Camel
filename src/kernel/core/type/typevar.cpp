@@ -24,6 +24,21 @@
 
 namespace camel::core::type {
 
+TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
+    // One for the process: the compiler installs the guard evaluator while it builds and the type
+    // layer reads it. The storage is here rather than in the header so both sides share it in the
+    // split build.
+    static thread_local TypeCaseGuardEvaluator evaluator;
+    return evaluator;
+}
+
+TypeCaseTagEvaluator &typeCaseTagEvaluator() {
+    // The same one for the process, for the tag layout: the compiler installs it, the type layer
+    // asks it.
+    static thread_local TypeCaseTagEvaluator evaluator;
+    return evaluator;
+}
+
 ResourceConflictSink &resourceConflictSink() {
     // One for the process: a build installs its own on the way in and restores the previous one on
     // the way out (Builder::ResourceConflictScope), the way the `match type` guard evaluator is
