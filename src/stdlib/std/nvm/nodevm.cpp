@@ -898,14 +898,6 @@ loop_start: {
                     targetProgram != nullptr &&
                     funcRuntimeGraph->exitBehavior() !=
                         camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                        "NodeVM",
-                        "Optimizing tail call through a function value for node [{}/{}] graph={}: "
-                        "ref={}",
-                        i + 1,
-                        currNodes.size(),
-                        currRuntimeGraph->name(),
-                        nodeRef));
                     Frame *lastFrame = currFrame;
                     // Read the arguments and closure before choosing a frame: choosing may release
                     // this one, and a source-to-target fill in place would alias its own values.
