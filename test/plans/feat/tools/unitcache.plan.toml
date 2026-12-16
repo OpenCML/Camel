@@ -21,7 +21,9 @@ tags = ["feat", "tools", "module-cache", "cache"]
 # the check of it: one body encoded, decoded and encoded again unchanged; its callee table resolved
 # under two numberings of the same program, where the units are named in another order; and a
 # container written with the body and read back, whose answer is still `RecordOnly` because the
-# loading half that would take those bytes is not in this tree.
+# loading half that would take those bytes is not wired into the cache. The same check also compiles
+# a small unit in process, freezes two of its function graphs, loads the body into a new program and
+# compares the loaded graphs with the source graphs in their canonical form.
 
 [[tests]]
 name = "tools.unitcache.record_survives_a_write_and_a_read"
@@ -38,13 +40,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "tools.unitcache.body_bytes_survive_a_write_and_a_read"
-desc = "A unit's own bytes -- two graphs, one of them calling its own unit's graph and two other units' -- go through the body format unchanged: the bytes decode as a body and re-encode to the same bytes, so the two `sha256` lines are one value; a callee of another unit comes back as that unit's key and the graph's id in it; the same two units named in another order give every callee the same graph under another program number; and a container written with the body reads it back byte for byte and still answers `RecordOnly`, because the loading half that would take it is not in this tree."
+desc = "A unit's own bytes -- two graphs, one of them calling its own unit's graph and two other units' -- go through the body format unchanged: the bytes decode as a body and re-encode to the same bytes, so the two `sha256` lines are one value; a callee of another unit comes back as that unit's key and the graph's id in it; the same two units named in another order give every callee the same graph under another program number; a container written with the body reads it back byte for byte and still answers `RecordOnly`, because the loading half is not wired into the cache; and a body frozen from two real source-compiled function graphs loads into a new program with each loaded graph's canonical bytes identical to its source graph's."
 kind = "behavior"
 tool = "camel-unitcache"
 case = "../../../tools/unitcache/main.cpp"
 args = ["--body"]
 expect_exit = 0
-expect_stdout_contains = ["the body read back is the body written, byte for byte", "a callee of another unit came back as its unit's key and the graph's id in it", "the two orders name the same graph for every callee, and a different program number for each", "sha256 of the bytes written:    b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "sha256 of the bytes re-encoded: b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "the file carried the unit's body", "the body read out of the container is the body written, byte for byte", "a container with a body is a record and not a hit: no loading half is in this tree", "a body that is not this format is not written", "unitcache --body: passed"]
+expect_stdout_contains = ["the body read back is the body written, byte for byte", "a callee of another unit came back as its unit's key and the graph's id in it", "the two orders name the same graph for every callee, and a different program number for each", "sha256 of the bytes written:    b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "sha256 of the bytes re-encoded: b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "the file carried the unit's body", "the body read out of the container is the body written, byte for byte", "a container with a body is still a record and not a hit: the loading half is not wired", "a body that is not this format is not written", "the unit's source compiles", "the unit's two function graphs freeze into graph blocks", "the two graphs' body is written and decoded", "the body loads into a new program", "graph u_twice: source and loaded canonical bytes are identical", "graph u_quad: source and loaded canonical bytes are identical", "unitcache --body: passed"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
