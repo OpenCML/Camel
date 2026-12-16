@@ -69,7 +69,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 2. **一个标记就是第二份真相**。"这个函数是图算子"若既由签名里的句柄类型决定、又由一个关键字或标记决定，两者迟早不一致（原则：同一件事只有一份）。签名已经说了它操作什么，再标一次是重复。
 3. **用户写的帮助函数自动归位**。`func is_add_zero(n: Node): bool`、`func first_input(n: Node): Node` 写在块外，签名提到 `Node`，所以只能在块里调用。不提到句柄的普通函数（`len`、算术）在块里照常调用。
 
-**改图算子只收 `edit` 块的句柄**：句柄的类型带着它所属块的种类（第 4 节的标签），`replace`、`erase`、`inline`、`outline`、`order`、`eval` 要求 `edit` 块的节点；把 `view` 块的节点交给它们是类型不符，报"`replace` 需要 `edit` 块里的节点"。查询算子（`nodes`、`inputs`、`users`、`op`、`type_of`、事实查询……）两种块都收。
+**改图算子只收 `edit` 块的句柄**：句柄的类型带着它所属块的种类（第 4 节的标签），`replace`、`erase`、`inline`、`outline`、`fuse`、`order`、`eval` 要求 `edit` 块的节点；把 `view` 块的节点交给它们是类型不符，报"`replace` 需要 `edit` 块里的节点"。查询算子（`nodes`、`inputs`、`users`、`op`、`type_of`、事实查询……）两种块都收。
 
 关键字只用在**块的边界**上：`view`、`edit` 两个，加上已有的 `rule`。类型检查靠边界判断"这里有没有句柄"，算子是否只能在块里调用由签名推出。
 
@@ -124,11 +124,19 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 | `eval(n)` | 把 `n` 就地算成常量 | 现有 |
 | `inline(at, fn, args...)` | 把函数值 `fn` 的体以 `args` 为实参拼进 `at` 所在的区域，交出结果节点 | **新增**。新节点只能由已类型检查的 Camel 代码产生，不提供"按算子名直接造节点"。`at` 是链上的语句（调用、带效应或可能出故障的节点）时，展开的代码接过它在同步链与顺序边上的位置（`replace(call, inline(call, …))` 即原处展开）；`at` 是纯节点时只选区域，展开的写由区域出口 `GATE` 用到，与已有同资源访问的先后由 `order` 给出（2026-11-18）——这个"用到"是 `inline` 自己挂上去的，体带写时它把那些写加进所选区域出口 `GATE` 的等待里，哪怕该区域此前一个写也没有（2026-11-20） |
 | `outline(nodes)` | 把图里的一段提成一个函数值 | **新增**，`inline` 的反向。交出的是检查过的函数值，不带草稿句柄，可以交出块 |
+| `fuse(consumer)` | 把 `for` 消费者和它读的 stream 循环合成一个循环 | **新增**。消费者与 producer 在同一草稿、同一区域；成功时融合循环接替消费者的位置（值用、区域结果/出口、同步链与顺序边上的位置都随它），消费者删去，producer 在还有别的读者时保留、在无人读且不是图名时删去。两种形态、值语义与不支持形见下文 |
 | `order(a, b)` | 加一条顺序边：两端都执行时 `a` 在 `b` 之前 | **新增**。插入效应时给它排位置；提交按"顺序完整"检查。两端不在同一区域时，各自先提升到两者公共区域里的代表再连边（2026-11-20）：臂与循环体的访问由它的所属节点代表（提交检查就是这么看的），内联体这类只是分组的区域被看穿，其中的 `GATE` 不执行任何东西、于是那个端点说的是它转交的值 |
 | `add_param(d)` / `add_param(d, at: k)` | 增加一个形参端口，交出它的端口 | **新增**（负责人 2026-11-18 允许 `edit` 改签名）。端口是图上的普通节点；默认追加，`at: k` 指定位置；类型从期望类型推出 |
 | `replace(exit(d), v)` | 换出口的值，可以是另一种类型 | 结果类型由块头声明 |
 
-`inline` 与 `outline` 互为反向，区域级的改写由它们组合出来，不为每种循环变换各加一个算子：
+**`fuse` 的两种形态与值**：`fuse(consumer)` 取同一草稿、同一区域里的 `for` 循环，它的迭代空间是同一区域里的 stream 循环（producer）。两种形态都让融合循环接替消费者的位置：消费者的值用改接融合循环，消费者所在的区域结果/出口、同步链与顺序边上的位置转交给融合循环，消费者删去。producer 还有别的读者时保留（每个融合副本各跑自己的 producer 回合）；没有未读读者、也不是图名时删去。
+
+- **producer 有状态、consumer 只写不读值（shape 2）**：融合循环带 producer 的状态，每轮先跑 producer 体再跑 consumer 体，轮末由 `GATE` 等两边效应；融合循环是普通的 state 循环，它的值是 producer 的状态值，没人读。
+- **producer 无状态、consumer 交出值（shape 1）**：融合循环带 consumer 的状态并交出 consumer 的值。当前前端还写不出无状态的 stream producer，这一形态待前端能写出后首测。
+- **有状态 producer + 有值 consumer**：需要把 consumer 的值从联合状态里投影出来（或隐藏 producer 的 state），现在没有这种投影；这是 `fuse` 原语未支持形：有状态 producer + 有值 consumer，需 loop 值投影/隐藏 state；它返回 `null`，草稿不变。
+- 消费者不是 `for`，或 consumer 是已删、别的图的节点，或草稿已关闭：`InvalidArgument`；是 `for` 但形状不支持（如 producer 在不同区域、不是 stream 循环、带 collection，或消费者带 `followed_by` 等）：返回 `null`，不留半截修改。`EACH`、`each … by`、`JOIN` 都不是 `for`，不融合。
+
+`inline` 与 `outline` 互为反向，区域级的改写由它们组合出来；循环融合是例外，由 `fuse` 直接完成（见上表），其余循环变换不为每种各加一个算子：
 - **提出新函数**：`outline` 一段，在原处 `inline` 一次对它的调用；
 - **展开循环**：`outline` 循环体，`inline` 两次；
 - **合并两个循环**：`outline` 两个循环体，`inline` 一个用 Camel 写的合并循环并把两个体作实参交给它，再内联；
@@ -147,6 +155,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 - `erase`：节点的值没人读、不是锚点。效应节点照样能删：它在出口 `GATE` 上作为效应的那一份用处不算读，随它一起删去（见上表）。
 - `inline`：实参类型与 `fn` 的形参相符；实参在 `at` 的区域里看得见。
 - `outline`：这段只经由明确的入口取值、只经由明确的出口交值；不含锚点。
+- `fuse`：消费者是同一草稿、同一区域的 `for` 循环，producer 是同一区域里的 stream 循环；形状是第 7 节列出的两种之一。不是 `for`、已删、别的图、草稿关闭是 `InvalidArgument`；形状不支持返回 `null`，不改草稿。
 - `order`：不成环；两端在同一张图里。
 
 **块尾的提交（不可关闭）**：结构、作用域、类型、无环、区域与锚点（`docs/technical/17_graph_rewrite_api_contracts.md` 第 4 节），加上：
@@ -156,7 +165,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 
 **错误值写什么**：违反的是哪条规则、涉及哪几个节点（`show(n)` 的形式），以及**是块里哪一步造成的**：草稿给每次改动记下发起它的那条语句的源码位置，提交时一个节点出了问题，报告能指回"第几行的 `inline` 造出了这个没有先后的写"。
 
-**开销**：按 2026-11-15 定的分档（`docs/design/effects/analysis.cn.md` 4.1）：只用了不新增访问的算子（`replace`、`erase`、`eval`、`outline`）的块，效应包含与顺序完整是定理，发行构建里不查，调试构建与测试照查；用了 `inline`、`order` 的块照查。结构、作用域、类型、无环任何时候都查。所以不设跳过检查的"可信"模式。
+**开销**：按 `docs/design/effects/analysis.cn.md` 4.1 定的分档：只用了不新增访问的算子（`replace`、`erase`、`eval`、`outline`）的块，效应包含与顺序完整是定理，发行构建里不查，调试构建与测试照查；用了 `inline`、`order`、`fuse` 的块照查。结构、作用域、类型、无环任何时候都查。所以不设跳过检查的"可信"模式。
 
 ### 8.1 每种编辑可能破坏哪几项（决定提交查哪几项）
 
@@ -169,6 +178,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 | `inline`，`g` 无访问 | 实参类型、实参可见 | 无 |
 | `inline`，`g` 有访问 | 同上 | ⑤⑥ |
 | `outline(ns)` | 边界明确、不含锚点、新图符合期望类型 | ④（新图）；`ns` 含访问时 ⑥ |
+| `fuse(consumer)` | 消费者是同一草稿、同一区域的 `for`，producer 是同一区域的 stream 循环，形状可融合；不支持返回 `null`，非法拒绝，均不改草稿 | ④⑤⑥ |
 | `order(a, b)` | 不成环、同一张图 | ② |
 | `eval(n)` | `n` 可自由安排（不能在编辑时执行访问） | 无 |
 | `add_param` | — | ④ |
@@ -199,7 +209,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 
 ## 11. 迁移
 
-- `src/stdlib/graph.cml`：公开面已删除 `graph_of`、`graphs_of`、`open`、`commit`、`abort`、`Txn<F>`；`add_constant` 暂留（`inline(at, () => v)` 是它的一般形式）。块的降级仍要取块根、开草稿与提交，它们是 `graph.cml` 里不导出的内部算子，降级按算子 id 查表调用，程序写不出它们的名字。查询与编辑算子的签名不变；`inline`、`outline`、`order`、`exit` 已落地。
+- `src/stdlib/graph.cml`：公开面已删除 `graph_of`、`graphs_of`、`open`、`commit`、`abort`、`Txn<F>`；`add_constant` 暂留（`inline(at, () => v)` 是它的一般形式）。块的降级仍要取块根、开草稿与提交，它们是 `graph.cml` 里不导出的内部算子，降级按算子 id 查表调用，程序写不出它们的名字。查询与编辑算子的签名不变；`inline`、`outline`、`order`、`exit`、`fuse` 已落地。
   - 句柄的块作用域不进类型：编译器在构建函数体时记下每个函数图写在哪种作用域里（`view` 块体、`edit` 块体、签名里提到句柄类型的帮助函数、其他函数；lambda 取它所在的作用域），类型检查之后按这份记录报三条命名错误：`HandleLeavesBlock`（`view` 块的值或块值里的闭包带着句柄）、`HandleOutsideBlock`（非块、签名里也没有句柄的函数里出现句柄类型的值）、`EditNeedsEditBlock`（改图算子写在 `view` 块里）。记录只在编译器里，不进类型、不进图。已知的缺口：经由帮助函数传递的句柄不区分来自哪个块，所以两个块的句柄混用、`edit` 块的句柄交给 `view` 块里调用的帮助函数再去改，这两种不报错。
 - 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d = f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
 - `probe_handle`、`check_pass_boundary` 保持函数形式：它们取函数值而不取句柄。
@@ -314,6 +324,7 @@ view g = f { 表达式 }          // 读：值是体的值
 | `erase(n)` | 删一个节点（含形参端口、效应节点）；值还有人读就先 `replace` |
 | `inline(at, g, args…)` | 把函数值 `g` 以 `args` 为实参展开进 `at` 的区域；`at` 是链上的语句时接过它的位置，是纯节点时只选区域 |
 | `outline(ns)` | 把节点组收成一个函数值；类型从期望类型推出（`let body: F = outline(ns)`），推不出时写 `outline::<F>(ns)`；与实际边界不符这一步失败 |
+| `fuse(consumer)` | 把 `for` 消费者和它读的 stream 循环合成一个循环，接替消费者的位置；形状与限制见第 7 节 |
 | `order(a, b)` | 两端都执行时 `a` 在 `b` 之前 |
 | `eval(n)` | 把 `n` 就地算成常量，交出常量节点 |
 | `add_param(d)` / `add_param(d, at: k)` | 加一个形参（默认追加），交出它的端口；类型从期望类型推出（`let lr: Node<float> = add_param(d)`），推不出时写 `add_param::<T>(d)`；形参不带名字，外面按位置传参 |
@@ -377,7 +388,7 @@ rule unfold(g: (int) => int, x: int) { { let c = g(x); c } => edit { inline(c, g
 |---|---|
 | 块的值（即 `replace` 根） | 并类：又多一种写法 |
 | `eval`、`inline`、`outline` | 添新写法 |
-| `erase`、改接根以外的读者、`order`、`add_param` | 没有定义，当场失败，这次应用作废 |
+| `erase`、改接根以外的读者、`order`、`fuse`、`add_param` | 没有定义，当场失败，这次应用作废 |
 
 - 判断的是实际执行到的操作，所以辅助函数里的调用、只在罕见分支里出现的删除都自然处理；同一条规则在 `rewrite` 里可以删，在 `saturate` 里只有它添写法的那部分起作用。
 - 读不受限制：加进去的每种写法本身都等价，读"有几个读者"这类会变的信息只影响加进哪些写法，不影响正确性；结果与顺序无关由饱和按规范顺序调度保证。
