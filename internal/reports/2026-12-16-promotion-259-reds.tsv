@@ -1,4 +1,4 @@
-# 228 failed in this layer; 5 taken in as known; 223 left in this table
+# 220 failed in this layer; 5 taken in as known; 215 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -165,15 +165,7 @@ opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdou
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
-opt.e9	rc03_seed30.opt.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 1.66 s)
-opt.e9	rc03_seed30.opt.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 1.32 s)
-opt.e9	rc03_seed30.opt.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 772.81 ms)
-opt.e9	rc15_seed52.opt.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 1.94 s)
-opt.e9	rc15_seed52.opt.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 1.42 s)
-opt.e9	rc15_seed52.opt.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 907.60 ms)
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
-opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
-opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
@@ -185,9 +177,9 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
-runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 split	split_loop_taped_rounds.nvm	assertion	output does not contain 'type=(float) => (float, (float) => float pure) pure residuals=1 loop=1 tape=2 invariants=0'

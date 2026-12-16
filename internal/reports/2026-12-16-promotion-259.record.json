@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 256,
-  "tip": "fd8f834de2d75dc3dc326fd4218627651f4eea93",
+  "promotion": 259,
+  "tip": "1396d58a83c442dd44eb9d59da2b87a54c5c10b9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/plan_regions.cpp (exec), src/kernel/core/mm/test_switch.cpp (shared) changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/version_state.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl) and 48 more changed)",
     "note": "1160 entries of the fast layer declare more than one back end (3914 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1160,
     "copies": 3914,
@@ -405,6 +405,7 @@
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
+      "test/plans/feat/para/plan_fork_writes.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
       "test/plans/feat/para/prl_stats.plan.toml",
       "test/plans/feat/para/work_pool.plan.toml",
@@ -489,16 +490,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 461,
-    "hash": "9efeb2a7de73d5fb0825ef382775cf09d19005c2136efd8f7c247240f6534fd1"
+    "count": 462,
+    "hash": "07a15651c521fb11ce111b367f7f0b703559a2b84e41a646765fcc08c513586a"
   },
   "jobs": 8,
-  "measured_at": "2026-12-16T05:53:36.707Z",
+  "measured_at": "2026-12-16T11:38:29.713Z",
   "readings": {
-    "total": 8455,
-    "pass": 8161,
-    "fail": 223,
-    "red": 223,
+    "total": 8465,
+    "pass": 8179,
+    "fail": 215,
+    "red": 215,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -509,36 +510,20 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 6,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-16-promotion-255-reds.tsv",
+    "against": "2026-12-16-promotion-258-reds.tsv",
     "baseline_note": null,
-    "new_reds": 6,
-    "new_crashes": 6,
-    "new_crash_names": [
-      "opt.e9 rc03_seed30.opt.fvm",
-      "opt.e9 rc03_seed30.opt.jit",
-      "opt.e9 rc03_seed30.opt.prl",
-      "opt.e9 rc15_seed52.opt.fvm",
-      "opt.e9 rc15_seed52.opt.jit",
-      "opt.e9 rc15_seed52.opt.prl"
-    ],
+    "new_reds": 1,
+    "new_crashes": 0,
+    "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "opt.e9 rc03_seed30.opt.fvm",
-      "opt.e9 rc03_seed30.opt.jit",
-      "opt.e9 rc03_seed30.opt.prl",
-      "opt.e9 rc15_seed52.opt.fvm",
-      "opt.e9 rc15_seed52.opt.jit",
-      "opt.e9 rc15_seed52.opt.prl"
+      "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises"
     ],
-    "vanished_reds": 1,
+    "vanished_reds": 3,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -546,7 +531,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-16-promotion-256-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-16-promotion-259-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -557,71 +542,57 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "opt.e9/rc03_seed30.opt.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.e9/rc03_seed30.opt.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.e9/rc03_seed30.opt.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.e9/rc15_seed52.opt.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.e9/rc15_seed52.opt.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.e9/rc15_seed52.opt.prl",
-        "signal": "SIGABRT"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
-  },
-  "renamed_cases": [
-    "consistency.comprehension/each.race_reports_the_earlier_round.fvm.nvm -> consistency.comprehension/each.race_reports_a_fault_before_the_winner.fvm.nvm",
-    "consistency.comprehension/each.race_reports_the_earlier_round.nvm -> consistency.comprehension/each.race_reports_a_fault_before_the_winner.nvm"
-  ],
-  "red_table": "internal/reports/2026-12-16-promotion-256-reds.tsv",
-  "red_table_rows": 223,
-  "durations_file": "internal/reports/2026-12-16-promotion-256-durations.tsv",
-  "durations_on": "record/promotion-256-fd8f834de2d7",
-  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-256-reds.tsv",
+  "red_table": "internal/reports/2026-12-16-promotion-259-reds.tsv",
+  "red_table_rows": 215,
+  "durations_file": "internal/reports/2026-12-16-promotion-259-durations.tsv",
+  "durations_on": "record/promotion-259-1396d58a83c4",
+  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-259-reds.tsv",
   "new_red_names": [
-    "opt.e9 rc03_seed30.opt.fvm",
-    "opt.e9 rc03_seed30.opt.jit",
-    "opt.e9 rc03_seed30.opt.prl",
-    "opt.e9 rc15_seed52.opt.fvm",
-    "opt.e9 rc15_seed52.opt.jit",
-    "opt.e9 rc15_seed52.opt.prl"
+    "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises"
   ],
   "merges_in_range": [
-    "fd8f834de2 backlog and item: the short-record switch pass, the race configuration and the dead-array constant cards land; the plan-proves-its-writes card opens; pitfalls for the batch wait, the build-input count and the copy-verdict mapping",
-    "7f365b4499 generated files checked and regenerated on the merged tree",
-    "8118a196fe Merge lane/C-1216-23-the-dead-array-constant into integration",
-    "0031c8d20c Merge lane/C-1216-8-race-config-follows-desc into integration",
-    "1b8cea53e5 Merge lane/C-1216-18-the-switch-is-a-test-pass into integration",
-    "540bc70848 backlog: the named-struct red's row records the plan-order flip and the emitter's dead template constants; the race lane's branch joins the item",
-    "cf71a177f2 backlog: the loop-delivery cell waits for the owner's ruling; the named-struct red gets a lane; the landed lanes, the promotion's records and the race lane's plan join the item",
-    "1e017a0192 generated files checked and regenerated on the merged tree",
-    "7f4032f650 Merge lane/C-1210-707-family-the-two-return-type-mismatches into integration",
-    "940b72c7a2 Merge lane/C-1216-7-race-reports-a-fault-before-the-winner into integration",
-    "730ef229e3 Merge lane/C-1216-14-bucket-is-a-preference into integration",
-    "cc392967be Merge record/promotion-255-68692b4223f7 into integration",
-    "d0d408ab54 backlog: the promotion's new red gets its card and the card table names it; the refused promotion, the tree cleanup and the lanes' returns join the item's history"
-  ]
+    "1396d58a83 docs: the card and ruling records for the crash, stream, language-server and ONNX items, and the landing notes of the merged batches",
+    "c25fd1e7a3 generated files checked and regenerated on the merged tree",
+    "f4bfeef855 Merge lane/C-1216-31-camel-cpp-translate-only into integration",
+    "b145c80b54 Merge lane/release-0-3-0-debugger-loop-frames into integration",
+    "7c9e9898ad Merge lane/release-0-3-0-exec-unify into integration",
+    "5487a2985f generated files checked and regenerated on the merged tree",
+    "461f7fdfe4 Merge lane/test-corpus-audit-c-pins into integration",
+    "21739c1be1 the guards the batch lowered are lowered in the baseline it pushes",
+    "503568e6f3 generated files checked and regenerated on the merged tree",
+    "1938fab856 Merge lane/release-0-3-0-stream-type-resources into integration",
+    "49965ebe58 Merge lane/release-0-3-0-kernel-tidy into integration",
+    "3044754892 generated files checked and regenerated on the merged tree",
+    "95f6c6fba3 Merge lane/release-0-3-0-triage-drift into integration",
+    "eba7b27ad8 generated files checked and regenerated on the merged tree",
+    "d6280aefec Merge lane/release-0-3-0-libcamel-s9-loader-readings into integration",
+    "8279a9c084 generated files checked and regenerated on the merged tree",
+    "60bffde4c9 Merge lane/release-0-3-0-libcamel-s1-cleanup into integration",
+    "303978c03a docs: the #on(place) construction list, the S3/S4 and rule-engine rulings, and the new cards",
+    "fbfde2f7f5 docs: join waits for the previous segment's ending value, with the slow-red triage, the test-plan batch landing, the week's rulings and the new cards",
+    "e27c8db28d generated files checked and regenerated on the merged tree",
+    "070aca5438 Merge lane/test-corpus-audit-b-desc into integration",
+    "94a03e8cd0 item: the rulings on where a stream ends and how the loader readings are placed are recorded",
+    "c71c88663a design: each hands on its space ending value and JOIN hands out a segment end",
+    "5cf623dca6 item: the first landing, the lanes opened and the two audit reads are recorded",
+    "ffb46d626d design: the stream ending value and the second round on functions with several writings are recorded",
+    "472133be74 backlog: the first pass over the old cards retires what landed and files the rest under their items",
+    "c92fd0282f item: week two work is opened under the personnel cap, the rule engine starts, and the loader readings and cleanup queue for a lane",
+    "ed2f51b848 Merge record/promotion-258-3e98e15e64b0 into integration"
+  ],
+  "cards_read_at": "9e60b47d6aa0939d25854a7992784985e8190c76",
+  "cards_at_publish": {
+    "read_at": "9e60b47d6aa0939d25854a7992784985e8190c76",
+    "known_by_card": [
+      {
+        "case": "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises",
+        "card": "C-1216-49"
+      }
+    ],
+    "unowned": []
+  },
+  "pushed_as": "develop",
+  "develop_before": "3e98e15e64b0d549ba40785e27e3b6d97bfc7f55",
+  "pushed_develop_sha": "1396d58a83c442dd44eb9d59da2b87a54c5c10b9",
+  "published_by": "promote.mjs publish, after the measurement"
 }
