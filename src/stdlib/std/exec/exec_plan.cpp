@@ -1161,6 +1161,9 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 /// allocates, the safe answer (design principles 10.5, "都证明不了就拷贝"). An update that is
 /// already in its in-place form decides for itself at run time, from the array's own count, and
 /// the plan records nothing for it.
+bool forwardsItsValue(const View &graph, gc_node_ref_t at);
+std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at);
+
 void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
@@ -1316,17 +1319,82 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             const uint32_t begin = plan.forkPointChainStarts[point.chainBegin + c];
             const uint32_t end   = plan.forkPointChainStarts[point.chainBegin + c + 1];
             for (uint32_t k = begin; k < end; ++k) {
-                const gc_node_ref_t node = plan.forkPointChainItems[k];
-                const uint32_t position  = node < plan.topoIndexByRef.size()
-                                               ? plan.topoIndexByRef[node]
-                                               : ExecPlan::kNotInPlan;
-                if (position != ExecPlan::kNotInPlan && position < count) {
+                const uint32_t position = plan.forkPointChainItems[k];
+                if (position < count) {
                     group.chains[c].push_back(position);
                 }
             }
         }
         groups.push_back(std::move(group));
     }
+    auto recordShared = [&](const ForkGroup &group,
+                            gc_node_ref_t value,
+                            const std::vector<uint32_t> &inGroup,
+                            std::vector<uint32_t>
+                                chainList) {
+        if (chainList.size() < 2) {
+            return;
+        }
+        std::sort(chainList.begin(), chainList.end());
+        ExecPlan::ForkShared record;
+        record.value      = value;
+        record.region     = group.loop ? ExecPlan::kNoRegion : group.index;
+        record.loopIndex  = group.loop ? group.index : UINT32_MAX;
+        record.returnAt   = group.returnAt;
+        record.chainBegin = static_cast<uint32_t>(plan.forkSharedChains.size());
+        for (uint32_t c : chainList) {
+            plan.forkSharedChains.push_back(c);
+        }
+        record.chainCount  = static_cast<uint32_t>(chainList.size());
+        record.updateBegin = static_cast<uint32_t>(plan.forkSharedUpdates.size());
+        for (uint32_t position : inGroup) {
+            const gc_node_ref_t update = plan.topo[position];
+            const GCNode *node         = graph.node(update);
+            if (node == nullptr || graph.view().kindOf(update) != camel::graph::NodeKind::Oper) {
+                continue;
+            }
+            const auto *body = graph.nodeBodyAs<GCOperBody>(update);
+            if (body == nullptr) {
+                continue;
+            }
+            const std::string_view uri = body->uri();
+            if (!table.plainForm(uri).has_value() && !table.inPlaceForm(uri).has_value()) {
+                continue; // declared-only reuse has no form the plan can switch
+            }
+            const auto norm = graph.normInputsOf(update);
+            const gc_node_ref_t given =
+                norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
+            if (given == kInvalidNodeRef) {
+                continue;
+            }
+            bool readsValue = given == value;
+            if (!readsValue && given < valueUses.carried.size()) {
+                const auto &sources = valueUses.carried[given];
+                readsValue = std::find(sources.begin(), sources.end(), value) != sources.end();
+            }
+            if (!readsValue) {
+                continue;
+            }
+            const auto known = std::find(
+                plan.forkSharedUpdates.begin() + record.updateBegin,
+                plan.forkSharedUpdates.end(),
+                update);
+            if (known != plan.forkSharedUpdates.end()) {
+                continue;
+            }
+            plan.forkSharedUpdates.push_back(update);
+            plan.storageReuseAt[position] = StorageReuse::Copy;
+        }
+        record.updateCount =
+            static_cast<uint32_t>(plan.forkSharedUpdates.size()) - record.updateBegin;
+        plan.forkShared.push_back(record);
+        const bool topLevel = !group.loop && group.index == 0;
+        if (!topLevel && group.returnAt < count) {
+            for (uint32_t position : inGroup) {
+                forkReturnAt[position] = std::max(forkReturnAt[position], group.returnAt);
+            }
+        }
+    };
     for (const ForkGroup &group : groups) {
         std::vector<uint32_t> chainAt(count, UINT32_MAX);
         for (uint32_t c = 0; c < group.chains.size(); ++c) {
@@ -1353,64 +1421,57 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
                     chainList.push_back(c);
                 }
             }
-            if (chainList.size() < 2) {
-                continue;
-            }
-            std::sort(chainList.begin(), chainList.end());
-            ExecPlan::ForkShared record;
-            record.value      = static_cast<gc_node_ref_t>(value);
-            record.region     = group.loop ? ExecPlan::kNoRegion : group.index;
-            record.loopIndex  = group.loop ? group.index : UINT32_MAX;
-            record.returnAt   = group.returnAt;
-            record.chainBegin = static_cast<uint32_t>(plan.forkSharedChains.size());
-            for (uint32_t c : chainList) {
-                plan.forkSharedChains.push_back(c);
-            }
-            record.chainCount  = static_cast<uint32_t>(chainList.size());
-            record.updateBegin = static_cast<uint32_t>(plan.forkSharedUpdates.size());
-            for (uint32_t position : inGroup) {
-                const gc_node_ref_t update = plan.topo[position];
-                const GCNode *node         = graph.node(update);
-                if (node == nullptr ||
-                    graph.view().kindOf(update) != camel::graph::NodeKind::Oper) {
-                    continue;
-                }
-                const auto *body = graph.nodeBodyAs<GCOperBody>(update);
-                if (body == nullptr) {
-                    continue;
-                }
-                const std::string_view uri = body->uri();
-                if (!table.plainForm(uri).has_value() && !table.inPlaceForm(uri).has_value()) {
-                    continue; // declared-only reuse has no form the plan can switch
-                }
-                const auto norm = graph.normInputsOf(update);
-                const gc_node_ref_t given =
-                    norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
-                if (given == kInvalidNodeRef || given >= valueUses.carried.size()) {
-                    continue;
-                }
-                const auto &sources = valueUses.carried[given];
-                if (std::find(sources.begin(), sources.end(), static_cast<gc_node_ref_t>(value)) ==
-                    sources.end()) {
-                    continue;
-                }
-                const auto known = std::find(
-                    plan.forkSharedUpdates.begin() + record.updateBegin,
-                    plan.forkSharedUpdates.end(),
-                    update);
-                if (known != plan.forkSharedUpdates.end()) {
-                    continue;
-                }
-                plan.forkSharedUpdates.push_back(update);
-                plan.storageReuseAt[position] = StorageReuse::Copy;
-            }
-            record.updateCount =
-                static_cast<uint32_t>(plan.forkSharedUpdates.size()) - record.updateBegin;
-            plan.forkShared.push_back(record);
-            const bool topLevel = !group.loop && group.index == 0;
-            if (!topLevel && group.returnAt < count) {
-                for (uint32_t position : inGroup) {
-                    forkReturnAt[position] = std::max(forkReturnAt[position], group.returnAt);
+            recordShared(group, static_cast<gc_node_ref_t>(value), inGroup, std::move(chainList));
+        }
+        // A loop state reaches its body through a port, and the port's carried value is not
+        // known when the uses walk runs: read the state's body uses from the port's reads inside
+        // the repetition, so a loop state shared by two chains is one group too.
+        if (group.loop) {
+            const ExecLoop &loop = plan.loops[group.index];
+            if (loop.stateCount > 0 && loop.bodyRegion != 0) {
+                const auto ports = graph.view().regionParameters(loop.bodyRegion);
+                if (ports.size() >= loop.stateCount) {
+                    const size_t first = ports.size() - loop.stateCount;
+                    for (size_t j = 0; j < loop.stateCount; ++j) {
+                        const gc_node_ref_t port = ports[first + j];
+                        if (port >= nodeCount) {
+                            continue;
+                        }
+                        std::vector<uint8_t> carries(nodeCount, 0);
+                        carries[port] = 1;
+                        std::vector<uint32_t> inGroup;
+                        std::vector<uint32_t> chainList;
+                        std::vector<uint8_t> seen(group.chains.size(), 0);
+                        for (uint32_t p = loop.condEnd; p < loop.position && p < count; ++p) {
+                            const gc_node_ref_t at = plan.topo[p];
+                            if (at >= nodeCount) {
+                                continue;
+                            }
+                            bool reads = false;
+                            for (const gc_node_ref_t pred :
+                                 dataPredecessorsReadAsValues(graph, at)) {
+                                if (pred < carries.size() && carries[pred] != 0) {
+                                    reads = true;
+                                    break;
+                                }
+                            }
+                            if (!reads) {
+                                continue;
+                            }
+                            if (chainAt[p] != UINT32_MAX) {
+                                inGroup.push_back(p);
+                                const uint32_t c = chainAt[p];
+                                if (seen[c] == 0) {
+                                    seen[c] = 1;
+                                    chainList.push_back(c);
+                                }
+                            }
+                            if (forwardsItsValue(graph.view(), at)) {
+                                carries[at] = 1;
+                            }
+                        }
+                        recordShared(group, port, inGroup, std::move(chainList));
+                    }
                 }
             }
         }

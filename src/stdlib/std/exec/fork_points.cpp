@@ -146,7 +146,7 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
         point.chainCount = static_cast<uint32_t>(work.chains.size());
         for (const auto &chain : work.chains) {
             for (uint32_t place : chain) {
-                plan.forkPointChainItems.push_back(topo[bodyTopo[place]]);
+                plan.forkPointChainItems.push_back(bodyTopo[place]);
             }
             plan.forkPointChainStarts.push_back(
                 static_cast<uint32_t>(plan.forkPointChainItems.size()));

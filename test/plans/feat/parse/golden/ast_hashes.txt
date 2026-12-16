@@ -5238,6 +5238,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 62821e4f68166bc9 ok test/cases/para/core/console_file_whole_writes.cml
 3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
 3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
+a5bbe683e314bd6d ok test/cases/para/core/each_shared_array.cml
 8c71c0f79fe684d2 ok test/cases/para/core/file_chunk_hash.cml
 ed2d2e683c0f822e ok test/cases/para/core/frame_leaf_arenas.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
