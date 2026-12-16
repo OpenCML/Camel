@@ -30,3 +30,5 @@
 
 - `D-1216-54`（taken）三口径写进 task-91 清单：① 结束值不是被诊断的附带——它是 stream 类型的一部分，空结束值即 `()`，`followed_by<f>` 的 `f` 收到 `()`，类型不匹配是普通类型错；② 每个 tuple-space 计数分量的结束值同规（count/array/literal 源以 `()` 结束；tuple 保持原分量数、该槽为 `()`；不删分量、不特殊化）；③ `followed_by` 不是 native with 函数，按 `streams-core-spec.cn.md` Q11 是核心算子、在 GIR 里降为 JOIN：JOIN 为上一段结束值开一个输出口、下一段经普通数据边读它；`f` 是普通函数值参数，无需 with 先例。
 - task-91 结论：产品批现在不开（JOIN 未落：`stored_kinds.h` 无 Join、GCT `types.h` 无 JOIN；`chunks`/`segments` 归 task-52；`followed_by` 在 prelude 归 task-52/fold；终值碰 `loop_frame.h`/`taskflow.cpp` 归 task-64 S3a）；第一步“同函数可见终值”并入 (iii)，II1 并入 (iii)；task-57 不拆、1 Release；`join.cn.md:69` 的“带边段除外”句子在 `ffda` 已有（S3a 清单记录陈旧）。清单 `D:\Temp\stream-ending-value\task-91-construction-list.md` 已按 D-1216-54 更新；等 fold 落尖后开 task-52。
+
+- 2026-12-16 21:45（协调者）**task-91 施工清单裁定（0 构建）**：依赖 JOIN ①/1412 批 3/fold/task-52/task-64 S3a/C-1216-47 让开文件面；**现在不开产品批**（I1 预备件无点名用例、prl 撞 task-64；I2 无消费者）；等上述落尖后把 (ii) 运行时与 (iii) 首批合成一次 task-57 批（≤1 Release）。task-91 清单已抄 `internal/work/stream-ending-value/task-91-construction-list.md`。本事项因此无在跑车道，等条件。

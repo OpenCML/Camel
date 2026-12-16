@@ -38,6 +38,7 @@ fsh-dev        ffda1f1a8b（== 批 68 基，已在落点里）
   - **处置（默认，已通知决策者）**：不发布、不回退 1412（fix forward）；批 3（`lane-loop-delivery`）改范围**先修 13 崩 + 105 新红**（先交归族零构建清单）；261 等批 3 落点；批 69 照合。
   - **教训（我的错）**：1412 补读（67 个点名计划）报“新红 0”，被当成了整层安全；它没覆盖 `benchmarks.smoke`/`linear.loops`/`modules.*` 这些计划——整层核对的真读数只有 260 才有。
   - 261 起手条件：1412 批 3 落点 + 批 69 合完；基线 = `2026-12-16-promotion-260-reds.tsv`；260 的 105 名里除 1 条负载外都有卡（`C-1216-61/62/63`），仍红的名字不算 261 新红；13 崩若仍崩 = 新崩溃不可发布。
+  - **补记 D-1216-55（22:0x，决策者口径）**：fix forward、不回退已认；① 13 崩先修、修在产出处——空流 `last`/`Index -1` 交故障值（越界故障）**不是 SIGSEGV**，4 条 SIGABRT 各自先读到不变量那行再定、不靠改测试绕；**崩溃清零即可起 261**（新红有卡即按发布闸发），不必等 105 全修；② 105 逐族判三类——把 while 当“取最后值”的测试/库迁真实空间 `for`/`fold`/`each`（不写 `->last` 兜）、诊断/形状变且符合设计的改期望并点名设计句、真实现错修实现；③ 补读教训认，并要求语义级批落批前在构建机跑一次快层整层（record only）——按铁律 27 整树快层需负责人同意、决策者号不能代替，**已回问，未获前不跑**；fold `stress/mm/gc_elder_exhaustion` 剔出已认。
 
 ## 四、1412 第 8 次 Release（补读）：`compile.rulesets` 的 `.prl` 已绿
 
@@ -116,3 +117,14 @@ re-run: 1, re-run passed: 0
 - **删/归档**：`2026-12-16-promotion-257{,-reds}`（782 行；晋级记录留最近 3 次，257 是第四旧，内容在 git 历史）→ `Camel-Archive`；`2026-12-16-promotion-260.record.json`（894 行）与 `durations.tsv` 归档（`reds.tsv` 留树作下一轮比对基线；record 原件在 job 目录）；task-87 三份原始 TSV（518 行；"读数原件不进本目录"）→ `Camel-Archive\internal\reports\task87\`。合计 -2194 行。
 - **跳过**：`reports/` 按日期报告最旧 12-07，14 天未到；`*-promotion-reds-cards.tsv` 旧表 12-11 起未满 14 天且只有最新一份被工具读；`work/` 下事项目录未逐项判（不在本批）；`backlog.md` 完成行 7 天线=12-09，本批未动（读取器对多行旧行的日期列识别不可靠，宁留）。
 - **读数**：`internal/` 84080 行 / 292 文件（cap 85000 / 300，余 920 / 8）；`guards` 0 above baseline / 0 over cap；`reports-index --check` 过。
+## 十一、批 69 第一次尝试被拒（21:57:43，生成步）与排程改动
+
+- 21:42 起批（base `6487c91e46`，7 条：task-92/task-86/task-89/task-84/V2/task-66甲/task-88；121 文件、84 build-input）。**7 条全合上且编译过**（`build (7 merge(s)) exit 0 in 535.6 s`，build-1，中间尖 `58460b095110`），但**生成步**在宿主重录 `test/plans/feat/parse/golden/ast_hashes.txt` 时 `camel-parsecheck hashes` **SIGSEGV**（chunk 3 of 4，1.3 s 后 `exit code -11`；`refusing: a run that did not read the tree has no stale count to report`）。`merge-batch` 以 `BATCH_EXIT=2` **atomic 拒收**（`nothing was read or pushed`，尖仍 `6487c91e46`；席位复位 `ec3faa1eefae`、丢掉生成步留下的 `M test/selection/coverage-table.json`）；7 条没被拆开、没有单枝被推。宿主当时 `[load] 9.7 15.39 18.95` 偏高（如实记）。
+- 归因（首判）：7 条里**只有 task-66甲 `ee3e14e52f` 动了 parse**（`parser_rule.cpp`/`builder_rule.cpp`/`rule_head.cpp`/`node_kinds.def` + 新 `rules/blocks/*.cml`）；`merge-seat-2` 查 chunk 3 崩溃文件/最小复现，确认后**拿掉 task-66甲、其余 6 条（92/86/89/84/V2/88）重跑批 69**；task-66甲 修 parser 崩（1 Release，记我账）后进批 70。
+- 排程（D-1216-57→58）：**批 69 落点即单独起 261 `--publish`**（260 的 13 崩均有卡 `C-1216-62`，按铁律 11 随卡发布），**批 3 落点后起 262**；261 以 260 红表为基线（`previousPromotion` 不剔除无 record 的 260），105 红/13 崩在基线内不算新。批 70 等 262 收尾。D-1216-56 撤回“车道跑整层快层”（铁律 27），改成**语义级批单独一趟晋级**——261（批 69）与 262（批 3）即此口径。
+
+## 十二、批 69 落点（22:18:37）与 261 起手
+
+- **批 69 第三次重跑落点 `f7a25c39c0`**（6 条：task-92 `1c8a4c9574`、task-86 `c02a9d9ff6`、task-89 `907f437e27`、task-84 `f4dbf24fb0`、V2 `47ae8ab34b`、task-88 `45e249d7b7`；base `6487c91e46`；`build (6 merge(s)) exit 0 in 45.3 s`；生成步 `ast_hashes` 重录成功、`check-plan-fields` 过；`BATCH_EXIT=0`、`pushed yes`；6 条 tip 均 `is-ancestor`）。两次被拒的修法：① parsecheck `fmt.cpp#Formatter::visitRuleBody` 对块规则体空 Node 解引用 → task-66甲 `4fa9da5a1a`+AST `1e21b6f2f6`（run29 `-NoBuild` 5669/0 stale）；② task-86 `fork_mirror.plan.toml` 两条新 entry 漏 `kind` → `c02a9d9ff6` 两行 `kind = "behavior"`（本地 `check-plan-fields` 0 findings）。**261 于 22:20 起（基线 260 红表，读批 69）**；262 读批 3。
+- **task-94（`ByArrayCount`）未落**：`lane/release-0-3-0-by-array-count@ed9478a64a` 保持失败证据；Run `20261216_220224_33796_kt30`（1 次 Release，记我账）exit 1：pass 910/fail 43/skip 471/crashed 5；`sort_rebinding.{fvm,gc_mark_sweep,segments}` 闭包数组被原地排序、`var_reference` 3 条调用方别名被改；根因是运行时 `writableInPlace()` 计数看不到调用方/闭包别名。记卡 **`C-1216-64`**（待派；改法：运行时计数/所有权覆盖实参传入与捕获，或更窄的“调用方交出所有权”编译期条件）。12 个未落枝读数不进卡表。
+- 主检出 `D:\Projects\Camel` 现 9 M + 2 ??（`scripts/check-builtin-operator-trait-coverage.mjs`、`test/plans/feat/para/work_pool.plan.toml` 等，task-90 报）——**不是我们的，未动**（负责人树）。
