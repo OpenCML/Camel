@@ -14,7 +14,7 @@
  *   build  -> Release / out/latest, debug -> Debug / out/debug, profile -> RelWithDebInfo / out/latest
  *   默认 build (Release)
  */
-import { execFileSync } from 'child_process'
+import { execFileSync, spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import {
@@ -405,8 +405,37 @@ function collectOnnxRuntimeLibrary(outRoot) {
 
 const COLLECT_PRIMARY_TAG = 'latest'
 
+/**
+ * A build host runs `-NoBuild` readings of installs it did not build, and each holds a shared lock on
+ * the install it reads (`internal/tools/host-slots.sh install-lock`). Writing an install over a reader
+ * would give that reading two binaries, so the write waits for the readers to finish. The caller that
+ * started this build opened the install's lock file on the descriptor named by
+ * `CAMEL_INSTALL_LOCK_FD`, and names the lock tool and the install in `CAMEL_INSTALL_LOCK_TOOL` and
+ * `CAMEL_INSTALL_LOCK_DIR`. The lock is taken exclusive on that descriptor and stays with the caller,
+ * which turns it into the shared lock of its own reading. A build with no such caller writes at once.
+ */
+function waitForReadersOfInstall(outRoot) {
+    const fd = Number(process.env.CAMEL_INSTALL_LOCK_FD)
+    const tool = process.env.CAMEL_INSTALL_LOCK_TOOL
+    const installDir = process.env.CAMEL_INSTALL_LOCK_DIR || outRoot
+    if (!Number.isInteger(fd) || fd < 3 || !tool) {
+        return
+    }
+    const stdio = ['inherit', 'inherit', 'inherit']
+    while (stdio.length < fd) {
+        stdio.push('ignore')
+    }
+    stdio.push(fd)
+    const result = spawnSync('bash', [tool, 'install-lock', 'exclusive', String(fd), installDir], { stdio })
+    if (result.status !== 0) {
+        logWarn(`could not take the install lock on ${installDir}; nothing was written`)
+        process.exit(1)
+    }
+}
+
 function collect(config, tag) {
     const outRoot = outArtifactRoot(tag)
+    waitForReadersOfInstall(outRoot)
     const binDir = outArtifactBin(tag)
     const includeDir = outArtifactInclude(tag)
     const libsDir = outArtifactLibs(tag)

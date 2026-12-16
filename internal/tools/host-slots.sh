@@ -24,6 +24,8 @@
 #   host-slots.sh take build|test [--reserved] [--print-fd]   hold a slot, print its index
 #   host-slots.sh status                                      what is held, by pid
 #   host-slots.sh self-test                                   the promises, on a scratch directory
+#   host-slots.sh install-lock-path <dir>                     the lock file that guards the install <dir>
+#   host-slots.sh install-lock shared|exclusive <fd> <dir>    lock that install on a descriptor the caller opened
 #
 # The holder keeps the descriptor open for the life of its shell: `take` is meant to
 # be used as `eval "$(host-slots.sh take build --print-fd)"`, which exports
@@ -123,6 +125,65 @@ take() {
             echo "host-slots: every $k slot this caller may take is held; waiting" >&2
         sleep "${CAMEL_SLOT_POLL:-5}"
     done
+}
+
+# --- the install a build writes and a run reads ------------------------------------------------
+# A build writes its install (`out/<tag>`) into the tree of the slot it holds, and a `-NoBuild` run
+# reads an install it did not build -- one a lane built earlier, in a slot that lane has since given
+# back. The slot is not held while the install is read, so the next lane to take that slot builds over
+# it, and a reading that began on one binary ends on another. The slot lock cannot say "this install is
+# being read"; a lock of its own on the install can.
+#
+# One lock file per install directory, `install-<the install's real path, / written as _>.lock`, in
+# the slot directory beside the slot locks. A run that reads an install takes it shared, from before
+# the install is verified until the run ends; a build that is about to write an install takes it
+# exclusive and waits for the readers to finish. Compiling does not wait: only the write does. Readers
+# do not wait for each other. The wait is flock's own blocking wait, not a poll on a clock.
+#
+# The descriptor belongs to the caller: it opens the lock file itself (`exec <fd>>>"$(... install-lock-path
+# <dir>)"`) and asks this tool to lock that descriptor. The lock is on the open file, which the tool's
+# process shares with the caller, so it outlives the tool and is the caller's -- the process doing the
+# work holds it, and the kernel lets it go when that process dies. The same descriptor can be locked
+# again in the other mode: a build that wrote the install turns its exclusive lock into a shared one,
+# which gives it up to no writer in between, and keeps the install for its own reading.
+install_lock_path() {
+    local dir="$1" real
+    [ -n "$dir" ] || die "install-lock-path needs an install directory"
+    real=$(realpath -m -- "$dir" 2>/dev/null) || real="$dir"
+    echo "$slot_dir/install-$(printf '%s' "${real#/}" | tr '/' '_').lock"
+}
+
+# How many shared locks are held on a lock file now (read from the kernel's lock table; the process
+# that holds one is not asked).
+install_readers() {
+    local f="$1" ino
+    ino=$(stat -c %i "$f" 2>/dev/null) || { echo 0; return; }
+    awk -v ino="$ino" '$2 == "FLOCK" && $4 == "READ" && $6 ~ (":" ino "$") { n++ } END { print n + 0 }' /proc/locks 2>/dev/null || echo 0
+}
+
+# install_lock <shared|exclusive> <fd> <dir>: lock the descriptor the caller opened on that install's
+# lock file. Asked once without waiting; when that is refused, one line says what is waited for and the
+# wait is a blocking flock.
+install_lock() {
+    need_flock
+    local mode="$1" fd="$2" dir="$3" flag f n
+    case "$mode" in
+        shared) flag=-s ;;
+        exclusive) flag=-x ;;
+        *) die "an install lock is 'shared' or 'exclusive', not '$mode'" ;;
+    esac
+    case "$fd" in ''|*[!0-9]*) die "install-lock needs the number of an open descriptor, not '$fd'" ;; esac
+    f=$(install_lock_path "$dir")
+    flock -n $flag "$fd" && return 0
+    n=$(install_readers "$f")
+    if [ "$mode" = exclusive ] && [ "$n" -gt 0 ]; then
+        echo "host-slots: waiting for $n reading(s) of $dir to finish" >&2
+    elif [ "$mode" = exclusive ]; then
+        echo "host-slots: waiting for the build writing $dir to finish" >&2
+    else
+        echo "host-slots: waiting for the build writing $dir to finish before it is read" >&2
+    fi
+    flock $flag "$fd" || die "could not lock $dir"
 }
 
 # --- the tree a build directory came from ------------------------------------------------------
@@ -291,6 +352,96 @@ st_interrupt_gives_the_slot_back() {
     [ "$index" = 1 ]
 }
 
+# --- the install lock ---------------------------------------------------------------------------
+# st_reader <seconds> <dir> <ready-file>: hold a shared lock on an install in a child, as a run that reads
+# it would, and print the child's pid once the lock is held. The sleep gives up the descriptor, so a
+# `kill -9` of the child is the whole of "the reader died".
+st_reader() {
+    local f
+    f=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$2")
+    rm -f "$3"
+    ( exec 5>>"$f"
+      CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock shared 5 "$2" || exit 1
+      : > "$3"
+      sleep "$1" 5>&- ) >/dev/null 2>&1 &
+    echo $!
+    local waited=0
+    while [ ! -e "$3" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+}
+
+# st_install_try <mode> <dir> <seconds>: the lock asked for by a process of its own, with a time limit
+# that is the test's, not the tool's. Exit 0 when it was given, 124 when it was still waiting.
+st_install_try() {
+    local f
+    f=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$2")
+    timeout "$3" bash -c 'exec 5>>"$1"; CAMEL_SLOT_DIR="$2" exec bash "$3" install-lock "$4" 5 "$5"' _ "$f" "$st_dir" "$0" "$1" "$2"
+}
+
+# A writer waits while a reader holds the install, says why in one line, and goes on the moment the
+# reader ends -- by the lock's release, with no time passing in between that a poll would add.
+st_writer_waits_for_reader() {
+    local dir="$st_dir/inst-a" f reader out
+    mkdir -p "$dir"
+    reader=$(st_reader 4 "$dir" "$st_dir/ready-a")
+    f=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$dir")
+    ( exec 5>>"$f"
+      CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" 2>"$st_dir/writer-a.err"
+      date +%s%N > "$st_dir/writer-a.done"
+      sleep 3 5>&- ) >/dev/null 2>&1 &
+    sleep 1
+    [ ! -e "$st_dir/writer-a.done" ] || { kill "$reader" 2>/dev/null; return 1; }
+    grep -q "waiting for 1 reading(s) of $dir to finish" "$st_dir/writer-a.err" || { kill "$reader" 2>/dev/null; return 1; }
+    kill "$reader" 2>/dev/null
+    local waited=0
+    while [ ! -e "$st_dir/writer-a.done" ] && [ "$waited" -lt 30 ]; do sleep 0.1; waited=$((waited + 1)); done
+    [ -e "$st_dir/writer-a.done" ]
+}
+
+# Two runs reading one install do not wait for each other.
+st_readers_share() {
+    local dir="$st_dir/inst-b" one
+    mkdir -p "$dir"
+    one=$(st_reader 4 "$dir" "$st_dir/ready-b")
+    st_install_try shared "$dir" 3
+    local rc=$?
+    kill "$one" 2>/dev/null
+    [ "$rc" = 0 ]
+}
+
+# A reader that dies releases the install with nothing left behind: a writer is given it at once.
+st_dead_reader_releases() {
+    local dir="$st_dir/inst-c" one rc
+    mkdir -p "$dir"
+    one=$(st_reader 30 "$dir" "$st_dir/ready-c")
+    st_install_try exclusive "$dir" 1
+    [ "$?" = 124 ] || { kill -9 "$one" 2>/dev/null; return 1; }
+    kill -9 "$one" 2>/dev/null
+    wait "$one" 2>/dev/null
+    st_install_try exclusive "$dir" 3
+}
+
+# A build that wrote an install and then reads it turns its exclusive lock into a shared one on the
+# same descriptor: another reader is let in, and a writer is not.
+st_downgrade_keeps_the_install() {
+    local dir="$st_dir/inst-d" f holder waited=0
+    mkdir -p "$dir"
+    f=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$dir")
+    rm -f "$st_dir/ready-d"
+    ( exec 5>>"$f"
+      CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" || exit 1
+      CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock shared 5 "$dir" || exit 1
+      : > "$st_dir/ready-d"
+      sleep 30 5>&- ) >/dev/null 2>&1 &
+    holder=$!
+    while [ ! -e "$st_dir/ready-d" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+    st_install_try shared "$dir" 3
+    local readers=$?
+    st_install_try exclusive "$dir" 1
+    local writer=$?
+    kill -9 "$holder" 2>/dev/null
+    [ "$readers" = 0 ] && [ "$writer" = 124 ]
+}
+
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
@@ -304,6 +455,10 @@ self_test() {
     st_check "a take interrupted by TERM ends itself and leaves nothing holding a slot" st_interrupted_by TERM
     st_check "a take interrupted by HUP ends itself and leaves nothing holding a slot" st_interrupted_by HUP
     st_check "the caller after an interrupted take takes the slot at once" st_interrupt_gives_the_slot_back
+    st_check "a writer waits while a reader holds the install, says so, and goes on when the reader ends" st_writer_waits_for_reader
+    st_check "two readers of one install do not block each other" st_readers_share
+    st_check "a reader that dies gives the install back" st_dead_reader_releases
+    st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
@@ -312,6 +467,13 @@ case "${1:-}" in
     tree-fingerprint)
         shift
         tree_fingerprint "$@"
+        ;;
+    install-lock-path)
+        install_lock_path "${2:-}"
+        ;;
+    install-lock)
+        mkdir -p "$slot_dir" 2>/dev/null || true
+        install_lock "${2:-}" "${3:-}" "${4:-}"
         ;;
     self-test)
         self_test
@@ -353,7 +515,7 @@ case "${1:-}" in
         while :; do sleep 3600 9>&-; done
         ;;
     *)
-        sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

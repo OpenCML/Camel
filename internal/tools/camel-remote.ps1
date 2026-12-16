@@ -969,7 +969,7 @@ wait_notice_begin() {   # wait_notice_begin <what> <where>: say what is waited f
                 beat_last=$beat_now
             fi
         done
-    ) 6>&- 7>&- 8>&- 9>&- &
+    ) 5>&- 6>&- 7>&- 8>&- 9>&- &
     wait_notice_pid=$!
 }
 wait_notice_end() {   # the wait is over: end the minute line and say how long it took
@@ -6240,6 +6240,33 @@ core_lib_names() {
         for (const component of table.components) console.log("libcamel_" + component.name + ext);
     })' "`$R"
 }
+# --- the install a run reads is locked for the run ---------------------------------------------
+# A `-NoBuild` run reads an install it did not build, and the build slot it sits in is not held: the next
+# lane to take that slot builds over it, and the reading then carries two binaries. So the install has a
+# lock of its own (`internal/tools/host-slots.sh`: `install-lock`), one file per install directory in
+# the slot directory. A reader takes it shared on descriptor 5 and keeps it until the process ends; a
+# build takes it exclusive before it writes the install and waits for the readers to finish. The lock
+# is the shell's own descriptor, so the kernel gives it back when this run dies. It is taken before an
+# install is checked against these sources, so what is verified is what is read; a candidate that is not
+# the install lets its lock go.
+install_lock_tool="`$R/internal/tools/host-slots.sh"
+install_lock_warned=''
+install_lock_take() {   # install_lock_take <dir>: hold that install shared on descriptor 5, waiting for a build writing it
+    local lock_file
+    if lock_file=`$(bash "`$install_lock_tool" install-lock-path "`$1" 2>/dev/null) && exec 5>>"`$lock_file" &&
+        bash "`$install_lock_tool" install-lock shared 5 "`$1"; then
+        return 0
+    fi
+    exec 5>&-
+    if [ -z "`$install_lock_warned" ]; then
+        echo "[camel-remote] WARNING: the install `$1 could not be locked for this run (`$install_lock_tool install-lock); a build in its slot could write over it while it is read"
+        install_lock_warned=1
+    fi
+    return 1
+}
+install_lock_drop() {   # a candidate that is not the install: let its lock go
+    exec 5>&-
+}
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
     # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
@@ -6278,9 +6305,13 @@ if [ '$NoBuild' = 'True' ]; then
 "
             continue
         fi
+        # The lock comes before the stamp is read: a build that is writing this install has no stamp yet,
+        # and the answer to "is this the install" must be given for the install that will be read.
+        install_lock_take "`$cand" || true
         if [ ! -f "`$cand/build-info.json" ]; then
             install_searched="`$install_searched`$cand: no build-info.json, so it does not say which sources it was built from
 "
+            install_lock_drop
             continue
         fi
         cand_out=`$(node scripts/build-info.js check --install "`$cand" --root "`$R" $guardConfig 2>&1)
@@ -6290,6 +6321,7 @@ if [ '$NoBuild' = 'True' ]; then
             install_found="`$cand"
             break
         fi
+        install_lock_drop
         # One line per path, not the checker's whole comparison: what the refusal has to answer is
         # "where did you look, and what was wrong there", and ten candidates' worth of per-file
         # differences buries that in a wall nobody reads. The one-line reason is the checker's own
@@ -6309,9 +6341,12 @@ if [ '$NoBuild' = 'True' ]; then
     # -AllowStale vouches for this tree's own out/<tag> being older than these sources and for nothing
     # else, so it is consulted only when no candidate matched, and only for that one path.
     if [ -z "`$install_found" ] && [ '$AllowStale' = 'True' ] && [ -f "out/$verifyTag/build-info.json" ]; then
+        install_lock_take "out/$verifyTag" || true
         if node scripts/build-info.js check --install "out/$verifyTag" --root "`$R" $guardArgs >/dev/null 2>&1; then
             verify_dir="out/$verifyTag"
             install_found="out/$verifyTag"
+        else
+            install_lock_drop
         fi
     fi
     # <<< install_search
@@ -6770,6 +6805,21 @@ build_started_s=`$(date +%s)
     build_group_cpu() {
         ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
     }
+# The install this build writes is guarded against the `-NoBuild` runs that read it (see "the
+    # install a run reads is locked for the run"). The lock file is opened here, on descriptor 5, which
+    # the build below inherits: compiling runs freely, and when `collect-out` is about to write the
+    # install it takes the lock exclusive on that descriptor and waits for the readers to finish
+    # (scripts/collect-out.js). The lock then stays with this shell, which turns it into the shared lock
+    # of its own reading once the install is whole, so the install is never unlocked between the
+    # build's write and this run's reads of it.
+    build_install_dir="`$R/out/$verifyTag"
+    build_install_locked=''
+    if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
+        export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
+        build_install_locked=1
+    else
+        echo "[camel-remote] WARNING: the install `$build_install_dir could not be given a lock file; this build writes it without waiting for readers"
+    fi
 # ``6>&-`` for the reason beside the reporter above: the compilers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
     CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
@@ -6907,6 +6957,13 @@ build_started_s=`$(date +%s)
     fi
     if [ -n "`$art_record" ]; then
         printf '%s' "`$art_record" > "out/$verifyTag/.camel-artefacts" 2>/dev/null || true
+    fi
+    # The install is whole: this run keeps it for its own reading, shared, on the descriptor the write
+    # was made under, so no other build can write over it until this process ends.
+    if [ -n "`$build_install_locked" ]; then
+        unset CAMEL_INSTALL_LOCK_FD CAMEL_INSTALL_LOCK_TOOL CAMEL_INSTALL_LOCK_DIR
+        bash "`$install_lock_tool" install-lock shared 5 "`$build_install_dir" ||
+            echo "[camel-remote] WARNING: the install `$build_install_dir could not be locked shared after the build; a build in its slot could write over it while it is read"
     fi
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from
