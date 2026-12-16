@@ -6,7 +6,7 @@ desc = "The higher-order array operators are native operators that call their fu
 
 [[tests]]
 name = "hof.macro"
-desc = "map, filter and reduce in a macro function are evaluated ahead of time: the call folds to 38."
+desc = "map, filter and fold in a macro function are evaluated ahead of time: the call folds to 38."
 kind = "behavior"
 case = "../../../cases/linear/hof_calls.cml"
 args = ["${case}", "std::macro", "std::rgir", "std::nop"]

@@ -32,7 +32,7 @@ golden = "golden/attempt_kinds.txt"
 
 [[tests]]
 name = "attempt.places"
-desc = "The fault three calls deep, in a branch arm, in a closure, in the element function of map, filter and reduce, in round 501 of a tail-recursive loop."
+desc = "The fault three calls deep, in a branch arm, in a closure, in the element function of map, filter and fold, in round 501 of a tail-recursive loop."
 case = "../../../cases/consistency/attempt/places.cml"
 golden = "golden/attempt_places.txt"
 
@@ -236,7 +236,7 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.lowest_index"
-desc = "Several elements fault together (every element of a map, forty times over; the elements from 5 on; every predicate of a filter; every element of a nested map; every element of an unordered_foreach): the error value is the fault of the smallest index, outer index first, the same on every run and on the four back ends. (std::prl reported whichever fault came first.)"
+desc = "Several elements fault together (every element of a map, forty times over; the elements from 5 on; every predicate of a filter; every element of a nested map; every element of a nested `each`): the error value is the fault of the smallest index, outer index first, the same on every run and on the four back ends. (std::prl reported whichever fault came first.)"
 case = "../../../cases/consistency/attempt/lowest_index.cml"
 golden = "golden/attempt_lowest_index.txt"
 timeout_ms = 60000

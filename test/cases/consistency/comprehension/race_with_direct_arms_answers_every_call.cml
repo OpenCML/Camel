@@ -1,4 +1,4 @@
-// The same program as `race_with_a_function_value_arm_answers_every_call.cml` with the function
+// The same program as `race_with_a_function_value_arm_stays_an_each.cml` with the function
 // value taken out: the arms are written as direct calls (`spin(1500000)`, `double(493)`). The wait,
 // the rounds, the join and the repeated calls are all still here; only the indirect call is gone.
 //

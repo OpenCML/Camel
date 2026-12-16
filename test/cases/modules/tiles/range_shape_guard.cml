@@ -1,6 +1,8 @@
+import tiles
+
 import { shape } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func guarded(x: f32[...]) => f32[...] {
     let rank = len(shape(x))
     return if rank >= 2 then

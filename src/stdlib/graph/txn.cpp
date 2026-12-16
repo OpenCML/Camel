@@ -43,9 +43,11 @@
 #include "camel/graph/graph_view.h"
 #include "camel/passes/opt/rewrite.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fuse.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
@@ -53,6 +55,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -512,31 +515,44 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         slots.push_back(value->first);
         types.push_back(value->second);
     }
-    operator_t kernel = body->op;
-    if (kernel == nullptr) {
-        const auto found = ctx.execMgr().find(std::string(body->uri()));
-        if (!found) {
-            return NullSlot;
-        }
-        kernel = *found;
-    }
-    // The kernel of an operator reads its operands by the operator's declared signature: the two
-    // argument views are as the scheduler builds them, with the node's own result type.
+    // A pure operator that is its ordinary operand 0's value and touches no resource
+    // (`OperatorTable::valueIdentity`, the public `tiles:upload` and `tiles:download`) is a value
+    // identity. A constant's value lives on the host and is not moved
+    // (docs/design/release/gpu/values.cn.md 4), so the result is that constant rather than a
+    // moved block: the fold replaces the call by the constant itself. Only a call over constants
+    // is evaluated here; a call over a changing value stays where it is to move that value.
     StaticArgsView with({}, {});
-    StaticArgsView normal(std::move(slots), std::move(types));
-    normal.setResultType(header->dataType);
     slot_t result = NullSlot;
-    try {
-        result = kernel(with, normal, ctx);
-    } catch (const camel::core::error::RuntimeFault &fault) {
-        raisePassWarning(
-            ctx,
-            camel::core::error::RuntimeDiag::ConstantExpressionFaults,
-            draft.nodeOrigin(ref),
-            fault.what());
-        return NullSlot;
-    } catch (...) {
-        return NullSlot; // the failure is reported when the program runs, as the C++ fold leaves it
+    if (slots.size() == 1 && types[0] != nullptr && header->dataType != nullptr &&
+        types[0]->equals(header->dataType) &&
+        camel::core::OperatorTable::instance().valueIdentity(body->oper)) {
+        result = slots[0];
+    } else {
+        operator_t kernel = body->op;
+        if (kernel == nullptr) {
+            const auto found = ctx.execMgr().find(std::string(body->uri()));
+            if (!found) {
+                return NullSlot;
+            }
+            kernel = *found;
+        }
+        // The kernel of an operator reads its operands by the operator's declared signature: the
+        // two argument views are as the scheduler builds them, with the node's own result type.
+        StaticArgsView normal(std::move(slots), std::move(types));
+        normal.setResultType(header->dataType);
+        try {
+            result = kernel(with, normal, ctx);
+        } catch (const camel::core::error::RuntimeFault &fault) {
+            raisePassWarning(
+                ctx,
+                camel::core::error::RuntimeDiag::ConstantExpressionFaults,
+                draft.nodeOrigin(ref),
+                fault.what());
+            return NullSlot;
+        } catch (...) {
+            return NullSlot; // the failure is reported when the program runs, as the C++ fold
+                             // leaves it
+        }
     }
     // The draft is a copy of a graph of the program it was opened on; a handle that named a graph
     // of another program would be no node of this draft (the node walk refused it already, and this
@@ -1212,6 +1228,57 @@ slot_t inlineCallKernel(ArgsView &, ArgsView &norm, Context &) {
         Handle::createInTransaction(transaction, valueExit, at->draft(), mm::autoSpace()));
 }
 
+/// `fuse(consumer)`: the for-loop `consumer` and the stream-delivering loop that is its iteration
+/// space become one loop in the consumer's place, whenever the fused loop can hand on exactly the
+/// value the consumer handed on. A shape the primitive does not recognise answers nothing and
+/// leaves the draft as it was; what is not a for loop at all is refused here, before any edit.
+/// @fails fault `InvalidArgument` when the node is not a for loop, when it was removed, when it
+/// belongs to another graph, or when the draft is over
+slot_t fuseKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site                             = "graph.fuse";
+    const auto *consumer                                = norm.get<Handle *>(0);
+    TxnState &state                                     = openState(consumer, site);
+    auto [transaction, consumerRef]                     = draftOf(consumer, site);
+    auto &draft                                         = transaction.edit();
+    const camel::runtime::DraftNodeHeader *const header = draft.header(consumerRef);
+    if (header == nullptr || !draft.alive(consumerRef)) {
+        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the node was removed");
+    }
+    if (header->kind != GCNodeKind::Loop) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is not a loop: `fuse` takes the consuming for loop");
+    }
+    const camel::runtime::LoopView view(draft, consumerRef);
+    if (view.kind() != camel::core::LoopKind::For &&
+        view.kind() != camel::core::LoopKind::ForWhile) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the loop has no iteration space: `fuse` takes the consuming for loop");
+    }
+    const camel::runtime::GraphDraft::NamedEdit named(
+        draft,
+        camel::runtime::EditKind::Fuse,
+        draft.nodeOrigin(consumerRef));
+    std::optional<gc_node_ref_t> fused;
+    try {
+        fused = camel::runtime::fuseLoopConsumer(draft, consumerRef);
+    } catch (const std::exception &failure) {
+        named.dismiss();
+        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, failure.what());
+    }
+    if (!fused) {
+        named.dismiss();
+        return NullSlot;
+    }
+    return makeSome(
+        toSlot(
+            Handle::createInTransaction(transaction, *fused, consumer->draft(), mm::autoSpace())),
+        TupleType::nullable(HandleType::get(HandleKind::Node)));
+}
+
 /// `callee_is_self(t, at)`: whether the call `at` names the graph it is being edited in -- the
 /// recursive call `inline_call` refuses. It asks the question `spliceCallInDraft` asks before that
 /// refusal (`calleeGraphOf` against the draft's own id), as a read and without an edit, so a pass
@@ -1496,6 +1563,7 @@ const std::vector<TxnOp> &txnOps() {
         {"order", orderKernel},
         {"inline", inlineKernel},
         {"inline_call", inlineCallKernel},
+        {"fuse", fuseKernel},
         {"callee_is_self", calleeIsSelfKernel},
         {"outline", outlineKernel},
         {"add_param", addParamKernel},

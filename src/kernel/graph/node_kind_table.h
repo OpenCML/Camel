@@ -130,7 +130,9 @@ struct NodeKindInfo {
     uint8_t groupCount = 0;
     std::array<PortGroupDecl, kMaxPortGroups> groups{};
     uint8_t regionCount = 0;
-    std::array<RegionOwned, 2> regions{};
+    // A LOOP owns a condition, a filter and a body; an EACH a condition and a body; a PICK its
+    // arms.
+    std::array<RegionOwned, 3> regions{};
 
     /// The declared groups, in run order.
     constexpr std::span<const PortGroupDecl> declared() const {
@@ -215,13 +217,17 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::BodyResult, C, 1},
              {PortGroupId::CondResult, C, 1, PortPresence::IfCondition},
              {PortGroupId::RoundPort, C, 1}},
-            {{RegionKind::LoopCond}, {RegionKind::LoopBody}});
+            {{RegionKind::LoopCond}, {RegionKind::LoopFilter}, {RegionKind::LoopBody}});
     case NodeKind::Each:
         return makeInfo(
             true,
             'E',
             {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}},
             {{RegionKind::EachCond}, {RegionKind::EachBody}});
+    case NodeKind::Join:
+        // A join has no input of its own: every value its segments read is named by the segment
+        // regions, and what they read from outside is what the recipe captures.
+        return makeInfo(true, 'J', {}, {{RegionKind::JoinSegment, true}});
     case NodeKind::Gate:
         return makeInfo(
             false,
@@ -260,6 +266,7 @@ inline constexpr StoredKindPair kStoredKinds[] = {
     {camel::runtime::GCNodeKind::Gate, NodeKind::Gate, "GATE", "Gate"},
     {camel::runtime::GCNodeKind::Loop, NodeKind::Loop, "LOOP", "Loop"},
     {camel::runtime::GCNodeKind::Each, NodeKind::Each, "EACH", "Each"},
+    {camel::runtime::GCNodeKind::Join, NodeKind::Join, "JOIN", "Join"},
 };
 
 /// The view's kind of a stored one. A removed place (`Dead`) holds no kind and is asked about only

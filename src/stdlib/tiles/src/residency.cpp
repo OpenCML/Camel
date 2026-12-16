@@ -63,10 +63,14 @@ const char *regionClassName(GCRegionKind kind) {
         return "loop-condition";
     case GCRegionKind::LoopBody:
         return "loop-body";
+    case GCRegionKind::LoopFilter:
+        return "loop-filter";
     case GCRegionKind::EachBody:
         return "each-body";
     case GCRegionKind::EachCond:
         return "each-cond";
+    case GCRegionKind::JoinSegment:
+        return "join-segment";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:

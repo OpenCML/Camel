@@ -1,18 +1,20 @@
+import tiles
+
 import { OptimizerState, adam, adam_state } from nn
 
 type Model = { weights: f32[...], version: int, stamps: i64[...] }
 
-#gpu
+#on(tiles::gpu(0))
 func initial(p: Model) => OptimizerState {
     return adam_state(p)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(p: Model, g: Model, state: OptimizerState, rate: float) => (Model, OptimizerState) {
     return adam(p, g, state, rate)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func tuned(p: Model, g: Model, state: OptimizerState) => (Model, OptimizerState) {
     return adam(p, g, state, -0.25, 0.0, 0.0, 0.5)
 }

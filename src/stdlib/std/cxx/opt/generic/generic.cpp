@@ -42,6 +42,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>
 #include <deque>
@@ -506,6 +507,11 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         return false;
     }
     const gc_node_ref_t result = armResults[*arm];
+    // The merge's type is what its consumers may reach: the union of what the arms hand on. The arm
+    // that stays can state less than that -- a loop's value is the open `int..` its body produces,
+    // whatever resources the body touches -- so the union has to travel with the value that takes
+    // the branch's place. Without it a consumer reads the value as open and its access as unknown.
+    camel::core::type::Type *const joinType = draft.header(join)->dataType;
 
     auto found = branchArmNodes(transaction, pick, armCount);
     if (!found) {
@@ -1003,6 +1009,17 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         // What follows the branch waits on the value it found there, and that value is now the node
         // that carries the effect's read.
         after.push_back(stood);
+    }
+    // The value that takes the branch's place is still the value the branch declared: a consumer
+    // reads the merge's union, not only the narrower type of the arm that stayed. The arm's own
+    // result may carry that union; when `keepThroughValue` put a GATE over it, the GATE is the
+    // value consumers see and is the one retyped. A value computed outside the arm keeps its own
+    // type: widening a parameter or a literal would state a type its producer does not have.
+    if (joinType != nullptr && stood != kInvalidNodeRef) {
+        const auto *const stoodHeader = draft.header(stood);
+        if (stoodHeader != nullptr && (resultInArm || stoodHeader->kind == GCNodeKind::Gate)) {
+            draft.setNodeDataType(stood, joinType);
+        }
     }
     draft.replaceAllValueUses(join, stood);
     if (!resultInArm) {
@@ -1721,6 +1738,33 @@ size_t foldDraft(
             if (!isPureOper(transaction, id)) {
                 continue;
             }
+            // A pure operator that is its ordinary operand 0's value and touches no resource
+            // (`OperatorTable::valueIdentity`: the public `tiles:upload` and `tiles:download`)
+            // is a value identity. A constant's value lives on the host and is not moved
+            // (docs/design/release/gpu/values.cn.md 4), so a call over a constant becomes that
+            // constant itself; running it would move the constant and leave the graph carrying
+            // a device value as a constant. Only a constant operand is replaced: a call over a
+            // changing value stays where it is, to move that value at the boundary it names.
+            {
+                const auto *foldBody =
+                    reinterpret_cast<const GCOperBody *>(draft.payloadOf(id).data());
+                const auto normInputs = draft.normInputsOf(id);
+                if (foldBody != nullptr && foldBody->oper != camel::core::kNoOper &&
+                    camel::core::OperatorTable::instance().valueIdentity(foldBody->oper) &&
+                    normInputs.size() == 1 && draft.withInputsOf(id).empty() &&
+                    isFoldable(transaction, id)) {
+                    const auto operand = staticValueOf(transaction, normInputs.front());
+                    const auto *out    = draft.header(id);
+                    if (operand && operand->second && out && out->dataType &&
+                        operand->second->equals(out->dataType) &&
+                        fitsConstantBudget(operand->first, operand->second, constantBudget)) {
+                        replaceFoldResult(transaction, id, normInputs.front());
+                        ++folded;
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
             // An operator whose result is its holder's own storage, which the program may write
             // (`OperatorTable::freshResult`; `:struct/copy_arr` is the private copy a loop state
             // starts from), is not evaluated: a constant in its place is one value every run of the
@@ -2262,6 +2306,32 @@ const camel::runtime::Program *simplifyGraph(
         const InlineDeclined *leftForBudget =
             inlineReport != nullptr ? inlineReport->firstLeftFor(InlineDecline::GrowthBudget)
                                     : nullptr;
+        // The fusion stage is the library pass (`opt::fuse`, stdlib/opt.cml): the C++ optimizer has
+        // no second implementation of it. It runs after inlining has put a stream producer and its
+        // consumer in one graph and before folding, so the rest of the round reads the fused graph;
+        // its change joins the counts below that decide whether the round reached a fixed point.
+        // A program with no stream construct has nothing fusion can join: the pass is not run, so
+        // it neither opens `view`/`edit` over ordinary loops nor loads the library modules whose
+        // tensor tangent space would change the operators a gradient is built with.
+        size_t fused            = 0;
+        bool hasStreamConstruct = false;
+        for (const camel::runtime::GCGraph *graph : program->graphs()) {
+            if (camel::runtime::firstStreamConstruct(*graph).found()) {
+                hasStreamConstruct = true;
+                break;
+            }
+        }
+        if (hasStreamConstruct) {
+            const PassRunResult fusion =
+                applyRegisteredPass(program, "opt::fuse", context, os, caller);
+            if (fusion.program == nullptr) {
+                return nullptr;
+            }
+            program = fusion.program;
+            if (fusion.changed) {
+                ++fused;
+            }
+        }
         std::deque<camel::core::mm::RootHandle> roots;
         size_t folded = 0, merged = 0, simplified = 0, removed = 0;
         program = rewriteReachableGraphs(
@@ -2308,7 +2378,8 @@ const camel::runtime::Program *simplifyGraph(
             &memo,
             mayRemoveDead,
             config.checkScreens);
-        if (!optChanged && folded == 0 && merged == 0 && simplified == 0 && removed == 0) {
+        if (!optChanged && fused == 0 && folded == 0 && merged == 0 && simplified == 0 &&
+            removed == 0) {
             // A round that leaves every count at zero is the end of the pass only when nothing was
             // left undone. A call the inliner left for the growth budget is something left undone,
             // and the budget is the reason the round changed nothing: reporting that as a fixed

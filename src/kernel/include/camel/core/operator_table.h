@@ -612,6 +612,14 @@ class OperatorTable {
     }
     bool freshResult(std::string_view uri) const;
 
+    /// True when the operator's result is its ordinary operand 0's value and it touches no
+    /// resource: its resource declaration states no access, allocation, external effect or
+    /// function operand, and its result aliases operand 0 (`ResultAlias::Same`). This is a pure
+    /// value identity (`tiles:upload` and `tiles:download`): a fold may replace a call over a
+    /// constant by that constant, which keeps the constant on the host instead of moving it; a
+    /// call over a changing value is left to move that value. Lock-free.
+    bool valueIdentity(OperId id) const;
+
     /// True when execution can invoke function inputs. Lock-free.
     bool callsGraphs(OperId id) const {
         const sem::OperatorSemantics *facts = record(id);

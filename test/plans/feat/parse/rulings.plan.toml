@@ -102,23 +102,23 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.loop_ast"
-desc = "The `do` form of a loop (design principles 3.10): `loop s = a, t = b (for x in xs)? (while c)? do e` parses to a LoopExpr node with the names of the state and of the element, and four children: the first values, the optional sequence, the optional condition, the body (an expression after `do`, a block on the AST as the arm of an `if` is). The four shapes of the rule: one state over an array, two states under a condition, a struct literal as the state and as the body, `for ... while` with an `if` as the body."
+desc = "The `do` form of a loop (design principles 3.10): `loop s = a, t = b (for x in xs)? (while c)? (if c)? do e` parses to a LoopExpr node with the names of the state and of the element: four children without `if` (the first values, the optional sequence, the optional `while` condition, the body) and five with it, the filter between the condition and the body (an expression after `do`, a block on the AST as the arm of an `if` is). The shapes of the rule: one state over an array, two states under a condition, a struct literal as the state and as the body, `for ... while` with an `if` as the body, and the head's `if` filter with and without `while`."
 kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["${inspect_ast}", "${case}"]
 expect_exit = 0
-expect_stdout_contains = ["LoopExpr: acc for x", "LoopExpr: i, acc", "LoopExpr: p for d", "LoopExpr: hit for x", "StructData"]
+expect_stdout_contains = ["LoopExpr: acc for x", "LoopExpr: i, acc", "LoopExpr: p for d", "LoopExpr: hit for x", "LoopExpr: sum for x", "LoopExpr: count for x", "StructData"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "rulings.loop_gct"
-desc = "The tree of the compiler (GCT) has one LOOP node per loop, with its kind and names: the first values and the sequence as children, the condition and the body each an EXEC of its own."
+desc = "The tree of the compiler (GCT) has one LOOP node per loop, with its kind and names: the first values and the sequence as children, the condition, the filter and the body each an EXEC of its own."
 kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["inspect", "--gct", "${case}"]
 expect_exit = 0
-expect_stdout_contains = ["LOOP: for (acc) in x", "LOOP: while (i, acc)", "LOOP: for (p) in d", "LOOP: for-while (hit) in x"]
+expect_stdout_contains = ["LOOP: for (acc) in x", "LOOP: while (i, acc)", "LOOP: for (p) in d", "LOOP: for-while (hit) in x", "LOOP: for (sum) in x", "LOOP: for-while (count) in x"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -136,14 +136,14 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.loop_needs_for_or_while"
-desc = "A loop head without `for` and without `while` is a syntax error that says what is expected."
+desc = "A loop head without `for`, without `while` and without `if` is a syntax error that says what is expected."
 kind = "negative"
 case = "../../../cases/parse/rulings/loop_needs_clause.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_line = 2
-expect_output_contains = ["expected 'for' or 'while'"]
+expect_output_contains = ["expected 'for', 'while' or 'if'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

@@ -38,7 +38,7 @@ class ControlRegions {
     /// Some branch, loop or EACH of the graph has a region.
     bool any() const {
         return !tree_->arms.empty() || !tree_->loops.empty() || !tree_->eaches.empty() ||
-               !tree_->eachConds.empty();
+               !tree_->eachConds.empty() || !tree_->joinSegments.empty();
     }
     /// The innermost control region around `node`; 0 when it is in none.
     uint32_t controlOf(gc_node_ref_t node) const {
@@ -77,6 +77,12 @@ class ControlRegions {
     std::array<uint32_t, 2> loopPartsOf(gc_node_ref_t loop) const {
         const auto it = tree_->loops.find(loop);
         return it == tree_->loops.end() ? std::array<uint32_t, 2>{0, 0} : it->second;
+    }
+    /// The LoopFilter region of `loop`, 0 where it has none: the `if` whose result decides whether
+    /// a round runs its body.
+    uint32_t loopFilterOf(gc_node_ref_t loop) const {
+        const auto it = tree_->loopFilters.find(loop);
+        return it == tree_->loopFilters.end() ? 0 : it->second;
     }
     /// The EachBody region of the EACH node `each`; 0 where it has none.
     uint32_t eachBodyOf(gc_node_ref_t each) const {

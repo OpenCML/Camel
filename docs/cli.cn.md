@@ -59,9 +59,9 @@
 - `--gc-stress <kind=...,alloc=...,safepoint=...>`、`--gc-check <moves,poison,verify=...,config,mark>`：在压力下回收、读回收器：`kind=minor|major|both` 指定回收种类，`alloc=N` 每 N 次分配回收一次，`safepoint=N` 每 N 个安全点回收一次；`moves` 逐行打印移动的对象（要日志级别到得了），并在程序停时打一行 `MOVED moved=... promoted=...`：回收器搬了多少对象、其中多少进了老年代——值不移动的程序这一行是 `moved=0`，也就是 `--gc kind=mark-sweep` 给出的读数，`poison` 在每个安全点覆写 from 空间，`verify=before|after|both` 在回收前后检查不变式，`config` 启动时打印解析后的配置，`mark` 把记账清掉的标记与整个图空间比对  
 - `--coll <leaf=...,fanout=...,pad=...,validate=...>`：`Map`/`Set` 树的宽度，在第一个集合建立之前读入：每个叶子的条目数（默认 64；0 表示所有集合都是一个有序数组）、每个分支的孩子数（默认 64）、`pad=off` 让根以下的表按内容分配、`validate=on` 检查每个操作返回的表  
 - `--native-stack-guard <on|off>`：嵌套调用前是否检查原生栈（默认 `on`）；`off` 只用于测量栈真正到哪里结束，不供正常使用  
-- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#gpu` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。  
+- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#on(tiles::gpu(0))` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。
   
-  最小的设备程序是一个 `#gpu` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
+  最小的设备程序是一个 `#on(tiles::gpu(0))` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
   `--devices cpu` 就在主机上跑同一个程序：
   
 ```
@@ -75,7 +75,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
   - 运行 `camel --gpu-info` 查看当前安装的 Tiles、驱动、NVRTC 和设备数量。状态异常时，`reason` 会点出加载失败的组件。
   - 如果出现 `TagHasNoReader`，在流水线中加入 `tiles::compile`。训练程序用到 `with_grad` 时，先用 `std::macro` 展开反向图，再运行 `tiles::compile std::fvm`。
-  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#cpu` 块，把张量计算留在 `#gpu` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
+  - 如果出现 `GpuScopeUnsupported`，按诊断给出的函数、算子和拒绝原因定位。需要在主机运行的代码可放入 `#on(host)` 块，把张量计算留在 `#on(tiles::gpu(0))` 函数里。用 `std::macro tiles::census std::nop` 查看展开后的 `tensor` 和 `nn` 算子覆盖。即使 `gap=0`，标量数学、数组下标或某次调用的形状仍可能阻止整个区域上卡。用 `std::macro tiles::compile std::gir std::nop` 查看具体区域的编译结果与拒绝原因。
 
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  
@@ -358,7 +358,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 | 元空间（正在编译的图的常量和函数值；每个拥有它的函数、lambda 或分支臂约 1.2 KB） | 总共 256 MB，按段 | `--spaces meta_mb=<megabytes>` | `RuntimeDiag::MemoryExhausted`，阶段 `compile`，定位在正在编译的函数 |
 | 自动空间（运行期的值，受垃圾回收管理） | 宿主机的内存 | 否 | `RuntimeDiag::MemoryExhausted`（阶段 `pass:<scheduler>`），说明宿主机拒绝了这次分配 |
 
-**递归上限计的是什么** 在每个执行后端上都相同：每一次处于打开状态且不是尾调用的函数调用，不论它是写成一次调用、通过函数值进行，还是由高阶算子（`map`、`filter`、`reduce`、`foreach`）为某个元素进行。处于尾位置的调用替换它的调用者，不计数（见 `docs/technical/19_tail_call_optimization.md`），所以任意深度的尾递归在任何上限下都能运行。`if` 的分支臂是它们所在函数的尾调用。唯一不由程序自己发出的调用，即运行时对 `main` 的调用，不计数。因此上限为 L 时，对于从 `main` 调用的 `func depth(n) => int { return if n == 0 then 0 else 1 + depth(n - 1) }`，`depth(L - 1)` 是能运行的最深调用，在 `std::nvm`、`std::fvm`、`std::jit`（解释执行的和编译为原生代码的）以及 `std::prl` 上都是如此：默认值下是 `depth(999)`。改变存在哪些调用的遍（`std::cxx::inline`）也改变被计数的内容，因为它们改变了图。
+**递归上限计的是什么** 在每个执行后端上都相同：每一次处于打开状态且不是尾调用的函数调用，不论它是写成一次调用、通过函数值进行，还是由高阶算子（`map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach`）为某个元素进行。处于尾位置的调用替换它的调用者，不计数（见 `docs/technical/19_tail_call_optimization.md`），所以任意深度的尾递归在任何上限下都能运行。`if` 的分支臂是它们所在函数的尾调用。唯一不由程序自己发出的调用，即运行时对 `main` 的调用，不计数。因此上限为 L 时，对于从 `main` 调用的 `func depth(n) => int { return if n == 0 then 0 else 1 + depth(n - 1) }`，`depth(L - 1)` 是能运行的最深调用，在 `std::nvm`、`std::fvm`、`std::jit`（解释执行的和编译为原生代码的）以及 `std::prl` 上都是如此：默认值下是 `depth(999)`。改变存在哪些调用的遍（`std::cxx::inline`）也改变被计数的内容，因为它们改变了图。
 
 **设置它。** 命令行上的 `--max-recursion-depth <n>`；`n` 是 1 到 1000000 的整数。其他任何值（0、文本、更大的数）在程序编译之前就在标准错误上被拒绝（`Invalid --max-recursion-depth value: '0'. Expected an integer from 1 to 1000000.`），退出码为 1。没有对应的 `.opencmlrc` 键。没有选项时，每个调度器都在 1000 处停下，并行调度器同样计数（设计原则 3.9）。
 

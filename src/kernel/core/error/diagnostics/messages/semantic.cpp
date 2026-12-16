@@ -825,8 +825,8 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::TagParameterType,
             {
                 "TagParameterType",
-                "The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function.",
-                "Declare the parameter with the kind of the argument the tag is written with: 'tag {1}({0}: int) on ...'. A parameter that carries a function is a type parameter with a condition ('export tag vjp::<F>(rule: F) on func when is_function::<F>()') or a concrete function type ('tag rule(f: (x: int) => int) on field').",
+                "The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function.",
+                "Declare the parameter with the kind of the argument the tag is written with: 'tag {1}({0}: int) on ...'. A parameter that carries a function is a type parameter with a condition ('export tag vjp::<F>(rule: F) on func when is_function::<F>()') or a concrete function type ('tag rule(f: (x: int) => int) on field'). A struct or tuple parameter takes a compile-time value of that type, such as a literal, a top-level constant or a pure call ('tag {1}({0}: Place) on ...').",
             },
         },
         {
@@ -2070,11 +2070,11 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::ArrayLiteralSpreadNeedsJoin,
+            SemanticDiag::ArrayLiteralSpreadNotSequence,
             {
-                "ArrayLiteralSpreadNeedsJoin",
-                "The '...' in this array literal spreads a '{0}', not an array.",
-                "The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.",
+                "ArrayLiteralSpreadNotSequence",
+                "The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.",
+                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.",
             },
         },
         {

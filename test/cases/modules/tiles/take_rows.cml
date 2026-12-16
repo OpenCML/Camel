@@ -1,3 +1,4 @@
+import tiles
 import { shape, take, zeros } from tensor
 import { upload, download, run_preferred_resident } from tiles
 
@@ -5,7 +6,7 @@ func rows(values: int[...], indices: int[]) => int[...] {
     return take(values, indices)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func required_rows(values: int[...], indices: int[]) => int[...] {
     return rows(values, indices)
 }

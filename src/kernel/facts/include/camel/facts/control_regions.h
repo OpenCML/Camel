@@ -53,12 +53,17 @@ struct ControlRegionTree {
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> arms;
     /// The LoopCond (0) and LoopBody (1) region of a LOOP, 0 where it has none.
     std::unordered_map<std::uint32_t, std::array<std::uint32_t, 2>> loops;
+    /// The LoopFilter region of a LOOP node (0 where it has none): the `if` that decides which
+    /// rounds run their body.
+    std::unordered_map<std::uint32_t, std::uint32_t> loopFilters;
     /// The EachBody region of an EACH node (one region, no parts). An EACH's rounds are the nodes
     /// of that region, laid out as one range that ends at the node.
     std::unordered_map<std::uint32_t, std::uint32_t> eaches;
     /// The EachCond region of an EACH node (0 where it has none): the region whose nodes decide
     /// which rounds the value keeps, run before the body of the round.
     std::unordered_map<std::uint32_t, std::uint32_t> eachConds;
+    /// The segment regions of a JOIN node, by segment index: the pieces the join runs in order.
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> joinSegments;
 
     bool operator==(const ControlRegionTree &) const = default;
 };

@@ -1,27 +1,29 @@
+import tiles
+
 import { mean, shape, take, zeros } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func average(x: f32[...]) => f32[...] {
     return mean<0>(x)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func discard_axis(x: f32[...]) sync {
     let _ = mean<0>(x)
     println('after mean')
 }
 
-#gpu
+#on(tiles::gpu(0))
 func axis_nonempty(x: f32[...]) => f32[...] {
     return mean<1>(x)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func gather_first(x: f32[...], indices: int[]) => f32[...] {
     return mean<1>(take(x, indices))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func select_mean(x: f32[...], selected: bool, otherwise: f32[...]) => f32[...] {
     return if selected then mean<0>(x) else otherwise
 }

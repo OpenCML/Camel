@@ -1,0 +1,161 @@
+// `graph::fuse` joins a for loop with the stream-delivering loop it ranges over. The stream producer
+// has state and hands its state after each round; the consumer has no value the program reads, so
+// its effects become the producer's rounds and the consumer's place becomes the fused loop. The
+// producer's effect is before the consumer's in each round, an effect-only consumer still runs, a
+// producer read by another consumer stays, and one read by nothing is taken out.
+
+import { Node, Graph, NodeKind, nodes, kind, inputs, fuse, value_users, alive, with_inputs, type_of, type_name } from graph
+import { ref, get, set } from state
+
+func one() => int sync {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(i)
+        i + 1
+    }
+    loop for x in p do sync {
+        println(x)
+    }
+    return 0
+}
+
+func two() => int spelling sync {
+    let p: int.. = loop i = 0 while i < 4 do sync {
+        println(i)
+        i + 1
+    }
+    loop for x in p do sync {
+        println(`a${x}`)
+    }
+    loop for x in p do sync {
+        println(`b${x}`)
+    }
+    return 0
+}
+
+func valued() => int sync {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(i)
+        i + 1
+    }
+    let total = loop acc = 0 for x in p do sync {
+        println(x)
+        acc + x
+    }
+    return total->last
+}
+
+func isLoop(n: Node) => bool {
+    return kind(n) == NodeKind::Loop
+}
+
+func isConsumer(n: Node) => bool {
+    let ins = inputs(n)
+    return kind(n) == NodeKind::Loop && len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
+}
+
+func loops(g: Graph) => int {
+    return len(nodes(g)->filter<isLoop>)
+}
+
+func consumers(g: Graph) => Node[] {
+    return nodes(g)->filter<isConsumer>
+}
+
+func onlyLoop(g: Graph) => Node {
+    let ls = nodes(g)->filter<isLoop>
+    return ls[0]
+}
+
+func typeText(n: Node) => string {
+    return match type_of(n) {
+        case null => 'none'
+        case t => type_name(t)
+    }
+}
+
+func main() spelling sync {
+    let beforeLoops = view g = one { loops(g) }
+    let beforeConsumers = view g = one { len(consumers(g)) }
+    println(`[one] before loops=${beforeLoops} consumers=${beforeConsumers}`)
+    one()
+
+    let oneMade = ref(false)
+    let oneAfterLoops = ref(0)
+    let oneAfterConsumers = ref(0)
+    let oneShaped = edit d = one {
+        let cs = consumers(d)
+        let fused = fuse(cs[0])
+        let made = match fused {
+            case null => false
+            case n => true
+        }
+        set(oneMade, made)
+        set(oneAfterLoops, loops(d))
+        set(oneAfterConsumers, len(consumers(d)))
+    }
+    let oneEdited = oneShaped !! one
+    let afterLoops = view g = oneEdited { loops(g) }
+    let afterConsumers = view g = oneEdited { len(consumers(g)) }
+    let afterType = view g = oneEdited { typeText(onlyLoop(g)) }
+    let afterNorm = view g = oneEdited { len(inputs(onlyLoop(g))) }
+    let afterWith = view g = oneEdited { len(with_inputs(onlyLoop(g))) }
+    let afterValueUsers = view g = oneEdited { len(value_users(onlyLoop(g))) }
+    println(`[one] fused=${get(oneMade)} mid_loops=${get(oneAfterLoops)} mid_consumers=${get(oneAfterConsumers)} loops=${afterLoops} consumers=${afterConsumers} type=${afterType} norm=${afterNorm} with=${afterWith} value_users=${afterValueUsers}`)
+    println('[one] after')
+    oneEdited()
+
+    let twoBeforeLoops = view g = two { loops(g) }
+    println(`[two] before loops=${twoBeforeLoops}`)
+    let twoFirstMade = ref(false)
+    let twoSecondMade = ref(false)
+    let kept = ref(false)
+    let gone = ref(false)
+    let midUsers = ref(0)
+    let midLoops = ref(0)
+    let midConsumers = ref(0)
+    let twoShaped = edit d = two {
+        let cs = consumers(d)
+        let p = inputs(cs[0])[0]
+        let first = fuse(cs[0])
+        let firstMade = match first {
+            case null => false
+            case n => true
+        }
+        set(twoFirstMade, firstMade)
+        set(kept, alive(p))
+        set(midUsers, len(value_users(p)))
+        set(midLoops, loops(d))
+        set(midConsumers, len(consumers(d)))
+        let second = fuse(cs[1])
+        let secondMade = match second {
+            case null => false
+            case n => true
+        }
+        set(twoSecondMade, secondMade)
+        set(gone, !alive(p))
+    }
+    let twoEdited = twoShaped !! two
+    let twoAfterLoops = view g = twoEdited { loops(g) }
+    let twoAfterConsumers = view g = twoEdited { len(consumers(g)) }
+    println(`[two] made=${get(twoFirstMade)},${get(twoSecondMade)} kept=${get(kept)} users=${get(midUsers)} mid_loops=${get(midLoops)} mid_consumers=${get(midConsumers)} gone=${get(gone)} loops=${twoAfterLoops} consumers=${twoAfterConsumers}`)
+    println('[two] after')
+    twoEdited()
+
+    let valuedBefore = view g = valued { len(nodes(g)) }
+    let valuedNull = ref(false)
+    let valuedMid = ref(0)
+    let valuedShaped = edit d = valued {
+        let cs = consumers(d)
+        let fused = fuse(cs[0])
+        set(valuedNull, match fused {
+            case null => true
+            case n => false
+        })
+        set(valuedMid, len(nodes(d)))
+    }
+    let valuedEdited = valuedShaped !! valued
+    let valuedAfter = view g = valuedEdited { len(nodes(g)) }
+    let valuedSame = valuedBefore == get(valuedMid) && get(valuedMid) == valuedAfter
+    println(`[valued] null=${get(valuedNull)} same=${valuedSame} nodes=${valuedBefore}->${get(valuedMid)}->${valuedAfter}`)
+    println(`[valued] run=${valuedEdited()}`)
+}

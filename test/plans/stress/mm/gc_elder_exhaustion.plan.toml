@@ -13,7 +13,7 @@ tier = "slow"
 tags = ["feat", "mm", "gc", "higher-order"]
 desc = """
 Programs that allocate more small arrays than the elder space holds (32 MB) inside the element
-functions of nested map, filter, reduce and foreach. An allocation that found the elder space full
+functions of nested map, filter, fold and foreach. An allocation that found the elder space full
 used to run a mark-sweep on the spot, which freed objects held only by C++ locals (an Array whose
 backing store was being allocated); the next collection then traced the freed object, or the
 program computed with reused memory. Every test checks the printed total against a value computed
@@ -35,7 +35,7 @@ The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: 
 #     the four `_tf_stress` arms (0.38-0.44 s) and the two `live_table` arms (0.75-0.85 s). They are
 #     `tier = "fast"` below, and the reason is the one the two `gc.plan` entries carry: the layer
 #     this file sat in is what let a defect live for weeks, because `--tier fast` never read it.
-#   over 2 s, under 30 s -- 11 entries, 2.09-8.47 s (`nested_filter` 3.78-5.34 s, `nested_reduce`
+#   over 2 s, under 30 s -- 11 entries, 2.09-8.47 s (`nested_filter` 3.78-5.34 s, `nested_fold`
 #     6.10-8.47 s, `nested_foreach` 3.27-4.65 s, `nested_map_simplify_nvm` 2.09 s). They stay out of
 #     the developer loop by the same 2 s line, and they are `slow`: this file is in
 #     `scripts/plan-inventory.mjs#SLOW_PLANS`, so the release gate runs all 22 entries, one plan at a
@@ -43,7 +43,7 @@ The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: 
 #     is the milestone layer's only reader.
 #
 # The measurement is not the one that motivated the move, and the difference is the point: while the
-# four `reduce` entries were red they died of SIGSEGV before compiling and cost 0.1 s each
+# four `fold` entries were red they died of SIGSEGV before compiling and cost 0.1 s each
 # (the case seeded its accumulator with the interval), so "cheap" was a property of
 # the *defect* and not of the case. A cheap crash is not a cheap case: green, the same entry is
 # 6.10-8.47 s, and a layer decided on the red reading would have put a 8.47 s case in the loop.
@@ -152,35 +152,35 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc_elder_exhaustion.nested_reduce_nvm"
-desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::nvm."
+name = "gc_elder_exhaustion.nested_fold_nvm"
+desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::nvm."
 kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_fold.cml"
 args = ["${case}", "--arg", "reps=300", "${run_nvm}"]
 expect_exit = 0
-expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
+expect_stdout_contains = ["gc_nested_fold total=2418259200"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc_elder_exhaustion.nested_reduce_fvm"
-desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::fvm."
+name = "gc_elder_exhaustion.nested_fold_fvm"
+desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::fvm."
 kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_fold.cml"
 args = ["${case}", "--arg", "reps=300", "${run_fvm}"]
 expect_exit = 0
-expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
+expect_stdout_contains = ["gc_nested_fold total=2418259200"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc_elder_exhaustion.nested_reduce_jit"
-desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::jit."
+name = "gc_elder_exhaustion.nested_fold_jit"
+desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::jit."
 kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_fold.cml"
 args = ["${case}", "--arg", "reps=300", "${run_jit}"]
 expect_exit = 0
-expect_stdout_contains = ["gc_nested_reduce total=2418259200"]
+expect_stdout_contains = ["gc_nested_fold total=2418259200"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -292,14 +292,14 @@ timeout_ms = 240000
 cores = 4
 
 [[tests]]
-name = "gc_elder_exhaustion.nested_reduce_tf_stress"
+name = "gc_elder_exhaustion.nested_fold_tf_stress"
 tier = "slow"
-desc = "reduce nested with map both ways, one accumulator being an array rebuilt at every step, 12 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 115 collections ran while a flow was running (measured: 461 to 908 in 12 runs at 1, 2 and 18 workers, load 14; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 665 to 1297 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers). In a release build the scheduler's statistics line is not written: the entry asserts the refusal line instead and still checks the expected total, and reads the collection floor in a profile build."
+desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 12 times over, with a verified major collection at every safepoint the scheduler polls. Pipeline: std::prl. The scheduler caps the collector (after a collection the next starts no sooner than twice the time it took), so not every poll collects: the test also asserts that at least 115 collections ran while a flow was running (measured: 461 to 908 in 12 runs at 1, 2 and 18 workers, load 14; the floor is about a quarter of the lowest), read from the scheduler's statistics line (std::prl gc_stats=1). The number follows the run time. It was measured again, and the repetitions raised from 3, when the higher-order operators stopped making a task of every element and the run became several times shorter (before: 665 to 1297 with 3 repetitions). With one worker an unordered operator runs on the calling thread and a program may start no flow at all; the floor is then not applied (the statistics line gives the number of workers). In a release build the scheduler's statistics line is not written: the entry asserts the refusal line instead and still checks the expected total, and reads the collection floor in a profile build."
 kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_reduce.cml"
+case = "../../../cases/mm/gc/gc_nested_fold.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--threads", "${cores}", "${case}", "--arg", "reps=12", "std::prl gc_stats=1"]
 expect_exit = 0
-expect_stdout_contains = ["gc_nested_reduce total=40107264"]
+expect_stdout_contains = ["gc_nested_fold total=40107264"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {

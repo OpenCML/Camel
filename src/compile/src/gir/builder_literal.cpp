@@ -725,6 +725,38 @@ node_handle_t Builder::rangeHelperCall(
     return value;
 }
 
+node_handle_t
+Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &origin) {
+    auto *stream = tt::as_ptr<StreamType>(target);
+    if (stream == nullptr) {
+        return nullptr;
+    }
+    // The array is read in the element type the position states: `[]` takes it, the elements of a
+    // literal convert to it, and an array of another element type does not fit.
+    node_handle_t array = coerceTo(node, ArrayType::create(stream->elemType()), origin);
+    if (array == nullptr) {
+        return nullptr;
+    }
+    Type *arrayType = nodeTypeOf(array) != nullptr ? valueTypeOf(nodeTypeOf(array)) : nullptr;
+    const oper_group_ptr_t group = builtinOperatorGroupNamed("stream");
+    if (arrayType == nullptr || group == nullptr) {
+        return nullptr;
+    }
+    // No type argument is written: the declaration's variable is read from the array, which is
+    // already in the position's element type. The position is the result's type (design
+    // principles 5.4: an array in a stream position is the stream it is read as).
+    const std::vector<StaticArg> statics(1);
+    const auto op = group->resolveForCall({}, target, {}, {arrayType}, statics);
+    if (!op.has_value()) {
+        return nullptr;
+    }
+    node_handle_t streamNode = currGraph_->addOperNode(*op, 0);
+    stampPermissions(streamNode);
+    linkNodes(LinkType::Norm, array, streamNode);
+    registerNodeOrigin(context_, streamNode, origin, "gir.stream");
+    return streamNode;
+}
+
 node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::node_ptr_t &origin) {
     Type *source = valueTypeOf(nodeTypeOf(node));
     if (target->assignableFrom(source)) {
@@ -761,6 +793,14 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
                 return materialized;
             }
         }
+    }
+    // An array in a stream position is the stream it is read as there (design principles 5.4;
+    // design/release streams 3): the position is what accepts the array, and what it accepts is
+    // the array's elements in the element type the position states. The node is the one an
+    // explicit `stream(xs)` builds; a stream value is read as a stream by its type, and no
+    // conversion of that type turns an array into one.
+    if (target->code() == TypeCode::Stream && source->code() == TypeCode::Array) {
+        return streamNodeOf(node, target, origin);
     }
     // A literal takes the type of its context (design principles 5.1): `let x: float = 1`,
     // `f(2)` with `f(x: f32)`, `return 2` under `f32`. A value that does not fit the target

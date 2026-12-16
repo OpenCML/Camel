@@ -30,12 +30,15 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
+#include "camel/execute/pass/base.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/stream_constructs.h"
 #include "camel/utils/type.h"
 
 #include <format>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string>
 
 namespace camel::transforms {
@@ -181,6 +184,18 @@ class JvpResolver final : public FuncTypeResolver {
 /// jvp(f) at run time: the new graph, as a function value. Nothing of `f`'s graph is changed --
 /// `buildJvpGraph` reads it and reserves a member of its own group -- and the value keeps `f`'s
 /// closure, because the nodes copied out of the body may read it.
+/// The caller handed to `applyRegisteredPass` for the `opt::fuse` stage: a pass that fails leaves
+/// its error value here, and this kernel falls back to the unfused graph so that the stream refusal
+/// below can name the construct it was asked to differentiate. A failure to fuse is not a failure
+/// to differentiate a program that has no stream to fuse.
+class JvpFusionCaller final : public ::GraphIRPass {
+  public:
+    using ::GraphIRPass::GraphIRPass;
+    const camel::runtime::Program *apply(const camel::runtime::Program *, std::ostream &) override {
+        return nullptr;
+    }
+};
+
 slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Which rules the lift asks is the call's own answer: the rule set value `reinterp` handed in
     // names the module in its type (`ruleFamilyOfCall`). `transforms:jvp` takes no `with`
@@ -192,6 +207,10 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: jvp needs a function value");
     }
+    // The fusion stage can run a library pass with safepoints, and the kernel holds the function,
+    // its graph and the program as raw slots while it reads them. Nothing moves until the lift and
+    // its result are made; the allocation is bounded by the graph the lift builds.
+    camel::core::mm::NoCollectionScope noCollection;
 
     // `jvp(v)` where `v` already **is** the lift this call promises.
     //
@@ -230,10 +249,34 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The reading is part of the interface (jvp.h): a graph the caller cannot name yet is a graph
     // nobody can check. It goes to the diagnostic side (`readings.h`), not to the program's output:
     // the walk that explains a refusal must not land among the numbers the program prints.
+    // Every derivative reads only fused streams (streams note 2.10/R7). Fusion is the library pass
+    // `opt::fuse` (stdlib/opt.cml); the C++ optimizer runs the same pass as one of its stages, and
+    // the entry runs it here so a function that was never put through `std::opt` still presents a
+    // fused graph to the lift. The pass rewrites the program's root graph; a stream in a helper
+    // graph is left as it is, and the refusal in `buildJvpGraph` names it. When the pass itself
+    // fails, the unfused graph is read and the refusal names the stream construct it could not
+    // fuse. A function with no stream construct has nothing fusion can join, and running the pass
+    // would load the library modules it imports, whose tensor tangent space changes the gradient
+    // operators, so that case skips it.
+    const camel::runtime::Program *program = function->program();
+    const camel::runtime::GCGraph *graph   = function->graph();
+    if (camel::runtime::firstStreamConstruct(*graph).found()) {
+        std::ostringstream sink;
+        JvpFusionCaller caller(ctx.shared_from_this());
+        const PassRunResult fused =
+            applyRegisteredPass(program, "opt::fuse", ctx.shared_from_this(), sink, &caller);
+        if (fused.program != nullptr && fused.changed) {
+            if (const camel::runtime::GCGraph *next = fused.program->graph(graph->id());
+                next != nullptr) {
+                program = fused.program;
+                graph   = next;
+            }
+        }
+    }
     const JvpGraph built = buildJvpGraph(
         ctx.shared_from_this(),
-        function->program(),
-        function->graph(),
+        program,
+        const_cast<camel::runtime::GCGraph *>(graph),
         readings(),
         family);
     if (built.graph == nullptr) {

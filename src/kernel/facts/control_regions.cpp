@@ -35,7 +35,10 @@ bool isControl(camel::graph::RegionKind kind) {
     // this tree's nesting read back.
     return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
            kind == camel::graph::RegionKind::LoopBody ||
-           kind == camel::graph::RegionKind::EachBody || kind == camel::graph::RegionKind::EachCond;
+           kind == camel::graph::RegionKind::LoopFilter ||
+           kind == camel::graph::RegionKind::EachBody ||
+           kind == camel::graph::RegionKind::EachCond ||
+           kind == camel::graph::RegionKind::JoinSegment;
 }
 
 /// The control region around `control`, from the enclosing control of every region.
@@ -107,9 +110,20 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
             auto &parts =
                 tree.loops.try_emplace(region.owner, std::array<std::uint32_t, 2>{0, 0}).first->second;
             parts[region.kind == camel::graph::RegionKind::LoopCond ? 0 : 1] = r;
+        } else if (region.kind == camel::graph::RegionKind::LoopFilter) {
+            // A LOOP's `if`: the region whose nodes decide whether a round runs its body.
+            tree.loopFilters[region.owner] = r;
         } else if (region.kind == camel::graph::RegionKind::EachCond) {
             // An EachCond: the region whose nodes decide which rounds the value keeps.
             tree.eachConds[region.owner] = r;
+        } else if (region.kind == camel::graph::RegionKind::JoinSegment) {
+            // One segment of a join: the segments are the join's pieces, in the order they are
+            // indexed, and none of them is the body of a repetition.
+            auto &segments = tree.joinSegments[region.owner];
+            if (segments.size() <= region.index) {
+                segments.resize(region.index + 1, 0);
+            }
+            segments[region.index] = r;
         } else {
             // An EachBody: one region, owned by the node whose rounds are its nodes.
             tree.eaches[region.owner] = r;

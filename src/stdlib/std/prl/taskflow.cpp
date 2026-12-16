@@ -33,6 +33,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
+#include "nodevm.h"
 
 #include <algorithm>
 #include <array>
@@ -803,6 +804,7 @@ TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
     case GCNodeKind::Port:
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
+    case GCNodeKind::Join:
         return LinearAction::Skip;
     case GCNodeKind::Pick:
         // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
@@ -1359,9 +1361,10 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
       public:
         WalkActivity(
             std::shared_ptr<TaskflowExecSchedPass> owner, GraphPlan *plan, ctx::Frame *frame,
-            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk)
+            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk,
+            const camel::runtime::ExecLoop *loop)
             : owner_(std::move(owner)), plan_(plan), frame_(frame), frames_(std::move(frames)),
-              walk_(walk) {}
+              walk_(walk), loop_(loop) {}
 
         void resume() override {
             // The region is the producer's own and is not kept: it is entered for the round this
@@ -1369,11 +1372,35 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             // regions empty for the collector at every stop between two pulls.
             TaskflowGcRegion region;
             region.enter();
-            walk_.yielded = false;
-            std::atomic<uint32_t> tailNode{0};
-            owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
-            region.leave();
             started_ = true;
+            // A round that handed out a run yields that run's elements before the walk runs another
+            // round; the run lives in the round value the frame keeps until the next round
+            // overwrites it.
+            if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
+            }
+            for (;;) {
+                walk_.yielded = false;
+                std::atomic<uint32_t> tailNode{0};
+                owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
+                if (!walk_.yielded) {
+                    return;
+                }
+                if (!(loop_->delivers && loop_->handsOutARun)) {
+                    return;
+                }
+                pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
+                if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                    return;
+                }
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
+            }
         }
         bool done() const override { return started_ && !walk_.yielded; }
         bool delivered(slot_t &element) const override {
@@ -1385,6 +1412,21 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         }
 
       private:
+        bool yieldPendingRun() {
+            slot_t element = NullSlot;
+            if (!camel::execute::detail::nextDeliveringRunElement(
+                    *frame_,
+                    *loop_,
+                    pending_,
+                    element)) {
+                pending_ = {};
+                return false;
+            }
+            walk_.answer  = element;
+            walk_.yielded = true;
+            return true;
+        }
+
         std::shared_ptr<TaskflowExecSchedPass> owner_;
         GraphPlan *plan_   = nullptr;
         ctx::Frame *frame_ = nullptr;
@@ -1392,10 +1434,18 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         /// activity is, so a producer that stopped between two pulls keeps what it computed.
         std::unique_ptr<ctx::ActiveFrameStore> frames_;
         PrlRegionWalk walk_;
+        const camel::runtime::ExecLoop *loop_ = nullptr;
         bool started_ = false;
+        camel::execute::detail::DeliveringRun pending_{};
     };
 
-    return std::make_unique<WalkActivity>(std::move(owner), plan, held, std::move(frames), walk);
+    return std::make_unique<WalkActivity>(
+        std::move(owner),
+        plan,
+        held,
+        std::move(frames),
+        walk,
+        construct);
 }
 
 namespace {
@@ -1416,9 +1466,28 @@ std::unique_ptr<camel::core::exec::StreamActivity> openRegionOnTaskflow(const ::
 // ---------------------------------------------------------------------------------------------
 
 const camel::runtime::Program *
-TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream & /*os*/) {
+TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     GUARD(graph != nullptr, "Taskflow requires a non-null runtime root graph.");
+    // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
+    // with a stop at the segment's end. This scheduler has no join activity yet, so a program whose
+    // reachable graphs hold one runs on the node VM's interpreter: the same program, the same
+    // values, the same order of segments -- the join is simply pulled on the one thread that runs
+    // it. The fallback is decided before any plan or thread state is built.
+    {
+        bool hasJoin = false;
+        for (camel::runtime::GCGraph *reachable :
+             camel::runtime::collectReachableGraphs(*program, graph)) {
+            if (!reachable->execPlan().joins.empty()) {
+                hasJoin = true;
+                break;
+            }
+        }
+        if (hasJoin) {
+            NodeVMSchedPass fallback(context_);
+            return fallback.apply(program, os);
+        }
+    }
     if (camel::profile::enabled()) {
         camel::profile::setBackend("std::prl");
     }
@@ -1734,23 +1803,45 @@ slot_t TaskflowExecSchedPass::evalGraph(
         // the frame in place; two graphs calling each other alternate between two frames.
         region.enter();
         auto *callerGraph = plan->graph;
-        auto *target      = programs_.of(callerGraph).calleeOf(*callerGraph, tailRef);
-        GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
+        const bool indirect = callerGraph->view().kindOf(tailRef) == camel::graph::NodeKind::Call;
+        GCGraph *target     = nullptr;
+        if (indirect) {
+            const auto withInputs = callerGraph->withInputsOf(tailRef);
+            GUARD(!withInputs.empty(), "Taskflow tail CALL must have function input.");
+            Function *func =
+                currFrame->get<Function *>(dataIndexOf(callerGraph, withInputs.front()));
+            target = func ? programs_.graphOf(func) : nullptr;
+            if (target == nullptr) {
+                camel::core::error::throwUnmaterializedCallTarget();
+            }
+        } else {
+            target = programs_.of(callerGraph).calleeOf(*callerGraph, tailRef);
+            GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
+        }
         GraphPlan *targetPlan = planFor(target);
         target                = targetPlan->graph;
-        // A boundary is never a tail call: replacing this graph's frame would run the callee
-        // inside this activation, and the fault domain its exit opens would then be this
-        // activation's instead of the call's. This is the scheduler's own guard -- `exec_plan`
-        // decides which calls are tail calls and refuses a boundary target there as well -- so a
-        // plan that still named one is answered by running the call on its own frame.
-        if (opensFaultBoundary(target)) {
-            return callGraph(target, targetPlan, region, [&](Frame *dest) {
-                camel::execute::fillFrameForDirectInvoke(currFrame, dest, callerGraph, tailRef);
-            });
+        // The entry graph's call of its callee keeps an activation of its own and counts, and a
+        // callee whose exit turns faults into errors opens a boundary of its own: neither is a
+        // replacement. Both run the call position as an ordinary call, with its rows and count.
+        if (region.thread().callDepth == 0 || opensFaultBoundary(target)) {
+            return executeCallNodeWithRows(callerGraph, tailRef, currFrame, region);
         }
-        Frame *lastFrame      = currFrame;
+        // What the call writes into the target frame is read before the caller frame may be
+        // reused or released; a self call would otherwise overwrite its own arguments.
+        camel::execute::StagedIndirectCall staged;
+        if (indirect) {
+            staged = camel::execute::stageIndirectCall(currFrame, callerGraph, tailRef, target);
+        }
+        Frame *const lastFrame = currFrame;
+        const auto fill        = [&](Frame *dest) {
+            if (indirect) {
+                camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
+            } else {
+                camel::execute::fillFrameForDirectInvoke(lastFrame, dest, callerGraph, tailRef);
+            }
+        };
         if (target == callerGraph) {
-            camel::execute::fillFrameForDirectInvoke(lastFrame, currFrame, callerGraph, tailRef);
+            fill(currFrame);
             continue;
         }
         TailFrames::Entry *entry = nullptr;
@@ -1767,9 +1858,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
                 // replaces the one open for this activation, so the count is the thread's as
                 // it stands. (A serial graph tail-calls serial graphs only: nothing comes back
                 // here.)
-                return handoff_->call(targetPlan->bytecodeEntry, target, region, [&](Frame *dest) {
-                    camel::execute::fillFrameForDirectInvoke(lastFrame, dest, callerGraph, tailRef);
-                });
+                return handoff_->call(targetPlan->bytecodeEntry, target, region, fill);
             }
             if (tailFrames.count < tailFrames.entries.size()) {
                 entry = &tailFrames.entries[tailFrames.count];
@@ -1791,7 +1880,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
         }
         plan      = entry->plan;
         currFrame = entry->frame;
-        camel::execute::fillFrameForDirectInvoke(lastFrame, currFrame, callerGraph, tailRef);
+        fill(currFrame);
     }
 
     region.enter();
@@ -1812,8 +1901,8 @@ void TaskflowExecSchedPass::runScope(
     //
     // The step of its own is a dependency the plan already states, and it is what "independent"
     // means here: an ordered operator is not a special case, it is the shape whose step i is always
-    // followed by the join of step i (`fold`, `foreach`, and the sequential steps of `reduce`'s
-    // pieces all wait for the step before starting the next one). The thread arriving here is
+    // followed by the join of step i (`fold`, `scan`, `pairwise_fold`, `pairwise_scan` and
+    // `foreach` all wait for the step before starting the next one). The thread arriving here is
     // inside one item list, and the item it runs next is the one the plan puts after the item it is
     // at; when that item waits for this one, the thread can only wait, so the work is not
     // independent and it runs in place. `PlanItem::nextWaits` is that answer for the step after an
@@ -2051,11 +2140,7 @@ void TaskflowExecSchedPass::runItems(
             break;
         }
         case ItemKind::Call:
-            // Temporary gate for the structured walk: the plan now marks a CALL in tail position,
-            // but the tail hand-off below resolves only a FUNC. A CALL runs as an ordinary call
-            // here until the structured walk gains its CALL tail path; the linear walk already
-            // checks Func and not Call. Remove this gate with that path.
-            if (item.tailCall && graph->view().kindOf(item.node) == camel::graph::NodeKind::Func) {
+            if (item.tailCall) {
                 tailNode.store(item.node, std::memory_order_release);
                 break;
             }
@@ -2188,9 +2273,8 @@ size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
 /// The index of the repetition whose Begin event is at topo index `at`, or SIZE_MAX.
 size_t eachStartingAt(const camel::runtime::ExecPlan &plan, size_t at) {
     for (const uint32_t code : plan.loopEventsAt(at)) {
-        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) ==
-            camel::runtime::ExecLoopEvent::Begin) {
-            return code / 3;
+        if (camel::runtime::execLoopEventOf(code) == camel::runtime::ExecLoopEvent::Begin) {
+            return camel::runtime::execLoopIndexOf(code);
         }
     }
     return SIZE_MAX;
@@ -2510,13 +2594,11 @@ void TaskflowExecSchedPass::runLinearBody(
             (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             break;
         case GCNodeKind::Func:
+        case GCNodeKind::Call:
             if (plan.isTailCall(nodeRef)) {
                 tailNode.store(nodeRef, std::memory_order_release);
                 return;
             }
-            (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
-            break;
-        case GCNodeKind::Call:
             (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
             break;
         case GCNodeKind::Data:
@@ -2524,7 +2606,9 @@ void TaskflowExecSchedPass::runLinearBody(
             break;
         case GCNodeKind::Loop:
         case GCNodeKind::Each:
-            // The rounds ran at the events of the plan; the state is the value.
+        case GCNodeKind::Join:
+            // The rounds ran at the events of the plan; the state is the value. A JOIN is one
+            // construct: the walk that meets its first segment writes the recipe and skips it.
             break;
         case GCNodeKind::Oper:
             if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
@@ -3975,7 +4059,7 @@ TaskflowExecSchedPass::runMarkedOperator(GCGraph *graph, gc_node_ref_t nodeRef, 
 slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame) {
     // On the calling thread: an operator decides itself whether its elements are worth
-    // tasks (runElements). A task graph per operator, as before, cost more than a `reduce`
+    // tasks (runElements). A task graph per operator, as before, cost more than a `fold`
     // over a handful of elements.
     //
     // A marked operator is an operator node like any other, so it runs through the one hook every
@@ -4089,6 +4173,7 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     // with the value left where the node put it.
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
+    case GCNodeKind::Join:
     case GCNodeKind::Bind:
     case GCNodeKind::Dead: {
         // The body runs as a flow on the executor and this thread waits for it. What that body
@@ -4483,8 +4568,10 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
 
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
-        // A loop's rounds and an each's rounds are the instructions of the plan's events, so
-        // neither runs a body of its own here.
+    case GCNodeKind::Join:
+        // A loop's rounds and an each's rounds are the instructions of the plan's events, and a
+        // join's segments are run by the consumption a pull opens, so none runs a body of its own
+        // here.
         return NullSlot;
 
     case GCNodeKind::Dead:
@@ -4576,7 +4663,9 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                 continue;
             case GCNodeKind::Loop:
             case GCNodeKind::Each:
-                // The rounds are the instructions of the plan's events, not tasks of this flow.
+            case GCNodeKind::Join:
+                // The rounds are the instructions of the plan's events, not tasks of this flow; a
+                // join's segments are run when its consumption pulls.
                 continue;
             case GCNodeKind::Dead:
                 // A node a rewrite removed is not in the flow.

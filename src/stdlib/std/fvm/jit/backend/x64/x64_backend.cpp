@@ -401,6 +401,10 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
         // What the loop is, before where its events are: a shape that cannot go native says so,
         // whatever the bytecode around it looks like (a loop over a sequence starts and tests at
         // the same place, and has no condition of its own).
+        if (loop.hasFilter) {
+            why("the loop has an if filter");
+            continue;
+        }
         if (loop.iterates) {
             why("the round takes the next element of a sequence");
             continue;

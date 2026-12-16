@@ -47,7 +47,9 @@ enum class OpCode : uint8_t {
     // The three events of a loop that is a region of the graph (camel/runtime/exec_plan.h,
     // ExecLoop; camel/execute/loop_frame.h). The extra word is the ExecLoop. LBEG starts the loop;
     // LTST runs after the condition and jumps to the pc in fastop[0] (the LEND) when the loop
-    // stops; LEND runs after the body and jumps to the pc in fastop[0] (the first instruction of
+    // stops; a loop's filter test is an LTST marked kLoopFilter that runs only the filter and jumps
+    // to the same LEND when the round is refused; LEND runs after the body and jumps to the pc in
+    // fastop[0] (the first instruction of
     // the round) when another round follows. Like a JUMP, the target is graph-relative until the
     // linker makes it absolute (getJumpTargetPc).
     LBEG,
@@ -294,6 +296,14 @@ struct BytecodeHeader {                  // 16 bytes
     /// LBEG's cut flag: the loop's rounds may be split between threads. Only a compile that asked
     /// for fork points writes it; std::fvm and std::jit leave it zero.
     static constexpr uint8_t kLoopCuttable = 1u << 0;
+    /// CALL's tail flag: the plan put this call through a function value in tail position. The
+    /// interpreter and the JIT driver ask the target's exit behavior and the entry level at run
+    /// time before reusing the activation, since a function value does not name its graph.
+    static constexpr uint8_t kTailCall = 1u << 0;
+    /// LTST's filter flag: the test runs only the loop's `if` filter (`loopFilter`) and jumps when
+    /// the filter refuses the round. It does not run the while condition or pull an element: the
+    /// unmarked LTST at the head of the round already did.
+    static constexpr uint8_t kLoopFilter = 1u << 1;
     data_idx_t result    = 0;            // 4 bytes
     data_idx_t fastop[2] = {0, 0};       // 8 bytes
 

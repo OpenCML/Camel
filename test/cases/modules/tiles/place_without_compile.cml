@@ -1,0 +1,18 @@
+/// A place without `tiles::compile` asks no pass for anything: the host computes the same
+/// values, and a place the pass would refuse (`tiles::gpu(1)`) is not refused.
+import tiles
+
+#on(tiles::gpu(0))
+func gpu(x: int) => int {
+    return x * 2
+}
+
+#on(tiles::gpu(1))
+func second(x: int) => int {
+    return x * 3
+}
+
+func main() {
+    println(gpu(2))
+    println(second(2))
+}

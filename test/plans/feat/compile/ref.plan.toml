@@ -698,7 +698,7 @@ verify_script = '''
 
 # A marked operator calls its element function once per element, so a reference that function
 # captures is used *at the operator's own position*: the plan lays that reference's give-back row
-# there, and the element function's end (`foreach`) or the node's own value (`reduce`) is where the
+# there, and the element function's end (`foreach`) or the node's own value (`fold`) is where the
 # row runs. The two programs are the two shapes -- a closure that packs the handle into itself, and
 # an accumulator that *is* the handle.
 #
@@ -762,11 +762,11 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "ref.reduce_takes_its_initial"
+name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `reduce` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, so the plan's give-back row at the operator's position (`PLAN_REF_MARKED main at 5 node 4 gives 1`, one `PLAN_REF_ENTRIES main at 5 give` row) must not release what the node's own value took over. Read without `--gc-stress`, all four back ends print the box's content and release it while they run (`released=1 live=0`); std::nvm and std::prl answered `state.get: the value is not a reference` when the row was run as well."
+desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, so the plan's give-back row at the operator's position (`PLAN_REF_MARKED main at 5 node 4 gives 1`, one `PLAN_REF_ENTRIES main at 5 give` row) must not release what the node's own value took over. Read without `--gc-stress`, all four back ends print the box's content and release it while they run (`released=1 live=0`); std::nvm and std::prl answered `state.get: the value is not a reference` when the row was run as well."
 kind = "behavior"
-case = "../../../cases/compile/ref/ref_reduce_takes_its_initial.cml"
+case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]

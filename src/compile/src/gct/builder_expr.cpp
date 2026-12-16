@@ -1827,7 +1827,9 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
 
 /*
 LoopExpr(state, binder) : Repeated Data inits, Optional Data sequence, Optional Data condition,
-                          StmtBlock body ;
+                          Optional Data filter, StmtBlock body ;
+The filter child is written only when the loop has an `if`; without it the body is the fourth child,
+with it the fifth (src/parse/include/camel/parse/ast/data.h, LoopExprLoad).
 A loop (design principles 3.10) becomes one LOOP node (camel/compile/gct/node.h,
 Node::loopKind): the first values and the sequence are expressions where the loop is; the
 condition and the body are scopes of their own, the way the arms of an `if` are; a loop body
@@ -1839,7 +1841,13 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     ENTER("LoopExpr");
     const auto &load    = ast->loadAs<AST::LoopExprLoad>();
     const auto &condAst = ast->optAtAs<AST::DataLoad>(2);
-    const bool hasFor   = load->hasFor();
+    // The filter child is there only with an `if` (LoopExprLoad): the first values are one Repeated
+    // child however many state names the head has, so the node has four children without a filter
+    // and five with it. The body is child 3 or 4; reading the count keeps a loop without `if`
+    // exactly the four children and the AST snapshot it always had.
+    const bool hasFilter  = ast->size() == 5;
+    const auto &filterAst = hasFilter ? ast->optAtAs<AST::DataLoad>(3) : nullptr;
+    const bool hasFor     = load->hasFor();
     const auto kind = hasFor
                           ? (condAst ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For)
                           : camel::core::LoopKind::While;
@@ -1855,6 +1863,9 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
         elements.push_back(name.toString());
     }
     node_ptr_t loopNode = tree_->makeLoop(kind, state, elements);
+    if (filterAst) {
+        loopNode->setLoopFilter();
+    }
     setOriginFromAst(context_, loopNode, ast, camel::source::OriginKind::GctNode, "gct.loop");
     // The head may write the type of its states (`loop acc: int[] = []`): each is resolved where
     // the loop stands, in the order the states are written, and stands as a TYPE child after the
@@ -1895,10 +1906,23 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
         *condExec << visitData(condAst);
         *loopNode << condExec;
     }
+    // The filter: an EXEC of its own, after the condition and before the body, whose value is the
+    // bool that says whether the round runs.
+    if (filterAst) {
+        node_ptr_t filterExec = makeExec();
+        setOriginFromAst(
+            context_,
+            filterExec,
+            filterAst,
+            camel::source::OriginKind::GctNode,
+            "gct.loop.filter");
+        *filterExec << visitData(filterAst);
+        *loopNode << filterExec;
+    }
     // The body: its value is the next state, so a `return` in it ends the body with that
     // value, as in an arm whose value is used.
     enterArmOf(ast, false);
-    *loopNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(3));
+    *loopNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(hasFilter ? 4 : 3));
     for (const node_ptr_t &typeNode : stateTypeNodes) {
         *loopNode << typeNode;
     }

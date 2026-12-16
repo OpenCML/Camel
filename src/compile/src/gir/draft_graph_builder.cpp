@@ -295,6 +295,10 @@ runtime::DraftNodeRef DraftGraphBuilder::addRegionEachNode(
         draft().addEachNode(runtime::GCEachBody{.join = join, .spaceForm = spaceForm}, type));
 }
 
+runtime::DraftNodeRef DraftGraphBuilder::addRegionJoinNode(camel::core::type::Type *type) {
+    return ref(draft().addJoinNode(type));
+}
+
 runtime::DraftNodeRef
 DraftGraphBuilder::addRegionPortNode(camel::core::type::Type *type, std::string name) {
     const auto slotIndex            = addRuntimeSlot(type);

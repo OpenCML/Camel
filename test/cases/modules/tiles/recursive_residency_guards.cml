@@ -1,6 +1,8 @@
+import tiles
+
 import { sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func fork_total(x: f32[...]) => f32 { return sum(x) }
 func forked(x: f32[...], n: int, last: f32) => f32 {
     return if n == 0 then last else sync {
@@ -10,7 +12,7 @@ func forked(x: f32[...], n: int, last: f32) => f32 {
     }
 }
 
-#gpu
+#on(tiles::gpu(0))
 func changed_total(x: f32[...]) => f32 { return sum(x) }
 func changed(x: f32[...], n: int, last: f32) => f32 {
     return if n == 0 then last else sync {
@@ -19,7 +21,7 @@ func changed(x: f32[...], n: int, last: f32) => f32 {
     }
 }
 
-#gpu
+#on(tiles::gpu(0))
 func shared_total(x: f32[...]) => f32 { return sum(x) }
 func shared(x: f32[...], n: int, last: f32) => f32 {
     return if n == 0 then last else sync {
@@ -28,7 +30,7 @@ func shared(x: f32[...], n: int, last: f32) => f32 {
     }
 }
 
-#gpu
+#on(tiles::gpu(0))
 func alias_total(x: f32[...]) => f32 { return sum(x) }
 func written(x: f32[...], n: int, last: f32) => f32 {
     return if n == 0 then last else sync {
@@ -39,7 +41,7 @@ func written(x: f32[...], n: int, last: f32) => f32 {
     }
 }
 
-#gpu
+#on(tiles::gpu(0))
 func mutual_total(x: f32[...]) => f32 { return sum(x) }
 func left(x: f32[...], n: int, last: f32) => f32 {
     return if n == 0 then last else right(x, n - 1, mutual_total(x))
@@ -50,10 +52,10 @@ func right(x: f32[...], n: int, last: f32) => f32 {
 
 type Worker = () => f32 pure
 
-#cpu
+#on(host)
 func host_first(x: f32[...]) => f32 { return x[0] }
 
-#gpu
+#on(tiles::gpu(0))
 func dormant_total(x: f32[...]) => (f32, Worker) {
     return (sum(x), func () => f32 { return host_first(x) })
 }
@@ -64,7 +66,7 @@ func dormant(x: f32[...], n: int, last: f32) => f32 {
     }
 }
 
-#gpu
+#on(tiles::gpu(0))
 func observed_total(x: f32[...]) => (f32, Worker) {
     return (sum(x), func () => f32 { return host_first(x) })
 }

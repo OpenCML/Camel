@@ -286,7 +286,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
     auto *stream = dynamic_cast<::Stream *>(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
-    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
+    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion() && !stream->isJoin())) {
         // Neither form: the space holds no stream value at all. A construction whose own value
         // is a stream was planned to hand one over, so this value is one the plan did not make
         // for this space -- and either way the loop has nothing to read, which is said here
@@ -299,7 +299,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
             "",
             nullptr,
             camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-    } else if (stream->isRegion()) {
+    } else if (stream->isRegion() || stream->isJoin()) {
         // A region's elements are made by running the graph and the construct the recipe names,
         // and running a graph is a back end's work: the back end that runs this loop installs
         // the opener that starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A
@@ -418,8 +418,19 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
     }
     // A region's element is the value its producer handed out, because the elements were made and
     // there is no position to read them at.
-    while (!activity->done()) {
+    for (;;) {
+        activity = camel::core::context::FrameActivities::at(&frame, activation);
+        if (activity == nullptr || activity->done()) {
+            return false;
+        }
         activity->resume();
+        if (std::unique_ptr<camel::core::exec::StreamActivity> child = activity->handover()) {
+            // The consumption reached the stream it ends with and gave its remaining work to the
+            // child: the place holds the child from here on, so a chain of joins costs one
+            // activity, not one per join.
+            camel::core::context::FrameActivities::replace(&frame, activation, std::move(child));
+            continue;
+        }
         slot_t pulled = NullSlot;
         if (activity->delivered(pulled)) {
             out = target != nullptr ? camel::core::rtdata::materializeCallResult(pulled, target)
@@ -427,7 +438,100 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
             return true;
         }
     }
-    return false;
+}
+
+/// The run one delivering round hands out, and how far the delivery has read it. A run is an array
+/// read at the round's index, or a stream whose consumption lives in the producer frame's
+/// activation table (`ExecLoop::runCursorSlot`); both are read out of the frame on every pull, so a
+/// collection that moves what a slot holds does not leave the activity naming an old value.
+struct DeliveringRun {
+    enum class Kind : uint8_t { None, Array, Stream };
+    Kind kind                                  = Kind::None;
+    std::size_t index                          = 0;
+    const camel::core::type::Type *elementType = nullptr;
+};
+
+/// Starts the run of the round that just ended, when the construct delivers one. An array run is
+/// read at its places directly; a stream run opens its consumption at the run's activation. None
+/// when the round hands no run, or when it hands a value the delivery does not read (a stream run
+/// this plan has no activation for is the caller's defect and is refused).
+CAMEL_ALWAYS_INLINE DeliveringRun
+beginDeliveringRun(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    DeliveringRun run;
+    if (!(loop.delivers && loop.handsOutARun)) {
+        return run;
+    }
+    const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
+    slot_t value                             = frame.get<slot_t>(slot);
+    const camel::core::type::Type *runType   = nullptr;
+    if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
+        auto *tuple = camel::core::rtdata::fromSlot<::Tuple *>(value);
+        if (tuple == nullptr) {
+            return run;
+        }
+        const std::size_t at  = loop.layout.bodyCollectionResultIndex(0);
+        value                 = tuple->get<slot_t>(at);
+        const auto *tupleType = dynamic_cast<const camel::core::type::TupleType *>(
+            frame.typeAt<camel::core::type::Type>(slot));
+        runType = tupleType != nullptr ? tupleType->typeAt(at) : nullptr;
+    } else {
+        runType = frame.typeAt<camel::core::type::Type>(slot);
+    }
+    if (runType == nullptr) {
+        return run;
+    }
+    if (runType->code() == camel::core::type::TypeCode::Array) {
+        run.kind = DeliveringRun::Kind::Array;
+        run.elementType =
+            static_cast<const camel::core::type::ArrayType *>(runType)->firstDimensionElement();
+        return run;
+    }
+    if (runType->code() == camel::core::type::TypeCode::Stream) {
+        run.kind        = DeliveringRun::Kind::Stream;
+        run.elementType = static_cast<const camel::core::type::StreamType *>(runType)->elemType();
+        GUARD(
+            loop.runCursorSlot != UINT32_MAX,
+            "A stream run's consumption has a place in the frame's activity table.");
+        openOneStreamConsumption(frame, loop, loop.runCursorSlot, value);
+    }
+    return run;
+}
+
+/// The next element of the round's run. False when the run has no element left; the run is then
+/// cleared, and the caller goes on to the next round. An array run whose last element was handed
+/// out still reports the run as its kind until this is asked again, exactly as a stream's consumer
+/// reports its end only on the pull after its last element.
+CAMEL_ALWAYS_INLINE bool nextDeliveringRunElement(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, DeliveringRun &run,
+    slot_t &element) {
+    if (run.kind == DeliveringRun::Kind::None) {
+        return false;
+    }
+    if (run.kind == DeliveringRun::Kind::Stream) {
+        if (!pullOneStreamElement(frame, loop, loop.runCursorSlot, run.elementType, element)) {
+            run.kind = DeliveringRun::Kind::None;
+            return false;
+        }
+        return true;
+    }
+    const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
+    slot_t value                             = frame.get<slot_t>(slot);
+    if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
+        auto *tuple = camel::core::rtdata::fromSlot<::Tuple *>(value);
+        if (tuple == nullptr) {
+            run.kind = DeliveringRun::Kind::None;
+            return false;
+        }
+        value = tuple->get<slot_t>(loop.layout.bodyCollectionResultIndex(0));
+    }
+    auto *array = camel::core::rtdata::fromSlot<::Array *>(value);
+    if (array == nullptr || run.index >= array->size()) {
+        run.kind = DeliveringRun::Kind::None;
+        return false;
+    }
+    element = loopRoundValue(array, run.index, run.elementType);
+    ++run.index;
+    return true;
 }
 
 /// One pull of a space that is one stream: the element this round stands for, written into the port
@@ -595,6 +699,10 @@ eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecL
 /// condition makes one every round. Asked where a repetition delivers its rounds as a stream: the
 /// pull that ends the walk reads this before handing the round's value out.
 inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.hasFilter &&
+        !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot))) {
+        return false;
+    }
     return !loop.hasCond ||
            camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
 }
@@ -612,6 +720,18 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
         ASSERT(
             frame.get<slot_t>(loop.stateSlot) == NullSlot,
             "An EACH whose value is `void` starts with the null slot and nothing writes it.");
+        return;
+    }
+    if (loop.handsOutARun) {
+        // A round hands out a run instead of one element, so the value is built by appending the
+        // runs' elements as the rounds end (`joinEachRound`): it has no count to preallocate, as a
+        // `Keep` has none.
+        frame.set(
+            loop.stateSlot,
+            ::Array::create(
+                camel::core::mm::autoSpace(),
+                frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot),
+                0));
         return;
     }
     if (loop.delivers) {
@@ -692,6 +812,29 @@ inline void joinEachRound(
         // stream is made in and stays untouched here. Nothing is collected, so no position is
         // written and nothing is appended.
         frame.set(roundValueSlotOf(loop), frame.get<slot_t>(loop.bodyResultSlot));
+        return;
+    }
+    if (loop.handsOutARun) {
+        // The round handed out a run: its elements join the value where the round stands, in round
+        // order. They are appended one at a time, the way a `Keep` grows, because the number of
+        // runs -- and so of elements -- is not known before the rounds end.
+        ::Array *run = frame.get<::Array *>(loop.bodyResultSlot);
+        GUARD(run != nullptr, "A spread round's run is an array, and this round gave none.");
+        requireFirstDimension(run, loop.origin);
+        const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+        ::Array *value        = frame.get<::Array *>(loop.stateSlot);
+        if (!value->appendableInPlace()) {
+            ::Array *copy = static_cast<::Array *>(
+                value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
+            value = copy;
+            frame.set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
+        }
+        const size_t count = run->size();
+        for (size_t i = 0; i < count; ++i) {
+            value->appendSlot(
+                loopRoundValue(run, i, arrayType->firstDimensionElement()),
+                arrayType);
+        }
         return;
     }
     if (loop.join == camel::runtime::ExecLoop::Join::First ||
@@ -1009,7 +1152,27 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
         frame,
         loop,
         tupleSpace ? first + 1 + loop.cursorCount : first + (loop.iterates ? 1 : 0));
+    if (loop.hasFilter) {
+        // The filter's ports follow the body's in the table and have the same element shape: the
+        // element (or the round number and stream components of a paired space), then the state.
+        // Copy the element ports the body just bound instead of binding them again; for a space
+        // that is a stream that would pull a second element.
+        const size_t elementPorts = tupleSpace ? 1 + loop.cursorCount : (loop.iterates ? 1 : 0);
+        for (size_t i = 0; i < elementPorts; ++i) {
+            frame.set(
+                loop.slots[loop.filterPortsOffset + i],
+                frame.get<slot_t>(loop.slots[first + i]));
+        }
+        detail::bindLoopState(frame, loop, loop.filterPortsOffset + elementPorts);
+    }
     return false;
+}
+
+/// The filter has run: true when the round's filter refused it, so the interpreter jumps to the
+/// event that ends the round. A refused round runs no body, keeps the state and hands out nothing;
+/// `loopEnd` reads the same result and advances the round without changing any of them.
+inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    return !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot));
 }
 
 /// A run that is unwinding abandons every loop it was still inside of. Each frame the pool holds
@@ -1125,6 +1288,22 @@ inline bool loopEnd(
         detail::bindEachRound(frame, loop, static_cast<size_t>(round + 1), 0, loop.condPortCount);
         return true;
     }
+    if (loop.hasFilter &&
+        (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) &&
+        !fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot))) {
+        // The filter refused this round: no body, no state hand-over, no collected or delivered
+        // value, and no position is left for it. The round still advances, and the next one starts
+        // at `begin` (the while condition reads the state the round before left).
+        frame.set(loop.roundSlot, toSlot(round + 1));
+        roundDone(loop, static_cast<size_t>(round + 1));
+        if (camel::profile::enabledInline()) [[unlikely]] {
+            camel::profile::loopRound(loop.origin);
+        }
+        if (loop.hasCond) {
+            detail::bindLoopState(frame, loop, loop.stateCount);
+        }
+        return true;
+    }
     if (!loop.stateComponents) {
         detail::LoopFrameHost host{frame, loop};
         if (loop.collectionCount == 0) [[likely]] {
@@ -1132,6 +1311,12 @@ inline bool loopEnd(
             // takeLoopRound would only have done this (loop_driver.h). Spelled out here because
             // the call is measurable a round in the shapes that do not keep the state as its
             // components (one value of state, or a tuple the plan could not elide).
+            host.setStateValue(frame.get<slot_t>(loop.bodyResultSlot));
+        } else if (loop.delivers && loop.handsOutARun) {
+            // A loop that delivers a stream and whose round hands out a run does not collect the
+            // run: its body result (the states and the run after them) is the round's value, and
+            // the producer hands the run's elements out before the next round. The state values
+            // are read back out of the same tuple by the next round's binding.
             host.setStateValue(frame.get<slot_t>(loop.bodyResultSlot));
         } else {
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
@@ -1188,9 +1373,9 @@ inline size_t stepLoops(
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
     for (const uint32_t code : plan.loopEventsAt(at)) {
-        const uint32_t index                 = code / 3;
+        const uint32_t index                 = camel::runtime::execLoopIndexOf(code);
         const camel::runtime::ExecLoop &loop = plan.loops[index];
-        const auto event                     = static_cast<ExecLoopEvent>(code % 3);
+        const auto event                     = camel::runtime::execLoopEventOf(code);
         // The guard of an EACH with a condition (ExecLoop::guard) tests the round the repetition
         // resumes at: a round after the first is found missing where the one before it ends
         // (loopEnd) when the space is counted, and the ports a condition reads are bound there. A
@@ -1215,6 +1400,11 @@ inline size_t stepLoops(
             break;
         case ExecLoopEvent::Test:
             if (loopTest(frame, loop) && loop.position != at) {
+                return loop.position;
+            }
+            break;
+        case ExecLoopEvent::Filter:
+            if (loopFilter(frame, loop) && loop.position != at) {
                 return loop.position;
             }
             break;

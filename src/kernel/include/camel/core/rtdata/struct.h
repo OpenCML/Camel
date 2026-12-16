@@ -183,7 +183,7 @@ class Struct : public rtdata::Object {
                 structType == nullptr ? std::string("no fields")
                                       : std::to_string(structType->size()) + " fields"));
         // A view is not a value: if one reaches a real store, turn it into a real Struct/Tuple
-        // here. This is the boundary the read path relies on (map/filter/reduce/foreach). Only
+        // here. This is the boundary the read path relies on (map/filter/fold/foreach). Only
         // an aggregate field can hold one, so the common scalar write pays no call.
         const type::Type *fieldType = structType->typeAt(index);
         slot_t slot                 = rtdata::toSlot(value);

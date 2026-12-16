@@ -80,6 +80,8 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
         return std::format("the condition of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::LoopBody:
         return std::format("the body of LOOP {} (region {})", region.owner, control);
+    case GCRegionKind::LoopFilter:
+        return std::format("the filter of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::EachBody:
         return std::format("the body of EACH {} (region {})", region.owner, control);
     case GCRegionKind::EachCond:
@@ -219,11 +221,12 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
         }
     }
 
-    // The condition and the body of a loop are regions of where the loop is: a LOOP inside a
-    // branch arm has that arm as the region around its parts, a loop inside another loop's part
-    // the other loop's region, a loop in the body the body. A part region left in another region
-    // (moved out of the arm, or built with the wrong parent) is scheduled where the loop does not
-    // run: the loop would bind the ports of the part, or the part's nodes would run outside it.
+    // The condition, the filter and the body of a loop are regions of where the loop is: a LOOP
+    // inside a branch arm has that arm as the region around its parts, a loop inside another
+    // loop's part the other loop's region, a loop in the body the body. A part region left in
+    // another region (moved out of the arm, or built with the wrong parent) is scheduled where the
+    // loop does not run: the loop would bind the ports of the part, or the part's nodes would run
+    // outside it.
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         if (!live[ref] || (*it)->kind != GCNodeKind::Loop) {
@@ -231,8 +234,9 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
         }
         const auto parts    = regions.loopPartsOf(ref);
         const uint32_t here = controlOf(ref);
-        const std::array<std::pair<uint32_t, const char *>, 2> named{
+        const std::array<std::pair<uint32_t, const char *>, 3> named{
             std::pair{parts[0], "condition"},
+            std::pair{regions.loopFilterOf(ref), "filter"},
             std::pair{parts[1], "body"}};
         for (const auto &[part, what] : named) {
             if (part == 0) {
@@ -247,9 +251,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             fail(
                 graph,
                 std::format(
-                    "{} is in {} but its {} region {} is a region of {}: the condition and the "
-                    "body "
-                    "of a loop are regions of where the loop is",
+                    "{} is in {} but its {} region {} is a region of {}: the condition, the filter "
+                    "and the body of a loop are regions of where the loop is",
                     describe(program, graph, ref),
                     describeControl(graph, here),
                     what,

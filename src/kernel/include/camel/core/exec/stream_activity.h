@@ -37,6 +37,10 @@ class StreamActivity {
         (void)element;
         return false;
     }
+    /// A consumption that has reached the stream it ends with gives the rest of its work to that
+    /// child, and is not resumed again. The consumer puts the child where this activity stood
+    /// (`FrameActivities::replace`); null when there is no such child.
+    virtual std::unique_ptr<StreamActivity> handover() { return nullptr; }
 };
 
 /// Opens one consumption of a `Region` recipe. A region's elements are made by running the graph

@@ -1,8 +1,10 @@
+import tiles
+
 import { sum } from tensor
 
 type Worker = () => f32 pure
 
-#gpu
+#on(tiles::gpu(0))
 func prepare(x: f32[...]) => (f32, Worker) {
     let z = x + x
     let inner = func () => f32 { return sum(x + z) }

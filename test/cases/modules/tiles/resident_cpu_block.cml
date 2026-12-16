@@ -1,5 +1,5 @@
 /**
- * A `#cpu` block between two device regions (docs/design/gpu/README.cn.md 2.4 and 3.2): the label
+ * A `#on(host)` block between two device regions (docs/design/gpu/README.cn.md 2.4 and 3.2): the label
  * says where the statements run, so the value the block reads is written back for it and the value
  * it writes goes back to the device. `TILES_RESIDENCY` names both boundaries -- one download (the
  * block reads the one device value it works on, `y`) and one upload (the value it writes) -- and the
@@ -7,13 +7,15 @@
  * it computes.
  */
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func step(x: f32[2]) => f32[2] sync {
     let y = x + x
     var out: f32[2] = y
-    #cpu
+    #on(host)
     {
         sync {
             out = (y + y) as f32[2]

@@ -1,0 +1,19 @@
+/**
+ * Verifies an aggregate written as `pairwise_fold` is the order-independent sum of integer data:
+ * the tree is fixed by the number of elements, so the answer does not depend on where the combining
+ * starts, and the pairs of one layer have no order among them.
+ */
+
+func main() sync {
+    let n = 16
+    let nums = (1 .. (n + 1))->to_array()
+    let actual = nums->pairwise_fold<func (acc: int, item: int) => int {
+        acc + item
+    }>
+    let expected = n * (n + 1) / 2
+
+    'sum = {}'->format<actual>->println
+    'expected = {}'->format<expected>->println
+
+    if actual == expected then 0 else 1
+}

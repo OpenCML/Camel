@@ -76,6 +76,9 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// The innermost branch the walk is inside: where its arms start and end, and where a taken
         /// arm's end skips to. `kNoPosition` when the walk is in none.
         size_t tillPos = kNoPosition, skipPos = kNoPosition, mergePos = kNoPosition;
+        /// Where a walk that runs one JOIN segment stops (exclusive): `kNoPosition` for a walk of a
+        /// whole graph or a producer's construct, whose end is the graph's.
+        size_t stopPosition = kNoPosition;
         /// Every branch the walk is inside, outermost first: (start, end) in `topo`, which is what
         /// a skip from an arm has to respect.
         std::vector<std::pair<size_t, size_t>> enclosingArms;
@@ -210,6 +213,11 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// and not a second run.
     std::unique_ptr<camel::core::exec::StreamActivity>
     openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner);
+    /// Opens one consumption of a join recipe (`Form::Join`): its segments are walked in order,
+    /// one segment range at a time, each in the consumption's frame; a segment that hands out a
+    /// stream is consumed until it ends, and the last one is handed to the consumer to take over.
+    std::unique_ptr<camel::core::exec::StreamActivity>
+    openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner);
 
   private:
     /// The activities this pass has opened and still holds: one per walk that stopped with work

@@ -1,7 +1,7 @@
 /**
  * An effect a call performs keeps its place when the branch it was written in is folded away.
  *
- * `sum` computes with `reduce`, an operator declared to have effects (`:mark/reduce_arr`,
+ * `sum` computes with a `fold`, whose loop reduction is marked as an effect (`:mark/reduce_arr`,
  * src/kernel/builtin/executors/builtin.cpp, `{.pure = false, .callsGraphs = true}`): the program observes
  * its running whether or not anything reads what it returns. `pick` calls it in the arm of a branch
  * whose condition is a constant, and `main` never reads the result, so `std::cxx::fold` takes the
@@ -9,7 +9,7 @@
  *
  * Before the fix the inlined body's tail was a GATE that the fold's branch pruning left with no
  * wait, and the commit dissolved it as "plain forwarding" -- which it was not, because that gate was
- * the last reader of the reduce. The pass then failed the graph with
+ * the last reader of the reduction. The pass then failed the graph with
  *
  *     graph 'main' has effect node 36 ('std:mark/reduce_arr') with neither a read of its value nor a
  *     place in its chain

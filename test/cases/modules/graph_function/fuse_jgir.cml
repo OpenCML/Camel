@@ -1,0 +1,44 @@
+// The fused graph read as a JSON GIR document: one loop in place of the producer and the
+// effect-only consumer, with the gate that orders the round's effects and the loop's result.
+import std
+import { Node, Graph, NodeKind, nodes, kind, inputs, fuse } from graph
+
+func one() => int sync {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(i)
+        i + 1
+    }
+    loop for x in p do sync {
+        println(x)
+    }
+    return 0
+}
+
+func isLoop(n: Node) => bool {
+    return kind(n) == NodeKind::Loop
+}
+
+func isConsumer(n: Node) => bool {
+    let ins = inputs(n)
+    return kind(n) == NodeKind::Loop && len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
+}
+
+func consumers(g: Graph) => Node[] {
+    return nodes(g)->filter<isConsumer>
+}
+
+func main() sync {
+    let made = edit d = one {
+        let cs = consumers(d)
+        fuse(cs[0])
+    }
+    let edited = made !! one
+    let printed = match edited->std::jgir<canonical: true> {
+        case error e => false
+        case f => true
+    }
+    println(`[jgir] ok=${printed}`)
+    println(`[jgir] loops=${view g = edited { len(nodes(g)->filter<isLoop>) }}`)
+    println('[jgir] after')
+    edited()
+}

@@ -5,7 +5,7 @@
  * `xs->fold<math::min, xs[0]>` had no overload to take, so the call site reported
  * `'math::min' is used as a value here, but it names an operator with 6 signatures`, a message
  * about arity where the real reason was a missing element type. Both halves of this case were red
- * before the overloads existed, with that diagnostic at the two `reduce` lines of `stdlib/array.cml`
+ * before the overloads existed, with that diagnostic at the two `fold` lines of `stdlib/array.cml`
  * and at every `math::min`/`max`/`abs` call written here.
  *
  * **The reading this case pins.** `min`, `max` and `abs` are exact per-element operations on the

@@ -96,12 +96,12 @@ using type::TupleType;
 using type::Type;
 using type::TypeCode;
 
-/// The operators `tiles::compile` writes when it lowers a `#gpu` body: the transfer into a device
-/// block, a block's own execution, the transfer back out, and the retention of one. A derivative
-/// never has a rule for any of them -- they are the lowering's nodes and not the program's -- so a
-/// refusal that meets one is naming a missing pass rather than a missing rule. The design asks for
-/// exactly that ordering: a scope's transforms are expanded by `std::macro` before `tiles::compile`
-/// runs, and `tiles::compile` is that expansion's consumer, not its author
+/// The operators `tiles::compile` writes when it lowers a `#on(tiles::gpu(0))` body: the transfer
+/// into a device block, a block's own execution, the transfer back out, and the retention of one. A
+/// derivative never has a rule for any of them -- they are the lowering's nodes and not the
+/// program's -- so a refusal that meets one is naming a missing pass rather than a missing rule.
+/// The design asks for exactly that ordering: a scope's transforms are expanded by `std::macro`
+/// before `tiles::compile` runs, and `tiles::compile` is that expansion's consumer, not its author
 /// (`docs/design/gpu/README.cn.md` 2.6).
 bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     return uri == "tiles:upload_block" || uri == "tiles:download_block" ||
@@ -1918,6 +1918,7 @@ void ForwardRewrite::run() {
         case camel::graph::NodeKind::Oper:
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Join:
             break;
         }
     }
@@ -3570,6 +3571,7 @@ std::string Backward::producerOf(gc_node_ref_t gradient) const {
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         return "the derivative rule";
     }
 }
@@ -4272,6 +4274,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         break;
     }
     return "the function is computed at run time";
@@ -4364,11 +4367,12 @@ void Backward::visit(gc_node_ref_t node) {
                 "tape although a gradient reached it (a defect)",
                 whereIs(forward().nodeOrigin(node))));
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         // An EACH is no more taped than a LOOP that was not rewritten, and the same reasoning says
         // no gradient can reach it: reaching this arm is a defect in the rewrite, as for the LOOP
-        // arm above. This arm is listed rather than reached through `default:`, so its number is
-        // the view's: this arm and the nine above are the view's ten kinds, and the number printed
-        // is the view's.
+        // arm above. A JOIN is the same: it has no tape. These arms are listed rather than reached
+        // through `default:`, so their numbers are the view's: these arms and the nine above are
+        // the view's eleven kinds, and the number printed is the view's.
         fail(
             std::format(
                 "cannot differentiate through node kind {}",
@@ -5003,11 +5007,11 @@ void Engine::build(Pending &pending) {
     forward.setFuncType(forwardType);
 
     // The pullback carries the tags of the source's body. A derived graph runs the source's code,
-    // and placement is one of the tags a body carries -- `#gpu` written on the function is a fact
-    // of its body region, and the back end reads it there -- so the backward of a device function
-    // is device code, not a host graph to run node by node. The decoded source keeps its body's
-    // tags; the pullback is opened empty, so it is given them here, where the two graphs are handed
-    // over.
+    // and placement is one of the tags a body carries -- `#on(tiles::gpu(0))` written on the
+    // function is a fact of its body region, and the back end reads it there -- so the backward of
+    // a device function is device code, not a host graph to run node by node. The decoded source
+    // keeps its body's tags; the pullback is opened empty, so it is given them here, where the two
+    // graphs are handed over.
     const camel::core::attr::AttrSetId sourceTags = pending.source->graph().region(0).attrs;
     if (sourceTags != camel::core::attr::kNoAttrs) {
         pullback.setRegionAttrs(0, sourceTags);

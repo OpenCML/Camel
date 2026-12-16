@@ -8,7 +8,7 @@ tags = ["perf", "slow", "cc", "rq2", "h2", "jit"]
 #
 #   C0  std::macro std::fvm                            the four-section program as it is
 #   C1  std::macro jit::compile 'std::jit hot_threshold=0'   `#jit` above `section_scalar`
-#   C2  std::macro tiles::compile std::fvm             `#gpu` above `logits`, on the variant
+#   C2  std::macro tiles::compile std::fvm             `#on(tiles::gpu(0))` above `logits`, on the variant
 #                                                      `four_stage_check.py` writes
 #   C3  the eval section exported to ONNX and run by ONNX Runtime
 #
@@ -24,7 +24,7 @@ tags = ["perf", "slow", "cc", "rq2", "h2", "jit"]
 # and exits non-zero rather than being left out or filled with something else.
 #
 # The two marks are the design's: `#jit` on the scalar feature work (`four_stage.cml#section_scalar`),
-# `#gpu` on the small network (`four_stage.cml#logits` says the C2 variant writes it there and nothing
+# `#on(tiles::gpu(0))` on the small network (`four_stage.cml#logits` says the C2 variant writes it there and nothing
 # else does).  The tagged section's call is a plain call, which is what `jit::compile` rewrites.
 #
 # A pointed run of a `perf/` plan: `-Plan test/plans/perf/rq2_c1.plan.toml`, not part of any

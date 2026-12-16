@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 16, 2026
- * Updated: Dec. 04, 2026
+ * Updated: Dec. 17, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -775,7 +775,7 @@ void checkRegions() {
             regions[1].members==std::vector<size_t>{3} && regions[1].inputs==std::vector<size_t>({1,2}));
     // The boundary the residency conclusion answers: host inputs are written to the device side,
     // observed outputs are written back for the host, and a value one segment hands to the next in
-    // the same block is no transfer at all. Nodes 1 and 3 are written in a `#gpu` scope, node 2 is
+    // the same block is no transfer at all. Nodes 1 and 3 are written in a `#on(tiles::gpu(0))` scope, node 2 is
     // host code reading node 1, and the graph returns to the host, so 1 and 3 are observed.
     ResidencyFacts detourFacts;
     detourFacts.values.resize(4);

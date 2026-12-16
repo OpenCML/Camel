@@ -1,10 +1,12 @@
+import tiles
+
 import { permute, reshape, shape } from tensor
 
 func reverse_axes(rank: int) => int[] {
     return range(0, rank, 1)->map<func (i: int) => int { rank - 1 - i }>
 }
 
-#gpu
+#on(tiles::gpu(0))
 func reverse(x: f32[...]) => f32[...] {
     return permute<reverse_axes(len(shape(x)))>(x)
 }
@@ -13,7 +15,7 @@ func reshape_to(x: f32[...], extents: int[]) => f32[...] {
     return reshape<extents>(x)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func like(x: f32[...], model: f32[...]) => f32[...] {
     return reshape_to(x, shape(model))
 }

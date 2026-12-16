@@ -1,0 +1,32 @@
+/**
+ * Uses wall-clock time as a correctness proxy: PRL should not serialize an `each` whose rounds are
+ * independent sleeps. Eight sleeps of 200 ms one after another take at least 1.6 s, however fast the
+ * machine. The bound is one sleep less, 1.4 s: under it at least two sleeps overlapped. Waiting
+ * longer than asked only adds time, so a slow or loaded runner cannot pass a serialized run, and a
+ * run with as few as two workers (four rounds, 0.8 s) keeps 0.6 s for its overhead.
+ *
+ * The repetition is an `each`, and the promise it keeps is the one design principles 3.6 states. A
+ * sleep is `until(now() + d)`, and a wait's access to the clock happens at the moment of arrival and
+ * not while it is held, so two rounds' waits do not conflict and nothing orders them: an effect
+ * alone is not a reason to order the rounds.
+ *
+ * The round gives `0` because an `each` is a value built from what its rounds give; the design makes
+ * a `void` body's value `void` and the front end does not accept that spelling yet.
+ */
+
+import { now, sleep } from time
+
+func main() sync {
+    let jobs = (0 .. 8)->to_array()
+    let delay_ms = 200
+
+    let start = now()
+    each for i in jobs do {
+        sleep(float(delay_ms) / 1000.0)
+        0
+    }
+    let duration = now() - start
+
+    'each duration = {:.3f}s'->format<duration>->println
+    if duration < 1.4 then 0 else 1
+}

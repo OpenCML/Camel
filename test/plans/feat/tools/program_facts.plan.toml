@@ -236,3 +236,75 @@ assert(values('main').includes('f32 [2, 3]'), `main call results: ${values('main
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.range_value"
+desc = "Range facts of constants, integer and float arithmetic, negation, abs, a branch, and calls: each operator the operator table marks transfers its operand ranges. A division result and anything after it is the top (`all`); a function whose values are all bool has no range fact."
+kind = "behavior"
+case = "../../../cases/tools/facts/range_values.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ranges = facts.filter(f => f.kind === 'core.range')
+const values = (graph) => ranges.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(ranges.length > 0, 'no core.range fact at all')
+assert(values('add_consts').includes('[5, 5]'), `add_consts: ${values('add_consts')}`)
+assert(values('negated').includes('[-6, -6]'), `negated: ${values('negated')}`)
+assert(values('absolute').includes('[7, 7]'), `absolute: ${values('absolute')}`)
+assert(values('ranged').includes('[2, 5]'), `ranged: ${values('ranged')}`)
+assert(values('inc').includes('[4, 4]'), `inc: ${values('inc')}`)
+assert(values('multiply').includes('[6, 6]'), `multiply: ${values('multiply')}`)
+assert(values('add32').includes('[4.0, 4.0]'), `add32: ${values('add32')}`)
+assert(values('sub64').includes('[3.5, 3.5]'), `sub64: ${values('sub64')}`)
+assert(values('quotient').includes('all'), `quotient: ${values('quotient')}`)
+assert(values('only_bool').length === 0, `only_bool: ${values('only_bool')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.range_kind_by_name"
+desc = "camel inspect --fact core.range prints the range facts and nothing else: the new kind is isolated like every other kind, and every row names the facts library."
+kind = "behavior"
+case = "../../../cases/tools/facts/range_values.cml"
+args = ["inspect", "--fact", "core.range", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+assert(facts.length > 0, 'no range fact at all')
+assert(facts.every(f => f.kind === 'core.range' && f.library === 'facts'),
+  `a kind was asked for by name and another was printed: ${[...new Set(facts.map(f => f.kind))].join(' ')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.range_widen"
+desc = "A parameter called from two outside sites takes the hull of their two points ([3, 5]), and a call of that function reads its callee's joined range in both sites; a parameter called from one site keeps its point ([7, 7]). No value of the program is the top, so two call sites join and widen nothing."
+kind = "behavior"
+case = "../../../cases/tools/facts/range_widen.cml"
+args = ["inspect", "--fact", "core.range", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const values = (graph) => facts.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(facts.length > 0, 'no range fact at all')
+const stable = values('stable')
+assert(stable.includes('[3, 5]'), `stable should join 3 and 5: ${stable}`)
+assert(stable.every(v => v !== 'all'), `stable reached the top: ${stable}`)
+const one = values('only_one')
+assert(one.length > 0 && one.every(v => v === '[7, 7]'), `only_one: ${one}`)
+const main = values('main')
+assert(main.includes('[3, 5]') && main.includes('[7, 7]'),
+  `the direct call results: ${main}`)
+assert(main.every(v => v !== 'all'), `a direct call result reached the top: ${main}`)
+}
+"""
+timeout_ms = 20000

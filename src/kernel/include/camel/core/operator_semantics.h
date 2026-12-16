@@ -323,6 +323,17 @@ struct BinaryAlgebra {
     bool elementwise = false;
 };
 
+/// The arithmetic a range analysis reads off an operator's declaration instead of matching its
+/// name or URI. `None` is every operator whose transfer across an interval is not declared.
+enum class RangeTransfer : uint8_t {
+    None = 0,
+    Add,
+    Sub,
+    Mul,
+    Neg,
+    Abs,
+};
+
 // ---- Faults ------------------------------------------------------------------------------
 
 enum class FaultKind : uint8_t {
@@ -482,6 +493,8 @@ struct OperatorSemantics {
     NumericSemantics numeric;
     /// The binary laws (section 7b); nullopt: not a binary operator the laws speak of.
     std::optional<BinaryAlgebra> binary;
+    /// The range transfer a declaration states; None when it declares none.
+    RangeTransfer range = RangeTransfer::None;
     /// A higher-order operator's use of the function it calls; nullopt: not one.
     std::optional<ElementCalls> elementCalls;
     /// The faults the operator can raise. nullopt: not declared, the operator's mayFault trait

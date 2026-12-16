@@ -1129,6 +1129,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // `f(x: int)` and `f(x: int?)`); then with every argument that enters its parameter
     // counted as having the parameter's type. The CASTs are added once the callee is known
     // (enterParameters below).
+    // A third pass knows one entrance that is not in the type relation: an array in a stream
+    // position is the stream it is read as (design principles 5.4; design/release streams 3). It
+    // runs only when the first two passes find no candidate, so an array value still chooses an
+    // array overload before its stream reading is considered.
     // DESIGN-QUESTION(entering-operator-args): operators are not tried this way. Their
     // parameter types are computed from the arguments by C++ resolvers, so there is no
     // target type before a resolver has accepted the arguments (`append(xs, 5)` with
@@ -1137,7 +1141,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     const auto enteringTypes = [&](FunctionType *funcType,
                                    const std::vector<Argument> &inputs,
                                    const type_vec_t &types,
-                                   bool with) {
+                                   bool with,
+                                   bool streamsEnter) {
         type_vec_t entered = types;
         const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
         for (size_t i = 0; i < entered.size() && i < count; ++i) {
@@ -1192,6 +1197,44 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (rangeEntersArray(param, entered[i])) {
                 entered[i] = rangeArrayType();
             }
+            // An array in a stream position enters as the stream the array is read as (design
+            // principles 5.4; design/release streams 3). The candidate is asked with that pure
+            // stream; the insertion itself is made once the callee is known (enterParameters,
+            // coerceTo), as for every entrance. A concrete element type must take the array's
+            // element (or a literal element as that type); a type variable element is read from
+            // the array's own element so `T..` is not asked to take itself.
+            if (!with && streamsEnter && param->code() == TypeCode::Stream &&
+                entered[i]->code() == TypeCode::Array) {
+                auto *streamParam = tt::as_ptr<StreamType>(param);
+                Type *element     = streamParam != nullptr ? streamParam->elemType() : nullptr;
+                if (isUntypedArrayType(entered[i])) {
+                    // `[]` states no element type; only the position can fix it, and another
+                    // argument or the result may still leave a generic parameter undecided.
+                    entered[i] = param;
+                    continue;
+                }
+                auto *array = tt::as_ptr<ArrayType>(entered[i]);
+                if (element == nullptr || array == nullptr) {
+                    continue;
+                }
+                camel::core::sem::ResourceSignature pure;
+                pure.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
+                if (containsTypeVar(element)) {
+                    entered[i] = StreamType::create(array->elemType(), pure);
+                    continue;
+                }
+                bool fits = element->assignableFrom(array->elemType());
+                if (!fits && i < inputs.size() &&
+                    compositeLiteralEntersIn(
+                        inputs[i].node,
+                        ArrayType::create(element),
+                        inputs[i].expr)) {
+                    fits = true;
+                }
+                if (fits) {
+                    entered[i] = StreamType::create(element, pure);
+                }
+            }
         }
         return entered;
     };
@@ -1212,7 +1255,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
             return types;
         };
-    const auto accepts = [&](FunctionType *funcType, bool entering) {
+    const auto accepts = [&](FunctionType *funcType, bool entering, bool streamsEnter) {
         StaticFuncTypeResolver resolver(funcType);
         if (!entering) {
             return resolver
@@ -1226,12 +1269,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 declaredArgumentTypes(
                     funcType,
                     withInputs,
-                    enteringTypes(funcType, withInputs, withInputTypes, true),
+                    enteringTypes(funcType, withInputs, withInputTypes, true, streamsEnter),
                     true),
                 declaredArgumentTypes(
                     funcType,
                     normInputs,
-                    enteringTypes(funcType, normInputs, normInputTypes, false),
+                    enteringTypes(funcType, normInputs, normInputTypes, false, streamsEnter),
                     false))
             .has_value();
     };
@@ -1379,7 +1422,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             decoratorValueType != nullptr && decoratorValueType->code() == TypeCode::Function,
             "The value a decorator's invocation answers must be a function.");
         FunctionType *factoryType = tt::as_ptr<FunctionType>(decoratorValueType);
-        if (!accepts(factoryType, false) && !accepts(factoryType, true)) {
+        if (!accepts(factoryType, false, false) && !accepts(factoryType, true, false)) {
             yieldToPipe(gct);
             reportConversionGaps(
                 {{std::string(), factoryType}},
@@ -1539,7 +1582,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             withInputTypes,
             normInputTypes,
             gct,
-            accepts);
+            [&accepts](FunctionType *funcType, bool entering) {
+                return accepts(funcType, entering, false);
+            });
     }
     if (operatorOverload != nullptr) {
         checkIndexAxis();
@@ -1760,10 +1805,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                            writtenWith.end(),
                            [](const Argument &a) { return a.left; });
             };
-            for (const bool entering : {false, true}) {
+            for (const int stage : {0, 1, 2}) {
                 if (targetGraph || chosenDecorated) {
                     break;
                 }
+                const bool entering     = stage != 0;
+                const bool streamsEnter = stage == 2;
                 std::vector<compile_graph_ptr_t> fitted;
                 for (const auto &g : *graphs) {
                     FunctionType *funcType = signatureOf(g);
@@ -1773,7 +1820,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         !completeWithFor(g.get(), "", funcType, withInputs, withInputTypes)) {
                         continue;
                     }
-                    if (!accepts(funcType, entering)) {
+                    if (!accepts(funcType, entering, streamsEnter)) {
                         continue;
                     }
                     completedWith[g.get()] = {withInputs, withInputTypes};
@@ -2984,7 +3031,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         GUARD(dataType != nullptr, "A LINK target node must have a type.");
         auto *funcType = tt::as_ptr<FunctionType>(dataType);
-        if (!accepts(funcType, false) && !accepts(funcType, true)) {
+        if (!accepts(funcType, false, false) && !accepts(funcType, true, false)) {
             yieldToPipe(gct);
             reportConversionGaps(
                 {{std::string(), funcType}},

@@ -1,6 +1,6 @@
 import { with_grad } from autodiff
 import { reshape, zeros, sum, abs } from tensor
-import { Device, upload, download, run_preferred_resident } from tiles
+import { upload, download, run_preferred_resident } from tiles
 import { tree_map, tree_fold, tree_unzip } from tree
 
 type Model = { weight: f32[...], nested: (f32[...], f32[...]) }
@@ -36,9 +36,9 @@ func main() sync {
     let cpu = vg(p)
     println(cpu.0 - 14.0)
     println(sum(abs(cpu.1.weight - p.weight * 2.0)))
-    let dp: Device<Model> = upload(p)
+    let dp: Model = upload(p)
     let measured = run_preferred_resident<vg>(dp)
-    let changed: Device<(Model, Model)> = run_preferred_resident<update_model>((dp, measured.1))
+    let changed: (Model, Model) = run_preferred_resident<update_model>((dp, measured.1))
     let actual = download(changed)
     let expected = update(p, cpu.1)
     println(download(measured.0) - cpu.0)

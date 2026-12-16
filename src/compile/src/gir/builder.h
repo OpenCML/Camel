@@ -2070,6 +2070,13 @@ class Builder {
     /// not a compile-time value or that the tag cannot carry.
     camel::core::attr::AttrValueId
     tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use);
+    /// Resolves a tag parameter's written type name in the module that declares the tag: a
+    /// top-level struct or tuple type of this module, an imported one, or one the prelude
+    /// provides. Null for the scalar and function forms the caller handles itself.
+    Type *tagTypeNamed(const std::string &written);
+    /// The value of a top-level constant named by a tag argument: this module's own, one its
+    /// imports bring, or one the prelude provides. Null when the name is not a constant value.
+    data_ptr_t tagTopLevelConstant(const std::string &written);
     /// The `#impl(f)` use written on `gct`, when it has one: the kernel's name as written and
     /// where the tag is. The tag is a declaration fact (`on func`); a use anywhere else is
     /// reported by tagFactsOf like any other misplaced tag.
@@ -2523,7 +2530,9 @@ class Builder {
         const GCT::node_ptr_t &call, GCT::node_ptr_t callee,
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst);
+        const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst,
+        bool allowComposite                                                = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
     // ---- evaluateCallAtBuildTime, in the steps it is made of ----
     /// The callee of a call, once its `with` applications are taken off.
     struct FoldRequest {
@@ -2535,6 +2544,11 @@ class Builder {
         const camel::core::type::type_bindings_t *vars = nullptr;
         size_t depth                                   = 0;
         bool buildFirst                                = false;
+        /// A tag argument may be a composite compile-time value (a struct or a tuple), and may
+        /// read the top-level constants named by `dataResolver`. Both are off for the ordinary
+        /// folds a `when` condition and an extent call make.
+        bool allowComposite                                                = false;
+        const std::function<data_ptr_t(const std::string &)> *dataResolver = nullptr;
     };
     /// What a call names, ready to be read: the body, the signature with the types bound, and
     /// where the declaration's own `when` is answered.
@@ -2565,7 +2579,7 @@ class Builder {
     bool foldCheckCondition(
         const FoldTarget &target, const std::unordered_map<std::string, data_ptr_t> &withValues,
         FoldedCall &result);
-    bool foldCheckResultType(const FoldTarget &target, FoldedCall &result);
+    bool foldCheckResultType(const FoldTarget &target, FoldedCall &result, bool allowComposite);
     void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
     /// The functions whose body reported errors when it was built for a fold: not folded again.
     std::unordered_set<const DraftGraphBuilder *> brokenBodies_;
@@ -2575,10 +2589,17 @@ class Builder {
         const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth);
+        const camel::core::type::type_bindings_t &vars, size_t depth, bool allowComposite = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
     /// The value of an expression the compiler can compute at build time. Throws when it cannot
     /// (the evaluator's failure type is internal to builder_when.cpp).
-    data_ptr_t compileTimeExpression(const GCT::node_ptr_t &expression);
+    data_ptr_t compileTimeExpression(
+        const GCT::node_ptr_t &expression, bool allowComposite = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
+    /// The value of a tag argument written as an expression: the closed set of compile-time
+    /// values (a struct or a tuple included) plus the top-level constants a tag argument may
+    /// name. Null when the expression is not such a value.
+    data_ptr_t tagArgumentConstant(const GCT::node_ptr_t &expression);
     /// The value of a call written in an extent (`conv_out(n, k, s, p)`) with the names it reads
     /// bound to `values`: the call is run at build time like any folded call. Nothing when the
     /// build-time evaluation refuses it.
@@ -3749,7 +3770,7 @@ class Builder {
     /// of the block, like a call.
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-        const GCT::node_ptr_t &gct);
+        const GCT::node_ptr_t &gct, const arm_ptr_t &filterPart = nullptr);
     /// One part of the state a loop's struct state was split into (design principles 10.5): a leaf
     /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
     /// is one struct. `steps` are the part's indices from the state the loop declared, which is the
@@ -3785,11 +3806,16 @@ class Builder {
     /// included, which is why the tree is given and not the type alone. Only the caller knows what
     /// the program reads the loop as, so both are the caller's to give: the slot holds the round's
     /// value, and the parts alone would not be it.
+    ///
+    /// `noStateType` and `noStateValue` are the body's value for a head that declares no state: the
+    /// positions it hands out are that value, and they make the one collection whose element it is.
+    /// Null either way means the loop has no position to collect.
     std::vector<Type *> collectLoopAppends(
         const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
         const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
         size_t forceStates = 0, const SplitPart *rowRoot = nullptr,
-        std::vector<bool> *sequenceFlags = nullptr);
+        std::vector<bool> *sequenceFlags = nullptr, Type *noStateType = nullptr,
+        node_handle_t noStateValue = nullptr);
     /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
     /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
     /// the value appended), in the ports of the condition (when given) and of the body. Returns
@@ -4097,7 +4123,7 @@ class Builder {
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 10.2), and a `#op` declaration of the
     /// prelude installs its rules into the built-in group rather than keeping them
-    /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `reduce`
+    /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `fold`
     /// are one set here -- the array's function and the range's, not one of the two -- even
     /// though a lookup that reads one half alone reports the other's argument types as unfitted.
     ///
@@ -4477,6 +4503,14 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// An array `node` as the stream a position of `T..` accepts (design principles 5.4;
+    /// design/release streams 3): the array is first read in the element type the position states
+    /// (`T[]`), then wrapped by the prelude's `stream` declaration (`std:op/stream`), the node an
+    /// explicit `stream(xs)` builds. An array enters a stream position by this insertion, not by
+    /// a conversion of the stream type (`StreamType` accepts streams only). nullptr when the
+    /// array cannot be read in the element type or the declaration cannot be resolved.
+    node_handle_t streamNodeOf(
+        node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
     /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on
     /// `args`, written the way `rangeArrayNode` writes its call.
     node_handle_t rangeHelperCall(
@@ -4487,7 +4521,8 @@ class Builder {
     /// CAST per level), `null` as a `T?`, or the empty literal `[]` given the element type of
     /// `target`. A literal whose value the target type can hold takes the target type (design
     /// principles 5.1: `let x: float = 1`, `return 2` under `f32`), and so does an array or
-    /// struct literal: its elements (fields) are positions with an expected type.
+    /// struct literal: its elements (fields) are positions with an expected type. An array in a
+    /// stream position is that array as the stream position it stands in (`streamNodeOf`).
     /// nullptr when the value does not enter (camel::core::type::entersImplicitly).
     node_handle_t
     coerceTo(node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);

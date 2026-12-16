@@ -1,3 +1,4 @@
+import tiles
 import { grad } from autodiff
 import { relu, sum } from tensor
 import { benchmark, inspect, run_preferred_resident, download } from tiles
@@ -9,7 +10,7 @@ func loss() => f32 {
     return sum(relu(p.x @ p.w))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func pullback(p: Pair) => Pair {
     return grad(loss)<p>()
 }

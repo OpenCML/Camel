@@ -250,7 +250,7 @@ controlRegionChainOf(const runtime::GraphTransaction &transaction, draft_node_re
          region          = draft.region(region).parent) {
         const runtime::GCRegionKind kind = draft.region(region).kind;
         if (kind == runtime::GCRegionKind::Arm || kind == runtime::GCRegionKind::LoopCond ||
-            kind == runtime::GCRegionKind::LoopBody) {
+            kind == runtime::GCRegionKind::LoopBody || kind == runtime::GCRegionKind::LoopFilter) {
             chain.push_back(region);
         }
     }

@@ -1,0 +1,33 @@
+/// A tag argument may be a top-level constant or a pure call (design principles 5.4).
+export tag width(w: int) on func
+export tag ratio(r: float) on func
+
+let base: int = 8
+let half: float = 0.5
+
+func doubled(n: int) => int {
+    return n * 2
+}
+
+func triple(n: int) => int {
+    return n * 3
+}
+
+#width(base)
+func from_constant() => int {
+    return 1
+}
+
+#width(doubled(4))
+func from_call() => int {
+    return 2
+}
+
+#ratio(half)
+func from_float_constant() => int {
+    return 3
+}
+
+func main() => int {
+    return from_constant() + from_call() + from_float_constant()
+}

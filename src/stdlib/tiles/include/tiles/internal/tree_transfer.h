@@ -16,6 +16,10 @@ core::type::Type *blockResidentType(core::type::Type *type);
 core::type::Type *blockDownloadType(core::type::Type *type);
 slot_t transferTree(ArgsView &norm, bool upload);
 slot_t transferTree(core::type::Type *type, slot_t value, bool upload);
+slot_t transferHostTree(ArgsView &norm, bool upload);
+// The public `T => T` form of an upload: arrays keep their ordinary type and carry the device
+// block, scalars stay host values. The internal transfer form keeps the resident wrappers.
+slot_t transferHostResultTree(core::type::Type *type, slot_t value, bool upload);
 slot_t transferBlockTree(core::type::Type *type, slot_t value, bool upload, bool useCuda);
 slot_t wrapDevice(std::shared_ptr<DeviceValue> value);
 struct HostLeafSnapshot {

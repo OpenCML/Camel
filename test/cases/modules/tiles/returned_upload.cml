@@ -1,8 +1,10 @@
+import tiles
+
 import { sum } from tensor
 
 type Worker = () => f32 pure
 
-#gpu
+#on(tiles::gpu(0))
 func both(x: f32[...]) => (f32, Worker) {
     return (sum(x), func () => f32 { return sum(x) })
 }

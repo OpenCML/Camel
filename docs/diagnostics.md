@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-363 diagnostics: 341 errors, 22 warnings. 15 carry a machine-applicable edit, 348 say why they carry none.
+364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -306,9 +306,9 @@ prints one entry.
 | `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
 | `0x0300023B` | [SemanticDiag::LoopStateTypesPartial](#loopstatetypespartial) | Error | no |
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
-| `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
+| `0x03000241` | [SemanticDiag::ArrayLiteralSpreadNotSequence](#arrayliteralspreadnotsequence) | Error | no |
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -375,6 +375,7 @@ prints one entry.
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x040001CC` | [RuntimeDiag::ImplBodyBeyondDeclaration](#implbodybeyonddeclaration) | Error | no |
+| `0x040001CD` | [RuntimeDiag::PlaceUnavailable](#placeunavailable) | Error | no |
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
@@ -4443,13 +4444,13 @@ None: choice: the repair is a decision only the writer can make
 **Message**
 
 ```text
-The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function.
+The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function.
 ```
 
 **Help**
 
 ```text
-Declare the parameter with the kind of the argument the tag is written with: 'tag {1}({0}: int) on ...'. A parameter that carries a function is a type parameter with a condition ('export tag vjp::<F>(rule: F) on func when is_function::<F>()') or a concrete function type ('tag rule(f: (x: int) => int) on field').
+Declare the parameter with the kind of the argument the tag is written with: 'tag {1}({0}: int) on ...'. A parameter that carries a function is a type parameter with a condition ('export tag vjp::<F>(rule: F) on func when is_function::<F>()') or a concrete function type ('tag rule(f: (x: int) => int) on field'). A struct or tuple parameter takes a compile-time value of that type, such as a literal, a top-level constant or a pure call ('tag {1}({0}: Place) on ...').
 ```
 
 **Example** (`test/cases/compile/tags/err_param_type.cml`, run as `camel test/cases/compile/tags/err_param_type.cml`)
@@ -5431,10 +5432,12 @@ One node has one value for a fact. Write one of the tags here, or put the other 
 **Example** (`test/cases/compile/tags/placement_conflict.cml`, run as `camel test/cases/compile/tags/placement_conflict.cml`)
 
 ```camel
-/// Two placement labels on one node give one attribute key two values: a conflict, not a
+/// Two placements on one node give one attribute key two values: a conflict, not a
 /// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
 
-#[gpu, cpu]
+import tiles
+
+#[on(tiles::gpu(0)), on(host)]
 func both(x: int) => int {
     return x
 }
@@ -9982,40 +9985,6 @@ func main() sync {
 }
 ```
 
-### ArrayLiteralSpreadNeedsJoin
-
-`0x0300023D` · Error · `SemanticDiag::ArrayLiteralSpreadNeedsJoin`
-
-**Fix**
-
-None: choice: the repair is a decision only the writer can make
-
-**Message**
-
-```text
-The '...' in this array literal spreads a '{0}', not an array.
-```
-
-**Help**
-
-```text
-The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.
-```
-
-**Example** (`test/cases/compile/spread_literal/err_array_spread_stream.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_stream.cml`)
-
-```camel
-// A stream has no end where the literal is written: `[0, ...evens]` is the item written in front of
-// a stream, which is the shape the design allows (`[a, ...fibs(b, a + b)]`). Building it needs the
-// operation that places the items already written in front of a stream, which the graph does not have
-// yet, so the shape is named here instead of being built (docs/design-principles-log.cn.md; the rule
-// in docs/design/release/README.cn.md 9 makes that ruling the basis, old principle 5.5 void).
-func main() sync {
-    let evens: int.. = loop i = 0 while i < 2 do i * 2
-    println([0, ...evens])
-}
-```
-
 ### ArrayLiteralSpreadElementType
 
 `0x0300023E` · Error · `SemanticDiag::ArrayLiteralSpreadElementType`
@@ -10077,6 +10046,36 @@ Every round of a loop with a state hands on the next state, and a state is one v
 // reported by name rather than read as something else.
 func main() sync {
     println(loop acc = 0 for x in [1, 2] do ...[acc + x])
+}
+```
+
+### ArrayLiteralSpreadNotSequence
+
+`0x03000241` · Error · `SemanticDiag::ArrayLiteralSpreadNotSequence`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.
+```
+
+**Help**
+
+```text
+A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_array_spread_not_array.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_not_array.cml`)
+
+```camel
+// What a spread stands for has to be a sequence of elements: a value that is not an array is not
+// one, and `[0, ...5]` has nothing to place after the 0 (docs/design-principles-log.cn.md).
+func main() sync {
+    println([0, ...5])
 }
 ```
 
@@ -11875,28 +11874,29 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-`#gpu` scope '{0}': {1} ({2}).
+`#on(tiles::gpu(0))` scope '{0}': {1} ({2}).
 ```
 
 **Help**
 
 ```text
-The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
+The `#on(tiles::gpu(0))` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#on(host)` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.
 ```
 
 **Example** (`test/cases/gpu/nofallback/runtime_refusal.cml`, run as `camel --devices 0 test/cases/gpu/nofallback/runtime_refusal.cml tiles::compile std::nvm`)
 
 ```camel
-/// (e) The runtime side of the same promise: `product` is `#gpu` but its signature is generic,
+/// (e) The runtime side of the same promise: `product` is `#on(tiles::gpu(0))` but its signature is generic,
 /// so the compile pass cannot see the rank until the call site. The actual arguments are rank 1,
 /// the device back end refuses the shape, and the run reports it instead of replaying the graph
 /// on the host (GPU design 6.1). The compile pass defers this case on purpose: shows that a
 /// shape the types do not fix may still compile with the actual arguments.
 
+import tiles
 import { reshape } from tensor
 import { run_preferred_resident, download } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func product(a: f32[...], b: f32[...]) => f32[...] {
     return a @ b
 }
@@ -11955,18 +11955,20 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-`#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.
+`#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.
 ```
 
 **Help**
 
 ```text
-`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#gpu` scope.
+`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#on(tiles::gpu(0))` scope.
 ```
 
 **Example** (`test/cases/gpu/nofallback/grad_expand.cml`, run as `CUDA_VISIBLE_DEVICES=-1 camel --devices cpu test/cases/gpu/nofallback/grad_expand.cml tiles::compile std::nvm`)
 
 ```camel
+import tiles
+
 import { with_grad } from autodiff
 import { abs, reshape, sum } from tensor
 
@@ -11975,13 +11977,13 @@ type M = {
     x: f32[2, 3]
 }
 
-#gpu
+#on(tiles::gpu(0))
 with <m: M>
 func loss() => f32 sync {
     return sum(m.x * m.p0)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(m: M) => f32[3] sync {
     let vg = with_grad(loss)<m>()
     return vg.1.p0
@@ -12025,7 +12027,7 @@ None: runtime: the report is raised while the program runs, and the repair is in
 **Help**
 
 ```text
-The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#gpu` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.
+The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#on(tiles::gpu(0))` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.
 ```
 
 **Example** (`test/cases/modules/tiles/reject_effect.cml`, run as `camel test/cases/modules/tiles/reject_effect.cml`)
@@ -12080,10 +12082,11 @@ Name a device this machine has (--devices <ordinal>), or drop the operator that 
 /// Red when: the report runs the segments with inputs it does not have, times the wrapper, or
 /// says the runtime broke where the run has no device.
 
+import tiles
 import { reshape } from tensor
 import { benchmark } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func pair(x: f32[3]) => f32[3] {
     let y = x * 2.0
     let z = y + 3.0
@@ -12580,6 +12583,45 @@ func main() sync {
     let d = jvp(use)
     let (y, dy) = d(u, 2.0, (), 1.0)
     'jvp y={} dy={}'->format<y, dy>->println
+}
+```
+
+### PlaceUnavailable
+
+`0x040001CD` · Error · `RuntimeDiag::PlaceUnavailable`
+
+**Fix**
+
+None: runtime: the place is written in the program and the pass cannot provide it
+
+**Message**
+
+```text
+`tiles::compile` cannot claim place {0} at node {1} of scope '{2}'.
+```
+
+**Help**
+
+```text
+`#on` names a place the library defines, or the host; this pass claims `#on(tiles::gpu(0))` scopes and the places they reach. Use `tiles::gpu(0)` for the device, `host` for the host, or move the foreign place outside the claimed scope. A place the pass cannot claim is never replayed on the host.
+```
+
+**Example** (`test/cases/modules/tiles/place_unavailable.cml`, run as `CUDA_VISIBLE_DEVICES=-1 camel test/cases/modules/tiles/place_unavailable.cml tiles::compile std::nvm`)
+
+```camel
+/// `tiles::gpu(1)` names the second device, and `tiles::compile` claims only the first: the
+/// pass refuses the place and names it and the node, whatever the machine has and whatever
+/// `--devices` says.
+import tiles
+import tensor
+
+#on(tiles::gpu(1))
+func second(x: f32[3]) => f32[3] {
+    return x * 2.0
+}
+
+func main() {
+    println(second([1.0, 2.0, 3.0] as f32[3]))
 }
 ```
 

@@ -1,3 +1,4 @@
+import tiles
 import { shape, sum_to } from tensor
 import { regions } from tiles
 
@@ -12,7 +13,7 @@ import { regions } from tiles
 // exclusions must agree, and the shape query is still kept off the device side. The positive
 // reading needs a device: `shape_metadata_list` in `test/plans/gpu/transformer.plan.toml` proves the
 // same rewrite by running it, and is skipped where none is present.
-#gpu
+#on(tiles::gpu(0))
 func to_shape(x: f32[...], y: f32[...]) => f32[...] {
     let dims = shape(y)
     let a = sum_to(x, dims)

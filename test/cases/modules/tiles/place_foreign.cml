@@ -1,0 +1,17 @@
+/// A place Tiles does not define inside a scope Tiles claims is refused, not silently run on
+/// the host: `tiles::compile` names the place and the node.
+import tiles
+
+let local: Place = { kind: 'local.place', index: 0 }
+
+#on(tiles::gpu(0))
+func claimed(x: int) => int {
+    #on(local)
+    {
+        return x + 1
+    }
+}
+
+func main() {
+    println(claimed(2))
+}

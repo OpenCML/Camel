@@ -157,7 +157,7 @@ C++ 模块也可以导出值（设计原则 10.1）：在构造函数里 `export
 | `elementwise` | 输出的第 i 个元素只依赖各输入（广播后）的第 i 个元素。 | `elementwise`，或 `binary.elementwise` |
 | `stateOnly` | 不是纯函数，但效果不超出程序自身的变量（创建或读取变量）。不会被折叠、合并或跨越写操作移动，也不作为用户可观察的效果报告。 | `effect == StateOnly` |
 | `mayFault` | 可能出故障（除零、越界、转换放不进目标类型）。**缺省为真**；故障表为空表示确定不会出故障。目前没有任何遍依据它改变行为（图数据模型设计稿 Q1 待定）。 | `faults`：缺省→真，空表→假，非空→真 |
-| `callsGraphs` | 执行中会调用实参里的函数值（`map`、`reduce` 等高阶算子与 `attempt`），它做什么取决于传进来的函数。 | `callsGraphs`，或声明了 `elementCalls` |
+| `callsGraphs` | 执行中会调用实参里的函数值（`map`、`fold` 等高阶算子与 `attempt`），它做什么取决于传进来的函数。 | `callsGraphs`，或声明了 `elementCalls` |
 | `readsGraphs` | 读实参里的函数值的图（编译、导出、微分），而不只是调用它们。 | `readsGraphs` |
 
 遍与调度器按编号认算子，不比较 URI 文本：
@@ -208,7 +208,7 @@ URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显�
 - `sem::toString(instance, semantics)`：规范的文本形式；`camel inspect --instances <文件>` 对程序里每个声明了下标语义的算子节点打印一行 `INSTANCE {json}`。
 - `sem::splitDims`（分块，原来的界成为 `guard`）、`sem::rowMajorView`（访问与行主序存储复合得到偏移与步长）。
 
-`tensor` 模块的声明：数值部分在 `lib/tensor/ops/semantics.cpp` 的一张表里；下标语义与归约律在 `lib/tensor/ops/indexing.cpp`，与类型推断用同一个 `InferContext`，放在 `OpDef::index`（与 `OpDef::infer` 并列），注册时由 `OpRegistry::add` 包成 `indexing` 交给算子表。共用的构造工具是 `IndexBuilder`（`ops/indexing.h`；`nn` 模块的池化也用它）。已经持有 `InferContext` 的后端可以直接调 `ops::instantiate(def, ctx)`。内建的 `:op/` 标量算子与 `:mark/unordered_reduce_arr` 的记录在 `lib/std/builtin/executors/builtin_semantics.cpp`。
+`tensor` 模块的声明：数值部分在 `lib/tensor/ops/semantics.cpp` 的一张表里；下标语义与归约律在 `lib/tensor/ops/indexing.cpp`，与类型推断用同一个 `InferContext`，放在 `OpDef::index`（与 `OpDef::infer` 并列），注册时由 `OpRegistry::add` 包成 `indexing` 交给算子表。共用的构造工具是 `IndexBuilder`（`ops/indexing.h`；`nn` 模块的池化也用它）。已经持有 `InferContext` 的后端可以直接调 `ops::instantiate(def, ctx)`。内建的 `:op/` 标量算子与 `:mark/isolate` 的记录在 `lib/std/builtin/executors/builtin_semantics.cpp`。
 
 **声明是代码，登记时查不出它与内核是否一致**，所以每个声明都要过声明求值器：`camel test/cases/modules/tensor/index_semantics.cml tensor::test_index_eval` 对每个已声明的算子生成大量随机调用（空、长度 1、广播、负轴、可选参数缺省、NaN、±∞、±0、次正规数、int64 与 bool），只按声明（域、访问映射及其越界策略、写映射、归约律）算出结果，与 CPU 内核逐位比较（有上界的 `exp`、`log` 按上界），并顺带检查映射的健全性（读不越界、写落在结果内、唯一写恰好写一次）。新增或修改一个声明时，在 `index_eval.cpp` 的表里加上它的用例生成器；测试计划 `test/plans/feat/modules/index_semantics.plan.toml` 要求全部一致。
 

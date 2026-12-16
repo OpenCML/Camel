@@ -59,6 +59,26 @@ pair<node_ptr_t, data_ptr_t> Builder::makeRefData(const node_ptr_t &expr) {
     return make_pair(refNode, data);
 }
 
+bool Builder::flushPendingNames(const node_ptr_t &execNode) {
+    const auto entry =
+        std::find_if(pendingNames_.begin(), pendingNames_.end(), [&](const auto &candidate) {
+            return candidate.first == execNode;
+        });
+    if (entry == pendingNames_.end() || entry->second.empty()) {
+        return false;
+    }
+    for (const PendingName &name : entry->second) {
+        auto [nameNode, nameData] = makeRefData(name.expr);
+        *execNode << nameNode;
+        if (name.data != nullptr) {
+            name.data->rename(
+                std::dynamic_pointer_cast<camel::core::data::RefData>(nameData)->ref());
+        }
+    }
+    entry->second.clear();
+    return true;
+}
+
 pair<data_ptr_t, bool> Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode) {
     const data_ptr_t data = extractStaticDataFromNode(node);
     // An enclosing literal only fills the names among its own elements (CompositeData::refs),
@@ -83,21 +103,7 @@ pair<data_ptr_t, bool> Builder::extractData(const node_ptr_t &node, node_ptr_t &
         return make_pair(data, false);
     } else {
         // The names written before this element are used before it: they are hoisted ahead of it.
-        const auto entry =
-            std::find_if(pendingNames_.begin(), pendingNames_.end(), [&](const auto &candidate) {
-                return candidate.first == execNode;
-            });
-        if (entry != pendingNames_.end()) {
-            for (const PendingName &name : entry->second) {
-                auto [nameNode, nameData] = makeRefData(name.expr);
-                *execNode << nameNode;
-                if (name.data != nullptr) {
-                    name.data->rename(
-                        std::dynamic_pointer_cast<camel::core::data::RefData>(nameData)->ref());
-                }
-            }
-            entry->second.clear();
-        }
+        flushPendingNames(execNode);
         auto [refNode, refData] = makeRefData(node);
         *execNode << refNode;
         return make_pair(refData, true);

@@ -1,22 +1,24 @@
+import tiles
+
 import { from_array, to_array } from bytes
 import { exp, from_bytes, max, reshape, shape, softmax, softmax_grad, to_bytes, transpose, zeros, ones_like } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func normalize(x: f32[...]) => (f32[...], f32[...]) {
     return (softmax(x), softmax<0>(transpose(x)))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func exponent_terms(x: f32[...]) => f32[...] {
     return exp(x - max<1, true>(x))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func gradient(y: f32[...], dy: f32[...]) => (f32[...], f32[...]) {
     return (softmax_grad(y, dy), softmax_grad(transpose(y), transpose(dy), 0))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func normalize_single(x: f32[...]) => f32[...] {
     return softmax(x)
 }

@@ -29,12 +29,17 @@
 #include "camel/core/type/typecall.h"
 
 #include "camel/compile/literal.h"
+#include "camel/core/data/composite/array.h"
+#include "camel/core/data/composite/composite.h"
+#include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typevar.h"
 #include "core/module/entity_internal.h"
+#include "gct/const_value.h"
 
 #include <algorithm>
 #include <charconv>
@@ -153,6 +158,15 @@ bool isConstantKind(Type *type) {
     default:
         return false;
     }
+}
+
+/// A tag argument is a place (`Place`) or another closed value of the design: a struct or a
+/// tuple of constant leaves. Only the tag-argument evaluation opts into this; a `when` condition
+/// and a constant call still read a scalar.
+bool isCompositeConstantKind(Type *type) {
+    return type != nullptr &&
+           (type->code() == TypeCode::Struct || type->code() == TypeCode::Tuple) &&
+           GCT::isConstValue(type);
 }
 
 std::optional<literal::Value> literalOf(const data_ptr_t &data) {
@@ -298,6 +312,96 @@ class GctConstantEvaluator {
         return all;
     }
 
+    // The value of a composite literal whose fields came from computed nodes: the GCT keeps the
+    // field values as reference names, and the enclosing execution node binds each name to the
+    // value it computed. The literal itself is shared by every call of the function, so the
+    // resolved value is a copy. A tuple's clone and a struct's clone keep the placeholder element
+    // types (`(ref, ref)`) the literal was made with, so the copy is rebuilt from the resolved
+    // values: its type is then the concrete one the value has (`(int, int)`, `{ kind: string,
+    // index: int }`), or the declared named struct when the literal was written for one. A
+    // constant literal is returned as it is.
+    data_ptr_t resolveData(const data_ptr_t &data) {
+        const auto composite = std::dynamic_pointer_cast<CompositeData>(data);
+        if (composite == nullptr || composite->resolved()) {
+            return data;
+        }
+        const auto resolveElement = [&](const data_ptr_t &element) -> data_ptr_t {
+            if (element == nullptr) {
+                return nullptr;
+            }
+            if (const auto ref = std::dynamic_pointer_cast<RefData>(element)) {
+                const auto found = env_.find(ref->ref());
+                if (found == env_.end()) {
+                    fail(
+                        EvalProblem::Effects,
+                        ref->ref(),
+                        "it reads '" + ref->ref() + "', which is not a compile-time constant");
+                }
+                return resolveData(found->second);
+            }
+            return resolveData(element);
+        };
+        if (data->type() != nullptr && data->type()->code() == TypeCode::Struct) {
+            const auto *structType = static_cast<const StructType *>(data->type());
+            const auto fields      = std::static_pointer_cast<StructData>(data);
+            StructDataFactory factory;
+            for (size_t i = 0; i < structType->size(); ++i) {
+                const std::string name(structType->fieldName(i));
+                const auto found = fields->raw().find(name);
+                if (found == fields->raw().end() || found->second == nullptr) {
+                    fail(EvalProblem::Construct, name, "a field of the literal has no value");
+                }
+                data_ptr_t value = resolveElement(found->second);
+                if (value == nullptr) {
+                    fail(EvalProblem::Construct, name, "a field of the literal has no value");
+                }
+                Type *fieldType = structType->typeAt(i);
+                if (structType->named() && fieldType != nullptr &&
+                    fieldType->code() != TypeCode::Ref && !fieldType->equals(value->type())) {
+                    if (data_ptr_t converted = convertDataTo(value, fieldType)) {
+                        value = converted;
+                    }
+                }
+                factory.add(name, value);
+            }
+            if (structType->named()) {
+                if (const auto built = factory.buildAs(const_cast<StructType *>(structType))) {
+                    return built;
+                }
+            }
+            return factory.build();
+        }
+        if (data->type() != nullptr && data->type()->code() == TypeCode::Tuple) {
+            const auto elements = std::static_pointer_cast<TupleData>(data);
+            TupleDataFactory factory;
+            for (const data_ptr_t &element : elements->raw()) {
+                data_ptr_t value = resolveElement(element);
+                if (value == nullptr) {
+                    fail(EvalProblem::Construct, {}, "an element of the literal has no value");
+                }
+                factory.add(value);
+            }
+            return factory.build();
+        }
+        const data_ptr_t copy    = data->clone(true);
+        const auto copyComposite = std::dynamic_pointer_cast<CompositeData>(copy);
+        std::vector<data_ptr_t> values;
+        const std::vector<std::string> names = copyComposite->refs();
+        values.reserve(names.size());
+        for (const std::string &name : names) {
+            const auto found = env_.find(name);
+            if (found == env_.end()) {
+                fail(
+                    EvalProblem::Effects,
+                    name,
+                    "it reads '" + name + "', which is not a compile-time constant");
+            }
+            values.push_back(found->second);
+        }
+        copyComposite->resolve(values);
+        return copy;
+    }
+
     data_ptr_t eval(const GCT::node_ptr_t &node) {
         if (node == nullptr) {
             return nullptr;
@@ -305,7 +409,7 @@ class GctConstantEvaluator {
         using Kind = GCT::NodeKind;
         switch (node->type()) {
         case Kind::DATA:
-            return node->data();
+            return resolveData(node->data());
         case Kind::TYPE:
             return nullptr;
         case Kind::DREF: {
@@ -2012,7 +2116,8 @@ bool Builder::refuseFold(FoldedCall &result, FoldRefusal refusal, std::string re
 Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     const GCT::node_ptr_t &call, GCT::node_ptr_t callee, const std::vector<data_ptr_t> &arguments,
     const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-    const type_bindings_t &vars, size_t depth, bool buildFirst) {
+    const type_bindings_t &vars, size_t depth, bool buildFirst, bool allowComposite,
+    const std::function<data_ptr_t(const std::string &)> &dataResolver) {
     FoldedCall result;
     result.call = writtenCallName(call);
     if (depth >= kMaxFoldedCallDepth) {
@@ -2025,10 +2130,12 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
         return result;
     }
     FoldRequest request;
-    request.arguments  = &arguments;
-    request.vars       = &vars;
-    request.depth      = depth;
-    request.buildFirst = buildFirst;
+    request.arguments      = &arguments;
+    request.vars           = &vars;
+    request.depth          = depth;
+    request.buildFirst     = buildFirst;
+    request.allowComposite = allowComposite;
+    request.dataResolver   = &dataResolver;
     if (!foldNameCallee(callee, evalArgument, request, result)) {
         return result;
     }
@@ -2063,7 +2170,8 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     for (size_t i = 0; i < signature.withTypesCount() && i < request.withArguments.size(); ++i) {
         withValues[std::string(signature.argNameAt(i))] = request.withArguments[i];
     }
-    if (!foldCheckCondition(target, withValues, result) || !foldCheckResultType(target, result)) {
+    if (!foldCheckCondition(target, withValues, result) ||
+        !foldCheckResultType(target, result, request.allowComposite)) {
         return result;
     }
     foldRunBody(target, request, result);
@@ -2263,15 +2371,52 @@ bool Builder::foldTargetOfFunction(
             FoldRefusal::NotAProgramCall,
             "the name is not a generic declaration");
     }
-    const auto graphs = graphsAt(request.name);
-    if (!graphs.has_value() || (*graphs)->size() != 1) {
+    // A name of this module or one of its imports: a tag argument may call a function a library
+    // exports (`#where(tiles::gpu(0))`), and the imported graph is the same function the
+    // imported name denotes. The module's own declaration still hides an imported one of the
+    // same name.
+    compile_graph_ptr_t graph;
+    bool found = false;
+    if (const auto graphs = graphsAt(request.name); graphs.has_value()) {
+        if ((*graphs)->size() != 1) {
+            return refuseFold(
+                result,
+                FoldRefusal::NotAProgramCall,
+                "more than one declaration of that name can be called here");
+        }
+        graph = (*graphs)->front();
+        found = true;
+    } else if (auto imported = importedEntity(Reference(request.name)); imported.has_value()) {
+        using camel::core::module::detail::EntityAccess;
+        if (EntityAccess::isGraphSet(*imported)) {
+            const auto set = asCompileGraphSet(EntityAccess::graphSet(*imported));
+            if (set != nullptr && set->size() == 1) {
+                graph = set->front();
+                found = true;
+            } else if (set != nullptr && set->size() > 1) {
+                return refuseFold(
+                    result,
+                    FoldRefusal::NotAProgramCall,
+                    "more than one declaration of that name can be called here");
+            }
+        } else if (EntityAccess::isDecoratedGraph(*imported)) {
+            return refuseFold(
+                result,
+                FoldRefusal::NotAProgramCall,
+                "it is decorated, and a decoration is code the call runs");
+        }
+    } else if (decoratedGraphAt(request.name).has_value()) {
         return refuseFold(
             result,
             FoldRefusal::NotAProgramCall,
-            !graphs.has_value() ? "no function of that name is declared here"
-                                : "more than one declaration of that name can be called here");
+            "it is decorated, and a decoration is code the call runs");
     }
-    const compile_graph_ptr_t &graph = (*graphs)->front();
+    if (!found) {
+        return refuseFold(
+            result,
+            FoldRefusal::NotAProgramCall,
+            "no function of that name is declared here");
+    }
     if (decoratedOf_.contains(graph.get())) {
         return refuseFold(
             result,
@@ -2386,12 +2531,14 @@ bool Builder::foldCheckCondition(
     return refuseFold(result, FoldRefusal::NotAProgramCall, std::move(reason));
 }
 
-bool Builder::foldCheckResultType(const FoldTarget &target, FoldedCall &result) {
+bool Builder::foldCheckResultType(
+    const FoldTarget &target, FoldedCall &result, bool allowComposite) {
     if (!target.signature->hasExitType() || target.signature->exitType() == nullptr) {
         return refuseFold(result, FoldRefusal::ResultNotConstantKind, "it has no result type");
     }
     Type *resultType = substituteTypeVars(target.signature->exitType(), target.bindings);
-    if (resultType == nullptr || !isConstantKind(resultType)) {
+    if (resultType == nullptr ||
+        !isConstantKind(resultType) && !(allowComposite && isCompositeConstantKind(resultType))) {
         return refuseFold(
             result,
             FoldRefusal::ResultNotConstantKind,
@@ -2407,8 +2554,11 @@ void Builder::foldRunBody(
     // A name the body reads is not resolved: it would be looked up where the call is written, not
     // where the body is (a local of the caller can shadow a top-level value the callee uses), so
     // the value read could be the wrong one. A body that reads a name other than its parameters
-    // is not folded.
-    const auto callResolver = [this](
+    // is not folded. A tag argument's evaluation opts into the top-level constants `dataResolver`
+    // answers and into a composite result; every other fold keeps the two off.
+    const EvalDataResolver dataResolver =
+        request.dataResolver != nullptr ? *request.dataResolver : EvalDataResolver{};
+    const auto callResolver = [this, &dataResolver, allowComposite = request.allowComposite](
                                   const GCT::node_ptr_t &nestedCall,
                                   const GCT::node_ptr_t &nestedCallee,
                                   const std::vector<data_ptr_t> &nestedArguments,
@@ -2421,7 +2571,9 @@ void Builder::foldRunBody(
             nestedArguments,
             eval,
             nestedVars,
-            nestedDepth);
+            nestedDepth,
+            allowComposite,
+            dataResolver);
     };
     // The names the body calls are the declaring module's, not the module the call is written
     // in: `has_ckpt_form` calls `is_numeric`, which calls `is_real` of its own module `types`.
@@ -2451,7 +2603,7 @@ void Builder::foldRunBody(
             target.bindings,
             *request.arguments,
             request.withArguments,
-            nullptr,
+            dataResolver,
             callResolver,
             [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             request.depth + 1);
@@ -2483,7 +2635,9 @@ void Builder::foldRunBody(
         refuseFold(result, FoldRefusal::NotEvaluable, "its body produces no value");
         return;
     }
-    if (result.data->type() == nullptr || !isConstantKind(result.data->type())) {
+    if (result.data->type() == nullptr ||
+        (!isConstantKind(result.data->type()) &&
+         !(request.allowComposite && isCompositeConstantKind(result.data->type())))) {
         refuseFold(
             result,
             FoldRefusal::ResultNotConstantKind,
@@ -2497,9 +2651,18 @@ data_ptr_t Builder::evaluateCallInsideBody(
     const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
     const std::vector<data_ptr_t> &arguments,
     const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-    const type_bindings_t &vars, size_t depth) {
-    const FoldedCall folded =
-        evaluateCallAtBuildTime(call, callee, arguments, evalArgument, vars, depth, false);
+    const type_bindings_t &vars, size_t depth, bool allowComposite,
+    const std::function<data_ptr_t(const std::string &)> &dataResolver) {
+    const FoldedCall folded = evaluateCallAtBuildTime(
+        call,
+        callee,
+        arguments,
+        evalArgument,
+        vars,
+        depth,
+        false,
+        allowComposite,
+        dataResolver);
     switch (folded.refusal) {
     case FoldRefusal::None:
         break;
@@ -2541,29 +2704,51 @@ data_ptr_t Builder::constantValueOrNull(const GCT::node_ptr_t &expression) {
     }
 }
 
-data_ptr_t Builder::compileTimeExpression(const GCT::node_ptr_t &expression) {
+data_ptr_t Builder::compileTimeExpression(
+    const GCT::node_ptr_t &expression, bool allowComposite,
+    const std::function<data_ptr_t(const std::string &)> &dataResolver) {
     if (expression == nullptr) {
         return nullptr;
     }
     if (expression->type() == GCT::NodeKind::DATA) {
         return expression->data();
     }
-    const auto callResolver = [this](
+    const auto callResolver = [this, allowComposite, &dataResolver](
                                   const GCT::node_ptr_t &call,
                                   const GCT::node_ptr_t &callee,
                                   const std::vector<data_ptr_t> &arguments,
                                   const std::function<data_ptr_t(const GCT::node_ptr_t &)> &eval,
                                   const type_bindings_t &vars,
                                   size_t depth) {
-        return evaluateCallInsideBody(call, callee, arguments, eval, vars, depth);
+        return evaluateCallInsideBody(
+            call,
+            callee,
+            arguments,
+            eval,
+            vars,
+            depth,
+            allowComposite,
+            dataResolver);
     };
     return GctConstantEvaluator::runExpression(
         expression,
         typeBindings_,
-        nullptr,
+        dataResolver,
         callResolver,
         [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
         0);
+}
+
+data_ptr_t Builder::tagArgumentConstant(const GCT::node_ptr_t &expression) {
+    if (expression == nullptr) {
+        return nullptr;
+    }
+    const auto dataResolver = [this](const std::string &name) { return tagTopLevelConstant(name); };
+    try {
+        return compileTimeExpression(expression, true, dataResolver);
+    } catch (const EvalFailure &) {
+        return nullptr;
+    }
 }
 
 std::optional<int64_t> Builder::foldExtentCall(

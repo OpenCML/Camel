@@ -103,10 +103,14 @@ std::string regionKindName(GCRegionKind kind) {
         return "loop_cond";
     case GCRegionKind::LoopBody:
         return "loop_body";
+    case GCRegionKind::LoopFilter:
+        return "loop_filter";
     case GCRegionKind::EachCond:
         return "each_cond";
     case GCRegionKind::EachBody:
         return "each_body";
+    case GCRegionKind::JoinSegment:
+        return "join_segment";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:
@@ -1335,6 +1339,7 @@ class CanonicalDocument {
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             return nullptr;
         }
@@ -1352,9 +1357,12 @@ class CanonicalDocument {
         }
         // A loop names no graph: its condition and its body are regions of this graph.
         const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::LoopCond);
+        const uint32_t filterRegion    = graph->loopRegionOf(ref, GCRegionKind::LoopFilter);
         const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::LoopBody);
         if (conditionRegion != 0)
             loop["conditionRegion"] = canonicalRegionOf(graph, conditionRegion);
+        if (filterRegion != 0)
+            loop["filterRegion"] = canonicalRegionOf(graph, filterRegion);
         if (bodyRegion != 0)
             loop["bodyRegion"] = canonicalRegionOf(graph, bodyRegion);
         return loop;
@@ -1448,6 +1456,7 @@ class CanonicalDocument {
         case camel::graph::NodeKind::Call:
         case camel::graph::NodeKind::Oper:
         case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             break;
         }

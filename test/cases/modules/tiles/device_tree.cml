@@ -1,13 +1,13 @@
 import { with_grad } from autodiff
 import { reshape, sum, abs, zeros } from tensor
-import { Device, upload, download, run_preferred_resident } from tiles
+import { upload, download, run_preferred_resident } from tiles
 
 type Model = { weight: f32[...], block: (f32[...], float) }
-type ExplicitDeviceModel = { weight: Device<f32[...]>, block: (Device<f32[...]>, Device<float>) }
-func identity(p: Device<Model>) => ExplicitDeviceModel {
+type ExplicitDeviceModel = Model
+func identity(p: Model) => ExplicitDeviceModel {
     return p
 }
-func typed_upload::<P>(p: P) => Device<P> sync {
+func typed_upload::<P>(p: P) => P sync {
     return upload(p)
 }
 with <p: Model>
@@ -22,7 +22,7 @@ func initialize() => Model {
 }
 func main() sync {
     let p = initialize()
-    let resident: Device<Model> = identity(typed_upload(p))
+    let resident: Model = identity(typed_upload(p))
     let restored: Model = download(resident)
     println(sum(abs(restored.weight - p.weight)))
     println(sum(restored.block.0))
@@ -30,9 +30,9 @@ func main() sync {
     let vg = func (q: Model) => (f32, Model) {
         with_grad(loss)<q>()
     }
-    let measured: (Device<f32>, Device<Model>) = run_preferred_resident<vg>(resident)
+    let measured: (f32, Model) = run_preferred_resident<vg>(resident)
     println(download(measured.0) - loss<p>())
-    let updated: Device<Model> = run_preferred_resident<descend>((resident, measured.1))
+    let updated: Model = run_preferred_resident<descend>((resident, measured.1))
     let actual: Model = download(updated)
     let expected: Model = descend(p, vg(p).1)
     println(sum(abs(actual.weight - expected.weight)))

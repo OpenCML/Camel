@@ -1,0 +1,7 @@
+/// A name that is not a top-level constant of the program is not a compile-time value.
+export tag width(w: int) on func
+
+#width(missing)
+func f() => int {
+    return 1
+}

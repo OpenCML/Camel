@@ -986,6 +986,9 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         // The source's repetition over an array's elements -- a comprehension, once the array
         // kernels are gone -- is emitted round by round (see evalEachNode).
         return evalEachNode(act, ref);
+    case camel::graph::NodeKind::Join:
+        unsupported(act, "JOIN nodes have no ONNX export semantics");
+        return Value{};
     }
 }
 
@@ -1247,7 +1250,7 @@ std::string reachableStats(const camel::runtime::Program &program, const GCGraph
             }
             ++nodes;
             // The iterator skips a removed record, and the kind asked about is the view's; the
-            // ten are written out so a kind added later stops the build here (-Wswitch).
+            // eleven are written out so a kind added later stops the build here (-Wswitch).
             switch (g->view().kindOf(it.ref())) {
             case camel::graph::NodeKind::Func:
                 ++direct;
@@ -1266,6 +1269,7 @@ std::string reachableStats(const camel::runtime::Program &program, const GCGraph
             case camel::graph::NodeKind::Gate:
             case camel::graph::NodeKind::Loop:
             case camel::graph::NodeKind::Each:
+            case camel::graph::NodeKind::Join:
                 break;
             }
         }
@@ -2990,7 +2994,10 @@ Value concatFromSequence(const Value &sequence, Emitter &emitter) {
 }
 
 Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
-    auto *g                          = act.graph;
+    auto *g = act.graph;
+    if (g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopFilter) != 0) {
+        unsupported(act, "a loop with an if filter");
+    }
     const camel::runtime::LoopView loop = camel::runtime::loopOf(*g, ref);
     const size_t states = loop.stateCount();
     const size_t scans  = loop.collectionCount();

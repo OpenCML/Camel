@@ -1,4 +1,4 @@
-// Arrays and the higher-order operators map, filter, reduce and foreach.
+// Arrays and the higher-order operators map, filter, fold and foreach.
 // Run: camel docs/tutorial/examples/05_arrays.cml
 
 func main() sync {

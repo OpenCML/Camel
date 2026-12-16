@@ -41,6 +41,21 @@ Stream *Stream::createRegion(
     return stream;
 }
 
+Stream *Stream::createJoin(
+    const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
+    Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
+    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
+    if (!mem) {
+        throw std::bad_alloc();
+    }
+    Stream *stream       = new (mem) Stream(Form::Join);
+    stream->program_     = program;
+    stream->graphId_     = graph;
+    stream->construct_   = construct;
+    stream->captures_    = captures;
+    stream->captureType_ = captureType;
+    return stream;
+}
 
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
     if (this == other) {

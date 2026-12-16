@@ -9,37 +9,37 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "overload_guard.retry_range_reduce"
+name = "overload_guard.retry_range_fold"
 desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so the `with` position does not fit the one declaration and the call is reported there (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
 kind = "negative"
-case = "../../../cases/compile/overload_guard/err_range_reduce_initial.cml"
+case = "../../../cases/compile/overload_guard/err_range_fold_initial.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 
 [[tests]]
-name = "overload_guard.array_reduce_control"
+name = "overload_guard.array_fold_control"
 desc = "The same two `with` arguments over an array literal: the same refusal at the `with` position (GenericArgumentsMismatch), exit 1 -- the reading the range form has to match."
 kind = "negative"
-case = "../../../cases/compile/overload_guard/err_array_reduce_initial.cml"
+case = "../../../cases/compile/overload_guard/err_array_fold_initial.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 
 [[tests]]
-name = "overload_guard.range_reduce_legal"
+name = "overload_guard.range_fold_legal"
 desc = "The same prelude form with `initial` an array of the accumulator's type: the call resolves and runs (printing `[0, 0, 1, 2]`), which is the reading that says the refusal above did not narrow a legal overload."
 kind = "behavior"
-case = "../../../cases/compile/overload_guard/range_reduce_legal.cml"
+case = "../../../cases/compile/overload_guard/range_fold_legal.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "[0, 0, 1, 2]\n"
 
 [[tests]]
-name = "overload_guard.range_reduce_literal_initial"
+name = "overload_guard.range_fold_literal_initial"
 desc = "`fold<addf, 0>` with `U = float`: the int literal `0` enters the `float` position, so the candidate still fits and the call resolves and runs (printing `true`)."
 kind = "behavior"
-case = "../../../cases/compile/overload_guard/range_reduce_literal_initial.cml"
+case = "../../../cases/compile/overload_guard/range_fold_literal_initial.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "true\n"

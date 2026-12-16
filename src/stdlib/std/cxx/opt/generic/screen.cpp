@@ -203,6 +203,7 @@ bool mayFold(const GCGraph &graph) {
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             break;
         }
@@ -351,6 +352,7 @@ bool mayRemoveDead(const GCGraph &graph) {
         case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             break;
         }
     }

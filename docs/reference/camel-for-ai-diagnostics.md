@@ -163,7 +163,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `TagNotAPermission` | The tag '{0}' grants no numeric permission. |
 | `NondeterministicImplementationNotGranted` | The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take. |
 | `RuleTagNotRequires` | A rule may be preceded only by '#requires(...)', not by the tag '{0}'. |
-| `TagParameterType` | The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function. |
+| `TagParameterType` | The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function. |
 | `TagShadowsPermission` | The tag '{0}' is declared with the name of a tag of the language. |
 | `TagFieldNameAmbiguous` | Two tags on this field are written '{0}': '{1}' and '{2}'. |
 | `TagFunctionArgumentNotReadable` | The tag '{0}' takes a function for its parameter '{1}', and a 'static' head cannot give a function value yet. |
@@ -319,7 +319,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EachRoundWritesOutside` | This round assigns to '{1}', which is declared outside the body of the '{0}': the repetition has no state and its rounds are not ordered among themselves, so a round cannot write a value back into the name around it. |
 | `LoopStateTypesPartial` | The head of this loop states the type of {0} of its {1} states. |
 | `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
-| `ArrayLiteralSpreadNeedsJoin` | The '...' in this array literal spreads a '{0}', not an array. |
+| `ArrayLiteralSpreadNotSequence` | The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 
@@ -341,7 +341,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 | `UnusedWait` | This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 53
+**Run time and passes — errors** (`RuntimeDiag`) — 54
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -387,11 +387,12 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassNotExportedByModule` | Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}. |
 | `PassNameNeedsItsModule` | The pass '{0}' is declared by the entry program's module '{1}', and the name written names no module: a bare pass name is the core's. |
 | `DeviceUnavailable` | CUDA device {0} was named by --devices but is not available: {1}. |
-| `GpuScopeNoDeviceProgram` | `#gpu` scope '{0}': {1} ({2}). |
+| `GpuScopeNoDeviceProgram` | `#on(tiles::gpu(0))` scope '{0}': {1} ({2}). |
+| `PlaceUnavailable` | `tiles::compile` cannot claim place {0} at node {1} of scope '{2}'. |
 | `HostArrayAccess` | Host operator '{0}' cannot access the elements of an array on {1} device {2}. |
 | `GraphNoDeviceProgram` | '{0}' has no device program for '{1}': {2}. |
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
-| `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
+| `GpuScopeMacroNotExpanded` | `#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
 | `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
 | `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |

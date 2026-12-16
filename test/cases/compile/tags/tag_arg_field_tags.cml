@@ -1,0 +1,25 @@
+/// A tag on a field with a `Place` and a tuple parameter reads its arguments back through
+/// `tags` as values of their declared types: a `Place` has its named fields, a tuple its elements.
+import tiles
+
+tag where(p: Place) on field
+tag pair(p: (int, int)) on field
+
+type Site = {
+    #where(tiles::gpu(2))
+    #pair((3, 4))
+    a: int,
+}
+
+func place_index(s: Site) => int {
+    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p.index
+}
+
+func pair_sum(s: Site) => int {
+    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.pair.p.0 + tags.pair.p.1
+}
+
+func main() sync {
+    println(place_index({ a: 1 }))
+    println(pair_sum({ a: 1 }))
+}

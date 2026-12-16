@@ -1,5 +1,5 @@
 /**
- * Verifies a small numeric pipeline combining arrays, zip/map/reduce, and floating-point math for neural-style computation.
+ * Verifies a small numeric pipeline combining arrays, zip/map/fold, and floating-point math for neural-style computation.
  */
 
 import { exp } from math

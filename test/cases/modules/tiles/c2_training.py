@@ -82,7 +82,7 @@ def train(exe, env, data, name, device, safe, folder):
     downloads = [line for line in result.splitlines() if 'label="tiles:download_block"' in line]
     assert sum('value_type="Mlp"' in line for line in downloads) == 1, (name, downloads)
     assert not any('value_type="(Mlp, Mlp)"' in line for line in downloads), (name, downloads)
-    assert 'no device for a #gpu scope' not in result, name
+    assert 'no device for a #on(tiles::gpu(0)) scope' not in result, name
     if profile.exists():
         device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']
         assert (device_work['kernels'] > 0) == (device != 'cpu'), (name, device_work)

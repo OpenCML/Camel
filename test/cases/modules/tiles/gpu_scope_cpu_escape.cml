@@ -1,9 +1,10 @@
+import tiles
 import { reshape, tanh, sum } from tensor
 
-// `#cpu` says the code runs on the host. The same operator that a `#gpu` scope refuses is
+// `#on(host)` says the code runs on the host. The same operator that a `#on(tiles::gpu(0))` scope refuses is
 // therefore not a refusal here: the label is a fact about placement, not a promise about the
 // device.
-#cpu
+#on(host)
 func activate(x: f32[...]) => f32[...] {
     return tanh(x)
 }

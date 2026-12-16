@@ -233,8 +233,19 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
         }
         return effects;
     }
-    // The ten kinds are written out, the seven that run no region included: a kind added later is
-    // a compile error (-Wswitch), and a reader cannot quietly stop knowing about one.
+    case camel::graph::NodeKind::Join: {
+        // A join runs its segments in order, one after another: the effects of the join are all of
+        // them, unioned. They stand where a repetition's body does -- the one region summary the
+        // union of a sequence of regions fills.
+        for (const uint32_t segment : graph.view().regionsOwnedBy(node)) {
+            if (segment != 0) {
+                effects.body |= effectwalk::ofRegion(program, &graph, segment);
+            }
+        }
+        return effects;
+    }
+    // The eleven kinds are written out, the seven that run no region included: a kind added later
+    // is a compile error (-Wswitch), and a reader cannot quietly stop knowing about one.
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Oper:

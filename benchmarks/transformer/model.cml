@@ -1,7 +1,8 @@
 /**
- * Camel implementation of the `transformer` benchmark model (benchmarks/README.md):
- * pre-LN block over x[8,64,128] with 4-head self-attention and a GELU(tanh)
- * feed-forward network of width 512:
+ * Camel implementation of the `transformer` benchmark family (benchmarks/README.md):
+ * pre-LN block with multi-head self-attention and a GELU(tanh) feed-forward
+ * network. The weights carry the width and `CAMEL_BENCH_HEADS` gives the head
+ * count, so the small and scaled variants share this source:
  *   h = x + MHA(LN1(x));  y = h + FFN(LN2(h)).
  */
 
@@ -47,7 +48,7 @@ func merge_heads(t: f32[...]) => f32[...] {
 
 with <m: Block>
 func attention(x: f32[...]) => f32[...] {
-    let heads = 4
+    let heads = int(get_env('CAMEL_BENCH_HEADS') ?? '4')
     let q = split_heads(x @ m.q_w + m.q_b, heads)
     let k = split_heads(x @ m.k_w + m.k_b, heads)
     let v = split_heads(x @ m.v_w + m.v_b, heads)

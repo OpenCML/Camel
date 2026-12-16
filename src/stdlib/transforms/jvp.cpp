@@ -4,6 +4,7 @@
 #include "jvp.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/stream_constructs.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -751,13 +752,14 @@ JvpGraph buildJvpGraphInGroup(
         "jvp_of_" + std::string(name),
         function.nameComesFromSource());
     // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
-    // it carries the source's body tags: placement is a fact of the body region (`#gpu` written on
-    // the function, which the back end reads from region 0), and a lift of a device function is
-    // device code. This is the rule the pullback follows (`autodiff/pullback.cpp`, `Engine::build`:
-    // "A pullback carries its function's body tags, so a backward of a device function is device
-    // code"); without it the cut of a device function's lift (`split_of_jvp_of_*`) is a host graph,
-    // and `tiles::compile` then lowers the primal as a device body while its derivative is built at
-    // run time, where the pass has already turned that body into device blocks.
+    // it carries the source's body tags: placement is a fact of the body region
+    // (`#on(tiles::gpu(0))` written on the function, which the back end reads from region 0), and a
+    // lift of a device function is device code. This is the rule the pullback follows
+    // (`autodiff/pullback.cpp`, `Engine::build`: "A pullback carries its function's body tags, so a
+    // backward of a device function is device code"); without it the cut of a device function's
+    // lift (`split_of_jvp_of_*`) is a host graph, and `tiles::compile` then lowers the primal as a
+    // device body while its derivative is built at run time, where the pass has already turned that
+    // body into device blocks.
     const camel::core::attr::AttrSetId bodyTags =
         function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
     LiftState state(context, program, group, os, family);
@@ -807,6 +809,19 @@ JvpGraph buildJvpGraph(
     bool movingCaptures) {
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
+    }
+    // Differentiation reads only fused streams (streams note 2.10/R7): a stream still delivered by
+    // its own construct, or a loop/EACH whose iteration space is a stream, is refused by name
+    // before the walk reaches a primitive it has no rule for. Fusion runs at the transform entry
+    // (`transforms.cml`, `opt::fuse`); what reaches here is what it left.
+    if (const auto stream = camel::runtime::firstStreamConstruct(*function); stream.found()) {
+        WalkStop stop;
+        stop.origin    = function->nodeOrigin(stream.node);
+        stop.construct = stream.construct;
+        stop.why       = "the stream is not fused: fusion left its delivering construct or its "
+                         "stream iteration space in the graph, and the derivative reads only "
+                         "fused streams (streams note 2.10/R7)";
+        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, stop};
     }
     const std::string_view name = function->name();
     FunctionType *signature     = jvpSignature(function->funcType());
@@ -3697,6 +3712,12 @@ std::optional<bool> JvpLift::liftLoop(
     // it is `Tuple(state…, array…)` (`LoopView`), and only the state part is lifted.
     // `liftedLoopValueType` answers both cases, and the body's result is written by the
     // same rule, so the node's type and what its region yields say the same thing.
+    if (function.loopRegionOf(ref, rt::GCRegionKind::LoopFilter) != 0) {
+        // The filter is a region of its own; this lift copies the condition and the body and would
+        // lift neither the filter's ports nor its nodes. Refused rather than lifted wrongly.
+        complete = false;
+        return std::nullopt;
+    }
     const rt::GCLoopBody *read = nodeBodyOrNull<rt::GCLoopBody>(function, ref);
     rt::GCLoopBody body{};
     if (read != nullptr) {

@@ -989,7 +989,7 @@ class Compiler {
         if (!next || next->fillKind != rt::GCFillKind::Tuple || next->size() != view.stateCount())
             return std::nullopt;
         if (std::ranges::any_of(view.regionNodes(), [&](rt::gc_node_ref_t inner) {
-                return placementOf(graph.view(), inner).fact == "cpu" ||
+                return placementOf(graph.view(), inner).fact == "host" ||
                        !graph.view().predecessors(inner, camel::graph::EdgeKind::Wait).empty();
             }))
             return std::nullopt;

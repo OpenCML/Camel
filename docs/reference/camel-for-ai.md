@@ -133,7 +133,7 @@ what makes a model a configured function.
 
 ### Ranges and higher-order operators instead of index loops
 
-`1..n` is an `int[]`; `map`, `filter`, `reduce` and `foreach` say what happens to each element. When
+`1..n` is an `int[]`; `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan` and `foreach` say what happens to each element. When
 a loop really is a loop, write the language's own form and let it carry the state.
 
 ```camel

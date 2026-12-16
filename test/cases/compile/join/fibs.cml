@@ -1,0 +1,9 @@
+import stream
+
+func fibs(a: int, b: int) => int.. {
+    return [a, ...fibs(b, a + b)]
+}
+
+func main() sync {
+    println(fibs(1, 1)->stream::take<8>->collect)
+}

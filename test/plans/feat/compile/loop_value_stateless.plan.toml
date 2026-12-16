@@ -1,0 +1,56 @@
+# A loop with no state hands out the values its body gives, one position a round, in the form its
+# iteration space names: an array, range, string or map gives an array and a stream gives a stream.
+# Read on each back end so the answer is the language's and not one scheduler's.
+id = "compile.loop_value_stateless"
+order = 338
+tier = "fast"
+tags = ["feat", "compile", "loop", "stream"]
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "loop_value_stateless.nvm"
+desc = "A state-less loop over an array, range, string, map and stream hands out the body's values; the stream is collected to read its positions."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stateless.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2]\n[a, b]\n[1, 2]\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.fvm"
+desc = "The same readings on the fast VM."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stateless.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2]\n[a, b]\n[1, 2]\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.jit"
+desc = "The same readings on the JIT back end."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stateless.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2]\n[a, b]\n[1, 2]\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.prl"
+desc = "The same readings on the parallel back end."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stateless.cml"
+args = ["${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2]\n[a, b]\n[1, 2]\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]

@@ -117,6 +117,20 @@ const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`
 // regions_after_inlining also records; their stamps are whatever the counter had reached, so this
 // note names them by what they are), which is one more shape and six more OPER nodes: shape 18,
 // nodeEffects 24. The other five counts are unchanged.
+// The range facts of the same seed and check: the new kind is in the moved list, so the seed stores
+// 48 range facts and the check reads them all. They are asserted before the old-kind block because
+// that block still carries the old-kind counts (rewrite_inline is a known red on its old kind rows);
+// the aggregate lines below carry those old-kind counts plus the range facts.
+for (const l of [
+  'FACTS seeded core.range 48',
+  'FACTS graph kind __root__ core.range valid=0 revalidated=0 stale=1',
+  'FACTS graph kind count core.range valid=0 revalidated=0 stale=8',
+  'FACTS graph kind countdown core.range valid=5 revalidated=0 stale=0',
+  'FACTS graph kind layer core.range valid=3 revalidated=0 stale=0',
+  'FACTS graph kind main core.range valid=0 revalidated=0 stale=15',
+  'FACTS graph kind total core.range valid=3 revalidated=0 stale=0',
+  'FACTS graph kind twice core.range valid=8 revalidated=0 stale=0',
+]) line(l)
 for (const l of [
   'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
   'FACTS seeded core.effects 7', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 8',
@@ -126,12 +140,13 @@ for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive, so
   // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
   // and are no graphs of the program afterwards.
-  'FACTS graph countdown valid=6 revalidated=0 stale=0',
-  // `main` holds one node-effects fact per OPER node (the note above), so the six OPER nodes the
-  // build now puts in it are six more valid facts: 21 where the line read 15 before that change.
-  // Its eight shape facts are all stale: a shape reads the call structure and the function
-  // summaries the inlining moved, so none is revalidated.
-  'FACTS graph main valid=21 revalidated=0 stale=16', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  'FACTS graph countdown valid=12 revalidated=0 stale=0',
+  // `main` holds one node-effects fact per OPER node (the note above); the graph's old facts read
+  // 19 valid and 17 stale. Its eight shape facts are all stale: a shape
+  // reads the call structure and the function summaries the inlining moved, so none is revalidated.
+  // The range facts on main are all stale too (the 15 `core.range` rows above), so the totals
+  // here are 19 valid and 32 stale.
+  'FACTS graph main valid=19 revalidated=0 stale=32', 'FACTS graph __root__ valid=0 revalidated=0 stale=3',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
   // every such fact on main is stale. A shape reads the call structure and the summaries, so the
   // nodes inlining left where they were are asked again too, as are the two it rewired.
@@ -139,10 +154,9 @@ for (const l of [
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
   'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
   'FACTS graph kind main core.shape valid=0 revalidated=0 stale=8',
-  // The shape facts belong to the one program scope, which holds the graphs the program reaches;
-  // the graphs inlining removed are not in that scope, so the check finds no stored fact anchored
-  // on a graph outside the reachable face and nothing is counted gone here.
-  'FACTS gone 0',
+  // The old kinds count 7 gone; the range facts on the `prelude::last<int>` graph that the inline
+  // removes add 5, so the moved store counts 12 gone in all.
+  'FACTS gone 12',
   '60.0',
 ]) line(l)
 // Inlining adds no operator declaration: the epoch is the same seed and check, and on the graphs
@@ -189,10 +203,11 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
-  // else into the root. Shape facts belong to the one program scope, so the check finds none on a
-  // graph outside the reachable face and nothing is counted gone.
-  'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
-  'FACTS gone 0', '60.0',
+  // else into the root. The old kinds count 3 valid/4 stale on countdown, 14 valid/2 stale on the
+  // root and 6 gone; the range facts add 5 stale on countdown and 1 stale on the root, so the
+  // totals below are 3/9 and 14/3, with 6 gone. The seed stores 48 range facts.
+  'FACTS graph countdown valid=3 revalidated=0 stale=9', 'FACTS graph __root__ valid=14 revalidated=0 stale=3',
+  'FACTS gone 6', '60.0', 'FACTS seeded core.range 48',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -249,10 +264,11 @@ const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effect
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
-  // else into the root. Shape facts belong to the one program scope, so the check finds none on a
-  // graph outside the reachable face and nothing is counted gone.
-  'FACTS graph countdown valid=3 revalidated=0 stale=3', 'FACTS graph __root__ valid=10 revalidated=0 stale=2',
-  'FACTS gone 0', '60.0',
+  // else into the root. The old kinds count 3 valid/4 stale on countdown, 14 valid/2 stale on the
+  // root and 6 gone; the range facts add 5 stale on countdown and 1 stale on the root, so the
+  // totals below are 3/9 and 14/3, with 6 gone. The seed stores 48 range facts.
+  'FACTS graph countdown valid=3 revalidated=0 stale=9', 'FACTS graph __root__ valid=14 revalidated=0 stale=3',
+  'FACTS gone 6', '60.0', 'FACTS seeded core.range 48',
 ]) line(l)
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')

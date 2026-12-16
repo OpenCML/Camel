@@ -1,0 +1,741 @@
+id = "opt.stream_fuse"
+order = 486
+tier = "fast"
+tags = ["feat", "opt", "stream", "fuse"]
+
+# `std::opt` now runs the library's `opt::fuse` after inlining and before folding. The entries
+# below read the shapes the current front end can write: a stateful stream-producing loop and an
+# effect-only for loop that ranges over it. The chain and valued forms (map/filter over a stream,
+# `fuse_chain`) wait for the library's loop forms; the valued-consumer shape here is a control that
+# the primitive leaves both loops in place.
+#
+# `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
+# entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
+# behind the runtime output being the same.
+
+[[tests]]
+name = "stream_fuse.effects.nvm"
+desc = "The effect-only for loop over a stateful stream loop, with no optimization: the producer's effect and then the consumer's run once per round, the consumer seeing the state after the producer's update."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
+
+[[tests]]
+name = "stream_fuse.effects.opt_nvm"
+desc = "The same program through `std::opt` and the node VM: the fused round keeps the producer's effect before the consumer's and prints the same bytes as the unoptimized run."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.effects.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.effects.graph"
+desc = "`opt::fuse` on the effect-only consumer leaves one loop: the consumer and the producer are the fused loop, read as the canonical JSON GIR document."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+for (const g of doc.graphs || []) {
+    for (const n of g.nodes || []) if (n.kind === "LOOP") loops++
+}
+if (loops !== 1) throw new Error("opt::fuse: expected 1 LOOP, got " + loops)
+"""
+
+[[tests]]
+name = "stream_fuse.fanout.nvm"
+desc = "One producer read by two effect-only for loops, with no optimization: each consumer runs its own producer rounds, and the producer's effect happens for each copy."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "p0\na1\np1\na2\np0\nb1\np1\nb2\n0\n"
+
+[[tests]]
+name = "stream_fuse.fanout.opt_nvm"
+desc = "The fan-out program through `std::opt` and the node VM: both consumers are fused into their own copies and the output is the unoptimized output byte for byte."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.fanout.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.fanout.graph"
+desc = "`opt::fuse` on the fan-out program leaves two loops, one fused copy per consumer; the producer is not left beside them."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+for (const g of doc.graphs || []) {
+    for (const n of g.nodes || []) if (n.kind === "LOOP") loops++
+}
+if (loops !== 2) throw new Error("opt::fuse fan-out: expected 2 LOOPs, got " + loops)
+"""
+
+[[tests]]
+name = "stream_fuse.not_applied.nvm"
+desc = "A stateful stream producer with a consumer whose value is read: the unoptimized run keeps both loops and answers the consumer's value."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\ntotal=6\n0\n"
+
+[[tests]]
+name = "stream_fuse.not_applied.opt_nvm"
+desc = "The valued-consumer program through `std::opt` and the node VM: the unsupported shape is left alone and the output stays the unoptimized output."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.not_applied.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.not_applied.graph"
+desc = "`opt::fuse` on the valued-consumer program leaves both loops in place: the primitive answers no node for the stateful producer with a read consumer value, and the pass changes nothing."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+for (const g of doc.graphs || []) {
+    for (const n of g.nodes || []) if (n.kind === "LOOP") loops++
+}
+if (loops !== 2) throw new Error("opt::fuse not applied: expected 2 LOOPs, got " + loops)
+"""
+# ---- the `compile/stream` runtime readings, unoptimized and through `std::opt` ----
+#
+# Each pair runs the same program on the back end the compile/stream plan uses for it, once
+# unoptimized and once with `std::opt` inserted before that back end; the second reads the bytes
+# and exit the first produced. The baseline entry copies the reading the compile/stream plan
+# already pins, so a failure says whether optimization changed the program. The four known-red
+# compile/stream cases (loop_state_consumes, map_three_owners, take_short_stream,
+# take_terminates) and the slow interval case are left out: the first four are red before this
+# plan in the 260 table, and the interval case is slow. `unfold_sequence` keeps its unoptimized
+# reading here; its `std::opt` reading is not in this plan. Graph-dump and diagnostic entries are
+# left out too: their output is the graph or the refusal, not the program's.
+
+[[tests]]
+name = "stream_diff.composition.base"
+desc = "The unoptimized reading of the compile/stream case `stream.composition` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/composition.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "8\n8\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.composition.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/composition.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.composition.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.composition_uses.base"
+desc = "The unoptimized reading of the compile/stream case `stream.composition_uses` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/composition_uses.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "[4, 6, 8]\n8\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.composition_uses.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/composition_uses.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.composition_uses.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.range_value.base"
+desc = "The unoptimized reading of the compile/stream case `stream.range_value` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_value.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "[1, 2, 3, 4]\nfalse\n10\n7\n4\n1\n4\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.range_value.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/range_value.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.range_value.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.range_count_find.base"
+desc = "The unoptimized reading of the compile/stream case `stream.range_count_find` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_count_find.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3\n3\n2\n8\n"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.range_count_find.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/range_count_find.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.range_count_find.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.range_value_map.base"
+desc = "The unoptimized reading of the compile/stream case `stream.range_value_map` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_value_map_no_instance.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["[2, 4, 6, 8]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.range_value_map.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/range_value_map_no_instance.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.range_value_map.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.interval_loop.base"
+desc = "The unoptimized reading of the compile/stream case `stream.interval_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/interval_loop.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_starts_with = "1234\n0\n0\n10\n2\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.interval_loop.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/interval_loop.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.interval_loop.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.interval_own_range.base"
+desc = "The unoptimized reading of the compile/stream case `stream.interval_own_range` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/interval_own_range.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_starts_with = "[3, 0]\n"
+expect_output_not_contains = ["No matching function found", "UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.interval_own_range.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/interval_own_range.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.interval_own_range.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.for_loop.base"
+desc = "The unoptimized reading of the compile/stream case `stream.for_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/for_loop.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["6", "0", "3", "3 6"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.for_loop.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/for_loop.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.for_loop.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.tuple_stream.base"
+desc = "The unoptimized reading of the compile/stream case `stream.tuple_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/tuple_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_matches = ["^1$"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.tuple_stream.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/tuple_stream.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.tuple_stream.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.unfold.base"
+desc = "The unoptimized reading of the compile/stream case `stream.unfold` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/unfold.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_matches = ["^6$", "^0$"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.unfold.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/unfold.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.unfold.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.generic_stream.base"
+desc = "The unoptimized reading of the compile/stream case `stream.generic_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/generic_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_matches = ["^6$"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.generic_stream.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/generic_stream.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.generic_stream.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.while_effects.base"
+desc = "The unoptimized reading of the compile/stream case `stream.while_effects` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/while_effects.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 1\nc 3\nc 6\n6\nstream-empty\nc 0\n0\narray-empty\nc 0\n0\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.while_effects.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/while_effects.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.while_effects.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.pull_order.base"
+desc = "The unoptimized reading of the compile/stream case `stream.pull_order` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/pull_order.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.pull_order.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/pull_order.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.pull_order.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.consumed_twice.base"
+desc = "The unoptimized reading of the compile/stream case `stream.consumed_twice` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/consumed_twice.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.consumed_twice.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/consumed_twice.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.consumed_twice.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.two_loops_consume.base"
+desc = "The unoptimized reading of the compile/stream case `stream.two_loops_consume` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/two_loops_consume.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\n12\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.two_loops_consume.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/two_loops_consume.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.two_loops_consume.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.arms_consume_once.base"
+desc = "The unoptimized reading of the compile/stream case `stream.arms_consume_once` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/arms_consume_once.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.arms_consume_once.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/arms_consume_once.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.arms_consume_once.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.consumed_in_loop.base"
+desc = "The unoptimized reading of the compile/stream case `stream.consumed_in_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/consumed_in_loop.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "6\n6\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.consumed_in_loop.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/consumed_in_loop.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.consumed_in_loop.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.for_consumes.base"
+desc = "The unoptimized reading of the compile/stream case `stream.for_consumes` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/for_consumes.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.for_consumes.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/for_consumes.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.for_consumes.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.fanout_effects.base"
+desc = "The unoptimized reading of the compile/stream case `stream.fanout_effects` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/fanout_effects.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n6\n3\n2\n1\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.fanout_effects.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/fanout_effects.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.fanout_effects.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.prelude_in_module.base"
+desc = "The unoptimized reading of the compile/stream case `stream.prelude_in_module` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/prelude_in_module.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n3\n"
+expect_output_not_contains = ["[Error]", "Unresolved reference"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_diff.prelude_in_module.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/prelude_in_module.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.prelude_in_module.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.stream_of_sequence.base"
+desc = "The unoptimized reading of the compile/stream case `stream.stream_of_sequence` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_of_sequence.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n123\n0\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.stream_of_sequence.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/stream_of_sequence.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.stream_of_sequence.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.delivering_loop_not_run.base"
+desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_not_run` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "7\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.delivering_loop_not_run.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.delivering_loop_not_run.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.delivering_loop_positions.base"
+desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_positions` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/delivering_loop_positions.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.delivering_loop_positions.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/delivering_loop_positions.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.delivering_loop_positions.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.unfold_sequence.base"
+desc = "The unoptimized reading of the compile/stream case `stream.unfold_sequence` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/unfold_sequence.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[3, 2, 1]\n[1]\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
+# not in this plan.
+
+[[tests]]
+name = "stream_diff.chunks_shapes.base"
+desc = "The unoptimized reading of the compile/stream case `stream.chunks_shapes` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/chunks_shapes.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[[1, 2]]\n[[1, 2], [3, 4]]\n0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.chunks_shapes.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/chunks_shapes.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.chunks_shapes.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.loop_value_stream_nvm.base"
+desc = "The unoptimized reading of the compile/stream case `stream.loop_value_stream.nvm` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.loop_value_stream_nvm.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/loop_value_stream.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.loop_value_stream_nvm.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.collect_a_stream_nvm.base"
+desc = "The unoptimized reading of the compile/stream case `stream.collect_a_stream.nvm` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/collect_a_stream.cml"
+args = ["${case}","std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.collect_a_stream_nvm.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/collect_a_stream.cml"
+args = ["${case}","std::opt","std::nvm"]
+compare_to = "stream_diff.collect_a_stream_nvm.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.each_filter_over_a_stream.base"
+desc = "The unoptimized reading of the compile/stream case `stream.each_filter_over_a_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.each_filter_over_a_stream.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.each_filter_over_a_stream.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.each_filter_keeps_nothing.base"
+desc = "The unoptimized reading of the compile/stream case `stream.each_filter_keeps_nothing` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[]\n[]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "stream_diff.each_filter_keeps_nothing.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.each_filter_keeps_nothing.base"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_diff.resource_join_arms_result.base"
+desc = "The unoptimized reading of the compile/stream case `stream.resource_join_arms_result` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+kind = "behavior"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n2\n1\n2\n1\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_diff.resource_join_arms_result.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.resource_join_arms_result.base"
+compare_fields = ["exit_code", "stdout_normalized"]

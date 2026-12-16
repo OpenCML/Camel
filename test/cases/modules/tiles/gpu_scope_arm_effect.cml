@@ -1,5 +1,5 @@
 /**
- * A `println` written in an arm of a `#gpu` scope runs only when the program takes that arm. The
+ * A `println` written in an arm of a `#on(tiles::gpu(0))` scope runs only when the program takes that arm. The
  * arm is a block of its own and the branch decides whether it runs, so a run that takes the first
  * arm of one call and the second arm of the next prints each line once
  * (docs/design/effects/edges.cn.md 2: a node is executed when the result depends on it along the
@@ -11,9 +11,11 @@
  * Output: `taken`, `15.0`, `other arm`, `15.0`.
  */
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func choose(flag: bool, x: f32[3]) => f32[3] sync {
     let y = x * 2.0
     if flag then sync {

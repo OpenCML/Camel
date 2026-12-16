@@ -43,7 +43,7 @@ and the operations over them:
 | `TypeFunctionType::apply(arguments)` | the body with the parameters replaced |
 
 Binding and substitution descend through arrays, tuples, structs and function types.
-Substitution also rebuilds unions. Module types (`Device<f32>`) are opaque: what their
+Substitution also rebuilds unions. Module types (such as `tiles`' internal resident form) are opaque: what their
 arguments mean is defined by the type's C++ code, which sees concrete types only, so a type
 variable among the arguments of a module type is rejected where it is written. The exception
 is a type that declares its arguments to be plain types (`OtherType::typeArguments()`, the
@@ -189,7 +189,7 @@ before the call it belongs to is built, and no graph ever holds a template.
 | argument of a generic function | the solver above | `resolveGenericCall` |
 | `let f: (x: int) => int = id`, `id as (x: int) => int` | the written type | GCT emits a `CAST` for a declared function type; `visitCastNode` resolves it and adds no node |
 | `return id` | the declared return type | `visitExitNode` |
-| argument of a built-in operator (`map`, `filter`, `reduce`, ...) | trial, see below | `settleGenericOperatorArguments` |
+| argument of a built-in operator (`map`, `filter`, `fold`, ...) | trial, see below | `settleGenericOperatorArguments` |
 | anything else (`let g = id`, an array element) | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
 
 `instantiateGenericAs(tmpl, expected)` binds the template's variables from the parameter

@@ -332,6 +332,20 @@ class Tree {
     void setSpreadItems(const data_ptr_t &data, std::vector<SpreadItem> items);
     const std::vector<SpreadItem> *spreadItemsOf(const data_ptr_t &data) const;
 
+    /// An item of an array literal that has a spread: its expression is a piece of the literal's
+    /// value and is evaluated when the graph builder builds that piece, not where the literal is
+    /// written. The index is the item's position among the items, and the node is the expression
+    /// the item was written as.
+    struct DeferredItem {
+        size_t index    = 0;
+        node_ptr_t expr = nullptr;
+    };
+
+    /// The items of an array literal with a spread whose expressions the graph builder builds, in
+    /// the order they were written. A literal with no spread has no entry here.
+    void setDeferredItems(const data_ptr_t &data, std::vector<DeferredItem> items);
+    const std::vector<DeferredItem> *deferredItemsOf(const data_ptr_t &data) const;
+
     /// A parameter of a lambda whose type is left out (design principles 5.9): its index among
     /// the parameters (`with` parameters first) and the origin of the pair, where the
     /// diagnostic goes when the expected function type does not determine it. The signature
@@ -552,6 +566,9 @@ class Tree {
     // Keyed the same way: the items of an array literal that are spreads, which have a place in the
     // data and no value of their own.
     std::unordered_map<const camel::core::data::Data *, std::vector<SpreadItem>> spreadItems_;
+    // Keyed the same way: the items of an array literal with a spread whose expressions the graph
+    // builder evaluates with their segments.
+    std::unordered_map<const camel::core::data::Data *, std::vector<DeferredItem>> deferredItems_;
 };
 
 } // namespace camel::compile::gct

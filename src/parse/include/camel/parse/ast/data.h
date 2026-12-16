@@ -375,28 +375,36 @@ class MatchCaseLoad : public DataLoad {
     const std::string toString() const override { return "MatchCase"; }
 };
 
-/// loop S1 = INIT1, ..., Sk = INITk (for BINDER in SEQUENCE)? (while CONDITION)? do BODY
+/// loop S1 = INIT1, ..., Sk = INITk (for BINDER in SEQUENCE)? (while CONDITION)? (if FILTER)? do
+/// BODY
 ///
-/// A loop is an expression with a state (design principles 3.10, the `do` form). The
-/// load holds the names:
-///   state()    the names of the state, in the order written (k >= 1);
+/// A loop is an expression with a state (design principles 3.10, the `do` form); a loop that only
+/// walks a sequence for its effects has no state (k = 0). The load holds the names:
+///   state()    the names of the state, in the order written (k >= 0);
 ///   binders()  the names the element of each round is given; empty without `for`. A space that
 ///              pairs several sequences by position hands out one tuple per round, and the round
 ///              takes one name per component (`for (x, y) in (xs, ys)`), so there is one name per
 ///              component there and one name without a pair.
-/// The node has four children, always in this order:
+/// The node has four children when there is no `if` and five when there is, in this order:
 ///   [0] Repeated Data INIT1 ... INITk: the first values of the state, evaluated once, outside
-///                     the scope of the state names and of the binders;
+///                     the scope of the state names and of the binders; none when k = 0;
 ///   [1] Optional Data SEQUENCE: what `for` iterates over, evaluated once, outside that scope
 ///                     too; empty without `for`;
 ///   [2] Optional Data CONDITION of `while`: evaluated before each round with the state names
 ///                     in scope (not the binders: the element is taken after the condition
 ///                     holds); empty without `while`;
-///   [3] StmtBlock     BODY: evaluated each round with the state names and the binders in scope;
-///                     its value is the state of the next round, a k-tuple when k > 1.
+///   [3] Optional Data FILTER of `if`: present only when there is an `if`; evaluated after the
+///                     condition holds and the element is taken, with the state names and the
+///                     binders in scope; a round whose filter does not hold runs no body, leaves
+///                     the state where it was and hands out no value;
+///   [3 or 4] StmtBlock BODY: evaluated each round with the state names and the binders in scope;
+///                     [3] without `if`, [4] with it; its value is the state of the next round,
+///                     a k-tuple when k > 1.
 /// The value of the expression is the state after the last round: the one value when k = 1,
-/// the k-tuple of the values when k > 1. With `for` and `while` both, a round runs while the
-/// condition holds and there is an element left.
+/// the k-tuple of the values when k > 1. A head of no state hands out what its body gives, one
+/// position a round: an array where the space is an array/range/string/map, a stream where the
+/// space is a stream or the head is `while` alone, and void when the body is void. With `for` and
+/// `while` both, a round runs while the condition holds and there is an element left.
 class LoopExprLoad : public DataLoad {
   public:
     LoopExprLoad(

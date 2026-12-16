@@ -1,0 +1,160 @@
+id = "compile.join"
+order = 344
+tier = "fast"
+tags = ["feat", "compile", "join", "spread", "stream", "array"]
+desc = "A JOIN runs its segments in order, one at a time: the items and spread elements of an array literal share one stream or one array in the written order, a segment starts only when the consumer reaches it, and the last spread of a recursive stream hands the consumption over to its child, so `fibs` runs at constant depth."
+
+[[tests]]
+name = "join_order"
+desc = "The pieces of a stream-delivering array literal are handed out in the written order: an array piece joins element by element, a stream piece is consumed in its turn, and a consumer that stops before the last piece never starts it."
+kind = "behavior"
+case = "../../../../cases/compile/join/join_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\n[0, 1]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "join_stream_spread"
+desc = "A stream spread into an array literal makes the literal a stream: `[0, ...s, 9]` delivers the 0, the stream's elements and the 9 in order, with no concat operator in sight."
+kind = "behavior"
+case = "../../../../cases/compile/join/join_stream_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2, 9]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "join_empty_stream"
+desc = "A spread of the empty stream is a segment that yields no element: the values before and after it still arrive in order, and an empty stream spread among empty streams yields an empty stream."
+kind = "behavior"
+case = "../../../../cases/compile/join/join_empty_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 9, 1, 2, 5]\n[]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "dfs"
+desc = "A depth-first walk spreads the stream a loop of recursive child walks hands out: the node's value comes first, the children's streams follow in order, and a stream consumer drives the recursion."
+kind = "behavior"
+case = "../../../../cases/compile/join/dfs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[3, 1, 2]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "inorder"
+desc = "An in-order tree walk spreads the left subtree's stream, the node's value and the right subtree's stream into one stream; a leaf spreads the explicitly empty stream, and nested spreads run at the consumer's pace."
+kind = "behavior"
+case = "../../../../cases/compile/join/inorder.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_spread"
+desc = "An EACH over an array whose round spreads an array builds one flat array; a round whose `if` refuses the element takes no position in it."
+kind = "behavior"
+case = "../../../../cases/compile/join/each_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 1, 2, 2]\n[2, 2, 3, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "loop_spread_stream"
+desc = "A LOOP over a stream whose round spreads an array delivers a stream: each round's run is handed out element by element, in round order."
+kind = "behavior"
+case = "../../../../cases/compile/join/loop_spread_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "loop_spread_stream_run"
+desc = "A stream-space LOOP whose round spreads a stream run delivers the run's elements before the next round, so the loop's value is one flat stream."
+kind = "behavior"
+case = "../../../../cases/compile/join/loop_spread_stream_run.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_stream_spread"
+desc = "An EACH over a stream space delivers the runs of its rounds in order: array runs and stream runs are handed out element by element, and a round its condition skips contributes none."
+kind = "behavior"
+case = "../../../../cases/compile/join/each_stream_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30, 4, 40]\n[3, 30, 4, 40]\n[1, 10, 2, 20, 3, 30, 4, 40]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "fibs"
+desc = "The recursive stream `[a, ...fibs(b, a + b)]` yields the first eight Fibonacci numbers: the last spread's consumption is handed over to the child, so the recursion is not carried by one frame per element."
+kind = "behavior"
+case = "../../../../cases/compile/join/fibs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 1, 2, 3, 5, 8, 13, 21]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "read_lines_order"
+desc = "The two stream pieces of `[...lines(a), ...lines(b)]` start in turn: both lines of the first file are read before either line of the second, and the array is the two files' lines joined in order."
+kind = "behavior"
+case = "../../../../cases/compile/join/read_lines_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "a\na\nb\nb\n[a, a, b, b]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "fibs_depth"
+desc = "A million draws from the infinite recursive stream `fibs` complete: the last segment's consumption is replaced by its child, so the depth of the run does not grow with the number of elements."
+kind = "behavior"
+tier = "slow"
+case = "../../../../cases/compile/join/fibs_depth.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "1000000\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000

@@ -79,7 +79,15 @@ oper_group_ptr_t Builder::internalOperatorGroup(camel::core::OperId oper) {
         if (const auto holder = context_->importModule(std::string(uri.substr(0, colon)));
             holder != nullptr) {
             if (const auto owned = holder->nativeOperatorGroup(oper); owned != nullptr) {
-
+                return owned;
+            }
+            // A pass is built as a program of its own, and the modules it imports may not have
+            // been declared in that program yet, while a program that imports the module has
+            // them. The group still comes from the module's own declaration (`graph.cml` is the
+            // one spelling of `graph_of`), so ask the module to declare its entities here rather
+            // than keep a second table of compiler-emitted operators.
+            holder->declareEntities();
+            if (const auto owned = holder->nativeOperatorGroup(oper); owned != nullptr) {
                 return owned;
             }
         }

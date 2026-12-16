@@ -155,6 +155,17 @@ is a test failure rather than a silent drift. The names here are the ones to kee
 the reference page is generated from them, and a position a call names is the position this file
 names (stdlib-conventions.cn.md, section 4).
 
+#### `host`
+
+```camel
+host: Place
+```
+
+The host: the place a computation runs when no library claims it, and the written host exit
+from a place a library does claim.
+
+- A value: written without parentheses, a constant where it is used.
+
 ### Memory
 
 Data blocks (design principles 10.5): the process-wide counters, read between two operations.
@@ -972,6 +983,19 @@ element leaves the initial value.
 #### `scan`
 
 ```camel
+scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
+```
+
+The states an array passes through from left to right: position k is the state after the first
+k+1 elements have been applied to `init`. `init` itself is not in the answer, so an empty array
+gives the empty array.
+
+- Example: `[1, 2, 3]->scan<func (acc: int, x: int) => int { acc + x }, 0>` gives `[1, 3, 6]`
+- Example: `([] as int[])->scan<func (acc: int, x: int) => int { acc + x }, 0>` gives `[]`
+
+#### `scan`
+
+```camel
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 ```
 
@@ -980,6 +1004,37 @@ applied to init, so init itself is not a position and an empty stream has no pos
 stream must end: a stream without end never returns.
 
 - Example: `stream([1, 2, 3])->scan<func (acc: int, x: int) => int { acc + x }, 0>->collect` gives `[1, 3, 6]`
+
+#### `pairwise_fold`
+
+```camel
+pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
+```
+
+The elements combined as a fixed balanced tree, with no initial value: the adjacent pairs of a
+layer are combined by op, an odd last element waits for the next layer, and the layers go on
+until one value remains. The tree depends only on the number of elements, so the result is the
+same on every back end, floating point included; op need not be associative, and the result then
+differs from the left-to-right `fold`. The pairs of one layer do not depend on each other. An
+empty array has no result.
+
+- Failure: fault `InvalidArgument` when the array is empty.
+- Example: `[1, 2, 3, 4]->pairwise_fold<func (a: int, b: int) => int { a + b }>` gives `10`
+- Example: `[1, 2, 3, 4, 5]->pairwise_fold<func (a: int, b: int) => int { a * 10 + b }>` gives `1545`
+
+#### `pairwise_scan`
+
+```camel
+pairwise_scan: <op: (a: T, b: T) => T> (xs: T[]) => T[] when is_array::<T[]>()
+```
+
+The prefix results of the tree `pairwise_fold` uses: position k is the first k+1 elements
+combined by op, with the tree the number of those elements fixes. An empty array gives the empty
+array.
+
+- Example: `[1, 2, 3, 4]->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[1, 3, 6, 10]`
+- Example: `[1, 2, 3, 4, 5]->pairwise_scan<func (a: int, b: int) => int { a * 10 + b }>` gives `[1, 12, 123, 154, 1545]`
+- Example: `([] as int[])->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[]`
 
 #### `len`
 
@@ -1184,10 +1239,11 @@ when nothing else refers to it, which cannot be observed).
 ### Higher-order functions
 
 `map` and `filter` apply f to the elements with no order among the calls: the parallel
-scheduler may run them at the same time, and the result is by position. `foreach` and
-`reduce` call f element by element in order. `T[]` is an array of that element type (rank 1); the rank-n meaning is P5
-work. They are declared with effects because what a
-call does is what f does.
+scheduler may run them at the same time, and the result is by position. `fold`, `scan` and
+`foreach` walk the elements in order; `pairwise_fold` and `pairwise_scan` walk their layers in
+order and combine each layer's pairs with `each`, so the calls within one layer have no order.
+`T[]` is an array of that element type (rank 1); the rank-n meaning is P5 work. They are declared
+with effects because what a call does is what f does.
 
 #### `map`
 
@@ -1258,20 +1314,6 @@ read past it.
 
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
 - Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
-
-#### `reduce`
-
-```camel
-reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
-```
-
-The elements combined by op as a balanced tree the number of elements fixes: the two halves of
-the array are reduced on their own and then combined, and an empty array gives unit. The tree is
-the same on every back end, so the result is, floats included; op need not be associative, and
-the result then differs from the left to right of `fold`. The calls on the two halves do not
-depend on each other.
-
-- Example: `reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)` gives `10`
 
 #### `foreach`
 
@@ -4077,7 +4119,7 @@ of one row, which every rule broadcasts over the batch it meets.
 
 ## `array`: arrays, sorting and higher-order functions
 
-Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `reduce`,
+Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `fold`,
 `zip`, `len`, the subscript) and on two native atoms: `argsort`, and the flat view of an array
 of any rank. Every function returns a new value; none changes its argument. The functions of
 one dimension take `T[]`; the reductions take `T[...]` and reduce every element, in row-major
@@ -6551,19 +6593,16 @@ no match.
 
 ## `para`: unordered iteration
 
-The module declares nothing: what it held were the unordered counterparts of `foreach` and
-`fold`, and a program writes that itself. The design says so where it names the old spelling
-(`docs/design/repetition/README.cn.md`): `xs->unordered_foreach<f>` is written
-`each for x in xs do f(x)`, and the old name goes with `:mark/*_arr`. An `each` makes the same
-promise the module's functions made -- the rounds have no order among them, a round's effects are
-the callback's, and a round's value is thrown away -- except that the program says it at the
-repetition instead of through a library call, and a reader takes it from the node's kind rather
-than from a declaration.
+The module declares nothing: iteration whose rounds have no order among them is written by the
+program itself as `each`, and the fold family lives in the prelude. An `each` says at the
+repetition that the rounds have no order among them, that a round's effects are the callback's,
+and that a round's value is thrown away; a reader takes it from the node's kind rather than from
+a declaration.
 
 The module stays registered: a program may `import para`, the standard library's module list is
 its own answer, and a module that declares no name and registers no operator costs nothing. It
-keeps no kernel, no executor and no resource (it never had one; `rendezvous`, the one operator
-with a kernel here, left for `test_support`).
+keeps no kernel, no executor and no resource (the one operator that had a kernel here left for
+`test_support`).
 
 <a id="test_support"></a>
 
@@ -7794,6 +7833,31 @@ it is copied.
 - Example (a fragment, not compiled): `outline(ns)`
 - Why it is not compiled: ns is a group of the surrounding draft's nodes
 
+#### `fuse`
+
+```camel
+fuse: (consumer: Node) => Node?
+```
+
+Fuses the for-loop `consumer` with the stream-delivering loop that is its iteration space: the
+consumer's effects become the producer's rounds, and the node that takes the consumer's place is
+the fused loop. The consumer is gone afterwards; the producer is gone when no other node reads its
+value and the graph does not name it, and stays for its other readers (each fused copy carries the
+producer's rounds on its own).
+
+The operator recognises the shapes whose value it can keep exactly. A producer with no loop state
+fuses with a consumer that iterates it and hands on a value: the fused loop carries the consumer's
+state and hands on the consumer's value. A producer with state fuses with a consumer that has no
+state, no collected value and no value reader -- a loop written for its effects: the fused loop
+carries the producer's state as a plain loop value (no one reads it), and each round runs the
+producer's body before the consumer's. A stateful producer with a consumer whose value is read
+needs a state the producer's value does not hand out, and is not fused. Any shape the operator
+does not recognise answers no node and changes nothing.
+
+- Failure: fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over.
+- Example (a fragment, not compiled): `fuse(c)`
+- Why it is not compiled: c is a for loop over a stream loop of the surrounding draft
+
 #### `add_param`
 
 ```camel
@@ -8191,24 +8255,27 @@ How many constants the rule `r` adds to the function.
 ## `tiles`: programs on a CUDA device
 
 Programs on a CUDA device. Where a computation runs is asked for in the source with the tag
-`#gpu`, written on a function, a block or a namespace block (design principles 13.4), and the
+`#on(tiles::gpu(0))`, written on a function, a block or a namespace block (design principles 13.4), and the
 card is chosen when the program runs, with `--devices`. The pass `tiles::compile` reads
 the tags, outlines the regions the device can run and replaces each with the operator that runs
 a device kernel, handing the rewritten graph back: it is a rewrite pass and runs nothing, and the
 scheduling pass written after it runs the program -- an operator the device cannot run inside a
-`#gpu` scope is a compile error that names the operator and the scope, never a quiet fall back
+`#on(tiles::gpu(0))` scope is a compile error that names the operator and the scope, never a quiet fall back
 to the host. An array on the device is an ordinary array
 value whose data block lives there; the host reading it (printing, writing a file, turning it
 into a host number) downloads it, and the reports of a run list every such transfer.
 
 What a program does by hand is small: ask whether a device is there (`available`, `device`), move
 a value (`upload`, `download`), and look at what would run (`source`, `inspect`, `benchmark`,
-`regions`). The device and the driver are one resource, `driver`, so every call here keeps its
-written order against the others and is never folded, merged or dropped -- `regions` excepted:
-it reads the graph of the function it is given and touches no resource, so it writes no `uses`
-clause and needs no place in that order (it is still never folded). The functions to look
-at are the `with` argument and the data is the example input, as for `map`:
-`inputs->inspect<fn>`.
+`regions`). The device and the driver are one resource, `driver`: every call other than the
+pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
+order against the others and is never folded, merged or dropped. `upload` and `download` return
+the same value, since where a data block lives is not observable
+(docs/design/release/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+other pure computation. `regions` reads the graph of the function it is given and touches no
+resource; its declaration writes no `uses` clause and needs no place in that order (it is still
+never folded). The functions to look at are the `with` argument and the data is the example
+input, as for `map`: `inputs->inspect<fn>`.
 
 The functions that compute their type from an argument (`upload`, `download`, `source`,
 `inspect`, `benchmark`, `regions`, and `run_preferred_resident`, the entry `tiles::compile` and
@@ -8217,40 +8284,45 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 #### `upload`
 
 ```camel
-upload: (value: f32[...]) => Device<f32[...]> uses var driver
+upload: (value: f32[...]) => f32[...]
 ```
 
-Uploads f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
-struct, and gives the same tree with each leaf wrapped in
-`Device<...>`. A leaf of any other type is refused when the call is compiled.
+Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
+struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
+already an ordinary value is passed through. A leaf of any other type is refused when the call
+is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
+structure, and where a data block lives is not observable (docs/design/release/gpu/values.cn.md 3).
 
-- Example (a fragment, not compiled): `host->upload` gives `a Device<f32[...]>`
+- Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
 - Why it is not compiled: `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 
 #### `download`
 
 ```camel
-download: (value: Device<f32[...]>) => f32[...] uses var driver
+download: (value: f32[...]) => f32[...]
 ```
 
-Downloads every device leaf of the value and gives the host value it came from. A tree with a
-leaf that is not a device value is refused when the call is compiled.
+Brings the device data blocks of the value back to the host and gives the same tree back: the
+type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
+device nothing moves. The move is pure, for the same reason as `upload`: the value keeps its
+type and structure, and where a data block lives is not observable.
 
-- Example (a fragment, not compiled): `resident->download` gives `the array resident holds`
-- Why it is not compiled: `resident` is a value already on the device: the example writes the download, and a doc example has no device to take one from
+- Example (a fragment, not compiled): `resident->download` gives `the same array, its data block on the host`
+- Why it is not compiled: `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
 
 #### `run_preferred_resident`
 
 ```camel
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => Device<f32> uses var driver
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 ```
 
 Runs the function through the device path the pipeline prepared for it -- the device when a
-program can be made for it, the host otherwise -- and gives the resident form of its result.
-This is the operator `tiles::compile` inserts for an outlined region and the tests use; a
-program asks for the device with `#gpu`, not with this.
+program can be made for it, the host otherwise -- and gives its result as ordinary values (an
+array result keeps its data block on the device until `download` or a host read). This is the
+operator `tiles::compile` inserts for an outlined region and the tests use; a program asks for
+the device with `#on(tiles::gpu(0))`, not with this.
 
-- Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `a Device<f32>`
+- Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `an ordinary f32`
 
 #### `source`
 
@@ -8297,6 +8369,17 @@ clause, and it is not folded: the answer is an analysis of a graph the compiler 
 through.
 
 - Example: `regions<func (a: f32, b: f32) => f32 { a + b }>()`
+
+#### `gpu`
+
+```camel
+gpu: (i: int) => Place
+```
+
+The place of the CUDA device at position `i` in the run's `--devices` list, as a `Place`:
+the value a placement tag names for that device. The indexes are positions in that list, not
+CUDA ordinals; `tiles::compile` claims the `tiles.gpu` places and refuses an index other than
+0, because a run's device work all goes to the first card of the list.
 
 #### `available`
 
@@ -8368,7 +8451,7 @@ gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order
 `report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
 `std::jgir` and the number of outlined execution blocks in each resolved callee.
 
-- Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
+- Failure: error value `GpuScopeUnsupported` when a `#on(tiles::gpu(0))` scope holds an operator the device cannot run (the error names the operator and the scope).
 - Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
 
 #### `census`

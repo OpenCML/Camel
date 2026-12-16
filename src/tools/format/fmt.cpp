@@ -2463,7 +2463,7 @@ any Formatter::dispatch(syn::Node context) {
         return text;
     }
     case NK::LoopExpr: {
-        // loop s = init, t = init (for x in xs | for (x, y) in ps)? (while c)? do body
+        // loop s = init, t = init (for x in xs | for (x, y) in ps)? (while c)? (if c)? do body
         string text = "loop ";
         bool first  = true;
         for (const auto state : context.all<cst::LoopState>()) {
@@ -2483,6 +2483,9 @@ any Formatter::dispatch(syn::Node context) {
         }
         if (const auto clause = context.get<cst::LoopWhile>()) {
             text += " while " + any_cast<string>(visit(clause.expr()));
+        }
+        if (const auto clause = context.get<cst::LoopIf>()) {
+            text += " if " + any_cast<string>(visit(clause.expr()));
         }
         return text + " do " + any_cast<string>(visitBlockExpr(context.lastChild().node()));
     }

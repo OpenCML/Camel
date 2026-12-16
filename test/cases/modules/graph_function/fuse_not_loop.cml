@@ -1,0 +1,19 @@
+// `graph::fuse` names a for loop; a node that is not one is refused at the operator, before any
+// edit. The edit block hands the refusal back as its value, with the diagnostic and the reason.
+
+import { nodes, fuse } from graph
+
+func subject() => int {
+    return 1 + 2
+}
+
+func main() spelling sync {
+    let made = edit d = subject {
+        let ns = nodes(d)
+        fuse(ns[0])
+    }
+    match made {
+        case error e => println(`[fuse] refused ${e.kind}: ${e.message}`)
+        case f => println('[fuse] accepted')
+    }
+}

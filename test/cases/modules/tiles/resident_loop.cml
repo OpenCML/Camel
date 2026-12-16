@@ -4,14 +4,16 @@
 /// copy), and a loop's state stays where it was made. `step_host` is the same program without
 /// the tags, so the numbers are the host path's.
 
+import tiles
+
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func twice(a: f32[2]) => f32[2] sync {
     return a * 2.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(x: f32[2]) => f32[2] sync {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
 // (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.

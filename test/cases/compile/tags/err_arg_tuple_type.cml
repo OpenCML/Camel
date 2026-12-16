@@ -1,0 +1,7 @@
+/// A tuple argument must have the element types of the tuple the parameter declares.
+export tag pair(p: (int, int)) on func
+
+#pair((1, 'x'))
+func f() => int {
+    return 1
+}

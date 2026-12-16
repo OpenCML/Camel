@@ -269,6 +269,32 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     {
         std::vector<gc_node_ref_t> fromExit{startRef};
         reachBack(fromExit, used);
+        // A LOOP's `if` filter is read by the plan off its region, not through a With input, so
+        // the walk from the exit does not reach it; yet only the rounds the filter keeps reach the
+        // loop's value, so it is part of what the exit depends on. Seed such a result when its
+        // owner is used, and repeat because a filter's value may read a loop the next seed reaches.
+        for (bool grew = true; grew;) {
+            grew = false;
+            std::vector<gc_node_ref_t> filterSeeds;
+            for (uint32_t r = 1; r < graph->regionCount(); ++r) {
+                const camel::runtime::GCRegion *region = graph->region(r);
+                if (region == nullptr || region->kind != camel::runtime::GCRegionKind::LoopFilter ||
+                    region->result == camel::runtime::kInvalidNodeRef ||
+                    !graph->containsNodeRef(region->result) || used[region->result]) {
+                    continue;
+                }
+                const gc_node_ref_t owner = region->owner;
+                if (owner == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(owner) ||
+                    !used[owner]) {
+                    continue;
+                }
+                filterSeeds.push_back(region->result);
+            }
+            if (!filterSeeds.empty()) {
+                reachBack(filterSeeds, used);
+                grew = true;
+            }
+        }
         live = used;
         // The writes a region owes are not seeded here: they reach the region's exit by the sync
         // edge laid when the graph was built (`Builder::layRegionWriteEdges`),
@@ -308,6 +334,17 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 if (owner == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(owner) ||
                     !live[owner]) {
                     continue;
+                }
+                if (region->kind == camel::runtime::GCRegionKind::JoinSegment) {
+                    // A JOIN has no data edge to its segment: the activity reads the segment's
+                    // result itself, so the exit walk cannot reach it. The owner is in the
+                    // execution, and its segment runs because it does, so the result is used and
+                    // its inputs are used too -- mark both, or the result is dropped from the
+                    // order and the join has nothing to deliver.
+                    std::vector<gc_node_ref_t> joinResult{region->result};
+                    reachBack(joinResult, used);
+                    joinResult = {region->result};
+                    reachBack(joinResult, live);
                 }
                 seeds.push_back(region->result);
             }
@@ -415,7 +452,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             return camel::runtime::kInvalidNodeRef;
         }
         if (node->kind == camel::runtime::GCNodeKind::Loop ||
-            node->kind == camel::runtime::GCNodeKind::Each) {
+            node->kind == camel::runtime::GCNodeKind::Each ||
+            node->kind == camel::runtime::GCNodeKind::Join) {
             return index;
         }
         const uint32_t control = regions.controlOf(index);
@@ -426,7 +464,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (region == nullptr) {
             return camel::runtime::kInvalidNodeRef;
         }
-        const bool inRepetition = camel::runtime::isRepetitionRegionKind(region->kind);
+        const bool inRepetition = camel::runtime::isRepetitionRegionKind(region->kind) ||
+                                  region->kind == camel::runtime::GCRegionKind::JoinSegment;
         return inRepetition ? region->owner : camel::runtime::kInvalidNodeRef;
     };
 
@@ -603,7 +642,13 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // LOOP node, which ends a round.
         if (const auto *node = graph->node(index);
             node && node->kind == camel::runtime::GCNodeKind::Loop) {
-            const auto parts  = regions.loopPartsOf(index);
+            const auto loopParts = regions.loopPartsOf(index);
+            // A loop is laid out as the condition, the filter and the body: the filter sits
+            // between the condition and the body, and is part of the loop's range.
+            const std::array<uint32_t, 3> parts{
+                loopParts[0],
+                regions.loopFilterOf(index),
+                loopParts[1]};
             const auto inLoop = [&](gc_node_ref_t input) {
                 const uint32_t control = regions.controlOf(input);
                 for (uint32_t part : parts) {
@@ -764,6 +809,70 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(n);
                 }
                 for (gc_node_ref_t n : subtreeOf(part)) {
+                    visit(n);
+                }
+            }
+        }
+
+        // A JOIN is one piece for the same reason: its segments are its nodes, in the order of
+        // their indices, and the JOIN node follows them. What a segment reads from outside -- and
+        // what orders it after a node that is not a member -- is laid out before the first segment,
+        // so nothing of another piece stands between the segments and the node.
+        if (const auto *node = graph->node(index);
+            node && node->kind == camel::runtime::GCNodeKind::Join) {
+            const std::vector<uint32_t> segments = graph->view().regionsOwnedBy(index);
+            const auto inJoin                    = [&](gc_node_ref_t input) {
+                const uint32_t control = regions.controlOf(input);
+                for (uint32_t segment : segments) {
+                    if (segment != 0 && regions.within(control, segment)) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            for (uint32_t segment : segments) {
+                if (segment == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(segment)) {
+                    for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                        for (gc_node_ref_t input : inputs) {
+                            if (!inJoin(input)) {
+                                visit(input);
+                            }
+                        }
+                    }
+                }
+            }
+            for (uint32_t segment : segments) {
+                if (segment == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(segment)) {
+                    for (const gc_node_ref_t pred : graph->runsAfterOf(n)) {
+                        if (!inJoin(pred) && pred < live.size() && live[pred] != 0) {
+                            visit(pred);
+                        }
+                    }
+                }
+            }
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
+                if (!inJoin(pred)) {
+                    visit(pred);
+                }
+            }
+            for (gc_node_ref_t pred : liveOrderPredsOutside(index, inJoin)) {
+                visit(pred);
+            }
+            for (uint32_t segment : segments) {
+                if (segment == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : ownOf(segment)) {
+                    visit(n);
+                }
+                for (gc_node_ref_t n : subtreeOf(segment)) {
                     visit(n);
                 }
             }

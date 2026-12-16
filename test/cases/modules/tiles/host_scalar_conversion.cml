@@ -1,9 +1,11 @@
-#cpu
+import tiles
+
+#on(host)
 func observe(x: f32) => f32 { return x }
 
 func narrow(x: float) => f32 { return observe(f32(x)) }
 
-#gpu
+#on(tiles::gpu(0))
 func placed(x: float) => f32 { return f32(x) }
 
 func main(x: float) sync {

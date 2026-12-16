@@ -640,7 +640,7 @@ class Array : public rtdata::Object {
     // ---- Element loops --------------------------------------------------------------------
     //
     // getSlot/setSlot decide the storage class and the element width at every element. That is
-    // right for a single access and wrong for a loop: map/filter/reduce/foreach over n elements
+    // right for a single access and wrong for a loop: map/filter/fold/foreach over n elements
     // asked the same two questions n times. A loop asks once, through elementRead, and takes
     // the answer into the callback it runs over the elements.
     //

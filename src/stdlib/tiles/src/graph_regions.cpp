@@ -207,11 +207,11 @@ bool touchesNothing(core::OperId oper) {
         return false;
     }
     // The footprint, not the promise: `pure` answers "the clause states no write", which is the
-    // operator's own promise about itself, and not what a `#gpu` scope asks. What it asks is
-    // whether running the node touches anything the device does not have -- and the footprint says
-    // that in one reading, `none()`: no access declared (a read of a resource is as much a place
-    // the device does not have as a write is), nothing allocated, no reach outside the program, and
-    // no function operand whose own accesses the node brings.
+    // operator's own promise about itself, and not what a `#on(tiles::gpu(0))` scope asks. What it
+    // asks is whether running the node touches anything the device does not have -- and the
+    // footprint says that in one reading, `none()`: no access declared (a read of a resource is as
+    // much a place the device does not have as a write is), nothing allocated, no reach outside the
+    // program, and no function operand whose own accesses the node brings.
     return !record->external() && record->uses.value.none();
 }
 bool structuralOperator(core::OperId oper) {
@@ -288,10 +288,10 @@ gpuRefusal(const rt::GCGraph &graph, const SegmentAnalysis &analysis, rt::gc_nod
 // declaration asserts the host's -- the runtime enforces the declaration when it checks the call,
 // and a resident kernel reads the value it is given by that type. The graph's own value is what its
 // exit type declares, in the same way: an ordinary exit type hands the caller an ordinary value, a
-// resident exit type leaves the value on the backend. A `#gpu` scope is not a declaration of its
-// signature: the operators of its body are declared over ordinary values, so its parameters
-// arrive as the caller's ordinary values and its value leaves as one, whatever block the body
-// works in.
+// resident exit type leaves the value on the backend. A `#on(tiles::gpu(0))` scope is not a
+// declaration of its signature: the operators of its body are declared over ordinary values, so its
+// parameters arrive as the caller's ordinary values and its value leaves as one, whatever block the
+// body works in.
 //
 // A call that hands a value to an ordinary parameter is therefore a host boundary: the call writes
 // the value back, and the callee writes it to the device at its own entry. A call whose callee
@@ -343,9 +343,9 @@ bool readsInPlace(
 /// Whether a call writes its own value back to the host. A call hands the value to a callee the
 /// run only knows, to one that declares an ordinary parameter, or to one whose body is the host's:
 /// the callee writes it out, so the value the call leaves behind is the host's too. Where the call
-/// is *written* does not answer this: a `#cpu` call inside a `#gpu` body is written where the body
-/// is, and still runs, and writes, on the host. The reading that answers it is the callee's, which
-/// `passesOrdinaryArgument` and `bodyPlacementOf` read.
+/// is *written* does not answer this: a `#on(host)` call inside a `#on(tiles::gpu(0))` body is
+/// written where the body is, and still runs, and writes, on the host. The reading that answers it
+/// is the callee's, which `passesOrdinaryArgument` and `bodyPlacementOf` read.
 bool hostBoundaryCall(
     const rt::Program &program, const rt::GCGraph &graph, const rt::GCNode &node,
     rt::gc_node_ref_t ref) {
@@ -398,7 +398,7 @@ SegmentAnalysis analyzeRegions(
     // A value-dependent index or domain has no static device plan for this
     // graph. Splitting around it would run only part of the graph on the device.
     for (const auto id : rt::liveNodesOf(graph)) {
-        if (placementOf(graph.view(), id).fact == "cpu")
+        if (placementOf(graph.view(), id).fact == "host")
             continue;
         if (const auto operand = runtimeShapeOperand(graph, id, metadata.inputs)) {
             reasons[id]    = runtimeShapeDependency;
@@ -781,7 +781,7 @@ std::string inspectRegions(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
     std::span<const RegionSegment> segments) {
     // The table is the compiler's view of the program, so it says the same thing the pass would:
-    // code written in a `#gpu` scope's arm or loop is a segment of that region
+    // code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
     // (docs/design/gpu/README.cn.md 2.5).
     const GpuScopes scopes(graphs);
     std::ostringstream out;

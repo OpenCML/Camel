@@ -42,7 +42,7 @@
 #   linear/fib_recursive.cml                 prints the wall-clock seconds it measured
 #   linear/jit/perf_fib_smoke.cml            prints the wall-clock seconds it measured
 #   para/core/monte_carlo_pi.cml             prints the seconds the measurement took
-#   para/core/unordered_foreach_timing.cml   prints the seconds the measurement took
+#   para/core/each_timing.cml                prints the seconds the measurement took
 #   modules/std/time/basic.cml               prints the current time (`now`)
 #   consistency/generic_values/candidate_body_fails.cml
 #                                            a fixture for the pass: `std::fvm` itself stops with
@@ -68,7 +68,7 @@ not_comparable=(
     test/cases/para/core/block_sort_merge.cml
     test/cases/para/core/bootstrap_medians.cml
     test/cases/para/core/merge_sort.cml
-    test/cases/para/core/unordered_foreach_timing.cml
+    test/cases/para/core/each_timing.cml
     test/cases/modules/std/time/basic.cml
     test/cases/consistency/generic_values/candidate_body_fails.cml
     examples/perf/fibs.cml
@@ -150,7 +150,7 @@ grep '^OP|' "$out/refused.txt" | cut -d'|' -f2 | sort | uniq -c | sort -rn
 #
 # One class is judged so far: an operator that has no rule for its operand type. Its reason names
 # the operator, so the split there is the operator's: the operators whose values do not exist in a
-# standalone C++ program at all (`tensor:`, `Device<>` through `tiles:`, a differentiated function,
+# standalone C++ program at all (`tensor:`, a resident device form of `tiles:`, a differentiated function,
 # an exported model, a module's own kernel table) are the target's boundary, and the ones that run
 # on a value the target does carry (`array:sort_l`, `array:sum_l` and the like on `int[]`) are the
 # writer's gap. The classes not judged yet are printed unjudged, not folded into either pile.
@@ -231,8 +231,7 @@ for op, n in gap.most_common():
     print("    %4d  %s" % (n, op))
 
 # The second judged class: a declared type the writer does not carry. The reason names the type, so
-# the split is by the type's family, judged by the same question. A `Device<...>` is a GPU buffer,
-# `Rule`, `Graph` and `Node<...>` are the compiler's own values, `PyObject` is the Python runtime's
+# the split is by the type's family, judged by the same question. `Rule`, `Graph` and `Node<...>` are the compiler's own values, `PyObject` is the Python runtime's
 # and a module's state is a struct of tensors -- the target has no counterpart of any of them, so
 # the refusal is correct. `Bytes`, `Map<...>`, `Set<...>`, `Json`, a stream (`T..`) and a struct of
 # them are plain values a standalone program could carry: the writer has no spelling for them yet,
@@ -241,8 +240,6 @@ for op, n in gap.most_common():
 def type_family(name):
     if name.startswith("Bytes"):
         return "Bytes", "gap"
-    if "Device<" in name or "Explicit" in name:
-        return "Device<...>", "boundary"
     if name == "Node" or name.startswith("Node<"):
         return "Node<...>", "boundary"
     if ".." in name:

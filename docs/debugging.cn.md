@@ -259,7 +259,7 @@ GIR 调试栏区分真实执行位置与历史快照，选择历史不会继续�
   空间 `Config` 里的函数是 `names_lib::Config::clamp`，程序自身某个命名空间里的是 `util::half`（省略模块）。
   函数断点接受同样的名字；只有一个模块有这个名字时也可以省略模块（`Config::clamp`），否则断点说明名字有
   歧义，并列出各个完整名字。
-- **lambda** 显示为 `main [lambda at line 14]`。`map`、`filter`、`reduce`、`foreach` 的每次元素调用各是一帧。
+- **lambda** 显示为 `main [lambda at line 14]`。`map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach` 的每次元素调用各是一帧。
 - **泛型函数**对每组实参类型各有一张图（`twice<i64>`、`twice<string>`）；源码里的一个断点绑定到全部实例。
 
 ### 3.4 变量是已经运行的节点的值

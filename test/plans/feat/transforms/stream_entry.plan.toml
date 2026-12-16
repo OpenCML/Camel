@@ -1,0 +1,19 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# C4: the derivative entries run the library fusion stage before reading a function, and refuse a
+# stream construct fusion leaves in the graph by name (streams note 2.10/R7). The while-form loop
+# delivers a stream to a for loop whose value is read; that is not a shape the 0.3.0 primitive
+# fuses, so `jvp` refuses the unfused stream instead of copying it into its lift. The positive
+# `xs->stream->map<f>->fold` comparison waits for the stream chain's fusion.
+[[tests]]
+name = "jvp_through_while_stream.refused_by_name"
+desc = "`jvp` of a function whose while-form loop delivers a stream to a value-reading for loop: the transform runs `opt::fuse` at its entry, the library pass leaves the construct because the consumer's value is read, and `jvp` refuses the unfused stream by name (`a stream-delivering loop`), at the producer's own place, instead of lifting it. The program does not print a value."
+kind = "negative"
+case = "../../../cases/compile/transforms/jvp_through_while_stream.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp cannot differentiate through a stream-delivering loop", "the stream is not fused", "streams note 2.10/R7"]
+expect_stdout_not_contains = ["[jvp]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

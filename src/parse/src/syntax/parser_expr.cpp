@@ -1635,27 +1635,34 @@ void ParserImpl::parseEnumStructPattern() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' loopBody
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
 ///          | 'loop' loopFor 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
+/// loopIf : 'if' logicalOrExpr
 /// A loop is an expression with a state (design principles 3.10): each
 /// name of the state is declared once in the head with its first value, several separated by
 /// commas; the expression after `do` is evaluated once per round and its value is the state of
 /// the next round (a tuple when the state has several names); the value of the loop is the last
-/// state. `for` takes the elements of a sequence one per round, `while` goes on as long as its
-/// condition holds, and with both the loop ends when either does. A space whose rounds pair several
-/// sequences by position is one tuple value, and the head takes one name per sequence as a tuple
-/// pattern -- `for (x, y) in (xs, ys)` -- so the round sees the pair; the pattern is the one
-/// `match` reads, as in an `each` head.
-/// The state may be left out when the loop only walks a sequence for its effects -- `loop for x in
-/// xs do println(x)`: nothing is carried from one round to the next, so there is no first value to
-/// write either, and the loop's value is void. `while` alone is still refused (a loop with no state
-/// and no sequence would have nothing to end it; 3.10).
-/// The first values, the sequence and the condition are operator expressions, not `if`, `match`
-/// or an assignment (write those in parentheses), so each ends at the comma or keyword that
-/// follows. A comma after a first value starts another name of the state only when a name and
+/// state. `for` takes the elements of a sequence one per round, and `while` goes on as long as its
+/// condition holds; with both the loop ends when either does. `if` filters the rounds instead: a
+/// round whose condition does not hold runs no body, hands out no value and leaves the state where
+/// it was, and the next round follows. `while` is checked first, then the element is taken, then
+/// the `if` is asked; both may be written, in that order (`for … while … if … do`). A space whose
+/// rounds pair several sequences by position is one tuple value, and the head takes one name per
+/// sequence as a tuple pattern -- `for (x, y) in (xs, ys)` -- so the round sees the pair; the
+/// pattern is the one `match` reads, as in an `each` head.
+/// The state may be left out when the loop only walks a sequence -- `loop for x in xs do
+/// println(x)`: nothing is carried from one round to the next, so there is no first value to write
+/// either. The loop's value is then its body's: a body with a value hands out one position a round,
+/// in the space the rounds walk (an array for an array/range/string/map, a stream for a stream or a
+/// `while`-only loop), and a body of type void hands out void; the delivery follows the iteration
+/// space. `while` alone is still refused (a loop with no state and no sequence would have nothing
+/// to end it; 3.10). The first values, the sequence and the condition are operator expressions, not
+/// `if`, `match` or an assignment (write those in parentheses), so each ends at the comma or
+/// keyword that follows. A comma after a first value starts another name of the state only when a
+/// name and
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
 /// A body written `...e` hands on the elements of `e` instead of one value: the round puts a
@@ -1713,8 +1720,15 @@ void ParserImpl::parseLoop() {
         close(wm, NK::LoopWhile);
         clause = true;
     }
+    if (cur_ == TK::KwIf && !panic_) {
+        const size_t im = mark();
+        bump();
+        parseLogicalOr();
+        close(im, NK::LoopIf);
+        clause = true;
+    }
     if (!clause && !panic_) {
-        unexpected({e(TK::KwFor), e(TK::KwWhile)});
+        unexpected({e(TK::KwFor), e(TK::KwWhile), e(TK::KwIf)});
     }
     if (!panic_ && expect(TK::KwDo)) {
         parseLoopBody();
@@ -1736,7 +1750,9 @@ void ParserImpl::parseLoopBody() {
     parseBlockExpr();
 }
 
-/// eachExpr : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf?
+/// eachExpr : 'each' 'arrived'? eachFor eachIf?
+///            ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
+///          | ('find' | 'race') eachFor eachIf?
 ///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 /// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
@@ -1757,6 +1773,7 @@ void ParserImpl::parseLoopBody() {
 /// follows it.
 void ParserImpl::parseEachExpr() {
     const size_t m = mark();
+    const bool isEach = atWord(0, "each");
     bump(); // 'each' / 'find' / 'race'
     if (atWord(0, "arrived") && peek(1) == TK::KwFor) {
         bump(); // 'arrived'
@@ -1794,6 +1811,10 @@ void ParserImpl::parseEachExpr() {
         // round of an `each` family body is indivisible, and the block after it is that body.
         if (cur_ == TK::KwAtomic) {
             parseEachAtomicBody();
+        } else if (isEach) {
+            // A round of an `each` may hand out a run (`...e`) the way a `loop`'s round may; the
+            // other two words of the family (`find`, `race`) do not take this form.
+            parseLoopBody();
         } else {
             parseBlockExpr();
         }

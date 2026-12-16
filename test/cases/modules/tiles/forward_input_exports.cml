@@ -1,15 +1,17 @@
+import tiles
+
 import { with_grad } from autodiff
 import { reshape, sum } from tensor
 
 type Model = { a: f32[...], b: f32[...] }
 
-#gpu
+#on(tiles::gpu(0))
 with <m: Model>
 func predict(x: f32[...]) => f32[...] {
     return (x @ m.a) @ m.b
 }
 
-#gpu
+#on(tiles::gpu(0))
 with <m: Model>
 func loss(x: f32[...]) => float {
     return float(sum(predict<m>(x)))

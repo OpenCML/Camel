@@ -516,6 +516,7 @@ MacroEvaluator::tryEvaluate(const MacroCandidate &candidate, std::ostream &os) {
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             return std::nullopt;
         }
     } catch (const MacroExecutionError &e) {
@@ -631,6 +632,7 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
     case camel::graph::NodeKind::Gate:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         break;
     }
     return "(unknown)";

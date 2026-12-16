@@ -134,6 +134,7 @@ bool changesAGraph(string_view uri) {
         "graph:inline",
         "graph:inline_call",
         "graph:outline",
+        "graph:fuse",
         "graph:add_param",
         "graph:add_constant",
     };

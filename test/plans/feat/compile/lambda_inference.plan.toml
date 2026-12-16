@@ -12,7 +12,7 @@ tags = ["feat", "compile", "lambda", "function_types", "inference"]
 # Two things this plan pins down beyond the positions: a lambda that writes its types still picks
 # the overload it picked before (the overload_typed case prints the same on 950b690f5, the base of
 # this branch), and a lambda that writes none, given to a name with two overloads, is an error
-# rather than a pick. The generic higher-order case (`map`, `reduce`) is settled: the ordinary
+# rather than a pick. The generic higher-order case (`map`, `fold`) is settled: the ordinary
 # arguments are typed first, so the operator's type variable is known when the with-arguments are
 # lowered, and a lambda or a literal there takes the parameter's type (design principles 5.9).
 
@@ -311,10 +311,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "foreach_lambda_family.array_reduce"
-desc = "`reduce` on an array: the accumulator type is the initial value's and the lambda's two parameters follow it."
+name = "foreach_lambda_family.array_fold"
+desc = "`fold` on an array: the accumulator type is the initial value's and the lambda's two parameters follow it."
 kind = "behavior"
-case = "../../../cases/compile/lambda_inference/array_reduce.cml"
+case = "../../../cases/compile/lambda_inference/array_fold.cml"
 args = ["check", "${case}"]
 expect_exit = 0
 expect_no_diagnostics = true
@@ -322,10 +322,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "foreach_lambda_family.range_reduce"
-desc = "`reduce` on a range, the same declaration with `item: int` written: the initial value types `U`, the lambda's two parameters follow it."
+name = "foreach_lambda_family.range_fold"
+desc = "`fold` on a range, the same declaration with `item: int` written: the initial value types `U`, the lambda's two parameters follow it."
 kind = "behavior"
-case = "../../../cases/compile/lambda_inference/range_reduce.cml"
+case = "../../../cases/compile/lambda_inference/range_fold.cml"
 args = ["check", "${case}"]
 expect_exit = 0
 expect_no_diagnostics = true

@@ -3748,6 +3748,251 @@
           "plan": "test/plans/feat/modules/install_diag.plan.toml",
           "added": true,
           "why": "`camel` on an empty program writes the shortest phase report there is: one `compiler_load` row and the loads the prelude and the context make. The case lists those sets, so the compiler's install and the modules beyond it are read from the run rather than named from the design."
+        },
+        {
+          "old": "compile.spread_literal/array_spread_stream",
+          "new": "compile.join/join_stream_spread",
+          "plan": "test/plans/feat/compile/join/join.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.lambda_inference/foreach_lambda_family.array_reduce",
+          "new": "compile.lambda_inference/foreach_lambda_family.array_fold",
+          "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.lambda_inference/foreach_lambda_family.range_reduce",
+          "new": "compile.lambda_inference/foreach_lambda_family.range_fold",
+          "plan": "test/plans/feat/compile/lambda_inference.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.overload_guard/overload_guard.retry_range_reduce",
+          "new": "compile.overload_guard/overload_guard.retry_range_fold",
+          "plan": "test/plans/feat/compile/overload_guard.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.overload_guard/overload_guard.array_reduce_control",
+          "new": "compile.overload_guard/overload_guard.array_fold_control",
+          "plan": "test/plans/feat/compile/overload_guard.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.overload_guard/overload_guard.range_reduce_legal",
+          "new": "compile.overload_guard/overload_guard.range_fold_legal",
+          "plan": "test/plans/feat/compile/overload_guard.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.overload_guard/overload_guard.range_reduce_literal_initial",
+          "new": "compile.overload_guard/overload_guard.range_fold_literal_initial",
+          "plan": "test/plans/feat/compile/overload_guard.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.range_functions/range_reduce",
+          "new": "compile.range_functions/range_fold",
+          "plan": "test/plans/feat/compile/range_functions.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.ref/ref.reduce_takes_its_initial",
+          "new": "compile.ref/ref.fold_takes_its_initial",
+          "plan": "test/plans/feat/compile/ref.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "consistency.faults/fault.in_reduce",
+          "new": "consistency.faults/fault.in_fold",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_reduce",
+          "new": "consistency.faults_optimized/fault.in_fold",
+          "plan": "test/plans/feat/consistency/faults_optimized.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "linear.fvm_nvm_diff/loops.reduce_view",
+          "new": "linear.fvm_nvm_diff/loops.fold_view",
+          "plan": "test/plans/feat/linear/fvm_nvm_diff.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "linear.loops/loops.reduce_element_view",
+          "new": "linear.loops/loops.fold_element_view",
+          "plan": "test/plans/feat/linear/loops.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.array_reduction_kernels/array_reduction_complex_reduce",
+          "new": "modules.array_reduction_kernels/array_reduction_complex_fold",
+          "plan": "test/plans/feat/modules/array_reduction_kernels.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_is_lifted_as_the_loop_it_is",
+          "new": "modules.autodiff_library_forward/autodiff.fold_is_lifted_as_the_loop_it_is",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_with_a_function_parameter_is_refused_not_zeroed",
+          "new": "modules.autodiff_library_forward/autodiff.fold_with_a_function_parameter_is_refused_not_zeroed",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_fault_before_the_fold",
+          "new": "modules.autodiff_library_forward/autodiff.fold_fault_before_the_fold",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_fault_in_the_step",
+          "new": "modules.autodiff_library_forward/autodiff.fold_fault_in_the_step",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_fault_order_is_the_calls",
+          "new": "modules.autodiff_library_forward/autodiff.fold_fault_order_is_the_calls",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_fault_order_plain_call",
+          "new": "modules.autodiff_library_forward/autodiff.fold_fault_order_plain_call",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_statement_keeps_the_fold",
+          "new": "modules.autodiff_library_forward/autodiff.fold_statement_keeps_the_fold",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_library_forward/autodiff.reduce_statement_plain_call",
+          "new": "modules.autodiff_library_forward/autodiff.fold_statement_plain_call",
+          "plan": "test/plans/feat/modules/autodiff_library_forward.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.autodiff_value_with/value_with.reduce_initial",
+          "new": "modules.autodiff_value_with/value_with.fold_initial",
+          "plan": "test/plans/feat/modules/autodiff_value_with.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.ckpt/type_directed_map_unzip_and_ordered_reduce",
+          "new": "modules.ckpt/type_directed_map_unzip_and_ordered_fold",
+          "plan": "test/plans/feat/modules/ckpt.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "para.core/unordered_foreach_smoke.nvm",
+          "new": "para.core/each_smoke.nvm",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_foreach_smoke.fvm",
+          "new": "para.core/each_smoke.fvm",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_foreach_smoke.prl",
+          "new": "para.core/each_smoke.prl",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_foreach_timing.prl",
+          "new": "para.core/each_timing.prl",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_reduce_sum.nvm",
+          "new": "para.core/pairwise_fold_sum.nvm",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_reduce_sum.fvm",
+          "new": "para.core/pairwise_fold_sum.fvm",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "para.core/unordered_reduce_sum.prl",
+          "new": "para.core/pairwise_fold_sum.prl",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_nvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_fvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_fvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_jit",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_jit",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_tf_stress",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_tf_stress",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

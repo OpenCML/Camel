@@ -1,10 +1,11 @@
+import tiles
 import { benchmark } from tiles
 import { grad } from autodiff
 import { sum, tanh } from tensor
 
 type Matrices = { a: f32[...], b: f32[...] }
 
-#gpu
+#on(tiles::gpu(0))
 func product(a: f32[...], b: f32[...]) => f32[...] {
     return a @ b
 }
@@ -14,15 +15,15 @@ func loss() => f32 {
     return sum(p.a @ p.b)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func derivatives(p: Matrices) => Matrices {
     return grad(loss)<p>()
 }
 
-#gpu
+#on(tiles::gpu(0))
 func host_activation(a: f32[...], b: f32[...]) => f32[...] {
     let y = a @ b
-    #cpu
+    #on(host)
     {
         return tanh(y)
     }

@@ -216,12 +216,16 @@ slot_t transferTree(ArgsView &norm, bool upload) {
     return transferTree(norm.type(0), norm.slot(0), upload);
 }
 namespace {
-slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool useCuda) {
+slot_t transfer(
+    Type *inputType, slot_t value, bool upload, bool ordinary, bool useCuda,
+    bool hostResult = false) {
     Type *outputType = nullptr;
     std::vector<Leaf> leaves;
     {
         core::mm::NoCollectionScope guard;
-        if (ordinary && upload)
+        if (hostResult)
+            outputType = inputType;
+        else if (ordinary && upload)
             outputType = blockResidentType(inputType);
         else if (ordinary)
             outputType = blockDownloadType(inputType);
@@ -247,6 +251,16 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
         };
         auto snapshot = [&](Type *type, slot_t value) {
             Leaf out{};
+            if (hostResult && !deviceArrayType(type)) {
+                // The public transfer surface is T => T: a leaf that is not a device array is
+                // already an ordinary value, so uploading or downloading it changes nothing.
+                if (isGCTraced(type->code()))
+                    keepHost(out, td::fromSlot<td::Object *>(value), type);
+                else
+                    out.scalar = value;
+                leaves.push_back(std::move(out));
+                return;
+            }
             if (!upload && asDeviceType(type)) {
                 auto *wrapper = td::fromSlot<td::ForeignResourceObject *>(value);
                 out.device    = *wrapper->resourceAs<std::shared_ptr<DeviceValue>>();
@@ -314,7 +328,9 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
         std::vector<size_t> uploads;
         for (size_t i = 0; i < leaves.size(); ++i) {
             auto &leaf = leaves[i];
-            if (leaf.original)
+            // An ordinary transfer (`T => T`, a block runner, a public result) keeps scalar
+            // leaves as host values; only the internal resident form uploads them as devices.
+            if (leaf.original || (leaf.scalar && ordinary))
                 continue;
             if (leaf.device) {
                 if (!useCuda)
@@ -393,6 +409,14 @@ slot_t transfer(Type *inputType, slot_t value, bool upload, bool ordinary, bool 
 
 slot_t transferTree(Type *inputType, slot_t value, bool upload) {
     return transfer(inputType, value, upload, false, true);
+}
+
+slot_t transferHostTree(ArgsView &norm, bool upload) {
+    return transfer(norm.type(0), norm.slot(0), upload, true, true, true);
+}
+
+slot_t transferHostResultTree(Type *type, slot_t value, bool upload) {
+    return transfer(type, value, upload, true, true, true);
 }
 
 slot_t transferBlockTree(Type *type, slot_t value, bool upload, bool useCuda) {

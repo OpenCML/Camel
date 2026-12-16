@@ -1,13 +1,15 @@
+import tiles
+
 import { OptimizerState, adam, adam_state } from nn
 
 type Pair = (f32[...], OptimizerState)
 
-#gpu
+#on(tiles::gpu(0))
 func advance(pair: Pair, grad: f32[...]) => Pair {
     return adam(pair.0, grad, pair.1, 0.03125)
 }
 
-#cpu
+#on(host)
 func on_host(pair: Pair, grad: f32[...]) => Pair {
     return adam(pair.0, grad, pair.1, 0.03125)
 }

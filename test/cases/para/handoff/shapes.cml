@@ -56,7 +56,7 @@ func drive(step: int, steps: int, acc: int) => int {
     return if step == steps then acc else drive(step + 1, steps, mix(acc, inner_sum(step) + churn(0, 200, step)))
 }
 
-// Not serial (a reduce in the first arm), and its other arm is a tail call of a serial graph.
+// Not serial (a fold in the first arm), and its other arm is a tail call of a serial graph.
 func sum_to(n: int) => int {
     return if n < 50 then (0 .. (n + 1))->fold<func (acc: int, cur: int) => int {
         acc + cur

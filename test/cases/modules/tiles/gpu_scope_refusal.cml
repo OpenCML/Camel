@@ -1,8 +1,10 @@
+import tiles
+
 import { reshape, tanh, sum } from tensor
 
-// `tanh` is a pure tensor operator that the device back end does not lower. Inside a `#gpu`
+// `tanh` is a pure tensor operator that the device back end does not lower. Inside a `#on(tiles::gpu(0))`
 // scope that is a compile error, not a silent fallback to the host.
-#gpu
+#on(tiles::gpu(0))
 func activate(x: f32[...]) => f32[...] {
     return tanh(x)
 }

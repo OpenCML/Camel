@@ -290,7 +290,7 @@ at a tail call. It is the same on both back ends, although they hold calls diffe
 | | A call | What the debugger sees |
 |---|---|---|
 | `std::nvm` | every call is a nested activation of the interpreter loop on the native stack | activation enter/leave |
-| `std::fvm` | a direct call pushes on the interpreter's own stack (`FUNC`/`RETN`), no native frame; a call of a function value and each element call of `map`, `filter`, `reduce`, `foreach` is a nested activation | the opcode just executed (`FUNC` pushed, `RETN` popped, `TAIL` replaced) and activation enter/leave |
+| `std::fvm` | a direct call pushes on the interpreter's own stack (`FUNC`/`RETN`), no native frame; a call of a function value and each element call of `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach` is a nested activation | the opcode just executed (`FUNC` pushed, `RETN` popped, `TAIL` replaced) and activation enter/leave |
 
 The frame below the top shows the call node it is waiting in. The entry graph (`__root__`,
 whose only work is the call of `main`) is shown last, without a location.

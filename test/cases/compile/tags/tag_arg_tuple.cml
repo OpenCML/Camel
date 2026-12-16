@@ -1,0 +1,27 @@
+/// A tag argument may be a tuple: a literal, a top-level constant and a pure call.
+export tag pair(p: (int, int)) on func
+
+let origin: (int, int) = (2, 5)
+
+func sum(a: int, b: int) => (int, int) {
+    return (a + b, a - b)
+}
+
+#pair((1, 2))
+func from_literal() => int {
+    return 1
+}
+
+#pair(origin)
+func from_constant() => int {
+    return 2
+}
+
+#pair(sum(9, 4))
+func from_call() => int {
+    return 3
+}
+
+func main() => int {
+    return from_literal() + from_constant() + from_call()
+}

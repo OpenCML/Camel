@@ -1,0 +1,19 @@
+/**
+ * `fold` takes its initial accumulator as a with parameter and that value is differentiable. The
+ * fold is a library function written as the loop it is, so the gradient goes through the loop like
+ * through any other: the constant array sums to 3, so f(w) = (3 + w) * 2 and the derivative is 2.0.
+ */
+
+import { grad } from autodiff
+
+with <w: float>
+func folded() => float {
+    let xs = [1.0, 2.0]
+    return xs->fold<func (acc: float, item: float) {
+        acc + item
+    }, w>() * 2.0
+}
+
+func main() sync {
+    println(grad(folded)<5.0>())
+}

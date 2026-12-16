@@ -26,6 +26,7 @@
 #include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 #define DEBUG_LEVEL -1
 
@@ -165,6 +166,29 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     for (size_t h = 0; h < holes.size() && h < refs.size(); ++h) {
         refOfSlot[holes[h]] = std::string(refs[h]);
     }
+    // A literal with a spread writes the expressions of its items in the segments they belong
+    // to: an item is evaluated when its piece runs, not before the literal. These are the
+    // expressions the data layer left for the graph builder instead of hoisting them.
+    std::unordered_map<size_t, GCT::node_ptr_t> deferredAt;
+    if (const auto *deferredItems = GCT::Tree::of(gct)->deferredItemsOf(data)) {
+        for (const auto &item : *deferredItems) {
+            deferredAt[item.index] = item.expr;
+        }
+    }
+
+    // The expressions the items write belong to the join's segments, not to the block the literal
+    // stands in: each segment is a region the join runs later. The block's chain therefore does not
+    // move through them. Start their chain empty and give the block back the place it had before
+    // the literal, so neither a call of a segment waits on the block's last statement nor the next
+    // statement of the block waits on a segment. A wait that the items make on one another is
+    // handled where the segments are made (a wait across two of them is the join's own order).
+    const node_handle_t outerLastSynced = lastSyncedNode_;
+    struct RestoreSyncedChain {
+        Builder *self;
+        node_handle_t last;
+        ~RestoreSyncedChain() { self->lastSyncedNode_ = last; }
+    } restoreSyncedChain{this, outerLastSynced};
+    lastSyncedNode_ = {};
 
     const size_t itemCount = arrayData->raw().size();
     // What each item is: the value it stands for, and the type of that value. A spread's type is
@@ -172,23 +196,31 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     std::vector<node_handle_t> values(itemCount, nullptr);
     std::vector<Type *> types(itemCount, nullptr);
     std::vector<GCT::node_ptr_t> spreadOperands(itemCount, nullptr);
+    // The nodes each item's expression made, so a join segment can take them as its piece. An
+    // item that reads only values the graph had already made leaves this empty.
+    std::vector<std::pair<uint32_t, uint32_t>> itemSpans(itemCount, {0, 0});
     for (size_t i = 0; i < itemCount; ++i) {
+        const uint32_t firstNode = currGraph_->transaction().graph().nodeSlotCount();
         const auto spreadIt = spreadAt.find(i);
         if (spreadIt != spreadAt.end()) {
             const GCT::node_ptr_t &operand = (*spreads)[spreadIt->second].operand;
             spreadOperands[i]              = operand;
             values[i]                      = valueNodeOf(visit(operand));
             types[i] = values[i] != nullptr ? valueTypeOf(nodeTypeOf(values[i])) : nullptr;
+            itemSpans[i] = {firstNode, currGraph_->transaction().graph().nodeSlotCount()};
             continue;
         }
-        const auto refIt = refOfSlot.find(i);
-        if (refIt != refOfSlot.end()) {
+        const auto deferredIt = deferredAt.find(i);
+        if (deferredIt != deferredAt.end()) {
+            values[i] = valueNodeOf(visit(deferredIt->second));
+        } else if (const auto refIt = refOfSlot.find(i); refIt != refOfSlot.end()) {
             values[i] = elementNodeOf(refIt->second, gct);
         } else {
             const data_ptr_t &constant = arrayData->raw()[i];
             values[i] = constant != nullptr ? currGraph_->addStaticDataNode(constant) : nullptr;
         }
         types[i] = values[i] != nullptr ? valueTypeOf(nodeTypeOf(values[i])) : nullptr;
+        itemSpans[i] = {firstNode, currGraph_->transaction().graph().nodeSlotCount()};
     }
 
     // The element type of the whole: what the position states; else the one type the items written
@@ -198,10 +230,17 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     // is not taken to be the whole.
     Type *elemType = nullptr;
     if (Type *position = expectedValueType_;
-        position != nullptr && !containsTypeVar(position) && position->code() == TypeCode::Array) {
-        if (const auto *arrayType = tt::as_ptr<ArrayType>(position);
-            arrayType != nullptr && arrayType->elemType() != nullptr) {
-            elemType = arrayType->elemType();
+        position != nullptr && !containsTypeVar(position) &&
+        (position->code() == TypeCode::Array || position->code() == TypeCode::Stream)) {
+        if (position->code() == TypeCode::Array) {
+            if (const auto *arrayType = tt::as_ptr<ArrayType>(position);
+                arrayType != nullptr && arrayType->elemType() != nullptr) {
+                elemType = arrayType->elemType();
+            }
+        } else if (
+            const auto *streamType = tt::as_ptr<StreamType>(position);
+            streamType != nullptr && streamType->elemType() != nullptr) {
+            elemType = streamType->elemType();
         }
     }
     const auto joinType = [&elemType](Type *type) {
@@ -217,18 +256,31 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         }
         if (types[i] != nullptr && types[i]->code() == TypeCode::Array) {
             joinType(tt::as_ptr<ArrayType>(types[i])->elemType());
+        } else if (types[i] != nullptr && types[i]->code() == TypeCode::Stream) {
+            joinType(tt::as_ptr<StreamType>(types[i])->elemType());
         }
     }
 
-    // A spread whose value is not an array: the shape is allowed and building it needs the operator
-    // that places the items already written in front of a stream, which the graph does not have, so
+    // Whether any spread is a stream: the literal is then a stream itself, its items and spread
+    // elements arriving in the written order, and the graph builds it as a JOIN over its pieces
+    // (docs/design/release/pick-join/join.cn.md). A spread that is neither an array nor a stream is
+    // not a sequence to spread and is refused by name.
+    bool hasStreamSpread = false;
+    for (size_t i = 0; i < itemCount; ++i) {
+        if (spreadAt.contains(i) && types[i] != nullptr && types[i]->code() == TypeCode::Stream) {
+            hasStreamSpread = true;
+        }
+    }
+
+    // A spread whose value is neither an array nor a stream: the shape is allowed, but this trip
+    // spreads arrays and streams only (range, string and open-range spreads are a later trip), so
     // the shape is reported by name instead of being built.
     const auto spreadOriginOf = [&](size_t item) {
         const GCT::node_ptr_t &operand = spreadOperands[item];
         return operand != nullptr && operand->origin() != 0 ? operand->origin() : gct->origin();
     };
     const auto refuseSpread = [&](size_t item) {
-        diags_->of(SemanticDiag::ArrayLiteralSpreadNeedsJoin)
+        diags_->of(SemanticDiag::ArrayLiteralSpreadNotSequence)
             .atOrigin(spreadOriginOf(item))
             .commit(types[item] != nullptr ? types[item]->toString() : std::string("this value"));
         throw BuildAbortException();
@@ -241,7 +293,9 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     };
     GUARD(itemCount > 0, "An array literal with a spread has an item.");
     for (size_t i = 0; i < itemCount; ++i) {
-        if (spreadAt.contains(i) && (types[i] == nullptr || types[i]->code() != TypeCode::Array)) {
+        if (spreadAt.contains(i) &&
+            (types[i] == nullptr ||
+             (types[i]->code() != TypeCode::Array && types[i]->code() != TypeCode::Stream))) {
             refuseSpread(i);
         }
     }
@@ -255,6 +309,275 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         }
     }
     Type *arrayType = ArrayType::create(elemType);
+
+    // A literal with a stream spread delivers a stream: its pieces are the runs written around the
+    // spreads and the spread operands themselves, and the graph's JOIN runs them in order, one
+    // segment at a time, as the consumer pulls. An array piece is a sequence the run hands out
+    // element by element; a stream piece is consumed in its turn. The literal's value is the
+    // stream's type, so the position it stands in sees a stream.
+    if (hasStreamSpread) {
+        struct JoinPiece {
+            node_handle_t node;
+            std::vector<std::pair<uint32_t, uint32_t>> spans;
+        };
+        std::vector<JoinPiece> pieces;
+        for (size_t i = 0; i < itemCount;) {
+            if (spreadAt.contains(i)) {
+                node_handle_t operand = values[i];
+                GUARD(operand != nullptr, "A spread in an array literal is a value.");
+                Type *operandType = types[i];
+                if (operandType != nullptr && operandType->code() == TypeCode::Array) {
+                    if (!tt::as_ptr<ArrayType>(operandType)->elemType()->equals(elemType)) {
+                        refuseSpreadElementType(i);
+                    }
+                } else if (operandType != nullptr && operandType->code() == TypeCode::Stream) {
+                    if (!tt::as_ptr<StreamType>(operandType)->elemType()->equals(elemType)) {
+                        refuseSpreadElementType(i);
+                    }
+                } else {
+                    refuseSpread(i);
+                }
+                JoinPiece piece;
+                piece.node = operand;
+                if (itemSpans[i].first < itemSpans[i].second) {
+                    piece.spans.push_back(itemSpans[i]);
+                }
+                pieces.push_back(std::move(piece));
+                ++i;
+                continue;
+            }
+            const size_t start = i;
+            while (i < itemCount && !spreadAt.contains(i)) {
+                ++i;
+            }
+            const size_t runLength  = i - start;
+            const uint32_t runFirst = currGraph_->transaction().graph().nodeSlotCount();
+            std::vector<data_ptr_t> entries;
+            std::vector<node_handle_t> runValues;
+            std::vector<runtime::gc_slot_idx_t> slots;
+            entries.reserve(runLength);
+            runValues.reserve(runLength);
+            for (size_t k = 0; k < runLength; ++k) {
+                const size_t item   = start + k;
+                node_handle_t value = values[item];
+                GUARD(value != nullptr, "The items of an array literal are values.");
+                Type *valueType = valueTypeOf(nodeTypeOf(value));
+                if (valueType != nullptr && !valueType->equals(elemType)) {
+                    value = coerceTo(value, elemType, gct);
+                }
+                if (value == nullptr) {
+                    const auto *written = GCT::Tree::of(gct)->literalElementsOf(data);
+                    const bool writtenHere =
+                        written != nullptr && item < written->size() &&
+                        (*written)[item].origin != camel::source::kInvalidOriginId;
+                    diags_->of(SemanticDiag::ElementTypeMismatch)
+                        .atOrigin(writtenHere ? (*written)[item].origin : gct->origin())
+                        .commit(
+                            "array literal",
+                            valueType != nullptr ? valueType->toString()
+                                                 : std::string("this value"),
+                            elemType->toString());
+                    throw BuildAbortException();
+                }
+                entries.push_back(arrayData->raw()[item]);
+                runValues.push_back(value);
+                slots.push_back(static_cast<runtime::gc_slot_idx_t>(k));
+            }
+            auto runData           = std::make_shared<ArrayData>(elemType, entries);
+            node_handle_t runNode  = currGraph_->addStaticDataNode(runData, arrayType);
+            node_handle_t runPiece = fillNodeOf(runNode, arrayType, runValues, slots);
+            JoinPiece piece;
+            piece.node = runPiece;
+            for (size_t item = start; item < i; ++item) {
+                if (itemSpans[item].first < itemSpans[item].second) {
+                    piece.spans.push_back(itemSpans[item]);
+                }
+            }
+            const uint32_t runLast = currGraph_->transaction().graph().nodeSlotCount();
+            if (runFirst < runLast) {
+                piece.spans.push_back({runFirst, runLast});
+            }
+            pieces.push_back(std::move(piece));
+        }
+        GUARD(!pieces.empty(), "An array literal with a spread has at least one piece.");
+        Type *streamType       = StreamType::create(elemType);
+        node_handle_t joinNode = currGraph_->addRegionJoinNode(streamType);
+        registerNodeOrigin(context_, joinNode, gct, "gir.join");
+        stampPermissions(joinNode);
+        auto &draft                = currGraph_->transaction().edit();
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(outerRegion);
+        std::vector<uint32_t> segmentRegions(pieces.size());
+        std::vector<std::unordered_set<uint32_t>> segmentNodes(pieces.size());
+        for (size_t k = 0; k < pieces.size(); ++k) {
+            const uint32_t region = draft.addRegion(
+                runtime::GCRegionKind::JoinSegment,
+                outerRegion,
+                nodeIdOf(joinNode),
+                static_cast<uint32_t>(k));
+            segmentRegions[k] = region;
+            draft.setRegionResult(region, nodeIdOf(pieces[k].node));
+            draft.setRegionExit(region, runtime::GCRegionExit::Spread);
+            for (const auto &[first, last] : pieces[k].spans) {
+                for (uint32_t id = first; id < last; ++id) {
+                    if (draft.alive(id)) {
+                        segmentNodes[k].insert(id);
+                    }
+                }
+            }
+        }
+        // The nodes an item's expression made are not all the segment's own: a function value the
+        // compiler made once (the `lines` of both calls in `[...lines(a), ...lines(b)]`, say) is
+        // read by calls in more than one segment. A node read by a node of another region cannot
+        // live in this one -- a segment's nodes are its own, and a sibling cannot read them -- so
+        // it stays in the outer region and the segment reads it from there. Remove such nodes
+        // until the sets are closed under their users. A wait edge is a read too for the
+        // branch-arm rule, but a wait a statement of a *later* segment has on a node of an earlier
+        // one is the join's own order (segments run one after the other): that edge is dropped
+        // below, and the node can stay where it is.
+        const auto inOtherSegment = [&](uint32_t node, size_t k) {
+            for (size_t j = 0; j < segmentNodes.size(); ++j) {
+                if (j != k && segmentNodes[j].contains(node)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (bool removed = true; removed;) {
+            removed = false;
+            for (size_t k = 0; k < pieces.size(); ++k) {
+                for (auto it = segmentNodes[k].begin(); it != segmentNodes[k].end();) {
+                    const uint32_t id     = *it;
+                    bool external         = false;
+                    const auto checkUsers = [&](std::span<const runtime::gc_node_ref_t> users) {
+                        for (const runtime::gc_node_ref_t user : users) {
+                            if (user != id && draft.alive(user) &&
+                                !segmentNodes[k].contains(static_cast<uint32_t>(user))) {
+                                external = true;
+                                break;
+                            }
+                        }
+                    };
+                    checkUsers(draft.normUsersOf(id));
+                    if (!external) {
+                        checkUsers(draft.withUsersOf(id));
+                    }
+                    if (!external) {
+                        for (const runtime::gc_node_ref_t user : draft.waitUsersOf(id)) {
+                            if (user == id || !draft.alive(user) ||
+                                segmentNodes[k].contains(static_cast<uint32_t>(user))) {
+                                continue;
+                            }
+                            // A wait from another segment is the join's order; anything else
+                            // (the outer chain, or a node already moved out) is a user the node
+                            // cannot follow into the segment.
+                            if (!inOtherSegment(static_cast<uint32_t>(user), k)) {
+                                external = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (external) {
+                        it      = segmentNodes[k].erase(it);
+                        removed = true;
+                    } else {
+                        ++it;
+                    }
+                }
+            }
+        }
+        // The segments are run in order by the join's activity, so a wait an earlier segment's node
+        // has on a later segment's node is already satisfied by the segment order and is not a
+        // wait edge the graph can carry across the two regions. Drop those edges; waits inside one
+        // segment, and waits on outer nodes, stay.
+        for (size_t k = 0; k < pieces.size(); ++k) {
+            const auto dropCrossSegmentWaits = [&](bool orderEdges) {
+                for (const uint32_t id : segmentNodes[k]) {
+                    std::vector<runtime::gc_node_ref_t> kept;
+                    bool changed = false;
+                    const auto inputs =
+                        orderEdges ? draft.orderInputsOf(id) : draft.syncInputsOf(id);
+                    for (const runtime::gc_node_ref_t pred : inputs) {
+                        if (draft.alive(pred) && inOtherSegment(static_cast<uint32_t>(pred), k)) {
+                            changed = true;
+                            continue;
+                        }
+                        kept.push_back(pred);
+                    }
+                    if (!changed) {
+                        continue;
+                    }
+                    if (orderEdges) {
+                        draft.setOrderInputs(id, kept);
+                    } else {
+                        draft.setSyncInputs(id, kept);
+                    }
+                }
+            };
+            dropCrossSegmentWaits(true);
+            dropCrossSegmentWaits(false);
+        }
+        // A segment's piece can hold a control construct of its own: an item that writes a loop, an
+        // each, a branch or another literal's join. The nodes of that construct belong to its own
+        // regions and keep them; the region the construct stands in is made a child of this
+        // segment, so the segment's range holds the whole construct -- the loop's body is still the
+        // loop's body, and it is also inside the segment. Only nodes that stand directly in the
+        // region around the literal move into the segment. Moving a loop's body nodes into the
+        // segment instead would leave a loop whose body region owns no node, and its round would be
+        // empty in the plan.
+        const auto topControlInside = [&](uint32_t region, uint32_t segmentRegion) {
+            uint32_t top = 0;
+            for (uint32_t at = region; at != 0 && at != outerRegion && at != segmentRegion;
+                 at          = draft.region(at).parent) {
+                if (runtime::isControlRegionKind(draft.region(at).kind)) {
+                    top = at;
+                }
+            }
+            return top;
+        };
+        for (size_t k = 0; k < pieces.size(); ++k) {
+            for (const uint32_t id : segmentNodes[k]) {
+                const uint32_t top = topControlInside(draft.nodeRegion(id), segmentRegions[k]);
+                if (top != 0) {
+                    const runtime::gc_node_ref_t owner = draft.region(top).owner;
+                    if (owner != runtime::kInvalidNodeRef &&
+                        segmentNodes[k].contains(static_cast<uint32_t>(owner))) {
+                        draft.setRegionParent(top, segmentRegions[k]);
+                        continue;
+                    }
+                    // A control region whose owner is not this segment's is not the segment's to
+                    // take: the node stays where its own construct put it.
+                    continue;
+                }
+                draft.setNodeRegion(id, segmentRegions[k]);
+            }
+        }
+        // A segment's result must be a node of the segment: the activity reads the result slot from
+        // the segment's frame, and a node of another region is not run by the segment. The operand
+        // of a spread can be a value the program already holds and uses elsewhere (`let s = ...`
+        // and two literals that spread `s`): the node of that value stays in the outer region,
+        // and the segment gets a copy of its own to hold the value. A copy, not a gate: a gate
+        // waits for its region's statements and a segment of one captured value has none, while a
+        // copy is a plain value node that runs in the segment. The copy's input is outside the
+        // segment, so the plan captures it and puts it back in the segment's frame.
+        for (size_t k = 0; k < pieces.size(); ++k) {
+            const uint32_t resultId = nodeIdOf(pieces[k].node);
+            if (draft.regionWithin(draft.nodeRegion(resultId), segmentRegions[k])) {
+                continue;
+            }
+            Type *pieceType = valueTypeOf(nodeTypeOf(pieces[k].node));
+            node_handle_t copy =
+                currGraph_->addOperNode(pieceType, camel::core::constructedOperators().copy);
+            GUARD(copy != nullptr, "The operator that copies a value is in the graph.");
+            stampPermissions(copy);
+            linkNodes(LinkType::Norm, pieces[k].node, copy);
+            const runtime::gc_node_ref_t copyRef = nodeIdOf(copy);
+            draft.setNodeRegion(copyRef, segmentRegions[k]);
+            draft.setRegionResult(segmentRegions[k], copyRef);
+            segmentNodes[k].insert(static_cast<uint32_t>(copyRef));
+        }
+        return joinNode;
+    }
 
     // The pieces of the result, left to right: a run of the items that are not spreads becomes one
     // array of that run, and a spread is its operand. A run of one item written out still has to be

@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "modules", "ckpt"]
 
 [[tests]]
-name = "type_directed_map_unzip_and_ordered_reduce"
+name = "type_directed_map_unzip_and_ordered_fold"
 kind = "behavior"
 case = "../../../cases/modules/tree_operations.cml"
 args = ["${case}", "std::macro", "std::nvm"]

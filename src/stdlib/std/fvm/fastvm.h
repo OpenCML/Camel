@@ -273,6 +273,18 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     void fillIndirectFrame(
         const IndirectSite &site, ctx::Frame *callerFrame, ctx::Frame *calleeFrame,
         Function *function);
+    // What an indirect tail call reads from its caller before the caller's frame may be released:
+    // the argument and closure values, in the layout of the site's record. A direct copy from the
+    // caller to the target frame would alias its own arguments when both are one frame.
+    struct IndirectCallValues {
+        std::vector<slot_t> ports;
+        std::vector<slot_t> closure;
+    };
+    IndirectCallValues captureIndirectCallValues(
+        const IndirectSite &site, ctx::Frame *callerFrame, Function *function);
+    void fillIndirectCallFrameFromValues(
+        const IndirectSite &site, ctx::Frame *calleeFrame, Function *function,
+        const IndirectCallValues &values);
 
   private:
     std::vector<IndirectSite> indirectSites_;

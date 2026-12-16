@@ -414,7 +414,7 @@ struct GCLoopBody {
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
 /// How the rounds of an EACH node join into its value (the each-node cut). The design names the
-/// join by which result the node's value is. An associative reduction is not among them: `reduce`
+/// join by which result the node's value is. An associative reduction is not among them: `fold`
 /// is a LOOP.
 enum class EachJoin : uint8_t {
     /// Position i of the value is round i's result (`map`, `[e for x in xs]`).
@@ -555,8 +555,9 @@ inline constexpr uint32_t kNodeChunkNodes = 1u << kNodeChunkShift;
 /// `isControl` (src/kernel/facts/control_regions.cpp), which reads `graph::RegionKind`.
 constexpr bool isControlRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-           kind == GCRegionKind::LoopBody || kind == GCRegionKind::EachBody ||
-           kind == GCRegionKind::EachCond;
+           kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter ||
+           kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond ||
+           kind == GCRegionKind::JoinSegment;
 }
 
 /// Whether `kind` is one of the two regions a repetition carries a round through: the condition a
@@ -565,7 +566,8 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
 /// rather than listing the four region kinds a second time.
 constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::LoopCond || kind == GCRegionKind::LoopBody ||
-           kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond;
+           kind == GCRegionKind::LoopFilter || kind == GCRegionKind::EachBody ||
+           kind == GCRegionKind::EachCond;
 }
 
 /// Whether a node takes the regions it owns with it when it leaves the graph -- a PICK's arms, a

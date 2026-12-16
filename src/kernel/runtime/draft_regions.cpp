@@ -164,6 +164,17 @@ void GraphDraft::setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index
     regions_[id].index = index;
 }
 
+void GraphDraft::setRegionParent(uint32_t id, uint32_t parent) {
+    noteOriginalRegions();
+    ++mutations_;
+    ASSERT(id > 0 && id < regions_.size(), "No such region.");
+    ASSERT(parent < regions_.size(), "A region is put in a region that is not there.");
+    ASSERT(
+        !regionWithin(parent, id),
+        "A region cannot be put in itself or in one of the regions inside it.");
+    regions_[id].parent = parent;
+}
+
 void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdgeSlot slot) {
     if (regions_.size() <= 1 || !inheritsRegions_) {
         return;
@@ -323,7 +334,7 @@ std::vector<uint32_t> controlChainOf(const GraphDraft &draft, const std::vector<
          region = regions[region].parent) {
         const GCRegionKind kind = regions[region].kind;
         if (kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-            kind == GCRegionKind::LoopBody) {
+            kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter) {
             chain.push_back(region);
         }
     }

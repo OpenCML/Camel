@@ -388,6 +388,14 @@ struct KindInfo {
     /// different laws. `top` returns null only for a kind with no unknown value.
     std::function<std::shared_ptr<const void>(const void *left, const void *right)> join;
     std::function<std::shared_ptr<const void>(const void *left, const void *right)> meet;
+    /// The widening counterpart of `join`, for a value that keeps moving around a cycle: the shared
+    /// solver applies it once the same key has already changed several times, so a lattice of
+    /// unbounded height still reaches a fixed point. It receives the previous value and the joined
+    /// candidate, and null is the top. Null for a kind that needs no widening.
+    std::function<std::shared_ptr<const void>(const void *previous, const void *candidate)> widen;
+    /// The descending counterpart of `widen`, reserved for a kind that can narrow a widened value.
+    /// No shared path calls it yet.
+    std::function<std::shared_ptr<const void>(const void *previous, const void *candidate)> narrow;
     std::function<std::shared_ptr<const void>()> top;
     std::function<bool(const void *, const void *)> equal;
     std::function<std::string(const void *)> print;
@@ -419,6 +427,7 @@ struct KindInfo {
  *   join, meet, top   the value laws of a kind that propagates across calls (`KindInfo`): the
  *             value of alternatives, the value equivalent writings agree on, and the value of an
  *             unknown. Stated together or not at all, and instead of `merge`.
+ *   widen/narrow  the widening law and its reserved descending counterpart (`KindInfo`).
  *   program   the value is a program-level answer, computed in a scope; see `KindInfo::program`.
  *   print     one line of text, which is what `camel inspect --facts` shows. Required.
  *   encode / decode   a portable text form of the value and the value it reads back to (a back
@@ -439,6 +448,8 @@ template <typename T> struct Kind {
     std::function<std::optional<T>(const T &left, const T &right)> merge;
     std::function<std::optional<T>(const T &left, const T &right)> join;
     std::function<std::optional<T>(const T &left, const T &right)> meet;
+    std::function<std::optional<T>(const T &previous, const T &candidate)> widen;
+    std::function<std::optional<T>(const T &previous, const T &candidate)> narrow;
     std::function<std::optional<T>()> top;
     std::function<std::string(const T &)> print;
     std::function<std::vector<std::vector<Anchor>>(const graph::GraphView &)> anchorsIn;
@@ -499,6 +510,21 @@ template <typename T> KindId registerKind(Kind<T> kind) {
         info.meet = [meet = std::move(kind.meet)](const void *left, const void *right) {
             std::optional<T> value =
                 meet(*static_cast<const T *>(left), *static_cast<const T *>(right));
+            return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
+        };
+    }
+    if (kind.widen) {
+        info.widen = [widen = std::move(kind.widen)](const void *previous, const void *candidate) {
+            std::optional<T> value =
+                widen(*static_cast<const T *>(previous), *static_cast<const T *>(candidate));
+            return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
+        };
+    }
+    if (kind.narrow) {
+        info.narrow = [narrow =
+                           std::move(kind.narrow)](const void *previous, const void *candidate) {
+            std::optional<T> value =
+                narrow(*static_cast<const T *>(previous), *static_cast<const T *>(candidate));
             return value ? std::make_shared<const T>(std::move(*value)) : nullptr;
         };
     }

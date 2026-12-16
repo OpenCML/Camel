@@ -19,9 +19,10 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 95 name(s)
+**`Built-in functions`** — no import — 98 name(s)
 
 ```text
+host: Place
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
 std::mem::collect: () => void
 int: (x: i32) => int
@@ -137,7 +138,10 @@ foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
+scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
+pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
+pairwise_scan: <op: (a: T, b: T) => T> (xs: T[]) => T[] when is_array::<T[]>()
 len: (r: Range) => int
 print: (r: Range) => void
 is_empty: (x: A) => bool when is_array::<A>()
@@ -159,7 +163,6 @@ filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 map: <f: (x: T) => U> (s: T..) => U..
 filter: <pred: (x: T) => bool> (s: T..) => T..
 select: (c: bool[], a: T[], b: T[]) => T[]
-reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
 len: (x: C) => int when is_map::<C>() || is_set::<C>()
@@ -726,7 +729,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 64 name(s)
+**`graph`** — import { ... } from graph — 65 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -791,6 +794,7 @@ inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 inline_call: (at: Node) => Node
 callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
+fuse: (consumer: Node) => Node?
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 probe_handle: (f: F) => F! when is_function::<F>()
@@ -817,16 +821,17 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 14 name(s)
+**`tiles`** — import { ... } from tiles — 15 name(s)
 
 ```text
-upload: (value: f32[...]) => Device<f32[...]> uses var driver
-download: (value: Device<f32[...]>) => f32[...] uses var driver
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => Device<f32> uses var driver
+upload: (value: f32[...]) => f32[...]
+download: (value: f32[...]) => f32[...]
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver
 regions: <fn: (a: f32, b: f32) => f32> () => string
+gpu: (i: int) => Place
 available: () => bool uses var driver
 device: () => string! uses var driver
 memory_stats: () => string! uses var driver

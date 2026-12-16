@@ -21,9 +21,11 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 #include "hosted.h"
+#include "nodevm.h"
 #include "opperf.h"
 #include "runtime_support.h"
 #include "version_state.h"
@@ -514,6 +516,56 @@ void FastVMSchedPass::fillIndirectFrame(
     camel::runtime::shareCallArgumentsForSecondName(*site.target, calleeFrame);
 }
 
+FastVMSchedPass::IndirectCallValues FastVMSchedPass::captureIndirectCallValues(
+    const IndirectSite &site, Frame *callerFrame, Function *function) {
+    GUARD(callerFrame != nullptr, "FastVM indirect tail source frame is null.");
+    GUARD(function != nullptr, "FastVM indirect tail function is null.");
+    IndirectCallValues values;
+    values.ports.resize(site.ports.size());
+    for (size_t i = 0; i < site.ports.size(); ++i) {
+        values.ports[i] = callerFrame->get<slot_t>(site.ports[i].src);
+    }
+    values.closure.resize(site.closure.size());
+    if (!site.closure.empty()) {
+        Tuple *closure = function->tuple();
+        GUARD(closure != nullptr, "FastVM closure tuple is null.");
+        GUARD(
+            closure->size() == site.closure.size(),
+            std::format(
+                "FastVM closure-arity mismatch for graph '{}': expected {}, got {}.",
+                site.target->name(),
+                site.closure.size(),
+                closure->size()));
+        for (size_t i = 0; i < site.closure.size(); ++i) {
+            values.closure[i] = closure->get<slot_t>(i);
+        }
+    }
+    return values;
+}
+
+void FastVMSchedPass::fillIndirectCallFrameFromValues(
+    const IndirectSite &site, Frame *calleeFrame, Function *function,
+    const IndirectCallValues &values) {
+    GUARD(calleeFrame != nullptr, "FastVM indirect tail target frame is null.");
+    GUARD(function != nullptr, "FastVM indirect tail function is null.");
+    GUARD(
+        values.ports.size() == site.ports.size(),
+        "FastVM indirect tail argument count does not match the call site.");
+    GUARD(
+        values.closure.size() == site.closure.size(),
+        "FastVM indirect tail closure count does not match the call site.");
+    for (size_t i = 0; i < site.ports.size(); ++i) {
+        calleeFrame->set(
+            site.ports[i].dst,
+            camel::runtime::formalSlotValue(site.ports[i].code, values.ports[i]));
+    }
+    for (size_t i = 0; i < site.closure.size(); ++i) {
+        calleeFrame->set(
+            site.closure[i].first,
+            camel::runtime::formalSlotValue(site.closure[i].second, values.closure[i]));
+    }
+}
+
 void FastVMSchedPass::populateMarkedCallFrame(
     Frame *calleeFrame, Function *func, std::span<const slot_t> normArgs,
     std::span<const slot_t> withArgs) {
@@ -727,10 +779,17 @@ void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
     site.origin = origin;
     switch (bc.opcode) {
     case OpCode::FUNC:
-    case OpCode::CALL:
         // A direct call and a call of a function value both put a callee frame above this one: the
         // observer is told the same thing whichever way the call is spelled.
         site.effect     = camel::execute::InstructionEffect::Call;
+        site.resultSlot = bc.result;
+        break;
+    case OpCode::CALL:
+        // A call through a function value that the plan put in tail position replaces the
+        // activation instead of putting a callee above it.
+        site.effect     = (bc.flags & BytecodeHeader::kTailCall) != 0
+                              ? camel::execute::InstructionEffect::TailCall
+                              : camel::execute::InstructionEffect::Call;
         site.resultSlot = bc.result;
         break;
     case OpCode::RETN:
@@ -811,6 +870,35 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     GUARD(
         entryGraph_ != nullptr || program->root() != nullptr,
         "FastVM requires a non-null runtime root graph.");
+
+    // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
+    // with a stop at the segment's end. This interpreter has no join activity yet, so a program
+    // whose reachable graphs hold one is run on the node VM's interpreter instead: the pass names
+    // the same program and the same values, and the constructs the bytecode interpreter does run
+    // are untouched. The fallback is decided once here, before anything is compiled or run, so a
+    // graph with a join never leaves a partly built image behind.
+    {
+        const camel::runtime::GCGraph *reachableRoot =
+            entryGraph_ != nullptr ? entryGraph_ : program->root();
+        bool hasJoin = false;
+        if (reachableRoot != nullptr) {
+            for (camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(
+                     *program,
+                     const_cast<camel::runtime::GCGraph *>(reachableRoot))) {
+                if (!graph->execPlan().joins.empty()) {
+                    hasJoin = true;
+                    break;
+                }
+            }
+        }
+        if (hasJoin) {
+            const camel::runtime::GCGraph *entry = entryGraph_;
+            entryGraph_                          = nullptr;
+            NodeVMSchedPass fallback(context_);
+            return entry != nullptr ? fallback.applyFrom(program, entry, os)
+                                    : fallback.apply(program, os);
+        }
+    }
 
 #if !ENABLE_FASTVM_JIT
     // `std::jit` in a build whose JIT has no code generator for this processor: the pass is
@@ -1451,6 +1539,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         if (target == nullptr) {
                             camel::core::error::throwUnmaterializedCallTarget();
                         }
+                        // The plan put this call in tail position, and this activation is not the
+                        // entry one: it is replaced by the callee unless the target is a boundary.
+                        // That is the same rule the interpreter follows (gotovm.cpp, `label_CALL`).
+                        const bool tailReplacesActivation =
+                            (bc->flags & BytecodeHeader::kTailCall) != 0 &&
+                            (stackDepth_ + nestedCalls_ > 0);
                         // A call of a graph whose exit turns faults into errors is a boundary, and
                         // it is one here as it is in the interpreter (gotovm.cpp, `label_CALL`):
                         // the callee runs nested under the boundary, a fault it raises becomes the
@@ -1460,6 +1554,30 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         if (target->exitBehavior() ==
                             camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
                             runFaultBoundaryCall(bc->result, function, nargs, wargs, *cur);
+                            if (tailReplacesActivation) {
+                                result = bc->result == 0 ? NullSlot : cur->get<slot_t>(bc->result);
+                                framePool_.release(cur);
+                                activationEnded = true;
+                            }
+                            break;
+                        }
+                        if (tailReplacesActivation) {
+                            // Read the arguments and the closure before the caller frame goes
+                            // back, then start the callee from this same activation.
+                            const IndirectSite &site =
+                                indirectSiteFor(pc, function, cur, nargs, wargs, bc->result);
+                            const IndirectCallValues values =
+                                captureIndirectCallValues(site, cur, function);
+                            framePool_.release(cur);
+                            Frame *callee = framePool_.acquire(target->frameLayout());
+                            fillIndirectCallFrameFromValues(site, callee, function, values);
+                            cur                    = callee;
+                            const JitEntryFn entry = jitFnOf(target);
+                            const bool framedEntry = entry != nullptr && fastVmJitFramedOf(target);
+                            if (auto value = startCallee(target, callee, entry, framedEntry)) {
+                                result          = *value;
+                                activationEnded = true;
+                            }
                             break;
                         }
                         const uint32_t callCount = noteIndirectCall(target);

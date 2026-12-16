@@ -3,20 +3,21 @@
 
 // Array metadata can specialize a static index map. Ordinary scalar or list data that fixes
 // that map stays with the host graph, including when all input extents are known.
+import tiles
 import { inspect, benchmark, regions, run_preferred_resident, download } from tiles
 import { reshape, sum, transpose } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func metadata(x: f32[...]) => f32[...] {
     return slice(transpose(x + 1.0), 0, 1, 5, 2) + 2.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func data_bound(x: f32[2, 6], end: int) => f32[...] {
     return slice(transpose(x + 1.0), 0, 1, end, 2) + 2.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func data_shape(x: f32[2, 6], extents: int[]) => f32[...] {
     return reshape<extents>(x + 1.0) + 2.0
 }

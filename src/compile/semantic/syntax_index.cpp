@@ -709,6 +709,7 @@ class Walker {
     void loopExpr(cst::LoopExpr ctx) {
         const auto forClause   = ctx.get<cst::LoopFor>();
         const auto whileClause = ctx.get<cst::LoopWhile>();
+        const auto ifClause    = ctx.get<cst::LoopIf>();
         for (const auto state : ctx.all<cst::LoopState>()) {
             walk(state.expr());
         }
@@ -732,6 +733,7 @@ class Walker {
             declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
         }
         walk(whileClause.expr());
+        walk(ifClause.expr());
         const syn::Node body = ctx.lastChild().node();
         if (body && body.is(NK::StmtBlock)) {
             walkBlockBody(cst::StmtBlock(body));

@@ -44,7 +44,7 @@ slot_t pureViewOf(
     const camel::core::type::DataLayout *layout, size_t stride);
 
 /// One pure-data leaf, read from the compact bytes. Inline: field access in a compact-element
-/// view is the hot path of map/filter/reduce over struct and tuple arrays.
+/// view is the hot path of map/filter/fold over struct and tuple arrays.
 inline slot_t readPureScalar(const std::byte *bytes, camel::core::type::TypeCode code) {
     switch (code) {
     case camel::core::type::TypeCode::Int32: {

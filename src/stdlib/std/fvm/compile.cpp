@@ -193,7 +193,7 @@ static bytecode_vec_t compileRuntimeGraph(
     unordered_map<size_t, vector<size_t>> pickTargetMap;
     unordered_map<size_t, vector<size_t>> joinTargetMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
-    unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
+    unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc, loopFilterPc;
     // By loop of the plan: the atomic region whose resources the round locks, when the loop is an
     // EACH body with a direct `do atomic` child. The region is the graph's record; the plan's
     // regions refuse atomic blocks, so this is read where the loop is, not from a region chain.
@@ -358,18 +358,19 @@ static bytecode_vec_t compileRuntimeGraph(
         // instructions come before the node's own, in the order of the plan.
         if (!plan.loops.empty()) {
             for (const uint32_t code : plan.loopEventsAt(i)) {
-                const auto &loop      = plan.loops[code / 3];
-                const auto loopOrigin = graph->view().originOf(plan.topo[loop.position]);
-                const size_t eventPc  = bytecodes.size();
-                switch (static_cast<camel::runtime::ExecLoopEvent>(code % 3)) {
+                const uint32_t loopIndex = camel::runtime::execLoopIndexOf(code);
+                const auto &loop         = plan.loops[loopIndex];
+                const auto loopOrigin    = graph->view().originOf(plan.topo[loop.position]);
+                const size_t eventPc     = bytecodes.size();
+                switch (camel::runtime::execLoopEventOf(code)) {
                 case camel::runtime::ExecLoopEvent::Begin:
                     appendBytecode(bytecodes, OpCode::LBEG, 0, {}, {}, {}, true, {.loop = &loop});
-                    if (opt.emitForkPoints && code / 3 < plan.forkPoints.size() &&
-                        plan.forkPoints[code / 3].canSplit) {
+                    if (opt.emitForkPoints && loopIndex < plan.forkPoints.size() &&
+                        plan.forkPoints[loopIndex].canSplit) {
                         bytecodes[eventPc].flags |= BytecodeHeader::kLoopCuttable;
                     }
-                    loopRoundStart[code / 3] = bytecodes.size();
-                    if (auto atomic = loopAtomicRegion.find(code / 3);
+                    loopRoundStart[loopIndex] = bytecodes.size();
+                    if (auto atomic = loopAtomicRegion.find(loopIndex);
                         atomic != loopAtomicRegion.end()) {
                         appendBytecode(
                             bytecodes,
@@ -384,7 +385,7 @@ static bytecode_vec_t compileRuntimeGraph(
                     break;
                 case camel::runtime::ExecLoopEvent::Test:
                     appendBytecode(bytecodes, OpCode::LTST, 0, {0}, {}, {}, true, {.loop = &loop});
-                    loopTestPc[code / 3] = eventPc;
+                    loopTestPc[loopIndex] = eventPc;
                     if (loop.guard) {
                         // A round after the first starts past the guard when the space is counted:
                         // nothing is pulled for it there, and the ports a condition reads are bound
@@ -393,20 +394,40 @@ static bytecode_vec_t compileRuntimeGraph(
                         // asks -- so such a round starts at the guard again, and the pull that
                         // finds nothing is what ends the repetition.
                         for (size_t parent = 0; parent < plan.loops.size(); ++parent) {
-                            if (plan.loops[parent].guardIndex == code / 3 &&
+                            if (plan.loops[parent].guardIndex == loopIndex &&
                                 plan.loops[parent].cursorSlot == UINT32_MAX) {
                                 loopRoundStart[parent] = bytecodes.size();
                             }
                         }
                     }
                     break;
+                case camel::runtime::ExecLoopEvent::Filter: {
+                    // A marked LTST: the head test already pulled the element and bound the ports;
+                    // this one only asks the filter and goes to the same End when it refuses.
+                    auto *bc = appendBytecode(
+                        bytecodes,
+                        OpCode::LTST,
+                        0,
+                        {0},
+                        {},
+                        {},
+                        true,
+                        {.loop = &loop});
+                    bc->flags |= BytecodeHeader::kLoopFilter;
+                    loopFilterPc[loopIndex] = eventPc;
+                    break;
+                }
                 case camel::runtime::ExecLoopEvent::End:
-                    bytecodes[loopTestPc.at(code / 3)].fastop[0] = as_index(eventPc);
+                    bytecodes[loopTestPc.at(loopIndex)].fastop[0] = as_index(eventPc);
+                    if (auto filterPc = loopFilterPc.find(loopIndex);
+                        filterPc != loopFilterPc.end()) {
+                        bytecodes[filterPc->second].fastop[0] = as_index(eventPc);
+                    }
                     // Its guard record, when it has one, stops to the same End.
                     if (loop.guardIndex != UINT32_MAX) {
                         bytecodes[loopTestPc.at(loop.guardIndex)].fastop[0] = as_index(eventPc);
                     }
-                    if (auto atomic = loopAtomicRegion.find(code / 3);
+                    if (auto atomic = loopAtomicRegion.find(loopIndex);
                         atomic != loopAtomicRegion.end()) {
                         appendBytecode(
                             bytecodes,
@@ -422,7 +443,7 @@ static bytecode_vec_t compileRuntimeGraph(
                         bytecodes,
                         OpCode::LEND,
                         0,
-                        {as_index(loopRoundStart.at(code / 3))},
+                        {as_index(loopRoundStart.at(loopIndex))},
                         {},
                         {},
                         true,
@@ -660,9 +681,19 @@ static bytecode_vec_t compileRuntimeGraph(
         } else
             switch (nodeKindOrBind) {
 
-            case camel::graph::NodeKind::Call:
-                appendBytecode(bytecodes, OpCode::CALL, record->dataIndex, {}, normOps, withOps);
+            case camel::graph::NodeKind::Call: {
+                Bytecode *callBc = appendBytecode(
+                    bytecodes,
+                    OpCode::CALL,
+                    record->dataIndex,
+                    {},
+                    normOps,
+                    withOps);
+                if (opt.enableTailCallDetection && plan.isTailCallAt(i)) {
+                    callBc->flags |= BytecodeHeader::kTailCall;
+                }
                 break;
+            }
 
             case camel::graph::NodeKind::Func: {
                 bool isTail              = plan.isTailCallAt(i);

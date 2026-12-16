@@ -1,6 +1,8 @@
+import tiles
+
 import { sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func total(x: f32[...]) => f32 {
     return sum(x)
 }

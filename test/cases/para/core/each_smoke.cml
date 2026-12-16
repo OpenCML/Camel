@@ -1,0 +1,26 @@
+/**
+ * Smoke-checks a repetition with no order among its rounds can be parsed and executed by the
+ * available schedulers: `each` says at the loop that the rounds have no order among them, and the
+ * scheduler reads it from the node.
+ *
+ * The round gives `0` because an `each` is a value built from what its rounds give. The design
+ * makes a `void` body's value `void` (design principles 3.6) and the front end does not accept that
+ * spelling yet, so the array this builds is thrown away.
+ */
+
+import { pi_hits } from sim
+
+func main() sync {
+    let workers = 8
+    let samples_per_worker = 1000000
+    let base_seed = 20260504
+    let jobs = (0 .. workers)->to_array()
+
+    each for i in jobs do {
+        let hits = pi_hits(samples_per_worker, base_seed + i * 7919)
+        if hits < 0 then {
+            println('unexpected negative hits')
+        }
+        0
+    }
+}
