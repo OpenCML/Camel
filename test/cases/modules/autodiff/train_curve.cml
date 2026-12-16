@@ -50,7 +50,7 @@ func main() sync {
     // The library's leg: the gradient function of the same loss, read once outside the loop.
     let library_step = grad(loss)
     
-    let (_done, _library_weight, _engine_weight, library_curve, engine_curve, worst) = loop round = 0, library_weight = w0, engine_weight = w0, library_curve = [] as float[], engine_curve = [] as float[], worst = 0.0 while round < 12 do {
+    let (_done, _library_weight, _engine_weight, library_curve, engine_curve, worst) = (loop round = 0, library_weight = w0, engine_weight = w0, library_curve = [] as float[], engine_curve = [] as float[], worst = 0.0 while round < 12 do {
         let library_gradient = library_step<library_weight>(x, t)
         let library_loss = loss<library_weight>(x, t)
         let (engine_loss, engine_gradient) = with_grad(loss)<engine_weight>(x, t)
@@ -62,7 +62,7 @@ func main() sync {
             engine_curve->append<engine_loss>,
             max(worst, abs(library_loss - engine_loss))
         )
-    }
+    })->last
     
     `s2 curve library={}`->format<library_curve>->println
     `s2 curve engine={}`->format<engine_curve>->println
