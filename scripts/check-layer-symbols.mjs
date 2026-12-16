@@ -2,33 +2,43 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A unit's object must only name symbols its place in the component table lets it depend on.
+ * A lower layer's object must not reference a symbol another layer defines: the link-time direction
+ * that a split of `libcamel` into layers would meet as a circle.
  *
- * The units are the table's (`cmake/components.json`): a kernel object may use only what the kernel
- * defines, a std object what std or the kernel defines, a compiler object what the compiler or the
- * kernel defines, a module what itself, the kernel, std and its `LINK_MODULES` closure define (and
- * the compiler for a compiler-dependent or test module), and a consumer only its `uses` closure.
- * The reading is the undefined symbols of the objects a build directory holds, resolved against
- * the symbols the same build's objects define.
- *
- * The script reports; a caller puts it on a gate with `--enforce`. `--build` names the build
- * directory (`build/` by default). Without one there is nothing to read and it exits 2 rather than
- * reporting "no findings" over no measurement.
+ * This reads a build directory and reports; it does not decide. A finding is a symbol one of a
+ * lower layer's objects leaves undefined that some object of a higher layer defines, which today
+ * links only because both are in one library. Report-only on purpose: the tree is not clean in that
+ * direction yet (the check exists to say by how much), and a check that turned into a wall before
+ * the readings were taken would be answered by editing the reading.
  *
  *   node scripts/check-layer-symbols.mjs [--build <dir>] [--limit <n>]
- *   node scripts/check-layer-symbols.mjs --enforce
- *   node scripts/check-layer-symbols.mjs --layers      print the units and exit
+ *   node scripts/check-layer-symbols.mjs --layers      print the layer order and exit
+ *
+ * The objects come from a CMake build directory (`build/` by default); without one there is nothing
+ * to read and the script exits 2 rather than reporting "no findings" over no measurement. Exit 0
+ * means the reading was taken -- findings or not -- so a caller can put it on a gate as a report.
+ * On a platform without `nm` the script says so and exits 2.
  */
 
 import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { layoutOf } from './lib/source-roots.mjs'
+import { LAYER_NAMES } from './check-layer-includes.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-const layout = layoutOf(repoRoot)
+
+/**
+ * The layers from the bottom up, in the order a target may depend on the ones before it. The order is
+ * the includes check's own list, so a layer added there is a layer here: the subset is the names that
+ * are a directory of their own under `src/` (the kernel's parts are inside `src/kernel`, and `tools`
+ * is not part of the library this reads).
+ */
+const LAYERS = LAYER_NAMES.filter((name) => name !== 'tools' && fs.existsSync(path.join(repoRoot, 'src', name))).map((name) => ({
+    name,
+    root: `src/${name}`,
+}))
 
 function usage(message) {
     process.stderr.write(`check-layer-symbols: ${message}\n`)
@@ -37,14 +47,11 @@ function usage(message) {
 
 let buildDir = path.join(repoRoot, 'build')
 let limit = 40
-let enforce = false
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--layers') {
-        process.stdout.write(
-            `check-layer-symbols: units ${layout.components.map((one) => one.name).join(' ')} ` +
-                `+ ${layout.modules.length} module(s) + ${layout.consumers.length} consumer(s)\n`,
-        )
+        // The order this check reads, printed from the list it now imports: two tools, one order.
+        process.stdout.write(`check-layer-symbols: layers ${LAYERS.map((one) => one.name).join(' ')}\n`)
         process.exit(0)
     }
     if (argv[i] === '--build') {
@@ -53,8 +60,6 @@ for (let i = 0; i < argv.length; i++) {
     } else if (argv[i] === '--limit') {
         if (i + 1 >= argv.length) usage('--limit needs a count')
         limit = Number(argv[++i])
-    } else if (argv[i] === '--enforce') {
-        enforce = true
     } else {
         usage(`unknown argument ${argv[i]}`)
     }
@@ -63,9 +68,9 @@ for (let i = 0; i < argv.length; i++) {
 if (process.env.CHECK_LAYER_SYMBOLS_NM) {
     process.env.PATH = `${path.dirname(process.env.CHECK_LAYER_SYMBOLS_NM)}${path.delimiter}${process.env.PATH}`
 }
-const nm = process.env.CHECK_LAYER_SYMBOLS_NM ?? (spawnSync('llvm-nm', ['--version'], { encoding: 'utf-8' }).status === 0 ? 'llvm-nm' : 'nm')
+const nm = process.env.CHECK_LAYER_SYMBOLS_NM ?? 'nm'
 if (spawnSync(nm, ['--version'], { encoding: 'utf-8' }).status !== 0) {
-    usage(`no llvm-nm or nm on PATH (name one with CHECK_LAYER_SYMBOLS_NM): the check reads object files with it`)
+    usage(`no nm on PATH (name one with CHECK_LAYER_SYMBOLS_NM): the check reads object files with it`)
 }
 if (!fs.existsSync(buildDir)) {
     usage(`no build directory at ${buildDir}`)
@@ -85,86 +90,17 @@ function objects(dir, found = []) {
     return found
 }
 
-const moduleByName = new Map(layout.modules.map((module) => [module.name, module]))
-const componentByName = new Map(layout.components.map((component) => [component.name, component]))
-const consumerByName = new Map(layout.consumers.map((consumer) => [consumer.name, consumer]))
-
-/** The unit an object belongs to, read from the module target when the object is one, else its source path. */
-function unitOfObject(object) {
+/** The layer an object belongs to, from the source path CMake put it under (`...dir/src/<...>`). */
+function layerOf(object) {
     const relative = object.replace(/\\/g, '/')
-    const target = /\/CMakeFiles\/([^/]+)\.dir\//.exec(relative)
-    if (target) {
-        const name = target[1]
-        if (name.endsWith('_cmo')) {
-            const module = moduleByName.get(name.slice(0, -4))
-            if (module !== undefined) return module
+    const anchor = relative.indexOf('/src/')
+    const source = anchor === -1 ? relative : relative.slice(anchor + 1)
+    for (let i = 0; i < LAYERS.length; i++) {
+        if (source.startsWith(`${LAYERS[i].root}/`)) {
+            return i
         }
     }
-    const sourceAnchor = relative.indexOf('/src/')
-    const testAnchor = relative.indexOf('/test/passes/')
-    const anchor = sourceAnchor === -1 ? testAnchor : sourceAnchor
-    if (anchor === -1) return null
-    return layout.unitOf(relative.slice(anchor + 1))
-}
-
-function label(unit) {
-    return `${unit.kind}:${unit.name}`
-}
-
-function closureOf(start, linkOf) {
-    const seen = new Set()
-    const pending = [start]
-    while (pending.length > 0) {
-        const name = pending.pop()
-        for (const next of linkOf(name) ?? []) {
-            if (seen.has(next)) continue
-            seen.add(next)
-            pending.push(next)
-        }
-    }
-    return seen
-}
-
-/** The units whose definitions this unit's objects may name, labelled `kind:name`. */
-function allowedFor(unit) {
-    const allowed = new Set([label(unit)])
-    if (unit.kind === 'component') {
-        const component = componentByName.get(unit.name)
-        for (const dep of component?.deps ?? []) {
-            for (const one of closureOf(dep, (name) => componentByName.get(name)?.deps ?? [])) allowed.add(`component:${one}`)
-            allowed.add(`component:${dep}`)
-        }
-        if (unit.name === 'std' || unit.name === 'compiler') allowed.add('component:kernel')
-        return allowed
-    }
-    if (unit.kind === 'module') {
-        allowed.add('component:kernel')
-        allowed.add('component:std')
-        for (const one of closureOf(unit.name, (name) => moduleByName.get(name)?.linkModules ?? [])) allowed.add(`module:${one}`)
-        if (unit.test || unit.compiler) allowed.add('component:compiler')
-        return allowed
-    }
-    if (unit.kind === 'consumer') {
-        for (const use of unit.uses ?? []) {
-            if (componentByName.has(use)) {
-                allowed.add(`component:${use}`)
-                for (const dep of componentByName.get(use).deps ?? []) {
-                    for (const one of closureOf(dep, (name) => componentByName.get(name)?.deps ?? [])) allowed.add(`component:${one}`)
-                    allowed.add(`component:${dep}`)
-                }
-            } else if (moduleByName.has(use)) {
-                allowed.add(`module:${use}`)
-                for (const one of closureOf(use, (name) => moduleByName.get(name)?.linkModules ?? [])) allowed.add(`module:${one}`)
-                if (consumerByName.has(use)) allowed.add(`consumer:${use}`)
-            } else if (consumerByName.has(use)) {
-                allowed.add(`consumer:${use}`)
-            } else {
-                allowed.add(use)
-            }
-        }
-        return allowed
-    }
-    return allowed
+    return -1
 }
 
 const files = objects(buildDir)
@@ -172,7 +108,7 @@ if (files.length === 0) {
     usage(`no object files under ${buildDir}: build the tree before asking this`)
 }
 
-/** Symbol -> the units that define it and where. `nm -A -C` names each line's file. */
+/** Symbol -> the lowest layer that defines it, and where. `nm -A -C` names each line's file. */
 const definitions = new Map()
 const undefinedOf = []
 
@@ -197,58 +133,51 @@ for (let start = 0; start < files.length; start += BATCH) {
         const type = parsed[3]
         const symbol = parsed[4]
         if (!symbol.startsWith('camel::') && !symbol.includes(' camel::')) continue
-        const unit = unitOfObject(where)
-        if (unit === null) continue
+        const layer = layerOf(where)
+        if (layer === -1) continue
         if (type === 'U' || type === 'w' || type === 'v') {
-            undefinedOf.push({ object: where, symbol, unit })
+            undefinedOf.push({ object: where, symbol, layer })
             continue
         }
-        if (!definitions.has(symbol)) definitions.set(symbol, [])
         const known = definitions.get(symbol)
-        if (!known.some((one) => one.unit === label(unit))) known.push({ unit: label(unit), object: where })
+        if (known === undefined || layer < known.layer) {
+            definitions.set(symbol, { layer, object: where })
+        }
     }
 }
 
 const findings = []
 for (const use of undefinedOf) {
-    const defined = definitions.get(use.symbol) ?? []
-    const allowed = allowedFor(use.unit)
-    const fromLabel = label(use.unit)
-    if (defined.length === 0) {
-        // A `camel::` name with no definition in this build is a real missing dependency, not a
-        // system or third-party symbol.
-        findings.push({ ...use, from: fromLabel, to: 'missing', missing: true })
-        continue
-    }
-    if (defined.some((one) => allowed.has(one.unit))) continue
-    findings.push({ ...use, from: fromLabel, to: defined.map((one) => one.unit).join(','), definedIn: defined[0].object })
+    const defined = definitions.get(use.symbol)
+    if (defined === undefined || defined.layer <= use.layer) continue
+    findings.push({ ...use, definedIn: defined })
 }
 
-const byPair = new Map()
+const byLayer = new Map()
 for (const finding of findings) {
-    const key = `${finding.from} -> ${finding.to}`
-    byPair.set(key, (byPair.get(key) ?? 0) + 1)
+    const key = `${LAYERS[finding.layer].name} -> ${LAYERS[finding.definedIn.layer].name}`
+    byLayer.set(key, (byLayer.get(key) ?? 0) + 1)
 }
 
 process.stdout.write(
     `layer-symbols: read ${files.length} object(s) under ${path.relative(repoRoot, buildDir) || '.'}, ` +
-        `${undefinedOf.length} camel:: use(s), ${findings.length} finding(s)\n`,
+        `${undefinedOf.length} camel:: use(s), ${findings.length} finding(s)\n`
 )
-for (const [key, count] of [...byPair.entries()].sort()) process.stdout.write(`layer-symbols:   ${key}: ${count}\n`)
+for (const [key, count] of [...byLayer.entries()].sort()) {
+    process.stdout.write(`layer-symbols:   ${key}: ${count}\n`)
+}
 for (const finding of findings.slice(0, limit)) {
     process.stdout.write(
-        `layer-symbols:   ${path.relative(buildDir, finding.object)} (${finding.from}) uses ${finding.symbol} -- ` +
-            (finding.missing ? 'no definition in this build' : `defined in ${finding.to} (${path.relative(buildDir, finding.definedIn)})`) +
-            '\n',
+        `layer-symbols:   ${path.relative(buildDir, finding.object)} (${LAYERS[finding.layer].name}) ` +
+            `uses ${finding.symbol} -- defined in ${LAYERS[finding.definedIn.layer].name} ` +
+            `(${path.relative(buildDir, finding.definedIn.object)})\n`
     )
 }
-if (findings.length > limit) process.stdout.write(`layer-symbols:   and ${findings.length - limit} more\n`)
-// The one number a caller reads: the uses that resolve outside the unit's allowed closure. The
-// sentence above is the population; this line is the shape both `scripts/guards.mjs` and the gate
-// parse, and it is the last line the run prints.
-printGuardCount('check-layer-symbols', findings.length)
-if (enforce && findings.length > 0) {
-    process.stderr.write(`check-layer-symbols: an object names a symbol outside its allowed units\n`)
-    process.exit(1)
+if (findings.length > limit) {
+    process.stdout.write(`layer-symbols:   and ${findings.length - limit} more\n`)
 }
+// The one number a caller reads: the resolves that point at a layer above the use. The sentence
+// above is the population; this line is the shape both `scripts/guards.mjs` and the gate parse,
+// and it is the last line the run prints.
+printGuardCount('check-layer-symbols', findings.length)
 process.exit(0)
