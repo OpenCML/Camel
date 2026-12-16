@@ -42,10 +42,10 @@ Nodes may additionally contain:
 - `parameter: { name, kind, index }`, where kind is `normal`, `with` or `capture`.
 - `callee`: the graph ID of a direct FUNC call or a static function value, never a graph
   name extracted from a label.
-- `loop: { kind, condition, body, conditionRegion, bodyRegion }`: `conditionRegion` and
-  `bodyRegion` are the ids of the regions of the graph that hold the condition and the body;
-  `condition` and `body` are null (the node names no graph); `conditionRegion` is 0 for a plain
-  `for` loop. Kind is `while`, `for`, or `for-while`.
+- `loop: { kind, conditionRegion, filterRegion, bodyRegion }`: `conditionRegion`, `filterRegion`
+  and `bodyRegion` are the ids of the regions of the graph that hold the condition, the filter
+  and the body; `conditionRegion` is 0 when the head has no `while` and `filterRegion` is 0 when
+  it has no `if`. Kind is `while`, `for`, or `for-while`.
 - `origin`: a decimal string preserving the complete uint64 source identity.
 - `source: { file, start: { line, character }, end: { line, character } }`: zero-based
   source positions with an exclusive end, matching the DOT origin metadata.
@@ -93,7 +93,7 @@ compared byte for byte as an equivalence key, and the egraph document is `egraph
 shape, to which nothing of ours is added.
 
 A loop node is the one node whose empty `accesses` is a statement rather than an absence: its
-condition and body are regions of the same graph
+condition, filter and body are regions of the same graph
 (`src/kernel/runtime/resources.cpp#Resolver::loop`), so the nodes inside them are walked like any
 other and they say what the loop touches. A loop node that also aggregated its own body would state
 one effect fact twice, which is forbidden; making it aggregate is a change to
@@ -122,8 +122,9 @@ A canonical document keeps what equivalence is defined on, and nothing else:
     `{kind, slot, source}` with kind `normal`, `context`, `control`, `sync` or `order`; `source`
     is a node ID or `null`), and, when they apply, `attrs` (tag atom to value), `perms` (the
     numeric permission mask), `param` (`{kind, index}`), `callee` (a graph ID), `loop`
-    (`{kind, collectionCount, condition, body, conditionRegion, bodyRegion}`, graph and region
-    IDs), `value` (a static value) and `payload`.
+    (`{kind, collectionCount, conditionRegion, filterRegion, bodyRegion}`; region IDs, with an
+    absent region field when the loop has none and `iterable: "interval"` for a fused interval),
+    `value` (a static value) and `payload`.
   - A region has `id`, `kind`, `index`, `parent` (0 is the body), and, when they apply, `owner`,
     `result`, `ports`, `params` (`{with, norm}` type indices) and `attrs`. Annotation regions
     (`inline`, `block`) are dissolved: their nodes and sub-regions belong to the nearest
