@@ -180,17 +180,18 @@
 3. **只读一定会执行的节点**：一个节点只读与它同一个控制区域、或包住它的控制区域里的节点；分支内部的值只经由
    `B` 流出（`B` 读各臂的结果）。读另一条臂里的节点，意味着只有那条臂被选中时它才会算过。
 
-**循环的两块区域在循环所在的地方。** 一个 `LOOP` 的条件区域（`LoopCond`）与体区域（`LoopBody`）是它所在区域的
-子区域：循环写在臂里，这两块区域就是这条臂的区域（或臂里更内层区域的子区域）；循环写在另一个循环的体里，它们就在
-那个体里。检查对每个活的 `LOOP` 比较两块的 `parentControl` 与循环的 `controlOf`，并要求 `within(part, 循环所在
-区域)`（没有一块落在外面）；否则报错，同时给出循环、它所在的区域，以及那块区域实际所在的区域。违反的图没有办法从
-源码建出（前端在写循环的地方直接建出这两块区域），只有用 draft API 手工构造才可能；`test::arm_loop_regions` 就是
-这样造一张图并检查提交被拒绝。例：
+**循环的三块区域在循环所在的地方。** 一个 `LOOP` 的条件区域（`LoopCond`）、筛选区域（`LoopFilter`，`if` 子句的
+判定）与体区域（`LoopBody`）是它所在区域的子区域：条件与筛选按语法有则建，体总有；循环写在臂里，这些区域就是这条
+臂的区域（或臂里更内层区域的子区域）；循环写在另一个循环的条件、筛选或体里，它们就在那个区域里。检查对每个活的
+`LOOP` 比较它有的每一块（条件、筛选、体）的 `parentControl` 与循环的 `controlOf`，并要求 `within(part, 循环所在
+区域)`（没有一块落在外面）；否则报错，同时给出循环、它所在的区域、哪一块（条件、筛选或体）以及那块区域实际所在的
+区域。违反的图没有办法从源码建出（前端在写循环的地方直接建出这些区域），只有用 draft API 手工构造才可能；
+`test::arm_loop_regions` 就是这样造一张图并检查提交被拒绝。例：
 
 ```
 Runtime graph 'then_for' breaks the branch-arm invariant: LOOP 8 is in arm 0 of PICK 3 (region 1) but
-its body region 4 is a region of the body (region 0): the condition and the body of a loop are regions
-of where the loop is (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
+its body region 4 is a region of the body (region 0): the condition, the filter and the body of a loop
+are regions of where the loop is (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
 ```
 
 **区域由谁维护。** 前端在写臂的地方直接建出臂：臂的每个节点落在这条臂的区域里（`GraphDraft::setInsertRegion`），

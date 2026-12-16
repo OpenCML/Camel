@@ -294,7 +294,7 @@ void NodeVMSchedPass::releaseTailFrames(Frame *&tailLow, Frame *&tailHigh) {
 NodeVMSchedPass::NodeVMSchedPass(const ctx::context_ptr_t &ctx)
     : RuntimeGraphSchedulePass(ctx),
       maxRecursionDepth_(camel::execute::recursionLimit(*ctx).frames),
-      framePool_(camel::execute::framePoolBytes(maxRecursionDepth_)) {
+      framePool_(camel::execute::framePoolBytes(maxRecursionDepth_), true) {
     framePool_.registerGcTracer();
 }
 
@@ -961,7 +961,15 @@ struct NodeVMSchedPass::NodePolicy {
                 boxes.sinceBegin());
         }
 
-        currFrame->set(n->dataIndex, result);
+        // The normal operator path stores after `callOperator` has run the rows. When those rows
+        // have already given back the value's last reference -- a value nothing reads and the
+        // program does not keep -- there is nothing left to store: in Count mode the value is gone,
+        // and a slot holding it would name a value whose count was already returned. The call,
+        // construction and marked paths write the slot before the rows; their final give-back
+        // clears it there.
+        if (!camel::execute::nodeReleasesProducedValue(*currPlan, nodeRef)) {
+            currFrame->set(n->dataIndex, result);
+        }
         return NodeOutcome::Continue;
     }
 

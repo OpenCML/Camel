@@ -1140,14 +1140,12 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
 }
 
 /// What the uses walk hands to both tables: which value each node carries, who reads a value and
-/// where, which nodes pack a value into a value of their own, and which values the program keeps.
+/// where, and which values the program keeps.
 /// Declared here because planStorageReuse runs the walk and both of its tables are filled from it.
 struct ValueUses {
-    std::vector<std::vector<gc_node_ref_t>> carried;   // by node ref
-    std::vector<std::vector<gc_node_ref_t>> packersOf; // by node ref
-    std::vector<std::vector<uint32_t>> usesAt;         // by node ref, topo positions
-    std::vector<uint8_t> keptByProgram;                // by node ref
-    std::vector<uint32_t> endOf; // by node ref: where the value stops mattering
+    std::vector<std::vector<gc_node_ref_t>> carried; // by node ref
+    std::vector<std::vector<uint32_t>> usesAt;       // by node ref, topo positions
+    std::vector<uint8_t> keptByProgram;              // by node ref
 };
 void planValueUses(
     const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
@@ -1872,192 +1870,16 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
 }
 
-/// A node that packs the values it is given into the value it makes: a BIND builds a closure and a
-/// construction an aggregate (Tuple, Array, Struct) out of its inputs, and
-/// `:enum/make` builds the variant it is given the tag and the fields of. The values they are given
-/// do not stop being held when the node has run -- the value it made holds them -- so their
-/// reference comes back where that value dies, not here.
-///
-/// `:enum/make` belongs on this list for the same reason a construction does, and it was left off
-/// it: the operator stores the fields it is given in the variant (`__enum_make__`,
-/// src/kernel/builtin/operators/enum.cpp), so a counted handle among them is held by the enum. Read
-/// as an ordinary use, its reference came back at the node that made the enum, and a handle no
-/// other node read was released while the enum still held it -- the next operator to reach it
-/// through the variant read "the value is not a reference" (a `Ref` captured by a function the
-/// defunctionalizer lowered, read after the closure was made).
-///
-/// A call that answers a stream or a closure belongs here for the reason the construction does: the
-/// callee has not finished with the values it was handed. A generator's body runs on the pull, and
-/// the stream the call answered is the closure over the state the body writes, so the `box` a
-/// generator was given outlives the call that gave it -- `reading(box: state::Ref<int>)` answers
-/// `int..`, and the second pull's `state::set` on it read "the value is not a reference" while the
-/// first pull had worked. Read as an ordinary use, the one use of `state::ref(0)` in `main` was
-/// that call, so the box's only reference came back at it (`stream.generator`: `std::nvm`,
-/// `std::fvm` and `std::prl` failed; `std::jit` applied no row at that position and left the box
-/// alive, which is why the four disagreed). A `Func` node is a direct call and its value is the
-/// callee's return
-/// (`GCFuncBody`), which is what the test asks.
-///
-/// A call that answers an ordinary value does not belong here: the callee has finished, so what it
-/// made holds nothing it was handed, and the reference of that use comes back at the call. That is
-/// the reading `concurrent_readers_of_a_call_box` pins -- the box `make_box(41)` answers is handed
-/// to two readers and each reader hands its own reference back where it read.
-bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
-    const GCNode *node = graph.node(at);
-    if (node == nullptr) {
+/// Whether the operator at `at` answers a field or element its operand holds instead of the
+/// operand value itself. Such a read makes a value with its own counted slot while its uses still
+/// belong to the operand; the plan marks the read result kept at the graph's tail, not the operand.
+bool readsAPartOfOperand(const GCGraph &graph, gc_node_ref_t at) {
+    const View &view = graph.view();
+    if (view.kindOf(at) != camel::graph::NodeKind::Oper || !view.isOperRecord(at)) {
         return false;
     }
-    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction ||
-        graph.view().kindOf(at) == camel::graph::NodeKind::Bind) {
-        return true;
-    }
-    if (graph.view().kindOf(at) == camel::graph::NodeKind::Func) {
-        const camel::core::type::Type *answered =
-            node->dataType(); // the callee's return type, which is the value the node makes
-        if (answered == nullptr) {
-            return false;
-        }
-        const camel::core::type::TypeCode code = answered->code();
-        return code == camel::core::type::TypeCode::Stream ||
-               code == camel::core::type::TypeCode::Function;
-    }
-    // A repetition that delivers its sequence as a stream holds the values its construct captured:
-    // the recipe outlives the walk that made it and reads them again at every pull, so their
-    // references come back where the stream dies, not at the construct (design/release streams
-    // 2.4). The delivery is the node's own value type -- a repetition that collects answers an
-    // array or nothing -- so nothing here asks a field.
-    if (graph.view().kindOf(at) == camel::graph::NodeKind::Loop ||
-        graph.view().kindOf(at) == camel::graph::NodeKind::Each) {
-        const camel::core::type::Type *made = node->dataType();
-        return made != nullptr && made->code() == camel::core::type::TypeCode::Stream;
-    }
-    if (graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
-        return false;
-    }
-    const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-    return body != nullptr && body->oper == camel::core::oper::EnumMake;
-}
-
-/// Whether the node reads `value` and passes it on instead of ending it, so that what happens to
-/// the reference next is not this plan's to say: a direct call hands every value it reads to the
-/// callee's frame, a call through a function value hands every value it reads except the one it
-/// runs, and a field access (`Accs`, `.0` on a tuple, `s.key` on a struct) writes the field into
-/// its own slot, which is a value the reader was packed into.
-///
-/// It matters for a *packing* value and for the references the packing value holds, which is why it
-/// is asked where the packing value's end is decided rather than at the use. A callee that captures
-/// what it was given holds it after the call has returned -- `unfold` is the shape: it answers a
-/// closure that captures the `step` it was handed -- and a field access reads the tuple one of its
-/// fields at a time, so the value the reference was packed into is still the holder after the
-/// access. Read either way, this plan called the read the packing value's death: a box a closure
-/// held came back when a stream value was consumed a second time (and, with `std::opt`, at the
-/// field access that unpacked the closure tuple), and the first `state::get` through the closure
-/// answered "the value is not a reference".
-///
-/// The one value a call *does* end is the callee it runs: `bump()` on a closure that captured the
-/// box reads the closure and nothing keeps it past that call, so the capture's reference still
-/// comes back at the closure's last use (`ref_one_cell_two_holders`, feat/tools
-/// `plan_refs.closure_holder` pins exactly that). The callee is a `with` input of the call, which
-/// is why the answer is read through the values each input carries: the call ends the value its
-/// callee input carries, and passes on the rest.
-///
-/// A value read by a call and *not* packed into anything keeps the plan's ordinary answer (the
-/// reference of that use comes back at the call): each use holds a reference of its own while the
-/// call runs, and a callee that keeps an argument is the callee's to hold, not this graph's to
-/// give.
-bool passesWhatItReadsOn(
-    const GCGraph &graph, gc_node_ref_t at, gc_node_ref_t value,
-    const std::vector<std::vector<gc_node_ref_t>> &carried) {
-    const GCNode *node = graph.node(at);
-    if (node == nullptr) {
-        return false;
-    }
-    // A field or element access writes what it read into its own slot, so the value the reference
-    // was packed into is still its holder (plan 2.3: asked of the operation, not by node kind).
-    if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Access) {
-        return true;
-    }
-    // An operator that builds code out of what it was handed, and then runs that code, does not end
-    // the values packed inside it: `with_grad` and `grad` are the shape -- the closure they are
-    // given captured the boxes, the operator builds a program from it and runs that program, and
-    // the boxes are still read after this call has returned
-    // (`modules.autodiff/grad_captured_var_written.macro.opt` read one after the graph that
-    // released it had given its last reference back, and the count found it disposed). The table's
-    // own rule is where a packed reference comes back: where the packing value dies (exec_plan.h,
-    // the note before `RefGiveBack`), and such an operator keeps that packing value past the call
-    // -- so the row is not laid and the packed value counts as kept (the note on `refKeptAt`).
-    //
-    // What is *not* this case, and the reason this asks the operator rather than the type of the
-    // value that carries it: an operator that calls the closure once per element and lets it go
-    // when the call returns. `attempt`'s marked call is that shape; a
-    // `state::Ref` an element function captured comes back at the operator's position
-    // (`test/passes/test/plan_refs.cpp`, the note on the `PLAN_REF_MARKED` line;
-    // `ref.foreach_gives_back`), because that is where the packing value dies. The declaration that
-    // tells the two apart is the element-call one an operator states
-    // (`OperatorTable::elementCalls`, the `:mark/isolate` row in builtin_semantics.cpp): an element
-    // caller runs the closure and ends it there. A CALL is not this case: a value read by a call
-    // and packed into nothing comes back at that call, and the value a call *runs* is what the call
-    // ends
-    // (`return false` below), which is the answer the shape with `let read = func () { ... };
-    // read()` needs.
-    if (graph.view().kindOf(at) == camel::graph::NodeKind::Oper) {
-        const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-        const bool elementCalls =
-            body != nullptr && camel::core::OperatorTable::instance().isMarked(body->oper);
-        if (!elementCalls) {
-            for (const camel::execute::ExecutionPredecessor &predecessor :
-                 camel::execute::executionPredecessorsOf(graph, at)) {
-                if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data ||
-                    predecessor.node >= carried.size()) {
-                    continue;
-                }
-                const std::vector<gc_node_ref_t> &packed = carried[predecessor.node];
-                if (std::find(packed.begin(), packed.end(), value) == packed.end()) {
-                    continue;
-                }
-                const GCNode *carrier = graph.node(predecessor.node);
-                const camel::core::type::Type *carrierType =
-                    carrier != nullptr ? carrier->dataType() : nullptr;
-                if (carrierType == nullptr) {
-                    continue;
-                }
-                const camel::core::type::TypeCode code = carrierType->code();
-                // The carrier is the closure or stream this operator was handed: what it captured
-                // goes where the operator runs it, not where the value is passed in.
-                if (code == camel::core::type::TypeCode::Function ||
-                    code == camel::core::type::TypeCode::Stream) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    // The kind is the view's; the seven that are not a call end the value, as the `default:` arm
-    // answered for them (and for a removed place, which the view folds to `Data`).
-    switch (graph.view().kindOf(at)) {
-    case camel::graph::NodeKind::Func:
-        return true;
-    case camel::graph::NodeKind::Call: {
-        for (const gc_node_ref_t callee : graph.withInputsOf(at)) {
-            if (callee < carried.size() &&
-                std::find(carried[callee].begin(), carried[callee].end(), value) !=
-                    carried[callee].end()) {
-                return false; // the value the call runs: this call is where it ends
-            }
-        }
-        return true;
-    }
-    case camel::graph::NodeKind::Data:
-    case camel::graph::NodeKind::Port:
-    case camel::graph::NodeKind::Oper:
-    case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Pick:
-    case camel::graph::NodeKind::Loop:
-    case camel::graph::NodeKind::Each:
-    case camel::graph::NodeKind::Join:
-    case camel::graph::NodeKind::Gate:
-        return false;
-    }
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    return table.handsOnOperandValue(table.uri(view.operatorOf(at)));
 }
 
 /// The data predecessors of `at` whose values it reads **as values**: all of them. A region's exit
@@ -2098,15 +1920,11 @@ void planValueUses(
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
     auto &carried          = uses.carried;
-    auto &packersOf        = uses.packersOf;
     auto &usesAt           = uses.usesAt;
     auto &keptByProgram    = uses.keptByProgram;
-    auto &endOf            = uses.endOf;
     carried.assign(nodeCount, {});
-    packersOf.assign(nodeCount, {});
     usesAt.assign(nodeCount, {});
     keptByProgram.assign(nodeCount, 0);
-    endOf.assign(nodeCount, 0);
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
 
     // The values each node carries: `{its own}` for a producer, the union of its inputs for a node
@@ -2154,10 +1972,18 @@ void planValueUses(
 
     // Who keeps what out of the graph: the program, when the value is the graph's result. The plan
     // resolves the result through the forwarding nodes (tailValueRef), so the value named there is
-    // the one whose reference the caller takes over.
+    // the one whose reference the caller takes over. A read of a field or element is not a
+    // forwarder for this fact: its own value is the result the caller takes, while the operand it
+    // read keeps its last use at the read.
     if (plan.tailValueRef != kInvalidNodeRef && plan.tailValueRef < nodeCount) {
-        for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
-            keptByProgram[value] = 1;
+        if (readsAPartOfOperand(graph, plan.tailValueRef)) {
+            if (valueIsCounted(graph.view(), plan.tailValueRef)) {
+                keptByProgram[plan.tailValueRef] = 1;
+            }
+        } else {
+            for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
+                keptByProgram[value] = 1;
+            }
         }
     }
     for (const gc_node_ref_t tailCall : plan.tailCalls) {
@@ -2182,11 +2008,11 @@ void planValueUses(
         }
     }
 
-    // A value's uses, by position: every node that reads it (through forwarding) is one use. A use
-    // by a node that packs its inputs (`packsItsInputs`) is also recorded against that node,
-    // because the reference is then held by the value the packing node made and comes back when
-    // *that* dies. A read a gate takes to order a write is not one of these
-    // (`dataPredecessorsReadAsValues`).
+    // A value's uses, by position: every node that reads it (through forwarding) is one use. A read
+    // a gate takes to order a write is not one of these (`dataPredecessorsReadAsValues`). A
+    // container that holds the value takes its own count when it is built or written, so the
+    // container's later reads are not uses of this value: the reference the graph gives back
+    // belongs to the value's own last use.
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.step[idx] == ExecStep::BranchHead) {
             continue; // the branch is read and written once, at its merge
@@ -2195,72 +2021,16 @@ void planValueUses(
         if (at >= nodeCount) {
             continue;
         }
-        const bool packs = packsItsInputs(graph, at);
         for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, at)) {
             for (const gc_node_ref_t value : carried[predecessor]) {
                 usesAt[value].push_back(static_cast<uint32_t>(idx));
-                if (packs && std::find(packersOf[value].begin(), packersOf[value].end(), at) ==
-                                 packersOf[value].end()) {
-                    packersOf[value].push_back(at);
-                }
             }
         }
     }
 
-    // A value packed into a value the program keeps is kept too. The packing value carries the
-    // reference out of the graph -- a closure the program holds, the aggregate the result is
-    // returned in -- so it does not come back here, and a give-back placed at the packing value's
-    // in-graph end would release a reference that value still holds. What that costs a reader: a
-    // box packed into an array, and the array packed into a closure the graph returns, was given
-    // back at the array's last read in the graph (a `state::set` on an element), so the box was
-    // released while the closure still held it and the call's `state::get` answered "the value is
-    // not a reference". Read in reverse topo order, because a packing node comes later in the order
-    // than the values it packs, so a chain of packings settles in one pass.
-    for (size_t idx = count; idx-- > 0;) {
-        if (plan.step[idx] == ExecStep::BranchHead) {
-            continue; // the branch is read and written once, at its merge
-        }
-        const gc_node_ref_t value = plan.topo[idx];
-        if (value >= nodeCount || keptByProgram[value] != 0) {
-            continue;
-        }
-        for (const gc_node_ref_t packer : packersOf[value]) {
-            if (packer >= nodeCount) {
-                continue;
-            }
-            if (keptByProgram[packer] != 0) {
-                keptByProgram[value] = 1;
-                break;
-            }
-        }
-    }
-
-    // When each value dies, which is where the references it packed into another value come back:
-    // after its last use, and -- when it was itself packed into a value -- after that value dies.
-    // Read in reverse topo order, so a packing node (later in the order than the values it packs)
-    // has its own end computed first.
-    for (size_t idx = count; idx-- > 0;) {
-        if (plan.step[idx] == ExecStep::BranchHead) {
-            continue; // the branch is read and written once, at its merge
-        }
-        const gc_node_ref_t at = plan.topo[idx];
-        if (at >= nodeCount) {
-            continue;
-        }
-        uint32_t end = static_cast<uint32_t>(idx);
-        for (const uint32_t usePosition : usesAt[at]) {
-            end = std::max(end, usePosition);
-        }
-        for (const gc_node_ref_t packer : packersOf[at]) {
-            end = std::max(end, endOf[packer]);
-        }
-        endOf[at] = end;
-    }
-
-    // Route 4's column, filled from the same walk: for every value this graph produces, the
-    // position after which it is never read again. A packing value's end is the end of what it
-    // packed, which is why `endOf` is read in reverse above; a value nothing reads has no such
-    // position and says so instead of naming its own.
+    // Route 4's column, filled from the same walk: for every value this graph makes, the position
+    // after which it is never read again. A value nothing reads has no such position and says so
+    // instead of naming its own.
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.step[idx] == ExecStep::BranchHead) {
             continue; // the branch is read and written once, at its merge
@@ -2270,7 +2040,7 @@ void planValueUses(
             continue;
         }
         if (!usesAt[value].empty()) {
-            plan.lastUseAt[idx] = endOf[value];
+            plan.lastUseAt[idx] = *std::max_element(usesAt[value].begin(), usesAt[value].end());
         }
     }
 }
@@ -2457,30 +2227,6 @@ void planRefRows(
         if (!made && !takesIt) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
-        // Where the reference of one use comes back: the use's own position, or -- when the user
-        // packs its inputs -- where the value it made is last read, which is later than the use.
-        // The loop rule is asked about that position, because that is the one the row runs at.
-        // `nullopt` says the reference does not come back in this graph at all: the packing value
-        // it was packed into is read by a node that passes it on -- a call hands it to the callee,
-        // a field access writes the field into its own slot (`passesWhatItReadsOn`) -- so the
-        // packing value does not die there and the value is one the program keeps.
-        const auto landingOf =
-            [&](uint32_t usePosition) -> std::optional<std::pair<uint32_t, bool>> {
-            const gc_node_ref_t user = plan.topo[usePosition];
-            if (!packsItsInputs(graph, user)) {
-                return std::pair<uint32_t, bool>{usePosition, false};
-            }
-            const size_t packerPos =
-                user < plan.topoIndexByRef.size() ? plan.topoIndexByRef[user] : count;
-            uint32_t end = packerPos < plan.lastUseAt.size() ? plan.lastUseAt[packerPos]
-                                                             : ExecPlan::kNoLastUse;
-            if (end == ExecPlan::kNoLastUse || end >= count) {
-                end = static_cast<uint32_t>(std::min<size_t>(packerPos, count - 1));
-            } else if (passesWhatItReadsOn(graph, plan.topo[end], user, carried)) {
-                return std::nullopt;
-            }
-            return std::pair<uint32_t, bool>{end, true};
-        };
         // The uses of the value. The table names them for a value it carries; for a value only the
         // reader makes (a further holder) the uses are the nodes that read what it handed on, and
         // they are read off the same edges the walk above reads.
@@ -2502,76 +2248,53 @@ void planRefRows(
             }
         }
         const uint32_t uses = static_cast<uint32_t>(usePositions.size());
-        // Where a row is written: the position it is due at, and never any other. A give-back is
-        // due at the node whose use of the value it comes back for (the use's landing position: its
-        // own position, or -- when the user packs its inputs -- the last use of the value it packed
-        // them into), and the reference of a value nothing reads is due at the node that made it.
-        // That position is the node's own place in the plan, and every back end runs a node's rows
-        // when that node has run (`applyRefEntriesForNode`, one hook, `callOperator` for the
-        // operator kind and the node's own execution for the others). So the edge that makes a node
-        // read the value is also what makes the row run after that read.
+        // A use the plan runs more than once while the value it reads is made outside that
+        // repetition cannot have its row at the use: the round would run it again and give the
+        // reference back at the end of the first round. It is due at the exit of the outermost
+        // loop that repeats over it (`loopRepeatingOver`), which is the one position of the
+        // plan that runs once when the reading stops. One row per use, because each use holds
+        // a reference of its own: two loops that each read the value give back at their own
+        // exits, and neither one's exit is the other's.
         //
-        // A row due at a node that is not an operator is not moved forward to the next operator
-        // of the same control region on the grounds that "later is the safe direction": that is
-        // only true in one linear order. The plan has no edge between a position and the next
-        // position, so a parallel back end (taskflow only connects what the graph connects) may run
-        // the receiving operator before the use it was moved from, and the reference would come
-        // back while a reader is still live.
-        // The same argument is why the holds are taken at the node that made the value and not at
-        // the first position that writes one of its rows: only the producing node has an edge to
-        // every reader, so only there is the hold taken before all of them.
+        // A fork group holds the value through the group's join: two of its chains read it
+        // while they may run at once, so a use inside the group returns the reference only
+        // there. A top-level group keeps its per-use rows (its join row is left for a later
+        // step).
         const bool counted = valueIsCounted(graph.view(), value);
         // The rows written, and the holds taken beyond the value's own reference -- the two numbers
         // `1 + copies == give-backs + kept` is read from.
         uint32_t held   = 0;
         uint32_t copies = 0;
-        // Set when a use's reference leaves this graph instead of coming back here (a packing
-        // value a call is handed, or one a field access unpacks): the value is then one the program
-        // keeps, exactly as a packing value that is the graph's result makes it kept, and the row
-        // is not laid at a position where nothing dies.
-        bool leavesTheGraph = false;
-        for (const uint32_t usePosition : usePositions) {
-            const auto landing = landingOf(usePosition);
-            if (!landing) {
-                leavesTheGraph = true;
-                continue;
+        // The last row this value gives a reference back at. For a value the graph does not keep,
+        // its give-back is the last reference the frame holds, so that row clears the producing
+        // slot. A kept value is different: the extra reference lives in the producing slot, which
+        // is also the gate/port slot a caller reads the graph's result from, so the slot must stay
+        // for the transfer and none of its rows may clear it.
+        size_t lastRowAt    = SIZE_MAX;
+        size_t lastRowIndex = 0;
+        const auto addRow   = [&](uint32_t at, ExecPlan::RefGiveBack row) {
+            if (lastRowAt == SIZE_MAX || at >= lastRowAt) {
+                lastRowAt    = at;
+                lastRowIndex = rows[at].size();
             }
-            const auto [landingAt, packed] = *landing;
-            // A use the plan runs more than once while the value it reads is made outside that
-            // repetition cannot have its row at the use: the round would run it again and give the
-            // reference back at the end of the first round. It is due at the exit of the outermost
-            // loop that repeats over it (`loopRepeatingOver`), which is the one position of the
-            // plan that runs once when the reading stops. One row per use, because each use holds
-            // a reference of its own: two loops that each read the value give back at their own
-            // exits, and neither one's exit is the other's.
+            rows[at].push_back(row);
+        };
+        for (const uint32_t usePosition : usePositions) {
             const auto exit =
-                counted ? loopRepeatingOver(plan, idx, landingAt) : std::optional<uint32_t>{};
-            // A fork group holds the value through the group's join: two of its chains read it
-            // while they may run at once, so a use inside the group returns the reference only
-            // there. A top-level group keeps its per-use rows (its join row is left for a later
-            // step).
+                counted ? loopRepeatingOver(plan, idx, usePosition) : std::optional<uint32_t>{};
             const uint32_t joinAt =
                 usePosition < forkReturnAt.size() ? forkReturnAt[usePosition] : UINT32_MAX;
-            const uint32_t at = joinAt != UINT32_MAX ? joinAt : (exit ? *exit : landingAt);
-            // `packed` marks a give-back that comes due when the value the use was packed into
-            // dies: the row is laid at that value's last use, and the read that packs it in is a
-            // holder the plan keeps until then.
-            rows[at].push_back(
-                ExecPlan::RefGiveBack{
-                    .value  = value,
-                    .at     = plan.topo[at],
-                    .count  = 1,
-                    .packed = packed});
+            const uint32_t at = joinAt != UINT32_MAX ? joinAt : (exit ? *exit : usePosition);
+            addRow(at, ExecPlan::RefGiveBack{.value = value, .at = plan.topo[at], .count = 1});
             ++held;
         }
         if (uses == 0 && keptByProgram[value] == 0) {
             // Born with a reference nothing reads: it comes back as soon as the value exists, at
             // the node that made it.
-            rows[idx].push_back(
-                ExecPlan::RefGiveBack{.value = value, .at = plan.topo[idx], .count = 1});
+            addRow(idx, ExecPlan::RefGiveBack{.value = value, .at = plan.topo[idx], .count = 1});
             ++held;
         }
-        const bool kept = keptByProgram[value] != 0 || leavesTheGraph;
+        const bool kept = keptByProgram[value] != 0;
         // A further holder's value is not born with a reference the operator took: the plan takes
         // it, at this node's position, and `refTakesAt` is that answer (`refProducedAt` keeps the
         // one it means -- a value made with a reference of its own -- and `rowsOfValueAreExecuted`
@@ -2595,6 +2318,9 @@ void planRefRows(
             holds[idx].push_back(value);
         }
         plan.refHoldsAt[idx] += copies;
+        if (lastRowAt != SIZE_MAX && !kept) {
+            rows[lastRowAt][lastRowIndex].releasesSlot = true;
+        }
     }
     plan.refGiveBackAt.assign(count, 0);
     for (size_t idx = 0; idx < count; ++idx) {
@@ -2624,10 +2350,10 @@ void planRefRows(
         for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(idx)) {
             plan.refEntries.push_back(
                 ExecPlan::RefEntry{
-                    .kind   = ExecPlan::RefEntryKind::GiveBack,
-                    .value  = row.value,
-                    .count  = row.count,
-                    .packed = row.packed});
+                    .kind         = ExecPlan::RefEntryKind::GiveBack,
+                    .value        = row.value,
+                    .count        = row.count,
+                    .releasesSlot = row.releasesSlot});
         }
         plan.refEntryOffsets[idx + 1] = static_cast<uint32_t>(plan.refEntries.size());
     }
@@ -2658,9 +2384,32 @@ void planRefRows(
                     .slot         = slot,
                     .count        = entry.count,
                     .kind         = entry.kind,
-                    .usesProduced = usesProduced});
+                    .usesProduced = usesProduced,
+                    .releasesSlot = entry.releasesSlot});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
+    }
+
+    // The slots a frame holds a reference in: the value this graph makes (or the further holder the
+    // plan takes), its slot, and the reference the plan hands back at its last use. A frame that
+    // leaves before that row runs -- a fault, an abandoned activation -- gives these back; the
+    // slots the plan has already released are empty and are skipped.
+    plan.refFrameHeldSlots.clear();
+    for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0) {
+            continue;
+        }
+        const gc_node_ref_t value = plan.topo[idx];
+        if (value >= nodeCount || !rowsOfValueAreExecuted(plan, value)) {
+            continue;
+        }
+        if (!valueIsCounted(graph.view(), value) || value >= plan.dataIndexByRef.size()) {
+            continue;
+        }
+        const gc_data_idx_t slot = plan.dataIndexByRef[value];
+        if (slot > 0) {
+            plan.refFrameHeldSlots.push_back(slot);
+        }
     }
 
     // The slot-to-node half of the same table, for the back ends that run bytecode: an instruction
@@ -2803,6 +2552,10 @@ void applyRefEntriesAtPosition(
     if (actions.empty()) {
         return;
     }
+    // Which count a row applies is the frame's own mode: a frame that holds counts counts every
+    // traced value, one that does not counts the two kinds it counted before. The plan's rows and
+    // the slot question above are one for both, so only the call changes.
+    const bool holdsCounts = frame->holdsCounts();
     for (const ExecPlan::RefAction &action : actions) {
         if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
             continue;
@@ -2814,11 +2567,24 @@ void applyRefEntriesAtPosition(
             continue;
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
-            if (action.kind == ExecPlan::RefEntryKind::Retain) {
+            if (holdsCounts) {
+                if (action.kind == ExecPlan::RefEntryKind::Retain) {
+                    camel::core::rtdata::retainTracedCount(object);
+                } else {
+                    camel::core::rtdata::giveBackTracedCount(object);
+                }
+            } else if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 camel::core::rtdata::retainCountNow(object);
             } else {
                 camel::core::rtdata::giveBackCountNow(object);
             }
+        }
+        // A frame that holds counts returns the slot's own reference at the value's last use: the
+        // row above gave that reference back, so the slot is empty from here on. A frame that does
+        // not hold counts (fvm, JIT, prl) keeps the slot as it was; its rows are the pre-counting
+        // ones. The slot is cleared before any later use of the frame can read it as still owned.
+        if (holdsCounts && action.kind == ExecPlan::RefEntryKind::GiveBack && action.releasesSlot) {
+            frame->set(action.slot, NullSlot);
         }
     }
 }
@@ -2917,15 +2683,7 @@ size_t ExecPlan::refCopiesTotal() const {
 size_t ExecPlan::refGiveBacksTotal() const {
     size_t total = 0;
     for (const RefGiveBack &row : refGiveBacks) {
-        total += row.packed ? 0 : row.count;
-    }
-    return total;
-}
-
-size_t ExecPlan::refPackedTotal() const {
-    size_t total = 0;
-    for (const RefGiveBack &row : refGiveBacks) {
-        total += row.packed ? row.count : 0;
+        total += row.count;
     }
     return total;
 }
@@ -2935,8 +2693,7 @@ size_t ExecPlan::refKeptTotal() const {
 }
 
 bool ExecPlan::refBalanceHolds() const {
-    return refProducedTotal() + refCopiesTotal() ==
-           refGiveBacksTotal() + refKeptTotal() + refPackedTotal();
+    return refProducedTotal() + refCopiesTotal() == refGiveBacksTotal() + refKeptTotal();
 }
 
 bool ExecPlan::crossesFaultBoundaryAt(size_t topoIndex) const {

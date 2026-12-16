@@ -2,10 +2,9 @@
 
 This note describes how a loop goes from source to execution. The normative text is
 `docs/design-principles.cn.md`, sections 3.10 (a loop is an expression with a state; no `break`
-or `continue`; a `LOOP` node whose condition and body are regions of the graph it is in, run in
-that graph's frame by every back end; `for … while`
-is a third form of the same node; several values of state are a tuple; the `do`
-syntax) and 7.5 (`@numeric` covers loop bodies). The node card is in `docs/design/graph-model` 3.5, and the consumer API is
+or `continue`; several values of state are a tuple; the `do` syntax) and 7.5 (`@numeric` covers
+loop bodies). The loop's condition, filter and body are regions of the graph it is in, run in
+that graph's frame; `for … while` is a third form of the same node. The node card is in `docs/design/graph-model` 3.5, and the consumer API is
 `docs/design/op-semantics` section 11.
 
 ## 1. Source
@@ -49,11 +48,13 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    turned into its array of elements by the `__iter__` operator the sequence's type resolves,
    and any other type is `LoopSequenceNotIterable`; see section 2a. A tensor is a numeric array,
    so it takes the core's own path and no module takes part in it.
-2. The condition and the body are regions of the current graph (`LoopCond`, `LoopBody`), built
-   where they are written like the arms of a branch (`Builder::buildArm`). Their ports (the
-   state; the body the element first) are Port nodes of the graph that belong to the region and
-   are declared as names in its scope; everything else the code names is read where it is, so a
-   loop has no capture table. A constant is not a capture: a `DATA` node (a literal, a folded
+2. The condition, the filter and the body are regions of the current graph (`LoopCond`,
+   `LoopFilter`, `LoopBody`), built where they are written like the arms of a branch
+   (`Builder::buildArm`); the condition and the filter exist when the syntax has them, the body
+   always (`Builder::attachLoopParts`). Their ports (the condition the state; the filter and the
+   body, when iterable, the element first, then the state) are Port nodes of the graph that belong
+   to the region and are declared as names in its scope; everything else the code names is read
+   where it is, so a loop has no capture table. A constant is not a capture: a `DATA` node (a literal, a folded
    literal, a static value) and any node whose value is known at build time (the `constant` flag)
    is evaluated where it is read, in place, so `LoopView::externalInputs` leaves it out by default
    (`constants = false`). A value that is merely loop-invariant -- a parameter, a module value
@@ -63,7 +64,8 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    (`LoopBodyTypeMismatch`), a value that enters it (an `int` for an `int?`) gets the CAST at the
    body's exit.
 4. The LOOP node is added with Norm inputs (the array, the first values) and With inputs the
-   results of the parts (the body's, then the condition's) and a Port node of type `int64`, the
+   results of the condition and body regions (the body's, then the condition's; the filter's
+   result is read from its region and is not a With input) and a Port node of type `int64`, the
    slot the back ends count the rounds in.
 5. Like a branch, the loop uses every variable its parts used and writes those they wrote
    (`mergeArmVariables`: ordering); in a sync block it joins the
@@ -72,18 +74,21 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
 
 Storage (`kernel/include/camel/runtime/graph.h`): kind 15; the frozen payload `GCLoopRef` holds the form,
 the iterable form and `collectionCount`, the number of collection slots (section 3.1, zero for a
-loop written in source today). A loop names no graph: the condition and the body are regions of the
-graph it is written in, so there is no second form for a payload to describe (principles 3.10). The regions are
-`GCRegion`s of kind `LoopCond` and `LoopBody` owned by the node: their ports are the Port nodes
-the code reads the state and the element through, named by `GCRegion::params`; the With inputs of
-the node are the results of the regions (which is how what they compute is reached from the node)
-and the round counter. A graph that has loops holds their nodes: the passes, the facts and the
-validator see them as nodes of one graph with regions. Every commit checks the payload (I12/I13)
-and `validateRuntimeLoopInterface` (op-semantics I18, I19). `LoopView` reads the node; a consumer
-that needs the condition and the body reads their regions: the two are control regions of the
-graph, each with its own result and ports, and autodiff rewrites them in place.
+loop written in source today). A loop names no graph: the condition, the filter and the body are
+regions of the graph it is written in, so there is no second form for a payload to describe
+(principles 3.10). The regions are `GCRegion`s of kind `LoopCond`, `LoopFilter` (when the head has
+an `if`) and `LoopBody`, owned by the node: their ports are the Port nodes the code reads the state
+and the element through, named by `GCRegion::params`; the With inputs of the node are the results
+of the condition and body regions (which is how what they compute is reached from the node) and the
+round counter, while the filter's result is read from its region. A graph that has loops holds
+their nodes: the passes, the facts and the validator see them as nodes of one graph with regions.
+Every commit checks the payload (I12/I13) and `validateRuntimeLoopInterface` (op-semantics I18,
+I19). `LoopView` reads the node; a consumer that needs the condition and the body reads their
+regions. The filter is a control region of the graph too, reached through
+`ControlRegions::loopFilterOf`; each region has its own result and ports. Autodiff rewrites the
+condition and the body in place.
 
-`std::rgir` shows the node (`LOOP while`) and the two control regions it owns:
+`std::rgir` shows the node (`LOOP while`) and the control regions it owns:
 
 ```
 N2A [label="LOOP while cond=main.loop2.cond body=main.loop2.body", type="LOOP", ...];
@@ -206,19 +211,19 @@ contribution would be dropped without a sign of it.
 
 | Consumer | How it runs a LOOP |
 |---|---|
-| `std::nvm` | natively, in the frame of the function: the plan lays the nodes of the condition, those of the body and the LOOP node out as one range (`ExecLoop`), and the interpreter starts, tests and ends rounds at the positions the plan names (`ExecLoopEvent`); the state is in the node's slot |
+| `std::nvm` | natively, in the frame of the function: the plan lays the nodes of the condition, the filter (when present), those of the body and the LOOP node out as one range (`ExecLoop`), and the interpreter starts, tests and ends rounds at the positions the plan names (`ExecLoopEvent`); the state is in the node's slot |
 | `std::fvm`, `std::jit` | natively, as bytecode: the plan's events are three instructions, `LBEG` (the loop starts), `LTST` (the condition has run: stop, or bind the body's ports) and `LEND` (the body has run: the next state, and a backward jump to the start of a round), run by the same functions as NodeVM's (`loopBegin`, `loopTest`, `loopEnd`). A graph with a loop is compiled as framed code (`07_jit_architecture.md`, 17.9): the three instructions call those functions on the frame and jump on what they return, and `LEND` polls the round safepoint as the interpreter does, so the rounds stay interruptible at the same position |
 | `std::macro` evaluator | natively, in the frame of the function (`stepLoops`), at most 1,000,000 rounds |
 | `std::prl` | a graph with a loop is evaluated node by node, with the same events as NodeVM's (`stepLoops`), or, when it is serial, run as bytecode |
 | `std::cpp` | a `for (;;)` of its own: the state in variables, the condition and the body in the loop, the next components computed before any variable is assigned (`FunctionEmitter::lowerLoop`) |
 | ONNX export | one ONNX `Loop` whose condition and body are one subgraph (`Evaluator::evalLoopNode`, `src/stdlib/onnx/exporter.cpp`): the state is what the Loop carries, the sequence its trip count. A loop that collects a value every round is that Loop's scan outputs, one row a round, the collected array's first dimension being the trip count when the export knows it (`modules.onnx_loop_collect`). A `while` that collects is refused, naming the graph: how many values it collects is decided while it runs, and the collected array's length would have to be a dimension the model states (`loop_collect_while_refused`) |
 | autodiff | differentiated through a synthesized reverse loop (section 3.2); the forward loop collects the tape |
-| debugger | the condition and the body are regions of the graph of their function: part of its frame, with the names of their ports |
+| debugger | the condition, the filter and the body are regions of the graph of their function: part of its frame, with the names of their ports |
 
 **The range of a loop.** The plan (`ExecPlan`, `lib/std/exec/exec_plan.cpp`) lays a loop out as one
 piece: what its regions read from outside, the first values of the state, the nodes of the
-condition, those of the body, then the LOOP node (`computeExecutionOrder`). `ExecLoop` records the
-positions, the data slots a round reads and writes and the slot of the round counter; the events
+condition, the filter (when present), those of the body, then the LOOP node
+(`computeExecutionOrder`). `ExecLoop` records the positions, the data slots a round reads and writes and the slot of the round counter; the events
 at a position (`ExecLoopEvent`: `Begin`, `Test`, `End`) are run by the functions of
 `camel/execute/loop_frame.h` (`loopBegin`, `loopTest`, `loopEnd`, and `stepLoops` for an
 interpreter that walks the nodes). A nested loop starts again in every round of the loop around
@@ -243,16 +248,16 @@ as before.
 
 **A loop in an arm of a branch.** The nodes of an arm are one range between the head and the tail of its PICK
 (`17_graph_rewrite_api_contracts.md`, 4.1), and a loop inside the arm is laid out inside that
-range: its condition, its body and the LOOP node. The arm's entry in the plan is the **first**
-node of the range, not the first node of it that does something: a loop's first position is the
+range: its condition, its filter (when present), its body and the LOOP node. The arm's entry in
+the plan is the **first** node of the range, not the first node of it that does something: a loop's first position is the
 first node of its regions, which is usually a port of the body, and the `Begin`/`Test` events of
 the first round sit at that position. An entry chosen past it would skip the events, so the first
 round would run with unbound ports and the loop would lose it (a bug since fixed). Every back end
 that jumps to an arm entry — NodeVM, FastVM/JIT, Taskflow, the macro evaluator — starts at the
 range's first node, so a loop in an arm gives the value of the same loop in the function body.
 A loop inside another loop's body that is itself in an arm, and an arm that holds a loop and
-another `if`, are the same: each loop's condition and body are regions of where the loop is, and
-the commit refuses a graph where they are not (`17_graph_rewrite_api_contracts.md`, 4.1).
+another `if`, are the same: each loop's condition, filter and body are regions of where the loop
+is, and the commit refuses a graph where they are not (`17_graph_rewrite_api_contracts.md`, 4.1).
 
 **Operators that read graphs see the program's own.** An operator that reads the graph of a
 function value it receives instead of calling it (Tiles' `run_preferred_resident`, `source`,
@@ -265,14 +270,15 @@ refusing it: the forward loop collects each round's residuals in its collection 
 reverse pass is a loop over those arrays (section 3.2, `linear.loops`
 `loops.grad_through_loop_fvm`).
 
-**Recursion limit.** A round calls the condition and the body one level deep and returns before
-the next round; no number of rounds takes depth (`--max-recursion-depth 3` runs a million rounds
-on every back end: `linear.loops` `loops.not_recursion`).
+**Recursion limit.** A round runs the condition, the filter and the body one level deep and
+returns before the next round; no number of rounds takes depth (`--max-recursion-depth 3` runs a
+million rounds on every back end: `linear.loops` `loops.not_recursion`).
 
 **One driver for the rounds.** NodeVM, the native loop of FastVM and the macro evaluator no
-longer each write the round: `camel/execute/loop_driver.h` holds the order of a round (the
-condition first, then the next element, then the body), the ports a round binds
-(`bindLoopRound`: the element, the k values of the state, the captures) and what ends the loop;
+longer each write the round: `camel/execute/loop_driver.h` and `loop_frame.h` hold the order of
+a round (the condition first, then the next element, then the filter when there is one, then the
+body), the ports a round binds (`bindLoopRound`: the element, the k values of the state, the
+captures) and what ends the loop;
 each interpreter supplies a frame and a call (`driveLoopRounds` is a template, so the services are
 inlined). NodeVM runs the rounds in the frame of the function and uses the same pieces of the
 driver (`startLoopState`, `takeLoopRound`), and so does the macro evaluator (`stepLoops`,
@@ -424,7 +430,7 @@ a loop of a loop in an arm, an arm holding a loop and another `if`, a macro func
 value computed in the arm) — every value the one the loop gives in the function body, on
 `std::nvm`, `std::fvm`, `std::jit` (compiled, also without inlining), `std::prl`
 (also `bytecode=false`) and `std::macro`. `loops_in_arms.regions` is the commit-time check that a
-loop's condition and body are regions of where the loop is (section 4).
+loop's condition, filter and body are regions of where the loop is (section 4).
 
 `test/plans/feat/linear/loop_collect.plan.toml` covers collection slots through two test-only
 passes (`test::loop_collect`, `test::loop_collect_summary`, named in the pipeline and gated by no

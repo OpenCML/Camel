@@ -335,7 +335,7 @@ the core command `configure {frames}`, the DAP launch attribute `frames` and cus
 It changes what the next question about the stack sees, also while the program is stopped; a
 step uses the setting it started with.
 
-A loop (design principles 3.10) is a `LOOP` node whose condition and body are regions of the
+A loop (design principles 3.10) is a `LOOP` node whose condition, filter and body are regions of the
 graph that holds it, as the arms of a branch are: they have no frame of their own in either
 setting, the nodes in them are nodes of the function's frame, and the names of their ports (the
 state, the element) are visible while the code is in the region (`NodeInfo::controlRegion`,

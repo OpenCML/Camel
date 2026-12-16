@@ -8,20 +8,19 @@
  * makes a change to it visible.
  *
  * One line per graph, which is the balance:
- *   PLAN_REFS <graph> produced <n> copies <n> give-backs <n> kept <n> packed <n> tail <ref> ...
+ *   PLAN_REFS <graph> produced <n> copies <n> give-backs <n> kept <n> tail <ref> ...
  *     ... tail-kind <KIND> balanced yes|no
  * then one line per producing position:
  *   PLAN_REFS <graph> at <position> value <ref> kind <KIND> copies <n> kept <0|1> uses <n>
- * and one line per reference that comes back: `give` when a use of the value ended, `packed` when
- * the value that packed it in died (a closure tuple or an aggregate), which is later than the use.
+ * and one line per reference that comes back: `give` at the position of the value's last use (or
+ * at its own producing position when nothing reads it).
  *   PLAN_REFS <graph> at <position> give <ref> x<n>
- *   PLAN_REFS <graph> at <position> packed <ref> x<n>
  *
  * Route 4's column and the entries the same walk lays out are printed beside them, under their own
  * prefixes so that a reader (and the entries below) can tell the two readings apart:
  *   PLAN_LAST_USE <graph> at <position> value <ref> last-use <position|none>
  *   PLAN_REF_ENTRIES <graph> at <position> retain <ref> x<n>
- *   PLAN_REF_ENTRIES <graph> at <position> give <ref> x<n> [packed]
+ *   PLAN_REF_ENTRIES <graph> at <position> give <ref> x<n>
  *   PLAN_REF_ENTRIES <graph> retains <n> give-backs <n> kept <n> balanced yes|no
  * `last-use none` is an answer and not a gap: nothing reads that value, so its producing reference
  * comes back at its own position. The entries are the schedule one row per thing to do -- the holds
@@ -35,20 +34,18 @@
  *   PLAN_REF_MARKED <graph> marked <n> with-give <n>
  * `gives` is how many references the plan says come back at that position, `with-give` how many of
  * the graph's marked positions have at least one. A position with `gives 0` is an answer: an
- * operator over integers packs nothing to give back. What the line is for is a position that *does*
+ * operator over integers has nothing to give back. What the line is for is a position that *does*
  * carry a row -- a `foreach` whose closure names a `state::Ref` -- because that is a counted
  * reference a back end can be caught being short.
  *
  * `produced` is the number of values the plan counts (ports, constants and nodes that only forward
  * a value are not among them), `copies` the references beyond each value's own, `give-backs` the
- * references that come back when a use ends, `packed` the ones that come back when the value that
- * packed them in dies (a closure tuple or an aggregate), `kept` the values whose producing
- * reference does not come back inside the graph -- the program keeps it (the graph's result), or a
- * loop reads it again after the round that read it, so the round's give-back cannot be placed at
- * the use (exec_plan.cpp, `repeatsWithoutMakingIt`). The columns are read in this order on purpose:
- * the first five balance as `produced + copies == give-backs + kept + packed`, and `balanced` is
- * that arithmetic recomputed here from the numbers the plan reports, not from the plan's own
- * answer.
+ * references that come back when a use ends, `kept` the values whose producing reference does not
+ * come back inside the graph -- the program keeps it (the graph's result), or a loop reads it
+ * again after the round that read it, so the round's give-back cannot be placed at the use
+ * (exec_plan.cpp, `repeatsWithoutMakingIt`). The columns balance as
+ * `produced + copies == give-backs + kept`, and `balanced` is that arithmetic recomputed here from
+ * the numbers the plan reports, not from the plan's own answer.
  *
  * A graph whose plan is empty prints only its summary line: a pass with nothing to say says it.
  */
@@ -76,12 +73,11 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const size_t copies    = plan.refCopiesTotal();
         const size_t giveBacks = plan.refGiveBacksTotal();
         const size_t kept      = plan.refKeptTotal();
-        const size_t packed    = plan.refPackedTotal();
         bool balanced          = plan.refBalanceHolds();
         // The same arithmetic, from the numbers printed: a reader must be able to check the line.
-        balanced = balanced && produced + copies == giveBacks + kept + packed;
+        balanced = balanced && produced + copies == giveBacks + kept;
         os << "PLAN_REFS " << name << " produced " << produced << " copies " << copies
-           << " give-backs " << giveBacks << " kept " << kept << " packed " << packed;
+           << " give-backs " << giveBacks << " kept " << kept;
         if (plan.tailValueRef == kInvalidNodeRef) {
             os << " tail none";
         } else {
@@ -125,8 +121,8 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                    << usesOf[ref] << "\n";
             }
             for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(i)) {
-                os << "PLAN_REFS " << name << " at " << i << (row.packed ? " packed " : " give ")
-                   << row.value << " x" << row.count << "\n";
+                os << "PLAN_REFS " << name << " at " << i << " give " << row.value << " x"
+                   << row.count << "\n";
             }
             // The same schedule keyed the way an instruction is: what a back end emitted at this
             // position would do, one count for the holds taken and one for the ones given back.
@@ -163,8 +159,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(i)) {
                 os << "PLAN_REF_ENTRIES " << name << " at " << i << " "
                    << (entry.kind == ExecPlan::RefEntryKind::Retain ? "retain" : "give")
-                   << " value " << entry.value << " x" << entry.count
-                   << (entry.packed ? " packed" : "") << "\n";
+                   << " value " << entry.value << " x" << entry.count << "\n";
             }
         }
         os << "PLAN_REF_ENTRIES " << name << " retains "
