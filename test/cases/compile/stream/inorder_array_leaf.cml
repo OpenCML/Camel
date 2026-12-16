@@ -1,0 +1,23 @@
+// An array in a stream position is that array as the stream the position reads (design principles
+// 5.4; design/release streams 3): the empty `[]` of a leaf and the flattening of a node's parts
+// both stand where `int..` is expected, and no conversion is written. The match's arms are built
+// at the position the function's result declares, so the empty arm is a stream before the join.
+type Tree = enum {
+    Leaf,
+    Node(Tree, int, Tree)
+}
+
+func inorder(t: Tree) => int.. {
+    return match t {
+        case Tree::Leaf => []
+        case Tree::Node(l, v, r) => [...inorder(l), v, ...inorder(r)]
+    }
+}
+
+func main() sync {
+    let tree = Tree::Node(
+        Tree::Node(Tree::Leaf, 1, Tree::Leaf),
+        2,
+        Tree::Node(Tree::Leaf, 3, Tree::Leaf))
+    println(inorder(tree)->collect)
+}

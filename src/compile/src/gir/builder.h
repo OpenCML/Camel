@@ -4477,6 +4477,14 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// An array `node` as the stream a position of `T..` accepts (design principles 5.4;
+    /// design/release streams 3): the array is first read in the element type the position states
+    /// (`T[]`), then wrapped by the prelude's `stream` declaration (`std:op/stream`), the node an
+    /// explicit `stream(xs)` builds. An array enters a stream position by this insertion, not by
+    /// a conversion of the stream type (`StreamType` accepts streams only). nullptr when the
+    /// array cannot be read in the element type or the declaration cannot be resolved.
+    node_handle_t streamNodeOf(
+        node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
     /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on
     /// `args`, written the way `rangeArrayNode` writes its call.
     node_handle_t rangeHelperCall(
@@ -4487,7 +4495,8 @@ class Builder {
     /// CAST per level), `null` as a `T?`, or the empty literal `[]` given the element type of
     /// `target`. A literal whose value the target type can hold takes the target type (design
     /// principles 5.1: `let x: float = 1`, `return 2` under `f32`), and so does an array or
-    /// struct literal: its elements (fields) are positions with an expected type.
+    /// struct literal: its elements (fields) are positions with an expected type. An array in a
+    /// stream position is that array as the stream position it stands in (`streamNodeOf`).
     /// nullptr when the value does not enter (camel::core::type::entersImplicitly).
     node_handle_t
     coerceTo(node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
