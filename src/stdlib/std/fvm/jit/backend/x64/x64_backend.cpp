@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_set>
 
@@ -124,15 +125,34 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
         add(0, "empty", "graph bytecode span is empty");
         return found;
     }
-    // A call whose own result is a fallible value (`T!`) asks the gate before it is entered
-    // (camel/execute/operator_call.h, `runNode`): an input that carries a failure keeps the callee
-    // from being entered, and the call's value is that failure. The question lives in the
-    // interpreter and in the driver (`gotovm.cpp`, label_CALL / label_FUNC / label_TAIL) and in
-    // nothing machine code runs: a frameless self call is entered from the compiled code directly,
-    // and a framed call leaves to the driver, which makes it the way the interpreter does -- and
-    // neither asks the question. A graph that holds such a call node is therefore not compiled; it
-    // runs interpreted, where the three call instructions ask the gate. A call whose result is an
-    // ordinary value is not held back: it consumes a failed input, and the gate is not asked of it.
+    // A call is entered only when its inputs carry no failure: the gate asks before the callee is
+    // entered (camel/execute/operator_call.h, `runNode`), and the question is asked of the slots
+    // the call reads -- only a slot whose producer declares `T!` can hold a failure
+    // (camel/execute/fault_inputs.h, `faultAmongInputs`). The question lives in the interpreter
+    // and in the driver (`gotovm.cpp`, label_CALL / label_FUNC / label_TAIL) and in nothing
+    // machine code runs: a frameless self call is entered from the compiled code directly, and a
+    // framed call leaves to the driver, which makes it the way the interpreter does -- and neither
+    // asks the question. A graph that holds a call node reading a slot whose producer declares
+    // `T!` is therefore not compiled; it runs interpreted, where the three call instructions ask
+    // the gate. The criterion is the type the input's producer declares, the one `faultAmongInputs`
+    // reads, not the type of the call's own result.
+    const auto readsFallibleInput = [&](camel::runtime::gc_node_ref_t ref) {
+        const auto producerIsFallible = [&](std::span<const camel::runtime::gc_node_ref_t> inputs) {
+            for (const camel::runtime::gc_node_ref_t input : inputs) {
+                const camel::runtime::GCNode *producer = unit.runtimeGraph->node(input);
+                if (producer == nullptr) {
+                    continue;
+                }
+                if (camel::core::type::asFallible(
+                        const_cast<camel::core::type::Type *>(producer->dataType())) != nullptr) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        return producerIsFallible(unit.runtimeGraph->normInputsOf(ref)) ||
+               producerIsFallible(unit.runtimeGraph->withInputsOf(ref));
+    };
     for (camel::runtime::gc_node_ref_t ref = 0; ref < unit.runtimeGraph->nodeCount(); ++ref) {
         const camel::runtime::GCNode *node = unit.runtimeGraph->node(ref);
         if (node == nullptr) {
@@ -142,23 +162,18 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
             node->kind != camel::runtime::GCNodeKind::Call) {
             continue;
         }
-        const camel::core::type::Type *type = node->dataType();
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
+        if (!readsFallibleInput(ref)) {
             continue;
         }
-        const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
-            const_cast<camel::core::type::Type *>(type));
-        if (tupleType != nullptr && tupleType->isFallible()) {
-            add(0,
-                "fallible-call",
-                "graph '" + unit.runtimeGraph->name() +
-                    "' holds a call whose result is a fallible value; the gate before the call is "
-                    "asked by the interpreter");
-            if (firstOnly) {
-                return found;
-            }
-            break;
+        add(0,
+            "fallible-call",
+            "graph '" + unit.runtimeGraph->name() +
+                "' holds a call that reads a fallible value; the gate before the call is asked by "
+                "the interpreter");
+        if (firstOnly) {
+            return found;
         }
+        break;
     }
     const size_t graphEnd = unit.entryPc + unit.graphLength;
     GUARD(
