@@ -1116,43 +1116,17 @@ BranchArmEntries::BranchArmEntries(
     if (!regions.any()) {
         return;
     }
-    // The first node of each arm region in the order of the plan, whatever it does: an
-    // interpreter resumes the arm at this position and runs the events of the loops that start
-    // there before the node, so the first round of a loop can begin at a position whose node is
-    // only a port or a constant that does nothing by itself (a loop in an arm). The nodes of
-    // the regions inside an arm are its nodes too, so what is found for a region is handed to the
-    // region around it. A node of an arm laid out before its PICK was needed by code outside the
-    // branch and runs whether the arm is taken or not: it is no part of the range the PICK jumps
-    // over.
-    constexpr size_t kNone = std::numeric_limits<size_t>::max();
-    std::vector<size_t> first(regions.size(), kNone), last(regions.size(), kNone);
-    for (size_t i = 0; i < topoOrder.size(); ++i) {
-        const gc_node_ref_t ref = topoOrder[i];
-        const uint32_t control  = regions.controlOf(ref);
-        if (control == 0) {
-            continue;
-        }
-        const uint32_t at = regions.tin(control);
-        if (first[at] == kNone) {
-            first[at] = i;
-        }
-        last[at] = i;
-    }
-    for (size_t at = regions.size(); at-- > 1;) {
-        const uint32_t parent = regions.parentControl(regions.regionAt(static_cast<uint32_t>(at)));
-        if (parent == 0) {
-            continue;
-        }
-        const size_t into = regions.tin(parent);
-        if (first[at] != kNone && (first[into] == kNone || first[at] < first[into])) {
-            first[into] = first[at];
-        }
-        if (last[at] != kNone && (last[into] == kNone || last[at] > last[into])) {
-            last[into] = last[at];
-        }
-    }
+    // The first node of each arm in the range its PICK jumps over, whatever it does: an interpreter
+    // resumes the arm at this position and runs the events of the loops that start there before the
+    // node, so the first round of a loop can begin at a position whose node is only a port or a
+    // constant that does nothing by itself (a loop in an arm). The nodes of the regions inside an
+    // arm are its nodes too, so a node of a deeper region contributes to every arm around it.
+    // A node of an arm laid out before its PICK was needed by code outside the branch and runs
+    // whether the arm is taken or not: it is no part of the range the PICK jumps over, which
+    // starts after the head and ends at the merge. An arm with nothing in that range resumes at
+    // the merge.
     // A branch is in the order twice: where its arm is chosen, and where the arms meet.
-    std::unordered_map<gc_node_ref_t, size_t> mergeAt;
+    std::unordered_map<gc_node_ref_t, size_t> headAt, mergeAt;
     std::vector<gc_node_ref_t> heads;
     for (size_t i = 0; i < topoOrder.size(); ++i) {
         const gc_node_ref_t ref = topoOrder[i];
@@ -1160,12 +1134,14 @@ BranchArmEntries::BranchArmEntries(
             continue;
         }
         if (mergeAt.emplace(ref, i).second) {
+            headAt.emplace(ref, i);
             heads.push_back(ref);
         } else {
             mergeAt[ref] = i;
         }
     }
     for (gc_node_ref_t ref : heads) {
+        const size_t head  = headAt.at(ref);
         const size_t merge = mergeAt.at(ref);
         const auto arms    = regions.armsOf(ref);
         GUARD(
@@ -1173,11 +1149,19 @@ BranchArmEntries::BranchArmEntries(
             std::format("Graph '{}': branch {} has arms without a region.", graph.name(), ref));
         auto &entries = entries_[ref];
         auto &tails   = tails_[ref];
-        for (size_t k = 0; k < graph.armCountOf(ref); ++k) {
-            const size_t start = arms[k] != 0 ? first[regions.tin(arms[k])] : kNone;
-            const size_t end   = arms[k] != 0 ? last[regions.tin(arms[k])] : kNone;
-            entries.push_back(static_cast<uint32_t>(start != kNone ? start : merge));
-            tails.push_back(static_cast<uint32_t>(end != kNone ? end : merge));
+        entries.assign(graph.armCountOf(ref), static_cast<uint32_t>(merge));
+        tails.assign(graph.armCountOf(ref), static_cast<uint32_t>(merge));
+        for (size_t i = head + 1; i < merge; ++i) {
+            const gc_node_ref_t at = topoOrder[i];
+            const int64_t arm      = regions.armOf(regions.controlOf(at), ref);
+            if (arm < 0) {
+                continue;
+            }
+            const size_t k = static_cast<size_t>(arm);
+            if (entries[k] == merge) {
+                entries[k] = static_cast<uint32_t>(i);
+            }
+            tails[k] = static_cast<uint32_t>(i);
         }
     }
 }
