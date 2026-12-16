@@ -40,9 +40,10 @@ expect_stdout_contains = ["runtime: installed", "module: present"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
-# Installing the compiler is a phase of the run, and the report says so once. `camel::boot()` hands
-# the provider over; the first module written in Camel is what calls it, and the scope around that
-# call is the install -- not the read of the service, which is a hot path.
+# Installing the compiler is a phase of the run, and the report says so once. `camel::boot()` installs
+# the kernel and the standard library; the host hands the compiler's provider over with
+# `camel_install_compiler_provider()`, the first module written in Camel is what calls it, and the
+# scope around that call is the install -- not the read of the service, which is a hot path.
 
 [[tests]]
 name = "install_diag.compiler_install_is_one_timed_phase"
@@ -75,13 +76,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "install_diag.two_threads_install_the_compiler_once"
-desc = "Two threads ask for the compiler at the same moment with nothing installed: the provider runs once, both callers find it installed, and the service they find is whole. The count is read from the provider itself, not inferred from the absence of a crash."
+desc = "Two threads ask for the compiler at the same moment with nothing installed: the provider runs once, both callers find it installed, the service they find is whole, and the phase record holds exactly one `compiler_load` row. The provider's count and the report's row are both read, not inferred from the absence of a crash."
 kind = "behavior"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--concurrent-install"]
 expect_exit = 0
-expect_stdout_contains = ["provider calls: 1", "first caller: installed", "second caller: installed", "service: whole"]
+expect_stdout_contains = ["provider calls: 1", "first caller: installed", "second caller: installed", "service: whole", "compiler_load rows: 1"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 # A tool that reads a profile and compiles nothing. `camel-pr` records the phases of its own run when
@@ -100,6 +101,21 @@ case = "../../../cases/modules/install_diag/camel_pr_loads_no_compiler.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row from camel", "none from camel-pr"]
+timeout_ms = 60000
+# An empty program: the host's start-up installs the kernel and the standard library, the first
+# module written in Camel installs the compiler, and the program's own load adds only what the
+# prelude and the context make. The report is the shortest phase report `camel` produces; the case
+# lists its load sets, so every row beyond the compiler's is read and accounted for.
+
+[[tests]]
+name = "install_diag.an_empty_program_reports_the_loads_it_makes"
+desc = "`camel` runs an empty program and writes its phase report: exactly one `compiler_load` row, and the report's import, `cmo_load`, library and built-in module sets are the loads of the simplest program, listed in the case's output so every row beyond the compiler's is read and accounted for."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/install_diag/empty_program_install_list.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS an empty program"]
 timeout_ms = 60000
 # The loader asks a `.cmo` for the entry named after the module it wants, and for the generic
 # `camel_module_create` when that symbol is absent: the contract a module built outside this tree
@@ -204,6 +220,25 @@ expect_exit = 0
 expect_stdout_contains = ["kernel: installed", "builtin: installed", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
+
+# The compiler's install entry is the only one a host calls: `camel_install_compiler()` installs the
+# kernel's three entries and publishes the compiler, and no standard library entry runs. A program
+# written in Camel is compiled the way a host compiles the file it was given: the prelude is
+# declared with it and the program's graph is built, so the case reads what a host with the
+# kernel's and the compiler's registrations alone can do.
+
+[[tests]]
+name = "install_diag.a_compiler_only_host_compiles_the_prelude_and_a_program"
+desc = "A host whose only install call is `camel_install_compiler()` builds a context and compiles a program written in Camel: the kernel's registrations are present and the standard library's are not, the prelude is declared and the program is encoded, and no diagnostic is raised. Both the prelude and the program compile without the standard library, so the compiler's entry is enough for the kernel's registrations to build a module written in Camel."
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--compiler-only", "test/cases/modules/install_diag/pass_program.cml"]
+expect_exit = 0
+expect_stdout_contains = ["step: only the compiler's entry called", "kernel: installed", "std: absent", "prelude: compiled", "program: encoded"]
+expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
 
 # The pass's own path, one layer further in: a host that installs the kernel's entries and the
 # compiler can build a pass written in Camel, and the pass cannot run here -- running it means
