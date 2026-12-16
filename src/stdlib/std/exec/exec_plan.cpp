@@ -1255,7 +1255,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     // two of the group's chains, the plan proves Copy for every update of it inside the group and
     // moves the value's give-back rows to the group's join. The top-level region records the
     // group for the reading but keeps its rows where they are (`returnAt == topo.size()`); its
-    // join rows are the P3 hand-off.
+    // join rows are left for a later step.
     plan.forkShared.clear();
     plan.forkSharedChains.clear();
     plan.forkSharedUpdates.clear();
@@ -2242,7 +2242,8 @@ void planRefRows(
                 counted ? loopRepeatingOver(plan, idx, landingAt) : std::optional<uint32_t>{};
             // A fork group holds the value through the group's join: two of its chains read it
             // while they may run at once, so a use inside the group returns the reference only
-            // there. A top-level group keeps its per-use rows (its join row is P3's).
+            // there. A top-level group keeps its per-use rows (its join row is left for a later
+            // step).
             const uint32_t joinAt =
                 usePosition < forkReturnAt.size() ? forkReturnAt[usePosition] : UINT32_MAX;
             const uint32_t at = joinAt != UINT32_MAX ? joinAt : (exit ? *exit : landingAt);
