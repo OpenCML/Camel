@@ -1138,7 +1138,7 @@ case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "error Early\nvalue 7\n"
+expect_stdout_exact = "error Early\nvalue 7999998000007\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1146,7 +1146,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_an_error_value_is_a_value.parallel"
-desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 both have a worker, the error at round 1 completes first, and the race answers `error Late`; on one thread the entry above answers `value 7` because round 0's number wins before round 1 starts. The first line's error at round 0 answers first at both widths. The error value is an ordinary value; `race` takes the first round that completes, so an error at a larger index wins when it answers before the lower-index number. The entry runs only `prl` with `cores = 8`; the scheduler's `[taskflow]` line names `fastest` and the two rounds run in two blocks, so this reads completion order and not the program's index order."
+desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 both have a worker, the error at round 1 completes first, and the race answers `error Late`; on one thread the entry above answers `value 7999998000007` because round 0's number wins before round 1 starts. The first line's error at round 0 answers first at both widths. The error value is an ordinary value; `race` takes the first round that completes, so an error at a larger index wins when it answers before the lower-index number. The entry runs only `prl` with `cores = 8`; the scheduler's `[taskflow]` line names `fastest` and the two rounds run in two blocks, so this reads completion order and not the program's index order."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
