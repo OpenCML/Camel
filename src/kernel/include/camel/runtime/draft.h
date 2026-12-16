@@ -1441,6 +1441,10 @@ class GraphDraft : public camel::graph::Graph {
     void setInheritsRegions(bool inherits) { inheritsRegions_ = inherits; }
     /// Sets the owner of a control region made before its PICK or LOOP node was.
     void setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index);
+    /// The region `id` is in when it is not the body: a region made inside another region takes
+    /// that region, and an edit that moves a region under another one says so here. `parent` may
+    /// not lie inside `id`: a region cannot contain itself through its parent chain.
+    void setRegionParent(uint32_t id, uint32_t parent);
     /// The region of arm `index` of the PICK `pick`; 0 when there is none.
     uint32_t armRegionOf(gc_node_ref_t pick, size_t index) const;
     /// The LoopCond or LoopBody region (`part`) of the LOOP node `loop`; 0 when it has none.

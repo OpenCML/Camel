@@ -401,7 +401,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         for (size_t k = 0; k < pieces.size(); ++k) {
             const uint32_t region = draft.addRegion(
                 runtime::GCRegionKind::JoinSegment,
-                0,
+                outerRegion,
                 nodeIdOf(joinNode),
                 static_cast<uint32_t>(k));
             segmentRegions[k] = region;
@@ -506,8 +506,38 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             dropCrossSegmentWaits(true);
             dropCrossSegmentWaits(false);
         }
+        // A segment's piece can hold a control construct of its own: an item that writes a loop, an
+        // each, a branch or another literal's join. The nodes of that construct belong to its own
+        // regions and keep them; the region the construct stands in is made a child of this
+        // segment, so the segment's range holds the whole construct -- the loop's body is still the
+        // loop's body, and it is also inside the segment. Only nodes that stand directly in the
+        // region around the literal move into the segment. Moving a loop's body nodes into the
+        // segment instead would leave a loop whose body region owns no node, and its round would be
+        // empty in the plan.
+        const auto topControlInside = [&](uint32_t region, uint32_t segmentRegion) {
+            uint32_t top = 0;
+            for (uint32_t at = region; at != 0 && at != outerRegion && at != segmentRegion;
+                 at          = draft.region(at).parent) {
+                if (runtime::isControlRegionKind(draft.region(at).kind)) {
+                    top = at;
+                }
+            }
+            return top;
+        };
         for (size_t k = 0; k < pieces.size(); ++k) {
             for (const uint32_t id : segmentNodes[k]) {
+                const uint32_t top = topControlInside(draft.nodeRegion(id), segmentRegions[k]);
+                if (top != 0) {
+                    const runtime::gc_node_ref_t owner = draft.region(top).owner;
+                    if (owner != runtime::kInvalidNodeRef &&
+                        segmentNodes[k].contains(static_cast<uint32_t>(owner))) {
+                        draft.setRegionParent(top, segmentRegions[k]);
+                        continue;
+                    }
+                    // A control region whose owner is not this segment's is not the segment's to
+                    // take: the node stays where its own construct put it.
+                    continue;
+                }
                 draft.setNodeRegion(id, segmentRegions[k]);
             }
         }
@@ -521,7 +551,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         // segment, so the plan captures it and puts it back in the segment's frame.
         for (size_t k = 0; k < pieces.size(); ++k) {
             const uint32_t resultId = nodeIdOf(pieces[k].node);
-            if (segmentNodes[k].contains(resultId)) {
+            if (draft.regionWithin(draft.nodeRegion(resultId), segmentRegions[k])) {
                 continue;
             }
             Type *pieceType = valueTypeOf(nodeTypeOf(pieces[k].node));
