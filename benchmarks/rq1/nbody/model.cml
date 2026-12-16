@@ -61,8 +61,8 @@ export func offset_momentum(var bodies: float[][]) => int {
 /** One step of dt: pairwise forces first, then every body moves. */
 export func advance(var bodies: float[][], dt: float) => int {
     let n = len(bodies)
-    loop i = 0 while i < n do {
-        loop j = i + 1 while j < n do {
+    loop for i in 0 .. n do {
+        loop for j in (i + 1) .. n do {
             let dx = bodies[i][0] - bodies[j][0]
             let dy = bodies[i][1] - bodies[j][1]
             let dz = bodies[i][2] - bodies[j][2]
@@ -78,15 +78,12 @@ export func advance(var bodies: float[][], dt: float) => int {
             bodies[j][3] = bodies[j][3] + dx * mi * mag
             bodies[j][4] = bodies[j][4] + dy * mi * mag
             bodies[j][5] = bodies[j][5] + dz * mi * mag
-            j + 1
         }
-        i + 1
     }
-    loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         bodies[i][0] = bodies[i][0] + dt * bodies[i][3]
         bodies[i][1] = bodies[i][1] + dt * bodies[i][4]
         bodies[i][2] = bodies[i][2] + dt * bodies[i][5]
-        i + 1
     }
     return 0
 }
@@ -105,7 +102,7 @@ export func energy(bodies: float[][]) => float {
             let dz = bodies[i][2] - bodies[j][2]
             (j + 1, s + bodies[i][6] * bodies[j][6] / sqrt(dx * dx + dy * dy + dz * dz))
         }
-        (i + 1, acc - (if len(inner) == 0 then 0.0 else (inner->last).1))
+        (i + 1, acc - (inner->last_or<(0, 0.0)>).1)
     }
     return (kinetic->last).1 + (potential->last).1
 }
@@ -115,9 +112,8 @@ func main(steps: int) sync {
     offset_momentum(bodies)
     '{:.9f}'->format<energy(bodies)>->println
 
-    loop s = 0 while s < steps do {
+    loop for s in 0 .. steps do {
         advance(bodies, 0.01)
-        s + 1
     }
 
     '{:.9f}'->format<energy(bodies)>->println

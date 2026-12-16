@@ -41,7 +41,7 @@ func count_flips(var perm: int[], n: int) => int {
         })->collect
         f + 1
     }
-    return r->last_or<0>
+    return (r->last_or<(0, [] as int[])>).0
 }
 
 func fannkuch(n: int) => int[] {

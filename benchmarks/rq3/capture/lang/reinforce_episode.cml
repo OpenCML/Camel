@@ -53,7 +53,7 @@ func episode(length: int) => (int, int, int) {
         t = 0, done = 0, reward = 0, s0 = 1, s1 = 0, s2 = 0, s3 = 0
         while t < 10000 && done == 0 do
         round(t, length, reward, s0, s1, s2, s3)
-    let out = if len(states) == 0 then (0, 0, 0, 1, 0, 0, 0) else states->last
+    let out = states->last_or<(0, 0, 0, 1, 0, 0, 0)>
     (out.0, out.2, out.0)
 }
 
@@ -63,7 +63,7 @@ func episode(length: int) => (int, int, int) {
 func finishEpisode(rewards: int[], count: int) => int {
     let states = loop r = 0, k = 0 while k < count do
         (r * 99 / 100 + rewards[count - 1 - k], k + 1)
-    let out = if len(states) == 0 then (0, 0) else states->last
+    let out = states->last_or<(0, 0)>
     out.0
 }
 
@@ -73,6 +73,6 @@ func main() sync {
     println(first.1)
     // The rewards of the episode, as `finish_episode` reads them.
     let rounds = loop acc = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
-    let rewards: int[] = if len(rounds) == 0 then [] else rounds->last
+    let rewards: int[] = rounds->last_or<([] as int[])>
     println(finishEpisode(rewards, first.2))
 }

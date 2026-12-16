@@ -8,55 +8,59 @@
  * up while its counter is spent), not lexicographic: the checksum adds or subtracts each
  * permutation's flip count by the parity of its index, so the order is part of the answer.
  *
- * Every number that changes from round to round is carried in a `loop`'s own state, never by
- * assigning to a variable declared outside it: a counter written from inside a loop's body is not
- * a shape this language promises to read back in the loop's own condition, and a first version
- * written that way never finished.
+ * Every counter that changes from round to round is carried in a `loop`'s own state, never by
+ * assigning to a variable declared outside it. The arrays the rounds change are the loop's
+ * captured locals: the generator's step and the flip reversal are written as `for` loops over
+ * an explicit interval, so each row of work names the iteration it performs and the `while`
+ * condition is only an early stop.
  *
  * Run: camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
  */
 
 /** The number of prefix reversals that sorts `perm`; the next head is carried as loop state. */
-func count_flips(var perm: int[], n: int) => int {
-    let r = loop f = 0, head = perm[0] while head != 0 do {
-        // Reverse perm[0 .. head]: the flip the benchmark counts.
-        loop i = 0 while 2 * i < head do {
-            let t = perm[i]
-            perm[i] = perm[head - i]
-            perm[head - i] = t
+func count_flips(perm: int[]) => int {
+    var cur: int[] = perm
+    let r = loop f = 0, head = cur[0] for k in 0 .. len(perm) * len(perm) + 1 while head != 0 do {
+        // Reverse cur[0 .. head]: the flip the benchmark counts.
+        loop for i in 0 .. ((head + 1) / 2) do {
+            let t = cur[i]
+            cur[i] = cur[head - i]
+            cur[head - i] = t
             i + 1
         }
-        (f + 1, perm[0])
+        (f + 1, cur[0])
     }
-    return if len(r) == 0 then 0 else (r->last).0
+    return (r->last_or<(0, perm[0])>).0
 }
 
 func fannkuch(n: int) => int[] {
     var perm1: int[] = 0 .. n
     var perm: int[] = 0 .. n
     var count: int[] = 0 .. n
+    let rounds = (loop acc = 1 for i in 2 .. n + 1 do acc * i)->last_or<1>
 
-    // State: r, permutations seen, best flip count, checksum, whether the generator ran out.
-    let st = loop r = n, nperm = 0, flips = 0, checksum = 0, done = false while !done do {
+    // State: r, permutations seen, best flip count, checksum, whether the generator ran out,
+    // and the round index. The arrays the rounds change are the loop's captured locals; the
+    // for space gives the generator its bound, and the while condition the early stop.
+    let st = loop r = n, nperm = 0, flips = 0, checksum = 0, done = false, tick = 0 for k in 0 .. rounds while !done do {
         // The counters for every level above r are reset, then perm is the permutation to score.
-        let reset = loop rr = r, q = 0 while rr > 1 do {
-            count[rr - 1] = rr
-            (rr - 1, q + 1)
+        loop for j in 0 .. r - 1 do {
+            count[r - 1 - j] = r - j
+            j + 1
         }
-        loop i = 0 while i < n do {
+        loop for i in 0 .. n do {
             perm[i] = perm1[i]
             i + 1
         }
 
-        let f = count_flips(perm, n)
+        let f = count_flips(perm)
 
         // One step of the generator: rotate the first r elements, then spend a counter.
-        let rr0 = if len(reset) == 0 then r else (reset->last).0
-        let step = loop rr = rr0, more = true while more do {
+        let step = loop rr = 1, more = true for spend in 0 .. n while more do {
             if rr >= n then (rr, false)
             else {
                 let p0 = perm1[0]
-                loop i = 0 while i < rr do {
+                loop for i in 0 .. rr do {
                     perm1[i] = perm1[i + 1]
                     i + 1
                 }
@@ -66,16 +70,19 @@ func fannkuch(n: int) => int[] {
             }
         }
 
+        let ns = step->last_or<(r, false)>
         (
-            (step->last).0,
+            ns.0,
             nperm + 1,
             (if f > flips then f else flips),
             (if nperm % 2 == 0 then checksum + f else checksum - f),
-            (step->last).0 >= n
+            ns.0 >= n,
+            tick + 1
         )
     }
 
-    return [(st->last).3, (st->last).2]
+    let state = st->last_or<(n, 0, 0, 0, false, 0)>
+    return [state.3, state.2]
 }
 
 func main(n: int) sync {

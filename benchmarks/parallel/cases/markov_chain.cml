@@ -12,33 +12,29 @@
 
 export func build_matrix(states: int) => float[] sync {
     var t: float[] = []
-    loop k = 0 while k < states * states do {
+    loop for k in 0 .. states * states do {
         let i = k / states
         let j = k % states
         let base = 16.0 + float((i * 7 + j * 13) % 5) - 2.0
         t = t->append<base + (if i % 2 == 0 then 0.5 else -0.5)>
-        k + 1
     }
     return t
 }
 
 export func next_state(p: float[], t: float[], states: int) => float[] sync {
     var q: float[] = []
-    loop j = 0 while j < states do {
+    loop for j in 0 .. states do {
         var sum = 0.0
-        loop i = 0 while i < states do {
+        loop for i in 0 .. states do {
             sum = sum + p[i] * t[i * states + j]
-            i + 1
         }
         q = q->append<sum>
-        j + 1
     }
     let total = (loop acc = 0.0 for v in q do acc + v)->last_or<0.0>
     let scale = float(states) / total
     var r: float[] = []
-    loop k = 0 while k < states do {
+    loop for k in 0 .. states do {
         r = r->append<q[k] * scale>
-        k + 1
     }
     return r
 }
@@ -46,18 +42,15 @@ export func next_state(p: float[], t: float[], states: int) => float[] sync {
 func main(states: int, steps: int) sync {
     let t = build_matrix(states)
     var p: float[] = []
-    loop k = 0 while k < states do {
+    loop for k in 0 .. states do {
         p = p->append<1.0>
-        k + 1
     }
-    loop s = 0 while s < steps do {
+    loop for s in 0 .. steps do {
         p = next_state(p, t, states)
-        s + 1
     }
     var checksum = 0
-    loop k = 0 while k < states do {
+    loop for k in 0 .. states do {
         checksum = checksum + int(p[k] * 1000000.0) * (k + 1)
-        k + 1
     }
     println(checksum)
 }

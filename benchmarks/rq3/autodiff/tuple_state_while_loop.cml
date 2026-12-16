@@ -26,7 +26,7 @@ func run(h0: f64[...], seq: float[]) => float sync {
     let states = loop h = h0, i = 0 while seq[i] > -5.0 do {
         return (tanh(h * w + f64(seq[i])), i + 1)
     }
-    let (h, n) = if len(states) == 0 then (h0, 0) else states->last
+    let (h, n) = states->last_or<(h0, 0)>
     return float(sum(h))
 }
 
