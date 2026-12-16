@@ -3,7 +3,7 @@
 - 审计对象：`test/cases`、`benchmarks`、`src/stdlib`、`docs` 示例（测试语料主口径）；为判读 ②④⑤ 另读 `test/plans` 字段。
 - 树：`D:\Projects\Camel-wt\base-1438`；分支 `docsgen/test-corpus-audit`；审计尖端 `8a4b3446899cffd6e803257370ceddd5a01dedd5`。
 - 状态：只读、零构建、零测试执行；除本报告外不改任何文件。本报告先交清单供审，修改另派。所有路径相对树根。
-- 机械数据与扫描脚本在树外临时目录，不在本树提交；本报告自包含。
+- 机械数据与扫描脚本在树外临时目录，不在本树提交；复现命令与中间件见附录 A。
 
 ## 0. 计数摘要
 
@@ -998,4 +998,29 @@ CC 来源：`benchmarks/cc/paper-data` **18 个文件**；本轮 ① 候选 **6 
 - 待核：约 **568**（①316 + ②102 + ④32 + ③10 + ⑥108 shape 组）；另 docs Markdown 与 test/cases 近重复未全量枚举。
 - 方法一句话：官方解析器读 576 计划/8295 条目，词法/正则/相似度机械抽取 + 代表人工读，零构建零执行。
 - 树/分支：`D:\Projects\Camel-wt\base-1438` / `docsgen/test-corpus-audit`（审计尖端 `8a4b3446899cffd6e803257370ceddd5a01dedd5`）；本报告是唯一改动。
+
+## 附录 A：口径与可复现命令
+
+树外中间件目录为 `D:\Temp\corpus-audit\`（不进仓库）；正文的数字由这些文件与 `test/plans` 现场读数汇总。
+
+```powershell
+# 文件数
+(Get-ChildItem test/cases -Recurse -Filter *.cml).Count
+(Get-ChildItem benchmarks -Recurse -Filter *.cml).Count
+(Get-ChildItem src/stdlib -Recurse -Filter *.cml).Count
+(Get-ChildItem test/plans -Recurse -Filter *.plan.toml).Count
+
+# 官方宽容解析器读计划，合并 defaults（576 计划 / 8295 条目）
+node D:\Temp\corpus-audit\parse_plans_merged.mjs
+
+# ① 初始词法扫描（最终 146 以 1412 复核 TSV 为准，本报告的 cat1-1412.tsv）
+python D:\Temp\corpus-audit\loop_scan.py
+
+# ③ 旧 find/race 的原始命中（含注释；报告的 57 是去注释、仅 test/cases 的代码命中）
+rg -n '\b(?:find|race)\s+for\b' test/cases benchmarks src/stdlib docs showcase examples
+```
+
+已落盘清单：`cat1-main.tsv`（316）、`cat1-1412.tsv`（146）、`cat2-final.tsv`（102）、`cat3-oldsyntax.tsv`（57）、`cat3-plans.tsv`（43）、`cat3-doc-codefences.tsv`（5）、`cat4-boundary.tsv`（32）、`cat5-final.tsv`（10）、`cat6-exact-classified.json`（71 组）、`cat6-near-classified.json`（35 组）；另 `dup-exact-groups.json`、`dup-shape-groups.json`、`bench-near-groups.json` 为聚类原始输出。`loop_scan.py` 是初始词法器；`parse_plans_merged.mjs` 只做计划解析与默认值合并。
+
+②④⑤⑥ 的筛选规则是本次会话内的临时脚本，未另落独立脚本；其机械口径已逐节写明，逐条结果以上述 TSV/JSON 与正文清单为准。⑥ 精确组用去注释/空白的文本哈希，近重复用 benchmarks 的“数字/字符串占位 token 序列 + 相似度 ≥0.82”。① 的 316 与 1412 的 146 曾用两条独立扫描并对账，差额与修正见 §1.2、§2.1。
 
