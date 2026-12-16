@@ -1,0 +1,50 @@
+/**
+ * A value fact is a fact of the call structure. `value` is the constant a value is, or zero:
+ * `add_one` is called with 5 and 7, directly and through `via`, so its parameter joins the actuals
+ * to 7 and its addition is `max(7, 1)` = 7. `via`'s parameter is the join of its callers' actuals
+ * (7), and its call result is the exit fact of `add_one` (7). `choose` is an `if` whose arms are
+ * values; the branch values pass the fact through to the result. The report sums the fact over
+ * every node of each function, so a missed join changes the number.
+ */
+import { Node, Graph, nodes, name, graphs } from graph
+import { max } from math
+
+fact value(v: int): int match v {
+    case const c: int => c
+    case _ => 0
+}
+join max
+
+func add_one(a: int) => int {
+    return a + 1
+}
+
+func via(x: int) => int {
+    return add_one(x)
+}
+
+func choose(c: bool, a: int, b: int) => int {
+    return if c then a else b
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func factSum::<F>(p: F, function: string) => int spelling {
+    return view d = p {
+        nodesIn(d, function)->fold<func (total, n) { total + value(n) }, 0>
+    }
+}
+
+export func report::<F>(p: F) => F! spelling sync {
+    println('add_one', factSum(p, 'add_one'), 'via', factSum(p, 'via'), 'choose', factSum(p, 'choose'))
+    return p
+}
+
+func main() spelling sync {
+    println(add_one(5), add_one(7), via(5), via(7), choose(true, 10, 20))
+}
