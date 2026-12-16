@@ -21,6 +21,15 @@ namespace camel::execute {
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct) {
     std::vector<camel::runtime::gc_data_idx_t> slots;
+    // A pulled tuple space with counted components ends its rounds at the shortest one: the run
+    // reads that upper bound before it pulls a round (`pullTupleRound`), so a construct run in a
+    // frame of its own needs the value there as much as its space. A bound the graph holds as a
+    // constant is read off the plan's record and is no slot.
+    const auto addSpaceCap = [&slots, &construct] {
+        if (construct.hasSpaceCap && !construct.spaceCap.isConstant) {
+            slots.push_back(construct.spaceCap.slot);
+        }
+    };
     if (construct.join == camel::runtime::ExecLoop::Join::Loop) {
         for (size_t j = 0; j < construct.stateCount; ++j) {
             slots.push_back(construct.slots[j]);
@@ -34,6 +43,7 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
                 slots.push_back(construct.iterableSlot);
             }
         }
+        addSpaceCap();
         return slots;
     }
     if (construct.iterableSlot != 0) {
@@ -49,6 +59,7 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
             slots.push_back(construct.intervalTo.slot);
         }
     }
+    addSpaceCap();
     return slots;
 }
 

@@ -18,8 +18,9 @@ namespace camel::execute {
 /// computed in the frame of the walk that meets the construct. A walk that runs the construct alone
 /// runs in a frame of its own, so the recipe is where those values have to be, and this is the list
 /// of places to take them from and put them back at: a repetition's first state, or an EACH's
-/// iterable, which is one value for a sequence and two for an interval. The plan's own record
-/// answers it; nothing here reads the graph.
+/// iterable, which is one value for a sequence and two for an interval, and the upper bound of a
+/// pulled tuple space whose counted components end its rounds. The plan's own record answers it;
+/// nothing here reads the graph.
 std::vector<camel::runtime::gc_data_idx_t>
 constructInputSlots(const camel::runtime::ExecLoop &construct);
 
