@@ -1726,7 +1726,7 @@ const TIERS = new Set(['fast', 'slow', 'milestone', 'all'])
 const LAYER_NAMES = ['fast', 'slow', 'milestone']
 
 // The id an approval is named by: `D-`, the four-digit date, `-`, a sequence number.
-const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d+$/
 
 /**
  * What in a run needs the owner's approval, as one sentence each: a slow or milestone layer read over

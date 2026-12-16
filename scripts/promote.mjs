@@ -679,7 +679,7 @@ function toolsThatDiffer(orchestrator, repo, sha) {
 
 // The id an approval is named by, the same shape the runner takes: `D-`, the four-digit date, `-`, a
 // sequence number.
-const APPROVED_BY_PATTERN = /^D-\d{4}-\d{3,}$/
+const APPROVED_BY_PATTERN = /^D-\d{4}-\d+$/
 
 /**
  * The layer a promotion reads is the whole fast layer, and that is not a default anybody may widen by
