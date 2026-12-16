@@ -17,8 +17,21 @@ namespace {
 /// loop that reads nothing leaves a hole rather than shifting its neighbours.
 using Table = std::vector<std::unique_ptr<camel::core::exec::StreamActivity>>;
 
+/// Clears the table while it is still alive, on an ordinary exit as on the failure path.
+///
+/// The table owns the activities of loops that never closed; taking one out destroys the activity,
+/// and its `ActiveFrameStore` gives its frame back through `releaseAll`, which erases from this
+/// table. At the table's own destruction that erase reaches a table already being destroyed.
+struct ClearActivitiesAtExit {
+    ~ClearActivitiesAtExit() { FrameActivities::clear(); }
+};
+
 std::unordered_map<const Frame *, Table> &tables() {
     static std::unordered_map<const Frame *, Table> tables_;
+    // Constructed after the table and destroyed before it, so `clear()` runs while the table is
+    // still alive on every ordinary exit, not only when a pass reports a failure.
+    static ClearActivitiesAtExit clearAtExit_;
+    (void)clearAtExit_;
     return tables_;
 }
 
